@@ -200,10 +200,41 @@ static func _lay_offers() -> void:
 
 
 #Lets every queued cue flush, then forgets what was heard.
+#A money fly left counters ticking with a note sound per step; they land in silence before each case listens.
 static func _drain(host: Node, heard: PlayLog) -> void:
+	for node: Node in host.get_tree().root.find_children("*", "HBoxContainer", true, false):
+		if node is MoneyMenu:
+			(node as MoneyMenu).finish_ticks()
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
 	heard.clear()
+
+
+#Runs every ticking HUD counter to its end at once.
+static func _tick_out(host: Node) -> void:
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		var counter: MoneyMenu = node as MoneyMenu
+		if counter.is_ticking():
+			counter._process(MoneyFly.DURATION)
+
+
+#Counters other than the one under test land in silence so their launch-time ticks do not sound on the next frame.
+static func _land_others(host: Node, keep: MoneyMenu) -> void:
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if node != keep:
+			(node as MoneyMenu).finish_ticks()
+
+
+#A fly just asked for sounds once per sprite on a ticking HUD counter, or once at launch with no ticking counter.
+static func _fly_heard(host: Node, heard: PlayLog, amount: int) -> bool:
+	var want: int = 1
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if (node as MoneyMenu).is_ticking():
+			want = MoneyFly.sprite_count(amount)
+	_tick_out(host)
+	await host.get_tree().process_frame
+	var cfg: SfxConfig = UiSfx.config
+	return heard.size() == want and heard.hits(cfg.money) == want and not heard.buses.has(UI_BUS)
 
 
 #Waits out the hover window so the pointer counts as still.
@@ -1948,21 +1979,18 @@ static func _case_money_gate(res: Dictionary, host: Node, heard: PlayLog) -> voi
 		"%d heard from %.3f to %.3f; %s" % [heard.size(), low, high, TestFixtures.detail(off, 20, "pitches")])
 	heard.clear()
 	GameState.fly_money(50)
-	await host.get_tree().process_frame
-	var in_ok: bool = heard.only(cfg.money, EVENT_BUS)
+	var in_ok: bool = await _fly_heard(host, heard, 50)
 	var in_text: String = heard.text()
 	heard.clear()
 	GameState.fly_money(-50)
-	await host.get_tree().process_frame
-	TestFixtures.check(res, "a payout fly plays money coming in and going out",
-		in_ok and heard.only(cfg.money, EVENT_BUS), "%s; %s" % [in_text, heard.text()])
+	TestFixtures.check(res, "a payout fly plays one money sound per counter step coming in and going out",
+		in_ok and await _fly_heard(host, heard, -50), "%s; %s" % [in_text, heard.text()])
 	heard.clear()
 	GameState._clock_depth = 1
 	GameState.fly_money(30)
 	GameState._clock_depth = 0
-	await host.get_tree().process_frame
 	TestFixtures.check(res, "a payout fly plays money even while the clock runs",
-		heard.only(cfg.money, EVENT_BUS), heard.text())
+		await _fly_heard(host, heard, 30), heard.text())
 	heard.clear()
 	GameState.fly_money(0)
 	GameSfx.play_money(0)
@@ -2008,6 +2036,12 @@ static func _case_money_stack(res: Dictionary, host: Node, heard: PlayLog) -> vo
 	TestFixtures.check(res, "an action cue alone plays nothing and money a frame later plays at full volume",
 		lone == 0 and heard.only(cfg.money, EVENT_BUS) and is_equal_approx(heard.volumes[0], 0.0),
 		"%s; volumes %s" % [heard.text(), str(heard.volumes)])
+	heard.clear()
+	GameSfx.play_money(5)
+	GameSfx.play_money(5)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "two money cues in one frame stack into two sounds, as the counter ticks need",
+		heard.size() == 2 and heard.hits(cfg.money) == 2, heard.text())
 	heard.clear()
 
 
@@ -2670,15 +2704,16 @@ static func _case_fly_cue(res: Dictionary, host: Node, heard: PlayLog) -> void:
 	var on_fly: Callable = func(amount: int) -> void: flights.append(amount)
 	GameState.money_fly_requested.connect(on_fly)
 	GameState.fly_money(50, false)
+	_tick_out(host)
 	await host.get_tree().process_frame
 	var quiet_size: int = heard.size()
 	var quiet_text: String = heard.text()
 	heard.clear()
 	GameState.fly_money(50)
-	await host.get_tree().process_frame
+	var cued_ok: bool = await _fly_heard(host, heard, 50)
 	GameState.money_fly_requested.disconnect(on_fly)
 	TestFixtures.check(res, "a fly with the cue off plays nothing and a cued fly plays money, and both still fly",
-		quiet_size == 0 and heard.only(cfg.money, EVENT_BUS) and flights.size() == 2 and flights[0] == 50
+		quiet_size == 0 and cued_ok and flights.size() == 2 and flights[0] == 50
 			and flights[1] == 50,
 		"%s; %s; flights %s" % [quiet_text, heard.text(), str(flights)])
 	heard.clear()
@@ -2687,6 +2722,18 @@ static func _case_fly_cue(res: Dictionary, host: Node, heard: PlayLog) -> void:
 	TestFixtures.check(res, "a bare money_fly_requested without money_fly_cued plays nothing", heard.size() == 0,
 		heard.text())
 	heard.clear()
+	var hud: GameHUD = GuiHudTests.spawn_hud(host)
+	await _drain(host, heard)
+	var counter: MoneyMenu = hud.bottom_bar.money_menu()
+	GameState.fly_money(5)
+	var ticking: bool = counter.is_ticking()
+	counter._process(MoneyFly.DURATION)
+	_land_others(host, counter)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a cued fly of five ticks the HUD counter with five money sounds and no launch cue",
+		ticking and heard.size() == 5 and heard.hits(cfg.money) == 5, heard.text())
+	hud.queue_free()
+	await _drain(host, heard)
 
 
 #One graph_draw texture follows the pointer: the pitch bends on the live player, graph_scrub_end or the idle timer

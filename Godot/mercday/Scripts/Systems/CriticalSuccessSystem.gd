@@ -151,11 +151,15 @@ static func _apply_critical_effect(merc: MercenaryData, dsl: String, weapon: Wea
 	if dsl.begins_with("stat:max_"):
 		var parts: PackedStringArray = dsl.split(":")
 		if parts.size() == 3:
-			var stat_key: String = parts[1]
 			var val_str: String = parts[2]
 			var op: int = 1 if val_str.begins_with("+") else -1
 			var amount: int = int(val_str.substr(1)) * op
-			merc.max_stats[stat_key] = (merc.max_stats.get(stat_key, 0) as int) + amount
+			var route: Dictionary = TraitDSL.route_stat_key(parts[1])
+			var stat_key: String = str(route["key"])
+			if str(route["store"]) == "flat":
+				StatCalculator.add_flat(merc, stat_key, float(amount))
+			else:
+				merc.max_stats[stat_key] = (merc.max_stats.get(stat_key, 0) as int) + amount
 			return "+%d %s" % [amount, stat_key.replace("max_", "Maximum ").capitalize()]
 	elif dsl.begins_with("stat:"):
 		var parts: PackedStringArray = dsl.split(":")

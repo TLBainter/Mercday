@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Clean Up the City"
+level_min = 4
+level_max = 8
+issuer_type = "person"
+issuer = "Noble"
+difficulty_min = 0.5
+difficulty_max = 1.5
+story = false
+style = "check"
+roles = Array[String]([])
+required_roles = Array[String]([])
+target = ""
+completion = "check:City Clean Up"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["Litter is all over our city! People are just chucking their trash willy-nilly! Help us get this mess cleaned up.", "Recently, a battle against a colossal monster was held right here in our city. While the heroes were victorious, they left a massive corpse here. Get rid of it!", "We had a parade the other day. It was a wonderful parade, but there is now confetti and glitter everywhere. I want this place sparkling! I mean... NOT sparkling!", "Some hooligans ran around town last night painting graffiti all over the buildings and streets! The nerve! Please scrub off all the crude imagery.", "We just recovered a city block from a notorious gang of peaceful locals and need assistance cleaning up their mess to pave the way for a new housing development.", "A few houses were just demolished for the sake of insurance claims rather than allowing locals to reside in the buildings. Please clean up the rubble!"])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade", "Buern", "Vaernebo", "Cyfrolaef"])
+terrain_odds = Array[Dictionary]([{
+"area": "Urban",
+"percent": 100
+}])
+reward_notes = 0
+max_mercs = 2
+min_mercs = 1
+local = true
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

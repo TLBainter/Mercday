@@ -54,6 +54,7 @@ static func run(host: Node) -> bool:
 	_case_story(res)
 	_case_roles(res)
 	_case_cdv_min_only(res)
+	_case_issuer_location(res)
 	_case_kind_word(res)
 	_case_issuers_criterion(res)
 	_case_detail_kind_text(res)
@@ -429,6 +430,60 @@ static func _case_roles(res: Dictionary) -> void:
 	TestFixtures.check(res, "gate:roles_investigator", GuiTypes.ROLES.size() == 7 and GuiTypes.ROLES[6] == "Investigator"
 		and DispatchWindow.roles_for(null) == TeamSlot.slot_roles(), "roles %s" % ", ".join(GuiTypes.ROLES))
 	_restore()
+	_case_required_roles(res)
+
+
+static func _case_required_roles(res: Dictionary) -> void:
+	var mixed: Dictionary = ContractResourceBuilder.parse_roles("Support*, Guide*, Driver")
+	var want_roles: Array[String] = ["Support", "Guide", "Driver"]
+	var want_required: Array[String] = ["Support", "Guide"]
+	TestFixtures.check(res, "gate:required_parse", mixed["roles"] == want_roles and mixed["required"] == want_required,
+		"roles %s, required %s" % [str(mixed["roles"]), str(mixed["required"])])
+	var twice: Dictionary = ContractResourceBuilder.parse_roles("Guide*, Guide*")
+	var want_once: Array[String] = ["Guide"]
+	var want_twice: Array[String] = ["Guide", "Guide"]
+	TestFixtures.check(res, "gate:required_repeat", twice["roles"] == want_once and twice["required"] == want_twice,
+		"roles %s, required %s" % [str(twice["roles"]), str(twice["required"])])
+	var bare: Dictionary = ContractResourceBuilder.parse_roles(" * ")
+	TestFixtures.check(res, "gate:required_bare_star", (bare["roles"] as Array).is_empty()
+		and (bare["required"] as Array).is_empty(), "roles %s, required %s" % [str(bare["roles"]), str(bare["required"])])
+	var data := ContractData.new()
+	var leader: Array[String] = ["Leader"]
+	data.required_roles = leader
+	TestFixtures.check(res, "gate:required_leader_warns",
+		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "Leader cannot be required"), "no warning")
+	var five: Array[String] = ["Support", "Guide", "Driver", "Escort", "Assassin"]
+	data.required_roles = five
+	TestFixtures.check(res, "gate:required_cap_warns",
+		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "at most 4 required roles, got 5"), "no warning")
+	var two: Array[String] = ["Guide", "Driver"]
+	data.required_roles = two
+	data.max_mercs = 2
+	TestFixtures.check(res, "gate:required_max_warns",
+		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "required roles need 3 mercs, Max Mercs is 2"),
+		"no warning")
+	data.max_mercs = 3
+	TestFixtures.check(res, "gate:required_max_quiet",
+		not _warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "required roles need"), "warned at 3")
+	var ranged := ContractData.new()
+	ranged.required_roles = two
+	ranged.min_mercs = 1
+	ranged.max_mercs = 2
+	ContractGenerator.set_merc_range(ContractLibrary.config(), ranged)
+	TestFixtures.check(res, "gate:required_merc_range", ranged.min_mercs == 3 and ranged.max_mercs == 3,
+		"min %d, max %d" % [ranged.min_mercs, ranged.max_mercs])
+	var floor_data := ContractData.new()
+	floor_data.required_roles = two
+	floor_data.min_mercs = 1
+	TestFixtures.check(res, "gate:required_merc_min_for", ContractBoard.merc_min_for(floor_data) == 3,
+		"merc_min_for %d" % ContractBoard.merc_min_for(floor_data))
+
+
+static func _warned(lines: Array[String], text: String) -> bool:
+	for line: String in lines:
+		if line.contains(text):
+			return true
+	return false
 
 
 static func _case_cdv_min_only(res: Dictionary) -> void:
@@ -441,6 +496,34 @@ static func _case_cdv_min_only(res: Dictionary) -> void:
 	var crossed: int = _above_count(ContractDataValidator._level_warnings(data, ROW_BASE))
 	TestFixtures.check(res, "gate:cdv_min_only", open_top == 0 and crossed == 1,
 		"min 5 max 0: %d; min 6 max 4: %d" % [open_top, crossed])
+
+
+#Contracts.tsv accepts Issuer Location for a place or org issuer and warns for a person; Events.tsv still rejects it.
+static func _case_issuer_location(res: Dictionary) -> void:
+	var token: Array[String] = [GenConstants.ISSUER_LOCATION]
+	var needs: String = "Issuer Location needs a place or organization issuer"
+	var unknown: String = "unknown location " + GenConstants.ISSUER_LOCATION
+	var row: Dictionary = {"_row": ROW_BASE}
+	var quiet: Array[String] = []
+	for kind: String in ["place", "org"]:
+		var data := ContractData.new()
+		data.possible_locations = token
+		data.issuer_type = kind
+		var lines: Array[String] = ContractDataValidator.validate_contract(data, row)
+		if _warned(lines, unknown) or _warned(lines, needs):
+			quiet.append(kind)
+	TestFixtures.check(res, "gate:issuer_location_accepted", quiet.is_empty(), "warned for %s" % str(quiet))
+	var person := ContractData.new()
+	person.possible_locations = token
+	person.issuer_type = "person"
+	var person_lines: Array[String] = ContractDataValidator.validate_contract(person, row)
+	TestFixtures.check(res, "gate:issuer_location_person_warns", _warned(person_lines, needs)
+		and not _warned(person_lines, unknown), str(person_lines))
+	var event := EventData.new()
+	event.event_type = "Primary"
+	event.possible_locations = token
+	TestFixtures.check(res, "gate:issuer_location_event_unknown",
+		_warned(ContractDataValidator.validate_event(event, row), unknown), "no unknown location warning")
 
 
 static func _above_count(lines: Array[String]) -> int:

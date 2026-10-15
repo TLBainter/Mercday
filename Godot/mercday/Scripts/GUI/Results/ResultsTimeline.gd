@@ -3,56 +3,58 @@ class_name ResultsTimeline
 #Every key of the contract results sequence and every value as a pure function of one clock.
 #The panel keeps the clock; nothing here holds state, so a suite can read any moment directly.
 
-const BARS_START: float = 0.2
-const BARS_END: float = 1.4
-const FATES: float = 1.2
-const FATE_POP: float = 0.2
-const TOLD: float = 2.5
-const VERDICT_IN: float = 2.3
-const VERDICT_HOLD: float = 2.55
-const VERDICT_SHRINK: float = 2.9
-const VERDICT_FLY: float = 3.2
-const VERDICT_DOCKED: float = 3.75
+const BARS_START: float = 0.1
+const BARS_END: float = 0.7
+const FATES: float = 0.6
+const FATE_POP: float = 0.1
+const TOLD: float = 1.25
+const VERDICT_IN: float = 1.1
+const VERDICT_HOLD: float = 1.25
+const VERDICT_SHRINK: float = 1.45
+const VERDICT_FLY: float = 1.6
+const VERDICT_DOCKED: float = 1.9
 const VERDICT_BIG: float = 2.4
 const VERDICT_SMALL: float = 0.8
-const BOUNCE_RATE: float = 18.0
-const BOUNCE_DECAY: float = 3.0
+const BOUNCE_RATE: float = 36.0
+const BOUNCE_DECAY: float = 6.0
 const BOUNCE_SIZE: float = 0.05
-const DIM_FADE: float = 0.4
-const XP_START: float = 3.8
-const XP_END: float = 6.0
-const REWARD_START: float = 6.0
-const REWARD_END: float = 6.8
-const EXPENSE_START: float = 6.8
-const EXPENSE_END: float = 7.4
-const NET_START: float = 7.4
-const NET_END: float = 8.0
-const BONUS_START: float = 8.3
-const BONUS_END: float = 9.4
-const PAYOUT_START: float = 8.2
-const PAYOUT_END: float = 9.7
-const PAY_START: float = 8.5
-const PAY_SPAN: float = 0.8
-const ROW_STAGGER: float = 0.12
-const NOTE_STAGGER: float = 0.07
-const NOTE_FLIGHT: float = 0.6
+const DIM_FADE: float = 0.2
+const XP_START: float = 1.9
+const XP_END: float = 3.0
+const REWARD_START: float = 3.0
+const REWARD_END: float = 3.4
+const EXPENSE_START: float = 3.4
+const EXPENSE_END: float = 3.7
+const NET_START: float = 3.7
+const NET_END: float = 4.0
+const BONUS_START: float = 4.15
+const BONUS_END: float = 4.7
+const PAYOUT_START: float = 4.1
+const PAYOUT_END: float = 4.9
+const PAY_START: float = 4.25
+const PAY_SPAN: float = 0.4
+const ROW_STAGGER: float = 0.06
+const NOTE_STAGGER: float = 0.035
+const NOTE_FLIGHT: float = 0.3
 const NOTE_ARC_PX: float = 70.0
 const NOTES_PER_ROW: int = 5
-const END_WITH_BONUS: float = 9.7
-const END_PLAIN: float = 8.2
-const FLY_SECONDS: float = 1.6
+const END_WITH_BONUS: float = 4.9
+const END_PLAIN: float = 4.1
 
 #Experience offsets, all measured from XP_START.
-const XP_FILL_SPAN: float = 1.2
-const XP_LEVEL_SPAN: float = 0.8
-const XP_TEXT_SPAN_UP: float = 2.0
-const XP_FLASH_IN: float = 1.0
-const XP_FLASH_OUT: float = 1.5
-const XP_PLUS_AT: float = 1.3
-const XP_GLOW_IN: float = 1.2
-const XP_GLOW_OUT: float = 1.9
-const XP_CARRY_SPAN: float = 0.7
-const FLIP_RATE: float = 10.0
+const XP_FILL_SPAN: float = 0.6
+const XP_LEVEL_SPAN: float = 0.4
+const XP_TEXT_SPAN_UP: float = 1.0
+const XP_FLASH_IN: float = 0.5
+const XP_FLASH_OUT: float = 0.75
+const XP_PLUS_AT: float = 0.65
+const XP_GLOW_IN: float = 0.6
+const XP_GLOW_OUT: float = 0.95
+const XP_CARRY_SPAN: float = 0.35
+const FLIP_RATE: float = 20.0
+
+#The frame the +1 flips on every levelled row at once; the gain dialogs open here.
+const GAIN_GATE: float = XP_START + XP_PLUS_AT
 
 const ACCENT: Color = GuiColors.ORANGE
 const SUCCESS: Color = GuiColors.GREEN
@@ -107,8 +109,9 @@ static func end_time(result: ContractResultData) -> float:
 	return END_PLAIN
 
 
+#The clock stops with the tally; the money fly runs on the HUD after it.
 static func total_time(result: ContractResultData) -> float:
-	return end_time(result) + FLY_SECONDS
+	return end_time(result)
 
 
 #Where the clock opens for one result: at the verdict when no bar moved on the way, since the bars
@@ -129,7 +132,7 @@ static func bars_moved(result: ContractResultData) -> bool:
 
 
 static func continue_enabled(result: ContractResultData, t: float) -> bool:
-	return t >= total_time(result)
+	return t >= end_time(result)
 
 
 static func verdict_text(result: ContractResultData) -> String:
@@ -243,8 +246,8 @@ static func portrait_brightness(member: ResultMemberData, t: float) -> float:
 	return 1.0
 
 
-static func mvp_on(member: ResultMemberData, t: float, failed: bool) -> bool:
-	return member != null and member.mvp and not failed and told(t)
+static func mvp_on(member: ResultMemberData, t: float, _failed: bool) -> bool:
+	return member != null and member.mvp and told(t)
 
 
 static func pay_value(member: ResultMemberData, index: int, t: float) -> int:

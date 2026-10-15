@@ -12,6 +12,7 @@ const TRACK_HEIGHT: int = 16
 const TRACK_INSET: float = 2.0
 const CELL_GAP: float = 2.0
 
+@onready var head: HBoxContainer = $Head
 @onready var name_label: Label = $Head/Name
 @onready var value_label: Label = $Head/Value
 @onready var cells: Control = $Cells
@@ -36,6 +37,11 @@ const CELL_GAP: float = 2.0
 	set(value):
 		pixel_scale = value
 		_refresh()
+#Off when the host row prints its own name and reading beside the cells.
+@export var show_head: bool = true:
+	set(value):
+		show_head = value
+		_refresh()
 
 
 func _ready() -> void:
@@ -47,6 +53,7 @@ func _ready() -> void:
 func _refresh() -> void:
 	if not is_node_ready():
 		return
+	head.visible = show_head
 	name_label.text = label
 	name_label.add_theme_color_override("font_color", fill_color)
 	value_label.text = "%d/%d" % [current, max_value]

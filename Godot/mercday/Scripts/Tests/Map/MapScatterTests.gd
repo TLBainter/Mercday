@@ -26,8 +26,8 @@ static func run(_host: Node) -> bool:
 	_case_baked(res); var ctx: Ctx = Ctx.new(); var d2: Dictionary = ctx.get_value(BakeScatterRules.SCATTER_KEY)
 	var pk: Dictionary = BakePalette.pack(ctx.get_value(BakePalette.LAND_KEY), ctx.get_value(BakePalette.WATER_KEY))
 	var rules: Dictionary = BakeScatterRules.build(d2, pk["table"]); _case_rules(res, d2, rules); _case_wave4(res, d2)
-	_case_zones(res); _case_grid(res, rules); _case_scatter(res, rules); _case_ground(res, rules); _case_sort(res)
-	_case_ponds(res); _case_pond_bake(res); _case_runner(res); _case_rail(res)
+	_case_zones(res); _case_grid(res, rules); _case_scatter(res, rules); _case_icy(res, d2, rules); _case_ground(res, rules)
+	_case_sort(res); _case_ponds(res); _case_pond_bake(res); _case_runner(res); _case_rail(res); _case_sunken(res, rules, d2)
 	var dir: String = ProjectSettings.globalize_path(SCRATCH)
 	for f: String in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
@@ -94,6 +94,12 @@ static func _case_baked(res: Dictionary) -> void:
 			["T16 coords from starts", got, want],
 			["T16 verts", fi != null and fi.total_verts() > 0, true], ["T16 kits", kits_ok, true],
 			["T16 scatter_occ", [occ.get_size(), occ.get_format()] if occ != null else [], [Vector2i(2848, 1480), Image.FORMAT_L8]]])
+		var kr: MapKitReadout = MapKitReadout.new(); kr.placements = fs
+		var ki: int = (fs.count() >> 1) if fs != null and fs.count() > 0 else -1
+		var kp: Vector3 = fs.pos(ki) if ki >= 0 else Vector3.ZERO
+		var kh: Dictionary = kr.nearest(Vector2(kp.x, kp.z)) if ki >= 0 else {}
+		_rows(res, [["K1 readout nearest hits a known placement", [kh.get("model", ""), kh.get("dist", -1.0)],
+			[fs.model_of(ki) if ki >= 0 else "", 0.0]], ["K2 readout far query reports none", kr.nearest(Vector2(-500, -500)), {}]])
 	if MapTestFixtures.require_baked(res, "rail_aligned"):
 		var al: Variant = JSON.parse_string(FileAccess.get_file_as_string(b + "rail_aligned.json"))
 		var rp: String = MapBakeContext.SOURCE_DIR + "map-paths-railroad.json"
@@ -264,6 +270,38 @@ static func _case_scatter(res: Dictionary, rules: Dictionary) -> void:
 	_rows(res, [["T12 water", placed, want], ["T12 some", want > 0, true], ["T15 deterministic", same, true],
 		["T15 placed", a != null and a.count() > 0, true],
 		["T12 river top", _near(rs.rtop(0), maxf(MapConst.WATER_H, floorf(0.5 / t) * t - t)), true]])
+	var mg: ScatterGrid = _grid(wr, 4, 0); var ms: ScatterWater = ScatterWater.new(); mg.river[1] = 1; mg.river[2] = 2
+	ms.setup(mg, PackedByteArray())
+	_rows(res, [["T12 is_riv mask 0 1 2", [ms.is_riv(0), ms.is_riv(1), ms.is_riv(2)], [false, true, true]],
+		["T12 sea_w mask 0 1 2", [ms.sea_w(0), ms.sea_w(1), ms.sea_w(2)], [true, false, false]]])
+#Card #799: water in an icefield-category region picks kIcy whatever its class; snow-blind zones carry clsNot [8, 16, 17].
+static func _case_icy(res: Dictionary, d2: Dictionary, rules: Dictionary) -> void:
+	var wr: Dictionary = {"water": {"shallow": {"re": "shallow", "flags": "i"}, "icy": {"re": "icy", "flags": "i"}, "d": 1.0,
+		"k": [["t_one", 1]], "kIcy": [["t_ice", 1]], "icyRegionCat": "icefield"}, "water_palette": [{"name": "Shallows", "cls": 3}]}
+	var reg: Image = _rgba(64, 64, CLEAR); reg.fill_rect(Rect2i(0, 0, 32, 64), Color("#e196c3"))
+	var rj: Dictionary = {"regions": [{"id": 22, "name": "Ice", "category": "icefield", "color": "#e196c3"}]}
+	var zs: ScatterZones = ScatterZones.new(); zs.setup({"zones": []}, _r8(64, 64, 255).get_data(), null, reg, rj, {})
+	var g: ScatterGrid = _grid(wr, 32, 0); g.kits["t_ice"] = {"W": 1.0, "D": 1.0, "ext": [], "tilted": false}
+	var sw: ScatterWater = ScatterWater.new(); sw.setup(g, _r8(64, 64, 13).get_data(), zs); sw.water()
+	var plain: ScatterWater = ScatterWater.new(); plain.setup(g, PackedByteArray()); var hit: Array[int] = [0, 0, 0, 0]
+	for i: int in g.set.count():
+		hit[(2 if g.set.pos(i).x >= 32.0 else 0) + int(g.set.model_of(i) == "t_one")] += 1
+	var cn: Array = []; var zc: Array = []
+	for z: Variant in d2.get("FOLIAGE_ZONES", []):
+		var zd: Dictionary = z as Dictionary
+		var snowy: bool = [["Bair Taiga"], ["Lugnaf Boreal"]].has(zd.get("region")) or zd.get("nation") == ["Rossade"]
+		if snowy and String(zd.get("id", "")) in ["taiga", "boreal"]:
+			cn.append(_ints(zd.get("clsNot")))
+	for z: Variant in rules["zones"]:
+		if String((z as Dictionary)["name"]) in ["taiga", "boreal"]: zc.append(_ints((z as Dictionary)["filters"].get("clsNot")))
+	var pn: Dictionary = {}
+	for row: Variant in rules["palette"]: pn[int((row as Dictionary)["cls"])] = String((row as Dictionary)["name"])
+	var rt: Array = [sw.icy_region(10, 10), sw.icy_region(50, 10), plain.icy_region(10, 10)]
+	_rows(res, [["T799 region test", rt, [true, false, false]], ["T799 icefield Shallows kIcy", [hit[0] > 0, hit[1]], [true, 0]],
+		["T799 outside Shallows k", [hit[3] > 0, hit[2]], [true, 0]],
+		["T799 snow zones clsNot", cn, [[8, 16, 17], [8, 16, 17], [8, 16, 17]]],
+		["T799 rules keep clsNot", zc.count([8, 16, 17]), 3], ["T799 icyRegionCat", rules["water"].get("icyRegionCat"), "icefield"],
+		["T799 class ids", [pn.get(8), pn.get(16), pn.get(17)], ["Snow", "Sea ice", "Glacier ice"]]])
 static func _gc(rules: Dictionary, n: int, lv: int, cells: Dictionary, rail: Dictionary) -> BakeGroundCover:
 	var bg: BakeGroundCover = BakeGroundCover.new(); bg._grid = _grid(rules, n, lv, cells)
 	for j: int in rail: bg._grid.rail[j] = int(rail[j])
@@ -300,6 +338,8 @@ static func _case_ground(res: Dictionary, rules: Dictionary) -> void:
 			var jx: int = x + floori(MapRng.hh(x, z + 77) * 6); var jz: int = z + floori(MapRng.hh(x + 77, z) * 6)
 			iw += 1 if Rect2i(30, 500, 540, 80).has_point(Vector2i(jx, jz)) and MapRng.hh(jx * 3, jz * 5 + 1) <= p0 else 0
 	var kept: Array = base.keys(); kept.sort(); var r2: Dictionary = _ground(rules, {int(kept[0]) + 1: 2, int(kept[-1]) - 1: 1})
+	var bw: BakeGroundCover = _gc(rules, 16, 6, {}, {}); bw._grid.river[int(kept[0])] = 1; bw._grid.river[int(kept[-1])] = 2
+	var skip: Dictionary = {}; var nw: int = bw.ground(_r8(32, 32, 0).get_data(), {}, _r8(32, 32, 0).get_data(), skip)
 	var bi: BakeGroundCover = _gc(rules, 32, 0, {0: 6}, {})
 	var ty_ok: bool = bi.ice(_r8(64, 64, 0).get_data(), {"water_classes": {"Icy Sea": 149}}) > 0
 	for i: int in bi._grid.set.count():
@@ -309,6 +349,7 @@ static func _case_ground(res: Dictionary, rules: Dictionary) -> void:
 		["T13 cell 4 4", base.has(68), MapRng.hh(23, 33) <= 0.8], ["T37 rail 2 neighbour", r2.has(kept[0]), false],
 		["T37 rail 1 neighbour", r2.has(kept[-1]), true], ["T14 land", bi._open(1, 1), false],
 		["T14 sea", bi._open(40, 40), true], ["T14 dense ice", ty_ok, true],
+		["T13 river mask 1 and 2 skipped", [nw, skip.get("water", 0)], [base.size() - 2, 2]],
 		["T13 forest and meadow", [mok[0], mok[1] > 0], [true, true]],
 		["T14 icy iff hh <= p", [_ice_n(rules, 20), iw > 0], [iw, true]], ["T14 non-icy sea", _ice_n(rules, 4), 0]])
 static func _case_sort(res: Dictionary) -> void:
@@ -442,7 +483,15 @@ static func _case_runner(res: Dictionary) -> void:
 	var before: bool = true
 	for pair: Array in [["RailAlign", "BakeScatter"], ["BakeRailMask", "BakeScatter"], ["BakeScatter", "BakePalette"],
 			["BakeScatter", "BakeCellColor"], ["BakeScatter", "BakeTerrainGreedy"], ["BakeScatter", "BakeTerrainSides"],
-			["BakeChunkMerge", "BakeBudgetCheck"]]:
+			["BakeChunkMerge", "BakeBudgetCheck"], ["BakeFortresses", "BakeSettlementLayout"],
+			["BakeSettlementLayout", "BakeSettlementRoads"], ["BakeSettlementRoads", "BakePalette"],
+			["BakePalette", "BakeCellColor"], ["BakeSettlementLayout", "BakeScatter"],
+			["BakeSettlementFlatten", "BakeTerrainGreedy"], ["BakeSettlementFlatten", "BakeScatter"],
+			["BakeSettlementFlatten", "BakeGroundCover"], ["BakeSettlementMerge", "BakeBudgetCheck"],
+			["BakeBridges", "BakeSettlementLayout"], ["RouteGrid", "RouteTrace"], ["RouteTrace", "RouteBuild"],
+			["RouteRamp", "BakeTerrainGreedy"], ["RoutePaint", "BakeCellColor"], ["RouteScatter", "BakeScatter"],
+			["RailGrade", "RailCutFill"], ["RailCutFill", "BakeRailMask"], ["RailCutFill", "BakeSettlementLayout"],
+			["BakeStations", "RouteBuild"], ["BakeRailMerge", "BakeBudgetCheck"], ["BakeRouteMerge", "BakeBudgetCheck"]]:
 		var a: int = names.find(pair[0])
 		before = before and ((a >= 0 and a < names.find(pair[1])) or (a < 0 and pair[0] == "BakeChunkMerge"))
 	_rows(res, [["T29 no cycle", ordered.size(), steps.size()], ["T29 order", before, true],
@@ -482,3 +531,89 @@ static func _case_rail(res: Dictionary) -> void:
 		["T33 samples", hok, true], ["T33 peak", [absf(hl[2].x - 2.313) <= 0.01, int(hl[2].y)], [true, 23]],
 		["T33 mask", [hl[1].count(2), hl[1].count(1)], [135, 331]],
 		["T34 water", absf(wt[2].x - 0.982) <= 0.001, true], ["T35 taper", taper, true]])
+#Sunken ruins (card 798): BakeSunken.sink_ruins on 64 x 64 blocks; region x < 96 px, a land strip, a river, occupied rows.
+static func _case_sunken(res: Dictionary, rules: Dictionary, d2: Dictionary) -> void:
+	var lv: Dictionary = {}; var occ0: Dictionary = {}; var rv: Dictionary = {}
+	for j: int in 64 * 64:
+		if j % 64 >= 20 and j % 64 < 24: lv[j] = 6
+		if j % 64 == 40: rv[j] = 1
+		if j >= 50 * 64 and j % 64 < 20: occ0[j] = 1
+	var g: ScatterGrid = ScatterGrid.new(); var placed: MapPlacementSet = MapPlacementSet.new()
+	g.setup(_r8(64, 64, 0, lv), _r8(64, 64, 0, rv), null, _r8(64, 64, 0, occ0), null, rules, placed)
+	g.kits["t_box"] = {"W": 4.0, "D": 4.0, "ext": [], "tilted": false}
+	var codes: PackedByteArray = PackedByteArray(); codes.resize(128 * 128); codes.fill(5)
+	for i: int in codes.size():
+		if i % 128 >= 40 and i % 128 < 48: codes[i] = 255
+	var before: PackedByteArray = codes.duplicate()
+	var sk: Dictionary = {"step": 6, "d": 1.0, "pad": 2, "sink": [0.05, 0.45], "k": [["t_box", 1]]}
+	var out: Dictionary = BakeSunken.sink_ruins(sk, g, func(x: int, _z: int) -> bool: return x < 96, codes, {1: 2})
+	var oc: PackedByteArray = out["occ"]; var ov: PackedByteArray = out["override"]; var cells_ok: bool = true
+	for j: int in oc.size():
+		if oc[j] == 3: cells_ok = cells_ok and not lv.has(j) and not rv.has(j) and not occ0.has(j) and g.occ[j] == 3
+	var in_reg: bool = true; var y_ok: bool = true; var tags: bool = true
+	for i: int in placed.count():
+		in_reg = in_reg and placed.pos(i).x < 96.0 and placed.model_of(i).begins_with("t_box~p")
+		y_ok = y_ok and placed.pos(i).y < MapSpace.height_to_y(MapConst.WATER_H)
+		tags = tags and placed.tag.slice(i * 4, i * 4 + 4) == PackedByteArray([0, 0, 0, 0])
+	var sinks: Array = out["sinks"]; var sink_ok: bool = sinks.size() == int(out["ruins"])
+	for s: float in sinks: sink_ok = sink_ok and s >= 0.05 and s <= 0.45
+	var ring_ok: bool = true; var painted: int = 0
+	for pi: int in ov.size():
+		if ov[pi] == 255: continue
+		painted += 1; var x: int = pi % 128; var z: int = pi >> 7; var best: float = INF
+		ring_ok = ring_ok and before[pi] != 255 and ov[pi] == 9 and codes[pi] == 9
+		for bz: int in range(maxi(0, (z >> 1) - 4), mini(64, (z >> 1) + 5)):
+			for bx: int in range(maxi(0, (x >> 1) - 4), mini(64, (x >> 1) + 5)):
+				if oc[bz * 64 + bx] != 3: continue
+				var dx: float = maxf(maxf(bx * 2 - x, 0.0), x - (bx * 2 + 2)); var dz: float = maxf(maxf(bz * 2 - z, 0.0), z - (bz * 2 + 2))
+				best = minf(best, sqrt(dx * dx + dz * dz))
+		ring_ok = ring_ok and best <= 2 + 1.5 + 0.8
+	var sk_real: Dictionary = d2.get("SUNKEN", {})
+	print("sunken synthetic: %d ruins, %d ring px, %d occ cells" % [out["ruins"], out["ring"], oc.count(3)])
+	_rows(res, [["SK1 ruins placed", int(out["ruins"]) > 0, true], ["SK1 count = placements", placed.count(), out["ruins"]],
+		["SK2 open sea only, never land, river or occupied", cells_ok, true], ["SK2 centre in region, posed id", in_reg, true],
+		["SK3 sink in range", sink_ok, true], ["SK3 base below the water plane", y_ok, true], ["SK3 tag zero", tags, true],
+		["SK3 tag zero keeps the block nation", [BakeChunkMerge.tag_nation_byte(0, 5), BakeChunkMerge.tag_nation_byte(0, 133)],
+			[5, 133]],
+		["SK4 ring within pad, shallows class keeps tone", ring_ok, true], ["SK4 ring count", painted, out["ring"]],
+		["SK5 SUNKEN key", [sk_real.get("region"), sk_real.get("shallows"), (sk_real.get("k", []) as Array).size()],
+			["Chwahwr", "Violet shallows", 34]],
+		["SK5 shallows map", BakeSunken.shallows_map(MapBakeContext.new().get_value(BakePalette.WATER_KEY)),
+			{0: 2, 1: 2, 7: 13, 10: 13, 8: 14, 11: 14, 9: 15, 12: 15}]])
+	_case_sunken_order(res)
+static func _case_sunken_order(res: Dictionary) -> void:
+	var ordered: Array[MapBakeStep] = MapBakeRunner.new().order(MapBakeRunner.load_steps())
+	var names: Array = ordered.map(func(s: MapBakeStep) -> String: return String(s.step_name))
+	print("runner order: " + ", ".join(PackedStringArray(names)))
+	var a: int = names.find("BakeSunken")
+	_rows(res, [["SK6 BakeSunken before BakeScatter and BakeCellColor",
+		a >= 0 and a < names.find("BakeScatter") and a < names.find("BakeCellColor"), true],
+		["SK6 BakeSunken after BakeRegionIds and BakeSettlementLayout",
+			a > names.find("BakeRegionIds") and a > names.find("BakeSettlementLayout"), true],
+		["SK6 BakeSunken before BakeGroundCover", a < names.find("BakeGroundCover"), true]])
+	var b: String = MapData.BAKED_DIR; var posed: int = 0; var kits: int = 0
+	var fp: String = b + "place_foliage.res"
+	var fs: MapPlacementSet = load(fp) as MapPlacementSet if ResourceLoader.exists(fp) else null
+	if fs != null:
+		for i: int in fs.count(): posed += 1 if fs.model_of(i).contains(PixelKitRuins.POSE_SEP) else 0
+	for f: String in DirAccess.get_files_at(b + "kits"):
+		kits += 1 if f.contains(PixelKitRuins.POSE_SEP) and f.ends_with(".res") else 0
+	print("sunken baked (waits on the rebake): %d posed placements in place_foliage, %d posed kit files" % [posed, kits])
+	var rg: Variant = JSON.parse_string(FileAccess.get_file_as_string(b + "regions.json")) \
+		if FileAccess.file_exists(b + "regions.json") else null
+	var rid_img: Image = load(b + "region_id.res") as Image if ResourceLoader.exists(b + "region_id.res") else null
+	var nat: Image = load(b + "block_nation.res") as Image if ResourceLoader.exists(b + "block_nation.res") else null
+	var lvl: Image = load(b + "block_level.res") as Image if ResourceLoader.exists(b + "block_level.res") else null
+	if not (rg is Dictionary) or rid_img == null or nat == null or lvl == null:
+		print("sunken tag check: baked region_id, regions, block_nation or block_level missing")
+		return
+	var rid: int = BakeSunken.region_id(rg, "Chwahwr")
+	var ri: PackedByteArray = rid_img.get_data(); var nb: PackedByteArray = nat.get_data()
+	var lb: PackedByteArray = lvl.get_data()
+	var hist: Dictionary = {}
+	for j: int in ri.size():
+		if ri[j] == rid and lb[j] == MapConst.LEVEL_SEA:
+			var n: int = nb[j] & MapData.NATION_MASK
+			hist[n] = int(hist.get(n, 0)) + 1
+	print("sunken tag: KIND none (foliage layer, tag zero); Chwahwr id %d sea block nations %s" % [rid, hist])
+	_rows(res, [["SK3 Chwahwr found in baked regions", rid > 0, true]])

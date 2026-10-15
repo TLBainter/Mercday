@@ -71,13 +71,15 @@ static func _case_gui_types(res: Dictionary) -> void:
 		GuiTypes.tradition_color("Nobody") == GuiTypes.FALLBACK_COLOR
 			and GuiTypes.tradition_color("Mystech") == Color("#3fc9c0"),
 		"got %s" % str(GuiTypes.tradition_color("Nobody")))
-	TestFixtures.check(res, "urgency colours run green, orange, red",
-		GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.NONE] == Color("#6cc36a")
-			and GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.LOW] == Color("#f28c28")
-			and GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.HIGH] == Color("#e8583f"),
-		"got %s, %s, %s" % [str(GuiTypes.urgency_color(GuiTypes.Urgency.NONE)),
-			str(GuiTypes.urgency_color(GuiTypes.Urgency.LOW)),
-			str(GuiTypes.urgency_color(GuiTypes.Urgency.HIGH))])
+	TestFixtures.check(res, "urgency colours run green, amber, orange, red",
+		GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.LOW] == Color("#6cc36a")
+			and GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.MEDIUM] == Color("#f2b33d")
+			and GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.HIGH] == Color("#f28c28")
+			and GuiTypes.URGENCY_COLORS[GuiTypes.Urgency.EXTREME] == Color("#e8583f"),
+		"got %s, %s, %s, %s" % [str(GuiTypes.urgency_color(GuiTypes.Urgency.LOW)),
+			str(GuiTypes.urgency_color(GuiTypes.Urgency.MEDIUM)),
+			str(GuiTypes.urgency_color(GuiTypes.Urgency.HIGH)),
+			str(GuiTypes.urgency_color(GuiTypes.Urgency.EXTREME))])
 
 
 static func _case_merc_view(res: Dictionary) -> void:
@@ -310,8 +312,9 @@ static func _case_contract_view(res: Dictionary) -> void:
 	TestFixtures.check(res, "the crew band holds the minimum and the cap of five",
 		view.merc_min == 2 and view.merc_max >= view.merc_min and view.merc_max <= ContractView.MERC_CAP,
 		"%d to %d" % [view.merc_min, view.merc_max])
-	TestFixtures.check(res, "hours left and urgency come from the expiry",
-		is_equal_approx(view.expires_in_hours, 30.0) and view.urgency == GuiTypes.Urgency.LOW,
+	TestFixtures.check(res, "hours left and urgency come from the expiry less the work and travel",
+		is_equal_approx(view.expires_in_hours, 30.0) and view.urgency == entry.urgency(0)
+			and view.urgency >= GuiTypes.Urgency.HIGH,
 		"%s hours, urgency %d" % [str(view.expires_in_hours), view.urgency])
 	TestFixtures.check(res, "a draft entry reads as available with no outcome",
 		view.status == GuiTypes.ContractStatus.AVAILABLE and view.outcome == "",
@@ -491,6 +494,12 @@ static func _case_sample_data(res: Dictionary) -> void:
 		c0.status == GuiTypes.ContractStatus.AVAILABLE and c0.urgency == GuiTypes.Urgency.LOW
 			and c0.contract == null,
 		"status %d urgency %d" % [c0.status, c0.urgency])
+	TestFixtures.check(res, "an unknown urgency word reads Low",
+		ContractView.urgency_from_text("None") == GuiTypes.Urgency.LOW
+			and ContractView.urgency_from_text("") == GuiTypes.Urgency.LOW
+			and ContractView.urgency_from_text("Extreme") == GuiTypes.Urgency.EXTREME
+			and ContractView.urgency_from_text("Medium") == GuiTypes.Urgency.MEDIUM,
+		"None reads %d" % ContractView.urgency_from_text("None"))
 	TestFixtures.check(res, "the sample crew band keeps the cap of five",
 		c0.merc_min == 1 and c0.merc_max == 3, "%d to %d" % [c0.merc_min, c0.merc_max])
 	TestFixtures.check(res, "the sample recommendations load sorted",

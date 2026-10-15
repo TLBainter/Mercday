@@ -17,6 +17,7 @@ const TYPE_STOCK_MOVE := &"stockMove"
 const TYPE_NEW_POSTINGS := &"newPostings"
 const TYPE_EXPIRY_WARNING := &"expiryWarning"
 const TYPE_EXPIRED := &"postingExpired"
+const TYPE_ODDS_DROPPED := &"oddsDropped"
 
 #Which filter kind each known type belongs to; an unknown type keeps the kind its caller passed.
 const TYPE_KINDS: Dictionary = {
@@ -27,6 +28,7 @@ const TYPE_KINDS: Dictionary = {
 	"newPostings": "Contract",
 	"expiryWarning": "Contract",
 	"postingExpired": "Contract",
+	"oddsDropped": "Contract",
 }
 
 var id: int = 0
@@ -87,12 +89,14 @@ func title_text() -> String:
 			return "Posting expires soon"
 		TYPE_EXPIRED:
 			return "Posting expired"
+		TYPE_ODDS_DROPPED:
+			return "Odds Dropped"
 	return String(type)
 
 
 func title_color() -> Color:
 	match type:
-		TYPE_CONTRACT_COMPLETED, TYPE_CONTRACT_FAILED, TYPE_NEW_POSTINGS, TYPE_EXPIRY_WARNING:
+		TYPE_CONTRACT_COMPLETED, TYPE_CONTRACT_FAILED, TYPE_NEW_POSTINGS, TYPE_EXPIRY_WARNING, TYPE_ODDS_DROPPED:
 			return TITLE_CONTRACT
 		TYPE_EXPIRED:
 			return TITLE_EXPIRED
@@ -133,6 +137,12 @@ func when_text() -> String:
 
 
 #The name line under the title: the contract, the lender, the company or the guild board.
+#The body line of an odds drop row: the posting, the odds shown at dispatch and the odds at departure.
+func odds_text() -> String:
+	return "%s: shown %d%%, now %d%%" % [String(snap.get("name", "")), int(snap.get("shown", 0)),
+		int(snap.get("departure", 0))]
+
+
 func name_text() -> String:
 	if type == TYPE_NEW_POSTINGS:
 		return BOARD_NAME

@@ -58,7 +58,8 @@ const LOCK_DEFS: Dictionary = {
 
 #One dot per tile, no counts. kind "any" reads a non-empty array, kind "flag" reads a bool.
 const DOT_SOURCES: Dictionary = {
-	&"contracts": [{"node": "/root/GameState", "method": "unclaimed_ids", "kind": "any"}],
+	&"contracts": [{"node": "/root/GameState", "method": "unclaimed_ids", "kind": "any"},
+		{"node": "/root/GameState", "method": "unseen_posting_ids", "kind": "any"}],
 	&"finance": [{"node": "/root/FinanceManager", "method": "has_offers", "kind": "flag"},
 		{"node": "/root/PromotionsManager", "method": "has_unseen", "kind": "flag"}],
 	&"legal": [{"node": "/root/LegalManager", "method": "has_unread_fine", "kind": "flag"},
@@ -68,6 +69,7 @@ const DOT_SOURCES: Dictionary = {
 #Manager signals that can change a dot; args is how many values the signal carries.
 const DOT_SIGNALS: Array[Dictionary] = [
 	{"node": "/root/GameState", "signal": "contracts_changed", "args": 0},
+	{"node": "/root/GameState", "signal": "postings_seen", "args": 0},
 	{"node": "/root/GameState", "signal": "results_recorded", "args": 1},
 	{"node": "/root/GameState", "signal": "results_seen", "args": 1},
 	{"node": "/root/FinanceManager", "signal": "offers_changed", "args": 0},
@@ -85,6 +87,7 @@ const NOTIFICATION_ROUTES: Dictionary = {
 	&"newPostings": {"key": &"contracts", "method": ""},
 	&"expiryWarning": {"key": &"contracts", "method": "select_entry"},
 	&"postingExpired": {"key": &"contracts", "method": "select_entry"},
+	&"oddsDropped": {"key": &"contracts", "method": "select_entry"},
 	&"loanOffer": {"key": &"finance", "method": "open_offer"},
 	&"stockMove": {"key": &"finance", "method": "open_stock"},
 }
@@ -92,11 +95,13 @@ const NOTIFICATION_ROUTES: Dictionary = {
 const PLAN_NAME: String = SubscriptionManager.PLAN_NAMES[SubscriptionManager.Plan.ENTERPRISE]
 const PLAN_TIP: String = "Locked. Requires %s." % PLAN_NAME
 const LOCK_DIALOG_Z: int = 150
+const SETTINGS_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/SettingsDialog.tscn")
 
 @export var autostart: bool = true
 
 var _wired: bool = false
 var _dialog: FeatureLockDialog = null
+var _settings: SettingsDialog = null
 
 @onready var root: Control = $Root
 @onready var menu_grid: MenuGrid = $Root/MenuGrid
@@ -108,6 +113,8 @@ var _dialog: FeatureLockDialog = null
 @onready var popup_window: SubWindow = $Root/Popup
 @onready var description_label: Label = $Root/Description
 @onready var fly_layer: MoneyFly = $Root/MoneyFly
+@onready var map_labels: MapLabels = $Root/MapLabels
+@onready var hud_tip: HudTooltip = $Root/HudTooltip
 
 
 func _ready() -> void:
@@ -142,12 +149,25 @@ func _wire() -> void:
 	GameState.open_contracts_requested.connect(_on_open_contracts_requested)
 	SubscriptionManager.changed.connect(refresh_locks)
 	mail_button.toggled.connect(_on_mail_toggled)
+	settings_button.toggled.connect(_on_settings_toggled)
 	MailCenter.open_requested.connect(open_mail)
 	_connect_dot_signals()
 	if not bell_slot.notification_opened.is_connected(open_notification):
 		bell_slot.notification_opened.connect(open_notification)
 	refresh_locks()
 	refresh_dots()
+	_wire_tips()
+
+
+#The HUD tips open clear of the shown map labels and fade the labels under them.
+func _wire_tips() -> void:
+	hud_tip.avoid_source = map_labels.shown_rects
+	hud_tip.cover_sink = map_labels.set_cover
+	hud_tip.attach(bottom_bar.time_menu().calendar_button_node, CalendarButton.TOOLTIP)
+	hud_tip.attach(mail_button, MailButton.MAIL_TIP)
+	hud_tip.attach(settings_button, SettingsButton.TOOLTIP)
+	hud_tip.attach(bell_slot, NotificationBell.BELL_TIP)
+	hud_tip.attach(bottom_bar.money_menu().expenses_label, MoneyMenu.EXPENSES_TIP)
 
 
 func _wire_button(btn: GridMenuButton, entry: Dictionary) -> void:
@@ -271,7 +291,32 @@ func _on_go_to_plans_requested(target: Dictionary) -> void:
 	var setup: Callable = func(view: Node) -> void:
 		if view.has_method("open_target"):
 			view.call("open_target", props)
-	open_viewer(&"mercday", setup)
+	var view: Node = open_viewer(&"mercday", setup)
+	if view != null:
+		view.tree_exiting.connect(_on_mercday_exiting, CONNECT_ONE_SHOT)
+
+
+#Closing the Mercday window ends a plans trip, so a held result reopens on the contract board. A
+#swap to another viewer is not a close and drops the trip instead.
+func _on_mercday_exiting() -> void:
+	if popup_window.current() != null:
+		GameState.take_result_return()
+		return
+	_reopen_held_result.call_deferred()
+
+
+#The window is mid-removal when the viewer leaves the tree and cannot take a child yet, so the
+#board opens a frame later.
+func _reopen_held_result() -> void:
+	var entry_id: int = GameState.take_result_return()
+	if entry_id < 0 or popup_window.current() != null:
+		return
+	if not GameState.is_unclaimed(entry_id):
+		return
+	var setup: Callable = func(view: Node) -> void:
+		if view.has_method("select_entry"):
+			view.call("select_entry", entry_id)
+	open_viewer(&"contracts", setup)
 
 
 func _on_open_hiring_requested(_campaign_id: int) -> void:
@@ -343,6 +388,28 @@ func lock_props(key: StringName) -> Dictionary:
 		"verb": String(row["verb"]),
 		"upgrade_end": String(row.get("upgrade_end", "!")),
 	}
+
+
+#Opens the settings dialog, made on first use, and presses the gear to match.
+func open_settings() -> SettingsDialog:
+	if _settings == null or not is_instance_valid(_settings):
+		_settings = SETTINGS_SCENE.instantiate() as SettingsDialog
+		root.add_child(_settings)
+		_settings.closed.connect(_on_settings_closed)
+	settings_button.set_open(true)
+	_settings.open_settings()
+	return _settings
+
+
+func _on_settings_toggled(on: bool) -> void:
+	if on:
+		open_settings()
+	elif _settings != null and is_instance_valid(_settings) and _settings.is_open():
+		_settings.close()
+
+
+func _on_settings_closed() -> void:
+	settings_button.set_open(false)
 
 
 func open_lock_dialog(key: StringName) -> FeatureLockDialog:

@@ -7,37 +7,121 @@ const INTERIOR_PREFIX := "Interior:"
 const CAVERN := "Cavern"
 const DUNGEON := "Dungeon"
 const URBAN := "Urban"
+#Water fights on its nations' land and Open Water on the Shore row until ship battles exist (Codecks #901).
+const WATER := "Water"
 const MAX_PARENT_HOPS := 8
+#Location Types that are also Knowledge names (area_knowledges).
+const CITY_LAYERS: Array[String] = ["Undercity", "Uppercity"]
 
 #The text of the last field_for pick, for the contract log.
 static var last_draw: String = ""
 
 
-#Walks the parent chain for the first Environment that is neither blank nor Urban.
+#The first of terrain_environments(), or "".
 static func terrain_environment(loc: LocationData) -> String:
+	var envs: Array[String] = terrain_environments(loc)
+	return envs[0] if not envs.is_empty() else ""
+
+
+#The location's own Environment unless blank, Urban or Water; else the distinct ones of its nations; else up the parents.
+static func terrain_environments(loc: LocationData) -> Array[String]:
+	var out: Array[String] = []
+	if loc == null:
+		return out
+	var own: String = loc.environment.strip_edges()
+	if _routes(own):
+		out.append(own)
+		return out
+	for nation_name: String in loc.nations:
+		if nation_name == loc.location_name:
+			continue
+		var env: String = _walk(DataManager.locations.get(nation_name, null) as LocationData)
+		if env != "" and not out.has(env):
+			out.append(env)
+	if out.is_empty():
+		var env: String = _walk(loc.parent)
+		if env != "":
+			out.append(env)
+	return out
+
+
+#Knowledges every check at loc gains: the Country up the parent chain (else the listed nations), the geography (Urban
+#when the nearest set Environment is Urban, else terrain_environment), and Undercity or Uppercity when any location in
+#the chain has that Location Type. Only names in the Knowledges catalogue are kept.
+static func area_knowledges(loc: LocationData) -> Array[String]:
+	var found: Array[String] = []
+	if loc == null:
+		return found
+	var nation: String = ""
+	var nearest_env: String = ""
 	var node: LocationData = loc
+	for _hop: int in range(MAX_PARENT_HOPS + 1):
+		if node == null:
+			break
+		if nation == "" and node.location_type == ContractDataValidator.NATION_TYPE:
+			nation = node.location_name
+		if nearest_env == "":
+			nearest_env = node.environment.strip_edges()
+		if CITY_LAYERS.has(node.location_type):
+			found.append(node.location_type)
+		node = node.parent
+	var names: Array[String] = []
+	if nation != "":
+		names.append(nation)
+	else:
+		names.append_array(loc.nations)
+	names.append(URBAN if nearest_env == URBAN else terrain_environment(loc))
+	names.append_array(found)
+	var out: Array[String] = []
+	for knowledge: String in names:
+		if knowledge != "" and not out.has(knowledge) and DataManager.knowledges.has(knowledge):
+			out.append(knowledge)
+	return out
+
+
+static func _routes(env: String) -> bool:
+	return env != "" and env != URBAN and env != WATER
+
+
+static func _walk(start: LocationData) -> String:
+	var node: LocationData = start
 	for _hop: int in range(MAX_PARENT_HOPS):
 		if node == null:
 			break
 		var env: String = node.environment.strip_edges()
-		if env != "" and env != URBAN:
+		if _routes(env):
 			return env
 		node = node.parent
 	return ""
 
 
-#Exterior and Cavern Area rows naming that Environment with a weight above 0, in sheet order.
+#Exterior and Cavern Area rows naming those Environments with a weight above 0, in sheet order; with more than one
+#Environment each is scaled to a total of 100 before the sum.
 static func candidates(loc: LocationData) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var env: String = terrain_environment(loc).to_lower()
-	if env == "":
+	var envs: Array[String] = terrain_environments(loc)
+	if envs.is_empty():
 		return out
+	var drawn: Array[Dictionary] = []
 	for area: Dictionary in DataManager.areas_pool:
-		if not drawable(area):
+		if drawable(area):
+			drawn.append(area)
+	var sums: Array[int] = []
+	sums.resize(drawn.size())
+	sums.fill(0)
+	for env_name: String in envs:
+		var env: String = env_name.to_lower()
+		var total: int = 0
+		for area: Dictionary in drawn:
+			total += maxi(0, int((area.get("environments", {}) as Dictionary).get(env, 0)))
+		if total <= 0:
 			continue
-		var weight: int = int((area.get("environments", {}) as Dictionary).get(env, 0))
-		if weight > 0:
-			out.append({"area": area, "weight": weight})
+		for i: int in range(drawn.size()):
+			var weight: int = maxi(0, int((drawn[i].get("environments", {}) as Dictionary).get(env, 0)))
+			sums[i] += weight if envs.size() == 1 else roundi(weight * 100.0 / total)
+	for i: int in range(drawn.size()):
+		if sums[i] > 0:
+			out.append({"area": drawn[i], "weight": sums[i]})
 	return out
 
 
@@ -51,7 +135,7 @@ static func drawable(area: Dictionary) -> bool:
 	return area_type == "Exterior" or area_type == CAVERN or area_type == DUNGEON
 
 
-#The rows a Terrain Odds entry may force; a TBD row never is.
+#The rows a Terrain Odds entry may force.
 static func odds_allowed(area: Dictionary) -> bool:
 	var area_type: String = String(area.get("type", ""))
 	return drawable(area) or area_type == "City" or area_type == "Interior"
@@ -61,7 +145,11 @@ static func describe(loc: LocationData) -> String:
 	var list: Array[Dictionary] = candidates(loc)
 	if list.is_empty():
 		return "none"
-	return "%s: %s" % [terrain_environment(loc), weights_text(list)]
+	return "%s: %s" % [env_text(loc), weights_text(list)]
+
+
+static func env_text(loc: LocationData) -> String:
+	return "/".join(PackedStringArray(terrain_environments(loc)))
 
 
 static func weights_text(list: Array[Dictionary]) -> String:
@@ -122,7 +210,7 @@ static func draw(loc: LocationData, contract: ContractData) -> Dictionary:
 		if roll <= 0:
 			picked = entry["area"] as Dictionary
 			break
-	return {"area": picked, "how": "%s (%s)" % [terrain_environment(loc), weights_text(list)]}
+	return {"area": picked, "how": "%s (%s)" % [env_text(loc), weights_text(list)]}
 
 
 static func field_for(event: EventData, location: LocationData, size_a: int, size_b: int,

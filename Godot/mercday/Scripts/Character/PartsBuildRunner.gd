@@ -17,6 +17,9 @@ func _initialize() -> void:
 		print("PARTS %s %s" % [slot, " ".join(bits)])
 	for g: String in res["palettes"]:
 		print("PALETTE %s rows=%d" % [g, int(res["palettes"][g]["rows"])])
+	var folds: Dictionary = res.get("folds", {})
+	for slot: String in folds:
+		print("FOLDS %s %d" % [slot, int(folds[slot])])
 	var errors: Array = res["errors"]
 	for e: String in errors.slice(0, 40):
 		print("ERROR " + e)

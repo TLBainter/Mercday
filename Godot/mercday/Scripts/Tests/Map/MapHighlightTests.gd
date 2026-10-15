@@ -20,6 +20,9 @@ class Rig extends RefCounted:
 		hl.gate = gate
 		hl.lift = lift
 		lift.gate = gate
+		var ms: MapSettlements = MapSettlements.new()
+		ms._rows = [{"nation": 1}, {"nation": 1}, {"nation": 1}, {"nation": 1}, {"nation": 2}]
+		hl.settlements = ms
 		for kind: int in [NAT, SETTLE]:
 			for id: int in IDS:
 				for ch: int in 4:

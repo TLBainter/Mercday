@@ -13,6 +13,8 @@ static func run() -> bool:
 	_case_npc_battle(res)
 	_case_should_run(res)
 	_case_threshold(res)
+	_case_contract_percent(res)
+	_case_unsavory_opinion(res)
 	_case_first_time(res)
 	_case_gate(res)
 	_case_several(res)
@@ -85,7 +87,7 @@ static func _gate_detail() -> String:
 static func _case_qualifies(res: Dictionary) -> void:
 	var none: Array[MercenaryData] = []
 	var plain := ContractFixtures.bare_run(none)
-	var marked := ContractFixtures.bare_run(none, 0.0, true)
+	var marked := ContractFixtures.bare_run(none, 0.0, 100)
 	TestFixtures.check(res, "qualifies_bar", BetrayalSystem.qualifies(_merc("A", 40.0, 50.0), plain),
 		"unsavory 50, unmarked contract")
 	TestFixtures.check(res, "qualifies_below_bar", not BetrayalSystem.qualifies(_merc("B", 40.0, 49.9), plain),
@@ -127,7 +129,7 @@ static func _case_threshold(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = [_merc("Ada", 40.0, 0.0), _merc("Bo", 40.0, 0.0), t]
 	var p: Dictionary = _pass(team, [1])
 	var st: BattleState = p["state"]
-	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 = -20.0 -> betrays" % TRAITOR
+	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 minus Contract 0.0 = -20.0 -> betrays" % TRAITOR
 	var got: String = _first(st.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "threshold_fires", _only(p["switched"], t) and (st.teams[1] as Array).has(t),
 		"d100 1 against -20")
@@ -141,6 +143,55 @@ static func _case_threshold(res: Dictionary) -> void:
 	TestFixtures.check(res, "threshold_holds", (p2["switched"] as Array).is_empty() and (st2.teams[0] as Array).has(h),
 		_first(st2.pre_battle_lines, "BETRAYAL ROLL: "))
 	_drained(res, "threshold_hold_drained")
+
+
+#Contract Unsavory 60 at scale 0.5 cuts the threshold by 30 against the same forced roll; a clean merc needs a percent.
+static func _case_contract_percent(res: Dictionary) -> void:
+	var cuts: Array[float] = []
+	for pct: int in [0, 60]:
+		BetrayalSystem.reset()
+		var t := _merc(TRAITOR, 40.0, 60.0)
+		var team: Array[MercenaryData] = [_merc("Ada", 40.0, 0.0), _merc("Bo", 40.0, 0.0), t]
+		var cr := ContractFixtures.bare_run(team)
+		cr.contract.unsavory = pct
+		var st := TestFixtures.battle_state(_copy(team), _foes())
+		BetrayalSystem.forced_rolls.assign([1, 1, 1])
+		BetrayalSystem.run_pre_battle(cr, st, team)
+		var line: String = _first(st.pre_battle_lines, "BETRAYAL ROLL: %s " % TRAITOR)
+		var tail: String = line.get_slice(" = ", 1).get_slice(" ", 0)
+		cuts.append(float(tail))
+		var want: String = "minus Contract %.1f = " % (float(pct) * 0.5)
+		TestFixtures.check(res, "contract_pct_line_%d" % pct, line.contains(want), line)
+	TestFixtures.check(res, "contract_pct_gap", is_equal_approx(cuts[0] - cuts[1], 30.0),
+		"thresholds %.1f and %.1f" % [cuts[0], cuts[1]])
+	BetrayalSystem.reset()
+	var none: Array[MercenaryData] = []
+	var clean := _merc("C", 40.0, 0.0)
+	var results: Array[bool] = []
+	for pct: int in [0, 1, 60]:
+		var cr := ContractFixtures.bare_run(none)
+		cr.contract.unsavory = pct
+		results.append(BetrayalSystem.qualifies(clean, cr))
+	TestFixtures.check(res, "contract_pct_clean_qualifies", str(results) == "[false, true, true]", str(results))
+
+
+#A merc 40 points under a 60% contract loses 4 opinion; one above it keeps it; a 0% contract writes nothing.
+static func _case_unsavory_opinion(res: Dictionary) -> void:
+	var low := _merc("Low", 40.0, 20.0)
+	var high := _merc("High", 40.0, 70.0)
+	low.guild_opinion = 0
+	high.guild_opinion = 0
+	var team: Array[MercenaryData] = [low, high]
+	var cr := ContractFixtures.bare_run(team)
+	cr.contract.unsavory = 60
+	var lines: Array[String] = ContractManager._unsavory_opinion(cr)
+	TestFixtures.check(res, "opinion_low_loses", low.guild_opinion == -4, "opinion %d" % low.guild_opinion)
+	TestFixtures.check(res, "opinion_high_keeps", high.guild_opinion == 0, "opinion %d" % high.guild_opinion)
+	TestFixtures.check(res, "opinion_line", lines.size() == 1
+		and lines[0] == "UNSAVORY: Low loses 4 opinion (contract 60%, merc 20)", str(lines))
+	cr.contract.unsavory = 0
+	TestFixtures.check(res, "opinion_zero_contract", ContractManager._unsavory_opinion(cr).is_empty()
+		and low.guild_opinion == -4, "opinion %d" % low.guild_opinion)
 
 
 static func _case_first_time(res: Dictionary) -> void:
@@ -435,7 +486,7 @@ static func _case_review(res: Dictionary) -> void:
 	var uneven: Array[MercenaryData] = [_merc("Bo", 20.0, 0.0), _merc("Cy", 20.0, 0.0), _merc(TRAITOR, 80.0, 60.0)]
 	var p: Dictionary = _pass(uneven, [1])
 	var st2: BattleState = p["state"]
-	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 = -20.0 -> betrays" % TRAITOR
+	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 minus Contract 0.0 = -20.0 -> betrays" % TRAITOR
 	var got: String = _first(st2.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "review_party_luck", got == want, got)
 	_drained(res, "review_party_luck_drained")
@@ -493,7 +544,7 @@ static func _case_end_to_end(res: Dictionary) -> void:
 			str(contract != null), str(event != null), places.size()])
 		return
 	contract.difficulty = 1.0
-	contract.unsavory = false
+	contract.unsavory = 0
 	var lines: Array[String] = []
 	var cr: ContractRun = ContractFixtures.contract_run(contract, mercs, places[randi() % places.size()],
 		func(line: String) -> void: lines.append(line))

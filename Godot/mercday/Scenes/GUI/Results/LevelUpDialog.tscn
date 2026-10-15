@@ -1,0 +1,129 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Results/LevelUpDialog.gd" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/MercPortrait.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/LevelBadge.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="5"]
+[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres" id="6"]
+[ext_resource type="Script" path="res://Scripts/GUI/Results/BadgeBurst.gd" id="7"]
+
+[node name="LevelUpDialog" instance=ExtResource("1")]
+script = ExtResource("2")
+backdrop_closes = false
+free_on_close = true
+confirm_text = "Close"
+confirm_kind = &"go"
+
+[node name="Head" parent="Box/Pad/Rows"]
+theme_override_constants/separation = 6
+
+[node name="Kicker" parent="Box/Pad/Rows/Head"]
+theme_override_font_sizes/font_size = 11
+
+[node name="Title" parent="Box/Pad/Rows/Head/TitleRow"]
+theme_override_colors/font_color = Color(0.94902, 0.54902, 0.156863, 1)
+clip_text = true
+
+[node name="Body" type="HBoxContainer" parent="Box/Pad/Rows"]
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Left" type="VBoxContainer" parent="Box/Pad/Rows/Body"]
+theme_override_constants/separation = 6
+
+[node name="Frame" type="PanelContainer" parent="Box/Pad/Rows/Body/Left"]
+theme_type_variation = &"DeepInsetPanel"
+
+[node name="Portrait" parent="Box/Pad/Rows/Body/Left/Frame" instance=ExtResource("3")]
+layout_mode = 2
+pixel_size = 192
+full_body = true
+show_badge = false
+
+[node name="Name" type="Label" parent="Box/Pad/Rows/Body/Left"]
+theme_override_fonts/font = ExtResource("6")
+theme_override_font_sizes/font_size = 14
+clip_text = true
+
+[node name="Sub" type="Label" parent="Box/Pad/Rows/Body/Left"]
+visible = false
+theme_override_colors/font_color = Color(0.541176, 0.592157, 0.678431, 1)
+theme_override_font_sizes/font_size = 11
+clip_text = true
+
+[node name="Right" type="VBoxContainer" parent="Box/Pad/Rows/Body"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Badge" type="CenterContainer" parent="Box/Pad/Rows/Body/Right"]
+
+[node name="Burst" type="Control" parent="Box/Pad/Rows/Body/Right/Badge"]
+mouse_filter = 2
+script = ExtResource("7")
+
+[node name="Level" parent="Box/Pad/Rows/Body/Right/Badge" instance=ExtResource("4")]
+layout_mode = 2
+size_mode = 2
+
+[node name="ChangeScroll" type="ScrollContainer" parent="Box/Pad/Rows/Body/Right"]
+custom_minimum_size = Vector2(0, 164)
+horizontal_scroll_mode = 0
+
+[node name="Changes" type="VBoxContainer" parent="Box/Pad/Rows/Body/Right/ChangeScroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Detail" type="PanelContainer" parent="Box/Pad/Rows/Body/Right"]
+size_flags_vertical = 3
+theme_type_variation = &"DeepInsetPanel"
+
+[node name="DetailBox" type="VBoxContainer" parent="Box/Pad/Rows/Body/Right/Detail"]
+theme_override_constants/separation = 8
+
+[node name="Tabs" type="HBoxContainer" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox"]
+theme_override_constants/separation = 6
+
+[node name="Lifepath" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox/Tabs" instance=ExtResource("5")]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Lifepath"
+clip_text = true
+min_size = Vector2(0, 28)
+active_kind = &"orange"
+
+[node name="Perks" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox/Tabs" instance=ExtResource("5")]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Perks"
+clip_text = true
+min_size = Vector2(0, 28)
+active_kind = &"orange"
+
+[node name="Skills" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox/Tabs" instance=ExtResource("5")]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Skills"
+clip_text = true
+min_size = Vector2(0, 28)
+active_kind = &"orange"
+
+[node name="PaneScroll" type="ScrollContainer" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Pane" type="VBoxContainer" parent="Box/Pad/Rows/Body/Right/Detail/DetailBox/PaneScroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Confirm" parent="Box/Pad/Rows/Buttons"]
+custom_minimum_size = Vector2(120, 36)
+min_size = Vector2(120, 36)
+theme_override_fonts/font = ExtResource("6")
+theme_override_font_sizes/font_size = 12

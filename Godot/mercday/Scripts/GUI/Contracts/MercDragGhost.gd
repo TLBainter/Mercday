@@ -1,56 +1,62 @@
 class_name MercDragGhost extends Control
 
-#What the cursor carries while a merc is dragged: a copy of the roster row on its own panel, faded,
-#hung off the point the drag was grabbed at so the row stays under the pointer instead of jumping its
-#corner there. Godot parks the preview's origin on the cursor every motion, so the row rides a
-#negative offset. The source row or slot dims itself while this is out.
+#What the cursor carries while a merc is dragged: the merc's full-body sprite at 2x, centred on the cursor
+#and faded. The source row or slot dims itself while this is out.
 
 const GHOST_ALPHA: float = 0.9
-const ROW_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchRosterItem.tscn")
-const BOX_RING: Color = GuiColors.BLUE_HI
-const BOX_RING_WIDTH: int = 2
+const GHOST_SIZE: int = 128
+#A preview is top level under the source's frame, so it takes no z from it; it must clear every frame.
+const GHOST_Z: int = TooltipPanel.TOOLTIP_Z
+const PORTRAIT_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/MercPortrait.tscn")
 
-var _row: DispatchRosterItem = null
-var _box: StyleBoxFlat = null
+#The ghost last handed to set_drag_preview while it is out; tests read it.
+static var last_preview: MercDragGhost = null
+
+var _portrait: MercPortrait = null
 
 
-#row_size below the row scene's own minimum falls back to that minimum; grab is clamped into it.
-static func build(view: MercView, stars: float, row_size: Vector2, grab: Vector2) -> MercDragGhost:
+static func build(view: MercView) -> MercDragGhost:
 	var ghost := MercDragGhost.new()
 	ghost.name = "MercDragGhost"
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ghost.modulate = Color(1.0, 1.0, 1.0, GHOST_ALPHA)
-	var carried: DispatchRosterItem = ROW_SCENE.instantiate()
-	carried.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var wanted := Vector2(maxf(row_size.x, carried.custom_minimum_size.x),
-		maxf(row_size.y, carried.custom_minimum_size.y))
-	ghost._row = carried
-	ghost._box = GuiStyle.flat(GuiColors.BOX_BG, BOX_RING_WIDTH, BOX_RING, 0.0)
-	ghost.custom_minimum_size = wanted
-	ghost.add_child(carried)
-	carried.set_merc(view, stars, false)
-	carried.set_status_visible(false)
-	carried.size = wanted
-	carried.position = -Vector2(clampf(grab.x, 0.0, wanted.x), clampf(grab.y, 0.0, wanted.y))
+	ghost.custom_minimum_size = Vector2(GHOST_SIZE, GHOST_SIZE)
+	ghost.z_index = GHOST_Z
+	var portrait := PORTRAIT_SCENE.instantiate() as MercPortrait
+	portrait.full_body = true
+	portrait.pixel_size = GHOST_SIZE
+	portrait.show_badge = false
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.add_child(portrait)
+	portrait.set_merc(view)
+	portrait.position = -Vector2(GHOST_SIZE, GHOST_SIZE) * 0.5
+	ghost._portrait = portrait
 	return ghost
 
 
 #The ghost waits on the viewport: set_drag_preview is only legal once a drag is under way.
-static func attach(source: Control, view: MercView, stars: float, row_size: Vector2, grab: Vector2) -> void:
+static func attach(source: Control, view: MercView) -> void:
 	if source.is_inside_tree() and source.get_viewport().gui_is_dragging():
-		source.set_drag_preview(build(view, stars, row_size, grab))
+		var ghost: MercDragGhost = build(view)
+		source.set_drag_preview(ghost)
+		if ghost.is_inside_tree():
+			last_preview = ghost
 
 
-func row() -> DispatchRosterItem:
-	return _row
+static func clear_last_preview() -> void:
+	last_preview = null
 
 
-func box() -> StyleBoxFlat:
-	return _box
+func _ready() -> void:
+	#A one-shot render can land before the sprite is drawn; the ghost lives only for the drag.
+	if _portrait != null and _portrait.view != null:
+		_portrait.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
-#The ghost is the parent, so the panel lands under the row it carries.
-func _draw() -> void:
-	if _row == null or _box == null:
-		return
-	draw_style_box(_box, Rect2(_row.position, _row.size))
+func _exit_tree() -> void:
+	if last_preview == self:
+		last_preview = null
+
+
+func portrait() -> MercPortrait:
+	return _portrait

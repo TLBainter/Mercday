@@ -82,10 +82,13 @@ static func show_invest(host: Node, company_id: int) -> ViewerPopup:
 
 
 #The View Applicants window: the Finance window on its Hiring page alone, held to one campaign.
-static func show_hiring(host: Node, campaign_id: int) -> ViewerPopup:
+#A fit_contract makes the page rate every applicant against that contract alone.
+static func show_hiring(host: Node, campaign_id: int, fit_contract: ContractData = null) -> ViewerPopup:
 	var setup := func(node: Node) -> void:
 		if "hiring_only" in node:
 			node.hiring_only = true
 		if "fixed_campaign" in node:
 			node.fixed_campaign = campaign_id
+		if "fit_contract" in node:
+			node.fit_contract = fit_contract
 	return show_scene(host, FINANCE_PATH, HIRING, setup)

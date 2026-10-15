@@ -19,6 +19,7 @@ const WORLD_BANNED: Array[String] = [
 	"shader_parameter/nation_field", "shader_parameter/map_",
 ]
 const GLOBALS: Array[StringName] = [&"map_cell_index", &"map_palette", &"map_nation_field"]
+const LAYER_GLOBALS: Array[StringName] = [&"map_show_relief", &"map_show_color", &"map_block_level"]
 const TERRAIN_SHADER: String = "res://Scripts/Map/Shaders/map_terrain.gdshader"
 const WORLD_SCRIPT: String = "res://Scripts/Map/View/MapWorld.gd"
 const HUD_SCENE: String = "res://Scenes/GUI/HUD/GameHUD.tscn"
@@ -33,7 +34,9 @@ const WAIT_FRAMES: int = 300
 const TOOL_SCRIPTS: Array[String] = [
 	"MapView", "MapCamera", "MapLayer", "MapRenderGate", "MapConst", "MapEase", "MapGroupState", "MapSpace",
 	"MapUniforms", "MapChunkIndex", "MapData", "MapNations", "MapPalette", "MapWorldBind", "MapWorld", "MapRng",
-	"MapPlacementSet", "MapInstanceChunk",
+	"MapPlacementSet", "MapInstanceChunk", "MapLabelSet", "MapRegion",
+	"MapSettlements", "MapLabels", "MapLabelStyle", "LabelTooltip",
+	"RouteNetwork", "RouteNode", "RouteEdge", "RouteGraph", "RoutePath", "RouteHeap",
 ]
 const MAP_DIR: String = "res://Scripts/Map"
 const TERRAIN_PATH: String = "Container/Viewport/World/Terrain"
@@ -50,6 +53,7 @@ static func run(host: Node) -> bool:
 	_case_gate_table(res)
 	_case_camera_defaults(res)
 	_case_world_scene(res)
+	_case_layer_toggles(res)
 	_case_view_instance(res)
 	_case_plugin(res)
 	if MapTestFixtures.require_baked(res, "terrain/index.tres"):
@@ -161,7 +165,8 @@ static func _case_world_scene(res: Dictionary) -> void:
 		kids.append(order[i])
 		if not String((blocks[order[i]] as Array)[0]).contains("parent=\".\""):
 			bad_parent.append(order[i])
-	var want: Array[String] = ["Env", "Camera", "Terrain", "Foliage", "Ground", "Water", "Placements"]
+	var want: Array[String] = ["Env", "Camera", "Terrain", "Foliage", "Ground", "Settlements", "Forts", "Routes",
+			"Rail", "Water", "Placements"]
 	TestFixtures.check(res, "World.tscn children in order", kids == want, str(kids))
 	TestFixtures.check(res, "World.tscn children parent the root", bad_parent.is_empty(), str(bad_parent))
 	var root_id: String = _ext_id(text, WORLD_SCRIPT)
@@ -256,6 +261,33 @@ static func _gd_files(dir: String) -> Array[String]:
 	return out
 
 
+static func _case_layer_toggles(res: Dictionary) -> void:
+	var project: String = _text("res://project.godot")
+	var shader: String = _text("res://Scripts/Map/Shaders/map_common.gdshaderinc")
+	var missing: Array[String] = []
+	for g: StringName in LAYER_GLOBALS:
+		if not project.contains("\n%s={" % g):
+			missing.append("project.godot %s" % g)
+		if not shader.contains("global uniform") or not shader.contains(String(g)):
+			missing.append("shader %s" % g)
+		if not MapUniforms.NAMES.has(g):
+			missing.append("MapUniforms %s" % g)
+	TestFixtures.check(res, "layer toggle globals declared", missing.is_empty(), str(missing))
+	var world: String = _text(MapData.WORLD_SCENE)
+	var props: Array[String] = []
+	for p: Dictionary in (load(WORLD_SCRIPT) as Script).get_script_property_list():
+		props.append(String(p["name"]))
+	var bad: Array[String] = []
+	for prop: String in MapWorld.LAYER_NODES:
+		if not props.has(prop):
+			bad.append("export " + prop)
+		for node_name: String in MapWorld.LAYER_NODES[prop]:
+			if not world.contains("[node name=\"%s\"" % node_name):
+				bad.append("node " + node_name)
+	TestFixtures.check(res, "layer toggles map to exports and World.tscn nodes", bad.is_empty(), str(bad))
+	TestFixtures.check(res, "World.tscn saves no hidden node", not world.contains("visible = false"), "")
+
+
 static func _case_tool_list(res: Dictionary) -> void:
 	var files: Array[String] = _gd_files(MAP_DIR)
 	var bad: Array[String] = []
@@ -271,10 +303,8 @@ static func _case_tool_list(res: Dictionary) -> void:
 
 
 static func _expected(locked: bool, held: bool, dirty: bool, editor: bool) -> int:
-	if editor:
+	if editor or locked:
 		return SubViewport.UPDATE_ONCE if dirty else SubViewport.UPDATE_DISABLED
-	if locked:
-		return SubViewport.UPDATE_DISABLED
 	if held:
 		return SubViewport.UPDATE_ALWAYS
 	return SubViewport.UPDATE_ONCE if dirty else SubViewport.UPDATE_DISABLED

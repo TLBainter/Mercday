@@ -3,8 +3,7 @@ class_name ContractFilterPanel extends DropPanel
 
 #The contract list filter popup: one check row per status, the difficulty, reward and distance
 #ranges and a Reset that puts every pick back to the board defaults. The rows read top to bottom
-#Available, Active, Completed, Failed, Unclaimed Results, Rejected, Expired (README I5), with the
-#unclaimed row indented under the two outcomes it stands in for.
+#Available, Active, Unclaimed Results, Completed, Failed, Rejected, Expired, all at one indent.
 
 signal filters_changed(filter: Dictionary)
 
@@ -13,13 +12,13 @@ signal filters_changed(filter: Dictionary)
 const OPTIONS: Array[Dictionary] = [
 	{"node": "Available", "key": "show_available"},
 	{"node": "Active", "key": "show_active"},
+	{"node": "Unclaimed", "key": "show_unclaimed"},
 	{"node": "Completed", "key": "show_completed"},
 	{"node": "Failed", "key": "show_failed"},
-	{"node": "UnclaimedWrap/Unclaimed", "key": "show_unclaimed"},
 	{"node": "Rejected", "key": "show_rejected"},
 	{"node": "Expired", "key": "show_expired"},
 ]
-const INDENT_PX: int = 24
+const DIFFICULTY_STEP: float = 0.5
 const RANGE_KEYS: Array[String] = ["difficulty_min", "difficulty_max", "reward_min",
 	"reward_max", "max_distance"]
 
@@ -27,7 +26,7 @@ const RANGE_KEYS: Array[String] = ["difficulty_min", "difficulty_max", "reward_m
 	set(value):
 		show_available = value
 		_push("show_available")
-@export var show_active: bool = true:
+@export var show_active: bool = false:
 	set(value):
 		show_active = value
 		_push("show_active")
@@ -53,7 +52,6 @@ const RANGE_KEYS: Array[String] = ["difficulty_min", "difficulty_max", "reward_m
 		_push("show_expired")
 
 @onready var statuses: VBoxContainer = $Rows/Statuses
-@onready var indent_wrap: MarginContainer = $Rows/Statuses/UnclaimedWrap
 @onready var difficulty: DualSlider = $Rows/Difficulty/Slider
 @onready var reward: DualSlider = $Rows/Reward/Slider
 @onready var max_distance: PixelSlider = $Rows/MaxDistance/Slider
@@ -69,7 +67,6 @@ var _quiet: bool = false
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
-	indent_wrap.add_theme_constant_override("margin_left", INDENT_PX)
 	for option: Dictionary in OPTIONS:
 		var key: String = str(option["key"])
 		var row: FilterCheckRow = row_of(key)
@@ -84,10 +81,15 @@ func _ready() -> void:
 	_apply(caps)
 
 
-#Reads the extremes off the contracts on the board and keeps the picks inside the new caps.
+#Reads the extremes off the contracts on the board. A pick still sitting on the old cap or floor
+#follows the new one, so a new posting past it is listed; a pick the player moved stays, clamped.
 func configure(views: Array[ContractView]) -> void:
+	var previous: Dictionary = caps
 	caps = ContractList.default_filter(views)
 	var current: Dictionary = filter() if is_node_ready() else caps.duplicate()
+	for key: String in RANGE_KEYS:
+		if _on_cap(key, float(current[key]), float(previous[key])):
+			current[key] = caps[key]
 	_apply(_clamped(current))
 
 
@@ -147,14 +149,6 @@ func row_labels() -> Array[String]:
 	return out
 
 
-func indent_of(key: String) -> int:
-	var row: FilterCheckRow = row_of(key)
-	if row == null:
-		return 0
-	var box: MarginContainer = row.get_parent() as MarginContainer
-	return 0 if box == null else box.get_theme_constant("margin_left")
-
-
 func _apply(values: Dictionary) -> void:
 	if not is_node_ready():
 		return
@@ -163,7 +157,7 @@ func _apply(values: Dictionary) -> void:
 		var key: String = str(option["key"])
 		if values.has(key):
 			set(key, bool(values[key]))
-	_set_track(difficulty, 5.0, 0.5)
+	_set_track(difficulty, 5.0, DIFFICULTY_STEP)
 	difficulty.set_range_silent(float(values.get("difficulty_min", 0.0)),
 		float(values.get("difficulty_max", 5.0)))
 	_set_track(reward, float(caps["reward_max"]), 1.0)
@@ -185,6 +179,12 @@ func _show_values() -> void:
 	difficulty_value.text = "%.1f - %.1f" % [difficulty.low, difficulty.high]
 	reward_value.text = "%.0f N - %.0f N" % [reward.low, reward.high]
 	distance_value.text = "%.0f km" % max_distance.value
+
+
+#The slider shows a cap on its step grid, so a pick on the grid point nearest the cap counts as on it.
+func _on_cap(key: String, pick: float, cap: float) -> bool:
+	var step: float = DIFFICULTY_STEP if key.begins_with("difficulty") else 1.0
+	return is_equal_approx(pick, snappedf(cap, step))
 
 
 #Every pick pulled inside the caps the board allows, so a stale filter never hides everything.

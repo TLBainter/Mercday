@@ -14,6 +14,8 @@ class_name ActiveRun extends Resource
 @export var entry_id: int = -1
 #The minute the team leaves: the dispatch minute by day, the next 6:00 for a night dispatch.
 @export var depart_minute: int = -1
+#The Dispatch window's prepared odds model, kept so departure can re-price the same field.
+var model: OddsModel = null
 
 
 func uids() -> Array[int]:

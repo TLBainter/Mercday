@@ -92,6 +92,8 @@ static func _case_custom0(res: Dictionary, idx: MapChunkIndex, level: Image, nat
 	var bad_tag: Array[String] = []
 	var bad_nation: Array[String] = []
 	var bad_height: Array[String] = []
+	var tm: String = MapData.BAKED_DIR + "trail_mask.res"
+	var trail: Image = load(tm) as Image if ResourceLoader.exists(tm) else null
 	var tops: int = 0
 	var sides: int = 0
 	for i: int in range(0, idx.coords.size(), SAMPLE_STEP):
@@ -120,7 +122,9 @@ static func _case_custom0(res: Dictionary, idx: MapChunkIndex, level: Image, nat
 			var b: Vector2i = MapSpace.img_to_block(MapSpace.map_to_img(Vector2(mid.x, mid.z)))
 			if (tags[base * 4] & MapData.NATION_MASK) != (nation.get_pixel(b.x, b.y).r8 & MapData.NATION_MASK):
 				bad_nation.append("%s v%d" % [file, base])
-			if absf(mid.y - MapSpace.level_to_y(level.get_pixel(b.x, b.y).r8)) > EPS:
+			var lv: int = level.get_pixel(b.x, b.y).r8
+			lv |= MapConst.TRAIL_BIT if trail != null and trail.get_pixel(b.x, b.y).r8 != 0 and lv >= MapConst.LEVEL_SHORE else 0
+			if absf(mid.y - MapSpace.level_to_y(lv)) > EPS:
 				bad_height.append("%s v%d" % [file, base])
 	TestFixtures.check(res, "CUSTOM0 y and z zero, face code 0 to 4, sway bits clear", bad_tag.is_empty(),
 		TestFixtures.detail(bad_tag, tops + sides, "quads"))

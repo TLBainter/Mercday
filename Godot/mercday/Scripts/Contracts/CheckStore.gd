@@ -65,19 +65,42 @@ static func parse(row: Dictionary) -> Dictionary:
 		"opposed": CheckSheet.parse_opposed(_cell(row, CheckSheet.OPPOSED)),
 		"opposed_check": _cell(row, CheckSheet.OPPOSED_CHECK),
 		"consequence": CheckSheet.parse_consequence(_cell(row, CheckSheet.CONSEQUENCE)),
+		"consequence_scopes": CheckSheet.parse_consequence_scopes(_cell(row, CheckSheet.CONSEQUENCE)),
+		"unsavory": CheckSheet.parse_unsavory(_cell(row, CheckSheet.UNSAVORY)),
 	}
+
+
+#"" unless the row is opposed by a named check that known (name -> bool) does not find; a name on an unopposed row
+#is ignored.
+static func opposed_reason(parsed: Dictionary, known: Callable) -> String:
+	var mode: String = CheckSheet.parse_opposed_mode(
+		CheckSheet.format_opposed(bool(parsed.get("opposed", false))), String(parsed.get("opposed_check", "")))
+	if mode == CheckSheet.MODE_NO or mode == CheckSheet.MODE_SAME:
+		return ""
+	return "" if bool(known.call(mode)) else "no Checks.tsv row named %s" % mode
+
+
+#The Unsavory percent a check runs under: the highest of the contract's, the row's and the timeline step's.
+static func effective_unsavory(parsed: Dictionary, contract: ContractData, step: int = 0) -> int:
+	var own: int = int(parsed.get("unsavory", 0))
+	return maxi(maxi(own, contract.unsavory if contract != null else 0), step)
 
 
 #Empty Attributes give an empty stat_keys list and CheckSystem rolls stat 0; Checks.tsv has no validator.
 #bonus is flat per-die threshold points, the contract difficulty points on the merc side (#720).
-static func check_def(parsed: Dictionary, bonus: float = 0.0) -> Dictionary:
+#area: ContractTerrain.area_knowledges names appended to the row's Knowledges, so a match there earns the +1 die too.
+static func check_def(parsed: Dictionary, bonus: float = 0.0, area: Array[String] = []) -> Dictionary:
 	var stat_keys: Array = []
 	for attribute: String in parsed.get("attributes", []):
 		stat_keys.append(ContractModifiers.stat_key(attribute))
+	var knowledges: Array = _names(parsed.get("knowledges", []))
+	for knowledge: String in area:
+		if not knowledges.has(knowledge):
+			knowledges.append(knowledge)
 	return {
 		"stat_keys": stat_keys,
 		"circumstances": _names(parsed.get("circumstances", [])),
-		"knowledges": _names(parsed.get("knowledges", [])),
+		"knowledges": knowledges,
 		"tools": _names(parsed.get("tools", [])),
 		"formula": "0",
 		"flat_threshold_bonus": bonus,
@@ -104,11 +127,22 @@ static func half_def(def: Dictionary, raw: float, threshold: float) -> Dictionar
 	return out
 
 
-static func rival_def(parsed: Dictionary) -> Dictionary:
+static func rival_def(parsed: Dictionary, area: Array[String] = []) -> Dictionary:
 	var other: Dictionary = parse(find(String(parsed.get("opposed_check", ""))))
 	if not other.is_empty():
-		return check_def(other)
-	return check_def(parsed)
+		return check_def(other, 0.0, area)
+	return check_def(parsed, 0.0, area)
+
+
+#The rival's check name for the log: the Opposed Check row it rolls, "same" for a blank name, or the opposed_reason
+#text naming a missing row (the rival then rolls the same check).
+static func rival_name(parsed: Dictionary) -> String:
+	var known: Callable = func(check_name: String) -> bool: return has_row(check_name)
+	var reason: String = opposed_reason(parsed, known)
+	if reason != "":
+		return reason
+	var other: Dictionary = find(String(parsed.get("opposed_check", "")))
+	return _cell(other, CheckSheet.NAME) if not other.is_empty() else CheckSheet.MODE_SAME
 
 
 static func needed(multiplier: float, base: int = BASE_SUCCESSES) -> int:
@@ -215,8 +249,8 @@ static func revert_boosts(record: Dictionary) -> Array[String]:
 #The living merc with the most expected successes under the row boosts; ties go to the leader, else the earliest.
 #bonus is the difficulty_points the roll itself uses, so the ranking reads the same threshold.
 static func rank_roller(team: Array[MercenaryData], parsed: Dictionary, leader: MercenaryData,
-		bonus: float = 0.0) -> MercenaryData:
-	var def: Dictionary = check_def(parsed, bonus)
+		bonus: float = 0.0, area: Array[String] = []) -> MercenaryData:
+	var def: Dictionary = check_def(parsed, bonus, area)
 	var best: float = 0.0
 	var tied: Array[MercenaryData] = []
 	for merc: MercenaryData in team:
@@ -240,7 +274,8 @@ static func rank_roller(team: Array[MercenaryData], parsed: Dictionary, leader: 
 
 #Both scripts load at call time: a static reference puts MercGenerator inside DataManager's own load through the
 #validator, and its action set preload then comes back as a plain Resource.
-static func make_rival(team: Array[MercenaryData], contract: ContractData) -> MercenaryData:
+static func make_rival(team: Array[MercenaryData], contract: ContractData,
+		rng: RandomNumberGenerator = null) -> MercenaryData:
 	if forced_rival != null:
 		return forced_rival
 	if contract == null:
@@ -249,7 +284,7 @@ static func make_rival(team: Array[MercenaryData], contract: ContractData) -> Me
 		contract.contract_level, "Check")
 	req.count = 1
 	req.count_formula = ""
-	var rivals: Array = load(_GENERATOR_PATH).call("generate", req)
+	var rivals: Array = load(_GENERATOR_PATH).call("generate", req, rng)
 	return rivals[0] as MercenaryData if not rivals.is_empty() else null
 
 

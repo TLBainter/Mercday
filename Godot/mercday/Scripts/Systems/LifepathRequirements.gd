@@ -376,12 +376,15 @@ static func _contract_event(ctx: Dictionary, value: String, merc: MercenaryData 
 	return found
 
 
-#Type, name and resolved environment of a location; the words a sheet cell may name it by.
+#Type, name, resolved environment and its base family of a location; the words a sheet cell may name it by.
 static func _location_tokens(loc: LocationData) -> Array[String]:
 	var out: Array[String] = []
 	if loc == null:
 		return out
-	for raw: String in [loc.location_type, loc.location_name, environment_of(loc)]:
+	var env: String = environment_of(loc)
+	var words: Array[String] = [loc.location_type, loc.location_name, env]
+	words.append_array(LocationData.families(env))
+	for raw: String in words:
 		var t := StateTokens.normalize_token(raw)
 		if t != "" and not out.has(t):
 			out.append(t)

@@ -532,6 +532,10 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the fit row takes the star colour",
 		card.row_color("fit").is_equal_approx(Stars.color_of(first.fit, Stars.MATCH, true)),
 		"%s" % [card.row_color("fit")])
+	var fit_host: Control = card.fit_stars().get_parent().get_parent() as Control if card.fit_stars() != null else null
+	var fit_tip: String = fit_host.tooltip_text if fit_host != null else ""
+	TestFixtures.check(res, "the fit row tooltip names the standing it shows",
+		fit_tip == "Standing against the available mercs on the open contracts", fit_tip)
 	TestFixtures.check(res, "a campaign applicant names the campaign",
 		card.row_text("via") == PromotionsManager.campaign_name(first.campaign_id),
 		"%s" % [card.row_text("via")])
@@ -556,6 +560,32 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the card names the tradition",
 		ended.tradition_text() == first.tradition, "%s" % [ended.tradition_text()])
 	await _shut(host, page)
+	await _case_plain_fit(res, host)
+
+
+#The plain hiring page keeps the stored fit, and show_hiring without a contract leaves the page unrated.
+static func _case_plain_fit(res: Dictionary, host: Node) -> void:
+	var page: HiringTab = await _open(host)
+	var kept: bool = page != null and not page.has_fit_contract() and not page.card_ids().is_empty()
+	var bad: String = ""
+	for id: int in page.card_ids():
+		var card: ApplicantCard = page.card_of(id)
+		var applicant: ApplicantData = PromotionsManager.applicant_of(id)
+		if card == null or applicant == null or not is_equal_approx(card.shown_fit(), applicant.fit):
+			bad = str(id)
+	TestFixtures.check(res, "the plain hiring page keeps the stored fit", kept and bad == "",
+		"unrated %s bad card '%s'" % [str(kept), bad])
+	await _shut(host, page)
+	var popup: ViewerPopup = ViewerPopup.show_hiring(host, FinanceViewer.NO_FIXED)
+	await TestFixtures.frames(host, 3)
+	var viewer: FinanceViewer = popup.current() as FinanceViewer if popup != null else null
+	var shown: HiringTab = viewer.page(FinanceViewer.HIRING_KEY) as HiringTab if viewer != null else null
+	TestFixtures.check(res, "show_hiring without a contract leaves the page unrated",
+		shown != null and not shown.has_fit_contract() and viewer.fit_contract == null,
+		"viewer %s page %s" % [viewer, shown])
+	if popup != null:
+		popup.close()
+		await TestFixtures.frames(host, 2)
 
 
 #I: the identity rows behind hiringDiscrim and background.

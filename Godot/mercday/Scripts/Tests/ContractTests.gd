@@ -3,6 +3,9 @@ class_name ContractTests
 #Contract data, penalty, modifier and Overall Success cases.
 #Run: godot --headless --path . -- --contract-tests
 
+#A Terrain Odds name no Areas.tsv row has.
+const NO_AREA := "TEST No Area"
+
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
@@ -23,6 +26,7 @@ static func run() -> bool:
 	_case_relevance(res)
 	_case_area_lookup(res)
 	_case_terrain_rule(res)
+	_case_location_rows(res)
 	_case_terrain_odds(res)
 	_case_enemy_counter(res)
 	_case_carry_and_casualties(res)
@@ -36,6 +40,8 @@ static func run() -> bool:
 	_case_generator(res)
 	_case_generator_mercs(res)
 	_case_local_cell(res)
+	_case_unsavory_column(res)
+	_case_unsavory_validator(res)
 	_case_generator_locations(res)
 	_case_location_pool(res)
 	_case_local_home(res)
@@ -54,6 +60,7 @@ static func run() -> bool:
 	await _case_between_events(res)
 	await _case_local_run(res)
 	_case_log_write(res)
+	_case_departure_odds(res)
 	_case_merc_line(res)
 	_case_event_config_validator(res)
 	await MatchScoreTests.add_cases(res)
@@ -93,6 +100,12 @@ static func _case_build(res: Dictionary) -> void:
 	var allowed: Array[String] = [
 		"ContractResourceBuilder: Contracts.tsv row 8 column 10% Stat: duplicate entry Luck",
 	]
+	#Terrain Odds cells that still name the Areas.tsv TBD rows removed 2026-10-14.
+	for gap: Array in [[10, ["Desert", "Mountain", "Plain", "Snowy"]],
+			[13, ["Desert", "Mountain", "Plain", "Sea", "Sky", "Snowy", "Tropical"]]]:
+		for area_name: String in gap[1]:
+			allowed.append("ContractResourceBuilder: Contracts.tsv row %d column Terrain Odds: unknown area %s"
+				% [int(gap[0]), area_name])
 	var unexpected: Array[String] = []
 	for text: String in texts:
 		if not allowed.has(text):
@@ -584,7 +597,8 @@ static func _case_area_lookup(res: Dictionary) -> void:
 
 static func _case_terrain_rule(res: Dictionary) -> void:
 	var envs: Dictionary = {
-		"Cathistii": "Desert", "Austyg": "Snowy", "Umbra": "Cavern", "Gledd Sea": "Sea",
+		"Cathistii": "Desert", "Austyg": "Snowy", "Umbra": "Cavern", "Gledd Sea": "Open Water",
+		"Yrspholahs": "Chaos Ruin", "Kuzeylkovan": "Mountain",
 	}
 	var bad_env: Array[String] = []
 	for loc_name: String in envs:
@@ -597,14 +611,22 @@ static func _case_terrain_rule(res: Dictionary) -> void:
 	if ContractTerrain.terrain_environment(orphan) != "":
 		bad_env.append("orphan '%s' != ''" % ContractTerrain.terrain_environment(orphan))
 	TestFixtures.check(res, "terrain_environment", bad_env.is_empty(),
-		"5 environments as expected" if bad_env.is_empty() else ", ".join(bad_env))
+		"7 environments as expected" if bad_env.is_empty() else ", ".join(bad_env))
 	var expected: Dictionary = {
 		"Aerdis": "Desert Plain 100, Cavern 5",
 		"Umbra": "Cavern 100",
 		"Rossade": "Arctic Mountain 100, Cavern 20",
 		"Miliim": "Desert Plain 100",
-		"Cyfrolaef": "Desert Plain 40",
-		"Gledd Sea": "",
+		"Cyfrolaef": "Marsh 100",
+		"Gledd Sea": "Shore 100",
+		"Open Water": "Shore 100",
+		"Yrspholahs": "Desert Plain 100",
+		"Chwahwr": "Marsh 100",
+		"Leonov's Rest": "Hills 100",
+		"Bair Taiga": "Snowy Forest 100",
+		"Tengoshi Forest": "Rain Forest 100",
+		"Shadetrail": "Forest 100",
+		"Lecaille's Ridge": "Arctic Mountain 100",
 		"Spectral": "",
 	}
 	var bad: Array[String] = []
@@ -614,13 +636,13 @@ static func _case_terrain_rule(res: Dictionary) -> void:
 		if got != String(expected[loc_name]):
 			bad.append("%s '%s' != '%s'" % [loc_name, got, String(expected[loc_name])])
 	TestFixtures.check(res, "terrain_candidates", bad.is_empty(),
-		"all 7 locations map as expected" if bad.is_empty() else ", ".join(bad))
+		"all %d locations map as expected" % expected.size() if bad.is_empty() else ", ".join(bad))
 	var aerdis: LocationData = ContractFixtures.location("Aerdis")
 	var sea: LocationData = ContractFixtures.location("Gledd Sea")
 	var desc_a: String = ContractTerrain.describe(aerdis)
 	var desc_b: String = ContractTerrain.describe(sea)
 	TestFixtures.check(res, "terrain_describe",
-		desc_a == "Desert: Desert Plain 100, Cavern 5" and desc_b == "none",
+		desc_a == "Desert: Desert Plain 100, Cavern 5" and desc_b == "Open Water: Shore 100",
 		"Aerdis '%s' Gledd Sea '%s'" % [desc_a, desc_b])
 	var cavern_envs: Dictionary = DataManager.get_area_by_name("Cavern").get("environments", {}) as Dictionary
 	var tavern_envs: Dictionary = DataManager.get_area_by_name("Tavern").get("environments", {}) as Dictionary
@@ -628,6 +650,154 @@ static func _case_terrain_rule(res: Dictionary) -> void:
 		int(cavern_envs.get("cavern", 0)) == 100 and int(cavern_envs.get("mountain", 0)) == 20
 			and tavern_envs.is_empty(),
 		"cavern %s tavern %s" % [str(cavern_envs), str(tavern_envs)])
+
+
+#Parent Area lists, nations, spanning terrain, the hosting rule and the Locations.tsv sanity rules.
+static func _case_location_rows(res: Dictionary) -> void:
+	var river: LocationData = ContractFixtures.location("Abbscurite Vein")
+	var river_ok: bool = river != null and river.nations == ["Copari", "Suorr", "Kathaya"] \
+		and river.parent != null and river.parent.location_name == "Copari"
+	TestFixtures.check(res, "location_multi_nation_load", river_ok,
+		"nations %s parent %s" % [str(river.nations) if river != null else "missing",
+		river.parent.location_name if river != null and river.parent != null else "none"])
+	var sea: LocationData = ContractFixtures.location("Gledd Sea")
+	var open: LocationData = ContractFixtures.location(GenConstants.OPEN_WATER)
+	var open_ok: bool = open != null and open.nations.is_empty() and open.parent == null \
+		and open.environment == "Open Water" and open.hosts_contracts() and sea != null and sea.nations.is_empty() \
+		and sea.parent == open and sea.environment == "Open Water"
+	TestFixtures.check(res, "location_open_water_load", open_ok,
+		"Open Water nations %s; Gledd Sea nations %s parent %s" % [str(open.nations) if open != null else "missing",
+		str(sea.nations) if sea != null else "missing",
+		sea.parent.location_name if sea != null and sea.parent != null else "none"])
+	var held: Array[String] = []
+	for loc_name: String in ["Buern", "Beldapor", "Kahfald Dungeons"]:
+		var loc: LocationData = ContractFixtures.location(loc_name)
+		held.append("%s=%s" % [loc_name, "/".join(PackedStringArray(loc.nations)) if loc != null else "missing"])
+	TestFixtures.check(res, "location_nations_single", ", ".join(PackedStringArray(held))
+		== "Buern=Buern, Beldapor=Buern, Kahfald Dungeons=Kathaya", ", ".join(PackedStringArray(held)))
+	var envs: Dictionary = {"Gledd Sea": "Open Water", "Marric Sea": "Open Water", "Petalshore": "Desert",
+		"Bair Taiga": "Snowy Forest", "Cathistii": "Desert", "Rossade": "Mountain", "Kuzeylkovan": "Mountain/Plain",
+		"Abbscurite Vein": "Plain/Volcanic/Desert", "Yrspholahs": "Chaos Ruin", "Effarswyd": "Valley"}
+	var bad_env: Array[String] = []
+	for loc_name: String in envs:
+		var got: String = ContractTerrain.env_text(ContractFixtures.location(loc_name))
+		if got != String(envs[loc_name]):
+			bad_env.append("%s '%s' != '%s'" % [loc_name, got, String(envs[loc_name])])
+	var lone := LocationData.new()
+	lone.location_name = "TEST Lake"
+	lone.environment = ContractTerrain.WATER
+	lone.parent = ContractFixtures.location("Aerdis")
+	if ContractTerrain.env_text(lone) != "Desert":
+		bad_env.append("parent walk '%s' != 'Desert'" % ContractTerrain.env_text(lone))
+	TestFixtures.check(res, "terrain_environments_spanning", bad_env.is_empty(),
+		"%d locations resolve as expected" % (envs.size() + 1) if bad_env.is_empty() else ", ".join(bad_env))
+	var span: String = ContractTerrain.weights_text(ContractTerrain.candidates(ContractFixtures.location("Kuzeylkovan")))
+	TestFixtures.check(res, "terrain_candidates_spanning", span == "Desert Plain 100, Arctic Mountain 83, Cavern 17", span)
+	var hosts: Array[String] = []
+	for loc_name: String in ["Aerdis", "Beldapor", "Gledd Sea", "Open Water", "Bair Taiga", "Mlinzjia", "Umbra", "Spectral",
+			"Kahfald Dungeons", "Austyg Catacombs"]:
+		var loc: LocationData = ContractFixtures.location(loc_name)
+		if loc != null and loc.hosts_contracts():
+			hosts.append(loc_name)
+	var static_ok: bool = LocationData.type_hosts("Area", "Water") and LocationData.type_hosts("Settlement", "Cavern") \
+		and not LocationData.type_hosts("Area", "Cavern") and not LocationData.type_hosts("Area", "Dungeon") \
+		and not LocationData.type_hosts("Domain", "Sky") and not LocationData.type_hosts("", "Plain")
+	TestFixtures.check(res, "location_hosting_rule", static_ok
+		and ", ".join(PackedStringArray(hosts)) == "Aerdis, Beldapor, Gledd Sea, Open Water, Bair Taiga, Mlinzjia",
+		"hosts %s; static %s" % [", ".join(PackedStringArray(hosts)), str(static_ok)])
+	_check_locations_sheet(res)
+
+
+const SPECIAL_ENVIRONMENTS: Array[String] = ["Open Water", "Hill", "Cliff", "Wasteland", "Valley", "Chaos Ruin",
+	"Waterlogged Chaos Ruin", "Haunted Forest", "Snowy Forest", "Rain Forest"]
+const LOCATION_ENVIRONMENTS: Array[String] = ["Desert", "Forest", "Marsh", "Mountain", "Plain", "Snowy", "Volcanic",
+	"Water", "Urban", "Sky", "Cavern", "Dungeon", "Open Water", "Hill", "Cliff", "Wasteland", "Valley", "Chaos Ruin",
+	"Waterlogged Chaos Ruin", "Haunted Forest", "Snowy Forest", "Rain Forest"]
+const LOCATION_TYPES: Array[String] = ["Country", "Domain", "Settlement", "Area"]
+#Parent Area roots that are not Locations.tsv rows.
+const LOCATION_ROOTS: Array[String] = ["Elzveir", "Intradomain"]
+
+
+static func _check_locations_sheet(res: Dictionary) -> void:
+	var rows: Array[PackedStringArray] = TsvReader.load_tsv("res://TSVs/Locations.tsv")
+	var names: Dictionary = {}
+	var dups: Array[String] = []
+	for i: int in range(1, rows.size()):
+		var loc_name: String = TsvReader.row_get(rows[i], 1)
+		if loc_name == "":
+			continue
+		if names.has(loc_name):
+			dups.append(loc_name)
+		names[loc_name] = true
+	var bad: Array[String] = []
+	for i: int in range(1, rows.size()):
+		var row: PackedStringArray = rows[i]
+		var loc_name: String = TsvReader.row_get(row, 1)
+		if loc_name == "":
+			continue
+		if not LOCATION_TYPES.has(TsvReader.row_get(row, 23)):
+			bad.append("%s type '%s'" % [loc_name, TsvReader.row_get(row, 23)])
+		if not LOCATION_ENVIRONMENTS.has(TsvReader.row_get(row, 24)):
+			bad.append("%s environment '%s'" % [loc_name, TsvReader.row_get(row, 24)])
+		var parents: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 21))
+		parents.append_array(TsvReader.split_field(TsvReader.row_get(row, 22)))
+		for parent_name: String in parents:
+			if not names.has(parent_name) and not LOCATION_ROOTS.has(parent_name):
+				bad.append("%s parent '%s'" % [loc_name, parent_name])
+	TestFixtures.check(res, "locations_sheet_rows", bad.is_empty() and dups.is_empty() and names.size() >= 250,
+		"%d names; %s; duplicates %s" % [names.size(), ", ".join(PackedStringArray(bad.slice(0, 6))) if not bad.is_empty()
+		else "types, environments and parents known", ", ".join(PackedStringArray(dups)) if not dups.is_empty() else "none"])
+	_check_open_water_rows(res, rows)
+	_check_special_environments(res, names)
+
+
+#Every Open Water child names Open Water alone as its parent, has no Sub-Parent and loads with no nations.
+static func _check_open_water_rows(res: Dictionary, rows: Array[PackedStringArray]) -> void:
+	var children: Array[String] = []
+	var bad: Array[String] = []
+	for i: int in range(1, rows.size()):
+		var row: PackedStringArray = rows[i]
+		var parents: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 21))
+		if not parents.has(GenConstants.OPEN_WATER):
+			continue
+		var loc_name: String = TsvReader.row_get(row, 1)
+		children.append(loc_name)
+		var loc: LocationData = ContractFixtures.location(loc_name)
+		if parents.size() != 1 or TsvReader.row_get(row, 22) != "" or TsvReader.row_get(row, 24) != "Open Water" \
+				or loc == null or not loc.nations.is_empty() or GenLocation.country_of(loc_name) != GenConstants.OPEN_WATER:
+			bad.append(loc_name)
+	TestFixtures.check(res, "locations_open_water_children", bad.is_empty() and children.size() >= 8
+		and children.has("Gledd Sea") and children.has("Rossian Channel") and not children.has("Petalshore"),
+		"%d children; bad %s" % [children.size(), ", ".join(PackedStringArray(bad)) if not bad.is_empty() else "none"])
+
+
+#Each special Environment is used, routes to its own drawable Area row and maps to a base family.
+static func _check_special_environments(res: Dictionary, names: Dictionary) -> void:
+	var bad: Array[String] = []
+	for env: String in SPECIAL_ENVIRONMENTS:
+		var routed: bool = false
+		for area: Dictionary in DataManager.areas_pool:
+			if ContractTerrain.drawable(area) \
+					and int((area.get("environments", {}) as Dictionary).get(env.to_lower(), 0)) > 0:
+				routed = true
+		var used: bool = false
+		for loc_name: String in names:
+			var loc: LocationData = ContractFixtures.location(loc_name)
+			if loc != null and loc.environment == env and loc.hosts_contracts() and ContractTerrain.has_terrain(loc):
+				used = true
+				break
+		if not routed or not used:
+			bad.append("%s routed %s used %s" % [env, str(routed), str(used)])
+	var base: Array[String] = []
+	for env: String in ["Hill", "Valley", "Cliff", "Wasteland", "Chaos Ruin", "Waterlogged Chaos Ruin",
+			"Haunted Forest", "Snowy Forest", "Rain Forest", "Open Water", "Desert", " Urban "]:
+		base.append(LocationData.base_environment(env))
+	var base_ok: bool = base == ["Plain", "Plain", "Mountain", "Desert", "Desert", "Marsh", "Forest", "Forest", "Forest",
+		"Water", "Desert", "Urban"]
+	var renamed: bool = names.has("Avala's Rest") and not names.has("Ayala's Rest")
+	TestFixtures.check(res, "locations_special_environments", bad.is_empty() and base_ok and renamed,
+		"%s; base %s; Avala's Rest %s" % [", ".join(PackedStringArray(bad)) if not bad.is_empty() else "all routed and used",
+		str(base), str(renamed)])
 
 
 static func _terrain_odds(entries: Array) -> Array[Dictionary]:
@@ -765,11 +935,11 @@ static func _case_one_roll(res: Dictionary) -> void:
 	TestFixtures.check(res, "one_roll_remainder", rest_dungeon >= 74 and rest_dungeon <= 166
 		and rest_dungeon + int(rest["_pool"]) == 400, "dungeon %d pool %d off %d" % [rest_dungeon, int(rest["_pool"]),
 		int(rest["_off"])])
-	var invalid: Dictionary = _split_counts(rossade, _split_probe([["Forest", 50], ["Dungeon", 50]]))
+	var invalid: Dictionary = _split_counts(rossade, _split_probe([[NO_AREA, 50], ["Dungeon", 50]]))
 	var invalid_dungeon: int = int(invalid.get("Dungeon", 0))
-	TestFixtures.check(res, "one_roll_invalid_range", int(invalid.get("Forest", 0)) == 0 and invalid_dungeon >= 150
+	TestFixtures.check(res, "one_roll_invalid_range", int(invalid.get(NO_AREA, 0)) == 0 and invalid_dungeon >= 150
 		and invalid_dungeon <= 250 and invalid_dungeon + int(invalid["_pool"]) == 400,
-		"forest %d dungeon %d pool %d off %d" % [int(invalid.get("Forest", 0)), invalid_dungeon, int(invalid["_pool"]),
+		"invalid %d dungeon %d pool %d off %d" % [int(invalid.get(NO_AREA, 0)), invalid_dungeon, int(invalid["_pool"]),
 		int(invalid["_off"])])
 	var past: Dictionary = _split_counts(rossade, _split_probe([["Dungeon", 100], ["Cavern", 50]]))
 	TestFixtures.check(res, "one_roll_past_full", int(past.get("Dungeon", 0)) == 400 and int(past.get("Cavern", 0)) == 0,
@@ -781,7 +951,7 @@ static func _case_one_roll(res: Dictionary) -> void:
 	var plain: Array[String] = _seeded_names(rossade, null)
 	var no_roll_ok: bool = true
 	var no_roll_why: String = "all equal"
-	for entries: Array in [[["Forest", 50]], [["Cavern", 0]], [["Cavern", -1]]]:
+	for entries: Array in [[[NO_AREA, 50]], [["Cavern", 0]], [["Cavern", -1]]]:
 		var names: Array[String] = _seeded_names(rossade, _split_probe(entries))
 		if not _names_eq(names, plain):
 			no_roll_ok = false
@@ -1028,13 +1198,59 @@ static func _case_generator_mercs(res: Dictionary) -> void:
 		"null" if made == null else "max %d min %d" % [made.max_mercs, made.min_mercs])
 
 
+#Card 898: the live header ends in Unsavory with no data cells; the build warns about none and every row reads 0.
+static func _case_unsavory_column(res: Dictionary) -> void:
+	var live: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_TSV)
+	var head: PackedStringArray = live[0] if not live.is_empty() else PackedStringArray()
+	TestFixtures.check(res, "unsavory:header_last", not head.is_empty() and head[head.size() - 1] == "Unsavory",
+		"%d cells" % head.size())
+	var out: Dictionary = ContractResourceBuilder.build_all()
+	var noisy: Array[String] = []
+	for text: String in ContractResourceBuilder.last_warnings:
+		if text.contains("Unsavory") or text.contains("unsavory"):
+			noisy.append(text)
+	TestFixtures.check(res, "unsavory:no_warnings", noisy.is_empty(), ", ".join(noisy))
+	var marked: Array[String] = []
+	for key: Variant in ContractResourceBuilder.memory_contracts:
+		var data: ContractData = ContractResourceBuilder.memory_contracts[key] as ContractData
+		if data != null and data.unsavory != 0:
+			marked.append("%s %d" % [String(key), data.unsavory])
+	TestFixtures.check(res, "unsavory:rows_read_zero", marked.is_empty()
+		and ContractResourceBuilder.memory_contracts.size() == int(out["contracts"]),
+		"%d rows; nonzero: %s" % [ContractResourceBuilder.memory_contracts.size(), ", ".join(marked)])
+
+
+#Card 898: the Unsavory cell check takes blank, the old flags or 0..100; card 897: the three settlement types.
+static func _case_unsavory_validator(res: Dictionary) -> void:
+	var events: Array[EventData] = []
+	var counts: Array[String] = []
+	var expect: Dictionary = {"40": 0, "": 0, "TRUE": 0, "abc": 1, "120": 1}
+	var wrong: Array[String] = []
+	for cell: String in expect:
+		var row: Dictionary = {"Contract Name": "TEST Unsavory", "Contract Type": "Help", "Unsavory": cell, "_row": 98}
+		var data: ContractData = ContractResourceBuilder.build_contract(row, events)
+		var hits: int = 0
+		for text: String in ContractDataValidator.validate_contract(data, row):
+			if text.contains("Unsavory"):
+				hits += 1
+		counts.append("'%s' %d" % [cell, hits])
+		if mini(hits, 1) != int(expect[cell]) or ContractDataValidator.unsavory_cell_ok(cell) != (int(expect[cell]) == 0):
+			wrong.append(cell)
+	TestFixtures.check(res, "card898_unsavory_validator", wrong.is_empty(), ", ".join(PackedStringArray(counts)))
+	var types: Array[bool] = []
+	for type_name: String in ["Settlement", "Uppercity", "Undercity", "Country", "Area"]:
+		types.append(LocationData.is_settlement_type(type_name))
+	var want: Array[bool] = [true, true, true, false, false]
+	TestFixtures.check(res, "card897_settlement_types", types == want, str(types))
+
+
 #Card 736: the Local column; the Cat row reads true, a blank cell false, "yes" false with one validator warning.
 static func _case_local_cell(res: Dictionary) -> void:
 	var live: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_TSV)
 	var old: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_OLD_TSV)
 	var live_head: PackedStringArray = live[0] if not live.is_empty() else PackedStringArray()
 	var old_head: PackedStringArray = old[0] if not old.is_empty() else PackedStringArray()
-	TestFixtures.check(res, "local:sheet_42_cells", live_head.size() == 42 and live_head[41] == "Local"
+	TestFixtures.check(res, "local:sheet_cells", live_head.size() == 43 and live_head[41] == "Local"
 		and old_head.size() == 42 and old_head[41] == "Local",
 		"live %d old %d" % [live_head.size(), old_head.size()])
 	var cat: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
@@ -1140,11 +1356,22 @@ static func _case_generator_locations(res: Dictionary) -> void:
 			all_ok = false
 			bad_name = "null"
 			break
-		if not ContractTerrain.has_terrain(loc) or not ContractGenerator._hosts_contracts(loc):
+		if not ContractTerrain.has_terrain(loc) or not ContractGenerator._hosts_contracts(loc) \
+				or loc.location_type != "Country":
 			all_ok = false
 			bad_name = loc.location_name
 			break
 	TestFixtures.check(res, "pick_location_a_terrain", all_ok, "50 rolls, first bad %s" % (bad_name if bad_name != "" else "none"))
+	var sea_a: LocationData = ContractFixtures.location("Abbscurite Vein")
+	var spared: bool = true
+	for _i: int in range(40):
+		var opp: LocationData = ContractGenerator.pick_location_b(sea_a)
+		if opp == null or sea_a.nations.has(opp.location_name):
+			spared = false
+	var open_b: LocationData = ContractGenerator.pick_location_b(ContractFixtures.location("Gledd Sea"))
+	spared = spared and open_b != null and open_b.location_type == "Country"
+	TestFixtures.check(res, "pick_location_b_skips_nations", spared, "Abbscurite Vein nations %s; Gledd Sea opponent %s"
+		% [str(sea_a.nations), open_b.location_name if open_b != null else "none"])
 	var b: LocationData = ContractGenerator.pick_location_b(null)
 	TestFixtures.check(res, "pick_location_b_country",
 		b != null and b.location_type == "Country" and b.demonym != "",
@@ -1401,6 +1628,9 @@ static func _case_fill_tags(res: Dictionary) -> void:
 	var token: String = ContractGenerator.fill_tags("Rescue [location_a.name]", "x", "y", "z")
 	TestFixtures.check(res, "fill_tags_untouched",
 		plain == "Escort the caravan." and token == "Rescue [location_a.name]", "'%s' and '%s'" % [plain, token])
+	var guild: String = ContractGenerator.fill_tags("Work for %guildname%.", "x", "y", "z")
+	TestFixtures.check(res, "fill_tags_guildname", guild == "Work for %s." % GenConstants.GUILD_NAME
+		and GenConstants.GUILD_NAME == "Mercday", guild)
 
 
 static func _case_requestor_name(res: Dictionary) -> void:
@@ -1422,6 +1652,18 @@ static func _case_requestor_name(res: Dictionary) -> void:
 	data.issuer_type = ""
 	var unset: String = ContractGenerator.requestor_name(data, aerdis)
 	TestFixtures.check(res, "requestor_unset", unset == "", "'%s'" % unset)
+	var events: Array[EventData] = []
+	var row: ContractData = ContractResourceBuilder.build_contract({"Contract Name": "TEST Issuers",
+		"Contract Type": "Help", "Issuer Type": "place", "Issuer": "Aerdis, Rossade", "_row": 98}, events)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 51
+	var made: ContractData = ContractGenerator.generate_row(row, 3, 2.0, "", rng)
+	rng.seed = 51
+	var twin: ContractData = ContractGenerator.generate_row(row, 3, 2.0, "", rng)
+	var one: String = made.issuer if made != null else ""
+	TestFixtures.check(res, "requestor_issuer_list_pick", ["Aerdis", "Rossade"].has(one)
+		and made.requestor_name == one and row.issuer == "Aerdis, Rossade" and twin != null and twin.issuer == one,
+		"picked '%s', requestor '%s', row '%s'" % [one, made.requestor_name if made != null else "", row.issuer])
 
 
 static func _case_target_name(res: Dictionary) -> void:
@@ -1485,7 +1727,7 @@ static func _case_manager_flow(res: Dictionary) -> void:
 		combat_before[merc] = float(merc.stats.get("combat", 0.0))
 	GuildRoster.set_roster(team)
 	var contract: ContractData = ContractGenerator.generate("Military")
-	contract.unsavory = false
+	contract.unsavory = 0
 	contract.assigned_primary_event = "Assist with the Skirmish"
 	var prelude: Array[String] = ["PRELUDE TEST LINE"]
 	var contract_run: ContractRun = await ContractManager.run(contract, team, Callable(), prelude)
@@ -1691,6 +1933,56 @@ static func _case_log_write(res: Dictionary) -> void:
 		"path %s" % path)
 	var text: String = FileAccess.get_file_as_string(path) if path != "" else ""
 	TestFixtures.check(res, "log_write_content", text == "alpha\nbeta\n", "text %s" % text.replace("\n", "|"))
+
+
+#Card 844: departure re-prices the shown odds on the settled team and logs both; the boost stays applied once.
+static func _case_departure_odds(res: Dictionary) -> void:
+	var contract: ContractData = ContractGenerator.generate("Military")
+	contract.assigned_primary_event = "Assist with the Skirmish"
+	var team: Array[MercenaryData] = [MercGenerator.generate(0), MercGenerator.generate(1)]
+	var priced: ContractRun = ContractRun.make(contract, team, Callable())
+	priced.odds_model = OddsEstimator.prepare(contract, team)
+	priced.shown_odds = 70
+	ContractManager.depart(priced)
+	TestFixtures.check(res, "departure odds are priced and logged",
+		priced.depart_odds >= 1 and priced.depart_odds <= 99
+		and ContractFixtures.index_of_prefix(priced.log_lines, "CONTRACT ODDS: shown 70%, at departure ") >= 0,
+		"depart %d" % priced.depart_odds)
+	_leave(priced)
+	var plain_team: Array[MercenaryData] = [MercGenerator.generate(2)]
+	var plain: ContractRun = ContractRun.make(ContractGenerator.generate("Military"), plain_team, Callable())
+	ContractManager.depart(plain)
+	TestFixtures.check(res, "no shown odds, no odds line",
+		plain.depart_odds == -1 and ContractFixtures.index_of_prefix(plain.log_lines, "CONTRACT ODDS") < 0,
+		"depart %d" % plain.depart_odds)
+	_leave(plain)
+	var boosted: ContractData = ContractGenerator.generate("Military")
+	boosted.assigned_primary_event = "Assist with the Skirmish"
+	boosted.stat_boosts = {"Combat": 15.0}
+	boosted.circumstance_boosts = {}
+	#A clean probe carries no trait multipliers, so the boosted value stays exact.
+	var probe := MercenaryData.new()
+	probe.merc_name = "DepartProbe"
+	probe.merc_uid = 984401
+	probe.max_stats = {"size": 0, "max_cognition": 8, "max_dexterity": 8, "max_vigor": 8, "max_wile": 8}
+	probe.stats = StatCalculator.calculate_all(probe)
+	var before: float = float(probe.stats.get("combat", 0.0))
+	var boost_team: Array[MercenaryData] = [MercGenerator.generate(3), probe]
+	var boost_run: ContractRun = ContractRun.make(boosted, boost_team, Callable())
+	boost_run.odds_model = OddsEstimator.prepare(boosted, boost_team)
+	boost_run.shown_odds = 50
+	ContractManager.depart(boost_run)
+	var after: float = float(probe.stats.get("combat", 0.0))
+	TestFixtures.check(res, "departure pricing leaves the boost applied once",
+		boost_run.depart_odds >= 1 and absf(after - before * 1.15) < 0.001,
+		"combat %.4f -> %.4f (expected %.4f)" % [before, after, before * 1.15])
+	_leave(boost_run)
+
+
+static func _leave(contract_run: ContractRun) -> void:
+	ContractModifiers.revert(contract_run.modifier_record)
+	for merc: MercenaryData in contract_run.team:
+		merc.on_contract = false
 
 
 static func _case_merc_line(res: Dictionary) -> void:

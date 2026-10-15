@@ -13,12 +13,15 @@ const STATUS_REJECTED := "Rejected"
 #Held in the contract pool off the board; a pooled entry has id 0.
 const STATUS_POOLED := "Pooled"
 
-const URGENCY_NONE := 0
-const URGENCY_LOW := 1
+const URGENCY_LOW := 0
+const URGENCY_MEDIUM := 1
 const URGENCY_HIGH := 2
+const URGENCY_EXTREME := 3
 
+#Slack hours below which a posting reads Extreme, High or Medium; at or above MEDIUM_HOURS it reads Low.
+const URGENCY_EXTREME_HOURS := 12.0
 const URGENCY_HIGH_HOURS := 24.0
-const URGENCY_LOW_HOURS := 48.0
+const URGENCY_MEDIUM_HOURS := 48.0
 
 var id: int = 0
 var contract: ContractData = null
@@ -65,14 +68,29 @@ func hours_left(now: int) -> float:
 	return maxf(0.0, float(expires_minute - now) / float(CampaignClock.MINUTES_PER_HOUR))
 
 
-#2 with under a day left, 1 with under two days, 0 otherwise.
+#One-way travel in the tier mode for the roster level; 0 for a local posting.
+func travel_hours() -> float:
+	if distance_km <= 0:
+		return 0.0
+	var mode: String = GenExpense.mode_for(GuildRoster.average_level(), distance_km)
+	return float(Reachability.base_minutes(mode, distance_km)) / float(CampaignClock.MINUTES_PER_HOUR)
+
+
+#Hours of leeway: time left on the posting minus the work and one way of travel; negative when it cannot be met.
+func slack_hours(now: int) -> float:
+	return hours_left(now) - float(completion_hours) - travel_hours()
+
+
+#3 Extreme under 12 slack hours, 2 High under 24, 1 Medium under 48, 0 Low otherwise.
 func urgency(now: int) -> int:
-	var left: float = hours_left(now)
-	if left < URGENCY_HIGH_HOURS:
+	var slack: float = slack_hours(now)
+	if slack < URGENCY_EXTREME_HOURS:
+		return URGENCY_EXTREME
+	if slack < URGENCY_HIGH_HOURS:
 		return URGENCY_HIGH
-	if left < URGENCY_LOW_HOURS:
-		return URGENCY_LOW
-	return URGENCY_NONE
+	if slack < URGENCY_MEDIUM_HOURS:
+		return URGENCY_MEDIUM
+	return URGENCY_LOW
 
 
 func is_open() -> bool:

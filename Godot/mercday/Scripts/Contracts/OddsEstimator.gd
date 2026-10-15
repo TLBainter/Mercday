@@ -5,7 +5,6 @@ class_name OddsEstimator
 #chance() works out each member's net for the chosen team and leader.
 #It never advances the clock, never makes a check and never leaves a stat changed.
 
-const ALPHA := 1.5
 const BETA := 2.0
 const MIN_ODDS := 1
 const MAX_ODDS := 99
@@ -13,7 +12,13 @@ const P_FLOOR := 0.05
 const CHASE_SAMPLES := 8
 const DICE_SAMPLES := 16
 const BAND_EXPONENT := 2.0
+const BAND_FLOOR := 0.6
+const LEVEL_WEIGHT := 0.02
+const POWER_MIN := 0.1
+const ENEMY_SAMPLES := 32
 const COMPETITION_ROUNDS: Array[int] = [3, 4, 5]
+
+static var _unit_cache: Dictionary = {}
 
 
 #MercenaryData exports nothing, so duplicate() returns a blank merc; the overlay goes on the roster
@@ -23,11 +28,21 @@ const SAVED_FIELDS: Array[String] = ["stats", "stat_bonuses", "stat_flat_bonuses
 
 
 #Per-merc and per-event numbers for one contract and one roster; the campaign mercs are never touched.
+#The model's rng is seeded from the one global draw a prepare makes and carries every draw below it.
 static func prepare(contract: ContractData, mercs: Array[MercenaryData]) -> OddsModel:
 	var model := OddsModel.new()
+	model.rng = RandomNumberGenerator.new()
+	model.rng.seed = randi()
 	model.contract = contract
 	if contract == null:
 		return model
+	Rng.push(model.rng)
+	_fill(model, contract, mercs)
+	Rng.pop()
+	return model
+
+
+static func _fill(model: OddsModel, contract: ContractData, mercs: Array[MercenaryData]) -> void:
 	var live: Array[MercenaryData] = []
 	for merc: MercenaryData in mercs:
 		if merc == null or merc.is_dead:
@@ -35,8 +50,9 @@ static func prepare(contract: ContractData, mercs: Array[MercenaryData]) -> Odds
 		live.append(merc)
 		model.uids.append(merc.merc_uid)
 		model.levels[merc.merc_uid] = float(ExperienceSystem.current_level(merc))
+		model.powers[merc.merc_uid] = battle_power(merc)
 	if live.is_empty():
-		return model
+		return
 	var cap: int = contract.max_mercs if contract.max_mercs > 0 else live.size()
 	model.max_team = maxi(1, mini(cap, live.size()))
 	model.band_lo = band_floor(contract)
@@ -51,7 +67,6 @@ static func prepare(contract: ContractData, mercs: Array[MercenaryData]) -> Odds
 		model.events.append(_event_entry(model, live, parts, contract.assigned_primary_event, true))
 	ContractModifiers.revert(record)
 	_restore(live, saved)
-	return model
 
 
 static func _snapshot(team: Array[MercenaryData]) -> Array[Dictionary]:
@@ -76,22 +91,105 @@ static func _restore(team: Array[MercenaryData], saved: Array[Dictionary]) -> vo
 static func _merc_parts(model: OddsModel, live: Array[MercenaryData]) -> Dictionary:
 	var out: Dictionary = {}
 	for merc: MercenaryData in live:
-		var penalty: Dictionary = {}
-		for size: int in range(1, model.max_team + 1):
-			penalty[size] = ContractPenalty.percent_for(model.contract, merc, size)
-		out[merc.merc_uid] = {
-			"merc": merc,
-			"own": ContractModifiers.matched_rows(model.contract, merc),
-			"boost": ContractModifiers.boost_percent(model.contract, merc),
-			"lend": MatchScore.leader_rows(model.contract, merc),
-			"base": OverallSuccess.base(merc),
-			"penalty": penalty,
-		}
+		out[merc.merc_uid] = _merc_part(model, merc)
 	return out
 
 
+static func _merc_part(model: OddsModel, merc: MercenaryData) -> Dictionary:
+	var penalty: Dictionary = {}
+	for size: int in range(1, model.max_team + 1):
+		penalty[size] = ContractPenalty.percent_for(model.contract, merc, size)
+	return {
+		"merc": merc,
+		"own": ContractModifiers.matched_rows(model.contract, merc),
+		"boost": ContractModifiers.boost_percent(model.contract, merc),
+		"lend": MatchScore.leader_rows(model.contract, merc),
+		"base": OverallSuccess.base(merc),
+		"penalty": penalty,
+	}
+
+
+#Adds one merc to a prepared model against the field already rolled; the same uid again replaces its data.
+#The field size, band, rivals, enemies and chase targets stay the prepared roster's.
+static func extend(model: OddsModel, merc: MercenaryData) -> void:
+	if model == null or model.contract == null or merc == null or merc.is_dead:
+		return
+	var uid: int = merc.merc_uid
+	if not model.uids.has(uid):
+		model.uids.append(uid)
+	model.levels[uid] = float(ExperienceSystem.current_level(merc))
+	if model.rng == null:
+		model.rng = RandomNumberGenerator.new()
+		model.rng.seed = randi()
+	Rng.push(model.rng)
+	_extend(model, merc)
+	Rng.pop()
+
+
+static func _extend(model: OddsModel, merc: MercenaryData) -> void:
+	var uid: int = merc.merc_uid
+	model.powers[uid] = battle_power(merc)
+	if model.events.is_empty():
+		return
+	var solo: Array[MercenaryData] = [merc]
+	var saved: Array[Dictionary] = _snapshot(solo)
+	var record: Dictionary = ContractModifiers.apply(model.contract, solo)
+	var parts: Dictionary = model.events[0]["parts"] as Dictionary
+	parts[uid] = _merc_part(model, merc)
+	for entry: Dictionary in model.events:
+		_entry_add_merc(model, entry, merc)
+		_clear_caches(entry)
+	ContractModifiers.revert(record)
+	_restore(solo, saved)
+
+
+#Fills one entry's per-merc numbers for merc; a timeline walks its steps under each step's Event Config.
+static func _entry_add_merc(model: OddsModel, entry: Dictionary, merc: MercenaryData) -> void:
+	var kind: String = String(entry["kind"])
+	if kind == OddsModel.KIND_TIMELINE:
+		for sub: Dictionary in entry["steps"]:
+			model.step_config = String(sub.get("cfg", ""))
+			_entry_add_merc(model, sub, merc)
+			model.step_config = ""
+		return
+	if not entry.has("event"):
+		return
+	var uid: int = merc.merc_uid
+	var event: EventData = entry["event"] as EventData
+	var area: Array[String] = []
+	if kind == OddsModel.KIND_CHECK:
+		area.assign(entry.get("area", []) as Array)
+	(entry["relevance"] as Dictionary)[uid] = OverallSuccess.relevance_percent(merc, event, area)
+	if kind == OddsModel.KIND_CHECK:
+		var parsed: Dictionary = entry["parsed"] as Dictionary
+		var record: Dictionary = CheckStore.apply_boosts(merc, parsed, OverallSuccess.base(merc))
+		(entry["expected"] as Dictionary)[uid] = CheckSystem.expected_successes(merc, entry["def"] as Dictionary)
+		CheckStore.revert_boosts(record)
+	elif kind == OddsModel.KIND_COMPETITION:
+		var defs: Array[Dictionary] = entry["defs"]
+		(entry["expected"] as Dictionary)[uid] = _mean_expected(merc, defs)
+		var per_def: Array[float] = []
+		for check_def: Dictionary in defs:
+			per_def.append(OverallSuccess.relevance_for(merc, check_def.get("knowledges", []) as Array,
+				check_def.get("tools", []) as Array))
+		(entry["def_relevance"] as Dictionary)[uid] = per_def
+	elif kind == OddsModel.KIND_FORMULA:
+		(entry["eval"] as Dictionary)[uid] = FormulaEventResolver.evaluate(event.success_formula, merc)
+	elif kind == OddsModel.KIND_CHASE:
+		(entry["speeds"] as Dictionary)[uid] = float(merc.stats.get("speed", 0)) + float(merc.stats.get("pace", 1))
+
+
+static func _clear_caches(entry: Dictionary) -> void:
+	for key: String in ["enemy_by_team", "win_cache", "check_cache", "mean_cache", "timeline_cache"]:
+		if entry.has(key):
+			(entry[key] as Dictionary).clear()
+	for sub: Dictionary in entry.get("steps", []):
+		_clear_caches(sub)
+
+
 #Unrounded chance of success in 0 to 1; leader_uid -1 or a leader outside the team shares no rows.
-static func chance(model: OddsModel, team_uids: Array[int], leader_uid: int = -1) -> float:
+#roles maps merc_uid to a role name; a timeline step with that role is rolled by its first holder on the team.
+static func chance(model: OddsModel, team_uids: Array[int], leader_uid: int = -1, roles: Dictionary = {}) -> float:
 	if model == null or model.contract == null or team_uids.is_empty() or model.events.is_empty():
 		return 0.0
 	var size: int = clampi(team_uids.size(), 1, model.max_team)
@@ -101,19 +199,19 @@ static func chance(model: OddsModel, team_uids: Array[int], leader_uid: int = -1
 	var survived: float = 1.0
 	for entry: Dictionary in model.events:
 		if bool(entry["primary"]):
-			primary = _chance(model, entry, team_uids, size, leader)
+			primary = _chance(model, entry, team_uids, size, leader, roles)
 		elif String(entry["kind"]) == OddsModel.KIND_BATTLE:
 			survived *= _battle_chance(model, entry, team_uids, size, -1, false)
 		elif bool(entry.get("fail_ends", false)):
-			survived *= _chance(model, entry, team_uids, size, leader)
+			survived *= _chance(model, entry, team_uids, size, leader, roles)
 	return clampf(primary * survived * band_factor(model, team_uids), 0.0, 1.0)
 
 
 #1 to 99: the chance rounded and clamped.
-static func odds(model: OddsModel, team_uids: Array[int], leader_uid: int = -1) -> int:
+static func odds(model: OddsModel, team_uids: Array[int], leader_uid: int = -1, roles: Dictionary = {}) -> int:
 	if model == null or model.contract == null or team_uids.is_empty():
 		return MIN_ODDS
-	return clampi(roundi(chance(model, team_uids, leader_uid) * 100.0), MIN_ODDS, MAX_ODDS)
+	return clampi(roundi(chance(model, team_uids, leader_uid, roles) * 100.0), MIN_ODDS, MAX_ODDS)
 
 
 static func for_contract(contract: ContractData, team: Array[MercenaryData]) -> int:
@@ -133,7 +231,7 @@ static func band_floor(contract: ContractData) -> float:
 	return float(contract.contract_level) * (0.75 + 0.25 * t)
 
 
-#1.0 once the team is at the band floor, falling off as the square of how far under it sits.
+#1.0 once the team is at the band floor, falling off as the square of how far under it sits, never below BAND_FLOOR.
 static func band_factor(model: OddsModel, team_uids: Array[int]) -> float:
 	if model == null or model.band_lo <= 0.0 or team_uids.is_empty():
 		return 1.0
@@ -143,7 +241,32 @@ static func band_factor(model: OddsModel, team_uids: Array[int]) -> float:
 	var average: float = total / float(team_uids.size())
 	if average >= model.band_lo:
 		return 1.0
-	return pow(average / model.band_lo, BAND_EXPONENT)
+	return maxf(BAND_FLOOR, pow(average / model.band_lo, BAND_EXPONENT))
+
+
+#What one merc brings to a battle: expected damage per swing times what it takes to put them down, level as a light touch.
+static func battle_power(merc: MercenaryData) -> float:
+	if merc == null or merc.is_dead:
+		return 0.0
+	var weapon: WeaponData = _best_weapon(merc)
+	var offense: float = PerkValuation.hit_chance(merc, null, weapon) * PerkValuation.raw_damage(merc, weapon)
+	var durability: float = float(merc.stats.get("maximum_hit_points", 1.0)) + PerkValuation.expected_defense(merc)
+	var level: float = float(ExperienceSystem.current_level(merc))
+	return maxf(POWER_MIN, offense * durability) * (1.0 + LEVEL_WEIGHT * level)
+
+
+#The equipped weapon, else the carried weapon with the most raw damage, else null for unarmed.
+static func _best_weapon(merc: MercenaryData) -> WeaponData:
+	if merc.equipped_weapon != null:
+		return merc.equipped_weapon
+	var best: WeaponData = null
+	var best_damage: float = -1.0
+	for weapon: WeaponData in merc.inventory_weapons():
+		var damage: float = PerkValuation.raw_damage(merc, weapon)
+		if damage > best_damage:
+			best = weapon
+			best_damage = damage
+	return best
 
 
 #Chance a strict majority of n rounds is won at w per round; a draw counts as a non-win.
@@ -184,7 +307,8 @@ static func _net(parts: Dictionary, uid: int, size: int, leader: int, relevance:
 	return net
 
 
-static func _chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int, leader: int) -> float:
+static func _chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int, leader: int,
+		roles: Dictionary = {}) -> float:
 	var kind: String = String(entry["kind"])
 	if kind == OddsModel.KIND_BATTLE:
 		return _battle_chance(model, entry, team_uids, size, leader, true)
@@ -197,11 +321,11 @@ static func _chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], 
 	if kind == OddsModel.KIND_CHASE:
 		return _chase_chance(entry, team_uids)
 	if kind == OddsModel.KIND_TIMELINE:
-		return _timeline_chance(model, entry, team_uids, size, leader)
+		return _timeline_chance(model, entry, team_uids, size, leader, roles)
 	return 0.0
 
 
-#Each member's level counts as level x (1 + net / 100) when with_net is set; a battle mishap reads raw levels.
+#Each member's power counts as battle_power x (1 + net / 100) when with_net is set; a battle mishap reads raw power.
 static func _battle_chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int, leader: int,
 		with_net: bool) -> float:
 	var enemy: float = _enemy_for(model, entry, team_uids, size)
@@ -211,10 +335,10 @@ static func _battle_chance(model: OddsModel, entry: Dictionary, team_uids: Array
 	var relevance: Dictionary = entry["relevance"] as Dictionary
 	var power: float = 0.0
 	for uid: int in team_uids:
-		var level: float = model.level_of(uid)
+		var base: float = model.power_of(uid)
 		if with_net and parts.has(uid):
-			level = maxf(0.0, level * (1.0 + _net(parts, uid, size, leader, float(relevance.get(uid, 0.0))) / 100.0))
-		power += pow(level + 1.0, ALPHA)
+			base = maxf(0.0, base * (1.0 + _net(parts, uid, size, leader, float(relevance.get(uid, 0.0))) / 100.0))
+		power += base
 	if power <= 0.0:
 		return P_FLOOR
 	var ratio: float = pow(power / enemy, BETA)
@@ -324,9 +448,9 @@ static func _champion_win(model: OddsModel, entry: Dictionary, champ_uid: int, s
 
 
 #The team's roller as CheckEventResolver picks one, carrying its Overall Success delta and the row boosts;
-#forced, when on the team, rolls instead.
+#forced, when on the team, rolls instead; bonus is carried timeline dice; means["mean"] gets the roller's mean successes.
 static func _check_chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int,
-		leader: int, forced: int = -1) -> float:
+		leader: int, forced: int = -1, bonus: int = 0, means: Dictionary = {}) -> float:
 	var expected: Dictionary = entry["expected"] as Dictionary
 	var best: float = 0.0
 	var tied: Array[int] = []
@@ -346,8 +470,14 @@ static func _check_chance(model: OddsModel, entry: Dictionary, team_uids: Array[
 	if forced >= 0 and team_uids.has(forced) and expected.has(forced):
 		roller = forced
 	var key: String = "%d|%d|%d" % [roller, size, leader]
+	if bonus != 0:
+		key += "|%+d" % bonus
 	var cache: Dictionary = entry["check_cache"] as Dictionary
+	if not entry.has("mean_cache"):
+		entry["mean_cache"] = {}
+	var mean_cache: Dictionary = entry["mean_cache"] as Dictionary
 	if cache.has(key):
+		means["mean"] = float(mean_cache.get(key, 0.0))
 		return float(cache[key])
 	var parts: Dictionary = entry["parts"] as Dictionary
 	var mine: Dictionary = parts[roller] as Dictionary
@@ -355,6 +485,10 @@ static func _check_chance(model: OddsModel, entry: Dictionary, team_uids: Array[
 	var relevance: Dictionary = entry["relevance"] as Dictionary
 	var parsed: Dictionary = entry["parsed"] as Dictionary
 	var def: Dictionary = entry["def"] as Dictionary
+	if bonus != 0:
+		def = def.duplicate(true)
+		def["enhancements"] = maxi(bonus, 0)
+		def["flaws"] = maxi(-bonus, 0)
 	var solo: Array[MercenaryData] = [champ]
 	var saved: Array[Dictionary] = _snapshot(solo)
 	var record: Dictionary = ContractModifiers.apply(model.contract, solo)
@@ -369,11 +503,14 @@ static func _check_chance(model: OddsModel, entry: Dictionary, team_uids: Array[
 		CheckStore.half_def(def, raw, float(full["threshold"])))
 	var rival_pmf: Array[float] = entry["rival_pmf"]
 	var p: float = check_chance(full, half, int(entry["retries"]), float(parsed.get("multiplier", 1.0)), rival_pmf)
+	var mean: float = CheckSystem.expected_successes(champ, def)
 	CheckStore.revert_boosts(boosts)
 	OverallSuccess.revert_event_delta({champ: delta_a})
 	ContractModifiers.revert(record)
 	_restore(solo, saved)
 	cache[key] = p
+	mean_cache[key] = mean
+	means["mean"] = mean
 	return p
 
 
@@ -438,90 +575,67 @@ static func _event_entry(model: OddsModel, copies: Array[MercenaryData], parts: 
 		return entry
 	entry["event"] = event
 	entry["fail_ends"] = event.fail_ends_contract
-	var relevance: Dictionary = {}
-	for merc: MercenaryData in copies:
-		relevance[merc.merc_uid] = OverallSuccess.relevance_percent(merc, event)
-	entry["relevance"] = relevance
+	entry["relevance"] = {}
 	if CheckStore.is_check_name(name):
-		return _check_entry(model, copies, entry, name)
-	if event.is_chase():
-		return _chase_entry(model, copies, entry, event)
-	if event.is_battle():
+		_check_entry(model, copies, entry, name)
+	elif event.is_chase():
+		_chase_entry(model, copies, entry, event)
+	elif event.is_battle():
 		entry["kind"] = OddsModel.KIND_BATTLE
 		entry["enemy_power"] = _enemy_by_size(model, copies, event)
 		entry["enemy_by_team"] = {}
-		return entry
-	if event.is_competition():
+	elif event.is_competition():
 		entry["kind"] = OddsModel.KIND_COMPETITION
 		var defs: Array[Dictionary] = competition_defs(event)
-		var rival: MercenaryData = _rival_champion(model, copies, defs)
-		var expected: Dictionary = {}
-		var def_relevance: Dictionary = {}
-		for merc: MercenaryData in copies:
-			var uid: int = merc.merc_uid
-			expected[uid] = _mean_expected(merc, defs)
-			var per_def: Array[float] = []
-			for check_def: Dictionary in defs:
-				per_def.append(_def_relevance(merc, check_def))
-			def_relevance[uid] = per_def
 		entry["defs"] = defs
-		entry["rival"] = rival
-		entry["expected"] = expected
-		entry["def_relevance"] = def_relevance
+		entry["rival"] = _rival_champion(model, copies, defs)
+		entry["expected"] = {}
+		entry["def_relevance"] = {}
 		entry["win_cache"] = {}
-		return entry
-	entry["kind"] = OddsModel.KIND_FORMULA
-	var evals: Dictionary = {}
+	else:
+		entry["kind"] = OddsModel.KIND_FORMULA
+		entry["eval"] = {}
 	for merc: MercenaryData in copies:
-		evals[merc.merc_uid] = FormulaEventResolver.evaluate(event.success_formula, merc)
-	entry["eval"] = evals
+		_entry_add_merc(model, entry, merc)
 	return entry
 
 
 #A Checks.tsv primary: each merc's expected successes under the row boosts, the rival's pool and the retries.
-static func _check_entry(model: OddsModel, copies: Array[MercenaryData], entry: Dictionary,
-		name: String) -> Dictionary:
+static func _check_entry(model: OddsModel, copies: Array[MercenaryData], entry: Dictionary, name: String) -> void:
 	var parsed: Dictionary = CheckStore.parse(CheckStore.find(name))
-	var def: Dictionary = CheckStore.check_def(parsed, CheckStore.difficulty_points(model.contract))
-	var expected: Dictionary = {}
-	for merc: MercenaryData in copies:
-		var record: Dictionary = CheckStore.apply_boosts(merc, parsed, OverallSuccess.base(merc))
-		expected[merc.merc_uid] = CheckSystem.expected_successes(merc, def)
-		CheckStore.revert_boosts(record)
+	var area: Array[String] = ContractTerrain.area_knowledges(
+		DataManager.locations.get(model.contract.location_a, null) as LocationData)
+	var def: Dictionary = CheckStore.check_def(parsed, CheckStore.difficulty_points(model.contract), area)
 	var rival: MercenaryData = null
 	#One rolled rival per prepare; an RNG point like _rival_champion and the chase targets.
 	if bool(parsed.get("opposed", false)):
-		rival = CheckStore.make_rival(copies, model.contract)
+		rival = CheckStore.make_rival(copies, model.contract, model.rng)
 	var rival_pmf: Array[float] = []
 	if rival != null:
-		rival_pmf.assign(CheckSystem.success_distribution(rival, CheckStore.rival_def(parsed))["pmf"])
+		rival_pmf.assign(CheckSystem.success_distribution(rival, CheckStore.rival_def(parsed, area))["pmf"])
 	var row_retry: int = int((parsed.get("consequence", {}) as Dictionary).get("retry", 0))
 	var contract_cell: String = "" if model.contract.style == "timeline" else model.contract.consequence
 	var contract_retry: int = int(CheckSheet.parse_consequence(contract_cell).get("retry", 0))
 	entry["kind"] = OddsModel.KIND_CHECK
 	entry["parsed"] = parsed
+	entry["area"] = area
 	entry["def"] = def
-	entry["expected"] = expected
+	entry["expected"] = {}
 	entry["rival"] = rival
 	entry["rival_pmf"] = rival_pmf
 	entry["retries"] = absi(row_retry) + absi(contract_retry)
 	entry["check_cache"] = {}
-	return entry
 
 
 #A "Chase" primary: each merc's Speed plus Pace and the target side speeds, drawn once here for every chance().
-static func _chase_entry(model: OddsModel, copies: Array[MercenaryData], entry: Dictionary,
-		event: EventData) -> Dictionary:
+static func _chase_entry(model: OddsModel, copies: Array[MercenaryData], entry: Dictionary, event: EventData) -> void:
 	var contract: ContractData = model.contract
 	var cell: String = model.event_config()
 	var chasing: String = EventConfig.choice_value(event.event_name, "chasing", cell)
 	entry["kind"] = OddsModel.KIND_CHASE
 	entry["mode"] = EventConfig.choice_value(event.event_name, "chase", cell)
 	entry["mercs_chase"] = chasing != "target"
-	var speeds: Dictionary = {}
-	for merc: MercenaryData in copies:
-		speeds[merc.merc_uid] = float(merc.stats.get("speed", 0)) + float(merc.stats.get("pace", 1))
-	entry["speeds"] = speeds
+	entry["speeds"] = {}
 	entry["start_gap"] = ChaseResolver.DEFAULT_GAP
 	var level: int = -1
 	if contract.contract_level >= 1:
@@ -534,9 +648,8 @@ static func _chase_entry(model: OddsModel, copies: Array[MercenaryData], entry: 
 		req.count = mini(req.count, model.max_team)
 		if level >= 1 and req.fixed_level < 0 and req.level_min < 0 and req.level_max < 0:
 			req.fixed_level = level
-		target_speeds.append(ChaseResolver.side_speed(OpponentGenerator.generate(req), 0.0))
+		target_speeds.append(ChaseResolver.side_speed(OpponentGenerator.generate(req, model.rng), 0.0))
 	entry["target_speeds"] = target_speeds
-	return entry
 
 
 #A timeline primary: one sub-entry per Completion step, priced by _timeline_chance; a broken cell stays missing.
@@ -579,27 +692,60 @@ static func _timeline_entry(model: OddsModel, copies: Array[MercenaryData], part
 
 #Each step priced as an independent draw under its own Event Config, then the paths walked; cached per team.
 static func _timeline_chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int,
-		leader: int) -> float:
+		leader: int, roles: Dictionary = {}) -> float:
 	var sorted: Array[int] = team_uids.duplicate()
 	sorted.sort()
-	var key: String = "%s|%d|%d" % [str(sorted), size, leader]
+	var forced_by_step: Array[int] = []
+	for sub: Dictionary in entry["steps"]:
+		forced_by_step.append(_role_roller(String(sub.get("role", "")), team_uids, leader, roles))
+	var key: String = "%s|%d|%d|%s" % [str(sorted), size, leader, str(forced_by_step)]
 	var cache: Dictionary = entry["timeline_cache"] as Dictionary
 	if cache.has(key):
 		return float(cache[key])
 	var probs: Array[float] = []
-	for sub: Dictionary in entry["steps"]:
+	var steps: Array = entry["steps"] as Array
+	var timeline: Array = entry["timeline"] as Array
+	var bonus: Array[int] = []
+	bonus.resize(steps.size())
+	bonus.fill(0)
+	for i: int in range(steps.size()):
+		var sub: Dictionary = steps[i]
 		model.step_config = String(sub.get("cfg", ""))
 		var p: float
 		if String(sub["kind"]) == OddsModel.KIND_CHECK:
-			var forced: int = leader if String(sub["role"]) == "Leader" and leader >= 0 else -1
-			p = _check_chance(model, sub, team_uids, size, leader, forced)
+			var means: Dictionary = {}
+			p = _check_chance(model, sub, team_uids, size, leader, forced_by_step[i], bonus[i], means)
+			_spread_reward(steps, bonus, i, (timeline[i] as TimelineGrammar.Step).reward,
+				clampi(roundi(clampf(p, 0.0, 1.0) * float(means.get("mean", 0.0))), 0, TimelineRunner.REWARD_CAP))
 		else:
-			p = _chance(model, sub, team_uids, size, leader)
+			p = _chance(model, sub, team_uids, size, leader, roles)
 		model.step_config = ""
 		probs.append(clampf(p, 0.0, 1.0))
 	var result: float = clampf(_walk(entry["timeline"] as Array, probs, 0, {}), 0.0, 1.0)
 	cache[key] = result
 	return result
+
+
+#Adds gain to the later check steps a reward feeds: the first one for next, every one for forward.
+static func _spread_reward(steps: Array, bonus: Array[int], from: int, scope: String, gain: int) -> void:
+	if scope == "" or gain <= 0:
+		return
+	for k: int in range(from + 1, steps.size()):
+		if String((steps[k] as Dictionary)["kind"]) != OddsModel.KIND_CHECK:
+			continue
+		bonus[k] += gain
+		if scope == "next":
+			return
+
+
+#A role step's forced roller: the role's first holder on the team; else the leader; else -1 (best suited).
+static func _role_roller(role: String, team_uids: Array[int], leader: int, roles: Dictionary) -> int:
+	if role == "":
+		return -1
+	for uid: int in team_uids:
+		if String(roles.get(uid, "")) == role:
+			return uid
+	return leader if leader >= 0 else -1
 
 
 #The chance the last step ends in success, summed over every success and failure path the grammar lets run.
@@ -623,17 +769,6 @@ static func _walk(steps: Array, probs: Array[float], index: int, ended: Dictiona
 	return total
 
 
-#OverallSuccess.relevance_percent for one competition check, which carries the merged knowledges.
-static func _def_relevance(merc: MercenaryData, check_def: Dictionary) -> float:
-	for name: Variant in (check_def.get("knowledges", []) as Array):
-		if ContractModifiers.knowledge_matches(merc, str(name)):
-			return ContractLibrary.config().mishap_relevance_bonus_percent
-	for name: Variant in (check_def.get("tools", []) as Array):
-		if ContractModifiers.tool_matches(merc, str(name)):
-			return ContractLibrary.config().mishap_relevance_bonus_percent
-	return 0.0
-
-
 #With a contract level the count formula reads only the party size, so any party of that size gives the power.
 static func _enemy_by_size(model: OddsModel, copies: Array[MercenaryData], event: EventData) -> Dictionary:
 	var out: Dictionary = {}
@@ -647,10 +782,8 @@ static func _enemy_by_size(model: OddsModel, copies: Array[MercenaryData], event
 #The enemy's total power against this party; the count formula reads the pinned band centre.
 static func _enemy_power(model: OddsModel, party: Array[MercenaryData], event: EventData) -> float:
 	var contract: ContractData = model.contract
-	var bounds: Array[float] = OpponentGenerator.level_band_bounds(contract.difficulty)
-	var centre: float = bounds[1]
-	var level: int = clampi(int(roundf(float(contract.contract_level) * centre)), 1, OpponentGenerator.LEVEL_CAP)
-	var each: float = pow(float(level) + 1.0, ALPHA)
+	var centre: float = OpponentGenerator.level_band_bounds(contract.difficulty)[1]
+	var each: float = enemy_unit_for(model, party, event)
 	var req := OpponentRequest.new()
 	req.party.assign(party)
 	req.difficulty = contract.difficulty
@@ -660,17 +793,90 @@ static func _enemy_power(model: OddsModel, party: Array[MercenaryData], event: E
 	var factor: float = EventConfig.counter_factor(event.event_name, model.event_config())
 	if not is_nan(factor):
 		ctx["difficulty_factor"] = factor
-	return float(_count(event.enemy_counter, ctx)) * each
+	return _count(event.enemy_counter, ctx, model.rng) * each
+
+
+static func enemy_unit_for(model: OddsModel, party: Array[MercenaryData], event: EventData) -> float:
+	return _enemy_unit(model, event, party)
+
+
+#One enemy's power is the mean over opponents generated on an rng seeded from the key, so every session agrees.
+static func _enemy_unit(model: OddsModel, event: EventData, party: Array[MercenaryData]) -> float:
+	var contract: ContractData = model.contract
+	var key: String = "%s|%s|%d|%.2f" % [event.event_name, model.event_config(), contract.contract_level,
+		contract.difficulty]
+	if _unit_cache.has(key):
+		return float(_unit_cache[key])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	var samples: Array[MercenaryData] = enemy_unit_samples(model, party, event, rng)
+	var mean: float
+	if samples.is_empty():
+		var peak: float = OpponentGenerator.level_band_bounds(contract.difficulty)[1]
+		var level_hint: int = clampi(roundi(float(contract.contract_level) * peak), 1, OpponentGenerator.LEVEL_CAP)
+		mean = pow(float(level_hint) + 1.0, 1.5)
+	else:
+		var total: float = 0.0
+		Rng.push(rng)
+		for opponent: MercenaryData in samples:
+			total += battle_power(opponent)
+		Rng.pop()
+		mean = total / float(samples.size())
+	_unit_cache[key] = mean
+	return mean
+
+
+#The battle's own request and count per call, levels rolled the battle way, until ENEMY_SAMPLES opponents are in.
+static func enemy_unit_samples(model: OddsModel, party: Array[MercenaryData], event: EventData,
+		rng: RandomNumberGenerator) -> Array[MercenaryData]:
+	var out: Array[MercenaryData] = []
+	var saved: Dictionary = _clear_generation_memory()
+	for i: int in range(ENEMY_SAMPLES):
+		if out.size() >= ENEMY_SAMPLES:
+			break
+		var req: OpponentRequest = EnemyTeamBuilder.request_for(event, party, model.contract, model.contract.difficulty,
+			model.event_config(), 0)
+		req.tag = "Odds"
+		Rng.push(rng)
+		var count: int = OpponentGenerator.eval_count(req.count_formula, OpponentGenerator.context(req), req.tag)
+		Rng.pop()
+		req.count = maxi(1, count)
+		var opponents: Array[MercenaryData] = OpponentGenerator.generate(req, rng)
+		if opponents.is_empty():
+			break
+		out.append_array(opponents)
+	_restore_generation_memory(saved)
+	return out
+
+
+#The samples start from empty name and rolling penalty memory, so the campaign's history never moves the unit.
+static func _clear_generation_memory() -> Dictionary:
+	var saved: Dictionary = {"names": NameGenerator.take_recent(), "rolls": RollingPenalties.snapshot(),
+		"npc": RollingPenalties.npc_penalties.duplicate(true), "npc_age": RollingPenalties.npc_penalty_age.duplicate(true)}
+	RollingPenalties.clear_all()
+	return saved
+
+
+static func _restore_generation_memory(saved: Dictionary) -> void:
+	NameGenerator.put_recent(saved["names"])
+	RollingPenalties.restore(saved["rolls"])
+	RollingPenalties.npc_penalties = saved["npc"]
+	RollingPenalties.npc_penalty_age = saved["npc_age"]
+
+
+static func clear_unit_cache() -> void:
+	_unit_cache.clear()
 
 
 #A counter holding a dice term is averaged, so one draw never decides the estimate.
-static func _count(formula: String, ctx: Dictionary) -> float:
-	if not formula.contains("randf("):
-		return float(OpponentGenerator.eval_count(formula, ctx, "Odds"))
+static func _count(formula: String, ctx: Dictionary, rng: RandomNumberGenerator) -> float:
+	Rng.push(rng)
 	var total: float = 0.0
-	for i: int in range(DICE_SAMPLES):
+	var samples: int = DICE_SAMPLES if formula.contains("randf(") else 1
+	for i: int in range(samples):
 		total += float(OpponentGenerator.eval_count(formula, ctx, "Odds"))
-	return total / float(DICE_SAMPLES)
+	Rng.pop()
+	return total / float(samples)
 
 
 #The checks a competition really plays: the secondary rows, with the primary's knowledges added.
@@ -701,7 +907,7 @@ static func _rival_champion(model: OddsModel, copies: Array[MercenaryData],
 		defs: Array[Dictionary]) -> MercenaryData:
 	var req: OpponentRequest = CompetitionResolver.rival_request(copies, model.contract.difficulty,
 			model.contract.contract_level, "Odds")
-	var rivals: Array[MercenaryData] = OpponentGenerator.generate(req)
+	var rivals: Array[MercenaryData] = OpponentGenerator.generate(req, model.rng)
 	if rivals.is_empty():
 		return null
 	var best: MercenaryData = rivals[0]

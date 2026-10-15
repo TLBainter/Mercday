@@ -151,6 +151,7 @@ static func _case_text(res: Dictionary) -> void:
 	var ly: String = FileAccess.get_file_as_string("res://Scripts/Map/View/MapLayer.gd")
 	var vw: String = FileAccess.get_file_as_string("res://Scripts/Map/View/MapView.gd")
 	_rows(res, [["G8 shader INSTANCE_CUSTOM", sh.contains("INSTANCE_CUSTOM"), true],
+		["G8 shader keeps islet bit", sh.contains("float(raw)") and not sh.contains("int(INSTANCE_CUSTOM.a + 0.5) & NATION_MASK"), true],
 		["G8 shader no CUSTOM0", sh.contains("CUSTOM0"), false], ["G8 layer MapInstanceChunk", ly.contains("MapInstanceChunk"), true],
 		["G8 layer hint", ly.contains("load_threaded_request(path, \"\")"), true],
 		["G8 view find_children", vw.contains("find_children"), true], ["G8 view no _terrain", vw.contains("_terrain"), false]])

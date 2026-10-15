@@ -227,9 +227,14 @@ func _build_body() -> void:
 		_body.queue_free()
 		_body = null
 	var scene: PackedScene = _body_scene()
-	if scene == null:
+	if _row != null and _row.type == NotificationData.TYPE_ODDS_DROPPED:
+		var line := Label.new()
+		line.text = _row.odds_text()
+		_body = line
+	elif scene == null:
 		return
-	_body = scene.instantiate() as Control
+	else:
+		_body = scene.instantiate() as Control
 	_col.add_child(_body)
 	_col.move_child(_body, BODY_INDEX)
 
@@ -267,7 +272,7 @@ func _icon_texture() -> Texture2D:
 	match _row.type:
 		NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED:
 			return Icons.baked("alert", MARK_SCALE, Icons.MODE_PLAIN)
-		NotificationData.TYPE_EXPIRY_WARNING:
+		NotificationData.TYPE_EXPIRY_WARNING, NotificationData.TYPE_ODDS_DROPPED:
 			return Icons.baked("alert", MARK_SCALE, Icons.MODE_PLAIN)
 		NotificationData.TYPE_EXPIRED:
 			return Icons.baked("scroll", MARK_SCALE, Icons.MODE_GRAY, true)

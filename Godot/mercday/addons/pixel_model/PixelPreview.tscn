@@ -44,6 +44,7 @@ layout_mode = 2
 size_flags_vertical = 3
 stretch = true
 stretch_shrink = 2
+tooltip_text = "drag: orbit, shift-drag: pan, wheel: zoom, double-click: frame"
 
 [node name="Viewport" type="SubViewport" parent="View"]
 own_world_3d = true

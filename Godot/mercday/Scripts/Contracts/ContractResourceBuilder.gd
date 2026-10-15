@@ -174,7 +174,9 @@ static func build_contract(row: Dictionary, events: Array[EventData]) -> Contrac
 	data.difficulty_max = _float_cell(row, "Difficulty Max")
 	data.story = String(row.get("Story", "")).strip_edges().to_upper() == "TRUE"
 	data.style = String(row.get("Style", "")).strip_edges()
-	data.roles = TsvReader.split_field(String(row.get("Roles", "")))
+	var parsed: Dictionary = parse_roles(String(row.get("Roles", "")))
+	data.roles = parsed["roles"]
+	data.required_roles = parsed["required"]
 	data.target = String(row.get("Target", "")).strip_edges()
 	data.completion = String(row.get("Completion", "")).strip_edges()
 	data.event_config = String(row.get("Event Config", "")).strip_edges()
@@ -190,6 +192,22 @@ static func build_contract(row: Dictionary, events: Array[EventData]) -> Contrac
 	data.team_uids = []
 	data.status = "Type"
 	return data
+
+
+#A Roles cell split into unique stripped names and the required ones; a trailing * marks a required slot.
+static func parse_roles(cell: String) -> Dictionary:
+	var roles: Array[String] = []
+	var required: Array[String] = []
+	for item: String in TsvReader.split_field(cell):
+		var marked: bool = item.ends_with("*")
+		var role_name: String = item.trim_suffix("*").strip_edges() if marked else item
+		if role_name == "":
+			continue
+		if not roles.has(role_name):
+			roles.append(role_name)
+		if marked:
+			required.append(role_name)
+	return {"roles": roles, "required": required}
 
 
 #The Descriptions.tsv texts of one contract name, in file order; a blank Description is skipped.
@@ -288,17 +306,28 @@ static func _higher_percent(a: Dictionary, b: Dictionary) -> bool:
 	return float(a["percent"]) > float(b["percent"])
 
 
-#A blank or missing Unsavory cell reads false, so the column can arrive after the code.
-static func _unsavory_cell(row: Dictionary) -> bool:
+#A blank or missing Unsavory cell reads 0, so the column can arrive after the code.
+static func _unsavory_cell(row: Dictionary) -> int:
 	var cell: String = String(row.get("Unsavory", "")).strip_edges()
-	match cell.to_lower():
-		"true", "yes", "1":
-			return true
-		"", "false", "no", "0":
-			return false
+	var value: int = unsavory_percent(cell)
+	if value >= 0:
+		return value
 	_warn(ContractDataValidator.contract_warning(int(row.get("_row", 0)), "Unsavory",
 		"unreadable unsavory %s" % cell))
-	return false
+	return 0
+
+
+#An Unsavory cell as a percent 0..100: blank 0, old TRUE/YES cells 100, FALSE/NO 0, a number clamped; -1 when unreadable.
+static func unsavory_percent(cell: String) -> int:
+	var text: String = cell.strip_edges()
+	match text.to_lower():
+		"", "false", "no":
+			return 0
+		"true", "yes":
+			return 100
+	if text.is_valid_float():
+		return clampi(roundi(float(text)), 0, 100)
+	return -1
 
 
 static func _warn(text: String) -> void:

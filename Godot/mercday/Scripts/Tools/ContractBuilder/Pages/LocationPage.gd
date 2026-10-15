@@ -12,7 +12,6 @@ const ITEM_GAP: int = 8
 const ROW_GAP: int = 4
 const LEFT_WIDTH: float = 380.0
 const NAME_WIDTH: float = 200.0
-const TYPE_WIDTH: float = 80.0
 const SLIDER_WIDTH: float = 200.0
 const EDIT_SIZE: Vector2 = Vector2(56.0, 26.0)
 const BUTTON_SIZE: Vector2 = Vector2(150.0, 30.0)
@@ -23,13 +22,14 @@ const PERCENT_DIGITS: int = 3
 const PRIMARY_CAPTION: String = "Primary Locations"
 const SUB_CAPTION: String = "Sub-Locations"
 #Parallel to ContractBuilderData.PLACE_TYPES.
-const PLACE_CAPTIONS: Array[String] = ["Nations", "Settlements"]
+const PLACE_CAPTIONS: Array[String] = ["Nations", "Settlements", "Regions"]
 const UNKNOWN_PLACE_CAPTION: String = "Not in Locations.tsv"
 const UNKNOWN_AREA_CAPTION: String = "Not in Areas.tsv or Buildings.tsv"
 const DESELECT_TEXT: String = "Deselect all"
 const NATIONS_TEXT: String = "Select all nations"
 const ALL_TEXT: String = "Select all"
 const NATION_TYPE: String = ContractBuilderData.PLACE_TYPES[0]
+const ISSUER_KIND: String = "Issuer"
 const UNKNOWN_TYPE: String = ""
 const UNKNOWN_NODE: String = "Unknown"
 const PERCENT_SIGN: String = "%"
@@ -49,6 +49,7 @@ const NOTE_TBD: String = "%s is TBD: its share falls to the location terrain unt
 var primary_rows: Array[ToolFilterCheckRow] = []
 var primary_names: Array[String] = []
 var primary_types: Array[String] = []
+var issuer_row: ToolFilterCheckRow = null
 var deselect_all: BevelButton = null
 var select_nations: BevelButton = null
 var select_all: BevelButton = null
@@ -66,6 +67,7 @@ var _primary_list: VBoxContainer = null
 var _sub_list: VBoxContainer = null
 var _loading: bool = false
 var _known_places: Array[Dictionary] = []
+var _known_primary: int = 0
 var _known_areas: Array[Dictionary] = []
 var _status: Label = null
 var _load_notes: Array[String] = []
@@ -141,6 +143,7 @@ func load_draft(draft: ContractDraft) -> void:
 			_add_primary(place, UNKNOWN_TYPE)
 			at = primary_rows.size() - 1
 		_set_row(primary_rows[at], true)
+	_set_issuer_allowed(ContractBuilderData.ISSUER_PLACE_TYPES.has(draft.issuer_type))
 	for i: int in range(sub_rows.size()):
 		_set_row(sub_rows[i], false)
 		sub_sliders[i].set_value_silent(float(DEFAULT_PERCENT))
@@ -254,9 +257,6 @@ func _remainder_row(column: VBoxContainer) -> void:
 	caption.custom_minimum_size.x = NAME_WIDTH
 	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(caption)
-	var spacer: Control = Control.new()
-	spacer.custom_minimum_size.x = TYPE_WIDTH
-	line.add_child(spacer)
 	remainder_slider = ToolPixelSlider.make()
 	remainder_slider.min_value = 0.0
 	remainder_slider.max_value = float(ShareBalance.TOTAL)
@@ -308,19 +308,26 @@ func _list(scroll: ScrollContainer) -> VBoxContainer:
 #D29: a list rebuilds its known rows only when the sheet rows differ from the rows shown; its unknown rows go too.
 func _sync_known() -> void:
 	var places: Array[Dictionary] = ContractBuilderData.place_rows()
-	if places != _known_places:
+	if places != _known_places or issuer_row == null:
 		_clear(_primary_list)
 		primary_rows.clear()
 		primary_names.clear()
 		primary_types.clear()
+		issuer_row = null
 		_known_places = places
+		if not places.any(func(place: Dictionary) -> bool: return String(place.get("type", "")) == NATION_TYPE):
+			_primary_list.add_child(_label(ISSUER_KIND, &"DescriptionLabel"))
+			_add_issuer_row()
 		var shown: String = UNKNOWN_TYPE
 		for place: Dictionary in places:
 			var kind: String = String(place.get("type", ""))
 			if kind != shown:
 				shown = kind
 				_primary_list.add_child(_label(_place_caption(kind), &"DescriptionLabel"))
+				if kind == NATION_TYPE and issuer_row == null:
+					_add_issuer_row()
 			_add_primary(String(place.get("name", "")), kind)
+		_known_primary = primary_rows.size()
 	var areas: Array[Dictionary] = ContractBuilderData.area_rows()
 	if areas != _known_areas:
 		_clear(_sub_list)
@@ -330,17 +337,25 @@ func _sync_known() -> void:
 		sub_sliders.clear()
 		sub_edits.clear()
 		_known_areas = areas
+		var kinds: Array[String] = []
 		for area: Dictionary in areas:
-			_add_sub(String(area.get("name", "")), String(area.get("type", "")))
+			var kind: String = String(area.get("type", ""))
+			if not kinds.has(kind):
+				kinds.append(kind)
+		for kind: String in kinds:
+			_sub_list.add_child(_label(kind, &"DescriptionLabel"))
+			for area: Dictionary in areas:
+				if String(area.get("type", "")) == kind:
+					_add_sub(String(area.get("name", "")), kind)
 
 
 #The rows a draft added for names the sheets lack follow the known rows, so the arrays keep the known part.
 func _drop_unknown() -> void:
 	_cut_unknown(_primary_list)
 	_cut_unknown(_sub_list)
-	primary_rows.resize(_known_places.size())
-	primary_names.resize(_known_places.size())
-	primary_types.resize(_known_places.size())
+	primary_rows.resize(_known_primary)
+	primary_names.resize(_known_primary)
+	primary_types.resize(_known_primary)
 	sub_rows.resize(_known_areas.size())
 	sub_names.resize(_known_areas.size())
 	sub_types.resize(_known_areas.size())
@@ -382,7 +397,21 @@ func _add_primary(place: String, kind: String) -> void:
 	primary_types.append(kind)
 
 
-#One Sub-Location row: the check row, its type caption, the percent slider, the percent edit and a percent sign.
+func _add_issuer_row() -> void:
+	_add_primary(ContractBuilderData.ISSUER_LOCATION, ISSUER_KIND)
+	issuer_row = primary_rows[-1]
+
+
+#Issuer Location suits only a place or org issuer; otherwise its row is disabled and off.
+func _set_issuer_allowed(allowed: bool) -> void:
+	if issuer_row == null:
+		return
+	issuer_row.disabled = not allowed
+	if not allowed:
+		_set_row(issuer_row, false)
+
+
+#One Sub-Location row under its type caption: the check row, the percent slider, the percent edit and a percent sign.
 func _add_sub(area: String, kind: String) -> void:
 	var i: int = sub_rows.size()
 	var line: HBoxContainer = HBoxContainer.new()
@@ -392,11 +421,6 @@ func _add_sub(area: String, kind: String) -> void:
 	row.custom_minimum_size.x = NAME_WIDTH
 	line.add_child(row)
 	row.toggled.connect(_on_sub_toggled.bind(i))
-	var caption: Label = _label(kind, &"DescriptionLabel")
-	caption.custom_minimum_size.x = TYPE_WIDTH
-	caption.clip_text = true
-	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(caption)
 	var slider: ToolPixelSlider = ToolPixelSlider.make()
 	slider.min_value = float(PERCENT_MIN)
 	slider.max_value = float(PERCENT_MAX)
@@ -589,7 +613,8 @@ func _on_select_nations() -> void:
 #The known rows come first in the arrays; unknown rows keep their state.
 func _on_select_all() -> void:
 	var moved: bool = false
-	for i: int in range(_known_places.size()):
-		moved = _set_row(primary_rows[i], true) or moved
+	for i: int in range(_known_primary):
+		if primary_types[i] != ISSUER_KIND:
+			moved = _set_row(primary_rows[i], true) or moved
 	if moved:
 		notify_changed()

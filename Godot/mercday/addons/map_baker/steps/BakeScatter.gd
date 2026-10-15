@@ -5,6 +5,7 @@ class_name BakeScatter extends MapBakeStep
 #Positions are image px (S1); land and water codes come by exact hex through BakePalette.pack in memory (S2).
 
 const STAGE := 3
+const HELPER_REV := 1
 const CS: int = 8
 const REASONS: PackedStringArray = ["no_zone", "density", "blocked", "spread", "filter_missing", "missing_kit"]
 
@@ -15,7 +16,8 @@ func _init() -> void:
 	inputs = PackedStringArray(["scatter_rules", BakeCellColor.LAND_KEY, BakeCellColor.WATER_KEY, BakePalette.LAND_KEY,
 		BakePalette.WATER_KEY, "block_level", "block_nation", "river_mask", "src/map-region.png", "src/map-region.json",
 		"src/map-label-points.json", "rail_mask"])
-	optional = PackedStringArray(["occupancy", "paint"])
+	optional = PackedStringArray(["occupancy", "paint", "settle_level", BakeSunken.OCC_KEY, BakeSunken.PLACE_KEY,
+		BakeSunken.OVERRIDE_KEY, "trail_mask", "trail_occ", "route_level"])
 	outputs = PackedStringArray(["place_foliage", "scatter_occ", "pond_mask", "pond_keys"])
 
 
@@ -34,21 +36,29 @@ func run(ctx: MapBakeContext) -> bool:
 		return ctx.fail("BakeScatter: scatter_rules, palette or region json missing")
 	if land_img == null or water_img == null or levels == null or nation == null or region_img == null:
 		return ctx.fail("BakeScatter: colour, level, nation or region image missing")
+	levels = Image.create_from_data(levels.get_width(), levels.get_height(), false, levels.get_format(),
+		RouteLand.levels(ctx, true))
 	if land_img.get_size() != levels.get_size() * 2 or water_img.get_size() != land_img.get_size():
 		return ctx.fail("BakeScatter: colour images are not twice block_level")
 	var table: Dictionary = BakePalette.pack(land, water)["table"]
 	var land_codes: PackedByteArray = codes(land_img, table, false)
 	var water_codes: PackedByteArray = codes(water_img, table, true)
+	apply_override(water_codes, ctx.get_image(BakeSunken.OVERRIDE_KEY), water_img.get_size())
+	var sunk: Variant = ctx.get_value(BakeSunken.PLACE_KEY)
 	var placed: MapPlacementSet = MapPlacementSet.new()
+	if sunk is MapPlacementSet:
+		placed = (sunk as MapPlacementSet).duplicate() as MapPlacementSet
 	var grid: ScatterGrid = ScatterGrid.new()
-	grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), ctx.get_image("occupancy"),
-		ctx.get_image("paint"), rules, placed)
+	var occ: Image = merge_occ(ctx.get_image("occupancy"), ctx.get_image(BakeSunken.OCC_KEY), levels.get_size())
+	for key: String in ["trail_mask", "trail_occ"]:
+		occ = merge_occ(occ, ctx.get_image(key), levels.get_size())
+	grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), occ, ctx.get_image("paint"), rules, placed)
 	var zones: ScatterZones = ScatterZones.new()
 	zones.setup(rules, land_codes, nation, region_img, region, labels if labels is Dictionary else {})
 	var ponds: ScatterPonds = ScatterPonds.new()
 	ponds.setup(grid, water_codes, water_rgb(rules))
 	var sw: ScatterWater = ScatterWater.new()
-	sw.setup(grid, water_codes)
+	sw.setup(grid, water_codes, zones)
 	sw.ice_mountain()
 	var zc: Dictionary = {}
 	var skip: Dictionary = {"no_zone": 0, "density": 0}
@@ -86,6 +96,31 @@ func run(ctx: MapBakeContext) -> bool:
 	ctx.log("scatter ponds wet %d mud %d reeds %d lilies %d overflow %d" % [pc["wet"], pc["mud"], pc["reeds"],
 		pc["lilies"], pc["overflow"]])
 	return not ctx.failed
+
+
+#Sunken ring override (BakeSunken, 255 = none) onto full-res water codes; skipped when absent or another size.
+static func apply_override(water_codes: PackedByteArray, ov: Image, size: Vector2i) -> int:
+	if ov == null or ov.get_size() != size:
+		return 0
+	var od: PackedByteArray = ScatterGrid.bytes_of(ov, size.x, size.y)
+	var n: int = 0
+	for i: int in od.size():
+		if od[i] != 255 and water_codes[i] != 255:
+			water_codes[i] = od[i]
+			n += 1
+	return n
+
+
+#Occupancy with the sunken ruin cells (BakeSunken) laid over it; null when neither exists.
+static func merge_occ(occ: Image, sunk: Image, size: Vector2i) -> Image:
+	if sunk == null or sunk.get_size() != size:
+		return occ
+	var a: PackedByteArray = ScatterGrid.bytes_of(occ, size.x, size.y)
+	var b: PackedByteArray = ScatterGrid.bytes_of(sunk, size.x, size.y)
+	for i: int in b.size():
+		if b[i] != 0 and a[i] == 0:
+			a[i] = b[i]
+	return Image.create_from_data(size.x, size.y, false, Image.FORMAT_R8, a)
 
 
 #Land code = palette index, water code = index - 128 (A30); 255 when alpha < 128 or no exact hex match.

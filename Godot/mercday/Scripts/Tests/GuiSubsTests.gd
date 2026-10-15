@@ -147,6 +147,19 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) 
 	viewer.open_target({"tab": "plans"})
 	TestFixtures.check(res, "a plain lock target opens the Plans tab",
 		viewer.current_tab() == SubscriptionViewer.PLANS_TAB, "tab %s" % [viewer.current_tab()])
+	viewer.open_tab(SubscriptionViewer.CUSTOMIZE_TAB)
+	viewer.open_target({"tab": "plans", "plan": SubscriptionManager.Plan.PRO})
+	await host.get_tree().process_frame
+	var pro_card: PlanCard = plans.card_of(SubscriptionManager.Plan.PRO)
+	TestFixtures.check(res, "a plan target lands on the Plans tab with that card focused",
+		viewer.current_tab() == SubscriptionViewer.PLANS_TAB and pro_card.switch_button.has_focus(),
+		"tab %s focus %s" % [viewer.current_tab(), pro_card.switch_button.has_focus()])
+	viewer.open_target({"tab": "plans", "plan": SubscriptionManager.Plan.ENTERPRISE})
+	TestFixtures.check(res, "a second plan target moves the focus to the other card",
+		plans.card_of(SubscriptionManager.Plan.ENTERPRISE).switch_button.has_focus()
+			and not pro_card.switch_button.has_focus(), "enterprise card not focused")
+	TestFixtures.check(res, "an unknown plan focuses nothing",
+		not plans.focus_plan(99), "focus_plan(99) was true")
 	viewer.open_target({"tab": "customize", "upgrade": "seats", "tier": 2})
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an upgrade lock target opens the Customize tab",

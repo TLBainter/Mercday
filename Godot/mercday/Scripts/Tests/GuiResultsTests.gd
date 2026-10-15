@@ -45,6 +45,7 @@ static func run(host: Node) -> bool:
 	await _case_panel_cue(res, host)
 	await _case_panel_fit(res, host)
 	await _case_panel_real_view(res, host)
+	await _case_panel_plan_trip(res, host)
 	await _case_panel_time_hold(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	return TestFixtures.summarize(res, "GUI RESULTS")
@@ -192,20 +193,19 @@ static func _mvp_row(result: ContractResultData) -> int:
 #The keys of the timeline and the two shared curves.
 static func _case_keys(res: Dictionary) -> void:
 	var t: Dictionary = {
-		"BARS_START": [ResultsTimeline.BARS_START, 0.2],
-		"BARS_END": [ResultsTimeline.BARS_END, 1.4],
-		"FATES": [ResultsTimeline.FATES, 1.2],
-		"TOLD": [ResultsTimeline.TOLD, 2.5],
-		"VERDICT_IN": [ResultsTimeline.VERDICT_IN, 2.3],
-		"VERDICT_DOCKED": [ResultsTimeline.VERDICT_DOCKED, 3.75],
-		"XP_START": [ResultsTimeline.XP_START, 3.8],
-		"REWARD_START": [ResultsTimeline.REWARD_START, 6.0],
-		"EXPENSE_START": [ResultsTimeline.EXPENSE_START, 6.8],
-		"NET_START": [ResultsTimeline.NET_START, 7.4],
-		"PAYOUT_START": [ResultsTimeline.PAYOUT_START, 8.2],
-		"BONUS_START": [ResultsTimeline.BONUS_START, 8.3],
-		"BONUS_END": [ResultsTimeline.BONUS_END, 9.4],
-		"FLY_SECONDS": [ResultsTimeline.FLY_SECONDS, 1.6],
+		"BARS_START": [ResultsTimeline.BARS_START, 0.1],
+		"BARS_END": [ResultsTimeline.BARS_END, 0.7],
+		"FATES": [ResultsTimeline.FATES, 0.6],
+		"TOLD": [ResultsTimeline.TOLD, 1.25],
+		"VERDICT_IN": [ResultsTimeline.VERDICT_IN, 1.1],
+		"VERDICT_DOCKED": [ResultsTimeline.VERDICT_DOCKED, 1.9],
+		"XP_START": [ResultsTimeline.XP_START, 1.9],
+		"REWARD_START": [ResultsTimeline.REWARD_START, 3.0],
+		"EXPENSE_START": [ResultsTimeline.EXPENSE_START, 3.4],
+		"NET_START": [ResultsTimeline.NET_START, 3.7],
+		"PAYOUT_START": [ResultsTimeline.PAYOUT_START, 4.1],
+		"BONUS_START": [ResultsTimeline.BONUS_START, 4.15],
+		"BONUS_END": [ResultsTimeline.BONUS_END, 4.7],
 	}
 	var bad: Array[String] = []
 	for key: String in t:
@@ -221,33 +221,33 @@ static func _case_keys(res: Dictionary) -> void:
 			_near(ResultsTimeline.ease_out(0.0), 0.0) and _near(ResultsTimeline.ease_out(1.0), 1.0)
 			and _near(ResultsTimeline.ease_out(0.5), 0.75), "0, 0.75 and 1 at 0, 0.5 and 1")
 	TestFixtures.check(res, "the fate flag turns at FATES",
-			not ResultsTimeline.fates_on(1.19) and ResultsTimeline.fates_on(1.2),
-			"1.19 pending, 1.2 revealed")
+			not ResultsTimeline.fates_on(0.59) and ResultsTimeline.fates_on(0.6),
+			"0.59 pending, 0.6 revealed")
 	TestFixtures.check(res, "the told flag turns at TOLD",
-			not ResultsTimeline.told(2.49) and ResultsTimeline.told(2.5),
-			"2.49 pending, 2.5 told")
+			not ResultsTimeline.told(1.24) and ResultsTimeline.told(1.25),
+			"1.24 pending, 1.25 told")
 	var plain: ContractResultData = _made(false, 2, 0)
 	var paid: ContractResultData = _made(false, 2, BONUS_PCT)
-	TestFixtures.check(res, "the end is 8.2 with no bonus and 9.7 with one",
-			_near(ResultsTimeline.end_time(plain), 8.2)
-			and _near(ResultsTimeline.end_time(paid), 9.7),
+	TestFixtures.check(res, "the end is 4.1 with no bonus and 4.9 with one",
+			_near(ResultsTimeline.end_time(plain), 4.1)
+			and _near(ResultsTimeline.end_time(paid), 4.9),
 			"%.2f and %.2f" % [ResultsTimeline.end_time(plain), ResultsTimeline.end_time(paid)])
-	TestFixtures.check(res, "the total adds the money fly",
-			_near(ResultsTimeline.total_time(plain), 9.8)
-			and _near(ResultsTimeline.total_time(paid), 11.3),
+	TestFixtures.check(res, "the total stops at the end and leaves the money fly to the HUD",
+			_near(ResultsTimeline.total_time(plain), 4.1)
+			and _near(ResultsTimeline.total_time(paid), 4.9),
 			"%.2f and %.2f" % [ResultsTimeline.total_time(plain),
 			ResultsTimeline.total_time(paid)])
-	TestFixtures.check(res, "Continue waits for the total",
-			not ResultsTimeline.continue_enabled(plain, 9.79)
-			and ResultsTimeline.continue_enabled(plain, 9.8), "9.79 no, 9.8 yes")
+	TestFixtures.check(res, "Continue waits for the end of the tally only",
+			not ResultsTimeline.continue_enabled(plain, 4.09)
+			and ResultsTimeline.continue_enabled(plain, 4.1), "4.09 no, 4.1 yes")
 	TestFixtures.check(res, "a bar counts from before to after",
-			_near(ResultsTimeline.bar_value(40, 24, 0.2), 40.0)
-			and _near(ResultsTimeline.bar_value(40, 24, 1.4), 24.0)
-			and ResultsTimeline.bar_value(40, 24, 0.8) < 40.0,
+			_near(ResultsTimeline.bar_value(40, 24, 0.1), 40.0)
+			and _near(ResultsTimeline.bar_value(40, 24, 0.7), 24.0)
+			and ResultsTimeline.bar_value(40, 24, 0.4) < 40.0,
 			"40 at the start, 24 at the end")
 	TestFixtures.check(res, "the fate pop starts at one and a half",
-			_near(ResultsTimeline.fate_scale(1.2), 1.5)
-			and _near(ResultsTimeline.fate_scale(1.4), 1.0), "1.5 then 1.0")
+			_near(ResultsTimeline.fate_scale(0.6), 1.5)
+			and _near(ResultsTimeline.fate_scale(0.7), 1.0), "1.5 then 1.0")
 
 
 #The verdict slam, hold, shrink and flight.
@@ -266,41 +266,41 @@ static func _case_verdict_curve(res: Dictionary) -> void:
 			and ResultsTimeline.verdict_dark(lose) == ResultsTimeline.FAILURE_DARK,
 			"green and red with their darks")
 	TestFixtures.check(res, "the accent turns at the dock",
-			ResultsTimeline.accent_color(win, 3.74) == ResultsTimeline.ACCENT
-			and ResultsTimeline.accent_color(win, 3.75) == ResultsTimeline.SUCCESS
-			and ResultsTimeline.accent_color(lose, 3.75) == ResultsTimeline.FAILURE,
-			"orange until 3.75")
+			ResultsTimeline.accent_color(win, 1.89) == ResultsTimeline.ACCENT
+			and ResultsTimeline.accent_color(win, 1.9) == ResultsTimeline.SUCCESS
+			and ResultsTimeline.accent_color(lose, 1.9) == ResultsTimeline.FAILURE,
+			"orange until 1.9")
 	var dock: float = 0.3
 	TestFixtures.check(res, "the verdict slams in from two and a half times",
-			_near(ResultsTimeline.verdict_scale(2.0, dock), ResultsTimeline.VERDICT_BIG),
+			_near(ResultsTimeline.verdict_scale(1.0, dock), ResultsTimeline.VERDICT_BIG),
 			"2.4 before the slam")
 	TestFixtures.check(res, "the verdict holds at one",
-			_near(ResultsTimeline.verdict_scale(2.55, dock), 1.0, NEAR),
-			"%.3f at the hold" % ResultsTimeline.verdict_scale(2.55, dock))
+			_near(ResultsTimeline.verdict_scale(1.25, dock), 1.0, NEAR),
+			"%.3f at the hold" % ResultsTimeline.verdict_scale(1.25, dock))
 	TestFixtures.check(res, "the verdict bounces under a twentieth",
-			ResultsTimeline.verdict_scale(2.6, dock) >= 1.0
-			and ResultsTimeline.verdict_scale(2.6, dock) <= 1.0 + ResultsTimeline.BOUNCE_SIZE,
-			"%.3f in the bounce" % ResultsTimeline.verdict_scale(2.6, dock))
+			ResultsTimeline.verdict_scale(1.3, dock) >= 1.0
+			and ResultsTimeline.verdict_scale(1.3, dock) <= 1.0 + ResultsTimeline.BOUNCE_SIZE,
+			"%.3f in the bounce" % ResultsTimeline.verdict_scale(1.3, dock))
 	TestFixtures.check(res, "the verdict shrinks before it flies",
-			_near(ResultsTimeline.verdict_scale(3.2, dock), ResultsTimeline.VERDICT_SMALL),
-			"%.3f at 3.2" % ResultsTimeline.verdict_scale(3.2, dock))
+			_near(ResultsTimeline.verdict_scale(1.6, dock), ResultsTimeline.VERDICT_SMALL),
+			"%.3f at 1.6" % ResultsTimeline.verdict_scale(1.6, dock))
 	TestFixtures.check(res, "the verdict lands on the dock scale",
-			_near(ResultsTimeline.verdict_scale(3.75, dock), dock),
-			"%.3f at 3.75" % ResultsTimeline.verdict_scale(3.75, dock))
+			_near(ResultsTimeline.verdict_scale(1.9, dock), dock),
+			"%.3f at 1.9" % ResultsTimeline.verdict_scale(1.9, dock))
 	TestFixtures.check(res, "the verdict is invisible before the slam",
-			_near(ResultsTimeline.verdict_opacity(2.29), 0.0)
-			and _near(ResultsTimeline.verdict_opacity(2.55), 1.0), "0 then 1")
+			_near(ResultsTimeline.verdict_opacity(1.09), 0.0)
+			and _near(ResultsTimeline.verdict_opacity(1.25), 1.0), "0 then 1")
 	var center := Vector2(400.0, 300.0)
 	var slot := Vector2(60.0, 40.0)
 	TestFixtures.check(res, "the verdict flies from the centre to the dock",
-			ResultsTimeline.verdict_position(3.2, center, slot) == center
-			and ResultsTimeline.verdict_position(3.75, center, slot) == slot,
-			"centre at 3.2, dock at 3.75")
+			ResultsTimeline.verdict_position(1.6, center, slot) == center
+			and ResultsTimeline.verdict_position(1.9, center, slot) == slot,
+			"centre at 1.6, dock at 1.9")
 	TestFixtures.check(res, "the dim rises with the slam and clears after the flight",
-			_near(ResultsTimeline.dim_opacity(2.29), 0.0)
-			and _near(ResultsTimeline.dim_opacity(2.55), 1.0)
-			and _near(ResultsTimeline.dim_opacity(3.6), 0.0),
-			"0, 1 then 0 at 3.6")
+			_near(ResultsTimeline.dim_opacity(1.09), 0.0)
+			and _near(ResultsTimeline.dim_opacity(1.25), 1.0)
+			and _near(ResultsTimeline.dim_opacity(1.8), 0.0),
+			"0, 1 then 0 at 1.8")
 
 
 #The money rows at every key, for a success and a failure.
@@ -318,7 +318,7 @@ static func _case_money(res: Dictionary) -> void:
 	TestFixtures.check(res, "the expenses count to their own key",
 			int(at_reward["expenses"]) == 0
 			and int(at_expense["expenses"]) == SUCCESS_EXPENSE,
-			"0 at 6.8 then %d" % int(at_expense["expenses"]))
+			"0 at 3.4 then %d" % int(at_expense["expenses"]))
 	TestFixtures.check(res, "the net counts to the reward less the expenses",
 			int(at_net["net"]) == win.net(), "%d of %d" % [int(at_net["net"]), win.net()])
 	TestFixtures.check(res, "the bonus counts out of the net",
@@ -326,9 +326,9 @@ static func _case_money(res: Dictionary) -> void:
 			and int(at_bonus["net"]) == win.net() - win.bonus(),
 			"%d paid, %d left" % [int(at_bonus["bonus"]), int(at_bonus["net"])])
 	TestFixtures.check(res, "the bonus row waits for the payout",
-			not bool(ResultsTimeline.money_state(win, 8.19)["bonus_visible"])
-			and bool(ResultsTimeline.money_state(win, 8.2)["bonus_visible"]),
-			"hidden at 8.19, shown at 8.2")
+			not bool(ResultsTimeline.money_state(win, 4.09)["bonus_visible"])
+			and bool(ResultsTimeline.money_state(win, 4.1)["bonus_visible"]),
+			"hidden at 4.09, shown at 4.1")
 	TestFixtures.check(res, "the bonus row names its share",
 			String(at_bonus["bonus_label"]) == "Merc Bonus (10%)",
 			String(at_bonus["bonus_label"]))
@@ -338,13 +338,13 @@ static func _case_money(res: Dictionary) -> void:
 			and at_net["reward_color"] == GuiColors.CREAM
 			and at_net["net_color"] == ResultsTimeline.SUCCESS,
 			"Reward and Notes Earned in cream and green")
-	var lost_early: Dictionary = ResultsTimeline.money_state(lose, 2.49)
+	var lost_early: Dictionary = ResultsTimeline.money_state(lose, 1.24)
 	var lost: Dictionary = ResultsTimeline.money_state(lose, ResultsTimeline.NET_END)
 	TestFixtures.check(res, "a failure forfeits the reward only once it is told",
 			String(lost_early["reward_label"]) == ResultsTimeline.REWARD_LABEL
 			and String(lost["reward_label"]) == ResultsTimeline.REWARD_LOST_LABEL
 			and lost["reward_color"] == GuiColors.MUTED,
-			"plain at 2.49, forfeited at 8.0")
+			"plain at 1.24, forfeited at 4.0")
 	TestFixtures.check(res, "a failure shows the total cost",
 			String(lost["net_label"]) == ResultsTimeline.COST_LABEL
 			and int(lost["net"]) == -FAIL_EXPENSE
@@ -352,7 +352,7 @@ static func _case_money(res: Dictionary) -> void:
 			"Total Cost %d in red" % int(lost["net"]))
 	TestFixtures.check(res, "a failure pays no bonus",
 			lose.bonus() == 0 and int(lost["bonus"]) == 0
-			and not bool(ResultsTimeline.money_state(lose, 9.4)["bonus_visible"]),
+			and not bool(ResultsTimeline.money_state(lose, 4.7)["bonus_visible"]),
 			"no bonus on a failure")
 	TestFixtures.check(res, "a failure flies nothing and a success the reward less the bonus",
 			lose.fly_amount() == 0 and win.bonus() == floori(SUCCESS_REWARD * BONUS_PCT / 100.0)
@@ -384,7 +384,7 @@ static func _case_xp_flat(res: Dictionary) -> void:
 			at_end["fill_color"] == ResultsTimeline.XP_FILL
 			and at_end["color"] == ResultsTimeline.XP_FILL, "one colour throughout")
 	var dead: Dictionary = ResultsTimeline.xp_state(_dead(), full)
-	var dead_early: Dictionary = ResultsTimeline.xp_state(_dead(), 0.5)
+	var dead_early: Dictionary = ResultsTimeline.xp_state(_dead(), 0.25)
 	TestFixtures.check(res, "a lost member gains nothing",
 			String(dead["text"]) == ResultsTimeline.BLANK_TEXT
 			and dead["color"] == GuiColors.MUTED
@@ -394,9 +394,9 @@ static func _case_xp_flat(res: Dictionary) -> void:
 	TestFixtures.check(res, "a lost member reads pending before the fates",
 			String(dead_early["text"]) == ResultsTimeline.PENDING_TEXT
 			and dead_early["color"] == ResultsTimeline.XP_FILL,
-			"three dots before 1.2")
+			"three dots before 0.6")
 	TestFixtures.check(res, "a missing member reads pending",
-			String(ResultsTimeline.xp_state(null, 5.0)["text"])
+			String(ResultsTimeline.xp_state(null, 2.5)["text"])
 			== ResultsTimeline.PENDING_TEXT, "no member, no numbers")
 
 
@@ -420,11 +420,11 @@ static func _case_xp_level(res: Dictionary) -> void:
 			glow["fill_color"] == ResultsTimeline.XP_FILL_FLASH
 			or glow["fill_color"] == ResultsTimeline.XP_FILL_UP,
 			"gold or pale gold while it flashes")
-	TestFixtures.check(res, "the level glow runs from 1.2 to 1.9",
+	TestFixtures.check(res, "the level glow runs from 0.6 to 0.95",
 			bool(glow["glow"]) and not bool(ResultsTimeline.xp_state(member,
 			ResultsTimeline.XP_START + ResultsTimeline.XP_GLOW_OUT + TICK)["glow"]),
-			"on at 1.2, off at 1.9")
-	TestFixtures.check(res, "the level box and the plus turn at 1.3",
+			"on at 0.6, off at 0.95")
+	TestFixtures.check(res, "the level box and the plus turn at 0.65",
 			bool(plus["plus"]) and int(plus["level"]) == 4
 			and int(mid["level"]) == 3 and not bool(mid["plus"]),
 			"03 then 04 with a plus one")
@@ -454,8 +454,8 @@ static func _case_pay(res: Dictionary) -> void:
 	var member: ResultMemberData = win.members[0]
 	var paid: float = ResultsTimeline.PAY_START + ResultsTimeline.PAY_SPAN
 	TestFixtures.check(res, "the pay reads plus zero until it is told",
-			ResultsTimeline.pay_text(member, 0, 2.49, false) == "+0"
-			and ResultsTimeline.pay_color(member, 0, 2.49, false) == GuiColors.SKY,
+			ResultsTimeline.pay_text(member, 0, 1.24, false) == "+0"
+			and ResultsTimeline.pay_color(member, 0, 1.24, false) == GuiColors.SKY,
 			"plus zero in sky blue")
 	TestFixtures.check(res, "the pay counts to the share",
 			ResultsTimeline.pay_value(member, 0, ResultsTimeline.PAY_START) == 0
@@ -480,7 +480,7 @@ static func _case_pay(res: Dictionary) -> void:
 			== GuiColors.MUTED, "a muted dash on every row")
 	TestFixtures.check(res, "the bonus sum equals the bonus",
 			_pay_sum(win) == win.bonus(), "%d of %d" % [_pay_sum(win), win.bonus()])
-	var flying: Array[Dictionary] = ResultsTimeline.pay_notes(win, 8.4)
+	var flying: Array[Dictionary] = ResultsTimeline.pay_notes(win, 4.2)
 	var bad: Array[String] = []
 	for note: Dictionary in flying:
 		var k: int = int(note["index"])
@@ -491,11 +491,11 @@ static func _case_pay(res: Dictionary) -> void:
 			not flying.is_empty() and bad.is_empty(),
 			TestFixtures.detail(bad, flying.size(), "notes"))
 	TestFixtures.check(res, "the notes fly only inside the payout",
-			ResultsTimeline.pay_notes(win, 8.19).is_empty()
-			and ResultsTimeline.pay_notes(win, 9.7).is_empty(),
-			"none before 8.2 or after 9.7")
+			ResultsTimeline.pay_notes(win, 4.09).is_empty()
+			and ResultsTimeline.pay_notes(win, 4.9).is_empty(),
+			"none before 4.1 or after 4.9")
 	TestFixtures.check(res, "no notes fly without a bonus",
-			ResultsTimeline.pay_notes(_made(false, 2, 0), 8.4).is_empty(),
+			ResultsTimeline.pay_notes(_made(false, 2, 0), 4.2).is_empty(),
 			"a plain success flies nothing")
 	var from := Vector2(100.0, 200.0)
 	var to := Vector2(300.0, 200.0)
@@ -573,6 +573,11 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 			_near(first.bar_fill("HP"), float(member.hp.x) / float(maxi(1, member.hp.y)), NEAR)
 			and first.bar_text("HP") == "%d/%d" % [member.hp.x, member.hp.y],
 			"HP %s" % first.bar_text("HP"))
+	var hp_bar: ResourceBar = first.bar_node("HP")
+	TestFixtures.check(res, "the HP bar is a ResourceBar on the return value at the bars end",
+			hp_bar != null and hp_bar.current == member.hp.x and hp_bar.max_value == member.hp.y
+			and not hp_bar.show_head,
+			"bar %s" % ["<missing>" if hp_bar == null else "%d/%d" % [hp_bar.current, hp_bar.max_value]])
 	TestFixtures.check(res, "the money box starts at zero",
 			panel.notes().reward_text() == "0" and panel.notes().net_text() == "0"
 			and not panel.notes().bonus_shown(),
@@ -583,7 +588,7 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 	panel.queue_free()
 
 
-#The fates at 1.2 and the reveal of every ring, overlay and filter.
+#The fates at 0.6 and the reveal of every ring, overlay and filter.
 static func _case_panel_fates(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.size() < 2:
@@ -635,13 +640,25 @@ static func _case_panel_fates(res: Dictionary, host: Node) -> void:
 				spot == Vector2(7, 4), "at %s" % spot)
 	panel.set_time(ResultsTimeline.TOLD)
 	var lost: Array[String] = []
+	var tagged: int = 0
+	var badges: int = 0
 	for i: int in panel.rows().size():
 		var row: ResultRow = panel.row_of(i)
+		var member: ResultMemberData = result.members[i]
 		if row.mvp_shown():
-			lost.append("row %d wears MVP" % i)
-		if not result.members[i].alive() and row.pay_text() != ResultsTimeline.BLANK_TEXT:
+			badges += 1
+		if member.mvp:
+			tagged += 1
+			if not member.alive():
+				lost.append("row %d is MVP but away" % i)
+		if not member.alive() and row.pay_text() != ResultsTimeline.BLANK_TEXT:
 			lost.append("row %d paid %s" % [i, row.pay_text()])
-	TestFixtures.check(res, "a failure wears no MVP badge and pays nobody", lost.is_empty(),
+	var want: int = 1 if not result.living().is_empty() else 0
+	if tagged != want:
+		lost.append("%d members tagged MVP, want %d" % [tagged, want])
+	if badges != want:
+		lost.append("%d rows wear the badge, want %d" % [badges, want])
+	TestFixtures.check(res, "a failure names one living MVP, badges that row and pays nobody", lost.is_empty(),
 			TestFixtures.detail(lost, panel.rows().size(), "rows"))
 	panel.queue_free()
 
@@ -653,9 +670,9 @@ static func _case_panel_verdict(res: Dictionary, host: Node) -> void:
 		return
 	var win: ContractResultData = GameState.result_of(ids[0])
 	var panel: ContractResults = await _open(host, win)
-	panel.set_time(2.0)
+	panel.set_time(1.0)
 	TestFixtures.check(res, "the verdict stays hidden before the slam",
-			not panel.verdict_box().visible, "hidden at 2.0")
+			not panel.verdict_box().visible, "hidden at 1.0")
 	panel.set_time(ResultsTimeline.VERDICT_HOLD)
 	var box: VerdictBox = panel.verdict_box()
 	TestFixtures.check(res, "the verdict slams in with the outcome text",
@@ -667,17 +684,17 @@ static func _case_panel_verdict(res: Dictionary, host: Node) -> void:
 			box.box_size().x > 0.0 and box.box_size().y > 0.0,
 			"%.0f by %.0f" % [box.box_size().x, box.box_size().y])
 	TestFixtures.check(res, "the title keeps the orange accent before the dock",
-			panel.title_color() == ResultsTimeline.ACCENT, "orange at 2.55")
+			panel.title_color() == ResultsTimeline.ACCENT, "orange at 1.25")
 	var big: float = box.scale.x
 	panel.set_time(ResultsTimeline.VERDICT_DOCKED)
 	TestFixtures.check(res, "the verdict shrinks into the dock",
 			box.scale.x < big and box.scale.x > 0.0,
 			"%.3f down from %.3f" % [box.scale.x, big])
 	TestFixtures.check(res, "the title turns the outcome colour at the dock",
-			panel.title_color() == ResultsTimeline.SUCCESS, "green at 3.75")
+			panel.title_color() == ResultsTimeline.SUCCESS, "green at 1.9")
 	TestFixtures.check(res, "the dim is gone once the verdict has flown",
 			not panel.dim.visible or panel.dim.color.a <= 0.01,
-			"no dim at 3.75")
+			"no dim at 1.9")
 	panel.set_time(ResultsTimeline.TOLD)
 	var mvp: int = _mvp_row(win)
 	TestFixtures.check(res, "the success names one MVP", mvp >= 0, "row %d" % mvp)
@@ -795,10 +812,10 @@ static func _case_panel_bonus(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the bonus ends the panel later",
 			_near(ResultsTimeline.end_time(result), ResultsTimeline.END_WITH_BONUS),
 			"%.2f" % ResultsTimeline.end_time(result))
-	panel.set_time(8.4)
+	panel.set_time(4.2)
 	TestFixtures.check(res, "the notes are in flight during the payout",
 			not ResultsTimeline.pay_notes(result, panel.time()).is_empty(),
-			"%d notes at 8.4" % ResultsTimeline.pay_notes(result, panel.time()).size())
+			"%d notes at 4.2" % ResultsTimeline.pay_notes(result, panel.time()).size())
 	panel.queue_free()
 
 
@@ -848,6 +865,11 @@ static func _case_panel_continue(res: Dictionary, host: Node) -> void:
 			"%.2f of %.2f" % [panel.time(), ResultsTimeline.total_time(result)])
 	TestFixtures.check(res, "the close button appears with Continue",
 			panel.close_button.visible, "the X is up")
+	await host.get_tree().process_frame
+	var x_rect: Rect2 = panel.close_button.get_global_rect()
+	var notes_rect: Rect2 = panel.notes().get_global_rect()
+	TestFixtures.check(res, "the X sits clear of the Notes Earned box",
+			not x_rect.intersects(notes_rect), "X %s, notes %s" % [x_rect, notes_rect])
 	panel.press_continue()
 	panel.press_continue()
 	TestFixtures.check(res, "Continue reports the entry once",
@@ -969,3 +991,59 @@ static func _case_panel_real_view(res: Dictionary, host: Node) -> void:
 	dead_merc.is_dead = was_dead
 	MercPool.take_captive(captive_merc.merc_uid)
 	GameState.refresh_views()
+
+
+#One closed gain record, so a result can raise a level up dialog.
+static func _gain_record() -> Dictionary:
+	var merc: MercenaryData = TestFixtures.sheet_merc("Plan Trip")
+	GainRecord.open(merc, 4, true)
+	GainRecord.stat(merc, "wile", 3, 4)
+	GainRecord.close(merc)
+	return merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+
+
+#The trip to the Plans page: the dialog's plan_requested ends the flow once, holds the entry id and
+#leaves the result unclaimed, so the board can replay it on the way back.
+static func _case_panel_plan_trip(res: Dictionary, host: Node) -> void:
+	if GameState.contracts.is_empty() or GameState.mercs.is_empty():
+		return
+	var entry_id: int = GameState.contracts[0].entry_id
+	var result: ContractResultData = _made(false, 1, 0)
+	result.entry_id = entry_id
+	result.members[0].uid = GameState.mercs[0].merc_uid
+	result.members[0].gains = [_gain_record()] as Array[Dictionary]
+	GameState.results[entry_id] = result
+	GameState.seen_results.erase(entry_id)
+	GameState.result_return_id = -1
+	var panel: ContractResults = _panel(host)
+	var ended: Array[int] = []
+	panel.finished.connect(func(id: int) -> void: ended.append(id))
+	panel.show_result(result)
+	panel._process(ResultsTimeline.GAIN_GATE + TICK - panel.time())
+	var dialog: LevelUpDialog = panel.gain_dialog()
+	TestFixtures.check(res, "the gain gate raises a dialog that can ask for the plans page",
+		dialog != null, "dialog %s" % dialog)
+	if dialog != null:
+		dialog.plan_requested.emit({"tab": "plans"})
+		TestFixtures.check(res, "a plans trip ends the results flow once",
+			ended.size() == 1 and ended[0] == entry_id, "ended %s" % [ended])
+		TestFixtures.check(res, "a plans trip leaves the result unclaimed",
+			GameState.is_unclaimed(entry_id),
+			"seen %s" % GameState.seen_results.has(entry_id))
+		TestFixtures.check(res, "a plans trip holds the entry id for the return",
+			GameState.result_return_id == entry_id, "held %d" % GameState.result_return_id)
+		TestFixtures.check(res, "the held entry id is handed over once",
+			GameState.take_result_return() == entry_id and GameState.take_result_return() == -1,
+			"held %d" % GameState.result_return_id)
+		dialog.plan_requested.emit({"tab": "plans"})
+		TestFixtures.check(res, "a plans trip from a panel that already reported holds nothing",
+			GameState.result_return_id == -1 and ended.size() == 1,
+			"held %d ended %s" % [GameState.result_return_id, ended])
+	GameState.hold_result_return(entry_id + 90000)
+	TestFixtures.check(res, "an entry with no result is never held",
+		GameState.result_return_id == -1, "held %d" % GameState.result_return_id)
+	GameState.results.erase(entry_id)
+	GameState.seen_results.erase(entry_id)
+	panel.queue_free()
+	await host.get_tree().process_frame
+	GuiFrameStack.clear()

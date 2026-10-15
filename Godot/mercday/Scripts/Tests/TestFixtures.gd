@@ -542,7 +542,8 @@ static func battle_state(a: Array[MercenaryData], b: Array[MercenaryData],
 
 
 #A hand merc with an explicit stat dictionary, so every check threshold is arithmetic.
-static func fixed_merc(merc_name: String, extras: Dictionary = {}) -> MercenaryData:
+#combat true derives the accuracy and defence stats from the sheet formulas; the default merc never hits.
+static func fixed_merc(merc_name: String, extras: Dictionary = {}, combat: bool = false) -> MercenaryData:
 	var m := MercenaryData.new()
 	m.merc_name = merc_name
 	m.merc_uid = CampaignKnowledge.next_uid()
@@ -551,10 +552,26 @@ static func fixed_merc(merc_name: String, extras: Dictionary = {}) -> MercenaryD
 		"wile": 2, "pain_limit": 0, "pace": 3, "flee": 0.0, "base_success_chance": 0.0,
 		"reroll": 0.0}
 	s.merge(extras, true)
+	if combat:
+		var derived: Dictionary = _fixed_combat_stats(s)
+		derived.merge(extras, true)
+		s.merge(derived, true)
 	m.stats = s
 	m.current_hp = int(s.get("maximum_hit_points", 20))
 	m.current_ep = int(s.get("maximum_endurance_points", 5))
 	return m
+
+
+#The sheet's accuracy and defence stats for these base stats.
+static func _fixed_combat_stats(s: Dictionary) -> Dictionary:
+	var dex: float = float(s.get("dexterity", 0))
+	var vig: float = float(s.get("vigor", 0))
+	var size: float = float(s.get("size", 0))
+	var combat_skill: float = (dex + vig) * 5.0
+	var accuracy: float = dex * 10.0 + combat_skill + vig * 2.5
+	return {"melee_accuracy": accuracy, "ranged_accuracy": accuracy,
+		"defend": size + combat_skill + float(s.get("luck", 0.0)),
+		"defend_reduction": floorf(size + 1.0), "base_success_chance": float(s.get("level", 0.0))}
 
 
 #Recomputes the stats from the sheet with no pain limit and stores them as the baseline.

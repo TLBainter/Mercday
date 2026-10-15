@@ -1,0 +1,227 @@
+{
+ "version": 1,
+ "rng": [
+  {
+   "id": "set_flykst",
+   "seed_id": "set_flykst",
+   "grow": 1,
+   "fnv1a": 1097092941,
+   "seed": 1097100860,
+   "first8": [
+    3681955394,
+    1354603333,
+    1951290373,
+    227049612,
+    2306710056,
+    248590840,
+    3888184972,
+    3701039110
+   ]
+  },
+  {
+   "id": "set_dromar",
+   "seed_id": "set_dromar",
+   "grow": 1,
+   "fnv1a": 3051557025,
+   "seed": 3051564944,
+   "first8": [
+    1511571833,
+    1863421947,
+    2297063005,
+    422542399,
+    327212424,
+    3665797630,
+    2732603620,
+    3089313430
+   ]
+  },
+  {
+   "id": "set_d_regel",
+   "seed_id": "set_p151",
+   "grow": 1,
+   "fnv1a": 4072987301,
+   "seed": 4072995220,
+   "first8": [
+    61829352,
+    456696720,
+    1655410548,
+    2920619552,
+    2864754115,
+    543576979,
+    3647552883,
+    2154179422
+   ]
+  },
+  {
+   "id": "set_okun",
+   "seed_id": "set_okun",
+   "grow": 1,
+   "fnv1a": 3744525421,
+   "seed": 3744533340,
+   "first8": [
+    1268721084,
+    4139940935,
+    1961397830,
+    2020081022,
+    4069345627,
+    2541895589,
+    354487706,
+    3338829900
+   ]
+  },
+  {
+   "id": "set_beldapor",
+   "seed_id": "set_beldapor",
+   "grow": 1,
+   "fnv1a": 2187102129,
+   "seed": 2187110048,
+   "first8": [
+    3032628532,
+    611200050,
+    3940690400,
+    45495487,
+    4124694183,
+    3944346354,
+    359163101,
+    2709378232
+   ]
+  },
+  {
+   "id": "set_ostgeln",
+   "seed_id": "set_ostgeln",
+   "grow": 1,
+   "fnv1a": 3795597932,
+   "seed": 3795605851,
+   "first8": [
+    914114533,
+    1065344024,
+    2633003709,
+    3266655557,
+    2124259390,
+    2043899027,
+    583372424,
+    3473278126
+   ]
+  }
+ ],
+ "order": [
+  "set_flykst",
+  "set_okun",
+  "set_beldapor",
+  "set_ostgeln",
+  "set_zashnik",
+  "set_ostravid",
+  "set_priliv",
+  "set_strid",
+  "set_skolot",
+  "set_vastgen"
+ ],
+ "count": 104,
+ "layouts": [
+  {
+   "id": "set_flykst",
+   "attempt": 0,
+   "buildings": 108,
+   "kits": [
+    "walled_core",
+    "hut",
+    "hammam",
+    "hut",
+    "hut",
+    "hut",
+    "dar",
+    "hut",
+    "dar",
+    "dar",
+    "hut",
+    "dar"
+   ],
+   "streets": 56,
+   "first_bld": {
+    "kit": "walled_core",
+    "x": 4376,
+    "z": 823,
+    "w": 56,
+    "d": 44,
+    "px": 28,
+    "pb": 45,
+    "low": false,
+    "nf": false,
+    "dir": "",
+    "gen": "core",
+    "variant": 0
+   }
+  },
+  {
+   "id": "set_dromar",
+   "attempt": 0,
+   "buildings": 32,
+   "kits": [
+    "dock",
+    "hut",
+    "hut",
+    "hut",
+    "riad",
+    "dar",
+    "tower_house",
+    "hut",
+    "hut",
+    "riad",
+    "dar",
+    "dar"
+   ],
+   "streets": 11,
+   "first_bld": {
+    "kit": "dock",
+    "x": 4523,
+    "z": 921,
+    "w": 14,
+    "d": 20,
+    "px": 7,
+    "pb": 20,
+    "low": true,
+    "nf": false,
+    "dir": "s",
+    "gen": "dock",
+    "variant": 0
+   }
+  },
+  {
+   "id": "set_d_regel",
+   "attempt": 0,
+   "buildings": 26,
+   "kits": [
+    "station",
+    "co_mansard",
+    "co_mansard",
+    "co_tenement",
+    "co_victorian",
+    "co_shack",
+    "co_tenement",
+    "co_shack",
+    "co_shack",
+    "co_shack",
+    "co_shack",
+    "co_shack"
+   ],
+   "streets": 9,
+   "first_bld": {
+    "kit": "station",
+    "x": 4116,
+    "z": 1026,
+    "w": 16,
+    "d": 8,
+    "px": 8,
+    "pb": 8,
+    "low": false,
+    "nf": false,
+    "dir": "s",
+    "gen": "station",
+    "variant": 0
+   }
+  }
+ ],
+ "notes": [
+  "set_d_regel diverges from the JS reference: co_bauhaus removed from the Copari kit pool by designer decision, 2026-10-11."
+ ]
+}

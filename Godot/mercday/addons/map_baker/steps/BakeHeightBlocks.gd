@@ -14,7 +14,7 @@ const SEA_BYTE: int = 128
 func _init() -> void:
 	step_name = &"BakeHeightBlocks"
 	inputs = PackedStringArray([HEIGHT_KEY, SEA_KEY, RIVER_KEY])
-	outputs = PackedStringArray(["block_level"])
+	outputs = PackedStringArray(["block_raw"])
 
 
 func run(ctx: MapBakeContext) -> bool:
@@ -45,7 +45,7 @@ func run(ctx: MapBakeContext) -> bool:
 				rivers += 1 if river[b] != 0 else 0
 			out[b] = level
 			census[level] = int(census.get(level, 0)) + 1
-	ctx.put_image("block_level", Image.create_from_data(bw, bh, false, Image.FORMAT_R8, out), true)
+	ctx.put_image("block_raw", Image.create_from_data(bw, bh, false, Image.FORMAT_R8, out), true)
 	var sea_blocks: int = int(census.get(MapConst.LEVEL_SEA, 0))
 	var counts: Variant = ctx.get_value(MapBakeManifest.CENSUS_KEY)
 	var merged: Dictionary = counts if counts is Dictionary else {}

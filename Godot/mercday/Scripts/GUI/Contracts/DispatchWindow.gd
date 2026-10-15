@@ -30,10 +30,13 @@ const TIME_COLOR: Color = GuiColors.CREAM
 var contract: ContractView = null
 var model: OddsModel = null
 var candidates: Array[MercView] = []
+var resting_views: Array[MercView] = []
 var slots: int = 1
 var team: Array[int] = []
 var roles: Array[String] = []
 var offered_roles: Array[String] = []
+#Slots 1..locked_count hold the posting's required roles in order.
+var locked_count: int = 0
 var venture_mode: Dictionary = {}
 var return_mode: Dictionary = {}
 #The last optimize_plan result: {team, leader_uid, mode, p, cost}.
@@ -45,6 +48,7 @@ var _pending: String = ""
 var _last_run: ActiveRun = null
 #The uid each slot held at the last refresh; _build_state seeds it with the empty team, so the opening refresh is silent.
 var _slot_uids: Array[int] = []
+var _popup: ViewerPopup = null
 
 
 func _ready() -> void:
@@ -67,6 +71,9 @@ func _ready() -> void:
 	roster.remove_requested.connect(_on_roster_remove)
 	picker.picked.connect(place)
 	picker.removed.connect(remove_slot)
+	roster.hire_button().pressed.connect(_open_hiring)
+	GameState.roster_changed.connect(_on_roster_changed)
+	GameState.views_refreshed.connect(_on_views_refreshed)
 	_build_state()
 	_wire_slots()
 	_default_travel()
@@ -83,6 +90,10 @@ func roster_panel() -> DispatchRoster:
 
 func preview_of() -> ContractPreview:
 	return preview_panel
+
+
+func popup() -> ViewerPopup:
+	return _popup
 
 
 func slot_at(index: int) -> TeamSlot:
@@ -141,7 +152,7 @@ func swap_slots(from_slot: int, to_slot: int) -> void:
 	var uid: int = team[from_slot]
 	team[from_slot] = team[to_slot]
 	team[to_slot] = uid
-	if from_slot > 0 and to_slot > 0:
+	if from_slot > 0 and to_slot > 0 and not is_locked(from_slot) and not is_locked(to_slot):
 		var role_name: String = roles[from_slot]
 		roles[from_slot] = roles[to_slot]
 		roles[to_slot] = role_name
@@ -160,7 +171,7 @@ func open_picker(slot: int) -> void:
 			"view": view, "where": MercPicker.where_text(view, placed, slot)})
 	rows.sort_custom(CrewCandidates.by_fit_then_name)
 	for row: Dictionary in rows:
-		row["fit"] = MatchScore.stars(float(row["fit"]))
+		row["fit"] = MatchScore.odds_stars(float(row["fit"]))
 	picker.title = "Select Leader" if slot == 0 else "Select %s" % roles[slot]
 	picker.open_for(slot, rows, MercPicker.holds_slot(placed, slot))
 
@@ -174,13 +185,13 @@ func placed_slots() -> Dictionary:
 	return out
 
 
-#Every candidate's solo net percent, uid to net; a role is a label only, so every slot reads the same.
+#Every candidate's team chance with them in that slot, uid to chance; a merc placed elsewhere is moved there.
 func scores_for(slot: int) -> Dictionary:
 	var out: Dictionary = {}
 	if contract == null or slot < 0 or slot >= roles.size():
 		return out
 	for view: MercView in candidates:
-		out[view.uid] = _score_of(view)
+		out[view.uid] = _chance_in(view.uid, slot)
 	return out
 
 
@@ -188,11 +199,29 @@ func scores_for(slot: int) -> Dictionary:
 func team_count_text() -> String:
 	if contract == null:
 		return ""
-	return "%d / %d, %d required" % [filled_count(), contract.merc_max, contract.merc_min]
+	return "%d / %d, %d required" % [filled_count(), contract.merc_max, min_count()]
+
+
+func is_locked(slot: int) -> bool:
+	return slot >= 1 and slot <= locked_count
+
+
+func locked_filled() -> bool:
+	for i: int in range(1, mini(locked_count + 1, team.size())):
+		if team[i] == 0:
+			return false
+	return true
+
+
+#The required count with every locked slot counted, so a view with a low merc_min still waits for them.
+func min_count() -> int:
+	if contract == null:
+		return 1 + locked_count
+	return maxi(contract.merc_min, 1 + locked_count)
 
 
 func set_role(slot: int, role_name: String) -> void:
-	if slot <= 0 or slot >= roles.size():
+	if slot <= 0 or slot >= roles.size() or is_locked(slot):
 		return
 	if not offered_roles.has(role_name):
 		return
@@ -241,7 +270,8 @@ func optimize() -> void:
 		last_plan["p"] = float(plain.call(picked.duplicate(), int(last_plan["leader_uid"])))
 	for i: int in team.size():
 		team[i] = 0
-		roles[i] = SUPPORT_ROLE
+		if not is_locked(i):
+			roles[i] = SUPPORT_ROLE
 	if not roles.is_empty():
 		roles[0] = ContractResultData.ROLE_LEADER
 	for i: int in mini(picked.size(), slots):
@@ -272,7 +302,7 @@ func optimize_request() -> Dictionary:
 	var keys: Array[String] = venture_keys()
 	return {
 		"uids": uids,
-		"lo": mini(contract.merc_min, slots),
+		"lo": mini(min_count(), slots),
 		"cap": slots,
 		"seed": contract.entry_id,
 		"chance_fn": func(members: Array[int], leader_uid: int) -> float:
@@ -282,7 +312,8 @@ func optimize_request() -> Dictionary:
 		"features_fn": func(uid: int) -> int:
 			return MatchScore.feature_count(_merc_of(uid), open),
 		"solo_fn": func(uid: int) -> float:
-			return _score_of(_view_of(uid)),
+			var merc: MercenaryData = _merc_of(uid)
+			return MatchScore.solo_net(contract.contract, merc) if merc != null else 0.0,
 		"name_fn": func(uid: int) -> String:
 			var view: MercView = _view_of(uid)
 			return view.name if view != null else "",
@@ -315,7 +346,7 @@ func _open_postings() -> Array[ContractData]:
 func _fill_to_minimum() -> void:
 	if contract == null:
 		return
-	var floor_count: int = mini(contract.merc_min, slots)
+	var floor_count: int = mini(min_count(), slots)
 	while filled_count() < floor_count:
 		var slot: int = _first_empty_slot()
 		if slot < 0:
@@ -333,7 +364,7 @@ func _first_empty_slot() -> int:
 	return -1
 
 
-#The free merc with the highest solo net, however low (card 659); a tie keeps pool order. During Optimize the pool is
+#The free merc with the highest chance in the slot, however low (card 659); a tie keeps pool order. During Optimize the pool is
 #the vacation pool and a pending merc goes only when no other is left. 0 only when the pool has no free merc.
 func _best_unplaced(slot: int) -> int:
 	var scores: Dictionary = scores_for(slot)
@@ -361,7 +392,8 @@ func clear_team() -> void:
 	for i: int in team.size():
 		team[i] = 0
 	for i: int in range(1, roles.size()):
-		roles[i] = SUPPORT_ROLE
+		if not is_locked(i):
+			roles[i] = SUPPORT_ROLE
 	_default_travel()
 	_refresh()
 
@@ -378,7 +410,7 @@ func current_odds() -> int:
 	var uids: Array[int] = team_uids()
 	if uids.is_empty() or model == null:
 		return 0
-	return OddsEstimator.odds(model, uids, team[0] if team[0] != 0 else -1)
+	return OddsEstimator.odds(model, uids, team[0] if team[0] != 0 else -1, _role_map(team))
 
 
 #The team match percent: the mean member net with slot 0 as the leader.
@@ -398,7 +430,7 @@ func is_dirty() -> bool:
 	if str(return_mode.get("key", "")) != "foot":
 		return true
 	for i: int in range(1, roles.size()):
-		if roles[i] != SUPPORT_ROLE:
+		if not is_locked(i) and roles[i] != SUPPORT_ROLE:
 			return true
 	return false
 
@@ -406,7 +438,7 @@ func is_dirty() -> bool:
 func ready_to_dispatch() -> bool:
 	if contract == null or team.is_empty():
 		return false
-	return team[0] != 0 and filled_count() >= contract.merc_min \
+	return team[0] != 0 and filled_count() >= min_count() and locked_filled() \
 		and venture_keys().has(str(venture_mode.get("key", ""))) and fares_ok()
 
 
@@ -451,6 +483,7 @@ func commit() -> bool:
 	run.reward = contract.reward
 	run.travel_cost = travel_total()
 	run.odds = current_odds()
+	run.model = model
 	run.travel_mode = str(venture_mode.get("key", "foot"))
 	run.return_mode = str(return_mode.get("key", "foot"))
 	var data: Dictionary = ContractPreview.preview(contract, venture_mode, return_mode,
@@ -484,22 +517,101 @@ func commit() -> bool:
 func _build_state() -> void:
 	if contract == null:
 		return
-	slots = clampi(contract.merc_max, 1, SLOT_COUNT)
+	var required: Array[String] = []
+	if contract.contract != null:
+		required = contract.contract.required_roles
+	locked_count = mini(required.size(), SLOT_COUNT - 1)
+	slots = clampi(maxi(contract.merc_max, 1 + locked_count), 1, SLOT_COUNT)
 	team.resize(slots)
 	roles.resize(slots)
 	for i: int in slots:
 		team[i] = 0
 		roles[i] = ContractResultData.ROLE_LEADER if i == 0 else SUPPORT_ROLE
+		if is_locked(i):
+			roles[i] = required[i - 1]
 	_slot_uids.assign(team)
-	model = OddsEstimator.prepare(contract.contract, GameState.mercs)
+	model = _prepared_model()
+	candidates = _free_views()
+	resting_views = _resting_views()
+	summary.set_contract(contract)
+	roster.configure(candidates, _price_of, resting_views)
+
+
+func _free_views() -> Array[MercView]:
+	var out: Array[MercView] = []
 	var busy: Array[int] = GameState.busy_uids()
-	candidates = []
 	for view: MercView in GameState.roster:
 		if busy.has(view.uid) or view.status != GuiTypes.MercStatus.AVAILABLE:
 			continue
-		candidates.append(view)
-	summary.set_contract(contract)
-	roster.configure(candidates, _score_of)
+		out.append(view)
+	return out
+
+
+#Mercs back from a contract and still resting: listed in the roster with their status, never pickable.
+func _resting_views() -> Array[MercView]:
+	var out: Array[MercView] = []
+	for view: MercView in GameState.roster:
+		if view.status == GuiTypes.MercStatus.RESTING:
+			out.append(view)
+	return out
+
+
+#A hire or a departure while the window is open: the list follows the roster and picks still free stay seated.
+func _on_roster_changed() -> void:
+	_resync()
+
+
+#Equipment, states or HP changed while open; time is held, so this only carries real changes.
+func _on_views_refreshed() -> void:
+	_resync()
+
+
+#Re-prices the roster against the prepared field, so the rivals are not redrawn and the odds do not jitter.
+func _extend_model() -> void:
+	if model == null or model.events.is_empty():
+		model = _prepared_model()
+		return
+	for merc: MercenaryData in GameState.mercs:
+		if merc != null and not merc.is_dead:
+			OddsEstimator.extend(model, merc)
+
+
+#A lone live merc is priced on HirePool's solo field so Dispatch and Hire agree; a model with no live merc rolls no
+#events, so a merc hired while the window is open is priced afresh.
+func _prepared_model() -> OddsModel:
+	var live: Array[MercenaryData] = []
+	for merc: MercenaryData in GameState.mercs:
+		if merc != null and not merc.is_dead:
+			live.append(merc)
+	if live.size() == 1:
+		return HirePool.solo_model(contract.contract, live[0])
+	return OddsEstimator.prepare(contract.contract, GameState.mercs)
+
+
+func _resync() -> void:
+	if contract == null or _last_run != null or not is_node_ready():
+		return
+	_extend_model()
+	candidates = _free_views()
+	resting_views = _resting_views()
+	for i: int in team.size():
+		if team[i] != 0 and _view_of(team[i]) == null:
+			team[i] = 0
+	roster.configure(candidates, _price_of, resting_views)
+	_refresh()
+
+
+func _open_hiring() -> void:
+	if _popup != null:
+		return
+	_popup = ViewerPopup.show_hiring(self, FinanceViewer.NO_FIXED,
+		contract.contract if contract != null else null)
+	if _popup != null:
+		_popup.closed.connect(_on_popup_closed)
+
+
+func _on_popup_closed() -> void:
+	_popup = null
 
 
 #Support always, then the contract's Roles (Guide included) in GuiTypes.ROLES order; the leader is never offered.
@@ -515,14 +627,18 @@ static func roles_for(data: ContractData) -> Array[String]:
 
 func _wire_slots() -> void:
 	offered_roles = roles_for(contract.contract if contract != null else null)
+	for i: int in range(1, mini(locked_count + 1, roles.size())):
+		if not offered_roles.has(roles[i]):
+			offered_roles.append(roles[i])
 	for i: int in slot_row.get_child_count():
 		var node: TeamSlot = slot_at(i)
 		if node == null:
 			continue
 		node.set_slot(i, _caption_for(i))
 		node.visible = i < slots
-		node.required = contract != null and i < contract.merc_min
+		node.required = contract != null and i < min_count()
 		node.set_offered(offered_roles)
+		node.set_locked(roles[i] if is_locked(i) and i < roles.size() else "")
 		node.dropped.connect(place)
 		node.cleared.connect(remove_slot)
 		node.clicked.connect(open_picker)
@@ -533,7 +649,7 @@ func _wire_slots() -> void:
 func _caption_for(index: int) -> String:
 	if index == 0:
 		return "Required"
-	if contract != null and index < contract.merc_min:
+	if is_locked(index) or (contract != null and index < min_count()):
 		return "Required"
 	return "Optional"
 
@@ -580,6 +696,7 @@ func _refresh_slots() -> void:
 		if node == null:
 			continue
 		node.set_slot(i, _caption_for(i))
+		node.set_locked(roles[i] if is_locked(i) else "")
 		if team[i] == 0:
 			node.clear_member()
 			continue
@@ -617,7 +734,10 @@ func _play_slot_sound() -> void:
 func _hint_for(odds: int) -> String:
 	if team.is_empty() or team[0] == 0:
 		return "Pick a leader"
-	var missing: int = contract.merc_min - filled_count()
+	for i: int in range(1, mini(locked_count + 1, team.size())):
+		if team[i] == 0:
+			return "Fill the %s slot" % roles[i]
+	var missing: int = min_count() - filled_count()
 	if missing > 0:
 		return "Fill %d required slots" % missing
 	var in_time: Array[String] = venture_keys()
@@ -669,19 +789,58 @@ func _bars(entry: BoardEntry) -> Dictionary:
 	return bars
 
 
-#The merc's solo net on the posting; a view with no merc behind it nets 0.
+#The merc priced where a click would seat them: their own slot when placed, else the next open slot, else in
+#place of the last slot's holder. {"chance", "role"}; the roster stars, its tooltip and the Best sort read it.
+func _price_of(view: MercView) -> Dictionary:
+	if contract == null or view == null or view.merc == null or team.is_empty():
+		return {"chance": 0.0, "role": ""}
+	var slot: int = team.find(view.uid)
+	if slot < 0:
+		slot = _first_empty_slot()
+	if slot < 0:
+		slot = team.size() - 1
+	return {"chance": _chance_in(view.uid, slot), "role": roles[slot]}
+
+
 func _score_of(view: MercView) -> float:
-	if contract == null or view == null or view.merc == null:
+	return float(_price_of(view)["chance"])
+
+
+#The team chance with uid moved into slot.
+func _chance_in(uid: int, slot: int) -> float:
+	var lineup: Array[int] = []
+	lineup.assign(team)
+	for i: int in lineup.size():
+		if lineup[i] == uid:
+			lineup[i] = 0
+	lineup[slot] = uid
+	return _chance_of(lineup)
+
+
+#Slot 0 leads and every member rolls the steps of its slot's role.
+func _chance_of(lineup: Array[int]) -> float:
+	var members: Array[int] = []
+	for uid: int in lineup:
+		if uid != 0:
+			members.append(uid)
+	if model == null or members.is_empty():
 		return 0.0
-	return MatchScore.solo_net(contract.contract, view.merc)
+	return OddsEstimator.chance(model, members, lineup[0] if lineup[0] != 0 else -1, _role_map(lineup))
 
 
-#The stars for the merc in one slot: their net in the current team with slot 0 as the leader.
+func _role_map(lineup: Array[int]) -> Dictionary:
+	var out: Dictionary = {}
+	for i: int in mini(lineup.size(), roles.size()):
+		if lineup[i] != 0:
+			out[lineup[i]] = roles[i]
+	return out
+
+
+#Every filled slot shows the same stars: the odds of the team as it stands.
 func _stars_for(index: int) -> float:
-	var merc: MercenaryData = _merc_of(team[index])
-	if contract == null or merc == null:
+	if contract == null or _merc_of(team[index]) == null:
 		return 0.0
-	return MatchScore.stars(MatchScore.merc_net(contract.contract, _team_mercs(), merc, _leader_merc()))
+	return MatchScore.odds_stars(_chance_of(team))
 
 
 func _team_mercs() -> Array[MercenaryData]:
@@ -738,6 +897,10 @@ func _on_roster_picked(uid: int) -> void:
 	var slot: int = _first_empty_slot()
 	if slot < 0:
 		UiSfx.reject_press()
+		for i in slot_count():
+			var node: TeamSlot = slot_at(i)
+			if node != null and node.is_filled():
+				node.reject()
 		return
 	place(uid, slot)
 

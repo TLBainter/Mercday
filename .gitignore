@@ -17,3 +17,6 @@ mono_crash.*.json
 
 # Local run artifacts
 _logs/
+
+# Design reference files, not game assets
+/Design Files/

@@ -7,6 +7,7 @@ const RELEVANCE_EVENT := "Assist with the Skirmish"
 
 static func add_cases(res: Dictionary) -> void:
 	_case_stars(res)
+	_case_odds_stars(res)
 	_case_merc_net(res)
 	_case_leader_rows(res)
 	_case_leader_share(res)
@@ -53,6 +54,17 @@ static func _case_stars(res: Dictionary) -> void:
 		if not is_equal_approx(got, want[i]):
 			bad.append("%.2f -> %.1f want %.1f" % [nets[i], got, want[i]])
 	TestFixtures.check(res, "match: stars_table", bad.is_empty(), "; ".join(bad))
+
+
+static func _case_odds_stars(res: Dictionary) -> void:
+	var chances: Array[float] = [-0.1, 0.0, 0.01, 0.5, 0.9, 0.94, 0.96, 1.0]
+	var want: Array[float] = [0.0, 0.0, 0.5, 2.5, 4.5, 4.5, 5.0, 5.0]
+	var bad: Array[String] = []
+	for i: int in range(chances.size()):
+		var got: float = MatchScore.odds_stars(chances[i])
+		if not is_equal_approx(got, want[i]):
+			bad.append("%.2f -> %.1f want %.1f" % [chances[i], got, want[i]])
+	TestFixtures.check(res, "match: odds_stars_table", bad.is_empty(), "; ".join(bad))
 
 
 #merc_net is the run's net: the applied delta over the base, times 100.

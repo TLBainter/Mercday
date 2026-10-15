@@ -7,12 +7,14 @@ extends RefCounted
 const LEVEL_CAP := 240
 #The most mercs a contract takes; DispatchWindow shows this many slots.
 const MERC_CAP := 5
+#The most required roles a Roles cell may mark; Leader takes the fifth slot.
+const REQUIRED_CAP: int = 4
 const PERSON_ISSUERS: Array[String] = ["Commoner", "Aristocrat", "Mercenary", "Noble"]
+const NATION_TYPE: String = "Country"
 const STYLES: Array[String] = ["check", "event", "timeline"]
 #Leader and Support are implied on every contract; a row may still name them; Guide is offered only when named.
 const ROLES: Array[String] = ["Assassin", "Driver", "Escort", "Investigator", "Leader", "Support", "Guide"]
 const TARGET_PREFIXES: Array[String] = ["npc:", "monster:", "random:"]
-const CONSEQUENCE_KINDS: Array[String] = ["retry", "hp", "ep", "mp", "guild"]
 
 
 static func validate_contract(data: ContractData, row: Dictionary) -> Array[String]:
@@ -36,8 +38,11 @@ static func validate_contract(data: ContractData, row: Dictionary) -> Array[Stri
 			out.append(contract_warning(sheet_row, column, "unknown stat %s" % String(parsed["operand"])))
 		elif String(parsed["kind"]) == "tradition" and not _tradition_exists(String(parsed["value"])):
 			out.append(contract_warning(sheet_row, column, "unknown tradition %s" % String(parsed["value"])))
-	out.append_array(_name_warnings(data.possible_locations, _loc_ok, "Contracts.tsv", sheet_row,
+	var contract_loc_ok: Callable = func(n: String) -> bool: return n == GenConstants.ISSUER_LOCATION or _loc_ok(n)
+	out.append_array(_name_warnings(data.possible_locations, contract_loc_ok, "Contracts.tsv", sheet_row,
 		"Possible Locations", "location"))
+	if data.possible_locations.has(GenConstants.ISSUER_LOCATION) and data.issuer_type not in ["place", "org"]:
+		out.append(contract_warning(sheet_row, "Possible Locations", "Issuer Location needs a place or organization issuer"))
 	if data.difficulty > 0.0 and not half_step_ok(data.difficulty):
 		out.append(contract_warning(sheet_row, "Difficulty",
 			"expected 0.5 to 5 in steps of 0.5, got %s" % str(data.difficulty)))
@@ -46,7 +51,19 @@ static func validate_contract(data: ContractData, row: Dictionary) -> Array[Stri
 	var local_cell: String = String(row.get("Local", "")).strip_edges()
 	if local_cell.to_upper() not in ["", "TRUE", "FALSE"]:
 		out.append(contract_warning(sheet_row, "Local", "expected TRUE, FALSE or blank, got %s" % local_cell))
+	var unsavory_cell: String = String(row.get("Unsavory", "")).strip_edges()
+	if not unsavory_cell_ok(unsavory_cell):
+		out.append(contract_warning(sheet_row, "Unsavory",
+			"expected a number 0 to 100, TRUE, FALSE, YES, NO or blank, got %s" % unsavory_cell))
 	return out
+
+
+#An Unsavory cell: blank, the old TRUE/FALSE/YES/NO flags, or a number 0..100 (decimals too, as unsavory_percent reads).
+static func unsavory_cell_ok(cell: String) -> bool:
+	var text: String = cell.strip_edges()
+	if text.to_upper() in ["", "TRUE", "FALSE", "YES", "NO"]:
+		return true
+	return text.is_valid_float() and float(text) >= 0.0 and float(text) <= 100.0
 
 
 #True for 0.5 to 5 in steps of 0.5.
@@ -65,14 +82,10 @@ static func completion_ok(cell: String) -> bool:
 	return cell.contains("=") and cell.contains(":")
 
 
-#"<kind> <n>" with kind in CONSEQUENCE_KINDS and n from -9 to -1; a bare kind reads as n -1.
+#The CheckSheet token grammar: a kind of CheckSheet.CONSEQUENCE_KINDS, an int inside CheckSheet.consequence_bounds and
+#a roller or all scope on hp, ep and mp only; a bare kind reads as -1, or 1 for flaws.
 static func consequence_token_ok(token: String) -> bool:
-	var parts: PackedStringArray = token.split(" ", false)
-	if parts.is_empty() or parts.size() > 2 or not CONSEQUENCE_KINDS.has(parts[0]):
-		return false
-	if parts.size() == 1:
-		return true
-	return parts[1].is_valid_int() and int(parts[1]) >= -9 and int(parts[1]) <= -1
+	return CheckSheet.consequence_token_ok(token)
 
 
 #The columns only the contract builder writes: ranges, issuer, style, roles, target, completion, time, consequence.
@@ -87,6 +100,14 @@ static func _builder_warnings(data: ContractData, sheet_row: int) -> Array[Strin
 	for role: String in data.roles:
 		if not ROLES.has(role):
 			out.append(contract_warning(sheet_row, "Roles", "unknown role %s" % role))
+	if data.required_roles.has("Leader"):
+		out.append(contract_warning(sheet_row, "Roles", "Leader cannot be required"))
+	if data.required_roles.size() > REQUIRED_CAP:
+		out.append(contract_warning(sheet_row, "Roles", "at most %d required roles, got %d" % [REQUIRED_CAP,
+			data.required_roles.size()]))
+	if data.max_mercs > 0 and data.max_mercs < 1 + data.required_roles.size():
+		out.append(contract_warning(sheet_row, "Roles", "required roles need %d mercs, Max Mercs is %d" % [
+			1 + data.required_roles.size(), data.max_mercs]))
 	if data.target != "" and not _has_prefix(data.target, TARGET_PREFIXES):
 		out.append(contract_warning(sheet_row, "Target", "expected npc:, monster: or random:, got %s" % data.target))
 	if data.style == "timeline" and data.completion != "":
@@ -175,22 +196,32 @@ static func _difficulty_range_warnings(data: ContractData, sheet_row: int) -> Ar
 	return out
 
 
-#An org Issuer is checked only once Organizations.tsv has rows.
+#The Issuer cell may list several names; each is checked. A place must be a nation. An org Issuer is checked only
+#once Organizations.tsv has rows.
 static func _issuer_warnings(data: ContractData, sheet_row: int) -> Array[String]:
 	var out: Array[String] = []
+	var names: Array[String] = TsvReader.split_field(data.issuer)
+	if names.is_empty():
+		names.append(data.issuer)
 	match data.issuer_type:
 		"":
 			pass
 		"person":
-			if not PERSON_ISSUERS.has(data.issuer):
-				out.append(contract_warning(sheet_row, "Issuer",
-					"expected Commoner, Aristocrat, Mercenary or Noble, got %s" % data.issuer))
+			for name: String in names:
+				if not PERSON_ISSUERS.has(name):
+					out.append(contract_warning(sheet_row, "Issuer",
+						"expected Commoner, Aristocrat, Mercenary or Noble, got %s" % name))
 		"place":
-			if not _loc_ok(data.issuer):
-				out.append(contract_warning(sheet_row, "Issuer", "unknown location %s" % data.issuer))
+			for name: String in names:
+				if not _loc_ok(name):
+					out.append(contract_warning(sheet_row, "Issuer", "unknown location %s" % name))
+				elif (DataManager.locations[name] as LocationData).location_type != NATION_TYPE:
+					out.append(contract_warning(sheet_row, "Issuer", "issuer %s is not a nation" % name))
 		"org":
-			if not DataManager.organization_rows.is_empty() and not _org_ok(data.issuer):
-				out.append(contract_warning(sheet_row, "Issuer", "unknown organization %s" % data.issuer))
+			if not DataManager.organization_rows.is_empty():
+				for name: String in names:
+					if not _org_ok(name):
+						out.append(contract_warning(sheet_row, "Issuer", "unknown organization %s" % name))
 		_:
 			out.append(contract_warning(sheet_row, "Issuer Type",
 				"expected person, place or org, got %s" % data.issuer_type))

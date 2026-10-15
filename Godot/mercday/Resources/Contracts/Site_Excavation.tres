@@ -1,0 +1,95 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Site Excavation"
+level_min = 2
+level_max = 8
+issuer_type = "person"
+issuer = "Aristocrat"
+difficulty_min = 1.0
+difficulty_max = 4.0
+story = false
+style = "timeline"
+roles = Array[String](["Guide"])
+required_roles = Array[String]([])
+target = ""
+completion = "a=check:Navigate Region role=Guide reward=forward ; b=check:Navigate Region if a.failure fail ; c=check:Excavate Dig Site fail ; d=check:Navigate Region ; e=check:Navigate Region fail"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["My team and I have made an impressive discovery! Need someone to escort us back to the dig site and help with the excavation.", "A competing gang of archaeologists (yes, there are archaeology gangs) is heading for our dig site! We must get there and excavate the site before they can!", "It has come to my attention that something which belongs in a museum is NOT in a museum. Help me get it to its rightful place!", "So my friends and I were playing in the wilderness and found some cool old bones. We can't find the spot again, though. Help us find and retrieve the bones! Don't tell my mom.", "While clearing out some unwanted vegetation, I accidentally crushed an ancient pot in the earth. Help me identify whether there are others like it nearby!", "I have made a truly remarkable discovery: a ceramic latrine in the middle of nowhere. Help me retrieve it for further study!"])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade", "Buern", "Vaernebo", "Cyfrolaef"])
+terrain_odds = Array[Dictionary]([{
+"area": "Desert Plain",
+"percent": 9
+}, {
+"area": "Arctic Mountain",
+"percent": 4
+}, {
+"area": "Cavern",
+"percent": 4
+}, {
+"area": "Desert",
+"percent": 15
+}, {
+"area": "Forest",
+"percent": 16
+}, {
+"area": "Marsh",
+"percent": 8
+}, {
+"area": "Mountain",
+"percent": 16
+}, {
+"area": "Plain",
+"percent": 4
+}, {
+"area": "Sea",
+"percent": 4
+}, {
+"area": "Sky",
+"percent": 5
+}, {
+"area": "Snowy",
+"percent": 5
+}, {
+"area": "Tropical",
+"percent": 5
+}, {
+"area": "Volcanic",
+"percent": 5
+}])
+reward_notes = 0
+max_mercs = 3
+min_mercs = 1
+local = false
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

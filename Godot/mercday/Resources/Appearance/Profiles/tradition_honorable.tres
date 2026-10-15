@@ -1,0 +1,143 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://c1sbnugkb6v7o"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_b82gx"]
+
+[resource]
+script = ExtResource("1_b82gx")
+kind = "tradition"
+profile_name = "Honorable"
+part_weights = {
+"clothing1": {
+"HC9_X_SV_Clothing1_p80209": 9.0,
+"HC9_X_SV_Clothing1_p80220": 9.0,
+"MOD_F_SV_Clothing1_p29": 9.0,
+"MOD_F_SV_Clothing1_p40": 9.0,
+"MOD_M_SV_Clothing1_p37": 9.0,
+"MOD_X_SV_Clothing1_p25": 9.0,
+"TRI_F_SV_Clothing1_p01": 9.0,
+"TRI_K_SV_Clothing1_p05": 9.0,
+"TRI_K_SV_Clothing1_p07": 9.0
+},
+"clothing2": {
+"AWF_X_SV_Clothing2_p85016": 6.0,
+"AWF_X_SV_Clothing2_p85017": 6.0,
+"AWF_X_SV_Clothing2_p85018": 6.0,
+"AWF_X_SV_Clothing2_p85019": 6.0,
+"AWF_X_SV_Clothing2_p85020": 6.0,
+"AWH_X_SV_Clothing2_p96101": 6.0,
+"AWH_X_SV_Clothing2_p96102": 6.0,
+"AWH_X_SV_Clothing2_p96103": 6.0,
+"AWH_X_SV_Clothing2_p96104": 7.0,
+"AWH_X_SV_Clothing2_p96105": 7.0,
+"AWH_X_SV_Clothing2_p96114": 7.0,
+"AWH_X_SV_Clothing2_p96116": 7.0,
+"AWH_X_SV_Clothing2_p96118": 7.0,
+"AWH_X_SV_Clothing2_p96119": 10.0,
+"AWH_X_SV_Clothing2_p96120": 7.0
+},
+"hat": {
+"BAS_K_SV_AccB_p53": 10.0,
+"MZ_F_SV_AccB_p07": 10.0,
+"MZ_K_SV_AccB_p04": 11.0,
+"MZ_M_SV_AccB_p07": 10.0,
+"MZ_M_SV_AccB_p09": 10.0,
+"TRI_F_SV_AccB_p22": 10.0,
+"TRI_K_SV_AccB_p13": 10.0,
+"TRI_M_SV_AccB_p18": 10.0,
+"none": 10.0
+},
+"headband": {
+"HC9_X_SV_AccA_p80046": 10.0,
+"MZ_K_SV_AccA_p05": 10.0,
+"MZ_M_SV_AccA_p06": 10.0,
+"TRI_K_SV_AccA_p02": 10.0,
+"TRI_M_SV_AccA_p06": 10.0,
+"TRI_M_SV_AccB_p21": 10.0
+}
+}
+color_weights = {
+"equip1": {
+8: 10.0,
+9: 10.0,
+10: 10.0,
+11: 10.0,
+68: 10.0,
+69: 10.0,
+70: 10.0,
+71: 10.0,
+128: 10.0,
+129: 10.0,
+130: 10.0,
+131: 10.0,
+136: 10.0,
+137: 10.0,
+138: 10.0,
+139: 10.0,
+284: 10.0,
+285: 10.0,
+286: 10.0,
+287: 10.0
+},
+"equip2": {
+4: 10.0,
+5: 10.0,
+6: 10.0,
+7: 10.0,
+36: 10.0,
+37: 10.0,
+38: 10.0,
+39: 10.0,
+100: 10.0,
+101: 10.0,
+102: 10.0,
+103: 10.0,
+172: 10.0,
+173: 10.0,
+174: 10.0,
+175: 10.0,
+184: 10.0,
+185: 10.0,
+186: 10.0,
+187: 10.0,
+280: 10.0,
+281: 10.0,
+282: 10.0,
+283: 10.0,
+312: 10.0,
+313: 10.0,
+314: 10.0,
+315: 10.0
+},
+"equip3": {
+68: 10.0,
+69: 10.0,
+70: 10.0,
+71: 10.0
+},
+"equip4": {
+100: 10.0,
+101: 10.0,
+102: 10.0,
+103: 10.0,
+172: 10.0,
+173: 10.0,
+174: 10.0,
+175: 10.0,
+184: 10.0,
+185: 10.0,
+186: 10.0,
+187: 10.0,
+256: 10.0,
+257: 10.0,
+258: 10.0,
+259: 10.0
+},
+"equip5": {
+272: 10.0,
+273: 10.0,
+274: 10.0,
+275: 10.0,
+344: 10.0,
+345: 10.0
+}
+}

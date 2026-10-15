@@ -6,7 +6,13 @@ class_name AppearancePools extends Control
 #profile; Save writes it through AppearanceProfiles, Revert reloads the last saved copy.
 
 const TRADITION: String = "tradition"
-const BODY_PAGE: String = "Body"
+const BLOODLINE: String = "bloodline"
+const OTHER_ROW: String = "Other"
+#Tab order by body region; each entry is a roll unit (or body); titles for the folded tabs.
+const TAB_UNITS: Array[String] = ["body", "hair_back", "hair_front", "beard", "ears|beast_ears", "facial_mark",
+	"glasses|mask", "accessory|headband", "hat", "clothing1", "clothing2", "cloak1", "neck", "wings", "tail"]
+const TAB_TITLES: Dictionary = {"glasses|mask": "Glasses / Mask", "accessory|headband": "Accessory / Headband",
+	"ears|beast_ears": "Ears / Beast Ears", "cloak1": "Cloak", "hair_back": "Hair Back", "hair_front": "Hair Front"}
 const COLORS_PAGE: String = "Colors"
 const GEAR_PAGE: String = "Gear"
 const LEFT_WIDTH: float = 260.0
@@ -30,6 +36,7 @@ var _pending: Array[String] = []
 var _list_kind: String = ""
 var _kind_option: OptionButton = null
 var _names: ItemList = null
+var _tree: Tree = null
 var _save: Button = null
 var _revert: Button = null
 var _status: Label = null
@@ -53,6 +60,14 @@ func names(of_kind: String) -> Array[String]:
 	var out: Array[String] = []
 	out.assign(lists.get(of_kind, []) as Array)
 	return out
+
+
+func names_list() -> ItemList:
+	return _names
+
+
+func names_tree() -> Tree:
+	return _tree
 
 
 func page(page_name: String) -> PoolPage:
@@ -149,10 +164,8 @@ func _build() -> void:
 	_tabs.size_flags_horizontal = SIZE_EXPAND_FILL
 	_tabs.tab_changed.connect(_ensure_current.unbind(1))
 	row.add_child(_tabs)
-	_add_page(PoolPartPage.new(PoolPartPage.BODY_SLOT), BODY_PAGE, BODY_PAGE)
-	for slot: String in CharacterBaker.LAYER_ORDER:
-		if slot != PoolPartPage.BODY_SLOT:
-			_add_page(PoolPartPage.new(slot), slot, slot.capitalize())
+	for unit: String in TAB_UNITS:
+		_add_page(PoolPartPage.new(unit), unit, String(TAB_TITLES.get(unit, unit.capitalize())))
 	_colors = PoolColorPage.new()
 	_add_page(_colors, COLORS_PAGE, COLORS_PAGE)
 	_add_page(PoolGearPage.new(), GEAR_PAGE, GEAR_PAGE)
@@ -188,6 +201,12 @@ func _left_column() -> Control:
 	_names.size_flags_vertical = SIZE_EXPAND_FILL
 	_names.item_selected.connect(_on_name_selected)
 	column.add_child(_names)
+	_tree = Tree.new()
+	_tree.hide_root = true
+	_tree.size_flags_vertical = SIZE_EXPAND_FILL
+	_tree.visible = false
+	_tree.item_selected.connect(_on_tree_selected)
+	column.add_child(_tree)
 	var buttons := HBoxContainer.new()
 	column.add_child(buttons)
 	_revert = PoolPage.button("Revert", revert)
@@ -202,7 +221,7 @@ func _left_column() -> Control:
 	return column
 
 
-#Slot pages are named by their slot, so page("clothing1") finds them.
+#Part pages are named by their tab unit, so page("clothing1") and page("glasses|mask") find them.
 func _add_page(target: PoolPage, node_name: String, title: String) -> void:
 	target.name = node_name
 	target.edited.connect(_on_edited)
@@ -210,22 +229,18 @@ func _add_page(target: PoolPage, node_name: String, title: String) -> void:
 	_tabs.set_tab_title(target.get_index(), title)
 
 
-#Traditions edit the clothing slots, the common colors and gear; ancestries and bloodlines everything but gear.
+#Traditions edit the clothing slots, the Equipment 1-5 colors and gear; ancestries and bloodlines everything but gear.
 func _apply_kind() -> void:
 	var tradition: bool = kind == TRADITION
 	for target: Node in _tabs.get_children():
 		var shown: bool = true
-		match String(target.name):
-			BODY_PAGE:
-				shown = not tradition
-			COLORS_PAGE:
-				shown = true
-			GEAR_PAGE:
-				shown = tradition
-			_:
-				shown = not tradition or String(target.name) in AppearanceProfile.CLOTHING_SLOTS
+		if target is PoolPartPage:
+			shown = not tradition or (target as PoolPartPage).slots.any(
+				func(s: String) -> bool: return s in AppearanceProfile.CLOTHING_SLOTS)
+		elif String(target.name) == GEAR_PAGE:
+			shown = tradition
 		_tabs.set_tab_hidden(target.get_index(), not shown)
-	_colors.show_groups(PoolColorPage.TRADITION_GROUPS if tradition else PoolColorPage.GROUPS)
+	_colors.show_groups(PoolColorPage.TRADITION_GROUPS if tradition else PoolColorPage.SHARED_GROUPS)
 	if _tabs.current_tab >= 0 and not _tabs.is_tab_hidden(_tabs.current_tab):
 		return
 	for i: int in range(_tabs.get_tab_count()):
@@ -238,21 +253,73 @@ func _ensure_current() -> void:
 	var current: PoolPage = _tabs.get_current_tab_control() as PoolPage
 	if current != null:
 		current.ensure_built()
+	if current is PoolPartPage:
+		(current as PoolPartPage).sort_by_selected()
 
 
 func _sync_left() -> void:
 	_kind_option.select(maxi(0, AppearanceProfile.KINDS.find(kind)))
+	var as_tree: bool = kind == BLOODLINE
+	_names.visible = not as_tree
+	_tree.visible = as_tree
 	if _list_kind != kind:
 		_list_kind = kind
 		_names.clear()
-		for item: String in names(kind):
-			_names.add_item(item)
+		_tree.clear()
+		if as_tree:
+			_fill_tree()
+		else:
+			for item: String in names(kind):
+				_names.add_item(item)
+	if as_tree:
+		_select_in_tree()
+		return
 	for i: int in range(_names.item_count):
 		if _names.get_item_text(i) == profile_name:
 			_names.select(i)
 			_names.ensure_current_is_visible()
 			return
 	_names.deselect_all()
+
+
+func _fill_tree() -> void:
+	var parents: Dictionary = lists.get("parents", {}) as Dictionary
+	var ancestries: Array[String] = names("ancestry")
+	var groups: Dictionary = {}
+	var rest: Array[String] = []
+	for item: String in names(BLOODLINE):
+		var parent: String = String(parents.get(item, ""))
+		if ancestries.has(parent):
+			(groups.get_or_add(parent, [] as Array[String]) as Array[String]).append(item)
+		else:
+			rest.append(item)
+	var root: TreeItem = _tree.create_item()
+	var rows: Array[String] = []
+	for ancestry: String in ancestries:
+		if groups.has(ancestry):
+			rows.append(ancestry)
+	if not rest.is_empty():
+		rows.append(OTHER_ROW)
+		groups[OTHER_ROW] = rest
+	for row_name: String in rows:
+		var top: TreeItem = _tree.create_item(root)
+		top.set_text(0, row_name)
+		top.set_selectable(0, false)
+		for item: String in groups[row_name] as Array[String]:
+			_tree.create_item(top).set_text(0, item)
+
+
+func _select_in_tree() -> void:
+	var root: TreeItem = _tree.get_root()
+	if root != null:
+		for top: TreeItem in root.get_children():
+			for child: TreeItem in top.get_children():
+				if child.get_text(0) == profile_name:
+					top.collapsed = false
+					child.select(0)
+					_tree.scroll_to_item(child)
+					return
+	_tree.deselect_all()
 
 
 func _update_buttons() -> void:
@@ -271,6 +338,12 @@ func _on_kind_selected(index: int) -> void:
 
 func _on_name_selected(index: int) -> void:
 	request_profile(_list_kind, _names.get_item_text(index))
+
+
+func _on_tree_selected() -> void:
+	var item: TreeItem = _tree.get_selected()
+	if item != null and item.get_parent() != _tree.get_root():
+		request_profile(BLOODLINE, item.get_text(0))
 
 
 func _on_edited() -> void:
@@ -323,4 +396,7 @@ func _copy(source: AppearanceProfile) -> AppearanceProfile:
 	out.part_weights = source.part_weights.duplicate(true)
 	out.color_weights = source.color_weights.duplicate(true)
 	out.gear_weights = source.gear_weights.duplicate(true)
+	out.beard_female = source.beard_female
+	out.beard_kid = source.beard_kid
+	out.body_age = source.body_age
 	return out

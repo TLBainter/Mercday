@@ -50,7 +50,8 @@ static func row(ctx: Dictionary, shares: Dictionary, rng: RandomNumberGenerator,
 		types.assign(forced.keys())
 	var open_types: Array[String] = []
 	open_types.assign(shares["types"])
-	var picked: String = GenType.pick_type(GenType.type_weights(types, open_types), rng)
+	var cooldowns: Dictionary = shares.get("cooldown", {})
+	var picked: String = GenType.pick_type(GenType.type_weights(types, open_types, cooldowns), rng)
 	if picked == "":
 		return null
 	var rows: Array[ContractData] = []
@@ -67,7 +68,7 @@ static func row(ctx: Dictionary, shares: Dictionary, rng: RandomNumberGenerator,
 static func only_places(places: Array[Dictionary], names: Array) -> Array[Dictionary]:
 	var countries: Array[String] = []
 	for place: String in names:
-		countries.append(GenLocation.country_of(place))
+		countries.append_array(GenLocation.countries_of(place))
 	var out: Array[Dictionary] = []
 	out.assign(places.filter(func(p: Dictionary) -> bool: return countries.has(str(p["name"]))))
 	return out

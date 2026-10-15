@@ -17,6 +17,7 @@ static func run() -> bool:
 	_case_tank(res)
 	_case_hire(res)
 	_case_debit(res)
+	_case_hidden_death(res)
 	_case_opinion(res)
 	_case_roster(res)
 	_case_contract_level(res)
@@ -341,6 +342,41 @@ static func _case_debit(res: Dictionary) -> void:
 	TestFixtures.check(res, "each debit adds one more month of backpay", held.backpay == 14,
 		"backpay %d, expected 14" % held.backpay)
 	MercPool.clear()
+
+
+#Card 907: a death on a run that has left stays hidden until the results screen, so the wages still count the merc.
+static func _case_hidden_death(res: Dictionary) -> void:
+	_reset()
+	var gone: MercenaryData = _merc("Nim", 1)
+	gone.monthly_salary = 6
+	gone.merc_uid = 990504
+	gone.is_dead = true
+	var mercs: Array[MercenaryData] = [gone]
+	var told: int = SalarySystem.month_expenses(mercs)
+	GameState.mercs.append(gone)
+	var told_crew: int = _crew_of(str(FinanceLedger.payroll_lines()[0]["label"]))
+	var entry_id: int = 990504
+	GameState.active_contracts[entry_id] = ActiveRun.new()
+	GameState._departure[entry_id] = {gone.merc_uid: {"hp": 5, "hp_max": 10}}
+	var hidden: int = SalarySystem.month_expenses(mercs)
+	var hidden_crew: int = _crew_of(str(FinanceLedger.payroll_lines()[0]["label"]))
+	var drawn: Dictionary = SalarySystem.monthly_debit(mercs, "")
+	var drawn_lines: Array[String] = drawn["lines"] as Array[String]
+	GameState.mercs.erase(gone)
+	GameState.active_contracts.erase(entry_id)
+	GameState._departure.erase(entry_id)
+	TestFixtures.check(res, "card 907: a hidden death still counts for the month expenses and the Base Wages crew",
+		told == 0 and hidden == 6 and told_crew >= 0 and hidden_crew == told_crew + 1,
+		"expenses told %d hidden %d, crew told %d hidden %d" % [told, hidden, told_crew, hidden_crew])
+	var erased: Dictionary = SalarySystem.monthly_debit(mercs, "")
+	TestFixtures.check(res, "card 907: a hidden death still draws the monthly wage",
+		int(drawn["total"]) == 6 and drawn_lines.has("SALARY: Nim 6 notes") and int(erased["total"]) == 0,
+		"hidden total %d lines %s, after the run %d" % [int(drawn["total"]), str(drawn_lines), int(erased["total"])])
+
+
+static func _crew_of(label: String) -> int:
+	var open: int = label.find("(")
+	return label.substr(open + 1).to_int() if open >= 0 else -1
 
 
 static func _case_opinion(res: Dictionary) -> void:

@@ -14,12 +14,16 @@ const KIND_TIMELINE := "timeline"
 
 var contract: ContractData = null
 
+#The model's own stream for rivals, chases and dice counts.
+var rng: RandomNumberGenerator = null
+
 #The Event Config cell of the timeline step being built or priced; "" otherwise.
 var step_config: String = ""
 
 #Roster order; the levels and every per-merc cache are keyed by merc_uid.
 var uids: Array[int] = []
 var levels: Dictionary = {}
+var powers: Dictionary = {}
 
 #The team sizes the caches cover, 1 to max_team.
 var max_team: int = 1
@@ -33,6 +37,10 @@ var events: Array[Dictionary] = []
 
 func level_of(uid: int) -> float:
 	return float(levels.get(uid, 0.0))
+
+
+func power_of(uid: int) -> float:
+	return float(powers.get(uid, 0.0))
 
 
 #The step cell while a timeline step is priced, else the contract cell.

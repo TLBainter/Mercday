@@ -4,6 +4,9 @@ class_name ExperienceSystem
 #Encounter awards run at the end of a battle event, level ups at contract end.
 
 const XP_PER_LEVEL := 100
+const FAIL_XP_SHARE := 0.25
+const FAIL_XP_MIN := 1
+const MVP_XP_FACTOR := 2
 
 
 static func level_for(xp: int) -> int:
@@ -62,9 +65,11 @@ static func resolve_level_ups(merc: MercenaryData) -> Array[String]:
 	while cur < target:
 		cur += 1
 		_write_level(merc, cur)
+		GainRecord.open(merc, cur, true)
 		lines.append("LEVEL UP: %s is now level %d (%d xp)" % [merc.merc_name, cur, merc.xp])
 		lines.append_array(LifepathProgression.on_level_up(merc))
 		lines.append_array(LevelUpSystem.on_level(merc, cur))
+		GainRecord.close(merc)
 	return lines
 
 
@@ -113,17 +118,44 @@ static func award_encounter(team_a: Array[MercenaryData], enemies: Array[Mercena
 	return lines
 
 
-#10 x difficulty to every living merc when the verdict is Succeeded.
+#10 x difficulty to every living merc; a failure pays a quarter of that, at least 1. The MVP gets double.
 static func award_contract(run: ContractRun) -> Array[String]:
 	var lines: Array[String] = []
-	if run == null or run.contract == null or run.verdict != "Succeeded":
+	if run == null or run.contract == null:
 		return lines
+	var won: bool = run.verdict == "Succeeded"
+	if not won and run.verdict != "Failed":
+		return lines
+	pick_mvp(run)
 	var amount: int = int(round(10.0 * run.contract.difficulty))
 	var label: String = "contract %s difficulty %s" % [run.contract.contract_type,
 		_fmt_difficulty(run.contract.difficulty)]
+	if not won:
+		amount = maxi(FAIL_XP_MIN, int(floor(float(amount) * FAIL_XP_SHARE)))
+		label += " (failed)"
 	for merc: MercenaryData in run.living_team():
-		lines.append_array(award(merc, amount, label))
+		var paid: int = amount * MVP_XP_FACTOR if merc.merc_uid == run.mvp_uid else amount
+		lines.append_array(award(merc, paid, label))
 	return lines
+
+
+#PLACEHOLDER rule until the fight names an MVP: the living member credited with the most successful
+#outcomes, else the first living member. Ties go to the earlier team member; -1 when nobody lives.
+static func pick_mvp(run: ContractRun) -> int:
+	run.mvp_uid = -1
+	var best_wins: int = -1
+	for merc: MercenaryData in run.living_team():
+		var wins: int = 0
+		for outcome: Dictionary in run.outcomes:
+			if not bool(outcome.get("success", false)):
+				continue
+			var by_uid: bool = int(outcome.get("merc_uid", -1)) == merc.merc_uid
+			if by_uid or String(outcome.get("merc", "")) == merc.merc_name:
+				wins += 1
+		if wins > best_wins:
+			best_wins = wins
+			run.mvp_uid = merc.merc_uid
+	return run.mvp_uid
 
 
 static func _fmt_difficulty(value: float) -> String:

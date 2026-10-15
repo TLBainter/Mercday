@@ -64,6 +64,8 @@ func open_target(target: Dictionary) -> void:
 	var tab: String = String(target.get("tab", "plans"))
 	if tab != String(CUSTOMIZE_TAB):
 		open_tab(PLANS_TAB)
+		if target.has("plan"):
+			plans.focus_plan(int(target["plan"]))
 		return
 	open_tab(CUSTOMIZE_TAB)
 	var id: String = String(target.get("upgrade", ""))

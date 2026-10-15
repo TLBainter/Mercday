@@ -64,6 +64,7 @@ func _refresh() -> void:
 		set_value_style(load(VALUE_FONT) as Font, VALUE_SIZE, VALUE_COLOR)
 	#a trimmed value keeps no width of its own, so the inline row trims the note instead
 	if note_inline:
+		value_label.size_flags_horizontal = Control.SIZE_FILL
 		value_label.clip_text = false
 		value_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		note_inline_label.text = note
@@ -71,6 +72,7 @@ func _refresh() -> void:
 		note_label.text = ""
 		note_label.visible = false
 	else:
+		value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		value_label.clip_text = true
 		value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		note_inline_label.text = ""

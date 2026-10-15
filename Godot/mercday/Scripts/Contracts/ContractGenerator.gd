@@ -89,7 +89,7 @@ static func generate_for(type_names: Array[String], location_names: Array[String
 #Every build step generate(), generate_named() and generate_for() share; label names a null contract in the error.
 #When the caller names no location, the row's Possible Locations narrows location A; a blank row then leaves it to
 #pick_location_a(). The description is a random one of the row's descriptions (else the template) with the location
-#tokens and the %target%, %location% and %requestor% tags filled.
+#tokens and the %target%, %location%, %requestor% and %guildname% tags filled.
 static func _build(config: ContractConfig, contract: ContractData, label: String,
 		location_names: Array[String], level: int = 0) -> ContractData:
 	if contract == null:
@@ -101,13 +101,15 @@ static func _build(config: ContractConfig, contract: ContractData, label: String
 
 
 #The daily round's path: a copy of row built at the given level and difficulty, location A among place when it can host.
-static func generate_row(row: ContractData, level: int, difficulty: float, place: String) -> ContractData:
+static func generate_row(row: ContractData, level: int, difficulty: float, place: String,
+		rng: RandomNumberGenerator = null, issuer_name: String = "") -> ContractData:
 	if row == null:
 		return null
 	var places: Array[String] = []
 	if place != "":
 		places.append(place)
-	return _finish(ContractLibrary.config(), row.duplicate(true) as ContractData, level, difficulty, 0.0, places)
+	return _finish(ContractLibrary.config(), row.duplicate(true) as ContractData, level, difficulty, 0.0, places, rng,
+		issuer_name)
 
 
 #A set Max Mercs or Min Mercs is clamped to 1..MERC_CAP, a blank one takes the config default; min never passes max.
@@ -115,14 +117,20 @@ static func set_merc_range(config: ContractConfig, contract: ContractData) -> vo
 	var cap: int = ContractDataValidator.MERC_CAP
 	var high: int = clampi(contract.max_mercs, 1, cap) if contract.max_mercs > 0 else config.default_max_mercs
 	var low: int = clampi(contract.min_mercs, 1, cap) if contract.min_mercs > 0 else config.board_merc_min
+	var need: int = mini(1 + contract.required_roles.size(), cap)
+	high = maxi(high, need)
+	low = maxi(low, need)
 	contract.max_mercs = high
 	contract.min_mercs = clampi(low, 1, maxi(1, high))
 
 
 #A difficulty above 0 is set as given; otherwise apply_difficulty bends the row's own to the level; then clamp_to_row.
+#contract is always a library copy, so the issuer pick from the row's list never reaches the row.
 static func _finish(config: ContractConfig, contract: ContractData, level: int, difficulty: float,
-		average_level: float, location_names: Array[String]) -> ContractData:
+		average_level: float, location_names: Array[String], rng: RandomNumberGenerator = null,
+		issuer_name: String = "") -> ContractData:
 	var name: String = contract.contract_name
+	contract.issuer = issuer_name if issuer_name != "" else GenIssuer.choose_name(contract.issuer, rng)
 	contract.reward_notes = config.default_reward_notes
 	set_merc_range(config, contract)
 	contract.contract_level = level
@@ -203,8 +211,15 @@ static func snap_half(x: float) -> float:
 	return roundf(x * 2.0) / 2.0
 
 
+#A blank Possible Locations draws among the nations; regions and settlements come only from a row that lists them.
 static func pick_location_a() -> LocationData:
-	var keys: Array = DataManager.locations.keys()
+	var keys: Array = []
+	for key: String in DataManager.locations.keys():
+		var loc: LocationData = DataManager.locations[key] as LocationData
+		if loc != null and loc.location_type == "Country":
+			keys.append(key)
+	if keys.is_empty():
+		keys = DataManager.locations.keys()
 	if keys.is_empty():
 		return null
 	for _i: int in range(MAX_LOCATION_ROLLS):
@@ -212,7 +227,7 @@ static func pick_location_a() -> LocationData:
 		if loc != null and ContractTerrain.has_terrain(loc) and _hosts_contracts(loc):
 			return loc
 	push_error("ContractGenerator: no location with terrain after %d rolls" % MAX_LOCATION_ROLLS)
-	for key: String in keys:
+	for key: String in DataManager.locations.keys():
 		var loc: LocationData = DataManager.locations[key] as LocationData
 		if loc != null and ContractTerrain.has_terrain(loc) and _hosts_contracts(loc):
 			return loc
@@ -223,12 +238,16 @@ static func pick_location_a() -> LocationData:
 static func location_pool(contract: ContractData, location_names: Array[String]) -> Array[String]:
 	if contract == null or contract.possible_locations.is_empty():
 		return location_names
+	var issuers: Array[String] = [contract.issuer]
+	var wanted: Array[String] = GenLocation.expand(contract.possible_locations, contract.issuer_type, issuers)
+	if wanted.is_empty():
+		return location_names
 	var pool: Array[String] = []
 	for location_name: String in location_names:
-		if contract.possible_locations.has(location_name):
+		if wanted.has(location_name):
 			pool.append(location_name)
 	if pool.is_empty():
-		return contract.possible_locations
+		return wanted
 	return pool
 
 
@@ -248,11 +267,8 @@ static func pick_location_among(location_names: Array[String]) -> LocationData:
 	return pool[randi() % pool.size()]
 
 
-#Domains never host a contract for now.
 static func _hosts_contracts(loc: LocationData) -> bool:
-	if loc == null:
-		return false
-	return loc.location_type == "Country" or loc.location_type == "Settlement"
+	return loc != null and loc.hosts_contracts()
 
 
 static func pick_location_b(a: LocationData) -> LocationData:
@@ -265,7 +281,7 @@ static func pick_location_b(a: LocationData) -> LocationData:
 	var candidates: Array[LocationData] = []
 	for loc: LocationData in countries:
 		if a != null:
-			if loc.location_name == a.location_name or loc.demonym == a.demonym:
+			if loc.location_name == a.location_name or loc.demonym == a.demonym or a.nations.has(loc.location_name):
 				continue
 			if a.parent != null and loc.demonym == a.parent.demonym:
 				continue
@@ -322,6 +338,7 @@ static func target_name(contract: ContractData, a: LocationData) -> String:
 static func fill_tags(text: String, target: String, place: String, requestor: String) -> String:
 	var out: String = text.replace("%target%", _or_unknown(target))
 	out = out.replace("%location%", _or_unknown(place))
+	out = out.replace("%guildname%", GenConstants.GUILD_NAME)
 	return out.replace("%requestor%", _or_unknown(requestor))
 
 

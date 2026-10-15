@@ -1,0 +1,13 @@
+id	name	text
+available	Available	[Placeholder: the merc is free and can be sent on a contract]
+resting	Resting	[Placeholder: the merc is resting after a contract and cannot be sent out]
+contract	On a Contract	[Placeholder: the merc is out on a contract]
+vacation	On Vacation	[Placeholder: the merc is away on vacation]
+loan	Pursuing a Loan	[Placeholder: the merc is away pursuing a loan]
+dead	Dead	[Placeholder: the merc has died]
+fired	Fired	[Placeholder: the merc has been let go]
+missing	Missing	[Placeholder: the merc has not been heard from]
+captured	Captured	[Placeholder: the merc is held captive]
+odd_job	On an Odd Job	[Placeholder: the merc is away on an odd job]
+preparing	Preparing	[Placeholder: the merc is preparing for a contract]
+defected	Defected	[Placeholder: the merc has gone over to another side]

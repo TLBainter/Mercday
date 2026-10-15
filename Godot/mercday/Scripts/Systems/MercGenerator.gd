@@ -40,7 +40,7 @@ static func generate(merc_index: int = 0) -> MercenaryData:
 	merc.salary_ask = SalarySystem.asking_salary(merc, [] as Array[MercenaryData])
 	merc.action_set = _DEFAULT_ACTIONS
 	RollingPenalties.update_rolling_penalties(merc)
-	merc.appearance_seed = randi_range(1, CharacterAppearance.SEED_MAX)
+	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
 	var pool: ResolvedPool = AppearanceRules.resolve(merc)
 	merc.appearance = CharacterAppearance.roll(merc.appearance_seed, true, pool)
 	return merc
@@ -73,7 +73,7 @@ static func _step2_ancestry(merc: MercenaryData) -> void:
 		return
 
 	var second_ancestry: AncestryData = null
-	if randf() < 0.25:
+	if Rng.rand_float() < 0.25:
 		var candidate_items: Array[Dictionary] = []
 		for item: Dictionary in ancestry_items:
 			if item["name"] == first_name:
@@ -87,7 +87,7 @@ static func _step2_ancestry(merc: MercenaryData) -> void:
 
 	if second_ancestry:
 		merc.is_hybrid = true
-		if randf() < 0.5:
+		if Rng.rand_float() < 0.5:
 			merc.ancestry = first_ancestry
 			merc.recessive_ancestry = second_ancestry
 		else:

@@ -26,7 +26,7 @@ void vertex() {
 	float top = (face == 0 || (VERTEX_ID % 4) < 2) ? 1.0 : 0.0;
 	float rimmed = tag_islet(tag) ? 0.0 : 1.0;
 	v_own = vec3(float(tag_nation(tag)) * top, top, rimmed * top);
-	VERTEX.y += lift_offset(tag);
+	VERTEX.y += flat_land_delta(VERTEX.y) + lift_offset(tag);
 }
 
 void fragment() {
@@ -34,6 +34,9 @@ void fragment() {
 	ivec2 cell = clamp(ivec2(floor(v_img * 0.5)), ivec2(0), max(cells - ivec2(1), ivec2(0)));
 	int index = int(texelFetch(map_cell_index, cell, 0).r * 255.0 + 0.5);
 	vec3 col = texelFetch(map_palette, ivec2(index, 0), 0).rgb;
+	if (!map_show_color) {
+		col = index >= PALETTE_WATER_MIN ? MAP_NEUTRAL_WATER : MAP_NEUTRAL_LAND;
+	}
 	int face = tag_face(v_tag);
 	float shade = face_shade(float(face));
 	col *= shade;

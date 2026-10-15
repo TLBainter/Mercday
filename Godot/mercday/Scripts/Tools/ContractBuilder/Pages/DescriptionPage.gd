@@ -31,7 +31,7 @@ var _loading: bool = false
 func _init() -> void:
 	page_title = "Description"
 	summary = ("Each entry is one Descriptions.tsv row for this contract; the generator draws one at random."
-		+ " Tags %target%, %location% and %requestor% are filled at generation. Next needs one entry.")
+		+ " Tags %target%, %location%, %requestor% and %guildname% are filled at generation. Next needs one entry.")
 
 
 func _build() -> void:

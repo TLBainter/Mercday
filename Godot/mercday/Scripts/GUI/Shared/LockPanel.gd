@@ -14,6 +14,7 @@ const ICON_SCALE: int = 6
 
 var _upgrade_id: String = ""
 var _tier: int = 1
+var _plan: int = SubscriptionManager.Plan.ENTERPRISE
 
 
 func _ready() -> void:
@@ -26,6 +27,7 @@ func _ready() -> void:
 func set_lock(props: Dictionary) -> void:
 	_upgrade_id = String(props.get("upgrade_id", ""))
 	_tier = int(props.get("tier", 1))
+	_plan = int(props.get("required_plan", SubscriptionManager.Plan.ENTERPRISE))
 	var lines: Array[String] = FeatureLock.build_copy(String(props.get("feature", "")),
 		String(props.get("plan", "Mercday Enterprise")), String(props.get("upgrade", "")),
 		_upgrade_id, _tier, int(props.get("tiers", 1)), String(props.get("verb", "view")),
@@ -35,7 +37,7 @@ func set_lock(props: Dictionary) -> void:
 
 
 func target() -> Dictionary:
-	return FeatureLock.target(_upgrade_id, _tier)
+	return FeatureLock.target(_upgrade_id, _tier, _plan)
 
 
 func press_take_me_there() -> void:

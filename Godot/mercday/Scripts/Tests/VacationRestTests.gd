@@ -50,6 +50,8 @@ static func run(res: Dictionary) -> void:
 	_case_refund(res)
 	_case_missing(res)
 	_case_gone_rows(res)
+	_case_hidden_death_rows(res)
+	_case_hidden_death_days(res)
 	GuiVacationTests._fresh()
 
 
@@ -853,3 +855,64 @@ static func _case_gone_rows(res: Dictionary) -> void:
 	RescueContractBuilder.release(caught.merc_uid)
 	lost.missing_since = -1
 	dead.is_dead = false
+
+
+#Card 907: a death on a run that has left is hidden until the results screen; its rows stay live and it stays employed.
+static func _case_hidden_death_rows(res: Dictionary) -> void:
+	_boot(true, 3)
+	var today: int = GameState.day()
+	var gone: MercenaryData = GameState.mercs[0]
+	var held: VacationRequest = _add(gone, today + FAR, 5)
+	gone.is_dead = true
+	var run_id: int = FAKE_ID + 7
+	GameState.active_contracts[run_id] = ActiveRun.new()
+	GameState._departure[run_id] = {gone.merc_uid: {"hp": 4, "hp_max": 10}}
+	VacationDays.close_gone(BenefitsManager.book)
+	var kept: bool = held.is_live()
+	var staffed: bool = VacationDays.employed().has(gone)
+	GameState.active_contracts.erase(run_id)
+	GameState._departure.erase(run_id)
+	VacationDays.close_gone(BenefitsManager.book)
+	TestFixtures.check(res, "card 907: a hidden death keeps the merc's rows live and the merc employed until results",
+		kept and staffed and held.state == VacationRequest.State.CANCELLED and not VacationDays.employed().has(gone),
+		"kept %s employed %s, after results state %d" % [kept, staffed, held.state])
+	gone.is_dead = false
+
+
+#Card 907: the day pass treats a hidden death's rows like a living merc's; once results show it, it skips them.
+static func _case_hidden_death_days(res: Dictionary) -> void:
+	_boot(true, 3)
+	var today: int = GameState.day()
+	var gone: MercenaryData = GameState.mercs[0]
+	gone.is_dead = true
+	var run_id: int = FAKE_ID + 8
+	GameState.active_contracts[run_id] = ActiveRun.new()
+	GameState._departure[run_id] = {gone.merc_uid: {"hp": 4, "hp_max": 10}}
+	var book: VacationBook = BenefitsManager.book
+	var taken: VacationRequest = _add(gone, today - 1, 3, VacationRequest.State.TAKEN)
+	var counted: Array[int] = VacationDays.count(book, today)
+	var cancels: int = _mails_of(MailCatalog.VAC_CANCEL).size()
+	var starting: VacationRequest = _add(gone, today, 2)
+	VacationDays.start(book, today)
+	var told: int = _mails_of(MailCatalog.VAC_CANCEL).size() - cancels
+	book.rows.clear()
+	var held: VacationRequest = _add(gone, today, 2)
+	VacationDays.release_held(book, [gone.merc_uid] as Array[int], today * DAY)
+	var released: bool = held.state == VacationRequest.State.TAKEN
+	GameState.active_contracts.erase(run_id)
+	GameState._departure.erase(run_id)
+	book.rows.clear()
+	var later: VacationRequest = _add(gone, today - 1, 3, VacationRequest.State.TAKEN)
+	var skipped: Array[int] = VacationDays.count(book, today)
+	var late_held: VacationRequest = _add(gone, today, 2)
+	VacationDays.release_held(book, [gone.merc_uid] as Array[int], today * DAY)
+	TestFixtures.check(res, "card 907: a hidden death still counts a TAKEN vacation day",
+		counted == [gone.merc_uid] and taken.counted == 1, "counted %s row %d" % [str(counted), taken.counted])
+	TestFixtures.check(res, "card 907: a hidden death's APPROVED row is cancelled with a mail, not dropped silently",
+		starting.state == VacationRequest.State.CANCELLED and told == 1, "state %d mails %d" % [starting.state, told])
+	TestFixtures.check(res, "card 907: release_held still releases a hidden death's held row", released,
+		"state %d" % held.state)
+	TestFixtures.check(res, "card 907: once results show the death, count and release_held skip its rows",
+		skipped.is_empty() and later.counted == 0 and late_held.state == VacationRequest.State.APPROVED,
+		"counted %s row %d held %d" % [str(skipped), later.counted, late_held.state])
+	gone.is_dead = false

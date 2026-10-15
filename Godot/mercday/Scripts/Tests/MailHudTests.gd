@@ -76,8 +76,8 @@ static func _case_slot(res: Dictionary, host: Node) -> void:
 			clear])
 	TestFixtures.check(res, "mail button reads the mail glyph and the Mail tooltip",
 		hud.mail_button.icon_rect.icon_id == "mail" and hud.mail_button.icon_rect.texture != null
-			and hud.mail_button.tooltip_text == MailButton.MAIL_TIP,
-		"id %s tip %s" % [hud.mail_button.icon_rect.icon_id, hud.mail_button.tooltip_text])
+			and hud.mail_button.tooltip_text == "" and hud.hud_tip.text_for(hud.mail_button) == MailButton.MAIL_TIP,
+		"id %s tip %s" % [hud.mail_button.icon_rect.icon_id, hud.hud_tip.text_for(hud.mail_button)])
 	await _done(hud, host)
 
 

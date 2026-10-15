@@ -7,13 +7,15 @@ class_name BakeBudgetCheck extends MapBakeStep
 const STAGE := 1
 const REPORT_FILE := "budget_report.json"
 const PROPS_LAYERS: PackedStringArray = ["props", "foliage", "ground"]
+const SPLIT_LAYERS: PackedStringArray = ["foliage", "settlements", "forts", "routes", "rail"]
 
 
 func _init() -> void:
 	step_name = &"BakeBudgetCheck"
 	stage = STAGE
 	inputs = PackedStringArray(["terrain/index"])
-	optional = PackedStringArray(["cell_color", "palette", "props/foliage/index", "props/ground/index"])
+	optional = PackedStringArray(["cell_color", "palette", "props/foliage/index", "props/ground/index",
+		"props/settlements/index", "props/forts/index", "props/routes/index", "props/rail/index"])
 	outputs = PackedStringArray(["budget_report"])
 	run_last = true
 
@@ -60,12 +62,12 @@ func run(ctx: MapBakeContext) -> bool:
 	return problems.is_empty()
 
 
-#One message per chunk total over cap (not for foliage, which splits into capped surfaces) and per surface over cap.
+#One message per chunk total over cap (not for SPLIT_LAYERS, which split into capped surfaces) and per surface over cap.
 func check_index(idx: MapChunkIndex, cap: int) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	for i: int in idx.vert_counts.size():
 		var c: Vector2 = idx.coords[i] if i < idx.coords.size() else Vector2(-1, -1)
-		if idx.layer != &"foliage" and idx.vert_counts[i] > cap:
+		if not SPLIT_LAYERS.has(String(idx.layer)) and idx.vert_counts[i] > cap:
 			out.append("%s chunk %d,%d has %d vertices, cap %d" % [idx.layer, int(c.x), int(c.y), idx.vert_counts[i], cap])
 		if i >= idx.surface_verts.size():
 			continue

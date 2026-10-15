@@ -287,7 +287,7 @@ func seed_preview(day_count: int, uids: Array[int] = []) -> void:
 	_preview_first = -1
 	_use_preview = true
 	var span: int = maxi(1, day_count)
-	var rng := Rng.new(17 + int(span / 30.0))
+	var rng := SeedRng.new(17 + int(span / 30.0))
 	var hire: Array[int] = []
 	for months: int in EMPLOYMENT:
 		hire.append(maxi(0, span - months * 30))
@@ -356,7 +356,7 @@ func seed_preview(day_count: int, uids: Array[int] = []) -> void:
 
 
 #The mulberry32 generator of the sample scripts, kept bit exact on 32 bit words.
-class Rng:
+class SeedRng:
 	var _state: int = 0
 
 	func _init(seed_value: int) -> void:
@@ -385,7 +385,7 @@ static func _js_round(value: float) -> float:
 	return float(floori(value + 0.5))
 
 
-static func _shuffle(source: Array[int], rng: Rng) -> Array[int]:
+static func _shuffle(source: Array[int], rng: SeedRng) -> Array[int]:
 	var out: Array[int] = source.duplicate()
 	for i: int in range(out.size() - 1, 0, -1):
 		var j: int = floori(rng.next() * float(i + 1))
@@ -395,7 +395,7 @@ static func _shuffle(source: Array[int], rng: Rng) -> Array[int]:
 	return out
 
 
-func _seed_opinions(mercs: Array[Dictionary], hire: Array[int], span: int, rng: Rng) -> void:
+func _seed_opinions(mercs: Array[Dictionary], hire: Array[int], span: int, rng: SeedRng) -> void:
 	for i: int in mercs.size():
 		var opinion: int = (i * 4 + 10) % 11 - 5
 		var day: int = span - 1
@@ -417,7 +417,7 @@ func _seed_salaries(mercs: Array[Dictionary], hire: Array[int], span: int) -> vo
 
 #Rolls one sample contract into the day and reports whether it succeeded.
 func _seed_contract(types: Array[Dictionary], mercs: Array[Dictionary], guild: Dictionary,
-		cash: Array[float], live: Array[int], day: int, span: int, rng: Rng,
+		cash: Array[float], live: Array[int], day: int, span: int, rng: SeedRng,
 		type_count: int) -> bool:
 	var difficulty: float = maxf(0.5, minf(5.0,
 		_js_round((0.5 + rng.next() * 3.0 + float(day) / float(span) * 1.5) * 2.0) / 2.0))
@@ -458,7 +458,7 @@ func _seed_bank(bank: Array[float], cash: Array[float], span: int) -> void:
 
 
 #A slow walk of the invested value, held between nothing and about five percent of the bank.
-func _seed_portfolio(port: Array[float], bank: Array[float], span: int, rng: Rng) -> void:
+func _seed_portfolio(port: Array[float], bank: Array[float], span: int, rng: SeedRng) -> void:
 	var value: float = 0.0
 	for day: int in span:
 		var cap: float = maxf(0.0, bank[day] * 0.05)
@@ -467,7 +467,7 @@ func _seed_portfolio(port: Array[float], bank: Array[float], span: int, rng: Rng
 
 
 #Two or three holidays of three to six days each, taken after the merc was hired.
-func _seed_vacations(mercs: Array[Dictionary], hire: Array[int], span: int, rng: Rng) -> void:
+func _seed_vacations(mercs: Array[Dictionary], hire: Array[int], span: int, rng: SeedRng) -> void:
 	for i: int in mercs.size():
 		var served: int = span - hire[i]
 		if served <= 7:

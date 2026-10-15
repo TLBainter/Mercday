@@ -9,6 +9,7 @@ const GUI_FLAGS: Array[String] = HarnessHook.GUI_FLAGS
 
 const MAP_TESTS_PATH: String = "res://Scripts/Tests/Map/MapTests.gd"
 const ODDS_PROBE_PATH: String = "res://Scripts/Tests/OddsProbe.gd"
+const EXPIRY_PROBE_PATH: String = "res://Scripts/Tests/ExpiryProbe.gd"
 const SALARY_PROBE_PATH: String = "res://Scripts/Tests/SalaryProbe.gd"
 const NPC_PREVIEW_PATH: String = "res://Scripts/Tests/NpcPreview.gd"
 
@@ -17,12 +18,13 @@ const EXTRA_FLAGS: Array[String] = ["--author-help-rows", "--auto-ambush", "--au
 	"--auto-cavern", "--auto-city", "--auto-city-spawn-only", "--auto-competition", "--auto-contract", "--auto-difficulty",
 	"--auto-dungeon", "--auto-floor-split", "--auto-forget", "--auto-immune", "--auto-inflict", "--auto-interior",
 	"--auto-mercs", "--auto-perk-load", "--auto-play", "--auto-remove", "--auto-rescue", "--auto-seed", "--auto-split",
-	"--auto-state", "--auto-team-mix", "--betrayal-fresh", "--building-front", "--building-gen", "--building-name",
-	"--cavern-gen", "--city-gen", "--city-tier", "--contract-build", "--dungeon-difficulty", "--dungeon-gen",
-	"--force-ambush", "--force-cave-in", "--force-kidnap", "--force-respite-kidnap", "--force-unsavory", "--furlough",
-	"--gen-set", "--interior-gen", "--local-sim", "--map-bake",
-	"--no-roofs", "--npc-preview", "--odds-probe", "--plan", "--play-level", "--play-row", "--play-team",
-	"--playability-sim", "--preview-n", "--probe-levels", "--probe-n", "--probe-seed", "--probe-trials",
+	"--auto-state", "--auto-team-mix", "--betrayal-fresh", "--builder-shot", "--builder-shot-out",
+	"--building-front", "--building-gen", "--building-name", "--cavern-gen", "--city-gen", "--city-tier",
+	"--contract-build", "--dungeon-difficulty", "--dungeon-gen",
+	"--expiry-probe", "--force-ambush", "--force-cave-in", "--force-kidnap", "--force-respite-kidnap", "--force-unsavory",
+	"--frame-analogy", "--frame-template", "--furlough", "--gen-set", "--interior-gen", "--local-sim", "--map-bake",
+	"--map-shot", "--map-shot-out", "--no-roofs", "--npc-preview", "--odds-probe", "--plan", "--play-level", "--play-row",
+	"--play-team", "--playability-sim", "--preview-n", "--probe-levels", "--probe-n", "--probe-seed", "--probe-trials",
 	"--rescue-melee", "--rescue-mode", "--rescue-no-withdraw", "--rescue-policy", "--rescue-tune", "--salary-probe",
 	"--sim-out", "--tsv-report"]
 
@@ -84,6 +86,14 @@ static func run(host: Node) -> bool:
 	#Only the Contract Builder rebuild child writes the tracked .tres files; every other harness run builds to memory.
 	ContractResourceBuilder.write_enabled = args.has(ContractRebuild.BUILD_FLAG) \
 		and OS.get_environment(DRY_BUILD_ENV) == ""
+	#The expiry probe runs before the stock pin so it draws the real GUI contract rows.
+	var expiry_days: int = HarnessFlags.arg_int("--expiry-probe", 0)
+	if expiry_days > 0:
+		var expiry_probe: GDScript = _load_script(EXPIRY_PROBE_PATH)
+		var expiry_ok: bool = expiry_probe != null and bool(await expiry_probe.call("run", host, expiry_days,
+			HarnessFlags.auto_seed(1)))
+		host.get_tree().quit(0 if expiry_ok else 1)
+		return true
 	ContractLibrary.pinned_names = STOCK_CONTRACTS.duplicate()
 	RoofBuilder.enabled = not args.has("--no-roofs")
 	var rescue_mode := HarnessFlags.auto_spec("--rescue-mode")
@@ -114,6 +124,26 @@ static func run(host: Node) -> bool:
 		var bake_runner: GDScript = load("res://addons/map_baker/MapBakeRunner.gd") as GDScript
 		var bake_ok: bool = bake_runner != null and bool(bake_runner.call("run_headless", map_bake.to_int()))
 		host.get_tree().quit(0 if bake_ok else 1)
+		return true
+	var map_shot: String = HarnessFlags.auto_spec("--map-shot")
+	if map_shot != "":
+		var shot: GDScript = load("res://Scripts/Tools/MapShot.gd") as GDScript
+		var shot_out: String = HarnessFlags.auto_spec("--map-shot-out")
+		host.get_tree().quit(0 if shot != null and bool(await shot.call("run", host, map_shot, shot_out)) else 1)
+		return true
+	var builder_shot: String = HarnessFlags.auto_spec("--builder-shot")
+	if builder_shot != "":
+		var builder: GDScript = load("res://Scripts/Tools/BuilderShot.gd") as GDScript
+		var builder_out: String = HarnessFlags.auto_spec("--builder-shot-out")
+		host.get_tree().quit(0 if builder != null and bool(await builder.call("run", host, builder_shot, builder_out)) else 1)
+		return true
+	var frame_analogy: String = HarnessFlags.auto_spec("--frame-analogy")
+	if frame_analogy != "":
+		host.get_tree().quit(0 if FrameAnalogyRunner.run_derive(frame_analogy) else 1)
+		return true
+	var frame_template: String = HarnessFlags.auto_spec("--frame-template")
+	if frame_template != "":
+		host.get_tree().quit(0 if FrameAnalogyRunner.run_template(frame_template) else 1)
 		return true
 	for entry: Array in _suite_flags(host):
 		if args.has(str(entry[0])):
@@ -326,6 +356,7 @@ static func _suite_flags(host: Node) -> Array:
 		["--status-badge-tests", "res://Scripts/Tests/StatusBadgeTests.gd", true],
 		["--gui-cursor-tests", "res://Scripts/Tests/GuiCursorTests.gd", true],
 		["--character-tests", "res://Scripts/Tests/CharacterTests.gd", true],
+		["--frame-analogy-tests", "res://Scripts/Tests/FrameAnalogyTests.gd", true],
 		["--appearance-pool-tests", "res://Scripts/Tests/AppearancePoolTests.gd", true],
 		["--sound-tests", "res://Scripts/Tests/SoundTests.gd", true],
 		["--gui-promo-tests", "res://Scripts/Tests/GuiPromoTests.gd", true],
@@ -335,6 +366,7 @@ static func _suite_flags(host: Node) -> Array:
 		["--gui-coach-tests", "res://Scripts/Tests/GuiCoachTests.gd", true],
 		["--gui-crew-tests", "res://Scripts/Tests/GuiCrewTests.gd", true],
 		["--gui-results-tests", "res://Scripts/Tests/GuiResultsTests.gd", true],
+		["--gui-levelup-tests", "res://Scripts/Tests/GuiLevelUpTests.gd", true],
 		["--gui-kit-tests", "res://Scripts/Tests/GuiKitTests.gd", true],
 		["--gui-payroll-tests", "res://Scripts/Tests/GuiPayrollTests.gd", true],
 		["--gui-stock-tests", "res://Scripts/Tests/GuiStockTests.gd", true],

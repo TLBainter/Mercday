@@ -40,6 +40,8 @@ const NO_FIXED: int = -2
 
 #The campaign a hiring_only window holds its Hiring page to; set before the window enters the tree.
 var fixed_campaign: int = NO_FIXED
+#The contract a hiring_only window rates its applicants against; null keeps the stored fit.
+var fit_contract: ContractData = null
 
 @onready var tab_pad: MarginContainer = $Margin/Rows/TabRowPad
 @onready var top_line: ColorRect = $Margin/Rows/TopLine
@@ -204,6 +206,8 @@ func _ensure_page(key: StringName) -> Node:
 	_pages[key] = node
 	if hiring_only and key == HIRING_KEY and "fixed_campaign" in node:
 		node.set("fixed_campaign", fixed_campaign)
+	if hiring_only and key == HIRING_KEY and "fit_contract" in node:
+		node.set("fit_contract", fit_contract)
 	page_host.add_child(node)
 	node.set_anchors_preset(Control.PRESET_FULL_RECT)
 	node.offset_left = 0.0

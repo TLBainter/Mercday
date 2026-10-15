@@ -23,20 +23,23 @@ const BIG: float = 1e9
 func _init() -> void:
 	step_name = &"RailAlign"
 	stage = STAGE
-	inputs = PackedStringArray([SRC_KEY, "block_level", "sea_frac", "river_mask"])
+	inputs = PackedStringArray([SRC_KEY, "block_raw", "sea_frac", "river_mask"])
 	outputs = PackedStringArray(["rail_aligned"])
 
 
 func run(ctx: MapBakeContext) -> bool:
 	var src: Variant = ctx.get_value(SRC_KEY)
-	var levels: Image = ctx.get_image("block_level")
+	var levels: Image = ctx.get_image("block_raw")
 	var sea: Image = ctx.get_image("sea_frac")
 	var rivers: Image = ctx.get_image("river_mask")
 	if not (src is Dictionary) or levels == null or sea == null or rivers == null:
-		return ctx.fail("RailAlign: map-paths-railroad.json, block_level, sea_frac or river_mask missing")
+		return ctx.fail("RailAlign: map-paths-railroad.json, block_raw, sea_frac or river_mask missing")
+	var bad: String = check_graph(src as Dictionary)
+	if not bad.is_empty():
+		return ctx.fail("RailAlign: " + bad)
 	for img: Image in [sea, rivers]:
 		if img.get_size() != levels.get_size():
-			return ctx.fail("RailAlign: size %s does not match block_level %s" % [img.get_size(), levels.get_size()])
+			return ctx.fail("RailAlign: size %s does not match block_raw %s" % [img.get_size(), levels.get_size()])
 	var lvl: Callable = _level_reader(levels.get_data(), sea.get_data(), rivers.get_data(), levels.get_width(),
 		levels.get_height())
 	var out: Array = []
@@ -69,6 +72,34 @@ func run(ctx: MapBakeContext) -> bool:
 	file.close()
 	ctx.log("RailAlign: %d lines, %d samples, max |off| %.3f" % [out.size(), samples, max_off])
 	return not ctx.failed
+
+
+#"" when the source holds 15 stations and 14 lines whose ends name stations and form a tree, else the failure text.
+static func check_graph(src: Dictionary) -> String:
+	var stations: Array = src.get("stations", [])
+	var lines: Array = src.get("lines", [])
+	if stations.size() != 15:
+		return "stations %d of 15" % stations.size()
+	if lines.size() != 14:
+		return "lines %d of 14" % lines.size()
+	var key: Callable = func(d: Dictionary) -> String: return str(d.get("id", d.get("name", "")))
+	var ids: PackedStringArray = PackedStringArray(stations.map(key))
+	for line: Dictionary in lines:
+		for end: String in [str(line.get("from", "")), str(line.get("to", ""))]:
+			if not ids.has(end):
+				return "line %s: unknown station %s" % [str(line.get("id", "")), end]
+	for group: Array in [stations.map(key), lines.map(key)]:
+		for i: int in group.size():
+			if group.find(group[i]) != i:
+				return "duplicate id %s" % group[i]
+	var reached: Dictionary = {ids[0]: true}
+	for _pass: int in lines.size():
+		for line: Dictionary in lines:
+			if reached.has(str(line["from"])) or reached.has(str(line["to"])):
+				reached.merge({str(line["from"]): true, str(line["to"]): true})
+	if reached.size() != stations.size() or lines.size() != stations.size() - 1:
+		return "rail graph is not a tree (%d nodes, %d edges, %d reached)" % [stations.size(), lines.size(), reached.size()]
+	return ""
 
 
 static func _level_reader(codes: PackedByteArray, sea: PackedByteArray, rivers: PackedByteArray, rw: int,

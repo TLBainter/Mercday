@@ -13,6 +13,19 @@ static var _recent_surnames: Dictionary = {}
 static var _recent_first_names: Dictionary = {}
 
 
+#A probe takes the recent-name memory and puts it back, so its names neither read nor leave any history.
+static func take_recent() -> Array[Dictionary]:
+	var saved: Array[Dictionary] = [_recent_surnames, _recent_first_names]
+	_recent_surnames = {}
+	_recent_first_names = {}
+	return saved
+
+
+static func put_recent(saved: Array[Dictionary]) -> void:
+	_recent_surnames = saved[0]
+	_recent_first_names = saved[1]
+
+
 #Receives the pools read from the TSV sheets; called once while the data loads.
 static func install_pools(excluded_words: Array[String], excluded_syllables: Array[String],
 		pools: Dictionary, prefab_pools: Dictionary) -> void:
@@ -52,7 +65,7 @@ static func _finish_part(part: String, region: String) -> String:
 
 #One finished name part: a prefab draw or a generated part run through the post steps.
 static func _resolve_name(region: String, is_surname: bool, prefab_out: Array = []) -> String:
-	var use_prefab: bool = _has_prefab(region, is_surname) and randf() < 0.5
+	var use_prefab: bool = _has_prefab(region, is_surname) and Rng.rand_float() < 0.5
 	prefab_out.append(use_prefab)
 	if use_prefab:
 		return _pick_prefab(region, is_surname)
@@ -67,7 +80,7 @@ static func _resolve_name(region: String, is_surname: bool, prefab_out: Array = 
 
 static func make_full_name(region: String) -> String:
 	for _i: int in range(20):
-		if region == "Aldurstein" and randf() < 0.5:
+		if region == "Aldurstein" and Rng.rand_float() < 0.5:
 			var first_a: String = _generate_part(region, false)
 			var first_b: String = _generate_part(region, false)
 			if first_a.is_empty() or first_b.is_empty():
@@ -145,14 +158,14 @@ static func _generate_part(region: String, is_surname: bool) -> String:
 	var mid_chance: float = chances[0]
 	var suf_chance: float = chances[1]
 
-	if region == "Zukei" and not is_surname and not mids.is_empty() and randf() < 0.15:
+	if region == "Zukei" and not is_surname and not mids.is_empty() and Rng.rand_float() < 0.15:
 		return _zukei_mid_start(mids, sufs, suf_chance, region, is_surname)
 
 	var prefix: String = _strip_markers(_pick(prefixes))
 
 	var has_mid: bool = false
 	var mid: String = ""
-	if not mids.is_empty() and randf() < mid_chance:
+	if not mids.is_empty() and Rng.rand_float() < mid_chance:
 		mid = _strip_markers(_pick(mids))
 		has_mid = true
 
@@ -193,7 +206,7 @@ static func _zukei_mid_start(mids: Array, sufs: Array, suf_chance: float, region
 		is_surname: bool) -> String:
 	var mid_start: String = _strip_markers(_pick(mids))
 	mid_start = mid_start.substr(0, 1).to_upper() + mid_start.substr(1)
-	if not sufs.is_empty() and randf() < suf_chance:
+	if not sufs.is_empty() and Rng.rand_float() < suf_chance:
 		return _join(mid_start, _strip_markers(_pick(sufs)), region, is_surname)
 	return mid_start
 
@@ -202,7 +215,7 @@ static func _zukei_mid_start(mids: Array, sufs: Array, suf_chance: float, region
 static func _miliim_part(prefix: String, mid: String, has_mid: bool, sufs: Array,
 		suf_chance: float, region: String, is_surname: bool) -> String:
 	var part: String = _join(prefix, mid, region, is_surname) if has_mid else prefix
-	if not has_mid and not sufs.is_empty() and randf() < suf_chance:
+	if not has_mid and not sufs.is_empty() and Rng.rand_float() < suf_chance:
 		part = _join(part, _strip_markers(_pick(sufs)), region, is_surname)
 	return part
 
@@ -218,7 +231,7 @@ static func _part_suffix(region: String, is_surname: bool, has_mid: bool, sufs: 
 		actual_suf -= 0.25
 	if region == "Kathaya" and not is_surname and has_mid:
 		actual_suf = 0.05
-	if randf() < actual_suf:
+	if Rng.rand_float() < actual_suf:
 		if region == "Suorr":
 			suf = _strip_markers(_pick_vowel_weighted(sufs))
 		elif region == "Rossade":
@@ -228,7 +241,7 @@ static func _part_suffix(region: String, is_surname: bool, has_mid: bool, sufs: 
 		else:
 			suf = _strip_markers(_pick(sufs))
 	if region == "Kathaya" and is_surname and has_mid:
-		suf = "i" if randf() < 0.5 else suf
+		suf = "i" if Rng.rand_float() < 0.5 else suf
 	return suf
 
 
@@ -251,7 +264,7 @@ static func _part_tail(assembled: String, region: String, is_surname: bool, has_
 		if not _is_v(lchar, false) and lchar != "'":
 			var prev: String = assembled[assembled.length() - 2].to_lower()
 			if prev == "a" or prev == "y" or prev == "i":
-				if randf() < 0.5:
+				if Rng.rand_float() < 0.5:
 					assembled = assembled.substr(0, assembled.length() - 1)
 
 	if region == "Cyfrolaef" and assembled.length() == 2:
@@ -275,12 +288,12 @@ static func _join(a: String, b: String, region: String, is_surname: bool) -> Str
 	match region:
 		"Buern":
 			if lv and fv:
-				return (a + b.substr(1)) if randf() < 0.5 else (a.substr(0, a.length() - 1) + b)
+				return (a + b.substr(1)) if Rng.rand_float() < 0.5 else (a.substr(0, a.length() - 1) + b)
 			if is_surname and not lv and not fv:
-				return a.substr(0, a.length() - 1) + b if randf() < 0.5 else a + b.substr(1)
+				return a.substr(0, a.length() - 1) + b if Rng.rand_float() < 0.5 else a + b.substr(1)
 		"Cyfrolaef":
 			if lv and fv:
-				return (a + b.substr(1)) if randf() < 0.5 else (a.substr(0, a.length() - 1) + b)
+				return (a + b.substr(1)) if Rng.rand_float() < 0.5 else (a.substr(0, a.length() - 1) + b)
 			if not lv and not fv and lc != fc:
 				return a + "'" + b
 		"Kathaya":
@@ -345,14 +358,14 @@ static func _pp_miliim(name: String) -> String:
 		i2 += 1
 	result = buf
 
-	if not result.to_lower().contains("d") and not result.to_lower().contains("z") and randf() < 0.5:
+	if not result.to_lower().contains("d") and not result.to_lower().contains("z") and Rng.rand_float() < 0.5:
 		var cpos: Array[int] = []
 		for ci: int in range(result.length()):
 			if not _is_v(result[ci].to_lower(), false) and result[ci] != "'":
 				cpos.append(ci)
 		if not cpos.is_empty():
-			var pos: int = cpos[randi() % cpos.size()]
-			result = result.substr(0, pos) + ("d" if randf() < 0.5 else "z") + result.substr(pos + 1)
+			var pos: int = cpos[Rng.rand_int() % cpos.size()]
+			result = result.substr(0, pos) + ("d" if Rng.rand_float() < 0.5 else "z") + result.substr(pos + 1)
 
 	return result
 
@@ -367,7 +380,7 @@ static func _pp_cyfrolaef(name: String) -> String:
 	var buf: String = ""
 	for idx: int in range(name.length()):
 		var c: String = name[idx]
-		if _is_v(c.to_lower(), true) and randf() < 0.05:
+		if _is_v(c.to_lower(), true) and Rng.rand_float() < 0.05:
 			var pc: String = ""
 			var nc: String = ""
 			if idx > 0 and not _is_v(name[idx - 1].to_lower(), true):
@@ -378,7 +391,7 @@ static func _pp_cyfrolaef(name: String) -> String:
 			if not pc.is_empty(): cands.append(pc)
 			if not nc.is_empty(): cands.append(nc)
 			if not cands.is_empty():
-				buf += cands[randi() % cands.size()]
+				buf += cands[Rng.rand_int() % cands.size()]
 				continue
 		buf += c
 	return buf
@@ -444,7 +457,7 @@ static func _is_hard(c: String) -> bool:
 
 
 static func _pick(pool: Array) -> String:
-	return pool[randi() % pool.size()] as String if not pool.is_empty() else ""
+	return pool[Rng.rand_int() % pool.size()] as String if not pool.is_empty() else ""
 
 
 #Weighted draw over pool; weight_fn returns the weight of one entry.
@@ -455,7 +468,7 @@ static func _pick_weighted(pool: Array, weight_fn: Callable) -> String:
 		var w: float = weight_fn.call(item)
 		weights.append(w)
 		total += w
-	var r: float = randf() * total
+	var r: float = Rng.rand_float() * total
 	var cum: float = 0.0
 	for i: int in range(weights.size()):
 		cum += weights[i]

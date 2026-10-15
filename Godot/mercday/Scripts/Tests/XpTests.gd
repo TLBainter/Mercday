@@ -16,6 +16,7 @@ static func run() -> bool:
 	_case_encounter(res)
 	_case_encounter_alive(res)
 	_case_contract(res)
+	_case_contract_failed(res)
 	_case_set_level_sync(res)
 	_case_crit_reward(res)
 	_case_generated_merc(res)
@@ -178,20 +179,68 @@ static func _case_contract(res: Dictionary) -> void:
 	contract_run.contract.difficulty = 2.5
 	contract_run.verdict = "Succeeded"
 	var lines: Array[String] = ExperienceSystem.award_contract(contract_run)
-	TestFixtures.check(res, "contract award", lines.size() == 2 and a.xp == 525 and b.xp == 525,
+	TestFixtures.check(res, "contract award", lines.size() == 2 and a.xp == 550 and b.xp == 525,
 		"%d lines, a %d b %d" % [lines.size(), a.xp, b.xp])
-	contract_run.verdict = "Failed"
-	var failed: Array[String] = ExperienceSystem.award_contract(contract_run)
-	TestFixtures.check(res, "contract failed", failed.is_empty() and a.xp == 525,
-		"%d lines, a %d" % [failed.size(), a.xp])
+	contract_run.verdict = "Pending"
+	var unsettled: Array[String] = ExperienceSystem.award_contract(contract_run)
+	TestFixtures.check(res, "contract unsettled", unsettled.is_empty() and a.xp == 550,
+		"%d lines, a %d" % [unsettled.size(), a.xp])
 	contract_run.verdict = "Succeeded"
 	contract_run.contract.difficulty = 1.0
 	ExperienceSystem.award_contract(contract_run)
-	TestFixtures.check(res, "contract difficulty one", a.xp == 535, "expected 535, got %d" % a.xp)
+	TestFixtures.check(res, "contract difficulty one", a.xp == 570 and b.xp == 535,
+		"expected 570 and 535, got %d and %d" % [a.xp, b.xp])
 	contract_run.contract = null
 	var none: Array[String] = ExperienceSystem.award_contract(contract_run)
-	TestFixtures.check(res, "contract null", none.is_empty() and a.xp == 535,
+	TestFixtures.check(res, "contract null", none.is_empty() and a.xp == 570,
 		"%d lines, a %d" % [none.size(), a.xp])
+
+
+static func _case_contract_failed(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var team: Array[MercenaryData] = [a, b]
+	var run: ContractRun = TestFixtures.run_for(team)
+	run.contract = ContractData.new()
+	run.contract.contract_type = "Rescue"
+	run.contract.difficulty = 1.0
+	run.verdict = "Failed"
+	var lines: Array[String] = ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "failed contract quarter share", a.xp == 504 and b.xp == 502,
+		"a %d b %d" % [a.xp, b.xp])
+	TestFixtures.check(res, "failed contract label", lines.size() == 2 and lines[0].contains("(failed)"),
+		"%d lines" % lines.size())
+	TestFixtures.check(res, "failed contract names one mvp", run.mvp_uid == a.merc_uid,
+		"mvp %d, a %d" % [run.mvp_uid, a.merc_uid])
+	run.contract.difficulty = 0.3
+	ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "failed contract minimum one", a.xp == 506 and b.xp == 503,
+		"a %d b %d" % [a.xp, b.xp])
+	run.verdict = "Succeeded"
+	run.contract.difficulty = 2.0
+	ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "success doubles the mvp", a.xp == 546 and b.xp == 523,
+		"a %d b %d" % [a.xp, b.xp])
+	var mvps: int = 0
+	for merc: MercenaryData in team:
+		if merc.merc_uid == run.mvp_uid:
+			mvps += 1
+	TestFixtures.check(res, "exactly one mvp per run", mvps == 1, "%d mvps" % mvps)
+	run.outcomes.append({"success": true, "merc": "Bran"})
+	ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "credited outcome picks the mvp", run.mvp_uid == b.merc_uid,
+		"mvp %d, b %d" % [run.mvp_uid, b.merc_uid])
+	b.is_dead = true
+	ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "mvp is always a living member", run.mvp_uid == a.merc_uid,
+		"mvp %d, a %d" % [run.mvp_uid, a.merc_uid])
+	a.is_dead = true
+	var before: int = a.xp + b.xp
+	var empty: Array[String] = ExperienceSystem.award_contract(run)
+	TestFixtures.check(res, "no living members no xp and no mvp",
+		empty.is_empty() and run.mvp_uid == -1 and a.xp + b.xp == before,
+		"%d lines, mvp %d" % [empty.size(), run.mvp_uid])
 
 
 static func _case_set_level_sync(res: Dictionary) -> void:

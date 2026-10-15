@@ -197,14 +197,21 @@ static func to_props(lock: FeatureLock) -> Dictionary:
 		"tiers": lock.tiers,
 		"verb": lock.verb,
 		"upgrade_end": lock.upgrade_end,
+		"required_plan": lock.required_plan,
 	}
 
 
-#The Plans tab, or the Customize upgrade target when the guild already holds Enterprise.
-static func target(p_upgrade_id: String, p_tier: int) -> Dictionary:
+#This lock's target, carrying its own required plan.
+func target_for_lock() -> Dictionary:
+	return target(upgrade_id, tier, required_plan)
+
+
+#The Plans tab naming p_plan, or the Customize upgrade target when the guild already holds Enterprise.
+static func target(p_upgrade_id: String, p_tier: int,
+		p_plan: int = SubscriptionManager.Plan.ENTERPRISE) -> Dictionary:
 	if SubscriptionManager.plan() == SubscriptionManager.Plan.ENTERPRISE and p_upgrade_id != "":
 		return {"tab": "customize", "upgrade": p_upgrade_id, "tier": p_tier}
-	return {"tab": "plans"}
+	return {"tab": "plans", "plan": p_plan}
 
 
 #Plan text when the guild's plan itself falls short; upgrade text when the plan covers

@@ -17,12 +17,14 @@ var expenses: int = 0
 var bonus_pct: int = 0
 var closed_minute: int = 0
 var preview: bool = false
+#The run's MVP merc_uid; -1 falls back to the most experience gained.
+var mvp_uid: int = -1
 var members: Array[ResultMemberData] = []
 
 
 #One closed posting: the head comes from the board entry, then the MVP and the pay split are settled.
 static func from_entry(entry: BoardEntry, entry_name: String, lost: bool, paid: int, cost: int,
-		crew: Array[ResultMemberData], pct: int = 0) -> ContractResultData:
+		crew: Array[ResultMemberData], pct: int = 0, mvp_id: int = -1) -> ContractResultData:
 	var result := ContractResultData.new()
 	result.entry_id = entry.id
 	result.name = entry_name
@@ -35,6 +37,7 @@ static func from_entry(entry: BoardEntry, entry_name: String, lost: bool, paid: 
 	result.expenses = cost
 	result.bonus_pct = pct
 	result.members = crew
+	result.mvp_uid = mvp_id
 	result.pick_mvp()
 	result.assign_pay()
 	return result
@@ -131,12 +134,13 @@ func mvp_member() -> ResultMemberData:
 	return null
 
 
-#PLACEHOLDER rule: the living member with the most experience gained, no MVP on a failure.
-#ContractResolver will name the MVP from the fight itself.
+#The run's MVP when the result holds one, else the living member with the most experience gained.
 func pick_mvp() -> void:
 	for member: ResultMemberData in members:
 		member.mvp = false
-	if failed:
+	var named: ResultMemberData = member_of(mvp_uid) if mvp_uid >= 0 else null
+	if named != null and named.alive():
+		named.mvp = true
 		return
 	var best: ResultMemberData = null
 	for member: ResultMemberData in living():

@@ -5430,6 +5430,106 @@
     }
    ],
    "note": null
+  },
+  {
+   "id": "map_flag",
+   "cell": [
+    6,
+    19
+   ],
+   "name": "Map - Flag",
+   "offset": [
+    1,
+    2
+   ],
+   "size": [
+    30,
+    30
+   ],
+   "tint": "color",
+   "usedOn": "Registered, no use yet",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "map_capital",
+   "cell": [
+    8,
+    19
+   ],
+   "name": "Map - Capital",
+   "offset": [
+    5,
+    8
+   ],
+   "size": [
+    22,
+    16
+   ],
+   "tint": "color",
+   "usedOn": "World map pin badge",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "map_city",
+   "cell": [
+    10,
+    19
+   ],
+   "name": "Map - City",
+   "offset": [
+    3,
+    5
+   ],
+   "size": [
+    26,
+    24
+   ],
+   "tint": "color",
+   "usedOn": "World map pin badge",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "map_poi",
+   "cell": [
+    12,
+    19
+   ],
+   "name": "Map - Point of interest",
+   "offset": [
+    10,
+    2
+   ],
+   "size": [
+    12,
+    28
+   ],
+   "tint": "color",
+   "usedOn": "World map pin badge",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "map_station",
+   "cell": [
+    14,
+    19
+   ],
+   "name": "Map - Station",
+   "offset": [
+    3,
+    0
+   ],
+   "size": [
+    26,
+    32
+   ],
+   "tint": "color",
+   "usedOn": "World map pin badge",
+   "replaces": [],
+   "note": null
   }
  ],
  "cursors": [

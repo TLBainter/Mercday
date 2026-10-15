@@ -3,7 +3,6 @@ class_name EventTrigger
 #Contract events that arrive through their Trigger cell instead of a pool roll, tested at a party rest.
 
 const WILDERNESS := "wilderness"
-const SETTLEMENT_TYPE := "Settlement"
 const URBAN_ENVIRONMENT := "Urban"
 
 static var forced_d100: int = -1
@@ -17,7 +16,7 @@ static var last_line: String = ""
 static func is_wilderness(loc: LocationData) -> bool:
 	if loc == null:
 		return false
-	if loc.location_type.strip_edges() == SETTLEMENT_TYPE:
+	if LocationData.is_settlement_type(loc.location_type.strip_edges()):
 		return false
 	return LifepathRequirements.environment_of(loc).strip_edges() != URBAN_ENVIRONMENT
 

@@ -6,10 +6,13 @@ const TRIALS: int = 1000
 
 static func add_cases(res: Dictionary) -> void:
 	_case_likelihood(res)
+	_case_ramp(res)
 	_case_record(res)
 	_case_match_chance(res)
 	_case_level(res)
 	_case_issuer(res)
+	_case_issuer_name(res)
+	_case_issuer_location(res)
 	_case_type(res)
 	_case_match_rows(res)
 	_case_difficulty(res)
@@ -68,6 +71,94 @@ static func _case_likelihood(res: Dictionary) -> void:
 		"mean %.3f over %d trials (want 0.70..0.90)" % [mean, TRIALS])
 
 
+static func _case_ramp(res: Dictionary) -> void:
+	_case_ramp_parts(res)
+	_case_ramp_count(res)
+	_case_ramp_streak(res)
+	_case_ramp_opinion(res)
+	_case_ramp_context(res)
+
+
+static func _case_ramp_parts(res: Dictionary) -> void:
+	var s: Array[float] = [GenLikelihood.ramp(0, 0, 50.0), GenLikelihood.ramp(3, 0, 50.0), GenLikelihood.ramp(9, 0, 50.0)]
+	TestFixtures.check(res, "gen ramp: streak bonus and cap", is_equal_approx(s[0], 0.0) and is_equal_approx(s[1], 0.12)
+		and is_equal_approx(s[2], 0.20), "streak 0/3/9 read %s" % str(s))
+	var f: Array[float] = [GenLikelihood.ramp(0, 2, 50.0), GenLikelihood.ramp(0, 4, 50.0), GenLikelihood.ramp(0, 12, 50.0)]
+	TestFixtures.check(res, "gen ramp: free merc bonus and cap", is_equal_approx(f[0], 0.0) and is_equal_approx(f[1], 0.06)
+		and is_equal_approx(f[2], 0.15), "free 2/4/12 read %s" % str(f))
+	var o: Array[float] = [GenLikelihood.ramp(0, 0, 100.0), GenLikelihood.ramp(0, 0, 0.0), GenLikelihood.ramp(0, 0, 75.0)]
+	TestFixtures.check(res, "gen ramp: opinion bonus", is_equal_approx(o[0], 0.10) and is_equal_approx(o[1], -0.10)
+		and is_equal_approx(o[2], 0.05), "opinion 100/0/75 read %s" % str(o))
+	var c: Array[float] = [GenLikelihood.chance(0.5, 0.45), GenLikelihood.chance(0.5, -0.5), GenLikelihood.chance(0.5, 0.10)]
+	TestFixtures.check(res, "gen ramp: chance bonus inside the clamp", is_equal_approx(c[0], 0.95)
+		and is_equal_approx(c[1], 0.30) and is_equal_approx(c[2], 0.70), "bonus 0.45/-0.5/0.10 read %s" % str(c))
+
+
+static func _case_ramp_count(res: Dictionary) -> void:
+	var plain_rng: RandomNumberGenerator = _rng(11)
+	var bonus_rng: RandomNumberGenerator = _rng(11)
+	var plain: int = 0
+	var boosted: int = 0
+	for i: int in range(TRIALS):
+		plain += GenLikelihood.count(0.5, plain_rng, 0.0)
+		boosted += GenLikelihood.count(0.5, bonus_rng, 0.35)
+	var plain_mean: float = float(plain) / TRIALS
+	var boosted_mean: float = float(boosted) / TRIALS
+	TestFixtures.check(res, "gen ramp: zero bonus keeps the mean band", plain_mean >= 0.70 and plain_mean <= 0.90,
+		"mean %.3f (want 0.70..0.90)" % plain_mean)
+	TestFixtures.check(res, "gen ramp: bonus lifts the mean count", boosted_mean - plain_mean >= 0.30,
+		"bonus 0.35 mean %.3f against %.3f" % [boosted_mean, plain_mean])
+
+
+static func _case_ramp_streak(res: Dictionary) -> void:
+	var now: int = TrynnCalendar.month_start_minute(TrynnCalendar.START_YEAR, 2)
+	var record := GuildRecord.new()
+	var seen: Array[int] = []
+	for win: bool in [true, true, true, false, true]:
+		record.record(win, now)
+		seen.append(record.streak)
+	var rated: int = int(GenRecord.rates(record, now)["streak"])
+	var want: Array[int] = [1, 2, 3, 0, 1]
+	TestFixtures.check(res, "gen ramp: guild streak counts and resets", seen == want and rated == 1,
+		"streaks %s, rates streak %d" % [str(seen), rated])
+
+
+static func _case_ramp_opinion(res: Dictionary) -> void:
+	IssuerOpinion.seats.clear()
+	IssuerOpinion.group_records.clear()
+	var empty: float = IssuerOpinion.mean_satisfaction()
+	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
+	var ids: Array[int] = IssuerOpinion.ids()
+	IssuerOpinion.seats[ids[0]]["satisfaction"] = 100
+	IssuerOpinion.seats[ids[1]]["satisfaction"] = 80
+	var total: int = 0
+	for id: int in ids:
+		total += IssuerOpinion.satisfaction(id)
+	var want: float = float(total) / float(ids.size())
+	var got: float = IssuerOpinion.mean_satisfaction()
+	TestFixtures.check(res, "gen ramp: mean satisfaction", is_equal_approx(empty, 50.0) and is_equal_approx(got, want)
+		and got > 50.0,
+		"no seats %.3f; seeded %.3f (want %.3f)" % [empty, got, want])
+	IssuerOpinion.seats.clear()
+	IssuerOpinion.group_records.clear()
+
+
+static func _case_ramp_context(res: Dictionary) -> void:
+	var saved: Array[MercenaryData] = GameState.mercs.duplicate()
+	var mercs: Array[MercenaryData] = []
+	for i: int in range(5):
+		mercs.append(MercenaryData.new())
+	GameState.mercs = mercs
+	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
+	var ctx: Dictionary = DailyContractRound.context(ContractBoard.new(), now)
+	var free: int = (ctx["available"] as Array).size()
+	var want: float = GenLikelihood.ramp(GuildRecord.guild.streak, free, IssuerOpinion.mean_satisfaction())
+	GameState.mercs = saved
+	TestFixtures.check(res, "gen ramp: round context carries the ramp", free == 5
+		and is_equal_approx(float(ctx.get("ramp", NAN)), want), "free %d, ramp %s (want %.3f)" % [free,
+		str(ctx.get("ramp", "missing")), want])
+
+
 static func _case_record(res: Dictionary) -> void:
 	var now: int = TrynnCalendar.month_start_minute(TrynnCalendar.START_YEAR, 2)
 	var empty: Dictionary = GenRecord.rates(null, now)
@@ -120,6 +211,54 @@ static func _case_level(res: Dictionary) -> void:
 	TestFixtures.check(res, "gen step: level centre one rolls one", ones, "centre 1.0 always 1: %s" % ones)
 
 
+static func _case_issuer_name(res: Dictionary) -> void:
+	var cell: String = "Commoner, Noble"
+	var first: String = GenIssuer.choose_name(cell, _rng(41))
+	var again: String = GenIssuer.choose_name(cell, _rng(41))
+	var rng: RandomNumberGenerator = _rng(43)
+	var seen: Array[String] = []
+	for i: int in range(40):
+		var got: String = GenIssuer.choose_name(cell, rng)
+		if not seen.has(got):
+			seen.append(got)
+	seen.sort()
+	TestFixtures.check(res, "gen step: issuer name pick seeded", first == again and seen == ["Commoner", "Noble"],
+		"'%s' then '%s'; seen %s" % [first, again, ", ".join(seen)])
+	var blank: String = GenIssuer.choose_name("", rng)
+	var single: String = GenIssuer.choose_name("Noble", null)
+	TestFixtures.check(res, "gen step: issuer name blank and single", blank == "" and single == "Noble",
+		"'%s' and '%s'" % [blank, single])
+
+
+#A row whose only Possible Location is Issuer Location posts at the place the posting's issuer names.
+static func _case_issuer_location(res: Dictionary) -> void:
+	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
+	var ctx: Dictionary = RoundTests.ctx(40, true)
+	var type_name: String = ContractLibrary.contract_type_names()[0]
+	var row: ContractData = (ctx["rows_by_type"][type_name] as Array[ContractData])[0].duplicate()
+	var token: Array[String] = [GenConstants.ISSUER_LOCATION]
+	row.possible_locations = token
+	row.issuer_type = "place"
+	row.issuer = "Aerdis, Zukei"
+	row.local = false
+	var only: Array[ContractData] = [row]
+	ctx["rows_by_type"] = {type_name: only}
+	ctx["level"] = 5
+	var seat: int = IssuerOpinion.ids_in_group(ContractBoard.group_of_word("place"))[0]
+	var made: int = 0
+	var bad: Array[String] = []
+	for seed_value: int in range(1, 21):
+		var entry: BoardEntry = GenPosting.generate_one(ctx, ContractBoard.new(), 0, _rng(seed_value), seat, [], {}, true)
+		if entry == null:
+			continue
+		made += 1
+		var country: String = GenLocation.country_of(entry.contract.location_a)
+		if not ["Aerdis", "Zukei"].has(entry.contract.issuer) or entry.contract.issuer != country:
+			bad.append("seed %d issuer %s at %s" % [seed_value, entry.contract.issuer, entry.contract.location_a])
+	TestFixtures.check(res, "gen step: Issuer Location posts at the issuer's place (%d of 20 made)" % made,
+		made > 0 and bad.is_empty(), ", ".join(PackedStringArray(bad)))
+
+
 static func _case_issuer(res: Dictionary) -> void:
 	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
 	var now: int = TrynnCalendar.month_start_minute(TrynnCalendar.START_YEAR, 1)
@@ -165,6 +304,10 @@ static func _case_type(res: Dictionary) -> void:
 	var ok: bool = is_equal_approx(float(w["A"]), 1.0) and is_equal_approx(float(w["B"]), 0.25) \
 		and is_equal_approx(float(w["C"]), 0.0625)
 	TestFixtures.check(res, "gen step: type weights", ok, "0/1/2 open read %s" % str(w))
+	var cooled: Dictionary = GenType.type_weights(types, open_types, {"A": 1.0, "C": 0.5})
+	var cooled_ok: bool = is_equal_approx(float(cooled["A"]), 0.25) and is_equal_approx(float(cooled["B"]), 0.25) \
+		and is_equal_approx(float(cooled["C"]), 0.03125)
+	TestFixtures.check(res, "gen step: type weights with cooldown", cooled_ok, "cooled read %s" % str(cooled))
 	var rng: RandomNumberGenerator = _rng(41)
 	var long_row: ContractData = _row(30)
 	var short_row: ContractData = _row(4)

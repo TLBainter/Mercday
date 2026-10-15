@@ -1,7 +1,7 @@
 class_name StockRng extends RefCounted
 
 #The PROTO rngM(seed) generator (mulberry32), ported step for step. Same 32 bit wrap as the
-#MetricsHistory.Rng pattern, but the seed is used raw (PROTO: `let a = seed >>> 0`), not
+#MetricsHistory.SeedRng pattern, but the seed is used raw (PROTO: `let a = seed >>> 0`), not
 #multiplied. No randf(), no randomize(), no global seed: every draw is a pure function of state.
 
 var _state: int = 0

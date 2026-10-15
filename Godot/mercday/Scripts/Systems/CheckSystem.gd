@@ -440,7 +440,7 @@ static func _evaluate_formula(formula: String, merc: MercenaryData) -> float:
 	var var_values: Array = []
 	for key: String in var_names:
 		if key == "rand_factor":
-			var_values.append(randf_range(_CONFIG.rand_factor_min, _CONFIG.rand_factor_max))
+			var_values.append(Rng.rand_range_f(_CONFIG.rand_factor_min, _CONFIG.rand_factor_max))
 		else:
 			var_values.append(merc.stats.get(key, 0))
 

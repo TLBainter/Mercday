@@ -1,8 +1,10 @@
 @tool
 class_name AppearanceRules extends RefCounted
 
-#Builds a character's ResolvedPool from its profiles: ancestry, then bloodline overriding the slots it sets; a hybrid
-#mixes that stack with the recessive one at 2 x primary + 1 x recessive; the tradition then overrides clothing and gear.
+#Builds a character's ResolvedPool from its profiles: ancestry, then bloodline replacing every roll unit it sets a slot of
+#(None counts); a hybrid mixes that stack with the recessive one at 2 x primary + 1 x recessive; the tradition then
+#overrides clothing and gear.
+#body_age: a set bloodline beats the ancestry, the primary beats the recessive; Size 0-1 still forces the kid body.
 
 const HYBRID_PRIMARY: float = 2.0
 const HYBRID_RECESSIVE: float = 1.0
@@ -11,13 +13,15 @@ const HYBRID_RECESSIVE: float = 1.0
 static func resolve(merc: MercenaryData) -> ResolvedPool:
 	if merc == null:
 		return ResolvedPool.new()
-	return resolve_names(
+	var pool: ResolvedPool = resolve_names(
 		merc.ancestry.ancestry_name if merc.ancestry != null else "",
 		merc.bloodline.ancestry_name if merc.bloodline != null else "",
 		merc.tradition.tradition_name if merc.tradition != null else "",
 		merc.recessive_ancestry.ancestry_name if merc.recessive_ancestry != null else "",
 		merc.recessive_bloodline.ancestry_name if merc.recessive_bloodline != null else "",
 		merc.ancestry.size if merc.ancestry != null else 2)
+	pool.no_wings = int(merc.stats.get("fly", 0)) <= 0
+	return pool
 
 
 #size is the primary ancestry's Ancestries.tsv Size; 0 or 1 forces the kid body set.
@@ -43,12 +47,17 @@ static func _apply_layer(pool: ResolvedPool, p: AppearanceProfile) -> void:
 		return
 	if p.sets_body():
 		pool.bodies = _positive(p.body_weights, false, true)
+	pool.beard_female = pool.beard_female or p.beard_female
+	pool.beard_kid = pool.beard_kid or p.beard_kid
+	if not p.body_age.is_empty():
+		pool.body_age = p.body_age
 	for key: Variant in p.slot_odds:
 		var unit: String = _unit_key(String(key))
 		if not unit.is_empty():
 			pool.slot_odds[unit] = clampf(float(p.slot_odds[key]), 0.0, 1.0)
 	for slot: Variant in p.part_weights:
 		if p.sets_slot(String(slot)):
+			_clear_unit(pool, p, String(slot))
 			pool.parts[String(slot)] = _positive(p.part_weights[slot], false, true)
 	for group: Variant in p.color_weights:
 		if p.sets_group(String(group)):
@@ -58,7 +67,17 @@ static func _apply_layer(pool: ResolvedPool, p: AppearanceProfile) -> void:
 			pool.gear[String(category)] = _positive(p.gear_weights[category])
 
 
-#Clothing slots, the fill odds of all-clothing units, the common color group and gear; anything else is ignored.
+#Drops the earlier layers' parts for the other slots of slot's group that p leaves unset; links pick per slot.
+static func _clear_unit(pool: ResolvedPool, p: AppearanceProfile, slot: String) -> void:
+	var unit: String = CharacterOdds.unit_of(slot)
+	if unit.is_empty() or not CharacterOdds.is_group(unit):
+		return
+	for s: String in CharacterOdds.unit_slots(unit):
+		if not p.sets_slot(s):
+			pool.parts.erase(s)
+
+
+#Clothing slots, the fill odds of all-clothing units, the equipment color groups and gear; anything else is ignored.
 static func _apply_tradition(pool: ResolvedPool, p: AppearanceProfile) -> void:
 	if p == null:
 		return
@@ -70,8 +89,9 @@ static func _apply_tradition(pool: ResolvedPool, p: AppearanceProfile) -> void:
 		if not unit.is_empty() and CharacterOdds.unit_slots(unit).all(
 				func(slot: String) -> bool: return slot in AppearanceProfile.CLOTHING_SLOTS):
 			pool.slot_odds[unit] = clampf(float(p.slot_odds[key]), 0.0, 1.0)
-	if p.sets_group(CharacterParts.DEFAULT_GROUP):
-		pool.colors[CharacterParts.DEFAULT_GROUP] = _positive(p.color_weights[CharacterParts.DEFAULT_GROUP], true)
+	for group: String in CharacterParts.EQUIP_GROUPS + [CharacterParts.DEFAULT_GROUP]:
+		if p.sets_group(group):
+			pool.colors[group] = _positive(p.color_weights[group], true)
 	for category: Variant in p.gear_weights:
 		if p.sets_gear(String(category)):
 			pool.gear[String(category)] = _positive(p.gear_weights[category])
@@ -81,6 +101,9 @@ static func _apply_tradition(pool: ResolvedPool, p: AppearanceProfile) -> void:
 static func _mix(primary: ResolvedPool, recessive: ResolvedPool) -> ResolvedPool:
 	var out := ResolvedPool.new()
 	out.bodies = _mix_weights(primary.bodies, recessive.bodies)
+	out.beard_female = primary.beard_female or recessive.beard_female
+	out.beard_kid = primary.beard_kid or recessive.beard_kid
+	out.body_age = primary.body_age if not primary.body_age.is_empty() else recessive.body_age
 	for table: String in ["parts", "colors", "gear"]:
 		var a: Dictionary = primary.get(table)
 		var b: Dictionary = recessive.get(table)

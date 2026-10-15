@@ -1,0 +1,112 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://1824d6gi62ay"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_55b3i"]
+
+[resource]
+script = ExtResource("1_55b3i")
+kind = "bloodline"
+profile_name = "Angelic"
+body_weights = {
+"HC9_X_SV_body_p01": 10.0,
+"MZ_X_SV_body_p01": 10.0,
+"TRI_X_SV_body_p01": 10.0
+}
+part_weights = {
+"accessory": {
+"none": 100.0
+},
+"beard": {
+"none": 100.0
+},
+"ears": {
+"none": 100.0
+},
+"facial_mark": {
+"TRI_F_SV_FacialMark_p07": 10.0,
+"TRI_M_SV_FacialMark_p05": 10.0,
+"TRI_M_SV_FacialMark_p06": 10.0
+},
+"hair_front": {
+"AWF_X_SV_FrontHair_p85001": 3.0,
+"AWF_X_SV_FrontHair_p85002": 3.0,
+"AWF_X_SV_FrontHair_p85003": 3.0,
+"AWF_X_SV_FrontHair_p85004": 3.0,
+"AWF_X_SV_FrontHair_p85005": 3.0,
+"AWH_X_SV_FrontHair_p96101": 3.0,
+"AWH_X_SV_FrontHair_p96102": 3.0,
+"AWH_X_SV_FrontHair_p96103": 3.0,
+"AWH_X_SV_FrontHair_p96105": 3.0,
+"HC9_X_SV_FrontHair_p80043": 3.0,
+"HC9_X_SV_FrontHair_p80044": 3.0,
+"HC9_X_SV_FrontHair_p80045": 3.0,
+"HC9_X_SV_FrontHair_p80046": 3.0,
+"MZ_F_SV_FrontHair_p06": 3.0,
+"MZ_F_SV_FrontHair_p09": 3.0,
+"MZ_F_SV_FrontHair_p10": 3.0,
+"MZ_F_SV_FrontHair_p12": 3.0,
+"MZ_F_SV_FrontHair_p13": 3.0,
+"MZ_F_SV_FrontHair_p15": 3.0,
+"MZ_F_SV_FrontHair_p16": 3.0,
+"MZ_F_SV_FrontHair_p17": 3.0,
+"MZ_F_SV_FrontHair_p18": 3.0,
+"MZ_F_SV_FrontHair_p19": 3.0,
+"MZ_F_SV_FrontHair_p20": 3.0,
+"MZ_K_SV_FrontHair_p10": 3.0,
+"MZ_K_SV_FrontHair_p14": 3.0,
+"MZ_K_SV_FrontHair_p15": 3.0,
+"MZ_K_SV_FrontHair_p16": 3.0,
+"MZ_K_SV_FrontHair_p17": 3.0,
+"MZ_K_SV_FrontHair_p18": 3.0,
+"MZ_K_SV_FrontHair_p22": 10.0
+},
+"tail": {
+"none": 100.0
+},
+"wings": {
+"MZ_X_SV_Wing_p01": 10.0,
+"MZ_X_SV_Wing_p02": 10.0
+}
+}
+color_weights = {
+"eye_white": {
+0: 10.0,
+7: 10.0
+},
+"eyes": {
+48: 10.0,
+49: 10.0,
+50: 10.0
+},
+"hair": {
+4: 10.0,
+5: 10.0,
+6: 10.0,
+7: 10.0,
+24: 10.0,
+25: 10.0,
+26: 10.0,
+27: 10.0,
+56: 10.0,
+57: 10.0,
+58: 10.0,
+59: 10.0,
+76: 10.0,
+77: 10.0,
+78: 10.0,
+79: 10.0
+},
+"skin": {
+4: 9.0,
+5: 9.0,
+6: 9.0,
+7: 9.0,
+56: 10.0,
+57: 10.0,
+58: 10.0,
+59: 10.0,
+68: 10.0,
+69: 10.0,
+70: 10.0,
+71: 10.0
+}
+}

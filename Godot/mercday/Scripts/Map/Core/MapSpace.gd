@@ -32,6 +32,8 @@ static func chunk_rect_img(c: Vector2i) -> Rect2i:
 static func level_height(level: int) -> float:
 	if (level & MapConst.POND_BIT) != 0:
 		return level_height(level & 127) - MapConst.POND * MapConst.TERRACE
+	if (level & MapConst.TRAIL_BIT) != 0:
+		return level_height(level & ~MapConst.TRAIL_BIT) - MapConst.TR_CARVE * MapConst.TERRACE
 	if level == MapConst.LEVEL_SEA:
 		return MapConst.SEA_BED
 	if level == MapConst.LEVEL_WATER:

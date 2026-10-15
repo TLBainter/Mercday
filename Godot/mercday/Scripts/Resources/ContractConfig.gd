@@ -20,6 +20,10 @@ class_name ContractConfig extends Resource
 @export var kidnap_pair_size: int = 2
 #Betrayal: the Unsavory bar that qualifies anyone, the clean ceiling on an unsavory contract, the campaign gate start and cap.
 @export var betrayal_unsavory_bar: float = 50.0
+#Each contract Unsavory point lowers the betrayal roll threshold by this much.
+@export var betrayal_unsavory_scale: float = 0.5
+#Guild opinion lost at contract end per point a merc's Unsavory sits under the contract percent.
+@export var unsavory_opinion_scale: float = 0.1
 @export var betrayal_clean_max: float = 0.005
 @export var betrayal_gate_start: float = 1.0
 @export var betrayal_gate_cap: float = 100.0

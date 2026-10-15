@@ -7,7 +7,7 @@ const DIR: String = "res://Scripts/Tests/Fixtures/Sheets"
 const MD5: Dictionary = {
 	"Areas.tsv": "167044ff4946f8c4842ede742ce438d2",
 	"Buildings.tsv": "d8507f927db8068b621d5dc8b537624a",
-	"Checks.tsv": "fe9497cff63c8e7f82d397df24027e5a",
+	"Checks.tsv": "007b7101eb3b33dce9e65a4e085c4062",
 	"Circumstances.tsv": "19920f09d878736b11f577aa46ba3a9d",
 	"Contracts.tsv": "378e7071cf71ac0f4eec38f2ca01dff6",
 	"Descriptions.tsv": "cd6ec35378cad1abe0affbe99f4da1c7",

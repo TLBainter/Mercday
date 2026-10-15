@@ -268,7 +268,7 @@
     "co_mansard": 2.5,
     "co_victorian": 2,
     "co_warehouse": 1.5,
-    "co_bauhaus": 0.6,
+    "co_bauhaus": 0,
     "co_colonial": 0.3
    },
    "small": [
@@ -276,8 +276,7 @@
    ],
    "landmarks": [
     "co_colonial",
-    "co_warehouse",
-    "co_bauhaus"
+    "co_warehouse"
    ]
   }
  },
@@ -594,12 +593,6 @@
    "outer": 1.4,
    "front": "any",
    "max": 3
-  },
-  "co_bauhaus": {
-   "inner": 1.2,
-   "outer": 0.5,
-   "front": "main",
-   "max": 2
   },
   "co_colonial": {
    "inner": 1.5,

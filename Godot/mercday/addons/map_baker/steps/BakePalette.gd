@@ -5,6 +5,7 @@ class_name BakePalette extends MapBakeStep
 #Land index = id * 4 + tone; water index = WATER_BASE + id * 4 + tone; tones are light, base, dark.
 
 const STAGE := 2
+const HELPER_REV := 1
 const LAND_KEY := "src/map-color-palette.json"
 const WATER_KEY := "src/map-water-palette.json"
 const WATER_BASE := 128
@@ -16,6 +17,7 @@ const EMPTY_COLOR := Color8(110, 110, 110)
 const TONES: PackedStringArray = ["light", "base", "dark"]
 const MAX_ID := 30
 const MISSING_USE_CLASS_COLOR := true
+const SETTLE_TOP := 125
 const POND_RGB: Array[Color] = [Color8(86, 62, 40), Color8(70, 50, 32), Color8(60, 100, 120)]
 
 
@@ -23,7 +25,7 @@ func _init() -> void:
 	step_name = &"BakePalette"
 	stage = STAGE
 	inputs = PackedStringArray([LAND_KEY, WATER_KEY])
-	optional = PackedStringArray(["pond_keys"])
+	optional = PackedStringArray(["pond_keys", "settle_paint", "trail_mask"])
 	outputs = PackedStringArray(["palette", "palette_table"])
 
 
@@ -40,6 +42,17 @@ func run(ctx: MapBakeContext) -> bool:
 	var keys: Array = ctx.get_value("pond_keys") if ctx.get_value("pond_keys") is Array else []
 	if not keys.is_empty():
 		ctx.log("BakePalette: %d pond keys, %d on mud slots" % [keys.size(), pond_slots(res["image"], res["table"], keys)])
+	var paint: Variant = ctx.get_value("settle_paint")
+	var codes: Array = (paint as Dictionary).get("codes", []) if paint is Dictionary else []
+	var clash: String = settle_slots(res["image"], res["table"], codes)
+	if not clash.is_empty():
+		return ctx.fail("BakePalette: " + clash)
+	if ctx.has("trail_mask"):
+		var colors: Array[Color] = RouteTrailColor.slot_colors((land as Dictionary).get("classes", []), RouteLand.class_names(ctx))
+		clash = place_trail(res["image"], res["table"], colors, SETTLE_TOP - codes.size())
+		if not clash.is_empty():
+			return ctx.fail("BakePalette: " + clash)
+		ctx.log("BakePalette: trail slots %d" % colors.size())
 	var table: Dictionary = res["table"]
 	var gaps: PackedStringArray = PackedStringArray(table["missing"])
 	var hex: Dictionary = table["hex"]
@@ -116,6 +129,40 @@ static func pack(land: Dictionary, water: Dictionary) -> Dictionary:
 	img.set_pixel(DEEP_SEA_INDEX, 0, MapConst.DEEP_SEA)
 	magma.sort()
 	return {"image": img, "table": table, "warnings": warnings, "error": error}
+
+
+#Paint code k (1-based) takes index SETTLE_TOP - (k - 1) with its rgb and table key "settle:<k>"; returns an error text.
+static func settle_slots(img: Image, table: Dictionary, codes: Array) -> String:
+	var pond_top: int = -1
+	for slot: Variant in (table.get("pond", {}) as Dictionary).values():
+		pond_top = maxi(pond_top, int((slot as Array).max()))
+	if not codes.is_empty() and SETTLE_TOP - (codes.size() - 1) <= pond_top:
+		return "settle paint meets pond slots"
+	for k: int in codes.size():
+		img.set_pixel(SETTLE_TOP - k, 0, Color(String((codes[k] as Dictionary)["rgb"])))
+		table["settle:%d" % (k + 1)] = SETTLE_TOP - k
+	return ""
+
+
+#Trail key i of RouteTrailColor.keys() takes index top - i; top is the first index below the settle strip.
+static func trail_slots(top: int) -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in RouteTrailColor.keys():
+		out[key] = top - out.size()
+	return out
+
+
+#Writes the trail colours and table keys; returns an error text when a slot is below 0 or already holds a colour.
+static func place_trail(img: Image, table: Dictionary, colors: Array[Color], top: int) -> String:
+	var slots: Dictionary = trail_slots(top)
+	for index: Variant in slots.values():
+		if int(index) < 0 or img.get_pixel(int(index), 0) != RESERVED_COLOR:
+			return "trail slots clash at index %d" % int(index)
+	for i: int in colors.size():
+		var key: String = RouteTrailColor.keys()[i]
+		img.set_pixel(int(slots[key]), 0, colors[i])
+		table[key] = slots[key]
+	return ""
 
 
 #Gives each pond key, ascending, two free indices under EMPTY_INDEX (base, dark) and table "pond" its [base, dark].

@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Need Temp Teacher!"
+level_min = 2
+level_max = 8
+issuer_type = "place"
+issuer = "Aerdis"
+difficulty_min = 0.5
+difficulty_max = 1.5
+story = false
+style = "check"
+roles = Array[String]([])
+required_roles = Array[String]([])
+target = ""
+completion = "check:Teach Class"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["One of our teachers quit because we allegedly weren't paying her enough. The nerve. Come and get some sweet stacks of cash for dealing with unruly kids!", "Our last teacher was brutally beaten by several of our students. Dunno why. Please serve as an interim educator.", "A teacher just walked out on our school with no warning, assuming you don't count the twelve pay increase requests. Please help us in this time of need.", "We don't have anyone to teach extracurricular activities to our students, today. You can make up your own course, just help us out!", "Parents started dropping off unruly kids at our doorstep. Yes, we're a school, but we weren't expecting anyone to actually show up. Now we have an emergency!", "Our last teacher was eaten alive during a field trip into another dimension. We need a replacement teacher NOW! Field trip survival experience required."])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade", "Buern", "Vaernebo"])
+terrain_odds = Array[Dictionary]([{
+"area": "Urban",
+"percent": 100
+}])
+reward_notes = 0
+max_mercs = 0
+min_mercs = 0
+local = false
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

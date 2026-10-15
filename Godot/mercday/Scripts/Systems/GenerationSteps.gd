@@ -262,7 +262,7 @@ static func clamp_floor_stats(merc: MercenaryData) -> void:
 static func apply_random_stat_boosts(merc: MercenaryData) -> void:
 	var core_stats: Array[String] = []
 	core_stats.assign(StatCalculator.CORE_STATS)
-	core_stats.shuffle()
+	Rng.shuffle(core_stats)
 	for i: int in range(2):
 		var stat_key: String = core_stats[i]
 		merc.stat_bonuses[stat_key] = (merc.stat_bonuses.get(stat_key, 0.0) as float) + 1.0
@@ -353,7 +353,7 @@ static func _collect_stat_bonus_5pct(stat_names: Array[String]) -> Dictionary:
 	for raw_name: String in stat_names:
 		var resolved: String = raw_name
 		if raw_name == "Any":
-			resolved = StatCalculator.CORE_STATS[randi() % StatCalculator.CORE_STATS.size()]
+			resolved = StatCalculator.CORE_STATS[Rng.rand_int() % StatCalculator.CORE_STATS.size()]
 		var var_name: String = resolved.to_lower().replace(" ", "_")
 		result[var_name] = (result.get(var_name, 0.0) as float) + 0.05
 	return result
@@ -451,17 +451,17 @@ static func _apply_single_stat_boost(merc: MercenaryData, stat_name: String, mul
 
 
 static func _roll_luck() -> float:
-	var r: float = randf() * 100.0
+	var r: float = Rng.rand_float() * 100.0
 	if r < 45.0:
-		return randf() * 5.0
+		return Rng.rand_float() * 5.0
 	if r < 65.0:
-		return 5.0 + randf() * 5.0
+		return 5.0 + Rng.rand_float() * 5.0
 	if r < 80.0:
-		return 10.0 + randf() * 10.0
+		return 10.0 + Rng.rand_float() * 10.0
 	if r < 90.0:
-		return 20.0 + randf() * 10.0
+		return 20.0 + Rng.rand_float() * 10.0
 	if r < 99.0:
-		return 30.0 + randf() * 10.0
+		return 30.0 + Rng.rand_float() * 10.0
 	if r < 99.99:
-		return 40.0 + randf() * 10.0
+		return 40.0 + Rng.rand_float() * 10.0
 	return 50.0

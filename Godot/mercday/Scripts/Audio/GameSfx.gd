@@ -40,7 +40,7 @@ func _ready() -> void:
 	config = load(UiSfx.CONFIG_PATH) as SfxConfig
 	GameState.dispatched.connect(_on_dispatched)
 	GameState.money_moved.connect(_on_money_moved)
-	GameState.money_fly_cued.connect(play_money)
+	GameState.money_fly_cued.connect(_on_fly_cued)
 	GameState.contract_rejected.connect(_on_contract_rejected)
 	LegalManager.permit_granted.connect(_on_permit_granted)
 	NotificationCenter.alerted.connect(play_notice)
@@ -105,12 +105,23 @@ func play_notice(row: NotificationData) -> void:
 
 
 #Pitch drawn from MONEY_PITCH_LOW to MONEY_PITCH_HIGH; half volume when an action cue shares the frame.
+#Counter ticks stack: a second money cue in one frame plays at once, since the queue keeps one per library.
 func play_money(delta: int) -> void:
+	_cue_money(delta, true)
+
+
+#Bank events in one frame still collapse into one cue; only direct calls stack.
+func _cue_money(delta: int, stack: bool) -> void:
 	if delta == 0:
 		return
-	_money_frame = Engine.get_process_frames()
-	_money_pitch = randf_range(MONEY_PITCH_LOW, MONEY_PITCH_HIGH)
-	var volume_db: float = STACKED_MONEY_DB if _action_frame == _money_frame else 0.0
+	var frame: int = Engine.get_process_frames()
+	var pitch: float = randf_range(MONEY_PITCH_LOW, MONEY_PITCH_HIGH)
+	var volume_db: float = STACKED_MONEY_DB if _action_frame == frame else 0.0
+	if stack and _money_frame == frame and AudioManager.pending_count() > 0:
+		AudioManager.play_library(config.money, String(config.event_bus), pitch, volume_db)
+		return
+	_money_frame = frame
+	_money_pitch = pitch
 	_queue(config.money, _money_pitch, volume_db)
 
 
@@ -182,11 +193,20 @@ func _on_dispatched(run: ActiveRun) -> void:
 	play_dispatch(run.travel_mode)
 
 
+#One money sound per counter move: a HUD counter ticking the fly sounds each step, so the launch cue plays only
+#when no counter will tick.
+func _on_fly_cued(delta: int) -> void:
+	for node: Node in get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if (node as MoneyMenu).is_ticking():
+			return
+	play_money(delta)
+
+
 #Clock deductions and settled rewards stay silent; the results screen's money fly carries the payout cue.
 func _on_money_moved(delta: int, _reason: String) -> void:
 	if GameState.clock_moving():
 		return
-	play_money(delta)
+	_cue_money(delta, false)
 
 
 func _on_contract_rejected(_entry_id: int) -> void:

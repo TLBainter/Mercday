@@ -1,9 +1,11 @@
 class_name PixelRuinTests extends RefCounted
 
-#Ruin kit hash, raw kits, deOverlap and the models.json oracle (C10 T17-T26, C18). Nothing is written.
+#Ruin kit hash, raw kits, deOverlap and the models.json oracle (C10 T17-T27, C18). Nothing is written.
 #Run: godot --headless --path . -- --pixel-ruin-tests
 
 const MODELS_PATH: String = "res://Scripts/Tests/Map/Fixtures/models.json"
+#cy_pile1..3 dumped from ME.kit by the extract_models.js loader; models.json is not regenerated.
+const PILES_PATH: String = "res://Scripts/Tests/Map/Fixtures/ruins_piles.json"
 const SCATTER_PATH: String = "res://Art/Map/Source/map-scatter.json"
 
 static func run(_host: Node) -> bool:
@@ -18,8 +20,15 @@ static func run(_host: Node) -> bool:
 	_t22(res)
 	_t23(res)
 	_t24(res)
-	_t25(res, o["models"])
+	var models: Dictionary = (o["models"] as Dictionary).duplicate()
+	var piles: Variant = JSON.parse_string(FileAccess.get_file_as_string(PILES_PATH))
+	TestFixtures.check(res, "ruins_piles.json loads", piles is Dictionary, "cannot parse " + PILES_PATH)
+	if piles is Dictionary:
+		models.merge((piles as Dictionary).get("models", {}))
+	_t25(res, models)
+	_t_posed(res)
 	_t26(res, o["ruins_raw"], o["models"])
+	_t27(res)
 	return TestFixtures.summarize(res, "PIXEL RUINS")
 
 static func _same(a: Variant, b: Variant) -> bool:
@@ -174,8 +183,8 @@ static func _t24(res: Dictionary) -> void:
 			sb += w
 		elif String(row[0]).begins_with("cy_s"):
 			ss += w
-	TestFixtures.check(res, "T24 CYF tot 26.35", _same(tot, 26.35), str(tot))
-	TestFixtures.check(res, "T24 cy_b weights 9.6", _same(sb, 9.6), str(sb))
+	TestFixtures.check(res, "T24 CYF tot 25.75", _same(tot, 25.75), str(tot))
+	TestFixtures.check(res, "T24 cy_b weights 9.0", _same(sb, 9.0), str(sb))
 	TestFixtures.check(res, "T24 cy_s weights 6.75", _same(ss, 6.75), str(ss))
 
 static func _t25(res: Dictionary, models: Dictionary) -> void:
@@ -195,7 +204,35 @@ static func _t25(res: Dictionary, models: Dictionary) -> void:
 		if not why.is_empty():
 			bad.append(why)
 	_flag(res, "T25 build equals models.json", bad, count)
-	TestFixtures.check(res, "T25 41 ruin ids", count == 41, str(count))
+	TestFixtures.check(res, "T25 44 ruin ids", count == 44, str(count))
+
+#Posed sunken variants: same W, D and part count, pose inside SUNKEN tilt and pitch, pivot at the kit centre.
+static func _t_posed(res: Dictionary) -> void:
+	var d2: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Art/Map/Source/map-scatter.json"))
+	var sk: Dictionary = (d2 as Dictionary).get("SUNKEN", {}) if d2 is Dictionary else {}
+	var bad: Array[String] = []
+	var ids: PackedStringArray = BakeSunken.kit_ids({"SUNKEN": sk})
+	for base: String in ids:
+		var m0: PixelModel = PixelKitBuilder.build(StringName(base))
+		for k: int in PixelKitRuins.POSES:
+			var pid: String = "%s%s%d" % [base, PixelKitRuins.POSE_SEP, k]
+			var m: PixelModel = PixelKitRuins.posed(pid, sk)
+			var pose: Vector2 = PixelKitRuins.pose_of(base, k, sk)
+			if m == null or m0 == null or String(m.id) != pid or m.W != m0.W or m.D != m0.D \
+					or m.parts.size() != m0.parts.size():
+				bad.append(pid + " shape")
+				continue
+			if absf(pose.x) > float(sk["tilt"]) or absf(pose.y) > float(sk["pitch"]):
+				bad.append(pid + " pose out of range")
+			for i: int in m.parts.size():
+				var p: PixelPart = m.parts[i]
+				var q: PixelPart = m0.parts[i]
+				if not is_equal_approx(p.tilt, q.tilt + pose.x) or not is_equal_approx(p.pitch, q.pitch + pose.y) \
+						or p.pivot != Vector3(m.W / 2.0, 0.0, m.D / 2.0) or p.y != q.y or p.h != q.h:
+					bad.append("%s part %d" % [pid, i])
+					break
+	_flag(res, "T28 posed sunken variants", bad, ids.size() * PixelKitRuins.POSES)
+	TestFixtures.check(res, "T28 34 sunken kits", ids.size() == 34, str(ids.size()))
 
 static func _t26(res: Dictionary, raw: Dictionary, models: Dictionary) -> void:
 	var bad: Array[String] = []
@@ -205,3 +242,21 @@ static func _t26(res: Dictionary, raw: Dictionary, models: Dictionary) -> void:
 		if not why.is_empty():
 			bad.append(why)
 	_flag(res, "T26 de_overlap of ruins_raw equals models.json", bad, raw.size())
+
+static func _t27(res: Dictionary) -> void:
+	var parts: Array[PixelPart] = PixelKitRuins.build(&"cy_b19").parts
+	var bad: Array[String] = []
+	var posts: int = 0
+	for p: PixelPart in parts:
+		if p.y != 0.0 or p.w != 1.0 or p.d != 1.0 or p.tint_color != "#8a8ea0":
+			continue
+		posts += 1
+		var reach: bool = false
+		for q: PixelPart in parts:
+			var over: bool = absf(q.x - p.x) <= (q.w + p.w) / 2.0 and absf(q.z - p.z) <= (q.d + p.d) / 2.0
+			reach = reach or (q != p and q.w > 10.0 and over and p.y + p.h >= q.y)
+		if not reach:
+			bad.append("post (%s, %s) top %s" % [str(p.x), str(p.z), str(p.y + p.h)])
+	if posts != 4:
+		bad.append("%d posts found" % posts)
+	_flag(res, "T27 cy_b19 posts reach the planks", bad, 4)

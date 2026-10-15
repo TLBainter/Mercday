@@ -9,7 +9,10 @@ global uniform sampler2D map_prop_light : filter_nearest;
 //World units of sway at the model top.
 uniform float sway_amp = 1.5;
 uniform float rim_r = 0.0;
+//Mirrors MapConst.SETTLEMENT_TINT; used as the hover tint for settlements without a nation.
+uniform vec4 settlement_tint : source_color = vec4(0.949, 0.549, 0.157, 1.0);
 
+const int KIND_SETTLEMENT = 1;
 //Face codes 0 top, 1 s, 2 w, 3 e, 4 n, 5 rs.
 const float PROP_SHADE[6] = float[6](1.0, 0.9, 0.96, 0.76, 0.82, 0.98);
 
@@ -21,15 +24,16 @@ void vertex() {
 	vec4 tag = decode_tag(CUSTOM0);
 	v_tag = tag;
 	v_rect = CUSTOM1;
-	VERTEX.y += lift_offset(tag);
+	VERTEX.y += prop_flat_delta(VERTEX) + lift_offset(tag);
 	float sway = float(int(tag.w) >> 4);
 	VERTEX.x += sway / 15.0 * map_wind * sway_amp * UV2.x * sin(TIME * 1.3 + UV2.y);
 }
 
 void fragment() {
-	vec4 rect = v_rect;
-	vec2 tx = rect.xy + vec2(mod(floor(UV.x), rect.z), rect.w - 1.0 - mod(floor(UV.y), rect.w));
-	vec4 col = texelFetch(map_prop_atlas, ivec2(tx), 0);
+	ivec2 sz = max(ivec2(v_rect.zw + 0.5), ivec2(1));
+	ivec2 c = ((ivec2(floor(UV)) % sz) + sz) % sz;
+	ivec2 tx = ivec2(v_rect.xy + 0.5) + ivec2(c.x, sz.y - 1 - c.y);
+	vec4 col = texelFetch(map_prop_atlas, tx, 0);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA = col.a;
 	int nation = tag_nation(v_tag);
@@ -37,6 +41,12 @@ void fragment() {
 	rgb *= 1.0 - MAP_DIM * nation_dim(nation);
 	vec3 rim = texelFetch(map_nation_rim, ivec2(clamp(nation, 0, 255), 0), 0).rgb;
 	rgb = mix(rgb, rim, rim_r * group_state(KIND_NATION, nation).r);
-	bool lit = texelFetch(map_prop_light, ivec2(tx), 0).r > 0.5;
+	if (int(v_tag.y) == KIND_SETTLEMENT) {
+		float sh = group_state(KIND_SETTLEMENT, int(v_tag.z)).r;
+		vec3 hc = nation == 0 ? settlement_tint.rgb : rim;
+		rgb = mix(rgb, hc, 0.42 * sh) * mix(1.0, 1.12, sh);
+	}
+	vec4 lt = texelFetch(map_prop_light, tx, 0);
+	bool lit = lt.r > 0.5 && lt.a > 0.5;
 	ALBEDO = srgb_to_linear(lit ? light_emissive(rgb) : day_night(rgb));
 }

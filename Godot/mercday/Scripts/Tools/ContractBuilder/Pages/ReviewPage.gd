@@ -72,8 +72,8 @@ static func review_text(draft: ContractDraft) -> String:
 	if ContractRowWriter.adds_type(draft):
 		for text: String in TYPE_FOLLOW_UPS:
 			follow_ups.append(text % draft.contract_type.strip_edges())
-	if ContractRowWriter.adds_org(draft):
-		follow_ups.append(ORG_FOLLOW_UP % draft.issuer.strip_edges())
+	for org: String in ContractRowWriter.new_orgs(draft):
+		follow_ups.append(ORG_FOLLOW_UP % org)
 	if not follow_ups.is_empty():
 		lines.append("")
 		lines.append(FOLLOW_UPS)

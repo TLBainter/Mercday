@@ -1,17 +1,14 @@
 Area Name	Area Type	Flat %	Gentle %	Hilly %	Rough %	Extreme %	Mountainous %	F+	F-	Terrain	Vegetation	Furniture	Structures	Rooms	Terrain Amt	Vegetation Amt	Furniture Amt	Structure Amt	Min Size	Max Size	Environments
-Desert Plain	Exterior	25%	25%	25%	25%	0%	0%	0	0	Crevasse, Ditch, Sandbank, Rock Pile, Hill	Brambles, Cactus				Low	Sparse					Desert 100, Plain 100, Volcanic 60, Marsh 40, Forest 40
-Arctic Mountain	Exterior	0%	0%	0%	25%	25%	50%	0	0	Boulder, Cliff Edge, Crevasse, Pit, Rock Pile, Trench	Pine Tree				High	Low					Snowy 100, Mountain 100, Forest 40, Volcanic 40
+Desert Plain	Exterior	25%	25%	25%	25%	0%	0%	0	0	Crevasse, Ditch, Sandbank, Rock Pile, Hill	Brambles, Cactus				Low	Sparse					Desert 100, Plain 100, Wasteland 100, Chaos Ruin 100, Valley 100
+Arctic Mountain	Exterior	0%	0%	0%	25%	25%	50%	0	0	Boulder, Cliff Edge, Crevasse, Pit, Rock Pile, Trench	Pine Tree				High	Low					Snowy 100, Mountain 100, Cliff 100
 Cavern	Cavern	0%	0%	0%	0%	0%	0%	0	0	Stalagmite, Stalactite, Column, Rock Pile, Boulder					Average				30	45	Cavern 100, Mountain 20, Volcanic 20, Snowy 10, Desert 5, Forest 5
 Dungeon	Dungeon	0%	0%	0%	0%	0%	0%	0	3					Dungeon Hall (Narrow), Dungeon Hall (Wide), Dungeon Cell, Dungeon Foyer, Dungeon Kitchen, Dungeon Bedchamber, Dungeon Latrine, Dungeon Cafeteria, Dungeon Storage, Dungeon Guard Room, Dungeon Armory, Dungeon Torture Chamber, Dungeon Shrine			Average		20	40	Dungeon 100
 City Block	City	0%	0%	0%	0%	0%	0%	0	0		Grass, Bush, Shrub, Fern, Hedge, Oak Tree, Aspen Tree, Stump					Many			48	200	
 Urban	City	0%	0%	0%	0%	0%	0%	0	0		Grass, Bush, Shrub, Fern, Hedge, Oak Tree, Aspen Tree, Stump					Many			48	200	
-Desert	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Forest	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Marsh	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Mountain	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Plain	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Sea	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Sky	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Snowy	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Tropical	TBD	0%	0%	0%	0%	0%	0%	0	0												
-Volcanic	TBD	0%	0%	0%	0%	0%	0%	0	0												
+Forest	Exterior	20%	40%	30%	10%	0%	0%	0	0	Hill, Ditch, Rock Pile, Boulder, Pond	Oak Tree, Aspen Tree, Pine Tree, Bush, Shrub, Fern, Brambles, Vine, Stump, Log				Average	Many					Forest 100, Haunted Forest 100
+Marsh	Exterior	70%	30%	0%	0%	0%	0%	0	0	Mud Puddle, Pond, Ditch, River, Sandbank	Grass, Fern, Brambles, Bush, Aspen Tree, Stump, Log				High	Low					Marsh 100, Waterlogged Chaos Ruin 100
+Volcanic	Exterior	0%	0%	0%	40%	40%	20%	0	0	Rock Pile, Boulder, Cliff Edge, Crevasse, Pit, Trench	Shrub				High	Sparse					Volcanic 100
+Shore	Exterior	60%	30%	10%	0%	0%	0%	0	0	Sandbank, Rock Pile, Boulder, Pond, Mud Puddle	Log, Shrub, Bush, Stump				Average	Sparse					Open Water 100
+Hills	Exterior	10%	35%	40%	15%	0%	0%	0	0	Hill, Rock Pile, Boulder, Ditch	Oak Tree, Aspen Tree, Bush, Shrub, Brambles, Stump				Average	Low					Hill 100
+Snowy Forest	Exterior	10%	40%	40%	10%	0%	0%	0	0	Hill, Rock Pile, Boulder, Crevasse, Ditch	Pine Tree, Aspen Tree, Shrub, Bush, Stump, Log				Average	Many					Snowy Forest 100
+Rain Forest	Exterior	30%	40%	30%	0%	0%	0%	0	0	Pond, Mud Puddle, River, Ditch, Hill, Rock Pile	Oak Tree, Vine, Fern, Brambles, Bush, Shrub, Log, Stump				Average	Many					Rain Forest 100

@@ -1,5 +1,5 @@
 class_name GenRecord
-#The success rates the round reads from a record: overall, last month and blended.
+#What the round reads from a record: overall, last month and blended success rates and the success streak.
 
 
 #A null record reads as an empty one.
@@ -9,4 +9,5 @@ static func rates(record: GuildRecord, now: int) -> Dictionary:
 		"overall": source.overall(),
 		"recent": source.recent(now),
 		"blended": source.blended(now),
+		"streak": source.streak,
 	}

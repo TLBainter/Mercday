@@ -1,0 +1,74 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Railroad Repairs"
+level_min = 2
+level_max = 6
+issuer_type = "place"
+issuer = "Aerdis"
+difficulty_min = 0.5
+difficulty_max = 5.0
+story = false
+style = "check"
+roles = Array[String]([])
+required_roles = Array[String]([])
+target = ""
+completion = "check:Repair Railroad"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["Some damage took place on the railroad and the ERF needs assistance with the repairs.", "A dire goose attacked the railroad, derailing  a train and damaging the tracks! Help clean up the mess.", "We are rerouting a train and need the old tracks cleared out.", "Some old tracks have started to rot. We need them replaced quickly, before an accident happens!", "We are running behind on track construction; this stretch was supposed to be done by next week! Help us get back... on track.", "I lost my train of thought; what's this for again?"])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Kathaya", "Copari", "Suorr"])
+terrain_odds = Array[Dictionary]([{
+"area": "Desert",
+"percent": 16
+}, {
+"area": "Forest",
+"percent": 16
+}, {
+"area": "Marsh",
+"percent": 16
+}, {
+"area": "Mountain",
+"percent": 16
+}, {
+"area": "Plain",
+"percent": 16
+}, {
+"area": "Snowy",
+"percent": 20
+}])
+reward_notes = 0
+max_mercs = 0
+min_mercs = 0
+local = false
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

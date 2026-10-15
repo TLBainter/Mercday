@@ -31,15 +31,15 @@ func run(ctx: MapBakeContext) -> bool:
 		if not ok or not _finish(ctx, idx, dir): return false
 	return not ctx.failed
 static func _foliage(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, dir: String, idx: MapChunkIndex,
-		nation: Image) -> bool:
+		nation: Image, cap: int = MapConst.PROPS_CHUNK_VERTS, copy_tag: bool = false) -> bool:
 	var kits: Dictionary = {}
 	for m: String in work.models:
 		kits[m] = _load(kdir + m + ".res") as ArrayMesh
 		if kits[m] == null: return ctx.fail("BakeChunkMerge: kit %s%s.res missing" % [kdir, m])
 	var st: PackedInt32Array = PackedInt32Array([0, 0, 0])
 	for c: Vector2i in _chunks(work):
-		var mesh: ArrayMesh = merge(work, c, kits, nation)
-		if mesh == null: return ctx.fail("BakeChunkMerge: foliage chunk %02d_%02d did not merge" % [c.x, c.y])
+		var mesh: ArrayMesh = merge(work, c, kits, nation, copy_tag, cap)
+		if mesh == null: return ctx.fail("BakeChunkMerge: %s chunk %02d_%02d did not merge" % [idx.layer, c.x, c.y])
 		var sv: PackedInt32Array = PackedInt32Array()
 		var n: int = 0
 		for s: int in mesh.get_surface_count():
@@ -49,7 +49,7 @@ static func _foliage(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, d
 		st[0] += n
 		st[1] += sv.size()
 		if not sv.is_empty() and not _save(ctx, idx, dir, c, mesh, mesh.get_aabb(), n, sv): return false
-	ctx.log("merge foliage chunks %d verts %d surfaces %d max_surface %d" % [idx.coords.size(), st[0], st[1], st[2]])
+	ctx.log("merge %s chunks %d verts %d surfaces %d max_surface %d" % [idx.layer, idx.coords.size(), st[0], st[1], st[2]])
 	return true
 static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, dir: String, idx: MapChunkIndex,
 		nation: Image) -> bool:
@@ -78,12 +78,14 @@ static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, di
 		st[0], st[1], st[2], st[3], st[4]])
 	return true
 #One chunk (unsorted sets sorted on a copy): kits in world space, CUSTOM0.x block_nation, UV2.y the hash angle.
-static func merge(set: MapPlacementSet, c: Vector2i, kits: Dictionary, nation: Image) -> ArrayMesh:
+#copy_tag also writes the placement tag y and z into CUSTOM0.y and z, and a nonzero tag nation into CUSTOM0.x with the
+#block islet bit kept, so docks on water blocks carry their town nation.
+static func merge(set: MapPlacementSet, c: Vector2i, kits: Dictionary, nation: Image, copy_tag: bool = false,
+		cap: int = MapConst.PROPS_CHUNK_VERTS) -> ArrayMesh:
 	var work: MapPlacementSet = set
 	if set.chunk_starts.is_empty():
 		work = set.duplicate() as MapPlacementSet
 		work.sort_by_chunk()
-	var cap: int = MapConst.PROPS_CHUNK_VERTS
 	var r: Vector2i = work.range_of(c)
 	var data: Dictionary = {}
 	var kv: PackedInt32Array = PackedInt32Array()
@@ -108,12 +110,20 @@ static func merge(set: MapPlacementSet, c: Vector2i, kits: Dictionary, nation: I
 		var b: Basis = Basis(Vector3.UP, work.xform[5 * i + 3]).scaled(Vector3.ONE * work.xform[5 * i + 4])
 		var nb: int = 0 if nation == null else nation.get_pixel(clampi(int(p.x) >> 1, 0, nation.get_width() - 1),
 				clampi(int(p.z) >> 1, 0, nation.get_height() - 1)).r8
+		var tg: Vector2i = Vector2i(-1, 0)
+		if copy_tag:
+			tg = Vector2i(work.tag[4 * i + 1], work.tag[4 * i + 2])
+			nb = tag_nation_byte(work.tag[4 * i], nb)
 		surf.add(data[work.model_of(i)], Transform3D(b, MapSpace.img_to_world(Vector2(p.x, p.z), p.y)), nb,
-			MapRng.hh(int(p.x), int(p.z)) * SPIN)
+			MapRng.hh(int(p.x), int(p.z)) * SPIN, tg)
 		if mesh.get_surface_count() < counts.size() and surf.n == counts[mesh.get_surface_count()]:
 			surf.flush(mesh)
 			surf = Surf.new()
 	return mesh
+#Tag nation over the block byte, block islet bit kept; a tag nation of 0 keeps the block byte.
+static func tag_nation_byte(tag_x: int, nb: int) -> int:
+	var tn: int = tag_x & MapData.NATION_MASK
+	return nb if tn == 0 else tn | (nb & BakeNations.ISLET_BIT)
 #Per-instance vertex counts to surface vertex counts under cap; error "" on success.
 static func plan_surfaces(kit_verts: PackedInt32Array, cap: int) -> Dictionary:
 	var counts: PackedInt32Array = PackedInt32Array()
@@ -170,7 +180,7 @@ class Surf:
 	var c0: PackedByteArray = PackedByteArray()
 	var c1: PackedByteArray = PackedByteArray()
 	var idx: PackedInt32Array = PackedInt32Array()
-	func add(a: Array, t: Transform3D, nb: int, spin: float) -> void:
+	func add(a: Array, t: Transform3D, nb: int, spin: float, tg: Vector2i) -> void:
 		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var k: int = vs.size()
 		var u: Variant = a[Mesh.ARRAY_TEX_UV]
@@ -183,6 +193,9 @@ class Surf:
 			uv2.append(Vector2((u2 as PackedVector2Array)[j].x if u2 is PackedVector2Array else 0.0, spin))
 			col.append((cl as PackedColorArray)[j] if cl is PackedColorArray else Color.WHITE)
 			t0[4 * j] = nb
+			if tg.x >= 0:
+				t0[4 * j + 1] = tg.x
+				t0[4 * j + 2] = tg.y
 		c0.append_array(t0)
 		c1.append_array(_bytes(a[Mesh.ARRAY_CUSTOM1], 8 * k))
 		var src: Variant = a[Mesh.ARRAY_INDEX]

@@ -69,7 +69,8 @@ func _refresh() -> void:
 	for f: String in kits:
 		if f.ends_with(".res"):
 			ResourceLoader.load(MapData.BAKED_DIR + "kits/" + f, "", ResourceLoader.CACHE_MODE_REPLACE)
-	for index_path: String in [MapData.BAKED_DIR + "props/foliage/index.tres", MapData.BAKED_DIR + "props/ground/index.tres"]:
+	for sub: String in ["foliage", "ground", "settlements", "forts", String(MapConst.ROUTE_LAYER), String(MapConst.RAIL_LAYER)]:
+		var index_path: String = MapData.BAKED_DIR + "props/%s/index.tres" % sub
 		if not ResourceLoader.exists(index_path):
 			continue
 		var props: MapChunkIndex = ResourceLoader.load(index_path, "", ResourceLoader.CACHE_MODE_REPLACE) as MapChunkIndex

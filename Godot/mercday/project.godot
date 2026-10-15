@@ -38,6 +38,7 @@ AudioManager="*res://Scripts/Audio/AudioManager.gd"
 UiSfx="*res://Scripts/Audio/UiSfx.gd"
 GameSfx="*res://Scripts/Audio/GameSfx.gd"
 Mercdave="*res://Scripts/GUI/Autoloads/Mercdave.gd"
+GameSettings="*res://Scripts/Autoloads/GameSettings.gd"
 
 [display]
 
@@ -115,6 +116,18 @@ map_prop_atlas={
 "value": ""
 }
 map_prop_light={
+"type": "sampler2D",
+"value": ""
+}
+map_show_relief={
+"type": "bool",
+"value": true
+}
+map_show_color={
+"type": "bool",
+"value": true
+}
+map_block_level={
 "type": "sampler2D",
 "value": ""
 }

@@ -5,10 +5,11 @@ class_name OptimizeVacationTests
 
 const WINDOW: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchWindow.tscn")
 const DAY: int = CampaignClock.MINUTES_PER_DAY
-#DispatchWindow._best_unplaced takes the free merc with the highest solo net however low (card 659). SUNK_ROW docks
-#every merc 1 percent, down to the old -1 floor, and LOW_ROW docks a merc of cognition 1 another 4.
+#DispatchWindow._best_unplaced takes the free merc with the highest team chance however low (card 659). SUNK_ROW
+#docks every merc 1 percent and LOW_ROW docks a merc of cognition 1 another 4.
 const SUNK_ROW: Dictionary = {"expr": "team.merc_count >= 1", "percent": 1.0}
 const LOW_ROW: Dictionary = {"expr": "cognition <= 1", "percent": 4.0}
+const FIXTURE_BASE: float = 40.0
 
 
 static func run(res: Dictionary, host: Node) -> void:
@@ -211,8 +212,9 @@ static func _case_fill(res: Dictionary, host: Node) -> void:
 		"top %d of %s picks %s scores %s" % [top, ranked, picks, scores])
 
 
-#A two slot window over three fixture mercs netting -5, -1 and -1 in pool order: the fill reaches merc_min, takes the
-#higher net first and a tie in pool order, a PENDING merc only when no other is left, and nobody from an empty pool.
+#A two slot window over three fixture mercs priced by team chance, low then two equal, in pool order: the fill reaches
+#merc_min, takes the higher chance first and a tie in pool order, a PENDING merc only when no other is left, and nobody
+#from an empty pool.
 static func _case_fill_sunk(res: Dictionary, host: Node) -> void:
 	seed(7)
 	GuiVacationTests._fresh()
@@ -222,6 +224,8 @@ static func _case_fill_sunk(res: Dictionary, host: Node) -> void:
 		return
 	var rows: Array[Dictionary] = [SUNK_ROW, LOW_ROW]
 	view.contract.penalties = rows
+	view.contract.assigned_primary_event = OddsTests.FORMULA_EVENT
+	view.contract.rolled_mishaps = []
 	view.merc_min = 2
 	view.merc_max = 2
 	var window: DispatchWindow = WINDOW.instantiate()
@@ -229,12 +233,17 @@ static func _case_fill_sunk(res: Dictionary, host: Node) -> void:
 	host.add_child(window)
 	await host.get_tree().process_frame
 	window.candidates = _fixture_views([1, 2, 2] as Array[int])
+	var fixture_mercs: Array[MercenaryData] = []
+	for candidate: MercView in window.candidates:
+		fixture_mercs.append(candidate.merc)
+	window.model = OddsEstimator.prepare(view.contract, fixture_mercs)
 	var pool: Array[int] = _uids_of(window.candidates)
 	var low: int = pool[0]
 	var mid: int = pool[1]
 	var last: int = pool[2]
 	var scores: Dictionary = window.scores_for(0)
-	var nets: Array[float] = [float(scores.get(low, 0.0)), float(scores.get(mid, 0.0)), float(scores.get(last, 0.0))]
+	var chances: Array[float] = [float(scores.get(low, 0.0)), float(scores.get(mid, 0.0)),
+		float(scores.get(last, 0.0))]
 	var trip: Vector2i = DispatchLogic.trip_days(CampaignClock.now(), 24.0)
 	var ask: int = VacationRequest.State.PENDING
 	var off: int = VacationRequest.State.APPROVED
@@ -245,11 +254,13 @@ static func _case_fill_sunk(res: Dictionary, host: Node) -> void:
 	window._screen = {}
 	window.queue_free()
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "Optimize's fill reaches merc_min when every free merc nets -1 or lower",
-		nets == [-5.0, -1.0, -1.0] and full.size() == view.merc_min, "nets %s team %s" % [nets, full])
-	TestFixtures.check(res, "the fill takes the highest net first and a tie in pool order",
+	TestFixtures.check(res, "Optimize's fill reaches merc_min when every free merc is a poor fit",
+		full.size() == view.merc_min and chances[0] < chances[1] and chances[1] < 0.5
+			and is_equal_approx(chances[1], chances[2]),
+		"chances %s team %s" % [chances, full])
+	TestFixtures.check(res, "the fill takes the highest chance first and a tie in pool order",
 		full == [mid, last], "team %s pool %s" % [full, pool])
-	TestFixtures.check(res, "the fill takes a PENDING merc only when no other is left, even over a lower net",
+	TestFixtures.check(res, "the fill takes a PENDING merc only when no other is left, even over a lower chance",
 		asked == [last, low] and alone == [low, mid], "asked %s alone %s pool %s" % [asked, alone, pool])
 	TestFixtures.check(res, "an empty pool leaves the team short and the fill returns", none.is_empty(),
 		"team %s" % [none])
@@ -273,7 +284,8 @@ static func _fixture_views(cognitions: Array[int]) -> Array[MercView]:
 	var out: Array[MercView] = []
 	for cognition: int in cognitions:
 		var view := MercView.new()
-		view.merc = TestFixtures.fixed_merc("Sunk %d" % out.size(), {"cognition": cognition})
+		var stats: Dictionary = {"cognition": cognition, "base_success_chance": FIXTURE_BASE}
+		view.merc = TestFixtures.fixed_merc("Sunk %d" % out.size(), stats)
 		view.uid = view.merc.merc_uid
 		out.append(view)
 	return out

@@ -10,6 +10,7 @@ const CHECK_BATTLE := "a=check:Get Cat from Tree ; b=event:Fight Bandits fail"
 const BRANCH := "a=check:Get Cat from Tree ; b=check:Get Cat from Tree ; c=check:Get Cat from Tree if a.failure ; d=check:Get Cat from Tree fail"
 const ROLE := "a=check:Get Cat from Tree role=Driver ; b=check:Get Cat from Tree fail"
 const LEADER := "a=check:Get Cat from Tree role=Leader ; b=check:Get Cat from Tree fail"
+const SHADY := "a=check:Get Cat from Tree unsavory=40 ; b=check:Get Cat from Tree fail"
 const CFG := "a=event:Chase cfg=chase=vehicle ; b=check:Get Cat from Tree fail"
 const TIMED := "a=event:Fight Bandits time=150 ; b=check:Get Cat from Tree fail"
 const CONS := "a=event:Fight Bandits role=Driver cons=hp -2, guild -1 ; b=check:Get Cat from Tree fail"
@@ -38,6 +39,7 @@ static func run() -> bool:
 	await _case_minutes(res)
 	_case_summary(res, held)
 	await _case_consequence(res)
+	await _case_reward(res)
 	await _case_roles(res)
 	await _case_config(res)
 	await _case_battle(res)
@@ -330,6 +332,67 @@ static func _case_consequence(res: Dictionary) -> void:
 		not TestFixtures.has_line(calm.log_lines, "STEP CONSEQUENCE") and whole, "hp %s" % str(_hp(calm_team)))
 
 
+static func _carry(contract_run: ContractRun, index: int) -> int:
+	return int(_outcome(contract_run, index).get("carry", -99))
+
+
+static func _case_reward(res: Dictionary) -> void:
+	var three: String = "a=check:%s reward=%s ; b=check:%s ; c=check:%s fail"
+	_rolls(PASS_ROLL, 200)
+	var forward: ContractRun = await _walk(_contract("fwd", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": 3})
+	TestFixtures.check(res, "timeline: reward forward carries", _carry(forward, 1) == 3 and _carry(forward, 2) == 3
+		and forward.log_lines.has("TIMELINE REWARD a: +3 dice going forward") and _starts(forward.log_lines, "CARRIED DICE: +3"),
+		"carry %d %d" % [_carry(forward, 1), _carry(forward, 2)])
+	_rolls(PASS_ROLL, 200)
+	var next: ContractRun = await _walk(_contract("next", three % [CAT, "next", CAT, CAT]), _team(3), -1, {}, {"a": 3})
+	TestFixtures.check(res, "timeline: reward next once", _carry(next, 1) == 3 and _carry(next, 2) == 0
+		and next.log_lines.has("TIMELINE REWARD a: +3 dice next step"),
+		"carry %d %d" % [_carry(next, 1), _carry(next, 2)])
+	_rolls(PASS_ROLL, 200)
+	var lost: ContractRun = await _walk(_contract("lost", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": false})
+	TestFixtures.check(res, "timeline: failed step grants nothing", _carry(lost, 1) == 0 and _carry(lost, 2) == 0
+		and not _starts(lost.log_lines, "TIMELINE REWARD"), "carry %d %d" % [_carry(lost, 1), _carry(lost, 2)])
+	_rolls(PASS_ROLL, 200)
+	var capped: ContractRun = await _walk(_contract("cap", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": 9})
+	TestFixtures.check(res, "timeline: reward capped", _carry(capped, 1) == TimelineRunner.REWARD_CAP,
+		"carry %d" % _carry(capped, 1))
+	CheckSystem.forced_rolls.clear()
+
+	var row: Dictionary = CheckStore.find(CAT).duplicate()
+	row["Consequence"] = "flaws 2"
+	var rows: Array[Dictionary] = [row]
+	CheckStore.test_rows.assign(rows)
+	_rolls(FAIL_ROLL, 200)
+	var flawed: ContractRun = await _walk(_contract("flaws", "a=check:%s ; b=check:%s ; c=check:%s fail" % [CAT, CAT, CAT]),
+		_team(3), -1, {}, {"b": true})
+	TestFixtures.check(res, "timeline: check flaws carry", _carry(flawed, 0) == 0 and _carry(flawed, 2) == -2
+		and flawed.log_lines.has("CHECK CONSEQUENCE: +2 flaws going forward") and _starts(flawed.log_lines, "CARRIED DICE: -2"),
+		"carry %d %d" % [_carry(flawed, 0), _carry(flawed, 2)])
+	CheckStore.reset()
+	CheckSystem.forced_rolls.clear()
+
+	_rolls(PASS_ROLL, 200)
+	var hurt: ContractRun = await _walk(_contract("evflaws", "a=event:Fight Bandits cons=flaws 1 ; b=check:%s fail" % CAT),
+		_team(3), -1, {}, {"a": false})
+	TestFixtures.check(res, "timeline: event flaws carry", _carry(hurt, 1) == -1
+		and hurt.log_lines.has("STEP CONSEQUENCE: +1 flaws going forward"), "carry %d" % _carry(hurt, 1))
+	CheckSystem.forced_rolls.clear()
+
+	var scoped: String = "a=event:Fight Bandits cons=hp -2 all, ep -1 ; b=check:%s fail" % CAT
+	var scoped_back: String = TimelineGrammar.format(TimelineGrammar.parse(scoped))
+	var scoped_cons: String = (TimelineGrammar.parse(scoped)[0] as TimelineGrammar.Step).cons
+	TestFixtures.check(res, "timeline: cons scope survives", TimelineGrammar.error(scoped) == "" and scoped_back == scoped
+		and scoped_cons == "hp -2 all, ep -1", "%s | %s" % [scoped_back, scoped_cons])
+
+
+#Three mercs where TL 1 is the best suited roller for CAT.
+static func _strong_first_team() -> Array[MercenaryData]:
+	var team: Array[MercenaryData] = _team(3)
+	team[0].stats["dexterity"] = 6
+	team[0].stats["wile"] = 6
+	return team
+
+
 static func _case_roles(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = _team(3)
 	_rolls(PASS_ROLL, 10)
@@ -362,6 +425,34 @@ static func _case_roles(res: Dictionary) -> void:
 		shown.append(at >= 0 and _index(fall.log_lines, "CHECK: %s roller " % CAT, at + 1) > at)
 	TestFixtures.check(res, "timeline: role fallback", shown.size() == 2 and shown[0] and shown[1],
 		"runs %s" % str(shown))
+
+	var leader_line: String = "CHECK: no living Driver for %s, leader rolls" % CAT
+	var weak_lead: Array[MercenaryData] = _strong_first_team()
+	_rolls(PASS_ROLL, 10)
+	var led: ContractRun = await _walk(_contract("led", ROLE), weak_lead, weak_lead[2].merc_uid, {}, {"b": true})
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "timeline: no holder leader rolls", _index(led.log_lines, leader_line) >= 0
+		and _starts(led.log_lines, "CHECK: %s roller TL 3 (" % CAT), "line %d" % _index(led.log_lines, leader_line))
+
+	var dead_driver: Array[MercenaryData] = _strong_first_team()
+	dead_driver[1].is_dead = true
+	_rolls(PASS_ROLL, 10)
+	var gone: ContractRun = await _walk(_contract("gone", ROLE), dead_driver, dead_driver[2].merc_uid,
+		{dead_driver[1].merc_uid: "Driver"}, {"b": true})
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "timeline: dead holder leader rolls", _index(gone.log_lines, leader_line) >= 0
+		and _starts(gone.log_lines, "CHECK: %s roller TL 3 (" % CAT), "line %d" % _index(gone.log_lines, leader_line))
+
+	var both_dead: Array[MercenaryData] = _strong_first_team()
+	both_dead[1].is_dead = true
+	both_dead[2].is_dead = true
+	_rolls(PASS_ROLL, 10)
+	var best: ContractRun = await _walk(_contract("best", ROLE), both_dead, both_dead[2].merc_uid,
+		{both_dead[1].merc_uid: "Driver"}, {"b": true})
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "timeline: leader dead best suited rolls", _index(best.log_lines, fallback_line) >= 0
+		and _index(best.log_lines, leader_line) < 0 and _starts(best.log_lines, "CHECK: %s roller TL 1 (" % CAT),
+		"line %d" % _index(best.log_lines, fallback_line))
 
 	var board := ContractBoard.new()
 	var entry: BoardEntry = board.post(_contract("board", TWO_CHECKS), 0)
@@ -407,6 +498,19 @@ static func _case_config(res: Dictionary) -> void:
 	TestFixtures.check(res, "timeline: event_config fallback",
 		before == "chase=foot; chasing=mercs" and after == "chase=vehicle; chasing=mercs",
 		"before '%s' after '%s'" % [before, after])
+
+	var shady_team: Array[MercenaryData] = _team(2)
+	_rolls(PASS_ROLL, 10)
+	var shady: ContractRun = await _walk(_contract("shady", SHADY), shady_team, shady_team[0].merc_uid, {}, {"b": true})
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "timeline: step unsavory during step",
+		TestFixtures.count_lines(shady.log_lines, "CHECK UNSAVORY: 40%", true) == 1 and shady.step_unsavory == 0,
+		"line %d step_unsavory %d" % [_index(shady.log_lines, "CHECK UNSAVORY: "), shady.step_unsavory])
+	_rolls(PASS_ROLL, 10)
+	var plain: ContractRun = await _walk(_contract("plain", TWO_CHECKS), _team(2), -1, {}, {"b": true})
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "timeline: no step unsavory no line", _index(plain.log_lines, "CHECK UNSAVORY: ") < 0,
+		"line %d" % _index(plain.log_lines, "CHECK UNSAVORY: "))
 
 
 static func _case_battle(res: Dictionary) -> void:

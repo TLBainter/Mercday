@@ -5,8 +5,16 @@ class_name GenConstants
 static var LIKELY_BASE: float = 0.60
 static var LIKELY_SLOPE: float = 0.30
 static var LIKELY_MIN: float = 0.30
-static var LIKELY_MAX: float = 0.90
+static var LIKELY_MAX: float = 0.95
 static var CHAIN_DECAY: float = 0.50
+
+#Posting ramp: success streak, free mercs beyond a base, mean client opinion around 50.
+static var RAMP_STREAK_STEP: float = 0.04
+static var RAMP_STREAK_CAP: int = 5
+static var RAMP_FREE_STEP: float = 0.03
+static var RAMP_FREE_BASE: int = 2
+static var RAMP_FREE_CAP: float = 0.15
+static var RAMP_OPINION: float = 0.10
 
 static var STORY_INTERVAL_DAYS: int = 10
 
@@ -48,8 +56,15 @@ const DISTANCE_KM: Dictionary = {
 	"Buern": 10, "Aerdis": 25, "Aldurstein": 40, "Zukei": 55, "Rossade": 70, "Copari": 85,
 	"Miliim": 100, "Vaernebo": 115, "Cyfrolaef": 120, "Kathaya": 130, "Suorr": 140, "Kahfald": 150, "Cipex": 160,
 }
+#Nationless water (Locations.tsv parent of the seas); drawn only when a row lists it or a child, at a flat distance.
+const OPEN_WATER: String = "Open Water"
+const OPEN_WATER_KM: int = 80
 static var DISTANCE_JITTER: float = 0.2
 const GUILD_HOME: String = "Buern"
+#Reserved Possible Locations entry: the issuer's own place.
+const ISSUER_LOCATION: String = "Issuer Location"
+#The player guild name the %guildname% tag fills; configurable later.
+const GUILD_NAME: String = "Mercday"
 
 #Travel mode by contract level; "mode" holds a Reachability.MODES key.
 const EXPENSE_TIERS: Array[Dictionary] = [
@@ -92,9 +107,19 @@ static var VALUE_TRIM: float = 1.0
 
 #Rejects and deadlines.
 static var REJECT_VALUE_STEP: float = 22.5
+static var REJECT_COOLDOWN_STEP: float = 1.0
+static var REJECT_COOLDOWN_CAP: float = 3.0
+static var REJECT_COOLDOWN_RECOVERY: float = 0.25
 static var SLACK_LO: float = 0.10
 static var SLACK_HI: float = 1.00
 static var SLACK_OPINION_H: int = 4
 static var DEADLINE_MIN_H: int = 12
+#Local rows: slack in hours by quality, so a poor job in town is urgent and a good one is not.
+static var LOCAL_SLACK_LO_H: int = 12
+static var LOCAL_SLACK_HI_H: int = 60
+static var LOCAL_DEADLINE_MIN_H: int = 12
+#Quality cap of the forced daily floor posting, and the row redraws it gets to find a free seat.
+static var FALLBACK_QUALITY: float = 0.25
+static var FALLBACK_ROW_TRIES: int = 6
 static var URGENT_H: int = 24
 static var SOON_H: int = 48

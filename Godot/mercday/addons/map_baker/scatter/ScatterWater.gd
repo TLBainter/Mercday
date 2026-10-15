@@ -11,11 +11,15 @@ var _sh: Dictionary = {}
 var _rf: Dictionary = {}
 var _ic: Dictionary = {}
 var _vi: Dictionary = {}
+var _zones: ScatterZones = null
+var _icy_reg: PackedByteArray = PackedByteArray()
 
 
-func setup(scatter_grid: ScatterGrid, water_code: PackedByteArray) -> void:
+#zones, when given, marks every water px in an icyRegionCat region as icy (card #799).
+func setup(scatter_grid: ScatterGrid, water_code: PackedByteArray, zones: ScatterZones = null) -> void:
 	grid = scatter_grid
 	_wc = water_code
+	_zones = zones
 	counts = {"ice_mountain": 0, "water": 0, "river": 0}
 	var ws: Dictionary = grid.rules.get("water", {})
 	var res: Array = [ScatterGrid.regex_of(ws.get("shallow")), RegEx.create_from_string("(?i)reef"),
@@ -30,10 +34,13 @@ func setup(scatter_grid: ScatterGrid, water_code: PackedByteArray) -> void:
 	_rf = sets[1]
 	_ic = sets[2]
 	_vi = sets[3]
+	var cat: Variant = ws.get("icyRegionCat", [])
+	_icy_reg = zones.region_cat_set(cat if cat is Array else [cat]) if zones != null else PackedByteArray()
 
 
+#Mask 1 and 2 both count: the JS riv covers every non-sea water px (MC:102, MC:1025), so lakes are rivers here.
 func is_riv(j: int) -> bool:
-	return (grid.river[j] & BakeHeightRivers.MASK_RIVER) != 0
+	return grid.river[j] != 0
 
 
 func sea_w(j: int) -> bool:
@@ -104,6 +111,10 @@ func ice_mountain() -> int:
 	return n
 
 
+func icy_region(x: int, z: int) -> bool:
+	return not _icy_reg.is_empty() and _icy_reg[_zones.region_at(x, z) & 255] != 0
+
+
 func _ice_ok(j: int) -> bool:
 	return grid.dry0[j] != 0 and grid.paint[j] == 0
 
@@ -126,7 +137,7 @@ func water() -> int:
 				continue
 			if MapRng.hh(jx * 7 + 3, jz * 3 + 1) > float(ws.get("dReef" if _rf.has(c) else "d", 0.0)):
 				continue
-			var kits: Array = ws.get("kIcy" if _ic.has(c) else ("kViolet" if _vi.has(c) else "k"), [])
+			var kits: Array = ws.get("kIcy" if _ic.has(c) or icy_region(jx, jz) else ("kViolet" if _vi.has(c) else "k"), [])
 			if kits.is_empty():
 				continue
 			var id: StringName = StringName(String(MapRng.pick(kits, MapRng.hh(jx + 5, jz + 9))))

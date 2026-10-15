@@ -58,6 +58,21 @@ func put_image(key: String, img: Image, save: bool) -> void:
 		fail("cannot save %s (error %d)" % [path, err])
 
 
+func put_json(key: String, v: Variant) -> void:
+	put_value(key, v)
+	var file: FileAccess = FileAccess.open(MapData.BAKED_DIR + key + ".json", FileAccess.WRITE)
+	if file == null:
+		fail("cannot write " + key + ".json")
+		return
+	file.store_string(JSON.stringify(v, "", false, true))
+
+
+func put_resource(key: String, res: Resource) -> void:
+	put_value(key, res)
+	if ResourceSaver.save(res, path_of(key)) != OK:
+		fail("cannot save " + key)
+
+
 #src/<file> is a source copy; a key with an extension or a dir/* key maps as written; else the existing
 #.res, .tres or .json file, defaulting to .res.
 func path_of(key: String) -> String:

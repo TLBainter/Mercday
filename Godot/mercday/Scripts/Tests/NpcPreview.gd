@@ -51,7 +51,7 @@ static func write(count: int, dir: String) -> Dictionary:
 		labels.append(seed_i)
 	var path: String = "%s/%s.png" % [dir, NPC_NAME]
 	var json_path: String = "%s/%s.json" % [dir, NPC_NAME]
-	var sheet: Image = _sheet(cells, Vector2i(CharacterBaker.FRAME_SIZE, CharacterBaker.FRAME_SIZE) * SCALE, labels)
+	var sheet: Image = _sheet(cells, CharacterBaker.FRAME_SIZE * SCALE, labels)
 	_save(sheet, path, errors)
 	var file: FileAccess = FileAccess.open(json_path, FileAccess.WRITE)
 	if file == null:

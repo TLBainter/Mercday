@@ -11,26 +11,47 @@ static func base(merc: MercenaryData) -> float:
 	return float(merc.stats.get(STAT_KEY, 0.0))
 
 
-static func relevance_percent(merc: MercenaryData, event: EventData) -> float:
-	if merc == null or event == null:
+#The event's Knowledges plus extra (area) names, stacked by relevance_for.
+static func relevance_percent(merc: MercenaryData, event: EventData, extra: Array[String] = []) -> float:
+	var knowledges: Array[String] = []
+	var tools: Array[String] = []
+	if event != null:
+		knowledges.assign(event.knowledges)
+		tools.assign(event.tools)
+	knowledges.append_array(extra)
+	return relevance_for(merc, knowledges, tools)
+
+
+#The bonus once per matched Knowledge, each name counted once; a Tool match adds the bonus once only when no Knowledge
+#matched.
+static func relevance_for(merc: MercenaryData, knowledges: Array, tools: Array) -> float:
+	if merc == null:
 		return 0.0
-	for name: String in event.knowledges:
+	var seen: Array[String] = []
+	var matches: int = 0
+	for raw: Variant in knowledges:
+		var name: String = str(raw)
+		if seen.has(name):
+			continue
+		seen.append(name)
 		if ContractModifiers.knowledge_matches(merc, name):
-			return ContractLibrary.config().mishap_relevance_bonus_percent
-	for name: String in event.tools:
-		if ContractModifiers.tool_matches(merc, name):
-			return ContractLibrary.config().mishap_relevance_bonus_percent
-	return 0.0
+			matches += 1
+	if matches == 0:
+		for raw: Variant in tools:
+			if ContractModifiers.tool_matches(merc, str(raw)):
+				matches = 1
+				break
+	return ContractLibrary.config().mishap_relevance_bonus_percent * matches
 
 
 #The leader's shared rows count only while the leader stands in the team passed.
 static func _parts(contract: ContractData, team: Array[MercenaryData], merc: MercenaryData, event: EventData,
-		leader: MercenaryData) -> Dictionary:
+		leader: MercenaryData, extra: Array[String] = []) -> Dictionary:
 	var shared: Array[Dictionary] = []
 	if leader != null and not leader.is_dead and team.has(leader):
 		shared = MatchScore.leader_rows(contract, leader)
 	var boost: float = ContractModifiers.boost_percent(contract, merc, shared)
-	var relevance: float = relevance_percent(merc, event)
+	var relevance: float = relevance_percent(merc, event, extra)
 	var penalty: float = ContractPenalty.percent_for(contract, merc, team.size())
 	return {"boost": boost, "relevance": relevance, "penalty": penalty, "net": boost + relevance - penalty}
 
@@ -40,10 +61,11 @@ static func net_percent(contract: ContractData, team: Array[MercenaryData], merc
 	return float(_parts(contract, team, merc, event, leader)["net"])
 
 
+#extra: area Knowledge names (ContractTerrain.area_knowledges) that count as relevance beside the event's own.
 static func for_merc(contract: ContractData, team: Array[MercenaryData], merc: MercenaryData, event: EventData,
-		leader: MercenaryData = null) -> Dictionary:
+		leader: MercenaryData = null, extra: Array[String] = []) -> Dictionary:
 	var base_value: float = base(merc)
-	var parts: Dictionary = _parts(contract, team, merc, event, leader)
+	var parts: Dictionary = _parts(contract, team, merc, event, leader, extra)
 	var net: float = float(parts["net"])
 	var value: float = maxf(0.0, base_value * (1.0 + net / 100.0))
 	return {

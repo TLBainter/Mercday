@@ -6,7 +6,7 @@ class_name GuiTypes
 enum MercStatus {AVAILABLE, RESTING, CONTRACT, VACATION, LOAN, DEAD, FIRED, MISSING, CAPTURED,
 	ODD_JOB, PREPARING, DEFECTED}
 enum ContractStatus {AVAILABLE, ACTIVE, EXPIRED, COMPLETED, REJECTED, FAILED}
-enum Urgency {NONE, LOW, HIGH}
+enum Urgency {LOW, MEDIUM, HIGH, EXTREME}
 
 const ROLES: Array[String] = ["Leader", "Support", "Driver", "Assassin", "Guide", "Escort", "Investigator"]
 
@@ -102,13 +102,14 @@ const BADGE_IDS: Dictionary = {
 	MercStatus.MISSING: "status_missing", MercStatus.VACATION: "status_vacation",
 }
 
-#The ramp runs green at None, orange at Low and red at High (C7).
+#The ramp runs green at Low, amber at Medium, orange at High and red at Extreme.
 const URGENCY_COLORS: Dictionary = {
-	Urgency.NONE: GuiColors.GREEN, Urgency.LOW: GuiColors.ORANGE, Urgency.HIGH: GuiColors.RED,
+	Urgency.LOW: GuiColors.GREEN, Urgency.MEDIUM: GuiColors.AMBER, Urgency.HIGH: GuiColors.ORANGE,
+	Urgency.EXTREME: GuiColors.RED,
 }
 
 const URGENCY_NAMES: Dictionary = {
-	Urgency.NONE: "None", Urgency.LOW: "Low", Urgency.HIGH: "High",
+	Urgency.LOW: "Low", Urgency.MEDIUM: "Medium", Urgency.HIGH: "High", Urgency.EXTREME: "Extreme",
 }
 
 const FALLBACK_COLOR: Color = GuiColors.GRAY
@@ -121,8 +122,10 @@ const ODDS_COLORS: Array[Dictionary] = [
 ]
 
 
-#The nearest half step from 0.5 to 5.0; a value outside that range clamps to the nearest end.
+#The nearest half step from 0.5 to 5.0, clamped to the nearest end; 0 or less reads 0.
 static func snap_half(v: float) -> float:
+	if v <= 0.0:
+		return 0.0
 	return clampf(roundf(v * 2.0) / 2.0, 0.5, 5.0)
 
 

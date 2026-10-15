@@ -47,7 +47,7 @@ static func run(host: Node, count: int) -> void:
 			continue
 		contract.difficulty = deck[i]
 		contract.assigned_primary_event = EVENT_NAME
-		contract.unsavory = false
+		contract.unsavory = 0
 		var party_level: float = BatchReport.level_mean(team)
 		var contract_run: ContractRun = ContractFixtures.contract_run(contract, team,
 			ContractFixtures.contract_location(contract, places, true), _line_fn())

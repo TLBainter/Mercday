@@ -3,7 +3,7 @@ class_name GuiIconTests
 #The icon atlas engine: the id table, the atlas cuts, the tint passes, the star row and the
 #IconRect bake. Run with the gui-icon-tests harness flag.
 
-const ID_COUNT: int = 199
+const ID_COUNT: int = 204
 const LOOSE_ART: Vector2i = Vector2i(16, 16)
 const SETTINGS_SCENE: String = "res://Scenes/GUI/HUD/SettingsButton.tscn"
 const BELL_ORANGE: Color = Color("#f28c28")
@@ -43,6 +43,7 @@ static func run(host: Node) -> bool:
 	_case_helpers(res, host)
 	await _case_close(res, host)
 	_case_tinted(res, host)
+	_case_map_pins(res, host)
 	return TestFixtures.summarize(res, "GUI ICON")
 
 
@@ -96,13 +97,13 @@ static func _loose_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-static func _bbox(img: Image, origin: Vector2i) -> Rect2i:
-	var min_x: int = Icons.CELL
-	var min_y: int = Icons.CELL
+static func _bbox(img: Image, origin: Vector2i, extent: Vector2i = Vector2i(Icons.CELL, Icons.CELL)) -> Rect2i:
+	var min_x: int = extent.x
+	var min_y: int = extent.y
 	var max_x: int = -1
 	var max_y: int = -1
-	for y: int in Icons.CELL:
-		for x: int in Icons.CELL:
+	for y: int in extent.y:
+		for x: int in extent.x:
 			if img.get_pixel(origin.x + x, origin.y + y).a <= 0.0:
 				continue
 			min_x = mini(min_x, x)
@@ -131,7 +132,8 @@ static func _case_ids(res: Dictionary, _host: Node) -> void:
 			bad.append("cell %s %s" % [id, at])
 		var off: Vector2i = Icons.offset(id)
 		var box: Vector2i = Icons.size(id)
-		if off.x < 0 or off.y < 0 or off.x + box.x > Icons.CELL or off.y + box.y > Icons.CELL:
+		var reach: Vector2i = Icons.span(id) * Icons.CELL
+		if off.x < 0 or off.y < 0 or off.x + box.x > reach.x or off.y + box.y > reach.y:
 			bad.append("box %s %s %s" % [id, off, box])
 	TestFixtures.check(res, "every id is ascii, unique and inside the grid", bad.is_empty(),
 		TestFixtures.detail(bad, list.size(), "ids"))
@@ -212,7 +214,7 @@ static func _case_bbox(res: Dictionary, _host: Node) -> void:
 	var bad: Array[String] = []
 	for id: String in Icons.ids():
 		var origin: Vector2i = Icons.cell(id) * Icons.CELL
-		var box: Rect2i = _bbox(img, origin)
+		var box: Rect2i = _bbox(img, origin, Icons.span(id) * Icons.CELL)
 		if box.position != Icons.offset(id) or box.size != Icons.size(id):
 			bad.append("%s %s against %s %s" % [id, box, Icons.offset(id), Icons.size(id)])
 	TestFixtures.check(res, "every trimmed box equals the alpha bounds of its cell", bad.is_empty(),
@@ -590,3 +592,64 @@ static func _case_tinted(res: Dictionary, _host: Node) -> void:
 		Icons.centered_box(12, 12))
 	TestFixtures.check(res, "a tinted window measures the box it was cut to",
 		boxed.get_size() == Vector2(12, 12), str(boxed.get_size()))
+
+
+#The map pin icons are 32 by 32 art over 2 by 2 cells of rows 19 and 20.
+static func _case_map_pins(res: Dictionary, _host: Node) -> void:
+	var cols: Dictionary = {"map_flag": 6, "map_capital": 8, "map_city": 10, "map_poi": 12, "map_station": 14}
+	var bad: Array[String] = []
+	var empty_cells: Array[String] = []
+	for id: String in cols:
+		var col: int = cols[id]
+		var cut: AtlasTexture = Icons.tex(id)
+		if not Icons.has(id) or Icons.span(id) != Vector2i(2, 2) or cut.region != Rect2(col * 16, 304, 32, 32):
+			bad.append("%s %s" % [id, cut.region if cut != null else "none"])
+			continue
+		var img: Image = Icons.image(id)
+		if img.get_size() != Vector2i(32, 32):
+			bad.append("%s image %s" % [id, img.get_size()])
+		for q: int in 4:
+			var quad := Rect2i((q % 2) * 16, int(q / 2.0) * 16, 16, 16)
+			if count_pixels(img.get_region(quad), is_opaque) == 0:
+				empty_cells.append("%s %s" % [id, quad.position])
+	TestFixtures.check(res, "each map pin id cuts 32 by 32 at its column of row 19", bad.is_empty(),
+		TestFixtures.detail(bad, cols.size(), "ids"))
+	TestFixtures.check(res, "each map pin art is non-empty in all four cells", empty_cells.is_empty(),
+		TestFixtures.detail(empty_cells, cols.size() * 4, "cells"))
+	TestFixtures.check(res, "a one-cell id keeps a one-cell span", Icons.span("mercs") == Vector2i.ONE
+		and Icons.tex("mercs").region.size == Vector2(16, 16), str(Icons.span("mercs")))
+	var gold := Color("#f2d33d")
+	var art: Image = Icons.image("map_capital")
+	var tint: Image = Icons.tinted("map_capital", gold).get_image()
+	var black_kept: int = 0
+	var black_total: int = 0
+	for y: int in 32:
+		for x: int in 32:
+			var was: Color = art.get_pixel(x, y)
+			if was.a <= 0.0:
+				continue
+			var now: Color = tint.get_pixel(x, y)
+			if was.r8 <= 8 and was.g8 <= 8 and was.b8 <= 8:
+				black_total += 1
+				if now.r8 <= 8 and now.g8 <= 8 and now.b8 <= 8:
+					black_kept += 1
+	TestFixtures.check(res, "a gold tint leaves the outline of map_capital black",
+		black_total > 0 and black_kept == black_total, "%d of %d" % [black_kept, black_total])
+	TestFixtures.check(res, "a gold tint turns every white pixel of map_city into gold",
+		_white_follows_tint("map_city", gold), "map_city")
+	TestFixtures.check(res, "a gold tint turns every white pixel of map_capital into gold",
+		_white_follows_tint("map_capital", gold), "map_capital")
+
+
+static func _white_follows_tint(id: String, tint: Color) -> bool:
+	var art: Image = Icons.image(id)
+	var out: Image = Icons.tinted(id, tint).get_image()
+	var whites: int = 0
+	for y: int in art.get_height():
+		for x: int in art.get_width():
+			var was: Color = art.get_pixel(x, y)
+			if was.a > 0.0 and was.r8 == 255 and was.g8 == 255 and was.b8 == 255:
+				whites += 1
+				if not same_rgb(out.get_pixel(x, y), tint):
+					return false
+	return whites > 0

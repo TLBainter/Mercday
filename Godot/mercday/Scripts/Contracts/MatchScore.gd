@@ -94,6 +94,13 @@ static func stars(net: float) -> float:
 	return float(whole)
 
 
+#Odds as stars: chance x 5 in half steps, 0.5 floor for any chance above 0, 5 at 100%.
+static func odds_stars(chance: float) -> float:
+	if chance <= 0.0:
+		return 0.0
+	return clampf(roundf(chance * 10.0) / 2.0, 0.5, 5.0)
+
+
 #Highest solo net; ties by name, then uid; null for an empty team.
 static func default_leader(contract: ContractData, team: Array[MercenaryData]) -> MercenaryData:
 	var best: MercenaryData = null

@@ -43,8 +43,8 @@ static func contract_run(contract: ContractData, team: Array[MercenaryData], sit
 	return run
 
 
-#A run on an empty contract with this difficulty and unsavory flag; team is copied into the run.
-static func bare_run(team: Array[MercenaryData], difficulty: float = 0.0, unsavory: bool = false) -> ContractRun:
+#A run on an empty contract with this difficulty and unsavory percent (0..100); team is copied into the run.
+static func bare_run(team: Array[MercenaryData], difficulty: float = 0.0, unsavory: int = 0) -> ContractRun:
 	var contract := ContractData.new()
 	contract.difficulty = difficulty
 	contract.unsavory = unsavory

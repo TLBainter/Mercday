@@ -1,12 +1,12 @@
 [gd_scene format=3 uid="uid://y17t3g7pdkvm"]
 
-[ext_resource type="Script" path="res://Scripts/Map/View/MapWorld.gd" id="script"]
-[ext_resource type="Script" path="res://Scripts/Map/View/MapCamera.gd" id="camera"]
-[ext_resource type="Script" path="res://Scripts/Map/View/MapLayer.gd" id="layer"]
-[ext_resource type="ShaderMaterial" path="res://Resources/Map/Materials/terrain.tres" id="terrain_mat"]
-[ext_resource type="ShaderMaterial" path="res://Resources/Map/Materials/water.tres" id="water_mat"]
-[ext_resource type="ShaderMaterial" path="res://Resources/Map/Materials/map_prop.tres" id="prop_mat"]
-[ext_resource type="ShaderMaterial" path="res://Resources/Map/Materials/map_ground.tres" id="ground_mat"]
+[ext_resource type="Script" uid="uid://dg7gsfkgici6k" path="res://Scripts/Map/View/MapCamera.gd" id="camera"]
+[ext_resource type="Material" path="res://Resources/Map/Materials/map_ground.tres" id="ground_mat"]
+[ext_resource type="Script" uid="uid://bdvdetq7h8jcx" path="res://Scripts/Map/View/MapLayer.gd" id="layer"]
+[ext_resource type="Material" path="res://Resources/Map/Materials/map_prop.tres" id="prop_mat"]
+[ext_resource type="Script" uid="uid://muu15fxlpeaf" path="res://Scripts/Map/View/MapWorld.gd" id="script"]
+[ext_resource type="Material" path="res://Resources/Map/Materials/terrain.tres" id="terrain_mat"]
+[ext_resource type="Material" path="res://Resources/Map/Materials/water.tres" id="water_mat"]
 
 [sub_resource type="Environment" id="Environment_map"]
 background_mode = 1
@@ -17,41 +17,65 @@ reflected_light_source = 1
 [sub_resource type="PlaneMesh" id="PlaneMesh_water"]
 size = Vector2(40000, 40000)
 
-[node name="World" type="Node3D"]
+[node name="World" type="Node3D" unique_id=1683532360]
 script = ExtResource("script")
 
-[node name="Env" type="WorldEnvironment" parent="."]
+[node name="Env" type="WorldEnvironment" parent="." unique_id=2015195265]
 environment = SubResource("Environment_map")
 
-[node name="Camera" type="Camera3D" parent="."]
+[node name="Camera" type="Camera3D" parent="." unique_id=1483680259]
 fov = 40.0
 far = 30000.0
 script = ExtResource("camera")
 start_target = Vector2(2848, 1580)
 
-[node name="Terrain" type="Node3D" parent="."]
+[node name="Terrain" type="Node3D" parent="." unique_id=2027626958]
 script = ExtResource("layer")
 index_path = "res://Resources/Map/Baked/terrain/index.tres"
 material = ExtResource("terrain_mat")
 metadata/_edit_lock_ = true
 
-[node name="Foliage" type="Node3D" parent="."]
+[node name="Foliage" type="Node3D" parent="." unique_id=700012957]
 script = ExtResource("layer")
 index_path = "res://Resources/Map/Baked/props/foliage/index.tres"
 material = ExtResource("prop_mat")
 metadata/_edit_lock_ = true
 
-[node name="Ground" type="Node3D" parent="."]
+[node name="Ground" type="Node3D" parent="." unique_id=36182478]
 script = ExtResource("layer")
 index_path = "res://Resources/Map/Baked/props/ground/index.tres"
 material = ExtResource("ground_mat")
 metadata/_edit_lock_ = true
 
-[node name="Water" type="MeshInstance3D" parent="."]
-position = Vector3(2048, 48.263725, 980)
+[node name="Settlements" type="Node3D" parent="." unique_id=1122334455]
+script = ExtResource("layer")
+index_path = "res://Resources/Map/Baked/props/settlements/index.tres"
+material = ExtResource("prop_mat")
+metadata/_edit_lock_ = true
+
+[node name="Forts" type="Node3D" parent="." unique_id=1987654321]
+script = ExtResource("layer")
+index_path = "res://Resources/Map/Baked/props/forts/index.tres"
+material = ExtResource("prop_mat")
+metadata/_edit_lock_ = true
+
+[node name="Routes" type="Node3D" parent="." unique_id=1555666777]
+script = ExtResource("layer")
+index_path = "res://Resources/Map/Baked/props/routes/index.tres"
+material = ExtResource("prop_mat")
+metadata/_edit_lock_ = true
+
+[node name="Rail" type="Node3D" parent="." unique_id=1666777888]
+script = ExtResource("layer")
+index_path = "res://Resources/Map/Baked/props/rail/index.tres"
+material = ExtResource("prop_mat")
+metadata/_edit_lock_ = true
+
+[node name="Water" type="MeshInstance3D" parent="." unique_id=887495287]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2048, 48.263725, 980)
 material_override = ExtResource("water_mat")
 cast_shadow = 0
 mesh = SubResource("PlaneMesh_water")
 metadata/_edit_lock_ = true
 
-[node name="Placements" type="Node3D" parent="."]
+[node name="Placements" type="Node3D" parent="." unique_id=1926558952]

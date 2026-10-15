@@ -245,6 +245,7 @@ func _load_stats() -> void:
 
 func _load_locations() -> void:
 	var parent_names: Dictionary = {}
+	var listed_names: Dictionary = {}
 	for row: PackedStringArray in TsvReader.data_rows("res://TSVs/Locations.tsv", 1):
 		var loc_name: String = TsvReader.row_get(row, 1)
 		var loc := LocationData.new()
@@ -272,13 +273,41 @@ func _load_locations() -> void:
 		_add_to_buff_dict(loc.heritage_buffs, TsvReader.row_get(row, 17), 2.0)
 		_add_to_buff_dict(loc.ancestry_debuffs, TsvReader.row_get(row, 18), 7.0)
 		_add_to_buff_dict(loc.ancestry_debuffs, TsvReader.row_get(row, 19), 4.0)
+		var listed: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 21))
 		var sub: String = TsvReader.row_get(row, 22)
-		parent_names[loc_name] = sub if sub != "" else TsvReader.row_get(row, 21)
+		parent_names[loc_name] = sub if sub != "" else (listed[0] if not listed.is_empty() else "")
+		listed_names[loc_name] = listed
 		locations[loc_name] = loc
 	for loc_name: String in locations:
 		var parent_name: String = parent_names[loc_name]
 		if parent_name != "" and locations.has(parent_name):
 			(locations[loc_name] as LocationData).parent = locations[parent_name] as LocationData
+	for loc_name: String in locations:
+		var loc: LocationData = locations[loc_name] as LocationData
+		loc.nations = _nations_of(loc, listed_names[loc_name] as Array[String])
+
+
+#A Country holds itself; others the listed names that are Country rows, else the first Country up the parent chain.
+func _nations_of(loc: LocationData, listed: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	if loc.location_type == "Country":
+		out.append(loc.location_name)
+		return out
+	for listed_name: String in listed:
+		var hit: LocationData = locations.get(listed_name, null) as LocationData
+		if hit != null and hit.location_type == "Country" and not out.has(listed_name):
+			out.append(listed_name)
+	if not out.is_empty():
+		return out
+	var node: LocationData = loc.parent
+	for _hop: int in range(ContractTerrain.MAX_PARENT_HOPS):
+		if node == null:
+			break
+		if node.location_type == "Country":
+			out.append(node.location_name)
+			break
+		node = node.parent
+	return out
 
 
 func _add_to_buff_dict(d: Dictionary, names_csv: String, pct: float) -> void:
@@ -966,7 +995,7 @@ func _load_critical_successes() -> void:
 func get_settlement_locations() -> Array:
 	var result: Array = []
 	for loc: LocationData in locations.values():
-		if loc.location_type == "Settlement":
+		if LocationData.is_settlement_type(loc.location_type):
 			result.append(loc)
 	return result
 
@@ -1073,9 +1102,9 @@ func _load_prefab_names(prefab_pools: Dictionary) -> void:
 	if not file:
 		push_error("NameGenerator: cannot open res://TSVs/Names_Prefab.tsv")
 		return
-	file.get_csv_line("\t")
+	file.get_line()
 	while not file.eof_reached():
-		var row: PackedStringArray = file.get_csv_line("\t")
+		var row: PackedStringArray = file.get_line().split("\t")
 		if row.size() < 3:
 			continue
 		var region: String = row[0].strip_edges()
@@ -1097,9 +1126,9 @@ func _load_names(pools: Dictionary) -> void:
 	if not file:
 		push_error("NameGenerator: cannot open res://TSVs/Names_Gen.tsv")
 		return
-	file.get_csv_line("\t")
+	file.get_line()
 	while not file.eof_reached():
-		var row: PackedStringArray = file.get_csv_line("\t")
+		var row: PackedStringArray = file.get_line().split("\t")
 		if row.size() < 7:
 			continue
 		var region: String = row[0].strip_edges()

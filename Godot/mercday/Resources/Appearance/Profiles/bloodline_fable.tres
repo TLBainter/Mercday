@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://bfop6pn2aqyaj"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_2m0ng"]
+
+[resource]
+script = ExtResource("1_2m0ng")
+kind = "bloodline"
+profile_name = "Fable"
+part_weights = {
+"hair_back": {
+"MZ_K_SV_RearHair1_p08": 11.0,
+"TRI_F_SV_RearHair1_p18": 10.0,
+"TRI_F_SV_RearHair1_p19": 10.0,
+"TRI_F_SV_RearHair1_p22": 10.0,
+"TRI_F_SV_RearHair1_p23": 10.0,
+"TRI_K_SV_RearHair1_p17": 10.0,
+"TRI_K_SV_RearHair1_p19": 10.0,
+"TRI_K_SV_RearHair1_p23": 9.0,
+"TRI_M_SV_RearHair1_p21": 10.0
+}
+}

@@ -3,11 +3,12 @@ class_name MapBudgetTests extends RefCounted
 #Chunk vertex caps, Baked/ size and the stage 1 census baseline. Run after every bake:
 #godot --headless --path . -- --map-budget-tests. The baseline holds for BASELINE_VERSION; a new bake_version replaces it.
 
-const BASELINE := {"chunks_non_empty": [173, 175], "terrain_verts_max": 1700000, "side_quads": [272817, 284817]}
+#Baselines re-pinned 2026-10-13 after the stage 5 trail carve and the road bed flatten (designer rulings D72, D79).
+const BASELINE := {"chunks_non_empty": [173, 175], "terrain_verts_max": 1900000, "side_quads": [292866, 302866]}
 const BASELINE_VERSION: int = 1
 #River blocks include map-core wcol blocks; block_levels counts levels above the water line.
 #blocks_total is fixed by the grid, so the sea, river and land split and the level count are what can drift.
-const CENSUS_BASE := {"blocks_total": 4215040, "chunks_non_empty": 174, "side_quads": 278817, "blocks_sea": 2636484,
+const CENSUS_BASE := {"blocks_total": 4215040, "chunks_non_empty": 174, "side_quads": 292866, "blocks_sea": 2636484,
 	"blocks_river": 35658, "blocks_land": 1542898, "block_levels": 18}
 
 static func run(_host: Node) -> bool:
@@ -40,7 +41,9 @@ static func _case_check_index(res: Dictionary) -> void:
 	TestFixtures.check(res, "check_index flags surface 1", bad.size() == 1 and bad[0].contains("surface 1"), str(bad))
 	TestFixtures.check(res, "layer caps: terrain 60000, props 40000, ground 500000, others 20000",
 		BakeBudgetCheck.cap_for(&"terrain") == 60000 and BakeBudgetCheck.cap_for(&"props") == 40000 \
-		and BakeBudgetCheck.cap_for(&"ground") == 500000 and BakeBudgetCheck.cap_for(&"routes") == 20000,
+		and BakeBudgetCheck.cap_for(&"ground") == 500000 and BakeBudgetCheck.cap_for(&"routes") == 20000 \
+		and BakeBudgetCheck.cap_for(&"rail") == 20000 and BakeBudgetCheck.cap_for(&"settlements") == 20000 \
+		and BakeBudgetCheck.cap_for(&"forts") == 20000,
 		"constants in MapConst")
 
 static func _case_disk(res: Dictionary) -> void:
@@ -124,7 +127,7 @@ static func _case_census(res: Dictionary) -> void:
 
 static func _case_props(res: Dictionary) -> void:
 	var any: bool = false
-	for layer: String in ["foliage", "ground"]:
+	for layer: String in ["foliage", "ground", "settlements", "forts", "routes", "rail"]:
 		var path: String = "%sprops/%s/index.tres" % [MapData.BAKED_DIR, layer]
 		if not ResourceLoader.exists(path):
 			continue
@@ -140,7 +143,7 @@ static func _case_props(res: Dictionary) -> void:
 			var total: int = 0
 			for n: int in sv:
 				total += n
-				if layer == "foliage" and n > MapConst.PROPS_CHUNK_VERTS:
+				if layer != "ground" and n > BakeBudgetCheck.cap_for(StringName(layer)):
 					over.append("%s=%d" % [str(idx.coords[i]), n])
 			if layer == "ground" and idx.vert_counts[i] > MapConst.GROUND_CHUNK_VERTS:
 				over.append("%s=%d" % [str(idx.coords[i]), idx.vert_counts[i]])

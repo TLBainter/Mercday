@@ -36,6 +36,7 @@ var _pending: String = ""
 var _pending_id: int = -1
 #A stand-in for the results panel, so the host can be exercised before that screen exists.
 var results_scene: PackedScene = null
+var _results_panel: Control = null
 
 
 func _ready() -> void:
@@ -50,6 +51,7 @@ func _ready() -> void:
 	GameState.roster_changed.connect(_rebuild)
 	GameState.results_recorded.connect(_on_results_changed)
 	GameState.results_seen.connect(_on_results_changed)
+	visibility_changed.connect(func() -> void: _mark_viewed(selected_id))
 	_list_minimum = custom_minimum_size
 	margin_box.minimum_size_changed.connect(update_minimum_size)
 	_apply_list_mode()
@@ -114,8 +116,15 @@ func _show(entry_id: int, may_open: bool) -> void:
 		_reveal(entry_id)
 	list_panel.select(entry_id)
 	detail_panel.set_view(_view_of(entry_id))
+	_mark_viewed(entry_id)
 	if may_open:
 		open_results(entry_id)
+
+
+#A posting shown in the detail panel counts as viewed, on the board and in the one-posting view alike.
+func _mark_viewed(entry_id: int) -> void:
+	if entry_id >= 0 and is_node_ready() and is_visible_in_tree():
+		GameState.mark_posting_seen(entry_id)
 
 
 #Turns the posting's own filter option on and opens every range back up (PROTO applyOpen 703).
@@ -130,24 +139,6 @@ func _reveal(entry_id: int) -> void:
 	panel.set_filter(rules)
 
 
-#Turns on the claimed posting's own status option only, and opens the ranges too just when that
-#option alone still leaves it hidden. Narrower than _reveal: a filter the player switched off on
-#purpose stays off for every other posting (PROTO applyOpen 703 sets only its own show+status key).
-func _reveal_claim(entry_id: int) -> void:
-	var view: ContractView = _view_of(entry_id)
-	if view == null:
-		return
-	var panel: ContractFilterPanel = list_panel.filter_panel
-	var rules: Dictionary = panel.filter()
-	var key: String = ContractList.filter_key(view)
-	rules[key] = true
-	var single: Array[ContractView] = []
-	single.append(view)
-	if ContractList.filtered(single, rules).is_empty():
-		_open_ranges(rules, panel)
-	panel.set_filter(rules)
-
-
 #Opens every range in rules back up to the panel's own caps.
 func _open_ranges(rules: Dictionary, panel: ContractFilterPanel) -> void:
 	rules.merge(OPEN_RANGES, true)
@@ -157,25 +148,55 @@ func _open_ranges(rules: Dictionary, panel: ContractFilterPanel) -> void:
 
 #Opens the results panel over the viewer for a settled posting nobody has read yet. Without that
 #scene on disk the posting is simply marked read, so the board never keeps a row nobody can open.
-#The entry is claimed the moment the panel opens (PROTO selectContract 686), so the window X, Esc
-#and a backdrop click cannot leave a posting nobody can open again.
+#The entry is claimed the moment the panel opens (PROTO selectContract 686), so the X and Esc
+#cannot leave a posting nobody can open again.
 func open_results(entry_id: int) -> bool:
 	if entry_id < 0 or not GameState.is_unclaimed(entry_id):
 		return false
 	var result: ContractResultData = GameState.result_of(entry_id)
 	var scene: PackedScene = _results_scene()
 	if result != null and scene != null:
-		var node: Node = popup.open(scene)
-		if node != null and node.has_method("show_result"):
+		var node: Node = scene.instantiate()
+		if node is Control and node.has_method("show_result"):
+			_host_results(node as Control)
 			if node.has_signal("finished"):
 				node.connect("finished", _on_results_finished)
 			node.call("show_result", result)
 			GameState.mark_seen(entry_id)
 			return true
-		popup.close()
+		node.free()
 	GameState.mark_seen(entry_id)
 	_on_results_changed(entry_id)
 	return false
+
+
+#The panel is its own modal frame: top level over the whole band above the bottom bar, one rung
+#above the window that hosts the viewer. Its root stops the mouse, so nothing under it is clickable.
+func _host_results(panel: Control) -> void:
+	close_results()
+	panel.top_level = true
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_bottom = -GuiFrameStack.bottom_reserve
+	GuiFrameStack.push(panel)
+	_results_panel = panel
+
+
+func results_panel() -> Control:
+	if _results_panel != null and not is_instance_valid(_results_panel):
+		_results_panel = null
+	return _results_panel
+
+
+#Drops the open results panel without a report; the entry was claimed when it opened.
+func close_results() -> void:
+	var panel: Control = results_panel()
+	if panel == null:
+		return
+	_results_panel = null
+	panel.hide()
+	GuiFrameStack.remove(panel)
+	panel.queue_free()
 
 
 func _results_scene() -> PackedScene:
@@ -187,19 +208,14 @@ func _results_scene() -> PackedScene:
 
 
 func _on_results_finished(entry_id: int) -> void:
-	popup.close()
+	close_results()
 	GameState.mark_seen(entry_id)
 	_on_results_changed(entry_id)
 
 
-#The posting the viewer shows stays the selected posting when its results are claimed
-#(PROTO applyOpen 703 sets the claimed row's own status key unconditionally). A
-#_rebuild() from any other source (roster change, a filter the player switched off, a posting
-#that left GameState.contracts) keeps falling back to first_id(), since entry_id != selected_id
-#or the view no longer exists.
+#Claiming a result never touches the filter (designer rule 2026-10-12). The claimed posting leaves Unclaimed Results
+#and, with its own option off, leaves the list, so _rebuild() falls back to first_id().
 func _on_results_changed(entry_id: int) -> void:
-	if entry_id == selected_id and _view_of(entry_id) != null:
-		_reveal_claim(entry_id)
 	_rebuild()
 
 
@@ -330,7 +346,8 @@ func _on_cancelled() -> void:
 
 
 #The merc view belongs to another screen; it may be missing, so the popup falls back to a note.
-#A merc off the roster (dead or held) is skipped: the merc view would fall back to another merc.
+#A merc off the roster (held, or dead once the results are out) is skipped: the merc view would fall back to another
+#merc. A death on a running contract keeps the merc on the roster, so that tile stays clickable.
 func _on_merc_picked(uid: int) -> void:
 	if BenefitsManager.view_of(uid) == null:
 		return

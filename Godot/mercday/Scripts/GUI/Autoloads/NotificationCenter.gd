@@ -73,6 +73,23 @@ func add_postings(day: int, count: int) -> NotificationData:
 		NotificationData.Urgency.INFORMATIONAL, "Contract")
 
 
+#Keeps the postings row at the open postings still unviewed; at zero the row goes, read or not.
+func sync_postings(remaining: int) -> void:
+	var row: NotificationData = null
+	for item: NotificationData in items:
+		if item.type == NotificationData.TYPE_NEW_POSTINGS:
+			row = item
+	if row == null:
+		return
+	if remaining <= 0:
+		_drop_type(NotificationData.TYPE_NEW_POSTINGS)
+		changed.emit()
+		return
+	if row.count() != remaining:
+		row.snap["count"] = remaining
+		changed.emit()
+
+
 func mark_read(id: int) -> void:
 	for row: NotificationData in items:
 		if row.id != id:

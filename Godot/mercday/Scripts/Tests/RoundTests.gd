@@ -29,7 +29,7 @@ static func _rng(seed_value: int) -> RandomNumberGenerator:
 	return rng
 
 
-static func _ctx(roster_max: int, with_rows: bool) -> Dictionary:
+static func ctx(roster_max: int, with_rows: bool) -> Dictionary:
 	var rows_by_type: Dictionary = {}
 	if with_rows:
 		for type_name: String in ContractLibrary.contract_type_names():
@@ -63,7 +63,7 @@ static func _case_no_room(res: Dictionary) -> void:
 	var board := ContractBoard.new()
 	board.post_pooled(_entry(_seat(0), 50), NOW)
 	board.pool.add(_entry(_seat(1), 50), NOW)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(1, true), board, NOW, _rng(1))
+	var out: Dictionary = DailyContractRound.run_with(ctx(1, true), board, NOW, _rng(1))
 	TestFixtures.check(res, "round:no_room_posts_nothing", out.get("stop", "") == "no room"
 		and int(out["provisioned"]) == 0 and int(out["generated"]) == 0 and board.pool.entries.size() == 1,
 		"out %s pool %d" % [str(out), board.pool.entries.size()])
@@ -71,11 +71,11 @@ static func _case_no_room(res: Dictionary) -> void:
 
 static func _case_excluded_issuer(res: Dictionary) -> void:
 	var board := ContractBoard.new()
-	var ctx: Dictionary = _ctx(40, true)
-	ctx["rates"] = {"overall": 1.0, "recent": 1.0, "blended": 1.0}
+	var round_ctx: Dictionary = ctx(40, true)
+	round_ctx["rates"] = {"overall": 1.0, "recent": 1.0, "blended": 1.0}
 	var made: int = 0
 	for day: int in range(4):
-		made += int(DailyContractRound.run_with(ctx, board, NOW + day * 1440, _rng(10 + day))["generated"])
+		made += int(DailyContractRound.run_with(round_ctx, board, NOW + day * 1440, _rng(10 + day))["generated"])
 	var seen: Array[int] = []
 	var unique: bool = true
 	var held: Array[BoardEntry] = board.available()
@@ -92,7 +92,7 @@ static func _case_busy_waits(res: Dictionary) -> void:
 	board.post_pooled(_entry(_seat(0), 50), NOW)
 	var waiting: BoardEntry = _entry(_seat(0), 60)
 	board.pool.add(waiting, NOW - 60)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(5, false), board, NOW, _rng(2))
+	var out: Dictionary = DailyContractRound.run_with(ctx(5, false), board, NOW, _rng(2))
 	TestFixtures.check(res, "round:busy_issuer_waits", int(out["provisioned"]) == 0
 		and board.pool.entries.has(waiting), "out %s" % str(out))
 
@@ -101,7 +101,7 @@ static func _case_room_limits(res: Dictionary) -> void:
 	var board := ContractBoard.new()
 	for i: int in range(3):
 		board.pool.add(_entry(_seat(i), 50 + i), NOW - 60)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(1, false), board, NOW, _rng(3))
+	var out: Dictionary = DailyContractRound.run_with(ctx(1, false), board, NOW, _rng(3))
 	TestFixtures.check(res, "round:room_limits_provision", int(out["room"]) == 1 and int(out["provisioned"]) == 1
 		and board.available().size() == 1 and board.pool.entries.size() == 2, "out %s" % str(out))
 
@@ -109,11 +109,14 @@ static func _case_room_limits(res: Dictionary) -> void:
 static func _case_reject_waits(res: Dictionary) -> void:
 	var board := ContractBoard.new()
 	var posted: BoardEntry = board.post_pooled(_entry(_seat(0), 100), NOW - 600)
+	posted.story = true
 	board.reject(posted.id)
 	var back: BoardEntry = board.pool.return_rejected(posted, 3, NOW)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(5, false), board, NOW, _rng(4))
+	var out: Dictionary = DailyContractRound.run_with(ctx(5, false), board, NOW, _rng(4))
 	TestFixtures.check(res, "round:reject_pooled_with_bonus", back.value == 145 and back.contract.reward_notes == 145
 		and back.reject_count == 1, "value %d" % back.value)
+	TestFixtures.check(res, "round:reject_story_listed", posted.status == BoardEntry.STATUS_REJECTED
+		and board.entries.has(posted), "status %s" % posted.status)
 	TestFixtures.check(res, "round:reject_not_same_call", int(out["provisioned"]) == 0
 		and board.pool.entries.has(back), "out %s" % str(out))
 
@@ -123,7 +126,7 @@ static func _case_swept(res: Dictionary) -> void:
 	var stale: BoardEntry = _entry(_seat(0), 50)
 	stale.deadline_minute = NOW + 1
 	board.pool.add(stale, NOW - 600)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(5, false), board, NOW, _rng(5))
+	var out: Dictionary = DailyContractRound.run_with(ctx(5, false), board, NOW, _rng(5))
 	TestFixtures.check(res, "round:swept_counted_expired", int(out["expired"]) == 1
 		and not board.pool.entries.has(stale) and not board.entries.has(stale), "out %s" % str(out))
 
@@ -137,7 +140,7 @@ static func _case_story_first(res: Dictionary) -> void:
 	story.deadline_minute = NOW + 1
 	board.pool.add(plain, NOW - 600)
 	board.pool.add(story, NOW - 60)
-	var out: Dictionary = DailyContractRound.run_with(_ctx(1, false), board, NOW, _rng(6))
+	var out: Dictionary = DailyContractRound.run_with(ctx(1, false), board, NOW, _rng(6))
 	var fresh: int = GenPosting.fresh_deadline(story, NOW, 10.0)
 	TestFixtures.check(res, "round:story_first_fresh_deadline", int(out["provisioned"]) == 1
 		and board.available().has(story) and story.deadline_minute == fresh and fresh > NOW + 1
@@ -174,11 +177,11 @@ static func _case_promo_credit(res: Dictionary) -> void:
 	var out: Dictionary = {}
 	var board := ContractBoard.new()
 	for seed_value: int in range(20):
-		var ctx: Dictionary = _ctx(0, true)
-		ctx["roster_max"] = 40
-		ctx["campaigns"] = [shape] as Array[Dictionary]
+		var round_ctx: Dictionary = ctx(0, true)
+		round_ctx["roster_max"] = 40
+		round_ctx["campaigns"] = [shape] as Array[Dictionary]
 		board = ContractBoard.new()
-		out = DailyContractRound.run_with(ctx, board, NOW, _rng(100 + seed_value))
+		out = DailyContractRound.run_with(round_ctx, board, NOW, _rng(100 + seed_value))
 		if int(out["promo"]) > 0:
 			break
 	var tagged: int = 0
@@ -199,11 +202,11 @@ static func _case_promo_no_criteria(res: Dictionary) -> void:
 	var out: Dictionary = {}
 	var board := ContractBoard.new()
 	for seed_value: int in range(20):
-		var ctx: Dictionary = _ctx(0, true)
-		ctx["roster_max"] = 40
-		ctx["campaigns"] = [shape] as Array[Dictionary]
+		var round_ctx: Dictionary = ctx(0, true)
+		round_ctx["roster_max"] = 40
+		round_ctx["campaigns"] = [shape] as Array[Dictionary]
 		board = ContractBoard.new()
-		out = DailyContractRound.run_with(ctx, board, NOW, _rng(200 + seed_value))
+		out = DailyContractRound.run_with(round_ctx, board, NOW, _rng(200 + seed_value))
 		if int(out["promo"]) > 0:
 			break
 	var tagged: int = 0
@@ -237,9 +240,9 @@ static func _case_place_in_country(res: Dictionary) -> void:
 
 static func _case_value_notes(res: Dictionary) -> void:
 	var board := ContractBoard.new()
-	var ctx: Dictionary = _ctx(40, true)
-	ctx["rates"] = {"overall": 1.0, "recent": 1.0, "blended": 1.0}
-	var out: Dictionary = DailyContractRound.run_with(ctx, board, NOW, _rng(7))
+	var round_ctx: Dictionary = ctx(40, true)
+	round_ctx["rates"] = {"overall": 1.0, "recent": 1.0, "blended": 1.0}
+	var out: Dictionary = DailyContractRound.run_with(round_ctx, board, NOW, _rng(7))
 	var bad: int = 0
 	for entry: BoardEntry in board.entries + board.pool.entries:
 		bad += 0 if entry.value == entry.contract.reward_notes and entry.value > 0 else 1
@@ -252,7 +255,7 @@ static func _case_no_global_draw(res: Dictionary) -> void:
 	var board := ContractBoard.new()
 	board.pool.add(_entry(_seat(0), 50), NOW - 600)
 	seed(4242)
-	DailyContractRound.run_with(_ctx(5, false), board, NOW, _rng(8))
+	DailyContractRound.run_with(ctx(5, false), board, NOW, _rng(8))
 	var after: int = randi()
 	seed(4242)
 	var control: int = randi()
@@ -263,14 +266,14 @@ static func _case_no_global_draw(res: Dictionary) -> void:
 
 static func _case_mean_value(res: Dictionary) -> void:
 	var board := ContractBoard.new()
-	var ctx: Dictionary = _ctx(40, true)
-	ctx["level"] = 10
+	var round_ctx: Dictionary = ctx(40, true)
+	round_ctx["level"] = 10
 	var rng: RandomNumberGenerator = _rng(9)
 	var seats: Array[int] = IssuerOpinion.ids()
 	var total: float = 0.0
 	var count: int = 0
 	for i: int in range(300):
-		var entry: BoardEntry = GenPosting.generate_one(ctx, board, NOW, rng, seats[i % seats.size()])
+		var entry: BoardEntry = GenPosting.generate_one(round_ctx, board, NOW, rng, seats[i % seats.size()])
 		if entry == null:
 			continue
 		var mode: String = GenExpense.mode_for(10.0, entry.distance_km)

@@ -26,6 +26,9 @@ var _bounds: Rect2 = Rect2()
 #The optional label and amount grid under the title; built on the first set_lines call.
 var _lines: GridContainer = null
 var _line_texts: Array[String] = []
+#The sides place_clear tries, in order, and the side it chose last.
+var clear_sides: Array[StringName] = [&"right", &"below", &"left", &"above"]
+var _last_side: StringName = &""
 
 
 func _ready() -> void:
@@ -47,6 +50,7 @@ func set_text(title: String, body: String) -> void:
 	if _lines != null:
 		GuiNodes.clear(_lines)
 		_lines.visible = false
+	_settle_wrap()
 
 
 #The title over a list of {"label", "amount"} lines, with footer as the body under them; an amount
@@ -63,6 +67,7 @@ func set_lines(title: String, lines: Array, footer: String = "") -> void:
 		_line_label(grid, value, true)
 		_line_texts.append(label if value == "" else "%s: %s" % [label, value])
 	grid.visible = not lines.is_empty()
+	_settle_wrap()
 
 
 #Each line as "label: amount", or the label alone for a heading; empty while the body text shows.
@@ -110,7 +115,21 @@ func place(anchor_rect: Rect2, bounds: Rect2 = Rect2()) -> void:
 	if bounds.size == Vector2.ZERO:
 		bounds = get_viewport().get_visible_rect()
 	var inner: Rect2 = bounds.grow(-edge_pad)
+	_settle_wrap()
 	global_position = tip_position(anchor_rect, get_combined_minimum_size(), inner, side)
+
+
+#A wrapping label measures its height at its current width, which is about 1 px until the first sort, so a new tip
+#would read one glyph per line; this gives every wrapping row the inner width now so the first measure is right.
+func _settle_wrap() -> void:
+	var inner: float = get_combined_minimum_size().x - get_theme_stylebox(&"panel").get_minimum_size().x
+	if inner <= 0.0:
+		return
+	for row: Node in title_label.get_parent().get_children():
+		var label: Label = row as Label
+		if label != null and label.autowrap_mode != TextServer.AUTOWRAP_OFF and absf(label.size.x - inner) > 0.5:
+			label.size.x = inner
+			label.update_minimum_size()
 
 
 #A tip shown for the first time has not sorted its wrapping body label yet, so the minimum size
@@ -137,6 +156,39 @@ static func tip_position(anchor: Rect2, wanted: Vector2, inner: Rect2, on_side: 
 	var far: float = maxf(inner.position[across], inner.end[across] - wanted[across])
 	pos[across] = clampf(anchor.position[across], inner.position[across], far)
 	return pos
+
+
+#Picks the first of clear_sides whose box is clear of the anchor and every avoid rect, else the least overlap; keeps
+#the last side while it stays clear so the box does not flip during motion.
+func place_clear(anchor: Rect2, bounds: Rect2, avoid: Array[Rect2]) -> void:
+	var wanted: Vector2 = get_combined_minimum_size()
+	var inner: Rect2 = bounds.grow(-edge_pad)
+	var best: StringName = clear_sides[0]
+	var best_cost: float = INF
+	for s: StringName in clear_sides:
+		var box: Rect2 = Rect2(tip_position(anchor, wanted, inner, s), wanted)
+		if box.intersects(anchor):
+			continue
+		var cost: float = 0.0
+		for r: Rect2 in avoid:
+			cost += box.intersection(r).get_area()
+		if s == _last_side and cost == 0.0:
+			best = s
+			break
+		if cost < best_cost:
+			best = s
+			best_cost = cost
+	side = best
+	_last_side = best
+	place(anchor, bounds)
+
+
+#bounds, or the visible viewport when empty, with its top held at or below top.
+func floored(bounds: Rect2, top: float) -> Rect2:
+	if bounds.size == Vector2.ZERO:
+		bounds = get_viewport().get_visible_rect()
+	var y: float = maxf(bounds.position.y, top)
+	return Rect2(bounds.position.x, y, bounds.size.x, maxf(0.0, bounds.end.y - y))
 
 
 func hide_tip() -> void:

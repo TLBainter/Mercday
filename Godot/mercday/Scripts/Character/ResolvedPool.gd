@@ -14,6 +14,12 @@ var colors: Dictionary = {}
 #"weapon" | "armor" -> {item_name: weight}
 var gear: Dictionary = {}
 var force_kid: bool = false
+#Set when the merc has no fly pace; the wings unit never rolls.
+var no_wings: bool = false
+var beard_female: bool = false
+var beard_kid: bool = false
+#AppearanceProfile.AGE_*; force_kid still wins over "adult".
+var body_age: String = ""
 #A unit the pool does not set stays empty; an unset color group still rolls random.
 var strict: bool = false
 

@@ -5,6 +5,7 @@ extends RefCounted
 #bottom bar, the money and time menus, viewer routing and the money fly. Flag --gui-hud-tests.
 
 const HUD_SCENE := "res://Scenes/GUI/HUD/GameHUD.tscn"
+const SETTINGS_CFG := "user://test_settings.cfg"
 
 #The nine tiles of the design, row by row; the suite holds them itself so a table edit shows up
 #as a failure rather than agreeing with whatever GameHUD lists.
@@ -27,6 +28,7 @@ const PROMO_UP_LINE2 := "It requires the Promotions upgrade."
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	await _case_layout(res, host)
+	await _case_settings(res, host)
 	await _case_entries(res, host)
 	await _case_money(res, host)
 	await _case_time(res, host)
@@ -35,9 +37,16 @@ static func run(host: Node) -> bool:
 	await _case_locks(res, host)
 	await _case_lock_tables(res, host)
 	await _case_dots(res, host)
+	await _case_posting_dot(res, host)
 	await _case_routing(res, host)
+	await _case_plan_return(res, host)
 	await _case_fly(res, host)
+	_case_tick_values(res)
+	await _case_tick_sounds(res, host)
 	await _case_harness(res, host)
+	await _case_tiles_wired(res, host)
+	await _case_menu_hide(res, host)
+	await _case_hud_tips(res, host)
 	_case_tile_ids(res)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	CampaignClock.reset()
@@ -105,6 +114,10 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 			and overlay_index > bottom_index and overlay_index < popup_index,
 		"overlay %s index %d bottom %d popup %d size %s root %s" % [overlay, overlay_index,
 			bottom_index, popup_index, str(overlay.size) if overlay != null else "none", hud.root.size])
+	var map_view: Control = hud.root.get_node_or_null("MapView") as Control
+	TestFixtures.check(res, "hud map view has a non-empty rect",
+		map_view != null and map_view.size.x > 0.0 and map_view.size.y > 0.0,
+		"map view %s" % (str(map_view.size) if map_view != null else "none"))
 	var bar: BottomBar = hud.bottom_bar
 	var inset: PanelContainer = bar.inset()
 	var inset_style: StyleBoxFlat = null
@@ -213,6 +226,38 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "hud bottom bar menus stay reachable",
 		bar.money_menu() != null and bar.time_menu() != null,
 		"money %s time %s" % [bar.money_menu(), bar.time_menu()])
+	hud.queue_free()
+
+
+static func _case_settings(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var old_path: String = GameSettings.cfg_path
+	var prev: int = GameSettings.map_quality
+	GameSettings.cfg_path = SETTINGS_CFG
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud settings gear tooltip names the settings",
+		hud.hud_tip.text_for(hud.settings_button) == "Settings", hud.hud_tip.text_for(hud.settings_button))
+	hud.settings_button.button_pressed = true
+	await host.get_tree().process_frame
+	var dialog: SettingsDialog = hud.open_settings()
+	var drop: OptionDropdown = dialog.quality_dropdown()
+	TestFixtures.check(res, "hud settings opens the dialog",
+		dialog.is_open() and drop.selected == StringName(GameSettings.QUALITY_NAMES[GameSettings.map_quality]),
+		"open %s selected %s quality %d" % [dialog.is_open(), drop.selected, GameSettings.map_quality])
+	drop.select(&"high", true)
+	TestFixtures.check(res, "hud settings pick changes map quality",
+		GameSettings.map_quality == GameSettings.MapQuality.HIGH and drop.selected == &"high",
+		"quality %d selected %s" % [GameSettings.map_quality, drop.selected])
+	dialog.close()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud settings close unpresses the gear",
+		not dialog.is_open() and not hud.settings_button.button_pressed,
+		"open %s pressed %s" % [dialog.is_open(), hud.settings_button.button_pressed])
+	GameSettings.set_map_quality(prev)
+	GameSettings.cfg_path = old_path
+	if FileAccess.file_exists(SETTINGS_CFG):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_CFG))
 	hud.queue_free()
 
 
@@ -379,6 +424,35 @@ static func _case_harness(res: Dictionary, host: Node) -> void:
 		"started=%s events=%d" % [str(GameState.started), roster_events[0]])
 	TestFixtures.check(res, "hud harness wants_harness", HarnessEntry.wants_harness(), "wants_harness true in suite run")
 	GameState.roster_changed.disconnect(counter)
+	hud.queue_free()
+
+
+#A blank grid (no caption, no icon) means GameHUD._wire never ran; every tile must carry both.
+static func _case_tiles_wired(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	var blank: Array[int] = []
+	for i: int in GameHUD.GRID_ENTRIES.size():
+		var tile: GridMenuButton = hud.button(i)
+		if tile == null or tile.label == "" or tile.icon_rect == null or tile.icon_rect.texture == null:
+			blank.append(i)
+	TestFixtures.check(res, "hud every menu tile has a caption and an icon texture after wiring",
+		blank.is_empty(), "blank tiles %s" % str(blank))
+	hud.queue_free()
+
+
+static func _case_menu_hide(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	var toggle: MainMenuToggle = hud.get_node_or_null(^"Root/MainMenuToggle") as MainMenuToggle
+	var shown_before: bool = hud.menu_grid.visible
+	if toggle != null:
+		toggle.set_menu_visible(false)
+	TestFixtures.check(res, "hud main menu toggle hides the grid node",
+		toggle != null and shown_before and not hud.menu_grid.visible and not toggle.is_menu_visible(),
+		"toggle %s before %s after %s" % [toggle != null, shown_before, hud.menu_grid.visible])
 	hud.queue_free()
 
 
@@ -686,6 +760,49 @@ static func _case_dots(res: Dictionary, host: Node) -> void:
 	hud.queue_free()
 
 
+#The contracts dot for postings the daily round brought in; opening the board views only its selected posting.
+static func _case_posting_dot(res: Dictionary, host: Node) -> void:
+	_fresh()
+	TestFixtures.check(res, "a fresh game starts with no unseen posting",
+		GameState.unseen_posting_ids().is_empty(), "unseen %s" % [GameState.unseen_posting_ids()])
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	await GameState.process_until(TrynnCalendar.START_MINUTE + CampaignClock.MINUTES_PER_DAY)
+	_quiet_managers()
+	hud.refresh_dots()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud contracts dot follows a posting the daily round brought in",
+		not GameState.unseen_posting_ids().is_empty() and GameState.unclaimed_ids().is_empty()
+		and _only_dot(hud, &"contracts"),
+		"unseen %s unclaimed %s on %s" % [GameState.unseen_posting_ids(), GameState.unclaimed_ids(), _dots_on(hud)])
+	hud.open_viewer(&"contracts")
+	await host.get_tree().process_frame
+	var found: Array[Node] = host.get_tree().root.find_children("*", "ContractViewer", true, false)
+	var shown: int = (found[0] as ContractViewer).selected_id if not found.is_empty() else -1
+	TestFixtures.check(res, "opening the contract viewer views only its selected posting; the dot follows the rest",
+		shown >= 0 and not GameState.unseen_posting_ids().has(shown)
+		and hud.dot_state(&"contracts") != GameState.unseen_posting_ids().is_empty(),
+		"shown %d unseen %s on %s" % [shown, GameState.unseen_posting_ids(), _dots_on(hud)])
+	var count: Dictionary = {"changed": 0, "seen": 0}
+	var on_changed: Callable = func() -> void: count["changed"] = int(count["changed"]) + 1
+	var on_seen: Callable = func() -> void: count["seen"] = int(count["seen"]) + 1
+	GameState.contracts_changed.connect(on_changed)
+	GameState.postings_seen.connect(on_seen)
+	var source: ContractData = GameState.board.entries[0].contract
+	var landed: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	GameState.contracts_changed.disconnect(on_changed)
+	GameState.postings_seen.disconnect(on_seen)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a posting landing with the board open rebuilds it once, stays unseen and lights the dot",
+		int(count["changed"]) == 1 and int(count["seen"]) == 0
+		and GameState.unseen_posting_ids().has(landed.id) and hud.dot_state(&"contracts"),
+		"changed %d seen %d unseen %s on %s" % [int(count["changed"]), int(count["seen"]),
+			GameState.unseen_posting_ids(), _dots_on(hud)])
+	hud.popup().close()
+	hud.queue_free()
+	await host.get_tree().process_frame
+
+
 #The line the in-memory placeholder window carries, or "" when the popup holds a real viewer.
 static func _placeholder_text(hud: GameHUD) -> String:
 	var content: Node = hud.popup().current()
@@ -824,31 +941,137 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		"flying %s" % fly.is_flying())
 	var before: int = GameState.bank_notes
 	GameState.fly_money(500)
+	var launch_shown: int = money.shown()
+	money._process(0.02)
+	var first_frame_shown: int = money.shown()
+	var land_times: PackedFloat32Array = fly.tick_times()
+	var land_clock: float = land_times[0]
+	for t: float in land_times:
+		land_clock = minf(land_clock, t)
+	land_clock += 0.0001
+	money._process(land_clock - 0.02)
+	var expected_shown: int = before - 500
+	for i in land_times.size():
+		if land_times[i] <= land_clock:
+			expected_shown += fly.note_value(i)
+	var landed_shown: int = money.shown()
 	await host.get_tree().process_frame
+	TestFixtures.check(res, "the counter holds the old balance until the first sprite lands",
+		launch_shown == before - 500 and first_frame_shown == before - 500 and landed_shown == expected_shown
+			and landed_shown != launch_shown,
+		"launch %d first %d landed %d expected %d before %d" % [launch_shown, first_frame_shown, landed_shown,
+			expected_shown, before])
 	TestFixtures.check(res, "hud money fly runs an income and tints the counter green",
 		fly.is_flying() and fly.amount() == 500 and fly.visible
 			and money.tint().is_equal_approx(MoneyMenu.GAIN_COLOR)
 			and GameState.bank_notes == before,
 		"amount %d tint %s notes %d" % [fly.amount(), money.tint(), GameState.bank_notes])
-	fly.set_time(0.0)
+	fly.set_time(fly.note_launch(0))
 	var start_pos: Vector2 = fly.note_position(0)
-	fly.set_time(MoneyFly.NOTE_SPAN * 0.5)
+	fly.set_time(fly.note_launch(0) + fly.note_span(0) * 0.5)
 	var mid_pos: Vector2 = fly.note_position(0)
 	var mid_alpha: float = fly.note_opacity(0)
-	fly.set_time(MoneyFly.NOTE_SPAN)
+	fly.set_time(fly.note_launch(0) + fly.note_span(0))
 	var end_pos: Vector2 = fly.note_position(0)
-	TestFixtures.check(res, "hud money fly arcs sixteen notes into the counter",
+	var mid_p: float = pow(0.5, fly.note_ease(0))
+	var mid_line: Vector2 = start_pos.lerp(end_pos, mid_p)
+	var mid_arc: Vector2 = NoteIcon.arc_point(start_pos, end_pos, mid_p, fly.note_height(0))
+	TestFixtures.check(res, "hud money fly arcs its sprites into the counter",
 		start_pos.is_equal_approx(fly.note_start(0))
 			and end_pos.is_equal_approx(fly.counter_point())
-			and mid_pos.y < (start_pos.y + end_pos.y) * 0.5
-			and fly.note_positions().size() == MoneyFly.NOTE_COUNT
+			and (mid_arc.y < mid_line.y) == (fly.note_height(0) > 0.0)
+			and not mid_pos.is_equal_approx(mid_line)
+			and fly.note_positions().size() == fly.count()
 			and mid_alpha == 1.0 and fly.note_opacity(0) == 0.0,
 		"start %s mid %s end %s alpha %.1f" % [start_pos, mid_pos, end_pos, mid_alpha])
+	var starts_seen: Dictionary = {}
+	var starts_ok: bool = true
+	var arc_varies: bool = false
+	var bow_varies: bool = false
+	var span_varies: bool = false
+	var ranges_ok: bool = true
+	var lands_ok: bool = true
+	for i in fly.count():
+		var grid: Vector2 = MoneyFly.START_ORIGIN + Vector2(float(i % MoneyFly.START_COLUMNS) * MoneyFly.START_STEP.x,
+			floorf(float(i) / float(MoneyFly.START_COLUMNS)) * MoneyFly.START_STEP.y)
+		var offset: Vector2 = fly.note_start(i) - grid
+		starts_seen[fly.note_start(i)] = true
+		starts_ok = starts_ok and absf(offset.x) <= MoneyFly.START_JITTER + 1.0 			and absf(offset.y) <= MoneyFly.START_JITTER + 1.0
+		arc_varies = arc_varies or not is_equal_approx(fly.note_height(i), fly.note_height(0))
+		bow_varies = bow_varies or not is_equal_approx(fly.note_bow(i), fly.note_bow(0))
+		span_varies = span_varies or not is_equal_approx(fly.note_span(i), fly.note_span(0))
+		ranges_ok = ranges_ok and fly.note_span(i) >= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MIN - 0.0001 			and fly.note_span(i) <= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MAX + 0.0001 			and absf(fly.note_height(i)) >= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MIN - 0.001 			and absf(fly.note_height(i)) <= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MAX + 0.001 			and fly.note_ease(i) >= MoneyFly.EASE_MIN and fly.note_ease(i) <= MoneyFly.EASE_MAX 			and fly.note_launch(i) + fly.note_span(i) <= fly.duration() + 0.0001
+		fly.set_time(fly.note_launch(i) + fly.note_span(i))
+		var landed: Vector2 = fly.note_position(i)
+		fly.set_time(fly.note_launch(i))
+		var launched: Vector2 = fly.note_position(i)
+		lands_ok = lands_ok and landed.distance_to(fly.counter_point()) <= 0.5 			and launched.distance_to(fly.note_start(i)) <= 0.5
+	fly.set_time(MoneyFly.NOTE_SPAN)
+	TestFixtures.check(res, "money fly notes spread their starts", starts_seen.size() >= fly.count() / 2 and starts_ok,
+		"distinct %d within jitter %s" % [starts_seen.size(), starts_ok])
+	TestFixtures.check(res, "money fly notes vary arc, bow and pace",
+		arc_varies and bow_varies and span_varies and ranges_ok,
+		"arc %s bow %s span %s ranges %s" % [arc_varies, bow_varies, span_varies, ranges_ok])
+	TestFixtures.check(res, "money fly notes all land on the counter", lands_ok, "landed %s" % lands_ok)
+	var fresh: MoneyFly = (load("res://Scenes/GUI/HUD/MoneyFly.tscn") as PackedScene).instantiate() as MoneyFly
+	var fresh_grid: Vector2 = MoneyFly.START_ORIGIN + Vector2(float(5 % MoneyFly.START_COLUMNS) * MoneyFly.START_STEP.x,
+		floorf(5.0 / float(MoneyFly.START_COLUMNS)) * MoneyFly.START_STEP.y)
+	TestFixtures.check(res, "money fly reads fixed values before any play",
+		fresh.note_start(5).is_equal_approx(fresh_grid) and is_equal_approx(fresh.note_span(5), MoneyFly.NOTE_SPAN)
+			and is_equal_approx(fresh.note_launch(5), 5.0 * MoneyFly.NOTE_STAGGER)
+			and is_equal_approx(fresh.note_height(5), MoneyFly.ARC_HEIGHT) and fresh.note_bow(5) == 0.0
+			and fresh.count() == 0 and fresh.note_value(5) == 0,
+		"start %s span %.3f launch %.3f" % [fresh.note_start(5), fresh.note_span(5), fresh.note_launch(5)])
+	fresh.free()
+	TestFixtures.check(res, "money fly splits the amount into its five tiers",
+		MoneyFly.split(137) == PackedInt32Array([2, 1, 1, 0, 2]) and MoneyFly.split(125) == PackedInt32Array([2, 1, 0, 0, 0])
+			and MoneyFly.split(30) == PackedInt32Array([0, 0, 3, 0, 0]) and MoneyFly.split(26) == PackedInt32Array([0, 0, 2, 1, 1])
+			and MoneyFly.split(25) == PackedInt32Array([0, 0, 2, 0, 5]) and MoneyFly.split(16) == PackedInt32Array([0, 0, 1, 0, 6])
+			and MoneyFly.split(10) == PackedInt32Array([0, 0, 0, 0, 10]) and MoneyFly.split(124) == PackedInt32Array([0, 0, 12, 0, 4])
+			and MoneyFly.split(0) == PackedInt32Array([0, 0, 0, 0, 0]),
+		"137 %s 125 %s 30 %s 26 %s 25 %s 16 %s 10 %s 124 %s 0 %s" % [MoneyFly.split(137), MoneyFly.split(125),
+			MoneyFly.split(30), MoneyFly.split(26), MoneyFly.split(25), MoneyFly.split(16), MoneyFly.split(10),
+			MoneyFly.split(124), MoneyFly.split(0)])
+	var cap_gems: PackedInt32Array = MoneyFly.capped(MoneyFly.split(10000))
+	var cap_mixed: PackedInt32Array = MoneyFly.capped(MoneyFly.split(2641))
+	var cap_bills: PackedInt32Array = MoneyFly.capped(MoneyFly.split(2609))
+	var mixed_present: bool = true
+	for c: int in cap_mixed:
+		mixed_present = mixed_present and c >= 1
+	TestFixtures.check(res, "money fly caps the sprites at 48 and keeps every tier",
+		_tier_sum(cap_gems) == MoneyFly.MAX_SPRITES and cap_gems[0] >= 1
+			and MoneyFly.split(2641) == PackedInt32Array([52, 1, 1, 1, 1]) and mixed_present
+			and _tier_sum(cap_mixed) <= MoneyFly.MAX_SPRITES and MoneyFly.sprite_count(2641) == _tier_sum(cap_mixed)
+			and MoneyFly.split(2609) == PackedInt32Array([52, 0, 0, 1, 4]) and cap_bills[3] >= 1 and cap_bills[4] >= 1
+			and _tier_sum(cap_bills) <= MoneyFly.MAX_SPRITES and MoneyFly.sprite_count(2609) == _tier_sum(cap_bills)
+			and MoneyFly.sprite_count(137) == 6 and MoneyFly.sprite_count(5) == 5 and MoneyFly.sprite_count(0) == 0,
+		"10000 %s 2641 %s 2609 %s" % [cap_gems, cap_mixed, cap_bills])
+	TestFixtures.check(res, "money fly pacing runs 0.5 s to 2 s",
+		is_equal_approx(MoneyFly.fly_duration(1), 0.5) and is_equal_approx(MoneyFly.fly_duration(48), 2.0)
+			and MoneyFly.fly_duration(16) > 0.5 and MoneyFly.fly_duration(16) < 2.0
+			and MoneyFly.fly_duration(48) <= MoneyFly.DURATION,
+		"1 %.3f 16 %.3f 48 %.3f" % [MoneyFly.fly_duration(1), MoneyFly.fly_duration(16), MoneyFly.fly_duration(48)])
+	TestFixtures.check(res, "hud counter starts the fly back at the old balance and ticks toward the bank",
+		money.is_ticking() and launch_shown == before - 500, "launch %d before %d" % [launch_shown, before])
+	var gems_ok: bool = fly.count() == 10
+	for i in fly.count():
+		gems_ok = gems_ok and fly.note_value(i) == 50 and fly.note_tier(i) == MoneyFly.TIER_GEM
+	TestFixtures.check(res, "every sprite has a tier, a cell from its sheet and values that sum to the amount",
+		gems_ok and _sprites_valid(fly) and MoneyFly.split(500) == PackedInt32Array([10, 0, 0, 0, 0]),
+		"count %d values %s" % [fly.count(), fly.note_values()])
+	TestFixtures.check(res, "the money sprite strip loads",
+		MoneyFly.SPRITES != null and MoneyFly.SPRITES.get_size() == Vector2(256.0, 32.0),
+		"size %s" % [MoneyFly.SPRITES.get_size() if MoneyFly.SPRITES != null else Vector2.ZERO])
+	TestFixtures.check(res, "the gem sprite strip loads",
+		MoneyFly.GEM_SPRITES != null and MoneyFly.GEM_SPRITES.get_size() == Vector2(416.0, 32.0),
+		"size %s" % [MoneyFly.GEM_SPRITES.get_size() if MoneyFly.GEM_SPRITES != null else Vector2.ZERO])
 	GameState.bank_notes = 777
 	GameState.money_changed.emit(777)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "hud counter value follows money_changed while a fly is running",
-		money.text().contains("777") and fly.is_flying(), "text %s" % money.text())
+	var mid_run: bool = money.is_ticking() and money.shown() < 777
+	money.finish_ticks()
+	TestFixtures.check(res, "hud counter restarts its run on money_changed mid fly and lands on the bank",
+		mid_run and money.text().contains("777") and fly.is_flying(), "text %s" % money.text())
 	var done: Array[int] = []
 	fly.finished.connect(func(paid: int) -> void: done.append(paid))
 	fly.finish_now()
@@ -859,9 +1082,9 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		"done %s tint %s" % [done, money.tint()])
 	GameState.fly_money(-250)
 	await host.get_tree().process_frame
-	fly.set_time(0.0)
+	fly.set_time(fly.note_launch(0))
 	var loss_start: Vector2 = fly.note_position(0)
-	fly.set_time(MoneyFly.NOTE_SPAN)
+	fly.set_time(fly.note_launch(0) + fly.note_span(0))
 	var loss_end: Vector2 = fly.note_position(0)
 	TestFixtures.check(res, "hud money fly runs a spend out of the counter and tints it red",
 		fly.is_flying() and fly.amount() == -250
@@ -869,7 +1092,26 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 			and loss_start.is_equal_approx(fly.counter_point())
 			and loss_end.is_equal_approx(fly.note_start(0)),
 		"amount %d tint %s start %s end %s" % [fly.amount(), money.tint(), loss_start, loss_end])
-	fly.set_time(MoneyFly.DURATION - 0.001)
+	var leave_times: PackedFloat32Array = fly.tick_times()
+	var launch_ticks: bool = leave_times.size() == fly.count()
+	var leave_clock: float = leave_times[0]
+	for i in leave_times.size():
+		launch_ticks = launch_ticks and leave_times[i] == fly.note_launch(i)
+		leave_clock = minf(leave_clock, leave_times[i])
+	leave_clock += 0.001
+	var leave_expected: int = GameState.bank_notes + 250
+	for i in leave_times.size():
+		if leave_times[i] <= leave_clock:
+			leave_expected -= fly.note_value(i)
+	money._process(leave_clock)
+	TestFixtures.check(res, "a spend ticks at launch",
+		launch_ticks and money.shown() == leave_expected and money.shown() != GameState.bank_notes + 250,
+		"ticks at launch %s shown %d expected %d" % [launch_ticks, money.shown(), leave_expected])
+	money._process(fly.duration())
+	TestFixtures.check(res, "the ticks end as the last sprite leaves",
+		not money.is_ticking() and money.shown() == GameState.bank_notes,
+		"ticking %s shown %d bank %d" % [money.is_ticking(), money.shown(), GameState.bank_notes])
+	fly.set_time(fly.duration() - 0.001)
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
@@ -877,6 +1119,184 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		not fly.is_flying() and not fly.visible and done.size() == 2 and done[1] == -250
 			and money.tint().is_equal_approx(MoneyMenu.IDLE_COLOR),
 		"flying %s done %s tint %s" % [fly.is_flying(), done, money.tint()])
+	GameState.fly_money(2609)
+	var big_sum: int = 0
+	for v: int in fly.note_values():
+		big_sum += v
+	var big_times: PackedFloat32Array = fly.tick_times()
+	var big_times_ok: bool = big_times.size() == fly.count()
+	for t: float in big_times:
+		big_times_ok = big_times_ok and t <= fly.duration() + 0.0001
+	var mixed: bool = false
+	for i in fly.count():
+		mixed = mixed or fly.note_tier(i) != fly.note_tier(0)
+	money._process(fly.duration())
+	TestFixtures.check(res, "a big fly keeps its sprites capped, its values whole and its tiers shuffled",
+		fly.count() == MoneyFly.sprite_count(2609) and fly.count() <= MoneyFly.MAX_SPRITES and big_sum == 2609
+			and _sprites_valid(fly) and big_times_ok and mixed and money.shown() == GameState.bank_notes,
+		"count %d sum %d times %s mixed %s shown %d bank %d" % [fly.count(), big_sum, big_times_ok, mixed,
+			money.shown(), GameState.bank_notes])
+	fly.finish_now()
+	hud.queue_free()
+
+
+static func _tier_sum(counts: PackedInt32Array) -> int:
+	var n: int = 0
+	for c: int in counts:
+		n += c
+	return n
+
+
+static func _sprites_valid(fly: MoneyFly) -> bool:
+	var total: int = 0
+	var ok: bool = fly.count() > 0 and fly.note_values().size() == fly.count()
+	for i in fly.count():
+		var cell: int = fly.note_cell(i)
+		total += fly.note_value(i)
+		match fly.note_tier(i):
+			MoneyFly.TIER_GEM:
+				ok = ok and cell >= 0 and cell < MoneyFly.GEM_CELLS
+			MoneyFly.TIER_BUNDLE:
+				ok = ok and cell == MoneyFly.BUNDLE_CELL
+			MoneyFly.TIER_STACK:
+				ok = ok and cell == MoneyFly.STACK_CELL
+			MoneyFly.TIER_BILL:
+				ok = ok and cell >= MoneyFly.BILL_CELL_FIRST and cell < MoneyFly.BILL_CELL_FIRST + MoneyFly.BILL_CELLS
+			MoneyFly.TIER_COIN:
+				ok = ok and cell >= 0 and cell < MoneyFly.COIN_CELLS
+			_:
+				ok = false
+	return ok and total == absi(fly.amount())
+
+
+#A cued fly of N notes plays exactly N money sounds, one per counter step, and no launch cue.
+static func _case_tick_sounds(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	var money: MoneyMenu = hud.bottom_bar.money_menu()
+	var sounds: Array[AudioStream] = GameSfx.config.money.sounds
+	var plays: Array[int] = [0]
+	var on_play: Callable = func(stream: AudioStream, _bus: String, _pitch: float) -> void:
+		if sounds.has(stream):
+			plays[0] += 1
+	AudioManager.played.connect(on_play)
+	GameState.fly_money(10)
+	money._process(MoneyFly.DURATION)
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if node != money:
+			(node as MoneyMenu).finish_ticks()
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a cued fly of ten coins plays ten money sounds, one per sprite",
+		plays[0] == 10 and money.shown() == GameState.bank_notes, "%d plays" % plays[0])
+	hud.money_fly().finish_now()
+	plays[0] = 0
+	GameState.fly_money(137)
+	money._process(MoneyFly.DURATION)
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if node != money:
+			(node as MoneyMenu).finish_ticks()
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	AudioManager.played.disconnect(on_play)
+	TestFixtures.check(res, "a cued fly of 137 plays six money sounds, one per sprite",
+		plays[0] == 6 and money.shown() == GameState.bank_notes, "%d plays" % plays[0])
+	hud.money_fly().finish_now()
+	hud.queue_free()
+	await host.get_tree().process_frame
+
+
+static func _case_tick_values(res: Dictionary) -> void:
+	var up: Array[int] = MoneyMenu.tick_values(100, 350, 16)
+	var rising: bool = true
+	for i: int in range(1, up.size()):
+		rising = rising and up[i] >= up[i - 1]
+	TestFixtures.check(res, "sixteen counter ticks from 100 end on 350 and never fall",
+		up.size() == 16 and up[-1] == 350 and up[0] >= 100 and rising, str(up))
+	var down: Array[int] = MoneyMenu.tick_values(10, 7, 3)
+	TestFixtures.check(res, "three counter ticks from 10 end on 7", str(down) == "[9, 8, 7]", str(down))
+	var none: Array[int] = MoneyMenu.tick_values(10, 7, 0)
+	TestFixtures.check(res, "zero counter ticks give the target alone", str(none) == "[7]", str(none))
+
+
+#The HUD tip widgets in GameHUD wiring order, each with the text its tip must read.
+static func _tip_widgets(hud: GameHUD) -> Array[Array]:
+	return [[hud.bottom_bar.time_menu().calendar_button_node, CalendarButton.TOOLTIP],
+		[hud.mail_button, MailButton.MAIL_TIP], [hud.settings_button, SettingsButton.TOOLTIP],
+		[hud.bell_slot, NotificationBell.BELL_TIP],
+		[hud.bottom_bar.money_menu().expenses_label, MoneyMenu.EXPENSES_TIP]]
+
+
+static func _case_hud_tips(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	var tip: HudTooltip = hud.hud_tip
+	var opened: Array[String] = []
+	var bad: int = 0
+	var closed: bool = true
+	for pair: Array in _tip_widgets(hud):
+		var w: Control = pair[0]
+		w.mouse_entered.emit()
+		var ok: bool = w.tooltip_text == "" and tip.visible and tip.title_label.text == String(pair[1]) \
+			and tip.owner_widget() == w and not tip.get_global_rect().intersects(w.get_global_rect())
+		bad += 0 if ok else 1
+		opened.append("%s %s" % [w.name, ok])
+		w.mouse_exited.emit()
+		closed = closed and not tip.visible
+	TestFixtures.check(res, "H-new 1 each HUD tip widget has no engine tooltip and opens the HUD tip with its text",
+		bad == 0, ", ".join(opened))
+	TestFixtures.check(res, "H-new 2 leaving a HUD tip widget hides the tip", closed, "all hidden %s" % closed)
+	var gear: Control = hud.settings_button
+	var anchor: Rect2 = gear.get_global_rect()
+	tip.show_tip(anchor, SettingsButton.TOOLTIP)
+	var free_box: Rect2 = tip.get_global_rect()
+	var crowd: Array[Rect2] = [free_box.grow(2.0)]
+	tip.hide_tip()
+	tip.avoid_source = func() -> Array[Rect2]: return crowd
+	gear.mouse_entered.emit()
+	var box: Rect2 = tip.get_global_rect()
+	TestFixtures.check(res, "H-new 3 a crowd on the first side moves the box clear of it and of the anchor",
+		tip.visible and not box.intersects(crowd[0]) and not box.intersects(anchor),
+		"first %s box %s side %s" % [free_box, box, tip.side])
+	gear.mouse_exited.emit()
+	tip.avoid_source = hud.map_labels.shown_rects
+	var view: Rect2 = hud.root.get_viewport_rect()
+	var corners: Array[String] = []
+	bad = 0
+	for corner: Vector2 in [view.position, Vector2(view.end.x, view.position.y), Vector2(view.position.x, view.end.y),
+			view.end]:
+		var at: Rect2 = Rect2(corner.clamp(view.position, view.end - Vector2(40, 40)), Vector2(40, 40))
+		tip.show_tip(at, MoneyMenu.EXPENSES_TIP)
+		var inside: bool = view.encloses(tip.get_global_rect())
+		bad += 0 if inside else 1
+		corners.append("%s %s" % [corner, inside])
+	tip.hide_tip()
+	TestFixtures.check(res, "H-new 4 the HUD tip box stays inside the viewport at the four window corners",
+		bad == 0, ", ".join(corners))
+	var labels: MapLabels = hud.map_labels
+	var old_visible: PackedInt32Array = labels._visible.duplicate()
+	var old_rects: Array[Rect2] = labels._rects.duplicate()
+	var stubbed: bool = labels.shown_rects().is_empty()
+	if stubbed:
+		labels._rects = [Rect2(40, 40, 60, 20)]
+		labels._visible = PackedInt32Array([0])
+	var first: int = labels.visible_records()[0]
+	var under: Rect2 = labels.shown_rects()[0]
+	labels.set_cover(Rect2(under.end + Vector2(4, 4), Vector2(30, 30)))
+	var apart: bool = not labels.faded(first)
+	labels.set_cover(under.grow(-2.0))
+	var dim: bool = labels.faded(first)
+	labels.set_cover(Rect2())
+	var clear: bool = not labels.faded(first)
+	if stubbed:
+		labels._visible = old_visible
+		labels._rects = old_rects
+		labels.set_cover(Rect2())
+	TestFixtures.check(res, "H-new 5 set_cover fades the label under the rect only and Rect2() clears it",
+		apart and dim and clear, "record %d stub %s apart %s faded %s cleared %s" % [first, stubbed, apart, dim, clear])
 	hud.queue_free()
 
 
@@ -912,3 +1332,73 @@ static func _case_tile_ids(res: Dictionary) -> void:
 		"first %s" % str(Icons.tex(want[0]).get_size()))
 	TestFixtures.check(res, "every tile id bakes to 64 x 64 at 4 px per art pixel", bake_ok,
 		"first %s" % str(Icons.baked(want[0], 4, Icons.MODE_PLAIN).get_size()))
+
+
+#A plans trip taken from a result: closing My Mercday reopens that result on the contract board, and
+#only once. A swap to another viewer, an empty hold and a claimed entry all reopen nothing.
+static func _case_plan_return(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	var seeded: Array[int] = ResultsPreview.seed_results()
+	await host.get_tree().process_frame
+	if seeded.is_empty():
+		TestFixtures.check(res, "the plans return case has a result to trip from", false, "none seeded")
+		hud.queue_free()
+		return
+	var entry_id: int = seeded[0]
+	GameState.hold_result_return(entry_id)
+	GameState.go_to_plans({"tab": "plans"})
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud keeps the held result while My Mercday is up",
+		_shows(hud, &"mercday") and GameState.result_return_id == entry_id,
+		"content %s held %d" % [hud.popup().current(), GameState.result_return_id])
+	hud.open_viewer(&"mercs")
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "leaving My Mercday for another viewer drops the held result",
+		_shows(hud, &"mercs") and GameState.result_return_id == -1,
+		"content %s held %d" % [hud.popup().current(), GameState.result_return_id])
+	hud.popup().close()
+	GameState.hold_result_return(entry_id)
+	GameState.go_to_plans({"tab": "plans"})
+	await host.get_tree().process_frame
+	hud.popup().close()
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	var board: ContractViewer = hud.popup().current() as ContractViewer
+	var replay: ContractResults = null
+	if board != null:
+		replay = board.results_panel() as ContractResults
+	TestFixtures.check(res, "closing My Mercday reopens the held result on the contract board",
+		replay != null and replay.result() != null and replay.result().entry_id == entry_id,
+		"content %s panel %s" % [hud.popup().current(), replay])
+	TestFixtures.check(res, "the reopened result claims itself and clears the hold",
+		GameState.result_return_id == -1 and not GameState.is_unclaimed(entry_id),
+		"held %d unclaimed %s" % [GameState.result_return_id, GameState.is_unclaimed(entry_id)])
+	if board != null:
+		board.close_results()
+	hud.popup().close()
+	await host.get_tree().process_frame
+	GameState.go_to_plans({"tab": "plans"})
+	await host.get_tree().process_frame
+	hud.popup().close()
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a second My Mercday close with nothing held reopens nothing",
+		not hud.popup().is_open() and hud.popup().current() == null,
+		"open %s content %s" % [hud.popup().is_open(), hud.popup().current()])
+	GameState.result_return_id = entry_id
+	GameState.go_to_plans({"tab": "plans"})
+	await host.get_tree().process_frame
+	hud.popup().close()
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a claimed entry held for the return reopens nothing",
+		not hud.popup().is_open() and GameState.result_return_id == -1,
+		"open %s held %d" % [hud.popup().is_open(), GameState.result_return_id])
+	for id: int in GameState.unclaimed_ids():
+		GameState.mark_seen(id)
+	hud.queue_free()
+	await host.get_tree().process_frame
+	GameState.set_speed(ClockRunner.Speed.PAUSE)

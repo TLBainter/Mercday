@@ -1,9 +1,9 @@
 @tool
 class_name ContractBuilder extends Control
 
-#The Contract Builder shell: six pages walked only with Previous and Next, one ContractDraft, and an
-#autosave of that draft. Confirm writes the row (ContractRowWriter), rebuilds the contract resources
-#(ContractRebuild), clears the draft and shows page 1.
+#The Contract Builder shell: six pages walked with Previous, Next and the tabs, one ContractDraft, and an
+#autosave of that draft. A tab jumps back any time and forward only through complete pages. Confirm writes
+#the row (ContractRowWriter), rebuilds the contract resources (ContractRebuild), clears the draft and shows page 1.
 
 const DRAFT_PATH: String = "user://contract_builder_draft.json"
 const PAGE_KEYS: Array[StringName] = [&"overview", &"location", &"target", &"completion",
@@ -14,6 +14,8 @@ const STATUS_CLEARED: String = "Cleared"
 const STATUS_WROTE: String = "Wrote %s"
 const STATUS_REPLACED: String = "Replaced %s"
 const STATUS_REBUILD_SKIPPED: String = "rebuild skipped"
+const STATUS_CHECKS_REPLACED: String = "; replaced %d check(s)"
+const STATUS_CHECKS_RENAMED: String = ", renamed %d"
 const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
 const BUTTON_SIZE: Vector2 = Vector2(120, 36)
 
@@ -29,6 +31,7 @@ var index: int = 0
 var _previous: BevelButton = null
 var _next: BevelButton = null
 var _confirm: BevelButton = null
+var _probing: bool = false
 
 @onready var _page_count: Label = get_node("Margin/Column/TitleRow/PageCount") as Label
 @onready var _tabs: TabStrip = get_node("Margin/Column/Tabs") as TabStrip
@@ -42,6 +45,7 @@ func _ready() -> void:
 		return
 	_build_buttons()
 	_build_pages()
+	_tabs.tab_changed.connect(_on_tab_changed)
 	restore_draft()
 	show_page(draft.page, false)
 
@@ -88,10 +92,10 @@ func show_page(i: int, autosave: bool = true) -> void:
 	for p: int in range(pages.size()):
 		pages[p].visible = p == index
 	pages[index].load_draft(draft)
-	var key: StringName = PAGE_KEYS[index]
-	_tabs.set_active(key)
-	for other: StringName in PAGE_KEYS:
-		_tabs.set_locked(other, other != key)
+	_tabs.set_active(PAGE_KEYS[index])
+	var last: int = furthest()
+	for p: int in range(PAGE_KEYS.size()):
+		_tabs.set_locked(PAGE_KEYS[p], p > last)
 	_page_count.text = "Page %d of %d" % [index + 1, pages.size()]
 	_refresh_nav()
 	if autosave:
@@ -112,6 +116,44 @@ func go_previous() -> void:
 	show_page(index - 1)
 
 
+func jump_to(i: int) -> void:
+	if pages.is_empty() or i == index or i < 0 or i >= pages.size():
+		return
+	if i > index and not reachable(i):
+		return
+	pages[index].store_draft(draft)
+	show_page(i)
+
+
+#Hidden pages are loaded from the draft so their is_complete reads the current state.
+func reachable(i: int) -> bool:
+	pages[index].store_draft(draft)
+	_probing = true
+	var ok: bool = true
+	for p: int in range(index, mini(i, pages.size())):
+		if p != index:
+			pages[p].load_draft(draft)
+		if not pages[p].is_complete():
+			ok = false
+			break
+	_probing = false
+	return ok
+
+
+func furthest() -> int:
+	pages[index].store_draft(draft)
+	_probing = true
+	var last: int = pages.size() - 1
+	for p: int in range(index, pages.size() - 1):
+		if p != index:
+			pages[p].load_draft(draft)
+		if not pages[p].is_complete():
+			last = p
+			break
+	_probing = false
+	return last
+
+
 #Saved before the write, so a refused or failed write leaves the draft on disk and in the pages.
 func confirm() -> void:
 	if pages.is_empty() or index != pages.size() - 1 or not pages[index].is_complete():
@@ -125,6 +167,10 @@ func confirm() -> void:
 	var done: String = STATUS_WROTE % String(written["name"])
 	if bool(written["replaced"]):
 		done = STATUS_REPLACED % draft.source_name
+	if int(written["checks_replaced"]) > 0:
+		done += STATUS_CHECKS_REPLACED % int(written["checks_replaced"])
+	if int(written["checks_renamed"]) > 0:
+		done += STATUS_CHECKS_RENAMED % int(written["checks_renamed"])
 	var rebuild: String = STATUS_REBUILD_SKIPPED
 	if rebuild_on_confirm:
 		rebuild = ContractRebuild.summary_text(ContractRebuild.run())
@@ -170,8 +216,12 @@ func restore_draft() -> bool:
 	return true
 
 
+func _on_tab_changed(key: StringName) -> void:
+	jump_to(PAGE_KEYS.find(key))
+
+
 func _on_page_changed() -> void:
-	if pages.is_empty():
+	if pages.is_empty() or _probing:
 		return
 	pages[index].store_draft(draft)
 	_refresh_nav()

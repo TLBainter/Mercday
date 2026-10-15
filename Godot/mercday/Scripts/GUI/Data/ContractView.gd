@@ -24,7 +24,7 @@ var expires_in_hours: float = 0.0
 #The campaign minute the posting closes; -1 when the view has no deadline.
 var expires_minute: int = -1
 var status: int = GuiTypes.ContractStatus.AVAILABLE
-var urgency: int = GuiTypes.Urgency.NONE
+var urgency: int = GuiTypes.Urgency.LOW
 var merc_min: int = 1
 var merc_max: int = MERC_CAP
 var description: String = ""
@@ -36,6 +36,8 @@ var issuer_class: String = ""
 var story: bool = false
 #A Local contract runs at the guild home: distance 0, no travel and no field respite.
 var local: bool = false
+#Unsavory percent 0..100 from the contract; no panel shows it yet.
+var unsavory: int = 0
 var image: String = ""
 var recommended_knowledges: Array[BonusEntry] = []
 var recommended_tools: Array[BonusEntry] = []
@@ -74,6 +76,7 @@ static func from_entry(entry: BoardEntry, now: int) -> ContractView:
 	view.type = data.contract_type
 	view.story = data.story
 	view.local = data.local
+	view.unsavory = data.unsavory
 	view.issuer_class = data.issuer.strip_edges() if data.issuer_type == "person" else ""
 	view.location = data.location_a
 	view.name = posting_title(data)
@@ -128,6 +131,7 @@ static func from_sample(d: Dictionary) -> ContractView:
 	view.issuer_type = kind_word(d.get("issuer_type", ""))
 	view.story = bool(d.get("story", false))
 	view.local = bool(d.get("local", false))
+	view.unsavory = clampi(int(d.get("unsavory", 0)), 0, 100)
 	view.image = str(d.get("image", ""))
 	view.closed_minute = int(d.get("closed_minute", -1))
 	view.campaign_id = int(d.get("campaign_id", 0))
@@ -175,11 +179,13 @@ static func outcome_from_text(text: String) -> String:
 
 static func urgency_from_text(text: String) -> int:
 	match text.strip_edges():
-		"Low":
-			return GuiTypes.Urgency.LOW
+		"Medium":
+			return GuiTypes.Urgency.MEDIUM
 		"High":
 			return GuiTypes.Urgency.HIGH
-	return GuiTypes.Urgency.NONE
+		"Extreme":
+			return GuiTypes.Urgency.EXTREME
+	return GuiTypes.Urgency.LOW
 
 
 func status_text() -> String:

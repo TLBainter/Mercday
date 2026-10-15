@@ -25,6 +25,7 @@ static func run() -> bool:
 	_case_whip_pull(res)
 	_case_resolve_hit(res)
 	_case_formula_kinds(res)
+	_case_crit_max_routing(res)
 	return TestFixtures.summarize(res, "CHECK")
 
 
@@ -560,3 +561,56 @@ static func _case_formula_kinds(res: Dictionary) -> void:
 	TestFixtures.check(res, "target terms are not check kinds", none.is_empty(), "got [%s]" % ", ".join(none))
 	TestFixtures.check(res, "a blank formula names no check", FormulaEventResolver.check_kinds("").is_empty(),
 		"blank formula")
+
+
+#A banked crit reward routes a pool maximum to a flat bonus and a core ceiling to max_stats.
+static func _apply_crit(merc: MercenaryData, token: String) -> Array[String]:
+	merc.pending_crit_rewards.assign([{"effect_dsl": token, "frequency": "Repeat"}])
+	return CriticalSuccessSystem.apply_pending(merc)
+
+
+static func _case_crit_max_routing(res: Dictionary) -> void:
+	var pool_m := TestFixtures.level_merc("CritPool", false)
+	var before_hp: int = int(pool_m.stats.get("maximum_hit_points", 0))
+	var pool_lines: Array[String] = _apply_crit(pool_m, "stat:max_hp:+1")
+	TestFixtures.check(res, "a crit max hp reward raises the hit point pool",
+		int(pool_m.stats.get("maximum_hit_points", 0)) == before_hp + 1,
+		"maximum_hit_points %d vs base %d, applied [%s]"
+		% [int(pool_m.stats.get("maximum_hit_points", 0)), before_hp, ", ".join(pool_lines)])
+	TestFixtures.check(res, "a crit max hp reward writes no max_hp key",
+		not pool_m.max_stats.has("max_hp")
+		and int(pool_m.stat_flat_bonuses.get("maximum_hit_points", 0)) == 1,
+		"max_stats has max_hp %s, flat %s" % [str(pool_m.max_stats.has("max_hp")),
+		str(pool_m.stat_flat_bonuses.get("maximum_hit_points", 0))])
+
+	var core_m := TestFixtures.level_merc("CritCore", false)
+	var before_vigor: int = int(core_m.max_stats.get("max_vigor", 0))
+	var applied: Array[String] = _apply_crit(core_m, "stat:max_vigor:+1")
+	TestFixtures.check(res, "a crit core reward still writes max_stats",
+		int(core_m.max_stats.get("max_vigor", 0)) == before_vigor + 1
+		and not core_m.stat_flat_bonuses.has("max_vigor"),
+		"max_vigor %d vs base %d, flat has max_vigor %s" % [int(core_m.max_stats.get("max_vigor", 0)),
+		before_vigor, str(core_m.stat_flat_bonuses.has("max_vigor"))])
+	TestFixtures.check(res, "a crit max reward label is unchanged",
+		applied.size() == 1 and applied[0] == "+1 Maximum Vigor",
+		"applied [%s]" % ", ".join(applied))
+
+	var row: Dictionary = {}
+	for option: Dictionary in DataManager.critical_success_options:
+		if str(option.get("effect_dsl", "")).begins_with("stat:max_"):
+			row = option
+			break
+	if row.is_empty():
+		TestFixtures.check(res, "Critical Successes.tsv carries a stat:max_ row", false,
+			"options %d, none begins with stat:max_" % DataManager.critical_success_options.size())
+		return
+	var parts: PackedStringArray = str(row["effect_dsl"]).split(":")
+	var sheet_key: String = parts[1]
+	var amount: int = int(parts[2].substr(1)) * (1 if parts[2].begins_with("+") else -1)
+	var sheet_m := TestFixtures.level_merc("CritSheet", false)
+	var before_sheet: int = int(sheet_m.max_stats.get(sheet_key, 0))
+	var sheet_lines: Array[String] = _apply_crit(sheet_m, str(row["effect_dsl"]))
+	TestFixtures.check(res, "a shipped crit row still raises its ceiling",
+		int(sheet_m.max_stats.get(sheet_key, 0)) == before_sheet + amount,
+		"%s %d vs base %d, wanted %+d, applied [%s]" % [sheet_key,
+		int(sheet_m.max_stats.get(sheet_key, 0)), before_sheet, amount, ", ".join(sheet_lines)])

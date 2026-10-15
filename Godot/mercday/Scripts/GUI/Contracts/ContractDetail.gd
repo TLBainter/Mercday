@@ -332,7 +332,7 @@ func _fill_cards() -> void:
 		StatCard.hours_text(view.completion_hours), "")
 	var distance: String = LOCAL_TEXT if view.local else "%d km" % view.distance_km
 	card(CARD_DISTANCE).set_card("Distance", distance, view.location)
-	var urgency: String = str(GuiTypes.URGENCY_NAMES.get(view.urgency, "None"))
+	var urgency: String = str(GuiTypes.URGENCY_NAMES.get(view.urgency, "Low"))
 	card(CARD_URGENCY).set_card("Urgency", urgency, "", GuiTypes.urgency_color(view.urgency))
 
 

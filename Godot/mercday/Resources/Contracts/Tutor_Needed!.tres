@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Tutor Needed!"
+level_min = 0
+level_max = 12
+issuer_type = "person"
+issuer = "Commoner, Aristocrat, Noble"
+difficulty_min = 0.5
+difficulty_max = 5.0
+story = false
+style = "check"
+roles = Array[String]([])
+required_roles = Array[String]([])
+target = ""
+completion = "check:Tutor"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["Please educate my idiot son. He is genuinely hopeless.", "I could really use some help preparing for an important exam I have coming up.", "I want to impress my teacher! They think I'm bound for failure, so I want to show them I've got what it takes. Help me study!", "I will pay you well if you spend some time assisting me with my studies. I'm struggling with a couple of difficulty subjects.", "We need an in-house tutor for a couple of days. Send your smartest to assist students with much-needed after-hours study periods.", "So, it turns out our last teacher was just putting on puppet shows for their students and many are very behind. Help us get them up to speed quickly!"])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade", "Buern", "Vaernebo"])
+terrain_odds = Array[Dictionary]([{
+"area": "Urban",
+"percent": 100
+}])
+reward_notes = 0
+max_mercs = 1
+min_mercs = 1
+local = false
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

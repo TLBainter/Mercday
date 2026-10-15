@@ -54,10 +54,23 @@ func face(b: PixelMeshBuilder, p: PixelPart, face_name: String, code: int, pts: 
 	var tex: Dictionary = tex_of(p, face_name)
 	var tint: Color = tint_of(p, face_name)
 	var tiled: bool = b.is_tiled(tex)
+	var push: float = float(p.extra.get("push_" + face_name, 0.0))
+	if push != 0.0:
+		pts = pushed(pts, push)
 	if tri and tiled and not tex.is_empty():
 		split(b, pts, code, b.rect_for(tex), tint)
 	else:
-		b.quad(pts, code, tex, tint, tiled, Rect2i())
+		b.quad(pts, code, tex, tint, tiled, Rect2i(), float(p.extra.get("u0_" + face_name, 0.0)))
+
+
+#Moves a face out along its normal by push model units (PixelKitOpenings coplanar fix).
+func pushed(pts: Array[Vector3], push: float) -> Array[Vector3]:
+	var n: Vector3 = (pts[2] - pts[0]).cross(pts[1] - pts[0]).normalized()
+	var mid: Vector3 = (pts[0] + pts[1] + pts[2] + pts[3]) / 4.0
+	if n.dot(mid - Vector3(cx, (y0 + y1) / 2.0, cz)) < 0.0:
+		n = -n
+	var off: Vector3 = Vector3(n.x * K, n.y * KY, n.z * K) * push
+	return quad4(pts[0] + off, pts[1] + off, pts[2] + off, pts[3] + off)
 
 
 func split(b: PixelMeshBuilder, pts: Array[Vector3], code: int, r: Rect2i, tint: Color) -> void:
@@ -71,10 +84,10 @@ func split(b: PixelMeshBuilder, pts: Array[Vector3], code: int, r: Rect2i, tint:
 	var nv: int = maxi(1, ceili(hq / th - 0.02))
 	for i: int in nu:
 		var ua: float = float(i) * tw / wq
-		var ub: float = minf(1.0, float(i + 1) * tw / wq)
+		var ub: float = 1.0 if i == nu - 1 else minf(1.0, float(i + 1) * tw / wq)
 		for j: int in nv:
 			var vb: float = 1.0 - float(j) * th / hq
-			var va: float = maxf(0.0, 1.0 - float(j + 1) * th / hq)
+			var va: float = 0.0 if j == nv - 1 else maxf(0.0, 1.0 - float(j + 1) * th / hq)
 			var cell: Array[Vector3] = quad4(bilerp(pts, ua, va), bilerp(pts, ua, vb), bilerp(pts, ub, va),
 				bilerp(pts, ub, vb))
 			b.emit_quad(cell, code, r, tint, (ub - ua) * wq, (vb - va) * hq)

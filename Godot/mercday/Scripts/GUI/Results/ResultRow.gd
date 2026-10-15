@@ -17,8 +17,6 @@ const XP_SEGMENT_GAP: float = 2.0
 const XP_HI: Color = Color(1.0, 1.0, 1.0, 0.3)
 const XP_LO: Color = Color(0.0, 0.0, 0.0, 0.25)
 const XP_HI_PX: float = 3.0
-const RES_HI_PX: float = 2.0
-const RES_LO: Color = Color(0.0, 0.0, 0.0, 0.3)
 const LEVEL_BEVEL: float = 2.0
 const LEVEL_HI: Color = GuiColors.ORANGE_HI
 const LEVEL_LO: Color = GuiColors.ORANGE_LO
@@ -139,10 +137,12 @@ func apply_time(t: float) -> void:
 	mvp_label.visible = ResultsTimeline.mvp_on(_member, t, _failed)
 	for row: Dictionary in _bars:
 		var stats: Vector3i = _stats(String(row["key"]))
-		var value: float = ResultsTimeline.bar_value(stats.z, stats.x, t)
-		row["fill"] = clampf(value / maxf(1.0, float(stats.y)), 0.0, 1.0)
-		(row["value"] as Label).text = "%d/%d" % [int(round(value)), stats.y]
-		(row["bar"] as Control).queue_redraw()
+		var shown_now: int = int(round(ResultsTimeline.bar_value(stats.z, stats.x, t)))
+		var bar: ResourceBar = row["bar"] as ResourceBar
+		bar.max_value = stats.y
+		bar.current = shown_now
+		row["fill"] = clampf(float(shown_now) / maxf(1.0, float(stats.y)), 0.0, 1.0)
+		(row["value"] as Label).text = "%d/%d" % [shown_now, stats.y]
 	xp_bar.queue_redraw()
 	level_label.queue_redraw()
 	plate.queue_redraw()
@@ -223,6 +223,13 @@ func bar_fill(key: String) -> float:
 	return 0.0
 
 
+func bar_node(key: String) -> ResourceBar:
+	for row: Dictionary in _bars:
+		if String(row["key"]) == key:
+			return row["bar"] as ResourceBar
+	return null
+
+
 func bar_text(key: String) -> String:
 	for row: Dictionary in _bars:
 		if String(row["key"]) == key:
@@ -248,16 +255,15 @@ func _collect_bars() -> void:
 		var holder: HBoxContainer = bars_col.get_child(i) as HBoxContainer
 		if holder == null:
 			continue
-		var bar: Control = holder.get_node("Bar") as Control
+		var bar: ResourceBar = holder.get_node("Bar") as ResourceBar
 		var row: Dictionary = {
 			"key": BAR_KEYS[i],
-			"color": colors[i],
 			"bar": bar,
 			"value": holder.get_node("Value") as Label,
 			"fill": 0.0,
 		}
+		bar.fill_color = colors[i]
 		_bars.append(row)
-		bar.draw.connect(_on_res_draw.bind(row))
 
 
 #Now, max and the value before the contract for one bar, read off the member fields named after
@@ -303,18 +309,6 @@ func _on_xp_draw() -> void:
 	BevelButton.paint_ring(xp_bar, rect, BAR_TRACK, BAR_RING_PX)
 	if _glow:
 		BevelButton.paint_ring(xp_bar, rect, MVP_HI, BAR_RING_PX)
-
-
-func _on_res_draw(row: Dictionary) -> void:
-	var bar: Control = row["bar"] as Control
-	var rect := Rect2(Vector2.ZERO, bar.size)
-	bar.draw_rect(rect, BAR_TRACK)
-	var width: float = rect.size.x * clampf(float(row["fill"]), 0.0, 1.0)
-	if width > 0.0:
-		bar.draw_rect(Rect2(0.0, 0.0, width, rect.size.y), row["color"] as Color)
-		BevelButton.paint_edges(bar, Rect2(0.0, 0.0, width, rect.size.y), XP_HI, RES_LO, RES_HI_PX,
-			BevelButton.BEVEL_TOP | BevelButton.BEVEL_BOTTOM)
-	BevelButton.paint_edges(bar, rect, BAR_RING, BAR_RING, BAR_RING_PX)
 
 
 func _on_level_draw() -> void:

@@ -4,9 +4,6 @@ class_name AttributeBox extends PanelContainer
 #The maximum only shows in the tooltip (Q16). The number is what the test upgrade sells, so a box
 #whose entitlement key is unmet keeps its abbreviation and shows the lock where the number sat.
 
-const ABBREVIATIONS: Dictionary = {
-	"cognition": "CGN", "dexterity": "DEX", "vigor": "VGR", "wile": "WIL",
-}
 const FULL_NAMES: Dictionary = {
 	"cognition": "Cognition", "dexterity": "Dexterity", "vigor": "Vigor", "wile": "Wile",
 }
@@ -66,7 +63,7 @@ func lock_key() -> String:
 func _refresh() -> void:
 	if not is_node_ready():
 		return
-	abbr_label.text = String(ABBREVIATIONS.get(attribute_key, ""))
+	abbr_label.text = String(MercLocks.ATTR_ABBREVIATIONS.get(attribute_key, ""))
 	value_label.text = str(current)
 	gate.fill(lock)
 	var shut: bool = gate.is_locked()

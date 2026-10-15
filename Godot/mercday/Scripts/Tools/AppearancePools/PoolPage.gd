@@ -6,6 +6,9 @@ class_name PoolPage extends VBoxContainer
 
 signal edited
 
+const HIGHLIGHT: Color = Color(0.35, 0.65, 0.35, 0.30)
+const HIGHLIGHT_META: StringName = &"pool_highlight"
+
 var profile: AppearanceProfile = null
 var built: bool = false
 
@@ -51,3 +54,20 @@ static func weight_box(max_value: float, step: float) -> SpinBox:
 	box.max_value = max_value
 	box.step = step
 	return box
+
+
+static func set_highlight(target: Control, on: bool) -> void:
+	target.set_meta(HIGHLIGHT_META, on)
+	var draw_call: Callable = PoolPage._draw_highlight.bind(target)
+	if not target.draw.is_connected(draw_call):
+		target.draw.connect(draw_call)
+	target.queue_redraw()
+
+
+static func is_highlighted(target: Control) -> bool:
+	return bool(target.get_meta(HIGHLIGHT_META, false))
+
+
+static func _draw_highlight(target: Control) -> void:
+	if is_highlighted(target):
+		target.draw_rect(Rect2(Vector2.ZERO, target.size), HIGHLIGHT)

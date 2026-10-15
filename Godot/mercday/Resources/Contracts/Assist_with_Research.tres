@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="ContractData" format=3]
+
+[ext_resource type="Script" uid="uid://da43dc1r0v65k" path="res://Scripts/Resources/ContractData.gd" id="1_ContractData"]
+
+[resource]
+script = ExtResource("1_ContractData")
+contract_type = "Help"
+contract_name = "Assist with Research"
+level_min = 0
+level_max = 4
+issuer_type = "person"
+issuer = "Commoner"
+difficulty_min = 0.5
+difficulty_max = 0.5
+story = false
+style = "check"
+roles = Array[String]([])
+required_roles = Array[String]([])
+target = ""
+completion = "check:Research"
+event_config = ""
+time_minutes = 0
+consequence = ""
+descriptions = Array[String](["I'm conducting research at the local library and could use some assistance. Someone to bounce ideas off of, you know? Lend me your ear!", "I've made an incredible discovery but need more testing. Assist with my research, please!", "I'm a teacher's assistant at the local school and the teacher has tasked me with researching for him. However, I do not feel like it. Do it for me and you'll be rewarded!", "All these books I'm carrying are so heavy! Be my research assistant so I don't have to lug literature around on my own, would you?", "Need assistance with research. Pays well. Okay, it pays fine. Okay, there's very little pay, but isn't work its own reward?", "The government is going to revoke our grant if we don't procure some meaningful results soon! Help us accelerate our research!", "Help my son with his science fair project! It's due soon, so we can't dally!"])
+primary_event_pool = Array[String]([])
+mishap_pool = Array[String]([])
+stat_boosts = {}
+circumstance_boosts = {}
+tool_boosts = {}
+knowledge_boosts = {}
+tradition_boosts = {}
+penalties = Array[Dictionary]([])
+description_template = ""
+target_categories = Array[String]([])
+possible_traits = Array[String]([])
+possible_locations = Array[String](["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade", "Buern", "Vaernebo", "Cyfrolaef"])
+terrain_odds = Array[Dictionary]([{
+"area": "Urban",
+"percent": 99
+}, {
+"area": "Forest",
+"percent": 1
+}])
+reward_notes = 0
+max_mercs = 1
+min_mercs = 1
+local = true
+difficulty = 0.0
+contract_level = 0
+unsavory = 0
+assigned_primary_event = ""
+rolled_mishaps = Array[String]([])
+location_a = ""
+location_b = ""
+description = ""
+target_name = ""
+requestor_name = ""
+team_uids = Array[int]([])
+status = "Type"
+rescue_merc_uid = 0
+rescue_kind = ""
+rescue_merc_name = ""

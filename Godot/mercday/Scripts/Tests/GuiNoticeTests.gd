@@ -389,8 +389,8 @@ static func _case_result_split(res: Dictionary, host: Node) -> void:
 		_member(3, "Escort", 2, 0, held)]
 	failure.pick_mvp()
 	failure.assign_pay()
-	TestFixtures.check(res, "a failure pays no bonus and names no MVP",
-		failure.bonus() == 0 and failure.mvp_member() == null and _pays(failure) == [0, 0, 0]
+	TestFixtures.check(res, "a failure pays no bonus and names its first living member MVP",
+		failure.bonus() == 0 and failure.mvp_member() == failure.members[0] and _pays(failure) == [0, 0, 0]
 			and failure.net() == -150 and failure.guild_share() == -150,
 		"bonus %d, net %d" % [failure.bonus(), failure.net()])
 	TestFixtures.check(res, "a failure flies nothing and still owes its expenses",
@@ -535,8 +535,8 @@ static func _case_preview(res: Dictionary, host: Node) -> void:
 	var want: Array[int] = [ResultMemberData.Fate.ALIVE, ResultMemberData.Fate.DEAD,
 		ResultMemberData.Fate.CAPTURED, ResultMemberData.Fate.ALIVE]
 	TestFixtures.check(res, "the failure sample loses one merc and has one taken",
-		loss.failed and loss.reward == 0 and loss.bonus() == 0 and loss.mvp_member() == null
-			and fates == want.slice(0, loss.members.size())
+		loss.failed and loss.reward == 0 and loss.bonus() == 0 and loss.mvp_member() != null
+			and loss.mvp_member().alive() and fates == want.slice(0, loss.members.size())
 			and loss.members[1].hp.x == 0 and loss.fly_amount() == 0
 			and loss.outcome_amount() == -loss.expenses,
 		"fates %s, hp %d, fly %d" % [str(fates), loss.members[1].hp.x, loss.fly_amount()])
@@ -1111,12 +1111,13 @@ static func _case_postings(res: Dictionary, host: Node) -> void:
 			rows.append(row)
 	var counted: int = rows[0].count() if rows.size() == 1 else -1
 	TestFixtures.check(res, "an 8:00 refill rings one new postings row counting every posting",
-		freed == POSTINGS_FREED and total >= freed and rows.size() == 1 and counted == total
+		freed == POSTINGS_FREED and total >= 1 and rows.size() == 1 and counted == total
 			and rows[0].trigger_id == TrynnCalendar.day_index(due) and rows[0].kind == "Contract",
 		"freed %d, posted %s, rows %d, count %d" % [freed, str(posted), rows.size(), counted])
 	if rows.size() == 1:
 		TestFixtures.check(res, "the new postings row reads its count in the title",
-			rows[0].title_text() == "%d new contracts on the board" % total, rows[0].title_text())
+			rows[0].title_text() == ("1 new contract on the board" if total == 1
+				else "%d new contracts on the board" % total), rows[0].title_text())
 
 
 #Item 11 dot hand-off: the bell's unread dot sits inward from the corner, matching the stage 1

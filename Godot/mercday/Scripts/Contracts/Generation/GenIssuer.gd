@@ -2,6 +2,18 @@ class_name GenIssuer
 #Picks the issuer seat of a posting, weighted by seat satisfaction and its group's record.
 
 
+#A row's Issuer cell may list several names; a posting takes one. A null rng draws with the global randi().
+static func choose_name(cell: String, rng: RandomNumberGenerator) -> String:
+	var names: Array[String] = TsvReader.split_field(cell)
+	if names.is_empty():
+		return ""
+	if names.size() == 1:
+		return names[0]
+	if rng == null:
+		return names[randi() % names.size()]
+	return names[rng.randi_range(0, names.size() - 1)]
+
+
 static func weight(id: int, now: int) -> float:
 	var sat: float = maxf(GenConstants.ISSUER_MIN_WEIGHT, IssuerOpinion.satisfaction(id) / 100.0)
 	return sat * (GenConstants.ISSUER_GROUP_BASE + IssuerOpinion.group_blended(IssuerOpinion.group_of(id), now))

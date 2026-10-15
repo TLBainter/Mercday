@@ -17,6 +17,8 @@
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Notifications/NotificationBell.tscn" id="15"]
 [ext_resource type="PackedScene" uid="uid://pkvbhlksaov7" path="res://Scenes/Map/MapView.tscn" id="16"]
 [ext_resource type="Script" uid="uid://do7gkytp4a7aa" path="res://Scripts/GUI/HUD/MainMenuToggle.gd" id="17"]
+[ext_resource type="PackedScene" path="res://Scenes/Map/MapLabels.tscn" id="18"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/HUD/HudTooltip.tscn" id="wp7_tip"]
 
 [node name="GameHUD" type="CanvasLayer" unique_id=380100042]
 script = ExtResource("1")
@@ -39,11 +41,10 @@ mouse_filter = 2
 color = Color(0.062745, 0.101961, 0.188235, 1)
 
 [node name="MapView" parent="Root" unique_id=1494363019 instance=ExtResource("16")]
-layout_mode = 0
-anchors_preset = 0
-grow_horizontal = 1
-grow_vertical = 1
 mouse_filter = 1
+
+[node name="MapLabels" parent="Root" unique_id=1887234561 instance=ExtResource("18")]
+map_view_path = NodePath("../MapView")
 
 [node name="MenuGrid" parent="Root" unique_id=244956908 instance=ExtResource("3")]
 z_index = 3
@@ -134,3 +135,6 @@ anchors_preset = 0
 
 [node name="MercdaveLayer" parent="Root" unique_id=347319157 instance=ExtResource("9")]
 anchors_preset = 0
+
+[node name="HudTooltip" parent="Root" instance=ExtResource("wp7_tip")]
+visible = false

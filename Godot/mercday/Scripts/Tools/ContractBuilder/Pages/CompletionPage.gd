@@ -6,7 +6,6 @@ class_name CompletionPage extends BuilderPage
 
 const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
 const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
-const BUILDER_SCENE: PackedScene = preload("res://Scenes/Tools/CheckBuilder.tscn")
 const CAPTION_WIDTH: float = 150.0
 const ROW_HEIGHT: float = 30.0
 const ROW_GAP: int = 10
@@ -27,6 +26,11 @@ const NEW_LABEL: String = "%s (new)"
 const MISSING_LABEL: String = "%s (not in sheet)"
 const BUILD_TEXT: String = "Build new"
 const EDIT_TEXT: String = "Edit new"
+const EDIT_SHEET_TEXT: String = "Edit"
+const EDITED_LABEL: String = "%s (edited)"
+const RENAMED_LABEL: String = "%s (edited, was %s)"
+const EDITED_TEXT: String = "Check %s will be replaced in Checks.tsv on Confirm."
+const RENAMED_TEXT: String = "Check %s will be renamed to %s in Checks.tsv on Confirm; contracts and opposed checks that name it follow."
 const NO_STYLE_TEXT: String = "Pick a Style on page 1. Completion stays blank."
 const CLEARED_TEXT: String = "Completion cleared: Style is %s"
 const DROPPED_TEXT: String = "New check %s dropped"
@@ -55,6 +59,15 @@ const LAST_IF_REFUSED_TEXT: String = "Step %s waits on %s; it cannot become the 
 const FAIL_REFUSED_TEXT: String = "Step %s waits on %s.failure; change its When before %s can fail the contract."
 const REMOVED_TEXT: String = "Removed %s; steps that waited on it now run always."
 const LAST_MOVED_TEXT: String = "Removed %s; %s is now the last step; if it fails, the contract fails."
+const BRANCH_END_TEXT: String = "Step %s is the last step waiting on %s; it cannot move further down."
+const MOVE_EDGE_TEXT: String = "Step %s has no step to pass moving %s."
+const LAST_STAYS_TEXT: String = "Step %s must stay the last step."
+const PROMOTED_TEXT: String = "%s removed, children promoted"
+const BRANCH_REMOVED_TEXT: String = "%s and its branch removed"
+const TIDIED_TEXT: String = "steps reordered to tree order"
+const DROP_REFUSED_TEXT: String = "%s cannot move there"
+const STEP_MOVED_TEXT: String = "%s moved"
+const RENUMBERED_TEXT: String = "(%s is now %s)"
 const ID_REFUSED_TEXT: String = "Id %s refused: %s. Step %s keeps its id."
 const TIMELINE_CLEARED_TEXT: String = "Timeline cleared: Style is %s"
 const ROW_CLEARED_TEXT: String = "Time and Consequence cleared: Style is timeline (each step carries its own)"
@@ -89,6 +102,12 @@ var _timeline_checks: Array = []
 var _roles: Array[String] = []
 var _build_index: int = -1
 var _build_old: String = ""
+#Sheet checks this draft edits: the Checks.tsv name -> the edited cells; picks keep them, Confirm writes them all.
+var _edited: Dictionary = {}
+#The Checks.tsv name of the sheet check the open builder edits; "" while no sheet edit is open.
+var _edit_original: String = ""
+#Checks.tsv rows the builder's New... made for Different check (card 896); Confirm adds those a written row names.
+var _opposed_checks: Array = []
 
 
 func _init() -> void:
@@ -136,8 +155,10 @@ func _build() -> void:
 	_timeline.build_requested.connect(_on_timeline_build)
 	timeline_panel.add_child(_timeline)
 	#GuiModal._ready makes the builder top_level and hides it, so the body does not lay it out.
-	_builder = BUILDER_SCENE.instantiate() as CheckBuilder
+	#Loaded here, not preloaded: a preload compiles CheckBuilder inside this script's load and crashes the exit.
+	_builder = (load(CheckBuilder.SCENE_PATH) as PackedScene).instantiate() as CheckBuilder
 	_builder.check_built.connect(_on_check_built)
+	_builder.opposed_check_built.connect(_on_opposed_check_built)
 	_builder.cancelled.connect(_on_builder_cancelled)
 	body.add_child(_builder)
 	load_draft(ContractDraft.new())
@@ -169,6 +190,9 @@ func load_draft(draft: ContractDraft) -> void:
 	if draft.check_row.size() == CheckSheet.WIDTH:
 		_pending.assign(draft.check_row)
 	_timeline_checks = draft.timeline_checks.duplicate(true)
+	_opposed_checks = draft.opposed_checks.duplicate(true)
+	_edited = draft.edited_checks.duplicate(true)
+	_edit_original = ""
 	var shown_style: String = _style if _style != "" else "blank"
 	if _style != TIMELINE_STYLE and _timeline_shaped(_completion):
 		_completion = ""
@@ -205,11 +229,12 @@ func load_draft(draft: ContractDraft) -> void:
 	_existing = ContractBuilderData.check_names()
 	_event_names = ContractBuilderData.event_names()
 	_roles = _offered_roles(draft.roles)
-	_timeline.set_sources(_event_options(), _existing, _timeline_names(), _roles)
+	_sync_timeline()
 	_timeline.load(_completion if _style == TIMELINE_STYLE else "")
 	#The widgets are set before the status, which compares the minutes the duration shows with _time.
 	_duration.set_minutes(_time)
 	_steppers.set_values(CheckSheet.parse_consequence(_consequence))
+	_steppers.set_scopes(CheckSheet.parse_consequence_scopes(_consequence))
 	_show_style()
 	_refresh_check_panel()
 	_refresh_event_panel()
@@ -225,6 +250,8 @@ func store_draft(draft: ContractDraft) -> void:
 	draft.time = _time
 	draft.consequence = _consequence
 	draft.timeline_checks = _kept_timeline_checks()
+	draft.opposed_checks = _opposed_checks.duplicate(true)
+	draft.edited_checks = _edited.duplicate(true)
 
 
 func pick(key: StringName) -> void:
@@ -291,6 +318,10 @@ func timeline_checks() -> Array:
 	return _timeline_checks.duplicate(true)
 
 
+func edited_checks() -> Dictionary:
+	return _edited.duplicate(true)
+
+
 func pick_event(key: StringName) -> void:
 	_event_dropdown.select(key, true)
 
@@ -305,7 +336,10 @@ func _show_style() -> void:
 func _refresh_check_panel() -> void:
 	var opts: Array[Dictionary] = [{"key": NONE_KEY, "label": NONE_LABEL}]
 	for check_name: String in _existing:
-		opts.append({"key": StringName(SHEET_PREFIX + check_name), "label": check_name})
+		opts.append({"key": StringName(SHEET_PREFIX + check_name), "label": _sheet_label(check_name)})
+	for original: String in _edited:
+		if not _existing.has(original):
+			opts.append({"key": StringName(SHEET_PREFIX + original), "label": MISSING_LABEL % original})
 	var pending_name: String = _pending_name()
 	if not _pending.is_empty():
 		opts.append({"key": StringName(NEW_PREFIX + pending_name), "label": NEW_LABEL % pending_name})
@@ -314,15 +348,26 @@ func _refresh_check_panel() -> void:
 		opts.append({"key": key, "label": MISSING_LABEL % _check_name()})
 	check_dropdown.set_options(opts)
 	check_dropdown.select(key, false)
-	build_button.text = EDIT_TEXT if not _pending.is_empty() else BUILD_TEXT
+	var sheet_pick: String = _sheet_pick()
+	build_button.text = BUILD_TEXT
+	if not _pending.is_empty():
+		build_button.text = EDIT_TEXT
+	elif sheet_pick != "":
+		build_button.text = EDIT_SHEET_TEXT
 	var shown: String = ""
+	var shown_cells: Array[String] = []
 	if not _pending.is_empty():
 		shown = PENDING_TEXT % pending_name
-		var lines: String = CheckSheet.summary(_pending)
-		if lines != "":
-			shown += "\n" + lines
+		shown_cells = _pending
+	elif _edited.has(sheet_pick):
+		shown_cells.assign(_edited[sheet_pick])
+		var new_name: String = _edited_name(sheet_pick)
+		shown = EDITED_TEXT % sheet_pick if new_name == sheet_pick else RENAMED_TEXT % [sheet_pick, new_name]
+	var lines: String = CheckSheet.summary(shown_cells) if not shown_cells.is_empty() else ""
+	if lines != "":
+		shown += "\n" + lines
 	pending_label.text = shown
-	pending_label.visible = not _pending.is_empty()
+	pending_label.visible = shown != ""
 	_show_status()
 
 
@@ -353,9 +398,77 @@ func _pick_key() -> StringName:
 		return NONE_KEY
 	if not _pending.is_empty() and check_name == _pending_name():
 		return StringName(NEW_PREFIX + check_name)
-	if _existing.has(check_name):
-		return StringName(SHEET_PREFIX + check_name)
+	var original: String = _edit_source(check_name)
+	if original != "":
+		return StringName(SHEET_PREFIX + original)
 	return StringName(UNKNOWN_PREFIX + check_name)
+
+
+#The SHEET_PREFIX name of the dropdown pick, "" when the pick is no sheet check.
+func _sheet_pick() -> String:
+	var key: String = String(_pick_key())
+	return key.substr(SHEET_PREFIX.length()) if key.begins_with(SHEET_PREFIX) else ""
+
+
+#The Checks.tsv name behind check_name: the original of the edit that renamed a check to it, else check_name when the
+#sheet holds it or an edit keeps it; "" otherwise.
+func _edit_source(check_name: String) -> String:
+	for original: String in _edited:
+		if _edited_name(original) == check_name:
+			return original
+	if _existing.has(check_name) or _edited.has(check_name):
+		return check_name
+	return ""
+
+
+func _edited_name(original: String) -> String:
+	if not _edited.has(original):
+		return original
+	var cells: Array = _edited[original]
+	return String(cells[CheckSheet.NAME]).strip_edges()
+
+
+func _sheet_label(check_name: String) -> String:
+	if not _edited.has(check_name):
+		return check_name
+	var new_name: String = _edited_name(check_name)
+	return EDITED_LABEL % check_name if new_name == check_name else RENAMED_LABEL % [new_name, check_name]
+
+
+#The sheet names a step may pick, with each rename's new name, and every name an edit touches.
+func _sync_timeline() -> void:
+	var sheet: Array[String] = _existing.duplicate()
+	var touched: Array[String] = []
+	for original: String in _edited:
+		var new_name: String = _edited_name(original)
+		if not sheet.has(new_name):
+			sheet.append(new_name)
+		touched.append(original)
+		touched.append(new_name)
+	_timeline.set_edited_names(touched)
+	_timeline.set_sources(_event_options(), sheet, _timeline_names(), _roles)
+
+
+#The names a sheet edit of original may not take: every sheet name but its own, the other edits' new names and extra.
+func _edit_taken(original: String, extra: Array[String]) -> Array[String]:
+	var taken: Array[String] = []
+	for check_name: String in _existing:
+		if check_name != original:
+			taken.append(check_name)
+	for other: String in _edited:
+		if other != original:
+			taken.append(_edited_name(other))
+	taken.append_array(extra)
+	return taken
+
+
+func _edit_row(original: String) -> Array[String]:
+	var row: Array[String] = []
+	if _edited.has(original):
+		row.assign(_edited[original])
+	else:
+		row = ContractBuilderData.check_row(original)
+	return row
 
 
 #Sheet and planned events are keyed by the plain name, so an Events.tsv row named none shares the key of the (none) option.
@@ -452,8 +565,8 @@ func _on_check_picked(key: StringName) -> void:
 		_completion = ""
 	elif not _pending.is_empty() and picked == NEW_PREFIX + _pending_name():
 		_completion = CHECK_PREFIX + _pending_name()
-	elif sheet_name != "" and _existing.has(sheet_name):
-		_completion = CHECK_PREFIX + sheet_name
+	elif sheet_name != "" and (_existing.has(sheet_name) or _edited.has(sheet_name)):
+		_completion = CHECK_PREFIX + _edited_name(sheet_name)
 		if not _pending.is_empty():
 			note = DROPPED_TEXT % _pending_name()
 			_pending.clear()
@@ -506,7 +619,7 @@ func _on_duration_changed() -> void:
 func _on_steppers_changed() -> void:
 	if _loading:
 		return
-	_consequence = CheckSheet.format_consequence(_steppers.values())
+	_consequence = CheckSheet.format_consequence(_steppers.values(), _steppers.scopes())
 	_show_status()
 	notify_changed()
 
@@ -515,7 +628,12 @@ func _on_steppers_changed() -> void:
 func _on_build_pressed() -> void:
 	if _builder.is_open():
 		return
-	_present_builder(_existing, _pending, false)
+	var original: String = _sheet_pick() if _pending.is_empty() else ""
+	_edit_original = original
+	if original != "":
+		_present_builder(_edit_taken(original, []), _edit_row(original), false)
+	else:
+		_present_builder(_edit_taken("", []), _pending, false)
 	build_button.release_focus()
 
 
@@ -526,7 +644,12 @@ func _on_timeline_build(index: int) -> void:
 	var step_name: String = (_timeline.steps()[index] as TimelineGrammar.Step).name
 	_build_index = index
 	_build_old = step_name if _timeline_names().has(step_name) else ""
-	var taken: Array[String] = _existing.duplicate()
+	_edit_original = _edit_source(step_name) if _build_old == "" and step_name != "" else ""
+	if _edit_original != "":
+		_build_old = step_name
+		_present_builder(_edit_taken(_edit_original, _timeline_names()), _edit_row(_edit_original), true)
+		return
+	var taken: Array[String] = _edit_taken("", [])
 	var row: Array[String] = []
 	for pending_row: Variant in _timeline_checks:
 		var cells: Array = pending_row
@@ -546,6 +669,10 @@ func _present_builder(taken: Array[String], row: Array[String], step_rule: bool)
 	_builder.set_knowledges(ContractBuilderData.knowledge_rows())
 	_builder.set_tools(ContractBuilderData.tool_rows())
 	_builder.set_traditions(ContractBuilderData.tradition_names())
+	var own: Array[String] = [_edit_original]
+	if row.size() == CheckSheet.WIDTH:
+		own.append(row[CheckSheet.NAME].strip_edges())
+	_builder.set_check_names(_offered_checks(own))
 	if row.size() == CheckSheet.WIDTH:
 		_builder.load_cells(row)
 	else:
@@ -553,15 +680,73 @@ func _present_builder(taken: Array[String], row: Array[String], step_rule: bool)
 	_builder.present()
 
 
+#Different check offers the sheet checks, edited names, the pending, timeline and opposed rows, minus own names.
+func _offered_checks(own: Array[String]) -> Array[String]:
+	var names: Array[String] = []
+	names.append_array(_existing)
+	for original: String in _edited:
+		names.append(_edited_name(original))
+	names.append(_pending_name())
+	names.append_array(_timeline_names())
+	for row: Variant in _opposed_checks:
+		names.append(String((row as Array)[CheckSheet.NAME]).strip_edges())
+	var out: Array[String] = []
+	for check_name: String in names:
+		if check_name != "" and not own.has(check_name) and not out.has(check_name):
+			out.append(check_name)
+	return out
+
+
+#A row of a name already built replaces it; nothing notifies, as the opposed row counts only once a row names it.
+func _on_opposed_check_built(cells: PackedStringArray) -> void:
+	if cells.size() != CheckSheet.WIDTH:
+		return
+	var row: Array[String] = []
+	row.assign(Array(cells))
+	var check_name: String = row[CheckSheet.NAME].strip_edges()
+	for i: int in range(_opposed_checks.size()):
+		if String((_opposed_checks[i] as Array)[CheckSheet.NAME]).strip_edges() == check_name:
+			_opposed_checks[i] = row
+			return
+	_opposed_checks.append(row)
+
+
+func opposed_checks() -> Array:
+	return _opposed_checks.duplicate(true)
+
+
 #Under timeline the built row goes to the pending timeline checks and the step; _pending and a check: cell stay as they are.
 func _on_check_built(cells: Array[String]) -> void:
 	if cells.size() != CheckSheet.WIDTH:
+		return
+	if _edit_original != "":
+		_on_sheet_check_built(cells)
 		return
 	if _style == TIMELINE_STYLE:
 		_on_timeline_check_built(cells)
 		return
 	_pending.assign(cells)
 	_completion = CHECK_PREFIX + _pending_name()
+	_note = ""
+	_refresh_check_panel()
+	notify_changed()
+
+
+#A sheet edit rides on _edited; under timeline a rename renames the steps, which notifies through edited.
+func _on_sheet_check_built(cells: Array[String]) -> void:
+	var original: String = _edit_original
+	_edit_original = ""
+	_edited[original] = cells.duplicate()
+	var new_name: String = cells[CheckSheet.NAME].strip_edges()
+	if _style == TIMELINE_STYLE:
+		_sync_timeline()
+		if new_name != _build_old:
+			_timeline.apply_built(_build_index, new_name, _build_old)
+		else:
+			notify_changed()
+		_show_status()
+		return
+	_completion = CHECK_PREFIX + new_name
 	_note = ""
 	_refresh_check_panel()
 	notify_changed()
@@ -579,7 +764,7 @@ func _on_timeline_check_built(cells: Array[String]) -> void:
 	if not replaced:
 		_timeline_checks.append(cells.duplicate())
 	_timeline.apply_built(_build_index, check_name, _build_old)
-	_timeline.set_sources(_event_options(), _existing, _timeline_names(), _roles)
+	_sync_timeline()
 	_show_status()
 
 
@@ -655,7 +840,7 @@ func _kept_timeline_checks() -> Array:
 
 #Cancel, the close button and Esc keep the completion and the pending check; nothing notifies (D54).
 func _on_builder_cancelled() -> void:
-	pass
+	_edit_original = ""
 
 
 func _panel(title: String) -> VBoxContainer:

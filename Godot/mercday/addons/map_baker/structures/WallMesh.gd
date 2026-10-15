@@ -1,0 +1,138 @@
+@tool
+class_name WallMesh extends RefCounted
+
+#Great wall piece rows and fire rows, per chunk meshes, save and cleanup for walls and palisades (MC:939-945, R1).
+
+const ARCH: float = 12.0
+const MERLON_OUT: float = 2.6
+const MERLON_IN: float = 2.6
+const MERLON_IN_FY: float = 0.55
+const MERLON_DROP: float = 0.3
+const BUTT_OUT: float = 4.6
+const BUTT_FY: float = 0.72
+const BUTT_H: float = 25.0
+const SEG_H: float = 31.0
+const TOWER_H: float = 47.4
+const BRAZIER_LIFT: float = 44.6
+const FLAME_UP: float = 3.2
+const GRATE_OFF: float = 3.5
+const GRATE_FY: float = 1.2
+const DOOR_S: float = 7.7
+const DOOR_N: float = 8.5
+const KY: float = 1.6
+const MERLON_EVERY: int = 2
+const BUTT_EVERY: int = 6
+const BUTT_AT: int = 3
+const BUTT_GAP: int = 2
+
+#Emit order per sample: seg, grates, merlons, butt, tower, brazier, door. Butt river gap as MC:935 (flags riv i-2..i+2).
+static func pieces(run: Dictionary) -> Array:
+	var id: String = String(run.get("id", ""))
+	var pts: PackedFloat32Array = PackedFloat32Array(run.get("pts", []))
+	var nrm: PackedFloat32Array = PackedFloat32Array(run.get("nrm", []))
+	var gy: PackedFloat32Array = PackedFloat32Array(run.get("gy", []))
+	var top: PackedFloat32Array = PackedFloat32Array(run.get("top", []))
+	var hu: PackedFloat32Array = PackedFloat32Array(run.get("hU", []))
+	var flg: PackedByteArray = PackedByteArray(run.get("flags", []))
+	var tw: PackedInt32Array = PackedInt32Array(run.get("towers", []))
+	var out_side: String = String(run.get("out", "n"))
+	var doors: bool = run.get("doors", true) == true
+	var rows: Array = []
+	var k: int = 0
+	for i: int in pts.size() >> 1:
+		var p: Vector2 = Vector2(pts[2 * i], pts[2 * i + 1])
+		var n: Vector2 = Vector2(nrm[2 * i], nrm[2 * i + 1])
+		var g: float = gy[i]
+		var u: float = hu[i]
+		var wet: bool = (flg[i] & 1) != 0
+		rows.append(_p(id, "gw_seg", i, p, g, maxf(0.05, (u - ARCH) / SEG_H) if wet else u / SEG_H, ARCH if wet else 0.0, -1))
+		if (flg[i] & 2) != 0:
+			rows.append(_p(id, "gw_grate", i, p + n * GRATE_OFF, g, GRATE_FY, 0.0, -1))
+			rows.append(_p(id, "gw_grate", i, p - n * GRATE_OFF, g, GRATE_FY, 0.0, -1))
+		if i % MERLON_EVERY == 0:
+			rows.append(_p(id, "gw_merlon", i, p + n * MERLON_OUT, g, 1.0, u - MERLON_DROP, -1))
+			rows.append(_p(id, "gw_merlon", i, p - n * MERLON_IN, g, MERLON_IN_FY, u - MERLON_DROP, -1))
+		if i % BUTT_EVERY == BUTT_AT and not wet and not WallPath.riv_near(flg, i, BUTT_GAP):
+			rows.append(_p(id, "gw_butt", i, p + n * BUTT_OUT, g, BUTT_FY * u / BUTT_H, 0.0, -1))
+		while k < tw.size() and tw[k] < i:
+			k += 1
+		if k < tw.size() and tw[k] == i:
+			var ht: float = maxf(u + WallPath.TOWER_HU_ADD, (top[i] + WallPath.TOWER_UP - g) / KY)
+			rows.append(_p(id, "gw_tower", i, p, g, ht / TOWER_H, 0.0, k))
+			rows.append(_p(id, "gw_brazier", i, p, g, 1.0, BRAZIER_LIFT * ht / TOWER_H, k))
+			if doors and (out_side == "n" or out_side == "s"):
+				rows.append(_p(id, "gw_door", i, p + Vector2(0.0, DOOR_S if out_side == "n" else -DOOR_N), g, 1.0, 0.0, k))
+	return rows
+
+static func fire_rows(run: Dictionary, wall_index: int, pieces_of_run: Array) -> Array:
+	var out: Array = []
+	var id: String = String(run.get("id", ""))
+	for r: Dictionary in pieces_of_run:
+		if String(r["kit"]) != "gw_brazier":
+			continue
+		var k: int = int(r["tower"])
+		var y: float = float(r["y"]) + (float(r["lift"]) + FLAME_UP) * KY
+		out.append({"pos": [float(r["x"]), y, float(r["z"])], "kind": "BRAZIER", "phase": MapRng.hh(wall_index, k),
+			"wall_id": id, "tower": k})
+	return out
+
+static func chunk_of(x: float, z: float) -> Vector2i:
+	var cx: int = clampi(floori(x / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_X - 1)
+	return Vector2i(cx, clampi(floori(z / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_Y - 1))
+
+#Rows whose kit starts "lintel_" carry "centre" and "size" (world), "tex" and "tint" and go through emit_box.
+static func build_chunks(rows: Array) -> Dictionary:
+	var groups: Dictionary = {}
+	for r: Dictionary in rows:
+		var c: Vector2i = chunk_of(float(r["x"]), float(r["z"]))
+		if not groups.has(c):
+			groups[c] = []
+		(groups[c] as Array).append(r)
+	var out: Dictionary = {}
+	for c: Vector2i in groups:
+		var b: PixelMeshBuilder = PixelKitWalls.new_builder()
+		var mesh: ArrayMesh = ArrayMesh.new()
+		for r: Dictionary in groups[c]:
+			PixelKitWalls.ensure_room(b, mesh)
+			var kit: String = String(r["kit"])
+			if kit.begins_with("lintel_"):
+				var tint: Color = r.get("tint", Color.WHITE)
+				PixelKitWalls.emit_box(b, r["centre"], r["size"], String(r.get("tex", "bark_g")), tint)
+				continue
+			var at: Vector3 = MapSpace.img_to_world(Vector2(float(r["x"]), float(r["z"])), float(r["y"]))
+			PixelKitWalls.emit(b, kit, at, float(r["fy"]), float(r.get("lift", 0.0)), float(r.get("tilt", 0.0)),
+				float(r.get("pitch", 0.0)), float(r.get("fx", 1.0)))
+		PixelKitWalls.flush(b, mesh)
+		if mesh.get_surface_count() > 0:
+			out[c] = mesh
+	return out
+
+static func save_all(ctx: MapBakeContext, folder: String, wall_id: String, meshes: Dictionary, nation: int,
+		out_rows: Array) -> int:
+	var keys: Array = meshes.keys()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var big: int = 0
+	for c: Vector2i in keys:
+		var mesh: ArrayMesh = meshes[c]
+		var verts: int = 0
+		for s: int in mesh.get_surface_count():
+			var n: int = mesh.surface_get_array_len(s)
+			if n > MapConst.STRUCT_CHUNK_VERTS:
+				ctx.fail("WallMesh: %s chunk %d,%d surface %d has %d vertices" % [wall_id, c.x, c.y, s, n])
+				return n
+			verts += n
+			big = maxi(big, n)
+		var key: String = "%s/%s_%02d_%02d" % [folder, wall_id, c.x, c.y]
+		ctx.put_resource(key, mesh)
+		out_rows.append({"wall_id": wall_id, "chunk": [c.x, c.y], "key": key, "nation": nation, "verts": verts})
+	return big
+
+static func clear(folder: String) -> void:
+	var dir: String = MapData.BAKED_DIR + folder + "/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f: String in DirAccess.get_files_at(dir):
+		if f.ends_with(".res"):
+			DirAccess.remove_absolute(dir + f)
+
+static func _p(id: String, kit: String, s: int, at: Vector2, y: float, fy: float, lift: float, k: int) -> Dictionary:
+	return {"wall": id, "kit": kit, "s": s, "x": at.x, "z": at.y, "y": y, "fy": fy, "lift": lift, "tower": k}

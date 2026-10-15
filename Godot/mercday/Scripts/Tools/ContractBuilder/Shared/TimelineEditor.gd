@@ -14,21 +14,19 @@ const INTRO_TEXT: String = ("Steps run top to bottom. A waiting step runs only o
 	+ "If the last step fails, the contract fails.")
 const GAP: int = 10
 const COLUMN_GAP: int = 20
-const ROW_GAP: int = 4
 const ITEM_GAP: int = 8
 const ROW_HEIGHT: float = 30.0
-const LIST_WIDTH: float = 640.0
-const DETAILS_WIDTH: float = 560.0
+const LIST_WIDTH: float = 720.0
+const DETAILS_WIDTH: float = 480.0
 const SCROLL_MIN: float = 120.0
-const ID_WIDTH: float = 56.0
-const KIND_SIZE: Vector2 = Vector2(64.0, 30.0)
-const NAME_WIDTH: float = 240.0
-const WHEN_WIDTH: float = 130.0
-const FAIL_WIDTH: float = 30.0
 const CAPTION_WIDTH: float = 150.0
 const ID_EDIT_WIDTH: float = 140.0
 const ROLE_WIDTH: float = 260.0
 const BUTTON_SIZE: Vector2 = Vector2(130.0, 30.0)
+const KIND_SIZE: Vector2 = Vector2(64.0, 30.0)
+const UNSAVORY_SIZE: Vector2 = Vector2(240.0, 21.0)
+const UNSAVORY_TEXT: String = "%d%%"
+const FAIL_TEXT: String = "fails contract"
 const ALWAYS_KEY: StringName = &"always"
 const ANY_KEY: StringName = &"any"
 const IF_PREFIX: String = "if:"
@@ -44,13 +42,32 @@ const BLOCKED_LABEL: String = "%s (cannot be a step)"
 const BLOCKED_REASON: String = "Cannot be a step: %s"
 const ID_HINT: String = "(blank = auto)"
 const TITLE_TEXT: String = "STEP %s"
-const HEADERS: Array[String] = ["Id", "Kind", "Name", "When", "Fail"]
 const REMOVE_TEXT: String = "Remove step"
 const UP_TEXT: String = "Move up"
 const DOWN_TEXT: String = "Move down"
 const START_TEXT: String = "Start over"
 const BRANCH_TEXT: String = "Add branch"
 const ADD_TEXT: String = "Add step"
+const TIDY_TEXT: String = "Tidy order"
+const TIDY_TITLE: String = "Tidy order"
+const TIDY_QUESTION: String = ("Reorder the steps to match the tree? "
+	+ "This changes when fail steps skip later steps.")
+const TIDY_DONE_TIP: String = "already in tree order"
+const DELETE_TITLE: String = "Remove step"
+const DELETE_QUESTION: String = "Steps wait on %s. Promote them to its place, or delete the whole branch?"
+const REMOVE_TITLE: String = "Remove step"
+const REMOVE_QUESTION: String = "Remove step %s?"
+const MOVED_TEXT: String = "Moved %s %s"
+const ALREADY_TEXT: String = "Already there"
+const BRANCH_MIN_TIP: String = "%d steps min"
+const ORPHAN_TEXT: String = "(waits on %s: invalid)"
+const RUNS_CAPTION: String = "Runs"
+const REWARD_NONE_KEY: StringName = &"none"
+const REWARD_LAST_TIP: String = "the final step has no later step"
+#Custom dialog buttons as [label, action], in row order: positive options on the right.
+const DELETE_ACTIONS: Array[Array] = [["Cancel", "cancel"], ["Delete branch", "branch"], ["Promote children", "promote"]]
+const TIDY_ACTIONS: Array[Array] = [["Cancel", "cancel"], ["Reorder", "reorder"]]
+const REMOVE_ACTIONS: Array[Array] = [["Cancel", "cancel"], ["Remove", "remove"]]
 
 var _steps: Array = []
 var _cell: String = ""
@@ -63,13 +80,23 @@ var _config_key: String = ""
 var _event_options: Array[Dictionary] = []
 var _check_names: Array[String] = []
 var _pending_names: Array[String] = []
+#Sheet check names this draft edits, the original and the new name; their rows read EDITED_LABEL.
+var _edited_names: Array[String] = []
 var _roles: Array[String] = []
-var _rows_box: VBoxContainer = null
-var _rows: Array[Dictionary] = []
+var _tree: StepTree = null
 var _title: Label = null
+var _runs_dropdown: ToolOptionDropdown = null
 var _details: VBoxContainer = null
 var _id_edit: LineEdit = null
+var _kind_buttons: Dictionary = {}
+var _name_dropdown: ToolOptionDropdown = null
+var _fail_box: CheckBox = null
 var _role_dropdown: ToolOptionDropdown = null
+var _reward_row: HBoxContainer = null
+var _reward_dropdown: ToolOptionDropdown = null
+var _unsavory_row: HBoxContainer = null
+var _unsavory_slider: ToolPixelSlider = null
+var _unsavory_label: Label = null
 var _config_panel: EventConfigPanel = null
 var _time_row: HBoxContainer = null
 var _duration: ToolDuration = null
@@ -77,8 +104,13 @@ var _cons_row: HBoxContainer = null
 var _steppers: ConsequenceSteppers = null
 var _check_row: HBoxContainer = null
 var _check_label: Label = null
-var _build_row: HBoxContainer = null
 var _build_button: BevelButton = null
+var _tidy_button: BevelButton = null
+var _delete_dialog: AcceptDialog = null
+var _branch_choice: Button = null
+var _tidy_dialog: AcceptDialog = null
+var _remove_dialog: AcceptDialog = null
+var _pending_remove: int = -1
 var _remove_button: BevelButton = null
 var _up_button: BevelButton = null
 var _down_button: BevelButton = null
@@ -99,31 +131,55 @@ func _init() -> void:
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(columns)
 	var left: VBoxContainer = _column(columns, LIST_WIDTH)
-	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override(&"separation", ITEM_GAP)
-	left.add_child(header)
-	var widths: Array[float] = [ID_WIDTH, KIND_SIZE.x * 2.0, NAME_WIDTH, WHEN_WIDTH, FAIL_WIDTH]
-	for i: int in range(HEADERS.size()):
-		var caption: Label = _text(HEADERS[i], &"CaptionLabel")
-		caption.custom_minimum_size = Vector2(widths[i], ROW_HEIGHT)
-		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		header.add_child(caption)
-	_rows_box = VBoxContainer.new()
-	_rows_box.name = "Steps"
-	_rows_box.add_theme_constant_override(&"separation", ROW_GAP)
-	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll(left, "StepScroll").add_child(_rows_box)
+	_tree = StepTree.new()
+	_tree.name = "Steps"
+	_tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var step_scroll: ScrollContainer = _scroll(left, "StepScroll")
+	step_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	step_scroll.add_child(_tree)
+	_tree.plus_pressed.connect(_on_plus)
+	_tree.selected.connect(select_step)
+	_tree.double_clicked.connect(_on_double_clicked)
+	_tree.dropped.connect(_on_dropped)
 	var right: VBoxContainer = _column(columns, DETAILS_WIDTH)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head: HBoxContainer = HBoxContainer.new()
+	head.name = "DetailHeader"
+	head.add_theme_constant_override(&"separation", ITEM_GAP)
+	right.add_child(head)
 	_title = _text("", &"CaptionLabel")
 	_title.custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	right.add_child(_title)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_title)
+	_build_button = _button(head, CompletionPage.BUILD_TEXT, &"blue", _on_build_pressed)
 	_details = VBoxContainer.new()
 	_details.name = "Details"
 	_details.add_theme_constant_override(&"separation", GAP)
 	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll(right, "DetailScroll").add_child(_details)
+	var kind_row: HBoxContainer = _detail_row("Kind")
+	var group: ButtonGroup = ButtonGroup.new()
+	for kind: String in TimelineGrammar.KINDS:
+		var toggle: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
+		toggle.text = kind.capitalize()
+		toggle.kind = &"blue"
+		toggle.active_kind = &"orange"
+		toggle.min_size = KIND_SIZE
+		toggle.custom_minimum_size = KIND_SIZE
+		toggle.toggle_mode = true
+		toggle.button_group = group
+		toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		toggle.toggled.connect(_on_kind_pick.bind(kind))
+		kind_row.add_child(toggle)
+		_kind_buttons[kind] = toggle
+	_name_dropdown = _dropdown(_detail_row("Name"), ROLE_WIDTH)
+	_name_dropdown.option_selected.connect(_on_name_pick)
+	_fail_box = CheckBox.new()
+	_fail_box.text = FAIL_TEXT
+	_fail_box.custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
+	_fail_box.toggled.connect(_on_fail_pick)
+	_detail_row("Fail").add_child(_fail_box)
 	var id_row: HBoxContainer = _detail_row("Id")
 	_id_edit = LineEdit.new()
 	_id_edit.max_length = TimelineGrammar.ID_MAX
@@ -135,8 +191,28 @@ func _init() -> void:
 	hint.custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	id_row.add_child(hint)
+	_runs_dropdown = _dropdown(_detail_row(RUNS_CAPTION), ROLE_WIDTH)
+	_runs_dropdown.option_selected.connect(_on_runs_picked)
 	_role_dropdown = _dropdown(_detail_row("Role"), ROLE_WIDTH)
 	_role_dropdown.option_selected.connect(_on_role_picked)
+	_reward_row = _detail_row("Reward")
+	_reward_dropdown = _dropdown(_reward_row, ROLE_WIDTH)
+	_reward_dropdown.option_selected.connect(_on_reward_picked)
+	_unsavory_row = _detail_row("Unsavory")
+	_unsavory_slider = ToolPixelSlider.make()
+	_unsavory_slider.min_value = 0.0
+	_unsavory_slider.max_value = float(CheckSheet.UNSAVORY_MAX)
+	_unsavory_slider.step = 1.0
+	_unsavory_slider.curve = UnsavoryCurve.new()
+	_unsavory_slider.custom_minimum_size = UNSAVORY_SIZE
+	_unsavory_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_unsavory_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_unsavory_slider.set_value_silent(0.0)
+	_unsavory_slider.value_changed.connect(_on_unsavory_moved)
+	_unsavory_row.add_child(_unsavory_slider)
+	_unsavory_label = _text(UNSAVORY_TEXT % 0, &"DescriptionLabel")
+	_unsavory_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_unsavory_row.add_child(_unsavory_label)
 	_config_panel = EventConfigPanel.new()
 	_config_panel.visible = false
 	_config_panel.changed.connect(_on_config_changed)
@@ -157,22 +233,24 @@ func _init() -> void:
 	_check_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_check_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_check_row.add_child(_check_label)
-	_build_row = HBoxContainer.new()
-	_build_row.alignment = BoxContainer.ALIGNMENT_END
-	_details.add_child(_build_row)
-	_build_button = _button(_build_row, CompletionPage.BUILD_TEXT, &"blue", _on_build_pressed)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.add_theme_constant_override(&"separation", ITEM_GAP)
 	add_child(buttons)
-	_remove_button = _button(buttons, REMOVE_TEXT, &"neutral", _on_remove_pressed)
+	_remove_button = _button(buttons, REMOVE_TEXT, &"danger", _on_remove_pressed)
 	_up_button = _button(buttons, UP_TEXT, &"neutral", _on_up_pressed)
 	_down_button = _button(buttons, DOWN_TEXT, &"neutral", _on_down_pressed)
+	_tidy_button = _button(buttons, TIDY_TEXT, &"neutral", _on_tidy_pressed)
 	_start_button = _button(buttons, START_TEXT, &"neutral", _on_start_pressed)
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(spacer)
 	_branch_button = _button(buttons, BRANCH_TEXT, &"blue", _on_branch_pressed)
 	_add_button = _button(buttons, ADD_TEXT, &"blue", _on_add_pressed)
+	_delete_dialog = _dialog(DELETE_TITLE, DELETE_ACTIONS, _on_delete_choice)
+	_branch_choice = _delete_dialog.get_meta(&"branch") as Button
+	_tidy_dialog = _dialog(TIDY_TITLE, TIDY_ACTIONS, _on_tidy_choice)
+	_tidy_dialog.dialog_text = TIDY_QUESTION
+	_remove_dialog = _dialog(REMOVE_TITLE, REMOVE_ACTIONS, _on_remove_choice)
 	_set_fresh()
 
 
@@ -190,12 +268,17 @@ func set_sources(event_options: Array[Dictionary], check_names: Array[String], p
 	_refresh()
 
 
+#Takes effect at the next set_sources, which CompletionPage calls right after.
+func set_edited_names(names: Array[String]) -> void:
+	_edited_names = names.duplicate()
+
+
 #Silent (D152). A blank cell shows two unnamed steps and stores nothing until the first change; a parsable cell is
 #kept verbatim until the first edit (D149); an unparsable one is kept, with no steps, until Start over (D148).
 func load(cell: String) -> void:
+	var old_count: int = _steps.size()
 	_cell = cell.strip_edges()
 	_bad = ""
-	_selected = 0
 	_config_key = ""
 	if _cell == "":
 		_set_fresh()
@@ -206,6 +289,8 @@ func load(cell: String) -> void:
 		for step: TimelineGrammar.Step in _steps:
 			if step.kind == "event" and step.name != "" and step.time <= 0:
 				step.time = CompletionPage.TIME_DEFAULT
+	if _steps.size() != old_count or _selected < 0 or _selected >= _steps.size():
+		_selected = 0
 	_refresh()
 
 
@@ -281,24 +366,47 @@ func select_step(index: int) -> void:
 	_refresh()
 
 
+func tree() -> StepTree:
+	return _tree
+
+
+func node(index: int) -> StepNode:
+	return _tree.node(index)
+
+
+func plus_button(index: int, where: String) -> BevelButton:
+	return _tree.plus_button(index, where)
+
+
+func badge_text(index: int) -> String:
+	return _tree.badge_text(index)
+
+
 func id_label(index: int) -> Label:
-	return _rows[index]["id"] as Label
+	return node(index).id_label
 
 
+#The Kind, Name and Fail controls show the selected step only; null for any other index.
 func kind_button(index: int, kind: String) -> BevelButton:
-	return _rows[index][kind] as BevelButton
+	return _kind_buttons.get(kind) as BevelButton if index == _selected else null
 
 
 func name_dropdown(index: int) -> ToolOptionDropdown:
-	return _rows[index]["name"] as ToolOptionDropdown
+	return _name_dropdown if index == _selected else null
 
 
+#The Runs dropdown shows the selected step only, so this selects index first.
 func when_dropdown(index: int) -> ToolOptionDropdown:
-	return _rows[index]["when"] as ToolOptionDropdown
+	select_step(index)
+	return _runs_dropdown
+
+
+func runs_dropdown() -> ToolOptionDropdown:
+	return _runs_dropdown
 
 
 func fail_box(index: int) -> CheckBox:
-	return _rows[index]["fail"] as CheckBox
+	return _fail_box if index == _selected else null
 
 
 func title_text() -> String:
@@ -311,6 +419,14 @@ func id_edit() -> LineEdit:
 
 func role_dropdown() -> ToolOptionDropdown:
 	return _role_dropdown
+
+
+func reward_dropdown() -> ToolOptionDropdown:
+	return _reward_dropdown
+
+
+func unsavory_slider() -> ToolPixelSlider:
+	return _unsavory_slider
 
 
 func config_panel() -> EventConfigPanel:
@@ -357,6 +473,22 @@ func build_button() -> BevelButton:
 	return _build_button
 
 
+func tidy_button() -> BevelButton:
+	return _tidy_button
+
+
+func delete_dialog() -> AcceptDialog:
+	return _delete_dialog
+
+
+func tidy_dialog() -> AcceptDialog:
+	return _tidy_dialog
+
+
+func remove_dialog() -> AcceptDialog:
+	return _remove_dialog
+
+
 func _set_fresh() -> void:
 	_fresh = true
 	_steps = [_new_step(), _new_step()]
@@ -384,6 +516,7 @@ func _settle() -> void:
 	if not _steps.is_empty():
 		var last: TimelineGrammar.Step = _steps.back()
 		last.fail = true
+		last.reward = ""
 		last.if_id = ""
 		last.if_outcome = ""
 	TimelineGrammar.renumber(_steps)
@@ -402,50 +535,63 @@ func _commit(note: String) -> void:
 
 
 func _refresh() -> void:
-	if _rows_box == null:
+	if _tree == null:
 		return
 	_quiet = true
-	while _rows.size() < _steps.size():
-		_rows.append(_make_row(_rows.size()))
-	for i: int in range(_rows.size()):
-		var used: bool = i < _steps.size() and _bad == ""
-		(_rows[i]["row"] as Control).visible = used
-		if used:
-			_show_row(i)
+	_tree.visible = _bad == ""
+	if _bad == "":
+		_tree.show_tree(_views(), _steps, _selected)
 	_show_details()
 	_show_buttons()
 	_quiet = false
 
 
-func _show_row(index: int) -> void:
-	var step: TimelineGrammar.Step = _steps[index]
-	var parts: Dictionary = _rows[index]
-	var last: bool = index == _steps.size() - 1
-	var label: Label = parts["id"]
-	label.text = step.id
-	label.tooltip_text = step.id
-	label.theme_type_variation = &"CaptionLabel" if index == _selected else &"DescriptionLabel"
-	(parts["check" if step.kind == "check" else "event"] as BaseButton).button_pressed = true
-	var names: Dictionary = _name_options(step)
-	_set_dropdown(parts["name"], names["options"], names["key"], false)
-	var whens: Dictionary = _when_options(index)
-	_set_dropdown(parts["when"], whens["options"], whens["key"], last)
-	var box: CheckBox = parts["fail"]
-	box.button_pressed = step.fail
-	box.disabled = last
+func _views() -> Array[Dictionary]:
+	var up: Array[int] = TimelineGrammar.parents(_steps)
+	var out: Array[Dictionary] = []
+	for i: int in range(_steps.size()):
+		var step: TimelineGrammar.Step = _steps[i]
+		var names: Dictionary = _name_options(step)
+		out.append({"id": step.id, "kind": step.kind, "name_key": names["key"], "name_options": names["options"],
+			"fail": step.fail, "role": step.role, "reward": step.reward, "time": step.time,
+			"unsavory": step.unsavory,
+			"orphan_text": ORPHAN_TEXT % step.if_id if step.if_id != "" and up[i] < 0 else ""})
+	return out
 
 
 func _show_details() -> void:
 	var shown: bool = _has_step()
 	_details.visible = shown
 	_title.text = TITLE_TEXT % (_steps[_selected] as TimelineGrammar.Step).id if shown else ""
+	_build_button.visible = false
 	if not shown:
 		return
 	var step: TimelineGrammar.Step = _steps[_selected]
+	var last: bool = _selected == _steps.size() - 1
+	for kind: String in _kind_buttons:
+		(_kind_buttons[kind] as BaseButton).set_pressed_no_signal(kind == step.kind)
+	var names: Dictionary = _name_options(step)
+	_set_dropdown(_name_dropdown, names["options"], names["key"], false)
+	_fail_box.set_pressed_no_signal(step.fail)
+	_fail_box.disabled = last
+	_fail_box.tooltip_text = CompletionPage.LAST_STEP_TEXT % step.id if last else ""
 	_id_edit.text = step.id
+	var whens: Dictionary = _when_options(_selected)
+	_set_dropdown(_runs_dropdown, whens["options"], whens["key"], _selected == _steps.size() - 1)
 	var roles: Dictionary = _role_options(step)
 	_set_dropdown(_role_dropdown, roles["options"], roles["key"], false)
 	var event: bool = step.kind == "event"
+	_reward_row.visible = not event
+	var reward_key: StringName = REWARD_NONE_KEY if last or step.reward == "" else StringName(step.reward)
+	var rewards: Array[Dictionary] = [{"key": REWARD_NONE_KEY, "label": "None"},
+		{"key": &"next", "label": "+x dice next step"}, {"key": &"forward", "label": "+x dice going forward"}]
+	_set_dropdown(_reward_dropdown, rewards, reward_key, last)
+	if last:
+		(_reward_dropdown.get_node(^"Toggle") as Button).tooltip_text = REWARD_LAST_TIP
+	_unsavory_row.visible = not event
+	if roundi(_unsavory_slider.value) != step.unsavory:
+		_unsavory_slider.set_value_silent(float(step.unsavory))
+	_unsavory_label.text = UNSAVORY_TEXT % step.unsavory
 	var shown_event: String = step.name if event else ""
 	var key: String = "%d|%s|%s" % [_selected, shown_event, step.cfg]
 	if key != _config_key:
@@ -457,10 +603,15 @@ func _show_details() -> void:
 	if _duration.minutes() != step.time:
 		_duration.set_minutes(step.time)
 	_steppers.set_values(CheckSheet.parse_consequence(step.cons))
+	_steppers.set_scopes(CheckSheet.parse_consequence_scopes(step.cons))
 	_check_row.visible = not event
 	_check_label.text = _check_shown(step.name)
-	_build_row.visible = not event
-	_build_button.text = CompletionPage.EDIT_TEXT if _pending_names.has(step.name) else CompletionPage.BUILD_TEXT
+	_build_button.visible = not event
+	_build_button.text = CompletionPage.BUILD_TEXT
+	if _pending_names.has(step.name):
+		_build_button.text = CompletionPage.EDIT_TEXT
+	elif step.name != "" and _check_names.has(step.name):
+		_build_button.text = CompletionPage.EDIT_SHEET_TEXT
 
 
 func _show_buttons() -> void:
@@ -469,9 +620,30 @@ func _show_buttons() -> void:
 	_add_button.disabled = not ok or count >= TimelineGrammar.MAX_STEPS
 	_branch_button.disabled = not ok or count >= TimelineGrammar.MAX_STEPS or _selected >= count - 1
 	_remove_button.disabled = not ok or count <= TimelineGrammar.MIN_STEPS
-	_up_button.disabled = not ok or _selected <= 0
-	_down_button.disabled = not ok or _selected >= count - 1
+	var up: bool = ok and _can_move(true)
+	var down: bool = ok and _can_move(false)
+	_up_button.disabled = not up
+	_down_button.disabled = not down
+	_up_button.tooltip_text = _move_tip(true) if ok and not up else ""
+	_down_button.tooltip_text = _move_tip(false) if ok and not down else ""
+	var tidy: bool = ok and _in_tree_order()
+	_tidy_button.disabled = not ok or tidy
+	_tidy_button.tooltip_text = TIDY_DONE_TIP if tidy else ""
 	_start_button.visible = not ok
+
+
+#A dry run of the Move up or Move down on a copy of the step list.
+func _can_move(up: bool) -> bool:
+	return _has_step() and TimelineGrammar.move_subtree(_steps.duplicate(), _selected, up)
+
+
+#Why a move with a sibling to pass is refused: the last step stays last. Empty when there is no sibling that way.
+func _move_tip(up: bool) -> String:
+	if not _has_step():
+		return ""
+	var near: Array[int] = TimelineGrammar.siblings(_steps, _selected)
+	var other: int = near.find(_selected) + (-1 if up else 1)
+	return CompletionPage.LAST_STAYS_TEXT % last_id() if other >= 0 and other < near.size() else ""
 
 
 func _check_shown(check_name: String) -> String:
@@ -481,6 +653,8 @@ func _check_shown(check_name: String) -> String:
 		return CompletionPage.NEW_LABEL % check_name
 	if not _check_names.has(check_name):
 		return CompletionPage.MISSING_LABEL % check_name
+	if _edited_names.has(check_name):
+		return CompletionPage.EDITED_LABEL % check_name
 	return check_name
 
 
@@ -633,53 +807,6 @@ static func _tip(dropdown: OptionDropdown) -> void:
 		toggle.tooltip_text = toggle.text
 
 
-func _make_row(index: int) -> Dictionary:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", ITEM_GAP)
-	row.custom_minimum_size = Vector2(0.0, ROW_HEIGHT)
-	row.mouse_filter = Control.MOUSE_FILTER_STOP
-	row.gui_input.connect(_on_row_input.bind(index))
-	_rows_box.add_child(row)
-	var label: Label = _text("", &"DescriptionLabel")
-	label.custom_minimum_size = Vector2(ID_WIDTH, ROW_HEIGHT)
-	label.clip_text = true
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_STOP
-	label.gui_input.connect(_on_row_input.bind(index))
-	row.add_child(label)
-	var kinds: HBoxContainer = HBoxContainer.new()
-	kinds.add_theme_constant_override(&"separation", 0)
-	row.add_child(kinds)
-	var group: ButtonGroup = ButtonGroup.new()
-	var parts: Dictionary = {"row": row, "id": label}
-	for kind: String in TimelineGrammar.KINDS:
-		var toggle: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-		toggle.text = kind.capitalize()
-		toggle.kind = &"blue"
-		toggle.active_kind = &"orange"
-		toggle.min_size = KIND_SIZE
-		toggle.custom_minimum_size = KIND_SIZE
-		toggle.toggle_mode = true
-		toggle.button_group = group
-		toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		toggle.toggled.connect(_on_kind_toggled.bind(index, kind))
-		kinds.add_child(toggle)
-		parts[kind] = toggle
-	var names: ToolOptionDropdown = _dropdown(row, NAME_WIDTH)
-	names.option_selected.connect(_on_name_picked.bind(index))
-	parts["name"] = names
-	var whens: ToolOptionDropdown = _dropdown(row, WHEN_WIDTH)
-	whens.option_selected.connect(_on_when_picked.bind(index))
-	parts["when"] = whens
-	var box: CheckBox = CheckBox.new()
-	box.custom_minimum_size = Vector2(FAIL_WIDTH, ROW_HEIGHT)
-	box.tooltip_text = "Fail"
-	box.toggled.connect(_on_fail_toggled.bind(index))
-	row.add_child(box)
-	parts["fail"] = box
-	return parts
-
-
 func _column(parent: HBoxContainer, width: float) -> VBoxContainer:
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", GAP)
@@ -734,6 +861,17 @@ func _button(parent: HBoxContainer, label: String, look: StringName, handler: Ca
 	return button
 
 
+func _dialog(title: String, actions: Array[Array], handler: Callable) -> AcceptDialog:
+	var dialog: AcceptDialog = AcceptDialog.new()
+	dialog.title = title
+	dialog.get_ok_button().hide()
+	for pair: Array in actions:
+		dialog.set_meta(StringName(pair[1]), dialog.add_button(String(pair[0]), true, String(pair[1])))
+	dialog.custom_action.connect(handler)
+	add_child(dialog)
+	return dialog
+
+
 static func _text(shown: String, variation: StringName) -> Label:
 	var label: Label = Label.new()
 	label.text = shown
@@ -741,13 +879,7 @@ static func _text(shown: String, variation: StringName) -> Label:
 	return label
 
 
-func _on_row_input(event: InputEvent, index: int) -> void:
-	var click: InputEventMouseButton = event as InputEventMouseButton
-	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-		select_step(index)
-
-
-#A row control that changes selects its step first.
+#A node control that changes selects its step first.
 func _take(index: int) -> bool:
 	if _quiet or _bad != "" or index >= _steps.size():
 		return false
@@ -755,8 +887,21 @@ func _take(index: int) -> bool:
 	return true
 
 
-func _on_kind_toggled(now_on: bool, index: int, kind: String) -> void:
-	if not now_on or not _take(index):
+func _on_kind_pick(on: bool, kind: String) -> void:
+	if on:
+		_on_kind_toggled(_selected, kind)
+
+
+func _on_name_pick(key: StringName) -> void:
+	_on_name_picked(_selected, key)
+
+
+func _on_fail_pick(now_on: bool) -> void:
+	_on_fail_toggled(_selected, now_on)
+
+
+func _on_kind_toggled(index: int, kind: String) -> void:
+	if not _take(index):
 		return
 	var step: TimelineGrammar.Step = _steps[index]
 	if step.kind == kind:
@@ -765,12 +910,14 @@ func _on_kind_toggled(now_on: bool, index: int, kind: String) -> void:
 	step.kind = kind
 	step.name = ""
 	step.time = 0
+	step.unsavory = 0
 	step.cons = ""
 	step.cfg = ""
+	step.reward = ""
 	_commit("")
 
 
-func _on_name_picked(key: StringName, index: int) -> void:
+func _on_name_picked(index: int, key: StringName) -> void:
 	if not _take(index):
 		return
 	var step: TimelineGrammar.Step = _steps[index]
@@ -784,6 +931,11 @@ func _on_name_picked(key: StringName, index: int) -> void:
 		if picked != "" and step.time <= 0:
 			step.time = CompletionPage.TIME_DEFAULT
 	_commit("")
+
+
+func _on_runs_picked(key: StringName) -> void:
+	if not _quiet and _has_step() and _selected < _steps.size() - 1:
+		_on_when_picked(key, _selected)
 
 
 func _on_when_picked(key: StringName, index: int) -> void:
@@ -809,7 +961,7 @@ func _on_when_picked(key: StringName, index: int) -> void:
 	_commit("")
 
 
-func _on_fail_toggled(now_on: bool, index: int) -> void:
+func _on_fail_toggled(index: int, now_on: bool) -> void:
 	if not _take(index):
 		return
 	var step: TimelineGrammar.Step = _steps[index]
@@ -841,6 +993,17 @@ func _on_role_picked(key: StringName) -> void:
 	_commit("")
 
 
+func _on_reward_picked(key: StringName) -> void:
+	if _quiet or not _has_step() or _selected >= _steps.size() - 1:
+		return
+	var step: TimelineGrammar.Step = _steps[_selected]
+	var wanted: String = String(key) if TimelineGrammar.REWARD_SCOPES.has(String(key)) else ""
+	if step.kind != "check" or wanted == step.reward:
+		return
+	step.reward = wanted
+	_commit("")
+
+
 func _on_config_changed() -> void:
 	if _quiet or not _has_step():
 		return
@@ -861,10 +1024,19 @@ func _on_duration_changed() -> void:
 	_commit("")
 
 
+func _on_unsavory_moved(_v: float) -> void:
+	if _quiet or not _has_step():
+		return
+	var step: TimelineGrammar.Step = _steps[_selected]
+	step.unsavory = roundi(_unsavory_slider.value)
+	_unsavory_label.text = UNSAVORY_TEXT % step.unsavory
+	_commit("")
+
+
 func _on_steppers_changed() -> void:
 	if _quiet or not _has_step():
 		return
-	(_steps[_selected] as TimelineGrammar.Step).cons = CheckSheet.format_consequence(_steppers.values())
+	(_steps[_selected] as TimelineGrammar.Step).cons = CheckSheet.format_consequence(_steppers.values(), _steppers.scopes())
 	_commit("")
 
 
@@ -894,22 +1066,22 @@ func _commit_id(text: String) -> void:
 	_commit("")
 
 
+#Before the last step, so the last step stays last and keeps its fail (card 890).
 func _on_add_pressed() -> void:
 	if _bad != "" or _steps.size() >= TimelineGrammar.MAX_STEPS:
 		return
-	_steps.append(_new_step())
-	_selected = _steps.size() - 1
+	var at: int = TimelineGrammar.last_index(_steps)
+	_steps.insert(at, _new_step())
+	_selected = at
 	_commit("")
 
 
-#After the selected step and the run of steps already waiting on it; failure, or success when it carries fail (D146).
+#After the selected step's subtree; failure, or success when it carries fail (D146).
 func _on_branch_pressed() -> void:
 	if _bad != "" or _steps.size() >= TimelineGrammar.MAX_STEPS or _selected >= _steps.size() - 1:
 		return
 	var parent: TimelineGrammar.Step = _steps[_selected]
-	var at: int = _selected + 1
-	while at < _steps.size() - 1 and (_steps[at] as TimelineGrammar.Step).if_id == parent.id:
-		at += 1
+	var at: int = TimelineGrammar.subtree_end(_steps, _selected) + 1
 	var step: TimelineGrammar.Step = _new_step()
 	step.if_id = parent.id
 	step.if_outcome = "success" if parent.fail else "failure"
@@ -918,9 +1090,70 @@ func _on_branch_pressed() -> void:
 	_commit("")
 
 
-func _on_remove_pressed() -> void:
-	if _steps.size() <= TimelineGrammar.MIN_STEPS or not _has_step():
+#where: "ok" and "slot_ok" add a success child, "fail" and "slot_fail" a failure child, "spine" a step after the subtree.
+func _on_plus(index: int, where: String) -> void:
+	if _bad != "" or index < 0 or index >= _steps.size() - 1 or _steps.size() >= TimelineGrammar.MAX_STEPS:
 		return
+	var parent: TimelineGrammar.Step = _steps[index]
+	var step: TimelineGrammar.Step = _new_step()
+	if where == "ok" or where == "slot_ok":
+		step.if_id = parent.id
+		step.if_outcome = "success"
+	elif where == "fail" or where == "slot_fail":
+		if parent.fail:
+			return
+		step.if_id = parent.id
+		step.if_outcome = "failure"
+	elif where != "spine":
+		return
+	var held: TimelineGrammar.Step = _steps[_selected] if _has_step() else null
+	var old_id: String = held.id if held != null else ""
+	_steps.insert(TimelineGrammar.subtree_end(_steps, index) + 1, step)
+	_settle()
+	_selected = _steps.find(step)
+	var note: String = ""
+	if held != null and held.id != old_id:
+		note = CompletionPage.RENUMBERED_TEXT % [old_id, held.id]
+	_store(note)
+
+
+func _on_double_clicked(index: int) -> void:
+	select_step(index)
+	_focus_name.call_deferred(index)
+
+
+func _focus_name(index: int) -> void:
+	if index != _selected:
+		return
+	var toggle: Control = _name_dropdown.get_node_or_null(^"Toggle") as Control
+	if toggle != null and toggle.is_inside_tree() and toggle.is_visible_in_tree():
+		toggle.grab_focus()
+
+
+func _on_remove_pressed() -> void:
+	if _has_step():
+		_request_remove(_selected)
+
+
+#Every removal asks first: Remove for a step nothing waits on, else Promote children or Delete branch (card 890).
+func _request_remove(index: int) -> void:
+	if _bad != "" or index < 0 or index >= _steps.size() or _steps.size() <= TimelineGrammar.MIN_STEPS:
+		return
+	_pending_remove = index
+	if TimelineGrammar.children_of(_steps, index).is_empty():
+		_remove_dialog.dialog_text = REMOVE_QUESTION % (_steps[index] as TimelineGrammar.Step).id
+		if _can_popup():
+			_remove_dialog.popup_centered()
+		return
+	var left: int = _steps.size() - 1 - TimelineGrammar.descendants(_steps, index).size()
+	_branch_choice.disabled = left < TimelineGrammar.MIN_STEPS
+	_branch_choice.tooltip_text = BRANCH_MIN_TIP % TimelineGrammar.MIN_STEPS if _branch_choice.disabled else ""
+	_delete_dialog.dialog_text = DELETE_QUESTION % (_steps[index] as TimelineGrammar.Step).id
+	if _can_popup():
+		_delete_dialog.popup_centered()
+
+
+func _remove_selected() -> void:
 	var gone: TimelineGrammar.Step = _steps[_selected]
 	var was_last: bool = _selected == _steps.size() - 1
 	_steps.remove_at(_selected)
@@ -937,30 +1170,162 @@ func _on_remove_pressed() -> void:
 		_store(CompletionPage.REMOVED_TEXT % gone.id if reset else "")
 
 
+func _on_remove_choice(action: String) -> void:
+	_remove_dialog.hide()
+	var index: int = _pending_remove
+	_pending_remove = -1
+	if action != "remove" or _bad != "" or index < 0 or index >= _steps.size():
+		return
+	if _steps.size() <= TimelineGrammar.MIN_STEPS:
+		return
+	if index != _selected:
+		_commit_id(_id_edit.text)
+	_selected = index
+	_remove_selected()
+
+
+func _on_delete_choice(action: String) -> void:
+	_delete_dialog.hide()
+	var index: int = _pending_remove
+	_pending_remove = -1
+	if _bad != "" or index < 0 or index >= _steps.size():
+		return
+	var gone: TimelineGrammar.Step = _steps[index]
+	var was_last: bool = index == _steps.size() - 1
+	var note: String = ""
+	if action == "promote":
+		if _steps.size() <= TimelineGrammar.MIN_STEPS:
+			return
+		var spine: bool = TimelineGrammar.parents(_steps)[index] < 0
+		for child: int in TimelineGrammar.children_of(_steps, index):
+			var step: TimelineGrammar.Step = _steps[child]
+			step.if_id = "" if spine else gone.if_id
+			step.if_outcome = "" if spine else gone.if_outcome
+		_steps.remove_at(index)
+		note = CompletionPage.PROMOTED_TEXT % gone.id
+	elif action == "branch":
+		var block: Array[int] = [index]
+		block.append_array(TimelineGrammar.descendants(_steps, index))
+		if _steps.size() - block.size() < TimelineGrammar.MIN_STEPS:
+			return
+		block.sort()
+		block.reverse()
+		for i: int in block:
+			_steps.remove_at(i)
+		note = CompletionPage.BRANCH_REMOVED_TEXT % gone.id
+	else:
+		return
+	_selected = mini(index, _steps.size() - 1)
+	_settle()
+	_store(CompletionPage.LAST_MOVED_TEXT % [gone.id, last_id()] if was_last else note)
+
+
 func _on_up_pressed() -> void:
 	if _has_step() and _selected > 0:
-		_swap(_selected - 1, _selected - 1)
+		_move(true)
 
 
 func _on_down_pressed() -> void:
 	if _has_step() and _selected < _steps.size() - 1:
-		_swap(_selected, _selected + 1)
+		_move(false)
 
 
-#Swaps upper and upper + 1 unless a step would sit above the step it waits on, or a step with if would become last.
-func _swap(upper: int, follow: int) -> void:
-	var top: TimelineGrammar.Step = _steps[upper]
-	var low: TimelineGrammar.Step = _steps[upper + 1]
-	if low.if_id != "" and low.if_id == top.id:
-		noted.emit(CompletionPage.MOVE_REFUSED_TEXT % [low.id, top.id])
+#Moves the selected step with its subtree past the neighbouring sibling subtree (TimelineGrammar.move_subtree).
+func _move(up: bool) -> void:
+	var step: TimelineGrammar.Step = _steps[_selected]
+	if TimelineGrammar.move_subtree(_steps, _selected, up):
+		_settle()
+		_selected = _steps.find(step)
+		_store(MOVED_TEXT % [step.name if step.name != "" else step.id, "up" if up else "down"])
 		return
-	if upper + 1 == _steps.size() - 1 and top.if_id != "":
-		noted.emit(CompletionPage.LAST_IF_REFUSED_TEXT % [top.id, top.if_id])
+	var near: Array[int] = TimelineGrammar.siblings(_steps, _selected)
+	var other: int = near.find(_selected) + (-1 if up else 1)
+	var parent: int = TimelineGrammar.parents(_steps)[_selected]
+	if other >= 0 and other < near.size():
+		noted.emit(CompletionPage.LAST_STAYS_TEXT % last_id())
+	elif parent >= 0:
+		var parent_id: String = (_steps[parent] as TimelineGrammar.Step).id
+		noted.emit((CompletionPage.MOVE_REFUSED_TEXT if up else CompletionPage.BRANCH_END_TEXT) % [step.id, parent_id])
+	else:
+		noted.emit(CompletionPage.MOVE_EDGE_TEXT % [step.id, "up" if up else "down"])
+
+
+func _in_tree_order() -> bool:
+	var order: Array[int] = TimelineGrammar.tree_order(_steps)
+	for i: int in range(order.size()):
+		if order[i] != i:
+			return false
+	return true
+
+
+func _on_tidy_pressed() -> void:
+	if _bad == "" and not _in_tree_order() and _can_popup():
+		_tidy_dialog.popup_centered()
+
+
+func _on_tidy_choice(action: String) -> void:
+	_tidy_dialog.hide()
+	if action != "reorder" or _bad != "" or _in_tree_order():
 		return
-	_steps[upper] = low
-	_steps[upper + 1] = top
-	_selected = follow
-	_commit("")
+	var held: Variant = _steps[_selected] if _has_step() else null
+	var ordered: Array = []
+	for i: int in TimelineGrammar.tree_order(_steps):
+		ordered.append(_steps[i])
+	_steps.clear()
+	_steps.append_array(ordered)
+	_settle()
+	if held != null:
+		_selected = _steps.find(held)
+	_store(CompletionPage.TIDIED_TEXT)
+
+
+#where: "success" or "failure" re-parents the dragged subtree under index; "before" or "after" makes it index's
+#sibling. A drop into its own subtree or one that changes the last step is refused (card 890).
+func _on_dropped(from: int, index: int, where: String) -> void:
+	if _bad != "" or from < 0 or from >= _steps.size() or index < 0 or index >= _steps.size():
+		return
+	var step: TimelineGrammar.Step = _steps[from]
+	var target: TimelineGrammar.Step = _steps[index]
+	var refused: String = CompletionPage.DROP_REFUSED_TEXT % step.id
+	var block: Array[int] = [from]
+	block.append_array(TimelineGrammar.descendants(_steps, from))
+	if block.has(index) or (where == "failure" and target.fail):
+		noted.emit(refused)
+		return
+	var before: int = index
+	if where != "before":
+		before = TimelineGrammar.subtree_end(_steps, index) + 1
+	var wanted_id: String = target.id
+	var wanted_outcome: String = where
+	if where == "before" or where == "after":
+		wanted_id = target.if_id
+		wanted_outcome = target.if_outcome
+	elif where != "success" and where != "failure":
+		return
+	var held: Array = _steps.duplicate()
+	var old_id: String = step.if_id
+	var old_outcome: String = step.if_outcome
+	step.if_id = wanted_id
+	step.if_outcome = wanted_outcome
+	var at: int = TimelineGrammar.move_block(_steps, from, before)
+	if at < 0 or _steps.back() != held.back():
+		_steps.clear()
+		_steps.append_array(held)
+		step.if_id = old_id
+		step.if_outcome = old_outcome
+		noted.emit(refused)
+		return
+	if _steps == held and old_id == wanted_id and old_outcome == wanted_outcome:
+		noted.emit(ALREADY_TEXT)
+		return
+	_settle()
+	_selected = _steps.find(step)
+	_store(CompletionPage.STEP_MOVED_TEXT % step.id)
+
+
+#The dialogs only open on screen; tests call the choice handlers directly.
+func _can_popup() -> bool:
+	return is_inside_tree() and DisplayServer.get_name() != "headless"
 
 
 func _on_start_pressed() -> void:

@@ -47,7 +47,7 @@ const ROW_LABELS: Dictionary = {
 }
 const IDENTITY_KEYS: Array[String] = ["ancestry", "bloodline", "age", "heritage"]
 const UNIQ_TIP: String = "Traits none of your mercs have, and how rare they are"
-const FIT_TIP: String = "Average fit with your available contracts that lack a good match"
+const FIT_TIP: String = "Standing against the available mercs on the open contracts"
 const ENDED_TEXT: String = "Ended campaign"
 const NONE_TEXT: String = "None"
 const PENDING_TEXT: String = "Counter-offer sent..."
@@ -58,6 +58,7 @@ const BLOCK_SLOTS: String = "No free merc slots."
 const VIEW_TIP: String = "View"
 
 var _applicant: ApplicantData = null
+var _fit: float = -1.0
 var _defs: Array[Dictionary] = []
 var _ents: Dictionary = {}
 var _free: int = 0
@@ -203,8 +204,9 @@ func _build_dot() -> void:
 
 
 func set_applicant(a: ApplicantData, defs: Array[Dictionary], ents: Dictionary,
-		free_slots: int) -> void:
+		free_slots: int, fit: float = -1.0) -> void:
 	_applicant = a
+	_fit = fit
 	_defs = defs
 	_ents = ents
 	_free = maxi(0, free_slots)
@@ -226,7 +228,8 @@ func _read_rows() -> void:
 		_add_row("uniq", NONE_TEXT, GuiColors.SKY)
 	else:
 		_add_row("uniq", "%d - %s" % [roundi(a.uniq), a.rarity], GuiColors.GREEN)
-	_add_row("fit", "%.1f" % a.fit, Stars.color_of(a.fit, Stars.MATCH, true))
+	var shown: float = shown_fit()
+	_add_row("fit", "%.1f" % shown, Stars.color_of(shown, Stars.MATCH, true))
 	var via: String = PromotionsManager.campaign_name(a.campaign_id)
 	_add_row("via", ENDED_TEXT if via == "" else via, GuiColors.SKY)
 	for key: String in IDENTITY_KEYS:
@@ -289,7 +292,7 @@ func _build_row(key: String) -> Control:
 	row.add_child(tag)
 	if key == "fit":
 		_fit_stars = Stars.fit_stars(FIT_STAR_CELL)
-		_fit_stars.value = 0.5 if _applicant == null else _applicant.fit
+		_fit_stars.value = 0.5 if _applicant == null else shown_fit()
 		_fit_stars.size_flags_horizontal = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
 		_fit_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(_fit_stars)
@@ -418,6 +421,13 @@ func offer_block() -> String:
 
 func dot() -> NotificationDot:
 	return _dot
+
+
+#The fit the card was given, or the applicant's stored fit when none was given.
+func shown_fit() -> float:
+	if _applicant == null:
+		return 0.0
+	return _applicant.fit if _fit < 0.0 else _fit
 
 
 func fit_stars() -> Stars:

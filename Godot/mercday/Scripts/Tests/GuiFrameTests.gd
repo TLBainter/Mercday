@@ -19,6 +19,7 @@ static func run(host: Node) -> bool:
 	await _case_frame_stack(res, host)
 	await _case_frame_stack_freed(res, host)
 	await _case_z_ladder(res, host)
+	await _case_z_reflow(res, host)
 	await _case_consume_escape(res, host)
 	await _case_modal_fit(res, host)
 	await _case_loan_modal_frame(res, host)
@@ -731,6 +732,39 @@ static func _case_z_ladder(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a frame that is not top level keeps the z of its scene",
 		plain.z_index == 5 and GuiFrameStack.top() == plain, "z %d" % plain.z_index)
 	plain.queue_free()
+	for rung: Control in frames:
+		rung.queue_free()
+	GuiFrameStack.clear()
+
+
+#A window reopened above two dialogs that are then freed drops to the rung they leave, so the next
+#dialog drawn from inside it lands above it instead of under it.
+static func _case_z_reflow(res: Dictionary, host: Node) -> void:
+	reset_frames()
+	var frames: Array[Control] = []
+	for i: int in 3:
+		var rung := Control.new()
+		rung.name = "Reflow%d" % i
+		rung.top_level = true
+		host.add_child(rung)
+		frames.append(rung)
+	await host.get_tree().process_frame
+	for rung: Control in frames:
+		GuiFrameStack.push(rung)
+	GuiFrameStack.remove(frames[0])
+	GuiFrameStack.remove(frames[1])
+	TestFixtures.check(res, "the survivor of two freed lower frames drops to the first rung",
+		frames[2].z_index == 110, "z %d" % frames[2].z_index)
+	var next := Control.new()
+	next.name = "ReflowNext"
+	next.top_level = true
+	host.add_child(next)
+	await host.get_tree().process_frame
+	GuiFrameStack.push(next)
+	TestFixtures.check(res, "the next frame pushed draws above the survivor",
+		next.z_index == 120 and next.z_index > frames[2].z_index,
+		"next %d survivor %d" % [next.z_index, frames[2].z_index])
+	next.queue_free()
 	for rung: Control in frames:
 		rung.queue_free()
 	GuiFrameStack.clear()

@@ -70,6 +70,10 @@ const ROWS: Dictionary = {
 const ATTRIBUTE_KEYS: Dictionary = {"cognition": K_COGNITION, "dexterity": K_DEXTERITY,
 	"vigor": K_VIGOR, "wile": K_WILE}
 
+#The three letter caption an attribute wears, read by the attribute boxes and by GainRecord.SHOWN.
+const ATTR_ABBREVIATIONS: Dictionary = {K_COGNITION: "CGN", K_DEXTERITY: "DEX", K_VIGOR: "VGR",
+	K_WILE: "WIL"}
+
 #The Merc Viewer tab key of each gated tab to its entitlement key.
 const TAB_KEYS: Dictionary = {&"relationships": K_RELATIONSHIPS, &"perks": K_PERKS,
 	&"drawbacks": K_DRAWBACKS, &"skills": K_SKILLS, &"metrics": K_MERC_METRICS}
@@ -173,6 +177,7 @@ static func apply_page(page: LockedPage, key: String) -> void:
 		return
 	page.feature = feature_of(key)
 	page.plan = plan_of(key)
+	page.required_plan = plan_rank_of(key)
 	page.upgrade = upgrade_name_of(key)
 	page.upgrade_id = upgrade_id_of(key)
 	page.tier = tier_of(key)

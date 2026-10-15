@@ -2,6 +2,8 @@
 class_name BakeKits extends MapBakeStep
 
 #Writes one mesh per pixel kit and variant, the 72 lean ground clump kits and the ice box kit under Baked/kits/.
+#Building kits are <id>#<v>; the prims already apply TEXEL_K and TEXEL_KY, so scale stays 1.0 and the mesh origin is the
+#footprint centre-x on the south edge (x -w/2..w/2, z -d..0), the same frame as every stage 3 kit.
 #A kit file is rewritten only when the MD5 of its surface arrays differs from hashes.json or the file is missing.
 
 const STAGE := 3
@@ -39,6 +41,31 @@ func run(ctx: MapBakeContext) -> bool:
 			var got: int = _keep(dir, String(m.id), b.build(m, s), old, hashes)
 			if got < 0:
 				return ctx.fail("BakeKits: cannot save %s%s.res" % [dir, m.id])
+			written += got
+	var sk: Dictionary = (d2 as Dictionary).get("SUNKEN", {})
+	for base: String in BakeSunken.kit_ids(d2):
+		var s: float = ScatterGrid.SCAT_S if scat.has(base) else 1.0
+		for k: int in PixelKitRuins.POSES:
+			var pid: String = "%s%s%d" % [base, PixelKitRuins.POSE_SEP, k]
+			var m: PixelModel = PixelKitRuins.posed(pid, sk)
+			if m == null:
+				return ctx.fail("BakeKits: posed kit %s did not build" % pid)
+			var got: int = _keep(dir, pid, b.build(m, s), old, hashes)
+			if got < 0:
+				return ctx.fail("BakeKits: cannot save %s%s.res" % [dir, pid])
+			written += got
+	if not is_equal_approx(PixelPrim.K, MapConst.TEXEL_K) or not is_equal_approx(PixelPrim.KY, MapConst.TEXEL_KY):
+		return ctx.fail("BakeKits: PixelPrim K, KY differ from MapConst TEXEL_K, TEXEL_KY")
+	for sid: String in PixelKitBuilder.building_ids():
+		var style: StringName = StringName(sid.get_slice("@", 1)) if sid.contains("@") else &"buern"
+		for v: int in PixelKitBuilder.BUILDING_VARIANTS:
+			var m: PixelModel = PixelKitBuilder.build(StringName(sid), style, 0.4, v)
+			if m == null:
+				return ctx.fail("BakeKits: building kit %s variant %d did not build" % [sid, v])
+			var kit: String = "%s#%d" % [sid, v]
+			var got: int = _keep(dir, kit, b.build(m, 1.0), old, hashes)
+			if got < 0:
+				return ctx.fail("BakeKits: cannot save %s%s.res" % [dir, kit])
 			written += got
 	var gv: Dictionary = GroundCoverMeshes.variants((d2 as Dictionary).get("GS", {}))
 	for kind: String in BakeGroundCover.GKI:

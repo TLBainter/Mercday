@@ -22,6 +22,7 @@ func _ready() -> void:
 	var nations: Image = MapData.block_nation()
 	if nations != null:
 		register_mask(MapGroupState.Kind.NATION, nations, 0)
+	MapSettlements.register(self)
 
 
 #A later mask for the same kind replaces the earlier one.
@@ -103,7 +104,10 @@ func _band_to_viewport(band_px: Vector2) -> Vector2:
 	var c: SubViewportContainer = get_node_or_null(container_path) as SubViewportContainer
 	if c == null:
 		return band_px
-	return (band_px - c.position) / float(maxi(c.stretch_shrink, 1))
+	var view: MapView = get_parent() as MapView
+	if view == null:
+		return (band_px - c.position) / float(maxi(c.stretch_shrink, 1))
+	return (band_px - c.position) / view.render_scale
 
 
 func _is_locked() -> bool:

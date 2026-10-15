@@ -13,12 +13,14 @@ static var _nation_field: ImageTexture = null
 
 #Global samplers only, so no scene or material file can embed the baked textures.
 static func bind_globals() -> void:
-	MapGroupState.texture()
+	MapUniforms.bind_texture(&"map_group_state", MapGroupState.texture())
 	MapNations.bind_all()
 	MapUniforms.bind_texture(&"map_cell_index", MapData.cell_index_texture())
 	MapUniforms.bind_texture(&"map_palette", MapPalette.texture())
 	_bind_png(&"map_prop_atlas", PROP_ATLAS)
 	_bind_png(&"map_prop_light", PROP_LIGHT)
+	if Engine.is_editor_hint() and MapData.block_level_texture() != null:
+		MapUniforms.bind_texture(&"map_block_level", MapData.block_level_texture())
 	if _nation_field == null:
 		var path: String = MapData.BAKED_DIR + NATION_FIELD
 		var field: Image = load(path) as Image if ResourceLoader.exists(path) else null

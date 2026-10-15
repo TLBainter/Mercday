@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ListPanel.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Contracts/DispatchRoster.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/SortDirToggle.tscn" id="4"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="5"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_DispatchRoster.tres" id="6"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Mercs/HireButton.tscn" id="7"]
 
 [node name="DispatchRoster" instance=ExtResource("1")]
 custom_minimum_size = Vector2(250, 0)
@@ -35,6 +36,9 @@ layout_mode = 2
 
 [node name="Scroll" parent="Pad/Rows"]
 separation = 4
+
+[node name="Hire" parent="Pad/Rows" instance=ExtResource("7")]
+layout_mode = 2
 
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("5")

@@ -1,0 +1,1631 @@
+{
+ "castles": [
+  {
+   "id": "al_castle",
+   "name": "Austyg Castle",
+   "x": 2756,
+   "z": 755
+  },
+  {
+   "id": "vb_citadel",
+   "name": "Kale Vidneku Citadel",
+   "x": 1300,
+   "z": 836
+  },
+  {
+   "id": "su_castle",
+   "name": "Castelo Divirio Castle",
+   "x": 2112,
+   "z": 1091
+  },
+  {
+   "id": "co_fort",
+   "name": "Caer Baqal Fort",
+   "x": 3765,
+   "z": 1285
+  },
+  {
+   "id": "ml_citadel",
+   "name": "Makaliim Citadel",
+   "x": 1672,
+   "z": 1158
+  }
+ ],
+ "core": {
+  "aerdis": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "aldurstein": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "buern": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "copari": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "kathaya": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "miliim": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "rossade": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "suorr": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "vaernebo": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  },
+  "zukei": {
+   "D": 32,
+   "W": 40,
+   "gate_x": 20
+  }
+ },
+ "isle_sites": {
+  "Cipex": [
+   [
+    2322,
+    1118
+   ]
+  ],
+  "Skolot": [
+   [
+    1702,
+    536
+   ],
+   [
+    1641,
+    560
+   ],
+   [
+    1586,
+    556
+   ]
+  ]
+ },
+ "kits": {
+  "ae_chapel": {
+   "D": 8,
+   "W": 6
+  },
+  "ae_cottage": {
+   "D": 3,
+   "W": 4
+  },
+  "ae_keep": {
+   "D": 7,
+   "W": 8
+  },
+  "ae_longcottage": {
+   "D": 4,
+   "W": 8
+  },
+  "ae_pub": {
+   "D": 5,
+   "W": 7
+  },
+  "ae_roundtower": {
+   "D": 3,
+   "W": 3
+  },
+  "ae_terrace": {
+   "D": 4,
+   "W": 9
+  },
+  "ae_wizard": {
+   "D": 4,
+   "W": 4
+  },
+  "al_block": {
+   "D": 5,
+   "W": 6
+  },
+  "al_castle": {
+   "D": 24,
+   "W": 30
+  },
+  "al_longhouse": {
+   "D": 5,
+   "W": 9
+  },
+  "al_mosque": {
+   "D": 9,
+   "W": 10
+  },
+  "al_ottoman": {
+   "D": 5,
+   "W": 6
+  },
+  "al_stave": {
+   "D": 6,
+   "W": 6
+  },
+  "al_stuga": {
+   "D": 4,
+   "W": 3
+  },
+  "al_warehouse": {
+   "D": 5,
+   "W": 8
+  },
+  "caravanserai": {
+   "D": 8,
+   "W": 10
+  },
+  "cathedral": {
+   "D": 8,
+   "W": 8
+  },
+  "co_bauhaus": {
+   "D": 5,
+   "W": 7
+  },
+  "co_colonial": {
+   "D": 7,
+   "W": 8
+  },
+  "co_fort": {
+   "D": 12,
+   "W": 12
+  },
+  "co_mansard": {
+   "D": 5,
+   "W": 6
+  },
+  "co_shack": {
+   "D": 3,
+   "W": 3
+  },
+  "co_tenement": {
+   "D": 5,
+   "W": 6
+  },
+  "co_victorian": {
+   "D": 5,
+   "W": 5
+  },
+  "co_warehouse": {
+   "D": 6,
+   "W": 10
+  },
+  "cy_b01": {
+   "D": 9,
+   "W": 10
+  },
+  "cy_b02": {
+   "D": 9,
+   "W": 12
+  },
+  "cy_b04": {
+   "D": 10,
+   "W": 10
+  },
+  "cy_b09": {
+   "D": 10,
+   "W": 10
+  },
+  "cy_b24": {
+   "D": 8,
+   "W": 12
+  },
+  "cy_s07": {
+   "D": 4,
+   "W": 4
+  },
+  "cy_s14": {
+   "D": 3,
+   "W": 3
+  },
+  "dar": {
+   "D": 5,
+   "W": 5
+  },
+  "dock_e": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_e_h1": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_e_h2": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_e_h3": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_n": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_n_h1": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_n_h2": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_n_h3": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_s": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_s_h1": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_s_h2": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_s_h3": {
+   "D": 14,
+   "W": 10
+  },
+  "dock_w": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_w_h1": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_w_h2": {
+   "D": 10,
+   "W": 14
+  },
+  "dock_w_h3": {
+   "D": 10,
+   "W": 14
+  },
+  "domed": {
+   "D": 6,
+   "W": 6
+  },
+  "hammam": {
+   "D": 6,
+   "W": 8
+  },
+  "harbor_e": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_e_h1": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_e_h2": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_e_h3": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_n": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_n_h1": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_n_h2": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_n_h3": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_s": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_s_h1": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_s_h2": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_s_h3": {
+   "D": 13,
+   "W": 14
+  },
+  "harbor_w": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_w_h1": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_w_h2": {
+   "D": 14,
+   "W": 13
+  },
+  "harbor_w_h3": {
+   "D": 14,
+   "W": 13
+  },
+  "hut": {
+   "D": 3,
+   "W": 3
+  },
+  "kremlin_tower": {
+   "D": 4,
+   "W": 4
+  },
+  "kt_adobe": {
+   "D": 4,
+   "W": 5
+  },
+  "kt_falsefront": {
+   "D": 6,
+   "W": 6
+  },
+  "kt_hacienda": {
+   "D": 8,
+   "W": 9
+  },
+  "kt_mission": {
+   "D": 10,
+   "W": 8
+  },
+  "kt_saloon": {
+   "D": 6,
+   "W": 8
+  },
+  "kt_shack": {
+   "D": 3,
+   "W": 3
+  },
+  "kt_watertower": {
+   "D": 4,
+   "W": 4
+  },
+  "l_house": {
+   "D": 8,
+   "W": 9
+  },
+  "merchant": {
+   "D": 6,
+   "W": 10
+  },
+  "minaret": {
+   "D": 3,
+   "W": 3
+  },
+  "ml_bridge": {
+   "D": 4,
+   "W": 14
+  },
+  "ml_citadel": {
+   "D": 20,
+   "W": 20
+  },
+  "ml_compound": {
+   "D": 7,
+   "W": 8
+  },
+  "ml_granary": {
+   "D": 2,
+   "W": 2
+  },
+  "ml_market": {
+   "D": 5,
+   "W": 6
+  },
+  "ml_mosque": {
+   "D": 9,
+   "W": 10
+  },
+  "ml_mudhouse": {
+   "D": 5,
+   "W": 5
+  },
+  "ml_palace": {
+   "D": 8,
+   "W": 9
+  },
+  "ml_rondavel": {
+   "D": 3,
+   "W": 3
+  },
+  "ml_tower": {
+   "D": 3,
+   "W": 3
+  },
+  "riad": {
+   "D": 6,
+   "W": 8
+  },
+  "round_tower": {
+   "D": 5,
+   "W": 5
+  },
+  "shatyor": {
+   "D": 4,
+   "W": 4
+  },
+  "shipyard_e": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_e_h1": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_e_h2": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_e_h3": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_n": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_n_h1": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_n_h2": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_n_h3": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_s": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_s_h1": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_s_h2": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_s_h3": {
+   "D": 14,
+   "W": 12
+  },
+  "shipyard_w": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_w_h1": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_w_h2": {
+   "D": 12,
+   "W": 14
+  },
+  "shipyard_w_h3": {
+   "D": 12,
+   "W": 14
+  },
+  "stall": {
+   "D": 4,
+   "W": 5
+  },
+  "station_e": {
+   "D": 12,
+   "W": 6
+  },
+  "station_n": {
+   "D": 6,
+   "W": 12
+  },
+  "station_s": {
+   "D": 6,
+   "W": 12
+  },
+  "station_w": {
+   "D": 12,
+   "W": 6
+  },
+  "stepped_kasbah": {
+   "D": 8,
+   "W": 8
+  },
+  "su_bastion": {
+   "D": 4,
+   "W": 4
+  },
+  "su_casa": {
+   "D": 5,
+   "W": 5
+  },
+  "su_castle": {
+   "D": 12,
+   "W": 12
+  },
+  "su_cathedral": {
+   "D": 10,
+   "W": 9
+  },
+  "su_clocktower": {
+   "D": 4,
+   "W": 4
+  },
+  "su_cottage": {
+   "D": 4,
+   "W": 3
+  },
+  "su_factory": {
+   "D": 8,
+   "W": 10
+  },
+  "su_gasholder": {
+   "D": 6,
+   "W": 6
+  },
+  "su_terrace": {
+   "D": 4,
+   "W": 10
+  },
+  "tower_house": {
+   "D": 7,
+   "W": 7
+  },
+  "vb_citadel": {
+   "D": 12,
+   "W": 12
+  },
+  "walled_core_aerdis": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_aldurstein": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_buern": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_copari": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_kathaya": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_miliim": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_rossade": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_suorr": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_vaernebo": {
+   "D": 32,
+   "W": 40
+  },
+  "walled_core_zukei": {
+   "D": 32,
+   "W": 40
+  },
+  "windcatcher": {
+   "D": 6,
+   "W": 6
+  },
+  "zk_castle": {
+   "D": 8,
+   "W": 9
+  },
+  "zk_machiya": {
+   "D": 6,
+   "W": 5
+  },
+  "zk_minka": {
+   "D": 4,
+   "W": 4
+  },
+  "zk_pagoda": {
+   "D": 5,
+   "W": 5
+  },
+  "zk_shop": {
+   "D": 5,
+   "W": 4
+  },
+  "zk_temple": {
+   "D": 9,
+   "W": 9
+  },
+  "zk_torii": {
+   "D": 1,
+   "W": 5
+  },
+  "zk_torii_x": {
+   "D": 1,
+   "W": 5
+  },
+  "zk_torii_z": {
+   "D": 5,
+   "W": 1
+  },
+  "zk_yagura": {
+   "D": 3,
+   "W": 3
+  }
+ },
+ "kits_style": {
+  "aerdis": {
+   "ae_chapel": {
+    "D": 8,
+    "W": 6
+   },
+   "ae_cottage": {
+    "D": 3,
+    "W": 4
+   },
+   "ae_longcottage": {
+    "D": 4,
+    "W": 8
+   },
+   "ae_pub": {
+    "D": 5,
+    "W": 7
+   },
+   "ae_roundtower": {
+    "D": 3,
+    "W": 3
+   },
+   "ae_terrace": {
+    "D": 4,
+    "W": 9
+   },
+   "ae_wizard": {
+    "D": 4,
+    "W": 4
+   }
+  },
+  "aldurstein": {
+   "al_block": {
+    "D": 5,
+    "W": 6
+   },
+   "al_longhouse": {
+    "D": 5,
+    "W": 9
+   },
+   "al_mosque": {
+    "D": 9,
+    "W": 10
+   },
+   "al_ottoman": {
+    "D": 5,
+    "W": 6
+   },
+   "al_stave": {
+    "D": 6,
+    "W": 6
+   },
+   "al_stuga": {
+    "D": 4,
+    "W": 3
+   },
+   "al_warehouse": {
+    "D": 5,
+    "W": 8
+   }
+  },
+  "buern": {
+   "caravanserai": {
+    "D": 8,
+    "W": 10
+   },
+   "cathedral": {
+    "D": 8,
+    "W": 8
+   },
+   "dar": {
+    "D": 5,
+    "W": 5
+   },
+   "domed": {
+    "D": 6,
+    "W": 6
+   },
+   "hammam": {
+    "D": 6,
+    "W": 8
+   },
+   "hut": {
+    "D": 3,
+    "W": 3
+   },
+   "kremlin_tower": {
+    "D": 4,
+    "W": 4
+   },
+   "l_house": {
+    "D": 8,
+    "W": 9
+   },
+   "merchant": {
+    "D": 6,
+    "W": 10
+   },
+   "minaret": {
+    "D": 3,
+    "W": 3
+   },
+   "riad": {
+    "D": 6,
+    "W": 8
+   },
+   "round_tower": {
+    "D": 5,
+    "W": 5
+   },
+   "shatyor": {
+    "D": 4,
+    "W": 4
+   },
+   "stall": {
+    "D": 4,
+    "W": 5
+   },
+   "stepped_kasbah": {
+    "D": 8,
+    "W": 8
+   },
+   "tower_house": {
+    "D": 7,
+    "W": 7
+   },
+   "windcatcher": {
+    "D": 6,
+    "W": 6
+   }
+  },
+  "copari": {
+   "co_bauhaus": {
+    "D": 5,
+    "W": 7
+   },
+   "co_colonial": {
+    "D": 7,
+    "W": 8
+   },
+   "co_mansard": {
+    "D": 5,
+    "W": 6
+   },
+   "co_shack": {
+    "D": 3,
+    "W": 3
+   },
+   "co_tenement": {
+    "D": 5,
+    "W": 6
+   },
+   "co_victorian": {
+    "D": 5,
+    "W": 5
+   },
+   "co_warehouse": {
+    "D": 6,
+    "W": 10
+   }
+  },
+  "kathaya": {
+   "kt_adobe": {
+    "D": 4,
+    "W": 5
+   },
+   "kt_falsefront": {
+    "D": 6,
+    "W": 6
+   },
+   "kt_hacienda": {
+    "D": 8,
+    "W": 9
+   },
+   "kt_mission": {
+    "D": 10,
+    "W": 8
+   },
+   "kt_saloon": {
+    "D": 6,
+    "W": 8
+   },
+   "kt_shack": {
+    "D": 3,
+    "W": 3
+   },
+   "kt_watertower": {
+    "D": 4,
+    "W": 4
+   }
+  },
+  "miliim": {
+   "ml_compound": {
+    "D": 7,
+    "W": 8
+   },
+   "ml_granary": {
+    "D": 2,
+    "W": 2
+   },
+   "ml_market": {
+    "D": 5,
+    "W": 6
+   },
+   "ml_mosque": {
+    "D": 9,
+    "W": 10
+   },
+   "ml_mudhouse": {
+    "D": 5,
+    "W": 5
+   },
+   "ml_palace": {
+    "D": 8,
+    "W": 9
+   },
+   "ml_rondavel": {
+    "D": 3,
+    "W": 3
+   }
+  },
+  "rossade": {
+   "caravanserai": {
+    "D": 8,
+    "W": 10
+   },
+   "cathedral": {
+    "D": 8,
+    "W": 8
+   },
+   "dar": {
+    "D": 5,
+    "W": 5
+   },
+   "domed": {
+    "D": 6,
+    "W": 6
+   },
+   "hammam": {
+    "D": 6,
+    "W": 8
+   },
+   "hut": {
+    "D": 3,
+    "W": 3
+   },
+   "kremlin_tower": {
+    "D": 4,
+    "W": 4
+   },
+   "l_house": {
+    "D": 8,
+    "W": 9
+   },
+   "merchant": {
+    "D": 6,
+    "W": 10
+   },
+   "minaret": {
+    "D": 3,
+    "W": 3
+   },
+   "riad": {
+    "D": 6,
+    "W": 8
+   },
+   "round_tower": {
+    "D": 5,
+    "W": 5
+   },
+   "shatyor": {
+    "D": 4,
+    "W": 4
+   },
+   "stall": {
+    "D": 4,
+    "W": 5
+   },
+   "stepped_kasbah": {
+    "D": 8,
+    "W": 8
+   },
+   "tower_house": {
+    "D": 7,
+    "W": 7
+   },
+   "windcatcher": {
+    "D": 6,
+    "W": 6
+   }
+  },
+  "suorr": {
+   "su_casa": {
+    "D": 5,
+    "W": 5
+   },
+   "su_cathedral": {
+    "D": 10,
+    "W": 9
+   },
+   "su_clocktower": {
+    "D": 4,
+    "W": 4
+   },
+   "su_cottage": {
+    "D": 4,
+    "W": 3
+   },
+   "su_factory": {
+    "D": 8,
+    "W": 10
+   },
+   "su_gasholder": {
+    "D": 6,
+    "W": 6
+   },
+   "su_terrace": {
+    "D": 4,
+    "W": 10
+   }
+  },
+  "vaernebo": {
+   "caravanserai": {
+    "D": 8,
+    "W": 10
+   },
+   "cathedral": {
+    "D": 8,
+    "W": 8
+   },
+   "dar": {
+    "D": 5,
+    "W": 5
+   },
+   "domed": {
+    "D": 6,
+    "W": 6
+   },
+   "hammam": {
+    "D": 6,
+    "W": 8
+   },
+   "hut": {
+    "D": 3,
+    "W": 3
+   },
+   "kremlin_tower": {
+    "D": 4,
+    "W": 4
+   },
+   "l_house": {
+    "D": 8,
+    "W": 9
+   },
+   "merchant": {
+    "D": 6,
+    "W": 10
+   },
+   "minaret": {
+    "D": 3,
+    "W": 3
+   },
+   "riad": {
+    "D": 6,
+    "W": 8
+   },
+   "round_tower": {
+    "D": 5,
+    "W": 5
+   },
+   "shatyor": {
+    "D": 4,
+    "W": 4
+   },
+   "stall": {
+    "D": 4,
+    "W": 5
+   },
+   "stepped_kasbah": {
+    "D": 8,
+    "W": 8
+   },
+   "tower_house": {
+    "D": 7,
+    "W": 7
+   },
+   "windcatcher": {
+    "D": 6,
+    "W": 6
+   }
+  },
+  "zukei": {
+   "zk_castle": {
+    "D": 8,
+    "W": 9
+   },
+   "zk_machiya": {
+    "D": 6,
+    "W": 5
+   },
+   "zk_minka": {
+    "D": 4,
+    "W": 4
+   },
+   "zk_pagoda": {
+    "D": 5,
+    "W": 5
+   },
+   "zk_shop": {
+    "D": 5,
+    "W": 4
+   },
+   "zk_temple": {
+    "D": 9,
+    "W": 9
+   },
+   "zk_torii": {
+    "D": 1,
+    "W": 5
+   },
+   "zk_yagura": {
+    "D": 3,
+    "W": 3
+   }
+  }
+ },
+ "landmarks": [
+  {
+   "d": 20,
+   "fd": 19.599999999999998,
+   "fw": 28,
+   "id": "lm_0",
+   "kit": "lm_cave",
+   "name": "Mlinzjia",
+   "nf": true,
+   "sx": 3521,
+   "sz": 1068,
+   "w": 28,
+   "x": 3521,
+   "z": 1078
+  },
+  {
+   "d": 20,
+   "fd": 19.599999999999998,
+   "fw": 28,
+   "id": "lm_1",
+   "kit": "lm_cave_snow",
+   "name": "Kardmen Deep",
+   "nf": true,
+   "sx": 3340,
+   "sz": 721,
+   "w": 28,
+   "x": 3340,
+   "z": 731
+  },
+  {
+   "d": 30,
+   "fd": 30.799999999999997,
+   "fw": 36.4,
+   "id": "lm_2",
+   "kit": "lm_college",
+   "name": "Aerdan South",
+   "nf": false,
+   "sx": 3396,
+   "sz": 2552,
+   "w": 36,
+   "x": 3388,
+   "z": 2559
+  }
+ ],
+ "mounds": [
+  {
+   "bridge": "ml_bridge",
+   "cut_deg": 16,
+   "cw": 10,
+   "name": "Makaliim",
+   "r": 30,
+   "raise": 4,
+   "step": 3,
+   "x": 1672,
+   "z": 1160
+  }
+ ],
+ "pals": {
+  "aerdis": {
+   "plaza": "#aeae9e",
+   "street": "#8a8a7e"
+  },
+  "aldurstein": {
+   "plaza": "#b4aea4",
+   "street": "#8a8680"
+  },
+  "buern": {
+   "plaza": "#d4b48e",
+   "street": "#b48660"
+  },
+  "copari": {
+   "plaza": "#948c84",
+   "street": "#6a6460"
+  },
+  "kathaya": {
+   "plaza": "#dcc094",
+   "street": "#c9a06a"
+  },
+  "miliim": {
+   "plaza": "#c8885a",
+   "street": "#b0703e"
+  },
+  "rossade": {
+   "plaza": "#bdb2a4",
+   "street": "#9a8e80"
+  },
+  "suorr": {
+   "plaza": "#8a8278",
+   "street": "#5e5a56"
+  },
+  "vaernebo": {
+   "plaza": "#d8c49a",
+   "street": "#b09670"
+  },
+  "zukei": {
+   "plaza": "#cfc6b4",
+   "street": "#a89a84"
+  }
+ },
+ "site": {
+  "Austyg": {
+   "docks": 5,
+   "grow": 1.4,
+   "lv": 2
+  },
+  "Capria": {
+   "addKits": {
+    "cy_b01": 0.3,
+    "cy_b02": 0.4,
+    "cy_b04": 0.6,
+    "cy_b09": 0.5,
+    "cy_b24": 0.3
+   },
+   "addKitsOrder": [
+    "cy_b04",
+    "cy_b09",
+    "cy_b02",
+    "cy_b24",
+    "cy_b01"
+   ],
+   "addSmall": [
+    "cy_s07",
+    "cy_s14"
+   ],
+   "ruin": true
+  },
+  "Castelo Divirio": {
+   "station": true,
+   "stationAt": [
+    2142,
+    1099
+   ],
+   "stationPlot": {
+    "side": "E",
+    "x0": 2120,
+    "z0": 1094
+   }
+  },
+  "Cidmolha": {
+   "at": [
+    2489,
+    1052
+   ],
+   "docks": 6,
+   "grow": 1.35
+  },
+  "Cipex": {
+   "at": [
+    2351,
+    1137
+   ],
+   "cut": [
+    [
+     2358,
+     1104
+    ],
+    [
+     2369,
+     1072
+    ],
+    [
+     2387,
+     1064
+    ],
+    [
+     2418,
+     1062
+    ],
+    [
+     2426,
+     1084
+    ],
+    [
+     2426,
+     1118
+    ],
+    [
+     2408,
+     1128
+    ],
+    [
+     2379,
+     1128
+    ],
+    [
+     2359,
+     1120
+    ]
+   ],
+   "sub": {
+    "grow": 0.8,
+    "station": false
+   }
+  },
+  "Durton": {
+   "at": [
+    3401,
+    703
+   ]
+  },
+  "Hjalt": {
+   "grow": 2,
+   "lv": 2,
+   "station": true
+  },
+  "Kaltam": {
+   "at": [
+    3066,
+    729
+   ]
+  },
+  "Kilm": {
+   "at": [
+    1162,
+    1030
+   ],
+   "docks": 5,
+   "grow": 1,
+   "lv": 2
+  },
+  "Lageira": {
+   "station": true,
+   "stationAt": [
+    2100,
+    985
+   ]
+  },
+  "Makaliim": {
+   "at": [
+    1672,
+    1170
+   ],
+   "docks": 6,
+   "grow": 1.9,
+   "lv": 1,
+   "noKits": [
+    "ml_palace"
+   ],
+   "stnCity": true
+  },
+  "Marrigwani": {
+   "at": [
+    1246,
+    1322
+   ],
+   "grow": 2.4,
+   "lv": 2,
+   "station": true,
+   "stationName": "Marida Station"
+  },
+  "Mjwaka": {
+   "station": false
+  },
+  "Ninhar": {
+   "at": [
+    2583,
+    1221
+   ],
+   "grow": 1.2,
+   "lv": 2,
+   "station": false
+  },
+  "Ora'Luli": {
+   "at": [
+    3715,
+    885
+   ],
+   "grow": 2.4,
+   "lv": 2
+  },
+  "Pannor": {
+   "docks": 4,
+   "grow": 1.4
+  },
+  "Panvila": {
+   "docks": 5,
+   "grow": 1.5,
+   "lv": 2
+  },
+  "Port Stramtor": {
+   "at": [
+    3972,
+    1250
+   ],
+   "docks": 12,
+   "grow": 1.6,
+   "lv": 2
+  },
+  "Sidara's Edge": {
+   "at": [
+    2728,
+    1728
+   ],
+   "docks": 12,
+   "grow": 1.7,
+   "lv": 2
+  },
+  "Skolot": {
+   "at": [
+    1665,
+    667
+   ],
+   "docks": 4,
+   "grow": 1.6,
+   "lv": 2,
+   "sub": {
+    "docks": 1,
+    "lv": 2,
+    "station": false
+   }
+  },
+  "Tanskjol": {
+   "at": [
+    3304,
+    928
+   ],
+   "docks": 3,
+   "grow": 1.6,
+   "lv": 2
+  },
+  "Uldescan": {
+   "docks": 4,
+   "grow": 1.4
+  },
+  "Vergrur": {
+   "at": [
+    3200,
+    856
+   ],
+   "docks": 3,
+   "grow": 1.7,
+   "lv": 2
+  },
+  "Zashnik": {
+   "at": [
+    2084,
+    652
+   ],
+   "docks": 4,
+   "grow": 2,
+   "lv": 2
+  }
+ },
+ "stn_side": {
+  "Cypress Junction": {
+   "dx": -8,
+   "force": true,
+   "south": true
+  }
+ },
+ "temples": [
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p211",
+   "kit": "t_stars",
+   "name": "Temple of Stars",
+   "nf": false,
+   "sx": 1266,
+   "sz": 619,
+   "w": 16,
+   "x": 1266,
+   "z": 627
+  },
+  {
+   "d": 14,
+   "fd": 15.399999999999999,
+   "fw": 16.799999999999997,
+   "id": "tpl_p212",
+   "kit": "t_roserun",
+   "name": "Roserun Temple",
+   "nf": false,
+   "sx": 2824,
+   "sz": 723,
+   "w": 16,
+   "x": 2840,
+   "z": 747
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p215",
+   "kit": "t_war",
+   "name": "Temple of War",
+   "nf": false,
+   "sx": 4638,
+   "sz": 808,
+   "w": 16,
+   "x": 4638,
+   "z": 817
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p222",
+   "kit": "t_monk",
+   "name": "Temple of the Drunkard",
+   "nf": false,
+   "sx": 2312,
+   "sz": 1082,
+   "w": 16,
+   "x": 2328,
+   "z": 1105
+  },
+  {
+   "d": 14,
+   "fd": 15.399999999999999,
+   "fw": 16.799999999999997,
+   "id": "tpl_p230",
+   "kit": "t_dragons",
+   "name": "Temple of Dragons",
+   "nf": false,
+   "sx": 2101,
+   "sz": 1486,
+   "w": 16,
+   "x": 2100,
+   "z": 1493
+  },
+  {
+   "d": 14,
+   "fd": 15.399999999999999,
+   "fw": 18.2,
+   "id": "tpl_p232",
+   "kit": "t_knowledge",
+   "name": "Temple of Knowledge",
+   "nf": false,
+   "sx": 2950,
+   "sz": 1843,
+   "w": 18,
+   "x": 2943,
+   "z": 1843
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p233",
+   "kit": "t_dead",
+   "name": "Temple of the Dead",
+   "nf": false,
+   "sx": 2645,
+   "sz": 1898,
+   "w": 16,
+   "x": 2618,
+   "z": 1915
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p236",
+   "kit": "t_shadows",
+   "name": "Temple of Shadows",
+   "nf": false,
+   "sx": 3541,
+   "sz": 1977,
+   "w": 16,
+   "x": 3534,
+   "z": 1979
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p237",
+   "kit": "t_life",
+   "name": "Temple of Life",
+   "nf": false,
+   "sx": 2689,
+   "sz": 2000,
+   "w": 16,
+   "x": 2688,
+   "z": 2009
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p239",
+   "kit": "t_night",
+   "name": "Church of Eternal Night",
+   "nf": false,
+   "sx": 3388,
+   "sz": 2178,
+   "w": 16,
+   "x": 3382,
+   "z": 2181
+  },
+  {
+   "d": 16,
+   "fd": 16.799999999999997,
+   "fw": 16.799999999999997,
+   "id": "tpl_p240",
+   "kit": "t_elements",
+   "name": "Temple of Elements",
+   "nf": false,
+   "sx": 3141,
+   "sz": 2216,
+   "w": 16,
+   "x": 3136,
+   "z": 2221
+  }
+ ],
+ "version": 1
+}

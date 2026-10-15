@@ -15,6 +15,8 @@ const START_FOOT_TRIES := 10
 const POSTING_NOTICE_KIND := "Contract"
 const SALARY_HOUR := 8
 const WISH_HOUR := 8
+#A departure re-price this many points under the shown odds raises an Odds Dropped notice.
+const ODDS_DROP_POINTS := 5
 const CLOCK_NAME := "ClockRunner"
 const QUEUED_TAG := "queued in the tavern"
 const DEFAULT_EXTRAS: Dictionary = {"level_mode": "Auto"}
@@ -96,6 +98,8 @@ signal results_seen(entry_id: int)
 signal dispatched(run: ActiveRun)
 signal contracts_posted(count: int)
 signal contract_rejected(entry_id: int)
+#One posting left the unseen list by being viewed; only the HUD dot reads it, so the board does not rebuild.
+signal postings_seen
 #One merc left the guild or came back to it (the away registry).
 signal away_changed(uid: int)
 #A new campaign is fully set up; the per-campaign managers reset on it.
@@ -104,6 +108,7 @@ signal game_started
 signal views_refreshed
 
 var bank_notes: int = START_BANK
+var guild_home_key: StringName = StringName(GenConstants.GUILD_HOME.to_lower())
 var mercs: Array[MercenaryData] = []
 var roster: Array[MercView] = []
 #The captives' views, kept off roster; only the roster list shows them, when its filter asks.
@@ -124,6 +129,10 @@ var contract_filter: Dictionary = {}
 var results: Dictionary = {}
 #Entry id to true once the player has opened that result.
 var seen_results: Dictionary = {}
+#The result the Contracts window reopens after a trip to the Plans page; -1 while none waits.
+var result_return_id: int = -1
+#Entry id to true for open postings that landed since the player last viewed them.
+var unseen_postings: Dictionary[int, bool] = {}
 #Entry id to {merc uid: snapshot}: what each merc looked like when the team left.
 var _departure: Dictionary = {}
 #Merc uid to {status, until}: every merc the guild sent away (LOAN to CAPTURED).
@@ -187,6 +196,8 @@ func start_new_game() -> void:
 	queued.clear()
 	results.clear()
 	seen_results.clear()
+	result_return_id = -1
+	unseen_postings.clear()
 	_departure.clear()
 	_away.clear()
 	removed.clear()
@@ -207,12 +218,15 @@ func start_new_game() -> void:
 	SubscriptionManager.reset()
 	SubscriptionManager.apply_harness_flag()
 	board = ContractBoard.new()
-	_launch_opening_board(CampaignClock.now())
+	var now: int = CampaignClock.now()
+	_launch_opening_board(now)
 	NotificationCenter.reset()
 	started = true
 	refresh_views()
 	game_started.emit()
-	if _expire_postings(CampaignClock.now()):
+	var expired: bool = _expire_postings(now)
+	var floor_posted: bool = board.available().is_empty() and DailyContractRound.opening_fallback(board, now, _round_rng) > 0
+	if expired or floor_posted:
 		refresh_views()
 		contracts_changed.emit()
 
@@ -291,11 +305,12 @@ func process_until(target: int) -> void:
 		if _expire_postings(due):
 			contracts_dirty = true
 		if board != null and refill_at == due and day() != _start_day:
+			var first_id: int = board.next_id
 			var posted: int = int(DailyContractRound.run(board, due, _round_rng)["provisioned"])
 			if posted > 0:
 				contracts_dirty = true
 				contracts_posted.emit(posted)
-				_note_postings(posted, due)
+				_note_postings(posted, due, first_id)
 			PromotionsManager.hire_round(due)
 		if depart_at == due:
 			BenefitsManager.tick(due)
@@ -403,6 +418,8 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 		if merc == null or busy.has(uid) or not RestSystem.is_deployable(merc):
 			return false
 		team.append(merc)
+	if not _required_roles_met(entry, run):
+		return false
 	var now: int = CampaignClock.now()
 	if not _dispatch_allowed(entry, run, now):
 		return false
@@ -410,14 +427,17 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 		return _queue_dispatch(entry, run, now)
 	var scheduler: ContractScheduler = board.activate(entry_id, team,
 		travel_minutes(run.travel_mode, entry.distance_km), now, _line_sink(entry), run.leader_uid(), run.travel_mode,
-		run_roles(run))
+		run_roles(run), run.odds, run.model)
 	if scheduler == null:
 		return false
+	_push_odds_drop(entry, scheduler.run)
 	_travel_money(run, entry.distance_km, false)
 	run.dispatched_minute = now
 	run.depart_minute = now
 	run.entry_id = entry_id
 	active_contracts[entry_id] = run
+	unseen_postings.erase(entry_id)
+	_sync_postings_row()
 	_snap_departure(entry_id, team)
 	refresh_views()
 	contracts_changed.emit()
@@ -452,18 +472,22 @@ func cancel_dispatch(entry_id: int) -> bool:
 	return true
 
 
-#Turns a posting down; it stays listed as Rejected until the month ends and a dearer copy goes back to the pool.
+#A turned-down posting leaves the board for good and cools its type; a story posting stays listed as Rejected
+#and goes back to the pool dearer.
 func reject(entry_id: int) -> bool:
 	if board == null:
 		return false
 	var entry: BoardEntry = board.entry(entry_id)
 	if not board.reject(entry_id):
 		return false
+	unseen_postings.erase(entry_id)
+	_sync_postings_row()
 	if entry != null:
 		var face: int = IssuerOpinion.face(entry.issuer_id) if entry.issuer_id >= 0 else 0
 		if entry.issuer_id >= 0:
 			IssuerOpinion.on_reject(entry.issuer_id)
-		board.pool.return_rejected(entry, face, CampaignClock.now())
+		if entry.story:
+			board.pool.return_rejected(entry, face, CampaignClock.now())
 	refresh_views()
 	contracts_changed.emit()
 	contract_rejected.emit(entry_id)
@@ -539,7 +563,10 @@ func merc_status(merc: MercenaryData) -> Dictionary:
 		return _status_row(GuiTypes.MercStatus.AVAILABLE, 0.0, -1.0)
 	var now: int = CampaignClock.now()
 	if merc.is_dead:
-		return _status_row(GuiTypes.MercStatus.DEAD, 0.0, -1.0)
+		var gone: ActiveRun = departed_run_of(merc.merc_uid)
+		if gone == null:
+			return _status_row(GuiTypes.MercStatus.DEAD, 0.0, -1.0)
+		return _contract_row(board.entry(gone.entry_id) if board != null else null, now)
 	if SalarySystem.is_captive(merc):
 		return _status_row(GuiTypes.MercStatus.CAPTURED, 0.0, -1.0)
 	var sent: int = away_status(merc.merc_uid)
@@ -553,10 +580,7 @@ func merc_status(merc: MercenaryData) -> Dictionary:
 		return _status_row(GuiTypes.MercStatus.PREPARING, _hours(waiting.depart_minute - now),
 			_span_fraction(waiting.dispatched_minute, waiting.depart_minute, now))
 	if merc.on_contract:
-		var entry: BoardEntry = _entry_of(merc)
-		var due: int = entry.scheduler.next_minute if entry != null else now
-		return _status_row(GuiTypes.MercStatus.CONTRACT, _hours(due - now),
-			_contract_fraction(entry, now))
+		return _contract_row(_entry_of(merc), now)
 	if RestSystem.is_resting(merc):
 		var kind: int = GuiTypes.MercStatus.RESTING
 		if merc.rest_lockout_kind == RestSystem.KIND_FURLOUGH or merc.rest_lockout_kind == RestSystem.KIND_VACATION:
@@ -568,6 +592,35 @@ func merc_status(merc: MercenaryData) -> Dictionary:
 
 func _status_row(status: int, hours_left: float, fraction: float) -> Dictionary:
 	return {"status": status, "hours_left": hours_left, "fraction": fraction}
+
+
+func _contract_row(entry: BoardEntry, now: int) -> Dictionary:
+	var due: int = entry.scheduler.next_minute if entry != null and entry.scheduler != null else now
+	return _status_row(GuiTypes.MercStatus.CONTRACT, _hours(due - now), _contract_fraction(entry, now))
+
+
+#The run the merc left on alive and that has not settled, dead members included; null for none.
+#Keys on the departure snapshot: a merc who dies while queued never left, so the 6:00 departure does not hide it.
+func departed_run_of(uid: int) -> ActiveRun:
+	for id: int in active_contracts:
+		if queued.has(id) or not (_departure.get(id, {}) as Dictionary).has(uid):
+			continue
+		return active_contracts[id] as ActiveRun
+	return null
+
+
+#The merc as it was when its unsettled run left (hp, ep, mp and their maxima); empty when it is on no departed run.
+func departure_snap(uid: int) -> Dictionary:
+	for id: int in active_contracts:
+		var rows: Dictionary = _departure.get(id, {})
+		if not queued.has(id) and rows.has(uid):
+			return rows[uid] as Dictionary
+	return {}
+
+
+#A dead merc on a run that has not settled still reads as on contract; the results screen tells the fate.
+func hides_death(merc: MercenaryData) -> bool:
+	return merc != null and merc.is_dead and departed_run_of(merc.merc_uid) != null
 
 
 #The share of start..end still ahead of now, 0..1; -1 when the span is unknown or empty.
@@ -737,18 +790,16 @@ func roster_uids() -> Array[int]:
 	return out
 
 
-#Rebuilds the two view lists the screens read; the dead and the captive are hidden for now.
+#Rebuilds the two view lists the screens read; the dead and the captive are hidden for now, except a death the
+#results screen has not told yet.
 func refresh_views() -> void:
 	var now: int = CampaignClock.now()
 	roster.clear()
 	captives.clear()
 	for merc: MercenaryData in mercs:
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not hides_death(merc)):
 			continue
-		var state: Dictionary = merc_status(merc)
-		var view: MercView = MercView.from_merc(merc, int(state["status"]), float(state["hours_left"]),
-			employment_months(merc), _extras_for(merc))
-		view.status_fraction_left = float(state["fraction"])
+		var view: MercView = view_for_merc(merc)
 		if SalarySystem.is_captive(merc):
 			captives.append(view)
 		else:
@@ -759,6 +810,17 @@ func refresh_views() -> void:
 			if _is_listed(entry, now):
 				contracts.append(ContractView.from_entry(entry, now))
 	views_refreshed.emit()
+
+
+#A fresh view of one merc with its status, as the roster builds it; null for no merc.
+func view_for_merc(merc: MercenaryData) -> MercView:
+	if merc == null:
+		return null
+	var state: Dictionary = merc_status(merc)
+	var view: MercView = MercView.from_merc(merc, int(state["status"]), float(state["hours_left"]),
+		employment_months(merc), _extras_for(merc))
+	view.status_fraction_left = float(state["fraction"])
+	return view
 
 
 #Open and active postings always list; a closed one lists until its month ends.
@@ -806,6 +868,20 @@ func run_roles(run: ActiveRun) -> Dictionary:
 			continue
 		out[member.merc_uid] = member.role
 	return out
+
+
+#Each required role needs as many holders as the posting lists it; the Leader never counts.
+func _required_roles_met(entry: BoardEntry, run: ActiveRun) -> bool:
+	if entry.contract == null or entry.contract.required_roles.is_empty():
+		return true
+	var held: Dictionary = {}
+	for role_name: Variant in run_roles(run).values():
+		if String(role_name) != ContractResultData.ROLE_LEADER:
+			held[role_name] = int(held.get(role_name, 0)) + 1
+	for role_name: String in entry.contract.required_roles:
+		if int(held.get(role_name, 0)) < entry.contract.required_roles.count(role_name):
+			return false
+	return true
 
 
 #Minutes on the road for a travel mode over a distance; an unknown mode falls back to the
@@ -905,6 +981,8 @@ func _queue_dispatch(entry: BoardEntry, run: ActiveRun, now: int) -> bool:
 	_travel_money(run, entry.distance_km, false)
 	active_contracts[entry.id] = run
 	queued[entry.id] = run
+	unseen_postings.erase(entry.id)
+	_sync_postings_row()
 	refresh_views()
 	contracts_changed.emit()
 	roster_changed.emit()
@@ -953,6 +1031,7 @@ func _expire_postings(now: int) -> bool:
 	for entry: BoardEntry in gone:
 		NotificationCenter.push(NotificationData.TYPE_EXPIRED, entry.id, _posting_snap(entry),
 			NotificationData.Urgency.INFORMATIONAL, POSTING_NOTICE_KIND)
+	_prune_unseen()
 	return moved or not gone.is_empty()
 
 
@@ -1019,10 +1098,11 @@ func _depart_queued(due: int) -> void:
 		entry.status = BoardEntry.STATUS_DRAFT
 		var scheduler: ContractScheduler = board.activate(id, team,
 			travel_minutes(run.travel_mode, entry.distance_km), due, _line_sink(entry), run.leader_uid(),
-			run.travel_mode, run_roles(run))
+			run.travel_mode, run_roles(run), run.odds, run.model)
 		if scheduler == null:
 			_call_off_queued(id, entry, run, due)
 			continue
+		_push_odds_drop(entry, scheduler.run)
 		if held != "":
 			entry.log_lines.insert(0, held)
 		_snap_departure(id, team)
@@ -1184,11 +1264,11 @@ func _hours(minutes: int) -> float:
 	return maxf(0.0, float(minutes) / float(CampaignClock.MINUTES_PER_HOUR))
 
 
-#One day of per-merc samples; the dead drop out of the record.
+#One day of per-merc samples; the dead drop out of the record once the results screen tells the death.
 func _merc_metrics(_day_index: int) -> Dictionary:
 	var row: Dictionary = {}
 	for merc: MercenaryData in mercs:
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not hides_death(merc)):
 			continue
 		var prefix: String = "%d/" % merc.merc_uid
 		row[prefix + "salary"] = float(merc.monthly_salary)
@@ -1218,7 +1298,7 @@ func _guild_metrics(_day_index: int) -> Dictionary:
 	for merc: MercenaryData in mercs:
 		if merc == null:
 			continue
-		if merc.is_dead:
+		if merc.is_dead and not hides_death(merc):
 			dead += 1
 		else:
 			living += 1
@@ -1272,6 +1352,24 @@ func take_contract_filter() -> Dictionary:
 	return filter
 
 
+#A locked row sent the player to the Plans page: the result goes back to unclaimed so the window
+#can replay it, and its id waits here for the one reopen.
+func hold_result_return(entry_id: int) -> void:
+	result_return_id = -1
+	if entry_id < 0 or not results.has(entry_id):
+		return
+	result_return_id = entry_id
+	if seen_results.erase(entry_id):
+		contracts_changed.emit()
+
+
+#Hands the held result over once; the next caller gets -1.
+func take_result_return() -> int:
+	var entry_id: int = result_return_id
+	result_return_id = -1
+	return entry_id
+
+
 #Every posting one Guild Ads campaign brought in, in board order, closed and past-month ones included.
 func campaign_contracts(campaign_id: int) -> Array[ContractView]:
 	var out: Array[ContractView] = []
@@ -1292,17 +1390,54 @@ func post_campaign_contract(contract: ContractData, campaign_id: int, quiet: boo
 	entry.campaign_id = campaign_id
 	_expire_postings(CampaignClock.now())
 	refresh_views()
+	if not quiet:
+		_note_postings(1, CampaignClock.now(), entry.id)
 	contracts_changed.emit()
 	if not quiet:
 		contracts_posted.emit(1)
-		_note_postings(1, CampaignClock.now())
 	return entry
 
 
 #Counts new postings on the bell: one row per day, and the next day's row replaces the last one.
-func _note_postings(count: int, minute: int) -> void:
-	if count > 0:
-		NotificationCenter.add_postings(TrynnCalendar.day_index(minute), count)
+#Every open posting from first_id up also goes unseen until it is viewed; the row counts all still unviewed.
+func _note_postings(count: int, minute: int, first_id: int) -> void:
+	if count <= 0:
+		return
+	NotificationCenter.add_postings(TrynnCalendar.day_index(minute), count)
+	for entry: BoardEntry in board.entries:
+		if entry.is_open() and entry.id >= first_id:
+			unseen_postings[entry.id] = true
+	_sync_postings_row()
+
+
+func unseen_posting_ids() -> Array[int]:
+	var out: Array[int] = []
+	out.assign(unseen_postings.keys())
+	out.sort()
+	return out
+
+
+#One new posting was viewed; the HUD dot and the postings row follow.
+func mark_posting_seen(entry_id: int) -> void:
+	if not unseen_postings.erase(entry_id):
+		return
+	postings_seen.emit()
+	_sync_postings_row()
+
+
+func _sync_postings_row() -> void:
+	NotificationCenter.sync_postings(unseen_postings.size())
+
+
+func _prune_unseen() -> void:
+	var erased: bool = false
+	for id: int in unseen_postings.keys():
+		var entry: BoardEntry = board.entry(id)
+		if entry == null or not entry.is_open():
+			unseen_postings.erase(id)
+			erased = true
+	if erased:
+		_sync_postings_row()
 
 
 #Asks the HUD to fly notes in or out of its counter; spend() or refund() moved them already.
@@ -1454,6 +1589,7 @@ func _snap_departure(entry_id: int, team: Array[MercenaryData]) -> void:
 			"mp_max": top.z,
 			"xp": merc.xp,
 			"level": ExperienceSystem.current_level(merc),
+			"gains": merc.gain_records.size(),
 		}
 	_departure[entry_id] = rows
 
@@ -1462,7 +1598,7 @@ func _snap_departure(entry_id: int, team: Array[MercenaryData]) -> void:
 func _record_result(entry: BoardEntry, run: ContractRun, sent: ActiveRun, pct: int) -> void:
 	var failed: bool = entry.status == BoardEntry.STATUS_FAILED
 	var result := ContractResultData.from_entry(entry, entry_name(entry), failed, run.reward_paid,
-		sent.travel_cost if sent != null else 0, _result_members(entry, run, sent), pct)
+		sent.travel_cost if sent != null else 0, _result_members(entry, run, sent), pct, run.mvp_uid)
 	publish_result(result)
 
 
@@ -1519,6 +1655,8 @@ func _result_member(merc: MercenaryData, role: String, run: ContractRun,
 	member.hp = Vector2i(merc.current_hp, top.x)
 	member.ep = Vector2i(merc.current_ep, top.y)
 	member.mp = Vector2i(merc.current_mp, top.z)
+	var gains_before: int = int(snap.get("gains", merc.gain_records.size()))
+	member.gains = merc.gain_records.slice(mini(gains_before, merc.gain_records.size()))
 	member.hp_before = int(snap.get("hp", member.hp.x))
 	member.ep_before = int(snap.get("ep", member.ep.x))
 	member.mp_before = int(snap.get("mp", member.mp.x))
@@ -1556,6 +1694,21 @@ func _push_result_notice(result: ContractResultData) -> void:
 	}
 	NotificationCenter.push(notice_type, result.entry_id, snap,
 		NotificationData.Urgency.INFORMATIONAL, "")
+
+
+#One Contract notice when the odds re-priced at departure fell ODDS_DROP_POINTS or more under the shown odds.
+func _push_odds_drop(entry: BoardEntry, run: ContractRun) -> void:
+	if entry == null or run == null or run.shown_odds < 0 or run.depart_odds < 0:
+		return
+	if run.depart_odds > run.shown_odds - ODDS_DROP_POINTS:
+		return
+	var snap: Dictionary = {
+		"name": entry_name(entry),
+		"shown": run.shown_odds,
+		"departure": run.depart_odds,
+	}
+	NotificationCenter.push(NotificationData.TYPE_ODDS_DROPPED, entry.id, snap,
+		NotificationData.Urgency.IMPORTANT, "")
 
 
 func entry_name(entry: BoardEntry) -> String:

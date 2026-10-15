@@ -6,7 +6,6 @@
 
 [node name="NotificationBell" instance=ExtResource("1")]
 toggle_mode = false
-tooltip_text = "Notifications"
 focus_mode = 0
 action_mode = 0
 script = ExtResource("2")

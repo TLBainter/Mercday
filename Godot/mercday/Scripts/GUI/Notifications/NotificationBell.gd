@@ -27,7 +27,6 @@ func _ready() -> void:
 	super()
 	custom_minimum_size = BELL_SIZE
 	size = BELL_SIZE
-	tooltip_text = BELL_TIP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_panel = get_node_or_null(panel_path) as NotificationPanel
 	if _panel == null:

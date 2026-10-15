@@ -13,9 +13,10 @@ const TIME := 7
 const OPPOSED := 8
 const OPPOSED_CHECK := 9
 const CONSEQUENCE := 10
-const WIDTH := 11
+const UNSAVORY := 11
+const WIDTH := 12
 const HEADER: Array[String] = ["Check Name", "Attributes", "Circumstances", "Knowledges", "Tools", "Traditions",
-	"Multiplier", "Time", "Opposed", "Opposed Check", "Consequence"]
+	"Multiplier", "Time", "Opposed", "Opposed Check", "Consequence", "Unsavory"]
 const LIST_SEP := ", "
 const PERCENT_STOPS: Array[int] = [0, 5, 10, 15]
 const TRADITION_MIN := -15
@@ -26,10 +27,17 @@ const MULTIPLIER_MIN := 0.5
 const MULTIPLIER_MAX := 4.0
 const MULTIPLIER_STEP := 0.5
 const TIME_DEFAULT := 60
-const CONSEQUENCE_KINDS: Array[String] = ["retry", "hp", "ep", "mp", "guild"]
+const CONSEQUENCE_KINDS: Array[String] = ["retry", "hp", "ep", "mp", "guild", "flaws"]
 const CONSEQUENCE_MIN := -9
+const CONSEQUENCE_RANGE: Dictionary = {"flaws": Vector2i(1, 9)}
+const CONSEQUENCE_SCOPES: Array[String] = ["roller", "all"]
+const SCOPED_KINDS: Array[String] = ["hp", "ep", "mp"]
 const OPPOSED_YES := "Yes"
 const OPPOSED_NO := "No"
+const MODE_NO := "no"
+const MODE_SAME := "same"
+const MODE_DIFFERENT := "different"
+const UNSAVORY_MAX := 100
 const NAME_MAX := 40
 
 
@@ -107,31 +115,102 @@ static func parse_opposed(cell: String) -> bool:
 	return cell.strip_edges().to_lower() == OPPOSED_YES.to_lower()
 
 
-#Nonzero kinds in CONSEQUENCE_KINDS order: "hp -2, guild -1".
-static func format_consequence(values: Dictionary) -> String:
+#MODE_NO when not opposed, MODE_SAME for Yes with a blank Opposed Check, else the rival check's name.
+static func parse_opposed_mode(opposed: String, opposed_check: String) -> String:
+	if not parse_opposed(opposed):
+		return MODE_NO
+	var rival: String = opposed_check.strip_edges()
+	return MODE_SAME if rival == "" else rival
+
+
+#[Opposed, Opposed Check] for a mode; MODE_DIFFERENT takes rival_name, any other mode string is itself the rival name.
+static func format_opposed_cells(mode: String, rival_name: String) -> Array[String]:
+	var out: Array[String] = [OPPOSED_YES, ""]
+	if mode == MODE_NO:
+		out[0] = OPPOSED_NO
+	elif mode != MODE_SAME:
+		out[1] = rival_name.strip_edges()
+		if out[1] == "" and mode != MODE_DIFFERENT:
+			out[1] = mode.strip_edges()
+	return out
+
+
+#Blank reads 0; old TRUE/YES cells read 100 as in Contracts.tsv; a number is clamped to 0..UNSAVORY_MAX.
+static func parse_unsavory(cell: String) -> int:
+	return clampi(ContractResourceBuilder.unsavory_percent(cell), 0, UNSAVORY_MAX)
+
+
+static func format_unsavory(value: int) -> String:
+	var v: int = clampi(value, 0, UNSAVORY_MAX)
+	return "" if v == 0 else str(v)
+
+
+#Nonzero kinds in CONSEQUENCE_KINDS order: "hp -2 all, guild -1"; a kind whose scope is "all" writes it after the int.
+static func format_consequence(values: Dictionary, scopes: Dictionary = {}) -> String:
 	var parts: PackedStringArray = []
 	for kind: String in CONSEQUENCE_KINDS:
 		var n: int = int(values.get(kind, 0))
-		if n != 0:
+		if n == 0:
+			continue
+		if String(scopes.get(kind, "")) == "all" and kind in SCOPED_KINDS:
+			parts.append("%s %d all" % [kind, n])
+		else:
 			parts.append("%s %d" % [kind, n])
 	return LIST_SEP.join(parts)
 
 
-#Every kind at 0, then "<kind> <n>" tokens with n clamped into CONSEQUENCE_MIN..0; a bare kind reads as -1 as the
-#validator reads it; unknown kinds are ignored.
+#Allowed nonzero values of one kind: flaws counts up 1..9, every other kind counts down CONSEQUENCE_MIN..-1.
+static func consequence_bounds(kind: String) -> Vector2i:
+	return CONSEQUENCE_RANGE.get(kind, Vector2i(CONSEQUENCE_MIN, -1))
+
+
+#Every kind at 0 (unset), then "<kind> <n>[ <scope>]" tokens with n clamped into the kind's bounds or 0; a bare kind
+#reads as -1, or 1 for flaws, as the validator reads it; unknown kinds and misplaced scopes are ignored.
 static func parse_consequence(cell: String) -> Dictionary:
 	var out: Dictionary = {}
 	for kind: String in CONSEQUENCE_KINDS:
 		out[kind] = 0
 	for token: String in TsvReader.split_field(cell):
-		var parts: PackedStringArray = token.split(" ", false)
-		if parts.size() > 2 or not out.has(parts[0]):
+		var parts: PackedStringArray = _consequence_parts(token)
+		if parts.is_empty() or not out.has(parts[0]):
 			continue
+		var bounds: Vector2i = consequence_bounds(parts[0])
 		if parts.size() == 1:
-			out[parts[0]] = -1
+			out[parts[0]] = bounds.y if bounds.y < 0 else bounds.x
 		elif parts[1].is_valid_int():
-			out[parts[0]] = clampi(int(parts[1]), CONSEQUENCE_MIN, 0)
+			out[parts[0]] = clampi(int(parts[1]), mini(bounds.x, 0), maxi(bounds.y, 0))
 	return out
+
+
+#{kind: "all"} for each token that carries the "all" scope; roller is the default and is not stored.
+static func parse_consequence_scopes(cell: String) -> Dictionary:
+	var out: Dictionary = {}
+	for token: String in TsvReader.split_field(cell):
+		var parts: PackedStringArray = _consequence_parts(token)
+		if parts.size() == 3 and parts[2] == "all":
+			out[parts[0]] = "all"
+	return out
+
+
+#"<kind>", "<kind> <n>" or "<kind> <n> <scope>": n inside the kind's bounds, a scope only on SCOPED_KINDS.
+static func consequence_token_ok(token: String) -> bool:
+	var parts: PackedStringArray = _consequence_parts(token)
+	if parts.is_empty() or not CONSEQUENCE_KINDS.has(parts[0]):
+		return false
+	if parts.size() == 1:
+		return true
+	var bounds: Vector2i = consequence_bounds(parts[0])
+	return parts[1].is_valid_int() and int(parts[1]) >= bounds.x and int(parts[1]) <= bounds.y
+
+
+#The words of one token, or empty when it has too many words or a scope word on a kind that takes none.
+static func _consequence_parts(token: String) -> PackedStringArray:
+	var parts: PackedStringArray = token.split(" ", false)
+	if parts.is_empty() or parts.size() > 3:
+		return PackedStringArray()
+	if parts.size() == 3 and (not (parts[0] in SCOPED_KINDS) or not (parts[2] in CONSEQUENCE_SCOPES)):
+		return PackedStringArray()
+	return parts
 
 
 static func blank_row() -> Array[String]:
@@ -141,17 +220,24 @@ static func blank_row() -> Array[String]:
 	return out
 
 
-#One "<Header>: <cell>" line per nonblank column after the name.
+#One "<Header>: <cell>" line per nonblank column after the name; the two opposed cells fold into one line when opposed.
 static func summary(cells: Array[String]) -> String:
 	var lines: PackedStringArray = []
 	for c: int in range(1, mini(cells.size(), WIDTH)):
 		var cell: String = cells[c].strip_edges()
-		if cell != "":
+		if c == OPPOSED:
+			var rival: String = cells[OPPOSED_CHECK] if cells.size() > OPPOSED_CHECK else ""
+			var mode: String = parse_opposed_mode(cell, rival)
+			if mode != MODE_NO:
+				lines.append("%s: %s" % [HEADER[c], "same check" if mode == MODE_SAME else mode])
+		elif c == UNSAVORY and cell != "":
+			lines.append("%s: %d%%" % [HEADER[c], parse_unsavory(cell)])
+		elif c != OPPOSED_CHECK and cell != "":
 			lines.append("%s: %s" % [HEADER[c], cell])
 	return "\n".join(lines)
 
 
-#True when every character is one TsvRowWriter writes into a cell: ASCII 32 to 126 except the double quote.
+#A check name is a lookup key, so it keeps to ASCII 32 to 126 without the double quote.
 static func is_ascii(text: String) -> bool:
 	for i: int in range(text.length()):
 		var code: int = text.unicode_at(i)

@@ -86,9 +86,13 @@ func _size_columns() -> void:
 			stack.get_combined_minimum_size().y)
 
 
+#A member the roster does not list still shows as on the run with no status badge; only the results screen tells a fate.
 func _run_column(member: TeamMember) -> Button:
 	var view: MercView = BenefitsManager.view_of(member.merc_uid)
-	var holder: Button = _make_column(view, member.role)
+	var listed: bool = view != null
+	if not listed:
+		view = GameState.view_for_merc(GameState.merc_by_uid(member.merc_uid))
+	var holder: Button = _make_column(view, member.role, listed)
 	holder.pressed.connect(func() -> void: merc_picked.emit(member.merc_uid))
 	holder.mouse_entered.connect(func() -> void: _on_hover(holder, view, member))
 	holder.mouse_exited.connect(tooltip.hide_tip)
@@ -107,7 +111,7 @@ func _settled_column(member: ResultMemberData) -> Button:
 	return holder
 
 
-func _make_column(view: MercView, role_text: String) -> Button:
+func _make_column(view: MercView, role_text: String, badge: bool = true) -> Button:
 	var holder: Button = Button.new()
 	holder.flat = true
 	holder.custom_minimum_size = Vector2(COLUMN_WIDTH, 0)
@@ -131,6 +135,7 @@ func _make_column(view: MercView, role_text: String) -> Button:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var portrait: MercPortrait = PORTRAIT_SCENE.instantiate()
 	portrait.pixel_size = PORTRAIT_PX
+	portrait.show_badge = badge
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(portrait)
 	stack.add_child(box)

@@ -513,8 +513,8 @@ static func _case_contract_board(res: Dictionary, host: Node) -> void:
 	host.add_child(board)
 	await host.get_tree().process_frame
 	var shown: Array[int] = _entry_ids(board.list().listed())
-	TestFixtures.check(res, "the board opens on the promo's two postings and nothing else",
-		rejected and tagged.size() == 2 and shown == tagged and board.campaign_filter == PROMO_ID
+	TestFixtures.check(res, "the board opens on the promo's remaining posting and nothing else",
+		rejected and tagged.size() == 1 and shown == tagged and board.campaign_filter == PROMO_ID
 		and GameState.contract_filter.is_empty() and GameState.contracts.size() > tagged.size(),
 		"%s of %s" % [shown, tagged])
 	var flags: Dictionary = board.list().filter_panel.flags()
@@ -526,8 +526,8 @@ static func _case_contract_board(res: Dictionary, host: Node) -> void:
 	board.show_campaign(0)
 	var everything: Array[int] = _entry_ids(board.list().listed())
 	TestFixtures.check(res, "clearing the campaign filter lists the whole board again",
-		board.campaign_filter == 0 and everything.size() > tagged.size() and tagged.size() == 2
-		and everything.has(tagged[0]) and everything.has(tagged[1]),
+		board.campaign_filter == 0 and everything.size() > tagged.size() and tagged.size() == 1
+		and everything.has(tagged[0]),
 		"%d listed" % everything.size())
 	board.queue_free()
 	await host.get_tree().process_frame

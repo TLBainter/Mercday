@@ -1,0 +1,133 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://dief6hl038beq"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_ch8ft"]
+
+[resource]
+script = ExtResource("1_ch8ft")
+kind = "tradition"
+profile_name = "Mystech"
+part_weights = {
+"accessory": {
+"TRI_K_SV_AccA_p06": 10.0
+},
+"clothing1": {
+"HC9_X_SV_Clothing1_p80205": 10.0,
+"MOD_F_SV_Clothing1_p28": 10.0,
+"MOD_M_SV_Clothing1_p37": 10.0,
+"MOD_M_SV_Clothing1_p39": 10.0,
+"TRI_K_SV_Clothing1_p15": 10.0,
+"TRI_K_SV_Clothing1_p18": 10.0
+},
+"clothing2": {
+"AWF_X_SV_Clothing2_p85003": 10.0,
+"AWF_X_SV_Clothing2_p85004": 10.0,
+"AWF_X_SV_Clothing2_p85011": 10.0,
+"AWF_X_SV_Clothing2_p85012": 10.0,
+"AWH_X_SV_Clothing2_p96102": 10.0
+},
+"glasses": {
+"MZ_F_SV_Glasses_p02": 10.0,
+"MZ_K_SV_Glasses_p02": 10.0,
+"MZ_X_SV_Glasses_p01": 10.0,
+"MZ_X_SV_Glasses_p05": 10.0,
+"MZ_X_SV_Glasses_p06": 10.0
+},
+"hat": {
+"AWH_X_SV_AccB_p96103": 9.0,
+"FAN_F_SV_AccB_p32": 10.0,
+"FAN_M_SV_AccB_p30": 10.0,
+"MOD_F_SV_AccB_p14": 10.0,
+"MOD_M_SV_AccB_p12": 10.0,
+"MZ_K_SV_AccB_p05": 10.0,
+"MZ_K_SV_AccB_p07": 11.0,
+"MZ_K_SV_AccB_p09": 10.0,
+"TRI_F_SV_AccB_p10": 10.0
+},
+"headband": {
+"MOD_F_SV_AccA_p09": 10.0,
+"MOD_F_SV_AccA_p11": 10.0,
+"MOD_M_SV_AccA_p10": 10.0,
+"MOD_M_SV_AccA_p12": 10.0
+},
+"mask": {
+"MOD_F_SV_AccA_p10": 9.0,
+"MOD_F_SV_AccA_p12": 10.0,
+"MOD_M_SV_AccA_p11": 10.0,
+"MOD_M_SV_AccA_p13": 10.0,
+"MZ_M_SV_AccB_p06": 10.0
+}
+}
+color_weights = {
+"equip1": {
+80: 10.0,
+81: 10.0,
+82: 10.0,
+83: 10.0,
+96: 10.0,
+97: 10.0,
+98: 10.0,
+99: 10.0,
+152: 12.0,
+153: 12.0,
+154: 12.0,
+155: 12.0,
+164: 10.0,
+165: 10.0,
+166: 10.0,
+167: 10.0,
+260: 10.0,
+261: 10.0,
+262: 10.0,
+263: 10.0
+},
+"equip3": {
+244: 10.0,
+245: 10.0,
+246: 10.0,
+247: 10.0,
+256: 10.0,
+257: 10.0,
+258: 10.0,
+259: 10.0
+},
+"equip4": {
+8: 10.0,
+9: 10.0,
+10: 10.0,
+11: 10.0,
+68: 10.0,
+69: 10.0,
+70: 10.0,
+71: 10.0,
+100: 10.0,
+101: 10.0,
+102: 10.0,
+103: 10.0,
+104: 12.0,
+105: 12.0,
+106: 12.0,
+107: 12.0,
+140: 10.0,
+141: 10.0,
+142: 10.0,
+143: 10.0,
+284: 10.0,
+285: 10.0,
+286: 10.0,
+287: 10.0
+},
+"equip5": {
+8: 10.0,
+9: 10.0,
+10: 10.0,
+11: 10.0,
+68: 10.0,
+69: 10.0,
+70: 10.0,
+71: 10.0,
+284: 10.0,
+285: 10.0,
+286: 10.0,
+287: 10.0
+}
+}

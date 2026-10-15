@@ -23,16 +23,18 @@ static func context(_board: ContractBoard, now: int) -> Dictionary:
 		"diff_centre": GenDifficulty.centre(float(rates["blended"])), "bank": GameState.bank_notes,
 		"campaigns": PromotionsManager.contract_campaigns(), "rates": rates, "rows_by_type": rows_by_type,
 		"places": GenLocation.places(LegalManager.ops_held_at, LegalManager.tele_held_at),
-		"tele_fn": GameState.tele_permit_for}
+		"tele_fn": GameState.tele_permit_for,
+		"ramp": GenLikelihood.ramp(int(rates["streak"]), available.size(), IssuerOpinion.mean_satisfaction())}
 
 
 static func run(board: ContractBoard, now: int, rng: RandomNumberGenerator) -> Dictionary:
 	return run_with(context(board, now), board, now, rng)
 
 
+#Generate, sweep, provision; a round that posts nothing while a merc is free and room is left adds the floor posting.
 static func run_with(ctx: Dictionary, board: ContractBoard, now: int, rng: RandomNumberGenerator) -> Dictionary:
 	var room: int = GenRoom.room(board, int(ctx["roster_max"]))
-	var out: Dictionary = {"room": room, "generated": 0, "promo": 0, "provisioned": 0, "expired": 0}
+	var out: Dictionary = {"room": room, "generated": 0, "promo": 0, "provisioned": 0, "expired": 0, "fallback": 0}
 	var story: Array[BoardEntry] = GenStory.due(now)
 	if room <= 0 and story.is_empty():
 		out["stop"] = "no room"
@@ -40,7 +42,7 @@ static func run_with(ctx: Dictionary, board: ContractBoard, now: int, rng: Rando
 	for entry: BoardEntry in story:
 		board.pool.add(entry, now)
 	var jobs: Array[Dictionary] = []
-	for i: int in GenLikelihood.count(float(ctx["rates"]["blended"]), rng):
+	for i: int in GenLikelihood.count(float(ctx["rates"]["blended"]), rng, float(ctx.get("ramp", 0.0))):
 		jobs.append({})
 	for campaign: Dictionary in ctx["campaigns"]:
 		for hit: Dictionary in GenPromo.hits(campaign, rng):
@@ -72,4 +74,35 @@ static func run_with(ctx: Dictionary, board: ContractBoard, now: int, rng: Rando
 			PromotionsManager.credit_contract(int(campaign["id"]))
 	out["expired"] = board.pool.sweep(now, int(ctx["bank"]), ctx["tele_fn"]).size()
 	out["provisioned"] = GenProvision.provision(ctx, board, now, room)
+	var idle: bool = int(out["provisioned"]) == 0 and room > 0 and not (ctx["available"] as Array).is_empty()
+	if idle and add_fallback(ctx, board, now, rng):
+		var floor_posted: int = GenProvision.provision(ctx, board, now, room)
+		out["provisioned"] = floor_posted
+		out["fallback"] = 1 if floor_posted > 0 else 0
 	return out
+
+
+#The daily floor: one forced low-quality entry into the pool; false when no seat or row is left.
+#The floor draws from a side stream seeded off the round rng so the round's later rolls stay where they would be without it.
+static func add_fallback(ctx: Dictionary, board: ContractBoard, now: int, rng: RandomNumberGenerator) -> bool:
+	var side := RandomNumberGenerator.new()
+	side.seed = rng.state
+	var excluded: Array[int] = GenProvision.busy_issuers(board)
+	excluded.append_array(board.pool.issuer_ids())
+	var issuer: int = GenIssuer.pick(excluded, now, side)
+	if issuer < 0:
+		return false
+	var entry: BoardEntry = GenPosting.generate_one(ctx, board, now, side, issuer, [], {}, true)
+	if entry == null:
+		return false
+	board.pool.add(entry, now)
+	return true
+
+
+#Game start: the floor posting when the opening board left nothing open; the posted count.
+static func opening_fallback(board: ContractBoard, now: int, rng: RandomNumberGenerator) -> int:
+	var ctx: Dictionary = context(board, now)
+	var room: int = GenRoom.room(board, int(ctx["roster_max"]))
+	if room <= 0 or (ctx["available"] as Array).is_empty() or not add_fallback(ctx, board, now, rng):
+		return 0
+	return GenProvision.provision(ctx, board, now, room)

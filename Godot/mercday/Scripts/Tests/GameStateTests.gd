@@ -53,6 +53,7 @@ static func run() -> bool:
 	await _case_salary_debit(res)
 	await _case_relays(res)
 	await _case_dispatch(res)
+	_case_dispatch_roles(res)
 	await _case_reject(res)
 	_case_standing(res)
 	_case_red_settle(res)
@@ -64,6 +65,7 @@ static func run() -> bool:
 	await _case_sweep_expired(res)
 	await _case_sweep_warning(res)
 	_case_campaign_sweep(res)
+	_case_odds_drop(res)
 	await _case_late_arrival(res)
 	_case_red_dispatch(res)
 	_case_split_fares(res)
@@ -77,6 +79,7 @@ static func run() -> bool:
 	await _case_tick_order(res)
 	_case_time_hold(res)
 	_case_start(res)
+	_case_opening_fallback(res)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "GAMESTATE")
 
@@ -377,25 +380,65 @@ static func _case_dispatch(res: Dictionary) -> void:
 	_drop(state)
 
 
-#A rejected posting stays listed as Rejected until the calendar month it closed in ends.
+#A posting with a required Guide refuses an all Support team and takes one whose second member is the Guide.
+static func _case_dispatch_roles(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 2)
+	var entry: BoardEntry = _open_entry(state)
+	entry.contract = entry.contract.duplicate() as ContractData
+	var guide: Array[String] = ["Guide"]
+	entry.contract.required_roles = guide
+	var mercs: Array[MercenaryData] = state.mercs
+	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var plain: ActiveRun = _active_run(uids, 10)
+	plain.team[0].role = ContractResultData.ROLE_LEADER
+	plain.team[1].role = "Support"
+	TestFixtures.check(res, "dispatch_required_refused", not state.dispatch(entry.id, plain),
+		"an all Support team left without the Guide")
+	var guided: ActiveRun = _active_run(uids, 10)
+	guided.team[0].role = ContractResultData.ROLE_LEADER
+	guided.team[1].role = "Guide"
+	var sent: bool = state.dispatch(entry.id, guided)
+	TestFixtures.check(res, "dispatch_required_met", sent, "dispatch returned %s" % str(sent))
+	_drop(state)
+
+
+#A rejected posting leaves the board and cools its type; a story posting stays listed as Rejected until the calendar
+#month it closed in ends and goes back to the pool dearer.
 static func _case_reject(res: Dictionary) -> void:
 	var state: Variant = _state()
+	_top_up(state, 2)
 	var entry: BoardEntry = _open_entry(state)
+	var pool_before: int = state.board.pool.entries.size()
+	var type_name: String = entry.contract_type()
 	var dropped: bool = state.reject(entry.id)
-	var view: ContractView = _view(state, entry.id)
 	TestFixtures.check(res, "reject_returns", dropped, "reject returned %s" % str(dropped))
-	TestFixtures.check(res, "reject_keeps_listed",
-		view != null and view.status == GuiTypes.ContractStatus.REJECTED,
-		"the rejected posting left the list")
-	TestFixtures.check(res, "reject_stamps_closed",
-		entry.closed_minute >= 0 and view != null and view.closed_minute == entry.closed_minute,
-		"closed %d" % entry.closed_minute)
+	TestFixtures.check(res, "reject_removes", _view(state, entry.id) == null and state.board.entry(entry.id) == null,
+		"the rejected posting is still listed")
+	TestFixtures.check(res, "reject_pool_untouched", state.board.pool.entries.size() == pool_before,
+		"pool %d to %d" % [pool_before, state.board.pool.entries.size()])
+	TestFixtures.check(res, "reject_cools_type", is_equal_approx(state.board.cooldown_of(type_name), 1.0),
+		"cooldown %f" % state.board.cooldown_of(type_name))
 	TestFixtures.check(res, "reject_twice", not state.reject(entry.id),
 		"a posting was rejected twice")
+	var story: BoardEntry = _open_entry(state)
+	story.story = true
+	pool_before = state.board.pool.entries.size()
+	state.reject(story.id)
+	var view: ContractView = _view(state, story.id)
+	TestFixtures.check(res, "reject_story_listed",
+		view != null and view.status == GuiTypes.ContractStatus.REJECTED,
+		"the rejected story posting left the list")
+	TestFixtures.check(res, "reject_story_stamps_closed",
+		story.closed_minute >= 0 and view != null and view.closed_minute == story.closed_minute,
+		"closed %d" % story.closed_minute)
+	var back: BoardEntry = state.board.pool.entries.back() if not state.board.pool.entries.is_empty() else null
+	TestFixtures.check(res, "reject_story_repooled",
+		state.board.pool.entries.size() == pool_before + 1 and back != null and back.reject_count == 1 and back.story,
+		"pool %d to %d" % [pool_before, state.board.pool.entries.size()])
 	await state.process_until(TrynnCalendar.next_month_start(CampaignClock.now()))
-	var still: bool = _view(state, entry.id) != null
-	TestFixtures.check(res, "reject_drops_next_month", not still,
-		"the rejected posting outlived its month")
+	TestFixtures.check(res, "reject_story_drops_next_month", _view(state, story.id) == null,
+		"the rejected story posting outlived its month")
 	_drop(state)
 
 
@@ -689,6 +732,28 @@ static func _case_sweep_expired(res: Dictionary) -> void:
 	var warned: int = NotificationCenter.rows_of(NotificationData.TYPE_EXPIRY_WARNING, entry.id).size()
 	TestFixtures.check(res, "a posting that goes out of reach at the sweep is never warned",
 		warned_before == 0 and warned == 0, "warnings %d before %d" % [warned, warned_before])
+	_drop(state)
+
+
+#Card 844: a departure re-price five points or more under the shown odds raises one Odds Dropped notice.
+static func _case_odds_drop(res: Dictionary) -> void:
+	var state: Variant = _state()
+	var entry: BoardEntry = _open_entry(state)
+	if entry == null:
+		TestFixtures.check(res, "a departure drop raises one Odds Dropped notice", false, "no open posting")
+		_drop(state)
+		return
+	var before: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
+	var run := ContractRun.new()
+	run.shown_odds = 80
+	run.depart_odds = 60
+	state._push_odds_drop(entry, run)
+	var dropped: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
+	run.depart_odds = 78
+	state._push_odds_drop(entry, run)
+	var small: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
+	TestFixtures.check(res, "a departure drop raises one Odds Dropped notice",
+		dropped == before + 1 and small == dropped, "rows %d -> %d -> %d" % [before, dropped, small])
 	_drop(state)
 
 
@@ -1239,6 +1304,44 @@ static func _case_start(res: Dictionary) -> void:
 	TestFixtures.check(res, "a new game after an Enterprise max-out is the Free start again",
 		SubscriptionManager.plan() == SubscriptionManager.Plan.FREE and GameState.board.entries.size() == OPENING_POSTINGS,
 		"plan %d postings %d" % [SubscriptionManager.plan(), GameState.board.entries.size()])
+
+
+#An empty opening board gets the floor posting while a merc is available and room is left; none otherwise.
+static func _case_opening_fallback(res: Dictionary) -> void:
+	GameState.start_new_game()
+	var now: int = CampaignClock.now()
+	var hired: Array[MercenaryData] = GameState.mercs.duplicate()
+	var one: Array[MercenaryData] = [hired[0]]
+	var none: Array[MercenaryData] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = START_SEED
+	GameState.mercs = one
+	var board := ContractBoard.new()
+	var posted: int = DailyContractRound.opening_fallback(board, now, rng)
+	var open: int = board.available().size()
+	GameState.mercs = none
+	var idle_board := ContractBoard.new()
+	var idle: int = DailyContractRound.opening_fallback(idle_board, now, rng)
+	GameState.mercs = one
+	var full := ContractBoard.new()
+	for i: int in range(SubscriptionManager.max_contracts()):
+		var filler := BoardEntry.new()
+		filler.contract = ContractData.new()
+		filler.distance_km = 10
+		filler.completion_hours = 8
+		filler.deadline_minute = now + FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+		full.post_pooled(filler, now)
+	var before_full: int = full.entries.size()
+	var crowded: int = DailyContractRound.opening_fallback(full, now, rng)
+	GameState.mercs = hired
+	TestFixtures.check(res, "opening floor: an empty board with one available merc gets one posting",
+		posted == 1 and open == 1, "posted %d open %d" % [posted, open])
+	TestFixtures.check(res, "opening floor: no available merc posts nothing", idle == 0
+		and idle_board.entries.is_empty() and idle_board.pool.entries.is_empty(),
+		"posted %d entries %d" % [idle, idle_board.entries.size()])
+	TestFixtures.check(res, "opening floor: a board with no room posts nothing", crowded == 0
+		and full.entries.size() == before_full and full.pool.entries.is_empty(),
+		"posted %d entries %d of %d" % [crowded, full.entries.size(), before_full])
 
 
 #The names the probes answer to, so a rename by the tree shows up as a failed check.

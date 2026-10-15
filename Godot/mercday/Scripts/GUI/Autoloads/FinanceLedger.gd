@@ -290,7 +290,7 @@ func _bill_day(day_index: int) -> void:
 func payroll_lines() -> Array[Dictionary]:
 	var crew: int = 0
 	for merc: MercenaryData in GameState.payroll_mercs():
-		if not merc.is_dead and not SalarySystem.is_captive(merc):
+		if (not merc.is_dead or GameState.hides_death(merc)) and not SalarySystem.is_captive(merc):
 			crew += 1
 	var out: Array[Dictionary] = []
 	out.append(_line("Base Wages (%d %s)" % [crew, "merc" if crew == 1 else "mercs"], payroll()))

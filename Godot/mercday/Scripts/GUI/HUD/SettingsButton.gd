@@ -1,7 +1,7 @@
 class_name SettingsButton extends BevelButton
 
 #Cosmetic toggle only: the shared face of the bell, mail and settings buttons; subclasses add
-#their state. The gear swaps between cream and ink with the toggle. No settings menu yet.
+#their state. The gear swaps between cream and ink with the toggle.
 
 const BG_IDLE: Color = GuiColors.BLUE
 const BG_OPEN: Color = GuiColors.ORANGE
@@ -17,7 +17,7 @@ const GLYPH_OPEN: Color = GuiColors.INK
 const GLYPH_SCALE: int = 2
 const DOT_OFFSET: Vector2 = Vector2(2, 2)
 const GLYPH_ON: Color = GLYPH_OPEN
-const TOOLTIP: String = "Settings (not yet available)"
+const TOOLTIP: String = "Settings"
 
 @onready var icon_rect: IconRect = $Icon
 
@@ -38,7 +38,6 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
-	tooltip_text = TOOLTIP
 	toggled.connect(_on_toggled)
 	_on_toggled(button_pressed)
 
@@ -51,3 +50,9 @@ func _on_toggled(on: bool) -> void:
 #The ink outline of the button, just outside it.
 func _draw_face(rect: Rect2) -> void:
 	draw_rect(rect.grow(OUTLINE_WIDTH / 2.0), OUTLINE_COLOR, false, OUTLINE_WIDTH)
+
+
+#Sets the pressed look without emitting toggled, so following the dialog never opens or closes it again.
+func set_open(on: bool) -> void:
+	set_pressed_no_signal(on)
+	_on_toggled(on)

@@ -16,6 +16,7 @@ static func run() -> bool:
 	_case_refill_minute(res)
 	_case_expiry(res)
 	_case_reject(res)
+	_case_cooldown(res)
 	_case_urgency(res)
 	_case_activate(res)
 	_case_all_dead_comeback(res)
@@ -154,7 +155,7 @@ static func _case_refill(res: Dictionary) -> void:
 	TestFixtures.check(res, "refill_added", added.size() == 3, "added %d" % added.size())
 	TestFixtures.check(res, "refill_target", board.available().size() == cfg.board_target,
 		"open %d" % board.available().size())
-	TestFixtures.check(res, "refill_keeps_history", board.entries.size() == cfg.board_target + 3,
+	TestFixtures.check(res, "refill_drops_rejected", board.entries.size() == cfg.board_target,
 		"entries %d" % board.entries.size())
 	var again: Array[BoardEntry] = board.refill(0)
 	TestFixtures.check(res, "refill_idempotent", again.is_empty(), "added %d" % again.size())
@@ -253,27 +254,110 @@ static func _case_reject(res: Dictionary) -> void:
 	CampaignClock.reset()
 	var board: ContractBoard = _board(0)
 	var first: BoardEntry = board.entries[0]
+	var first_type: String = first.contract_type()
 	TestFixtures.check(res, "reject_once", board.reject(first.id), "reject returned false")
-	TestFixtures.check(res, "reject_status", first.status == BoardEntry.STATUS_REJECTED, "status %s" % first.status)
-	TestFixtures.check(res, "reject_stamps_closed", first.closed_minute == CampaignClock.now(),
-		"closed %d now %d" % [first.closed_minute, CampaignClock.now()])
-	TestFixtures.check(res, "reject_twice", not board.reject(first.id), "a rejected posting rejected again")
-	TestFixtures.check(res, "reject_unknown", not board.reject(9999), "an unknown id rejected")
+	TestFixtures.check(res, "reject_removes", board.entry(first.id) == null and not board.entries.has(first),
+		"the rejected posting is still listed")
 	TestFixtures.check(res, "reject_leaves_offers", board.available().size() == ContractLibrary.config().board_target - 1,
 		"open %d" % board.available().size())
+	TestFixtures.check(res, "reject_twice", not board.reject(first.id), "a rejected posting rejected again")
+	TestFixtures.check(res, "reject_unknown", not board.reject(9999), "an unknown id rejected")
+	TestFixtures.check(res, "reject_cools_type", is_equal_approx(board.cooldown_of(first_type), 1.0),
+		"cooldown %f" % board.cooldown_of(first_type))
+	var story: BoardEntry = board.available()[0]
+	story.story = true
+	var story_type: String = story.contract_type()
+	var before: float = board.cooldown_of(story_type)
+	var story_rejected: bool = board.reject(story.id)
+	TestFixtures.check(res, "reject_story_returns", story_rejected, "the story reject returned false")
+	TestFixtures.check(res, "reject_story_status", story.status == BoardEntry.STATUS_REJECTED, "status %s" % story.status)
+	TestFixtures.check(res, "reject_story_stamps_closed", story.closed_minute == CampaignClock.now(),
+		"closed %d now %d" % [story.closed_minute, CampaignClock.now()])
+	TestFixtures.check(res, "reject_story_stays", board.entries.has(story), "the story posting left the list")
+	var want: float = minf(GenConstants.REJECT_COOLDOWN_CAP, before + GenConstants.REJECT_COOLDOWN_STEP)
+	TestFixtures.check(res, "reject_story_cools", is_equal_approx(board.cooldown_of(story_type), want),
+		"cooldown %f want %f" % [board.cooldown_of(story_type), want])
+
+
+static func _case_cooldown(res: Dictionary) -> void:
+	CampaignClock.reset()
+	var board := ContractBoard.new()
+	board.cool_type("Escort")
+	board.cool_type("Escort")
+	TestFixtures.check(res, "cooldown_adds", is_equal_approx(board.cooldown_of("Escort"), 2.0),
+		"cooldown %f" % board.cooldown_of("Escort"))
+	board.cool_type("Escort")
+	board.cool_type("Escort")
+	TestFixtures.check(res, "cooldown_caps", is_equal_approx(board.cooldown_of("Escort"), 3.0),
+		"cooldown %f" % board.cooldown_of("Escort"))
+	board.warm_types("Escort")
+	TestFixtures.check(res, "cooldown_same_type_holds", is_equal_approx(board.cooldown_of("Escort"), 3.0),
+		"cooldown %f" % board.cooldown_of("Escort"))
+	board.warm_types("Military")
+	TestFixtures.check(res, "cooldown_warms", is_equal_approx(board.cooldown_of("Escort"), 2.75),
+		"cooldown %f" % board.cooldown_of("Escort"))
+	for _i: int in 11:
+		board.warm_types("Military")
+	TestFixtures.check(res, "cooldown_forgotten", not board.type_cooldown.has("Escort"),
+		"cooldown %s" % str(board.type_cooldown))
+	board.cool_type("")
+	TestFixtures.check(res, "cooldown_blank_ignored", board.type_cooldown.is_empty(), "keys %s" % str(board.type_cooldown))
+	_case_cooldown_settle(res)
+
+
+#A settled Succeeded or Failed contract lowers the cooldown of every other type and leaves its own.
+static func _case_cooldown_settle(res: Dictionary) -> void:
+	CampaignClock.reset()
+	var board: ContractBoard = _board(0)
+	var team: Array[MercenaryData] = ContractFixtures.generated_team(3, 5)
+	var first: BoardEntry = board.entries[0]
+	var other: String = "Escort" if first.contract_type() != "Escort" else "Military"
+	first.expires_minute = 10000
+	board.cool_type(other)
+	board.cool_type(first.contract_type())
+	var scheduler: ContractScheduler = board.activate(first.id, team, 240, 0, Callable())
+	_finish(scheduler, "Succeeded", false)
+	board.settle(first, 1000)
+	TestFixtures.check(res, "cooldown_settle_warms_other", is_equal_approx(board.cooldown_of(other), 0.75),
+		"cooldown %f" % board.cooldown_of(other))
+	TestFixtures.check(res, "cooldown_settle_keeps_own", is_equal_approx(board.cooldown_of(first.contract_type()), 1.0),
+		"cooldown %f" % board.cooldown_of(first.contract_type()))
+	var second: BoardEntry = board.entries[1]
+	second.expires_minute = 10000
+	var second_type: String = second.contract_type()
+	var third_type: String = "Escort" if second_type != "Escort" else "Military"
+	var before: float = board.cooldown_of(third_type)
+	board.cool_type(third_type)
+	var scheduler_b: ContractScheduler = board.activate(second.id, team, 240, 0, Callable())
+	_finish(scheduler_b, "Failed", true)
+	board.settle(second, 1100)
+	TestFixtures.check(res, "cooldown_failed_warms", is_equal_approx(board.cooldown_of(third_type), before + 0.75),
+		"cooldown %f before %f" % [board.cooldown_of(third_type), before])
 
 
 static func _case_urgency(res: Dictionary) -> void:
 	var entry := BoardEntry.new()
-	entry.expires_minute = 23 * CampaignClock.MINUTES_PER_HOUR
-	TestFixtures.check(res, "urgency_high", entry.urgency(0) == BoardEntry.URGENCY_HIGH,
-		"got %d" % entry.urgency(0))
-	entry.expires_minute = 30 * CampaignClock.MINUTES_PER_HOUR
-	TestFixtures.check(res, "urgency_low", entry.urgency(0) == BoardEntry.URGENCY_LOW,
-		"got %d" % entry.urgency(0))
+	var cases: Array = [
+		[10, BoardEntry.URGENCY_EXTREME, "urgency_extreme"], [23, BoardEntry.URGENCY_HIGH, "urgency_high"],
+		[30, BoardEntry.URGENCY_MEDIUM, "urgency_medium"], [100, BoardEntry.URGENCY_LOW, "urgency_low"],
+	]
+	for item: Array in cases:
+		entry.expires_minute = int(item[0]) * CampaignClock.MINUTES_PER_HOUR
+		TestFixtures.check(res, str(item[2]), entry.urgency(0) == int(item[1]), "got %d" % entry.urgency(0))
+	var worked := BoardEntry.new()
+	worked.completion_hours = 20
+	worked.expires_minute = 30 * CampaignClock.MINUTES_PER_HOUR
+	TestFixtures.check(res, "urgency_slack_subtracts_completion",
+		is_equal_approx(worked.slack_hours(0), 10.0) and worked.urgency(0) == BoardEntry.URGENCY_EXTREME,
+		"slack %s tier %d" % [str(worked.slack_hours(0)), worked.urgency(0)])
+	var far := BoardEntry.new()
+	far.distance_km = 200
+	far.expires_minute = 100 * CampaignClock.MINUTES_PER_HOUR
+	TestFixtures.check(res, "urgency_slack_subtracts_travel",
+		far.travel_hours() > 0.0 and is_equal_approx(far.slack_hours(0), far.hours_left(0) - far.travel_hours())
+			and entry.travel_hours() == 0.0,
+		"travel %s slack %s" % [str(far.travel_hours()), str(far.slack_hours(0))])
 	entry.expires_minute = 100 * CampaignClock.MINUTES_PER_HOUR
-	TestFixtures.check(res, "urgency_none", entry.urgency(0) == BoardEntry.URGENCY_NONE,
-		"got %d" % entry.urgency(0))
 	TestFixtures.check(res, "urgency_hours_left", absf(entry.hours_left(60) - 99.0) < 0.001,
 		"got %.3f" % entry.hours_left(60))
 
@@ -442,7 +526,7 @@ static func _case_campaign_room(res: Dictionary) -> void:
 	board.reject(board.entries[1].id)
 	TestFixtures.check(res, "room_counts_own", board.board_room() == 2, "room %d" % board.board_room())
 	TestFixtures.check(res, "own_open_counts_own", board.own_open() == board.available().size() - 1
-		and board.own_open() == board.entries.size() - 3 and tagged.is_open() and not board.entries[0].is_open(),
+		and board.own_open() == board.entries.size() - 1 and tagged.is_open(),
 		"own %d open %d entries %d" % [board.own_open(), board.available().size(), board.entries.size()])
 	var added: Array[BoardEntry] = board.refill(cfg.board_refill_hour * CampaignClock.MINUTES_PER_HOUR)
 	var own: int = 0

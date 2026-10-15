@@ -9,9 +9,10 @@ varying flat vec3 v_base;
 
 void vertex() {
 	v_base = INSTANCE_CUSTOM.rgb;
-	int nation = int(INSTANCE_CUSTOM.a + 0.5) & NATION_MASK;
-	v_tag = vec4(float(nation), float(KIND_NATION), float(nation), 0.0);
-	VERTEX.y += lift_offset(v_tag);
+	int raw = int(INSTANCE_CUSTOM.a + 0.5);
+	int nation = raw & NATION_MASK;
+	v_tag = vec4(float(raw), float(KIND_NATION), float(nation), 0.0);
+	VERTEX.y += prop_flat_delta(MODEL_MATRIX[3].xyz) + lift_offset(v_tag);
 }
 
 void fragment() {

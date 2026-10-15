@@ -13,14 +13,18 @@ class_name BuilderPageTests
 
 const SCRATCH_DIR: String = "user://builder_page_tests"
 const HOST_SIZE: Vector2 = Vector2(1280.0, 720.0)
+const SHELL_SIDE_MARGIN: float = 16.0
+const LEGEND_MIN_FONT: int = 12
 const WIDGETS: Array[String] = ["load_dropdown", "name_edit", "name_count", "level_slider", "level_min_edit",
 	"level_max_edit", "merc_slider", "merc_label", "local_row", "type_edit", "type_caption", "suggestion_box", "issuer_group",
-	"issuer_dropdown", "org_row", "org_edit", "org_add", "difficulty_picker", "story_row", "style_group"]
+	"issuer_scroll", "issuer_list", "org_row", "org_edit", "org_add", "difficulty_picker", "story_row", "style_group"]
 const TEMPLATE_KEYS: Array[String] = ["boosts", "description_template", "target_category", "possible_traits",
 	"possible_locations", "terrain_odds"]
 const LONG_NAME: int = 30
 const PERSON_COUNT: int = 4
-const PLACE_COUNT: int = 22
+#Fixture Locations.tsv: 11 nations, 11 settlements and 3 hosting sea Areas.
+const PLACE_COUNT: int = 25
+const SETTLEMENT_END: int = 22
 const PERSON_PICK: StringName = &"Noble"
 const ORG_NAME: String = "Guild of Lamps"
 const TEMPLATE_TYPE: String = "Rescue"
@@ -50,22 +54,27 @@ const ANY_NONE_RANDOM: String = "random:level=party, count=party, tradition=any,
 const ROUND_TRIP_TARGETS: Array[String] = ["", "npc:Bandit Leader", "monster:Beast:all",
 	"random:level=party, count=party", LOADED_RANDOM]
 const DESCRIPTION_WIDGETS: Array[String] = ["scroll", "entries_box", "add_button"]
-const TAG_TEXTS: String = "%target%,%location%,%requestor%"
+const TAG_TEXTS: String = "%target%,%location%,%requestor%,%guildname%"
 const COMPLETION_WIDGETS: Array[String] = ["check_panel", "event_panel", "timeline_panel", "check_dropdown",
 	"build_button", "pending_label"]
 const POISON_VIAL: String = "Poison Vial"
 const EVENT_NAMES: Array[String] = ["Poison the Target", "Put on a Show", "Deliver the Prisoner",
 	"Identify the Killer", "Assist with the Skirmish", "Slay the Monster", "Save the Trapped Civilian",
 	"Dig up the Buried Treasure", "Battle", "Competition", "Rescue the Captive"]
-const POISON_ROW: Array[String] = ["Poison Vial", "Dexterity, Wile", "", "", "", "", "1", "60", "No", "", ""]
+const POISON_ROW: Array[String] = ["Poison Vial", "Dexterity, Wile", "", "", "", "", "1", "60", "No", "", "", ""]
 const BUILT_NAME: String = "Trial of Wit"
 const BUILT_ROW: Array[String] = ["Trial of Wit", "Cognition", "Clever (Cognition) 10", "", "", "Mage +15", "1.5",
-	"120", "Yes", "", "hp -2"]
+	"120", "Yes", "", "hp -2", ""]
 const CLEVER: String = "Clever (Cognition)"
 const RESERVED_NAMES: Array[String] = ["none", "new:Foo", "unknown:Bar"]
 const TL_VALID: String = "a=event:Battle time=60 ; b=check:Poison Vial fail"
+#Steps naming a check no sheet row holds, so a step's build button builds a new check; a sheet name offers Edit.
+const TL_UNWRITTEN: String = "a=event:Battle time=60 ; b=check:Unwritten fail"
+const TL_TWO_UNWRITTEN: String = "a=check:Unwritten ; b=check:Unwritten fail"
 const TL_WAIT: String = "a=event:Battle time=60 ; b=event:Battle if a.failure time=60 ; c=check:Poison Vial fail"
 const TL_LOOSE: String = "b=event:Battle time=60 ; a=check:Poison Vial fail"
+const TL_TIDY: String = ("a=event:Battle time=60 ; b=event:Battle time=60 ; "
+	+ "c=event:Battle if a.success time=60 ; d=check:Poison Vial fail")
 const TL_BAD: String = "a=event:Battle time=60 ; garbage"
 const TL_BAD_NAME: String = "Bad; Name"
 const TL_STEP_BAD: String = "Wit; Grit"
@@ -138,7 +147,9 @@ static func _hosted_cases(res: Dictionary) -> void:
 		_case_round_trip(res, page)
 		_case_mercs(res, page)
 		_case_local(res, page)
+		_case_unsavory(res, page)
 		_case_notify(res, page)
+		await _case_list_panel(res, page)
 	page.queue_free()
 	var location: LocationPage = LocationPage.new()
 	location.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -148,6 +159,7 @@ static func _hosted_cases(res: Dictionary) -> void:
 		_case_location_buttons(res, location)
 		_case_location_store_order(res, location)
 		_case_location_unknown(res, location)
+		_case_location_issuer(res, location)
 		_case_sub_default(res, location)
 		_case_sub_slider_edit(res, location)
 		_case_sub_load_template(res, location)
@@ -200,10 +212,13 @@ static func _hosted_cases(res: Dictionary) -> void:
 		await _case_completion_build_new(res, completion)
 		_case_completion_builder_rejects(res, completion)
 		_case_completion_edit_new(res, completion)
+		_case_completion_opposed_modes(res, completion)
+		_case_completion_opposed_new(res, completion)
 		_case_completion_pick_drops_new(res, completion)
 		_case_completion_style_mismatch(res, completion)
 		_case_completion_cancel(res, completion)
 		_case_completion_notify(res, completion)
+		_case_completion_sheet_edit(res, completion)
 		_case_completion_reserved_names(res, completion)
 		_case_event_panel_rows(res, completion)
 		_case_event_pick_fresh(res, completion)
@@ -247,6 +262,10 @@ static func _hosted_cases(res: Dictionary) -> void:
 		_case_tl_cfg_per_step(res, completion)
 		_case_tl_cons_per_step(res, completion)
 		_case_tl_role_list(res, completion)
+		_case_tl_reward_row(res, completion)
+		_case_tl_reward_pick(res, completion)
+		_case_tl_unsavory_row(res, completion)
+		_case_tl_unsavory_pick(res, completion)
 		_case_tl_role_stale_blocks(res, completion)
 		_case_tl_unknown_names_pass(res, completion)
 		_case_tl_name_disabled_rule(res, completion)
@@ -281,13 +300,52 @@ static func _hosted_cases(res: Dictionary) -> void:
 		_case_tl_build_shared_check(res, completion)
 		_case_tl_edit_check_renames_all_steps(res, completion)
 		_case_tl_build_dup_refused(res, completion)
+		_case_tl_sheet_edit_renames_step(res, completion)
 		_case_tl_build_name_rule_refused(res, completion)
 		_case_tl_check_style_builder_unaffected(res, completion)
+		_case_tl_tree_plus_ok(res, completion)
+		_case_tl_tree_plus_fail_hidden(res, completion)
+		_case_tl_tree_slot_foot(res, completion)
+		_case_tl_tree_plus_spine(res, completion)
+		_case_tl_tree_plus_before_final(res, completion)
+		_case_tl_tree_cap(res, completion)
+		_case_tl_tree_orphan(res, completion)
+		_case_tl_tree_badge(res, completion)
+		_case_tl_tree_collapse_kept(res, completion)
+		_case_tl_tree_move_subtree(res, completion)
+		_case_tl_tree_remove_childless(res, completion)
+		_case_tl_tree_remove_promote(res, completion)
+		_case_tl_tree_remove_branch(res, completion)
+		_case_tl_tree_branch_min(res, completion)
+		_case_tl_tree_tidy(res, completion)
+		_case_tl_tree_drop_reparent(res, completion)
+		_case_tl_tree_drop_next_reparent(res, completion)
+		_case_tl_tree_drop_own_refused(res, completion)
+		_case_tl_tree_drop_last_refused(res, completion)
+		_case_tl_tree_runs_reparent(res, completion)
+		_case_tl_tree_build_header(res, completion)
+		_case_tl_tree_width(res, completion)
+		await _case_tl_tree_module_grid(res, completion)
+		await _case_tl_tree_ghost_lead(res, completion)
+		await _case_tl_tree_press_drag(res, completion)
+		_case_tl_tree_drop_half(res, completion)
+		_case_tl_tree_drop_half_clear(res, completion)
+		_case_tl_move_sibling_edges(res, completion)
+		_case_tl_move_note(res, completion)
+		_case_tl_load_selection(res, completion)
+		await _case_tl_detail_fit(res, completion)
+		_case_tl_drop_already(res, completion)
+		_case_tl_cap_ghost_tip(res, completion)
+		_case_tl_remove_danger(res, completion)
 		_case_review_timeline_new_checks(res)
 	_close_builder(completion.builder())
 	completion.queue_free()
 	_case_tradition_balance(res)
 	_case_duration_control(res, host)
+	_case_tree_shape(res, host)
+	_case_tree_collapse_kept(res, host)
+	_case_tree_cap_disables_plus(res, host)
+	_case_tree_signals(res, host)
 	_case_consequence_steppers(res, host)
 	_case_percent_pick_list(res, host)
 	_case_pick_check_floor(res, host)
@@ -321,8 +379,8 @@ static func _case_builds(res: Dictionary, page: OverviewPage) -> bool:
 		missing.append("issuer_buttons")
 	if page.style_buttons.size() != OverviewPage.STYLE_KEYS.size():
 		missing.append("style_buttons")
-	if page.role_rows.size() != OverviewPage.FIXED_ROLES.size() + OverviewPage.OPTIONAL_ROLES.size():
-		missing.append("role_rows")
+	if page.leader_row == null or page.role_pairs.size() != OverviewPage.PAIRED_ROLES.size():
+		missing.append("role_pairs")
 	TestFixtures.check(res, "builds_widgets", missing.is_empty(),
 		TestFixtures.detail(missing, WIDGETS.size() + 3, "widgets missing"))
 	if not missing.is_empty():
@@ -334,6 +392,172 @@ static func _case_builds(res: Dictionary, page: OverviewPage) -> bool:
 		"complete %s, count '%s', %d load options for %d names, shown '%s'" % [page.is_complete(),
 			page.name_count.text, loads, names, page.load_dropdown.button_text()])
 	return true
+
+
+#Cards 880 and 900: the Existing contracts panel holds one ContractModule per row and no header, sorted by the chosen key.
+static func _case_list_panel(res: Dictionary, page: OverviewPage) -> void:
+	page.load_draft(ContractDraft.new())
+	var summaries: Array[Dictionary] = ContractBuilderData.sorted_summaries("name", false)
+	var lines: int = page.list_box.get_child_count()
+	var modules: int = 0
+	for line: Node in page.list_box.get_children():
+		modules += 1 if line is ContractModule else 0
+	var by_name: bool = _list_names(page) == _summary_names(summaries)
+	TestFixtures.check(res, "list_panel_lines", lines == summaries.size() and modules == lines and lines > 0 and by_name,
+		"%d lines, %d modules for %d rows, by name %s" % [lines, modules, summaries.size(), by_name])
+	page.list_sort.select(&"level", true)
+	var by_level: bool = _list_names(page) == _summary_names(ContractBuilderData.sorted_summaries("level", false))
+	page.list_sort.select(&"name", true)
+	page.list_desc.button_pressed = true
+	var flipped: Array[String] = _summary_names(summaries)
+	flipped.reverse()
+	var by_desc: bool = page.list_descending and _list_names(page) == flipped
+	page.list_desc.button_pressed = false
+	TestFixtures.check(res, "list_panel_sort", by_level and by_desc and page.list_key == "name",
+		"level order %s, descending name order %s" % [by_level, by_desc])
+	_case_list_modules(res, page, summaries)
+	await _case_list_layout(res, page)
+	_case_list_click(res, page)
+
+
+#Each module draws its row: name, strip by Contract Type (grey off the table), stars at the average difficulty in half
+#steps, one row height; the legend has one swatch and word per TYPE_COLORS key.
+static func _case_list_modules(res: Dictionary, page: OverviewPage, summaries: Array[Dictionary]) -> void:
+	var off: Array[String] = []
+	for i: int in range(mini(summaries.size(), page.list_box.get_child_count())):
+		var module: ContractModule = page.list_box.get_child(i) as ContractModule
+		var row: Dictionary = summaries[i]
+		var strip: Color = ContractModule.type_color(String(row["type"]))
+		var star_value: float = GuiTypes.snap_half(maxf(float(row["difficulty"]), 0.0))
+		if (module.name_label.text != String(row["name"]) or module.strip_color != strip
+				or not is_equal_approx(module.stars.value, star_value)
+				or module.get_combined_minimum_size().y != ToolListRow.ROW_HEIGHT
+				or module.grid.get_combined_minimum_size().y > ToolListRow.ROW_HEIGHT):
+			off.append("%s strip %s stars %.1f" % [module.summary_name(), module.strip_color, module.stars.value])
+	TestFixtures.check(res, "list_module_rows", off.is_empty(), TestFixtures.detail(off, summaries.size(), "rows off"))
+	var legend_off: Array[String] = []
+	var kinds: Array = ContractModule.TYPE_COLORS.keys()
+	for i: int in range(page.legend.get_child_count()):
+		var entry: Node = page.legend.get_child(i)
+		var swatch: ColorRect = entry.get_child(0) as ColorRect
+		var word: Label = entry.get_child(1) as Label
+		if (i >= kinds.size() or swatch == null or word == null or word.text != String(kinds[i])
+				or word.get_theme_font_size(&"font_size") < LEGEND_MIN_FONT
+				or swatch.color != ContractModule.type_color(String(kinds[i]))):
+			legend_off.append(str(i))
+	TestFixtures.check(res, "list_legend", page.legend.get_child_count() == kinds.size() and legend_off.is_empty(),
+		"%d entries for %d types, off %s" % [page.legend.get_child_count(), kinds.size(), legend_off])
+	var module: ContractModule = ContractModule.make_module()
+	var look: bool = module.fill == GuiColors.ROW_FILL and module.lo == GuiColors.ROW_EDGE_LO
+	module.show_summary({"name": "Probe", "type": "Escort", "issuer_type": "person", "level": 5.0,
+		"difficulty": 1.75, "level_max": 7.0, "diff_max": 2.5})
+	var number: Label = module.badge.get_node(^"Row/Number") as Label
+	var tint: Color = (module.badge.get(&"theme_override_styles/panel") as StyleBoxFlat).bg_color
+	var shown: bool = (module.strip_color == ContractModule.TYPE_COLORS["Escort"] and module.stars.value == 2.0
+		and number.text == "5" and tint == GuiColors.ORANGE and module.issuer_label.text == "Person"
+		and module.type_label.text == "Escort" and module.tooltip_text.contains("max 7.0")
+		and module.name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		and module.tooltip_text.begins_with("Probe"))
+	module.show_summary({"name": "Blank", "type": "Odd", "issuer_type": "", "level": -1.0, "difficulty": -1.0,
+		"level_max": -1.0, "diff_max": -1.0})
+	tint = (module.badge.get(&"theme_override_styles/panel") as StyleBoxFlat).bg_color
+	var blank: bool = (module.strip_color == ContractModule.GREY and module.stars.value == 0.0 and number.text == "-"
+		and tint == ContractModule.GREY)
+	TestFixtures.check(res, "list_module_probe", look and shown and blank, "look %s, shown %s, blank %s, tip '%s'" % [
+		look, shown, blank, module.tooltip_text])
+	module.free()
+
+
+#The panel sits right of the form at LIST_PANEL_WIDTH and the page height; the Load and Unsavory rows stay in the
+#left scroll. The page is sized as the shell hosts it at the launch window (shell margins and PageContent frame), and the
+#panel must start past the form's own minimum width plus the column gap and end inside the page.
+static func _case_list_layout(res: Dictionary, page: OverviewPage) -> void:
+	var host: Control = page.get_parent() as Control
+	var scroll: ScrollContainer = page.body.get_node_or_null(^"Columns/Scroll") as ScrollContainer
+	var columns: Control = page.body.get_node_or_null(^"Columns") as Control
+	if host == null or scroll == null or columns == null:
+		TestFixtures.check(res, "list_layout", false, "no host or Columns/Scroll under the body")
+		return
+	var frame: StyleBox = page.get_theme_stylebox(&"panel", &"PageContent")
+	var edge: float = SHELL_SIDE_MARGIN + (frame.get_content_margin(SIDE_LEFT) if frame != null else 0.0)
+	var shown: float = HOST_SIZE.x - 2.0 * edge
+	var kept: Vector2 = host.size
+	host.size = Vector2(shown, kept.y)
+	await TestFixtures.frames(host)
+	var rows: Control = scroll.get_child(0) as Control
+	var panel: PanelContainer = page.list_panel
+	var form_right: float = scroll.position.x + rows.get_combined_minimum_size().x
+	var sized: bool = is_equal_approx(page.size.x, shown) and is_equal_approx(page.body.size.x, shown)
+	var placed: bool = (panel.get_parent() == columns and panel.size.x == OverviewPage.LIST_PANEL_WIDTH
+		and panel.size.y == columns.size.y)
+	var clear: bool = (panel.position.x >= form_right + float(OverviewPage.COLUMN_GAP)
+		and panel.position.x + panel.size.x <= shown)
+	var left: bool = (scroll.is_ancestor_of(page.unsavory_slider) and scroll.is_ancestor_of(page.load_dropdown)
+		and not panel.is_ancestor_of(page.unsavory_slider) and panel.is_ancestor_of(page.list_box))
+	TestFixtures.check(res, "list_layout", sized and placed and clear and left,
+		"page %s (want %s), panel %s at %s, form right %s, left %s" % [page.size.x, shown, panel.size, panel.position,
+			form_right, left])
+	var pad: MarginContainer = page.list_box.get_parent() as MarginContainer
+	var gapped: bool = (pad != null and pad.get_parent() == page.list_scroll
+		and pad.get_theme_constant(&"margin_right") == OverviewPage.LIST_BAR_GAP)
+	TestFixtures.check(res, "list_bar_gap", gapped, "pad %s" % pad)
+	host.size = kept
+	await TestFixtures.frames(host)
+
+
+#A click on a module picks that contract like the Load dropdown: the module is framed, the next store_draft loads the
+#row, and the Name field shows the contract; picking (new contract) clears every frame.
+static func _case_list_click(res: Dictionary, page: OverviewPage) -> void:
+	page.load_draft(ContractDraft.new())
+	var module: ContractModule = null
+	for child: Node in page.list_box.get_children():
+		var each: ContractModule = child as ContractModule
+		if each.summary_name() != "" and not ContractBuilderData.contract_row(each.summary_name()).is_empty():
+			module = each
+			break
+	if module == null:
+		TestFixtures.check(res, "list_click_loads", false, "no module with a loadable name")
+		return
+	var title: String = module.summary_name()
+	module.pressed.emit()
+	var framed: bool = module.selected
+	var draft: ContractDraft = ContractDraft.new()
+	page.store_draft(draft)
+	var again: ContractModule = _module_named(page, title)
+	TestFixtures.check(res, "list_click_loads", framed and page.name_edit.text == title and draft.source_name == title
+		and page.load_dropdown.selected == StringName(title) and again != null and again.selected,
+		"framed %s, name '%s', source '%s', load '%s' for '%s'" % [framed, page.name_edit.text, draft.source_name,
+			page.load_dropdown.selected, title])
+	page.load_dropdown.select(&"", true)
+	page.store_draft(draft)
+	var still: int = 0
+	for child: Node in page.list_box.get_children():
+		still += 1 if (child as ContractModule).selected else 0
+	TestFixtures.check(res, "list_click_clear", still == 0 and page.name_edit.text == "", "%d framed, name '%s'" % [
+		still, page.name_edit.text])
+
+
+static func _module_named(page: OverviewPage, title: String) -> ContractModule:
+	for child: Node in page.list_box.get_children():
+		var module: ContractModule = child as ContractModule
+		if module != null and module.summary_name() == title:
+			return module
+	return null
+
+
+static func _list_names(page: OverviewPage) -> Array[String]:
+	var out: Array[String] = []
+	for child: Node in page.list_box.get_children():
+		var module: ContractModule = child as ContractModule
+		out.append(module.summary_name() if module != null else "")
+	return out
+
+
+static func _summary_names(rows: Array[Dictionary]) -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in rows:
+		out.append(String(row["name"]))
+	return out
 
 
 static func _case_name_filter(res: Dictionary, page: OverviewPage) -> void:
@@ -420,46 +644,65 @@ static func _case_issuer(res: Dictionary, page: OverviewPage) -> void:
 	page.load_draft(ContractDraft.new())
 	var draft: ContractDraft = ContractDraft.new()
 	page.issuer_buttons[0].button_pressed = true
-	var people: Array[String] = _keys(page.issuer_dropdown)
-	page.issuer_dropdown.select(PERSON_PICK, true)
+	var people: Array[String] = _issuer_labels(page)
+	_pick_issuer(page, String(PERSON_PICK))
 	page.store_draft(draft)
 	TestFixtures.check(res, "issuer_person", people == ContractBuilderData.person_issuers()
 		and people.size() == PERSON_COUNT and not page.org_row.visible and draft.issuer_type == "person"
-		and draft.issuer == String(PERSON_PICK), "options %s, stored '%s' / '%s'" % [str(people),
+		and draft.issuer == String(PERSON_PICK), "rows %s, stored '%s' / '%s'" % [str(people),
 			draft.issuer_type, draft.issuer])
+	_pick_issuer(page, "Commoner")
+	page.store_draft(draft)
+	TestFixtures.check(res, "issuer_two", draft.issuer == "Commoner, Noble", "stored '%s'" % draft.issuer)
 	page.issuer_buttons[1].button_pressed = true
-	var places: Array[String] = _keys(page.issuer_dropdown)
-	TestFixtures.check(res, "issuer_place", places == ContractBuilderData.place_names() and places.size() == PLACE_COUNT
-		and page.issuer_dropdown.selected == &"" and not page.org_row.visible,
-		"%d options, selected '%s'" % [places.size(), page.issuer_dropdown.selected])
-	page.issuer_dropdown.open_popup()
-	var menu: DropPanel = page.issuer_dropdown.menu
-	var shown: Rect2i = Rect2i(menu.get_global_rect())
+	var places: Array[String] = _issuer_labels(page)
+	var nations: bool = true
+	for place: String in places:
+		var loc: LocationData = DataManager.locations.get(place) as LocationData
+		nations = nations and loc != null and loc.location_type == LocationPage.NATION_TYPE
+	var picked: int = 0
+	for row: ToolFilterCheckRow in page.issuer_rows:
+		picked += 1 if row.button_pressed else 0
+	TestFixtures.check(res, "issuer_place", places == ContractBuilderData.place_names() and places.size() == NATION_COUNT
+		and nations and picked == 0 and not page.org_row.visible, "%d rows, all nations %s, %d on" % [places.size(),
+			nations, picked])
+	var shown: Rect2i = Rect2i(page.issuer_scroll.get_global_rect())
 	var area: Rect2i = Rect2i(page.get_viewport().get_visible_rect())
-	var inside: bool = page.issuer_dropdown.popup_open() and area.encloses(shown)
-	page.issuer_dropdown.close_popup()
-	TestFixtures.check(res, "issuer_place_menu_inside", inside, "menu %s in %s" % [shown, area])
+	TestFixtures.check(res, "issuer_place_scroll_inside", page.issuer_scroll.is_visible_in_tree() and area.encloses(shown)
+		and shown.size.y == int(OverviewPage.ISSUER_LIST_HEIGHT), "scroll %s in %s" % [shown, area])
 	page.issuer_buttons[2].button_pressed = true
-	var orgs: Array[String] = _keys(page.issuer_dropdown)
+	var orgs: Array[String] = _issuer_labels(page)
 	TestFixtures.check(res, "issuer_org", orgs.is_empty() and orgs == ContractBuilderData.organization_names()
-		and page.org_row.visible, "options %s, row shown %s" % [str(orgs), page.org_row.visible])
+		and page.org_row.visible, "rows %s, row shown %s" % [str(orgs), page.org_row.visible])
 	_type_into(page.org_edit, "Bad \"name\"")
 	var refused: bool = page.org_add.disabled
+	_type_into(page.org_edit, "A, B")
+	var comma: bool = page.org_add.disabled
 	_type_into(page.org_edit, ORG_NAME)
 	var allowed: bool = not page.org_add.disabled
 	page.org_add.pressed.emit()
-	TestFixtures.check(res, "issuer_org_add", refused and allowed and page.org_edit.text == ""
-		and page.issuer_dropdown.selected == StringName(ORG_NAME) and page.issuer_dropdown.button_text() == ORG_NAME,
-		"refused %s, allowed %s, selected '%s', shown '%s'" % [refused, allowed, page.issuer_dropdown.selected,
-			page.issuer_dropdown.button_text()])
+	var added: ToolFilterCheckRow = _issuer_row(page, ORG_NAME)
+	TestFixtures.check(res, "issuer_org_add", refused and comma and allowed and page.org_edit.text == ""
+		and added != null and added.button_pressed, "refused %s, comma refused %s, allowed %s, row on %s" % [refused,
+			comma, allowed, added != null and added.button_pressed])
 	page.store_draft(draft)
 	TestFixtures.check(res, "issuer_org_store", draft.issuer_type == "org" and draft.issuer == ORG_NAME,
 		"stored '%s' / '%s'" % [draft.issuer_type, draft.issuer])
+	_type_into(page.org_edit, "Second Name")
+	page.org_add.pressed.emit()
+	page.store_draft(draft)
+	var first: ToolFilterCheckRow = _issuer_row(page, ORG_NAME)
+	var second: ToolFilterCheckRow = _issuer_row(page, "Second Name")
+	TestFixtures.check(res, "issuer_org_add_two", first != null and first.button_pressed and second != null
+		and second.button_pressed and draft.issuer == ORG_NAME + ", Second Name", "stored '%s'" % draft.issuer)
 	page.issuer_buttons[0].button_pressed = true
 	page.store_draft(draft)
+	var on_rows: int = 0
+	for row: ToolFilterCheckRow in page.issuer_rows:
+		on_rows += 1 if row.button_pressed else 0
 	TestFixtures.check(res, "issuer_switch_clears", draft.issuer_type == "person" and draft.issuer == ""
-		and page.issuer_dropdown.selected == &"" and not page.org_row.visible,
-		"stored '%s' / '%s', selected '%s'" % [draft.issuer_type, draft.issuer, page.issuer_dropdown.selected])
+		and on_rows == 0 and not page.org_row.visible,
+		"stored '%s' / '%s', %d on" % [draft.issuer_type, draft.issuer, on_rows])
 
 
 static func _case_difficulty(res: Dictionary, page: OverviewPage) -> void:
@@ -484,29 +727,61 @@ static func _case_story_style_roles(res: Dictionary, page: OverviewPage) -> void
 	page.load_draft(ContractDraft.new())
 	page.story_row.on = true
 	page.style_buttons[1].button_pressed = true
-	_role_row(page, "Driver").on = true
-	_role_row(page, "Assassin").on = true
+	var opened: Array[String] = []
+	for role: String in OverviewPage.PAIRED_ROLES:
+		var want_opt: bool = role == "Support"
+		if _role_box(page, role, true).button_pressed or _role_box(page, role, false).button_pressed != want_opt:
+			opened.append(role)
+	TestFixtures.check(res, "roles_open_support_optional", opened.is_empty(),
+		TestFixtures.detail(opened, OverviewPage.PAIRED_ROLES.size(), "pairs off the opening state"))
+	_role_box(page, "Driver", false).button_pressed = true
+	_role_box(page, "Assassin", false).button_pressed = true
 	var draft: ContractDraft = ContractDraft.new()
 	page.store_draft(draft)
-	var picked: Array[String] = ["Assassin", "Driver"]
+	var picked: Array[String] = ["Driver", "Assassin"]
 	TestFixtures.check(res, "story_store", draft.story, "stored %s" % draft.story)
 	TestFixtures.check(res, "style_store", draft.style == "event", "stored '%s'" % draft.style)
-	TestFixtures.check(res, "roles_store", draft.roles == picked, "stored %s" % str(draft.roles))
-	var fixed: Array[String] = []
-	for i: int in range(OverviewPage.FIXED_ROLES.size()):
-		var row: ToolFilterCheckRow = page.role_rows[i]
-		if row.label != OverviewPage.FIXED_ROLES[i] or not row.button_pressed or not row.disabled:
-			fixed.append(row.label)
-	TestFixtures.check(res, "roles_fixed", fixed.is_empty(),
-		TestFixtures.detail(fixed, OverviewPage.FIXED_ROLES.size(), "fixed rows off or enabled"))
+	TestFixtures.check(res, "roles_store", draft.roles == picked and draft.required_roles.is_empty(),
+		"stored %s, required %s" % [str(draft.roles), str(draft.required_roles)])
+	TestFixtures.check(res, "roles_fixed", page.leader_row.label == "Leader" and page.leader_row.button_pressed
+		and page.leader_row.disabled, "leader %s on %s" % [page.leader_row.label, page.leader_row.button_pressed])
+	var support_req: ToolFilterCheckRow = _role_box(page, "Support", true)
+	var support_opt: ToolFilterCheckRow = _role_box(page, "Support", false)
+	support_req.button_pressed = true
+	var swapped: bool = support_req.button_pressed and not support_opt.button_pressed
+	support_req.button_pressed = false
+	TestFixtures.check(res, "roles_support_one_box", swapped and support_req.button_pressed
+		and not support_opt.button_pressed, "required %s optional %s" % [support_req.button_pressed,
+		support_opt.button_pressed])
+	_role_box(page, "Guide", true).button_pressed = true
+	_role_box(page, "Guide", false).button_pressed = true
+	TestFixtures.check(res, "roles_pair_flips", _role_box(page, "Guide", false).button_pressed
+		and not _role_box(page, "Guide", true).button_pressed, "guide required %s" %
+		_role_box(page, "Guide", true).button_pressed)
+	var confirmed: ContractDraft = ContractDraft.new()
+	page.store_draft(confirmed)
+	var confirmed_roles: Array[String] = ["Support", "Driver", "Assassin", "Guide"]
+	var confirmed_required: Array[String] = ["Support"]
+	TestFixtures.check(res, "roles_required_store", confirmed.roles == confirmed_roles
+		and confirmed.required_roles == confirmed_required,
+		"stored %s, required %s" % [str(confirmed.roles), str(confirmed.required_roles)])
 	var loaded: ContractDraft = ContractDraft.new()
-	loaded.roles = ["Guide", "Driver"]
+	loaded.roles = ["Guide", "Driver", "Chef"]
+	loaded.required_roles = ["Guide"]
 	page.load_draft(loaded)
+	TestFixtures.check(res, "roles_load_pairs", _role_box(page, "Guide", true).button_pressed
+		and not _role_box(page, "Guide", false).button_pressed and _role_box(page, "Driver", false).button_pressed
+		and not _role_box(page, "Driver", true).button_pressed and _role_box(page, "Support", false).button_pressed
+		and not _role_box(page, "Support", true).button_pressed, "guide %s driver %s support %s" % [
+		_role_box(page, "Guide", true).button_pressed, _role_box(page, "Driver", false).button_pressed,
+		_role_box(page, "Support", false).button_pressed])
 	var stored: ContractDraft = ContractDraft.new()
 	page.store_draft(stored)
-	var kept: Array[String] = ["Driver", "Guide"]
-	TestFixtures.check(res, "roles_extra_kept", stored.roles == kept and not stored.story and stored.style == "",
-		"stored %s, story %s, style '%s'" % [str(stored.roles), stored.story, stored.style])
+	var kept: Array[String] = ["Driver", "Guide", "Chef"]
+	var kept_required: Array[String] = ["Guide"]
+	TestFixtures.check(res, "roles_extra_kept", stored.roles == kept and stored.required_roles == kept_required
+		and not stored.story and stored.style == "", "stored %s, required %s, story %s, style '%s'" % [
+		str(stored.roles), str(stored.required_roles), stored.story, stored.style])
 
 
 static func _case_load_existing(res: Dictionary, page: OverviewPage) -> void:
@@ -535,7 +810,7 @@ static func _case_complete(res: Dictionary, page: OverviewPage) -> void:
 	_type_into(page.name_edit, "Lamp Run")
 	_type_into(page.type_edit, TEMPLATE_TYPE)
 	page.issuer_buttons[0].button_pressed = true
-	page.issuer_dropdown.select(PERSON_PICK, true)
+	_pick_issuer(page, String(PERSON_PICK))
 	var no_style: bool = page.is_complete()
 	page.style_buttons[0].button_pressed = true
 	var done: bool = page.is_complete()
@@ -554,12 +829,12 @@ static func _case_round_trip(res: Dictionary, page: OverviewPage) -> void:
 	full.level_min = 12
 	full.level_max = 80
 	full.issuer_type = "place"
-	full.issuer = places[0] if not places.is_empty() else "Nowhere"
+	full.issuer = "Aerdis, Rossade" if places.has("Aerdis") and places.has("Rossade") else "Nowhere"
 	full.difficulty_min = 1.5
 	full.difficulty_max = 4.0
 	full.story = true
 	full.style = "timeline"
-	full.roles = ["Driver", "Escort", "Guide"]
+	full.roles = ["Driver", "Guide", "Escort"]
 	full.target = "Kidnapped Heir"
 	full.completion = "Return"
 	full.event_config = "Ambush"
@@ -628,6 +903,33 @@ static func _case_local(res: Dictionary, page: OverviewPage) -> void:
 	page.load_draft(ContractDraft.new())
 
 
+#Card 898: the Unsavory row holds a curved 0..100 slider and a percent label; a move saves and a draft loads back.
+static func _case_unsavory(res: Dictionary, page: OverviewPage) -> void:
+	var slider: ToolPixelSlider = page.unsavory_slider
+	var row: Node = slider.get_parent() if slider != null else null
+	var caption: Label = (row.get_child(0) as Label) if row != null and row.get_child_count() > 0 else null
+	TestFixtures.check(res, "card898_overview_unsavory_row", caption != null and caption.text == "Unsavory"
+		and is_equal_approx(slider.min_value, 0.0) and is_equal_approx(slider.max_value, 100.0)
+		and slider.curve is UnsavoryCurve, "caption %s" % (caption.text if caption != null else "none"))
+	if slider == null:
+		return
+	page.load_draft(ContractDraft.new())
+	var shown_blank: String = page.unsavory_label.text
+	slider._apply(60.0)
+	var saved: ContractDraft = ContractDraft.new()
+	page.store_draft(saved)
+	page.load_draft(ContractDraft.new())
+	var cleared: String = page.unsavory_label.text
+	var marked: ContractDraft = ContractDraft.new()
+	marked.unsavory = 60
+	page.load_draft(marked)
+	var shown_marked: String = page.unsavory_label.text
+	TestFixtures.check(res, "card898_overview_unsavory_values", shown_blank == "0%" and saved.unsavory == 60
+		and cleared == "0%" and shown_marked == "60%" and int(slider.value) == 60,
+		"blank %s, saved %d, cleared %s, loaded %s" % [shown_blank, saved.unsavory, cleared, shown_marked])
+	page.load_draft(ContractDraft.new())
+
+
 static func _case_notify(res: Dictionary, page: OverviewPage) -> void:
 	var hits: Array[int] = [0]
 	var count: Callable = func() -> void: hits[0] += 1
@@ -659,14 +961,21 @@ static func _case_location_builds(res: Dictionary, page: LocationPage) -> bool:
 	if not missing.is_empty():
 		return false
 	page.load_draft(ContractDraft.new())
-	var kinds: Array[String] = []
+	var kinds: Array[String] = [LocationPage.ISSUER_KIND]
 	for i: int in range(PLACE_COUNT):
-		kinds.append(LocationPage.NATION_TYPE if i < NATION_COUNT else ContractBuilderData.PLACE_TYPES[1])
-	var twelfth: String = page.primary_names[NATION_COUNT] if page.primary_names.size() > NATION_COUNT else ""
-	TestFixtures.check(res, "location_builds_places", page.primary_rows.size() == PLACE_COUNT
-		and page.primary_names.size() == PLACE_COUNT and page.primary_types == kinds
-		and page.primary_names[0] == "Aerdis" and twelfth == "Cathistii", "%d rows, first '%s', 12th '%s', %d nations" % [
-			page.primary_rows.size(), page.primary_names[0], twelfth, page.primary_types.count(LocationPage.NATION_TYPE)])
+		var at: int = 0 if i < NATION_COUNT else (1 if i < SETTLEMENT_END else 2)
+		kinds.append(ContractBuilderData.PLACE_TYPES[at])
+	var twelfth: String = page.primary_names[NATION_COUNT + 1] if page.primary_names.size() > NATION_COUNT + 1 else ""
+	TestFixtures.check(res, "location_builds_places", page.primary_rows.size() == PLACE_COUNT + 1
+		and page.primary_names.size() == PLACE_COUNT + 1 and page.primary_types == kinds
+		and page.primary_names[0] == ContractBuilderData.ISSUER_LOCATION and page.primary_names[1] == "Aerdis"
+		and twelfth == "Cathistii", "%d rows, first '%s', 13th '%s', %d nations" % [page.primary_rows.size(),
+			page.primary_names[0], twelfth, page.primary_types.count(LocationPage.NATION_TYPE)])
+	var sea: ToolFilterCheckRow = _primary_row(page, "Gledd Sea")
+	var sea_caption: Node = sea.get_parent().get_child(sea.get_index() - 1) if sea != null and sea.get_index() > 0 else null
+	TestFixtures.check(res, "location_builds_regions", sea_caption is Label
+		and (sea_caption as Label).text == LocationPage.PLACE_CAPTIONS[2] and _primary_row(page, "Kahfald Dungeons") == null,
+		"caption %s" % ((sea_caption as Label).text if sea_caption is Label else "missing"))
 	var counts: Dictionary = {}
 	for kind: String in page.sub_types:
 		counts[kind] = int(counts.get(kind, 0)) + 1
@@ -674,12 +983,42 @@ static func _case_location_builds(res: Dictionary, page: LocationPage) -> bool:
 		and page.sub_names.size() == AREA_COUNT and page.sub_sliders.size() == AREA_COUNT
 		and page.sub_edits.size() == AREA_COUNT and counts == AREA_TYPES, "%d rows, %d sliders, %d edits, types %s" % [
 			page.sub_rows.size(), page.sub_sliders.size(), page.sub_edits.size(), str(counts)])
+	_check_sub_groups(res, page)
 	var line: Control = page.sub_rows[0].get_parent() as Control
 	TestFixtures.check(res, "location_builds_new_draft", not page.is_complete(),
 		"complete %s; rows %d and %d px high; scrolls %s and %s; nations button %s" % [page.is_complete(),
 			int(page.primary_rows[0].size.y), int(line.size.y), page.primary_scroll.size, page.sub_scroll.size,
 			page.select_nations.size])
 	return true
+
+
+#Card 875: one caption Label per type in first-appearance order, each row under its own type, no type caption in a row.
+static func _check_sub_groups(res: Dictionary, page: LocationPage) -> void:
+	var want: Array[String] = []
+	for kind: String in page.sub_types:
+		if not want.has(kind):
+			want.append(kind)
+	var captions: Array[String] = []
+	var bad: Array[String] = []
+	var current: String = ""
+	var row: int = 0
+	for child: Node in page._sub_list.get_children():
+		if child is Label:
+			current = (child as Label).text
+			captions.append(current)
+		elif child is HBoxContainer:
+			if row >= page.sub_types.size() or page.sub_types[row] != current:
+				bad.append("row %d under '%s'" % [row, current])
+			row += 1
+		else:
+			bad.append("child %s" % child.name)
+	var labels: int = 0
+	for child: Node in page.sub_rows[0].get_parent().get_children():
+		if child is Label:
+			labels += 1
+	TestFixtures.check(res, "sub_group_captions", captions == want and bad.is_empty() and row == page.sub_types.size()
+		and labels == 1, "captions %s want %s, %d rows, %d labels in row 0, %s" % [str(captions), str(want), row, labels,
+			TestFixtures.detail(bad, row, "rows misplaced")])
 
 
 static func _case_location_buttons(res: Dictionary, page: LocationPage) -> void:
@@ -718,6 +1057,50 @@ static func _case_location_store_order(res: Dictionary, page: LocationPage) -> v
 		"stored %s" % str(draft.possible_locations))
 
 
+#Card 879: the Issuer Location row follows the Nations caption, is live only for a place or org issuer, stores in row order
+#and is skipped by Select all and Select all nations.
+static func _case_location_issuer(res: Dictionary, page: LocationPage) -> void:
+	var draft: ContractDraft = ContractDraft.new()
+	draft.issuer_type = "person"
+	page.load_draft(draft)
+	var row: ToolFilterCheckRow = page.issuer_row
+	var caption: Node = row.get_parent().get_child(row.get_index() - 1) if row != null and row.get_index() > 0 else null
+	var placed: bool = row != null and page.primary_rows[0] == row and page.primary_types[0] == LocationPage.ISSUER_KIND \
+		and caption is Label and (caption as Label).text == LocationPage.PLACE_CAPTIONS[0]
+	var person_off: bool = row != null and row.disabled and not row.button_pressed
+	draft.issuer_type = "place"
+	page.load_draft(draft)
+	var place_live: bool = row != null and not row.disabled
+	TestFixtures.check(res, "location_issuer_row", placed and person_off and place_live,
+		"placed %s, person disabled and off %s, place enabled %s" % [placed, person_off, place_live])
+	if row == null:
+		return
+	row.button_pressed = true
+	_primary_row(page, "Aerdis").button_pressed = true
+	var stored: ContractDraft = ContractDraft.new()
+	page.store_draft(stored)
+	var want: Array[String] = [ContractBuilderData.ISSUER_LOCATION, "Aerdis"]
+	var person: ContractDraft = ContractDraft.new()
+	person.issuer_type = "person"
+	person.possible_locations = want.duplicate()
+	page.load_draft(person)
+	var dropped: ContractDraft = ContractDraft.new()
+	page.store_draft(dropped)
+	var aerdis: Array[String] = ["Aerdis"]
+	TestFixtures.check(res, "location_issuer_store", stored.possible_locations == want
+		and dropped.possible_locations == aerdis, "stored %s; person issuer stored %s" % [str(stored.possible_locations),
+			str(dropped.possible_locations)])
+	page.load_draft(draft)
+	page.select_all.pressed.emit()
+	var all_off: bool = not row.button_pressed
+	page.deselect_all.pressed.emit()
+	page.select_nations.pressed.emit()
+	var nations_off: bool = not row.button_pressed
+	page.deselect_all.pressed.emit()
+	TestFixtures.check(res, "location_issuer_select_skips", all_off and nations_off,
+		"off after Select all %s, after Select all nations %s" % [all_off, nations_off])
+
+
 static func _case_location_unknown(res: Dictionary, page: LocationPage) -> void:
 	var draft: ContractDraft = ContractDraft.new()
 	draft.possible_locations = ["Okun", UNKNOWN_NAME, "Okun"]
@@ -725,7 +1108,7 @@ static func _case_location_unknown(res: Dictionary, page: LocationPage) -> void:
 	var last: int = page.primary_rows.size() - 1
 	var both: Array[String] = ["Okun", UNKNOWN_NAME]
 	var shown: Array[String] = _checked(page)
-	TestFixtures.check(res, "location_unknown_load", page.primary_rows.size() == PLACE_COUNT + 1
+	TestFixtures.check(res, "location_unknown_load", page.primary_rows.size() == PLACE_COUNT + 2
 		and page.primary_names[last] == UNKNOWN_NAME and page.primary_types[last] == LocationPage.UNKNOWN_TYPE
 		and shown == both, "%d rows, last '%s' type '%s', on %s" % [page.primary_rows.size(), page.primary_names[last],
 			page.primary_types[last], str(shown)])
@@ -738,8 +1121,8 @@ static func _case_location_unknown(res: Dictionary, page: LocationPage) -> void:
 	TestFixtures.check(res, "location_unknown_store", first == both and stored.possible_locations == okun,
 		"stored %s, then %s with the row off" % [str(first), str(stored.possible_locations)])
 	page.load_draft(ContractDraft.new())
-	TestFixtures.check(res, "location_unknown_drop", page.primary_rows.size() == PLACE_COUNT
-		and page.primary_names.size() == PLACE_COUNT and _checked(page).is_empty(), "%d rows, %d on" % [
+	TestFixtures.check(res, "location_unknown_drop", page.primary_rows.size() == PLACE_COUNT + 1
+		and page.primary_names.size() == PLACE_COUNT + 1 and _checked(page).is_empty(), "%d rows, %d on" % [
 			page.primary_rows.size(), _checked(page).size()])
 
 
@@ -839,6 +1222,16 @@ static func _case_sub_unknown(res: Dictionary, page: LocationPage) -> void:
 		and page.sub_edits[last].editable and shown == want and stored.terrain_odds == draft.terrain_odds,
 		"%d rows, last '%s' type '%s', on %s, stored '%s'" % [page.sub_rows.size(), page.sub_names[last],
 			page.sub_types[last], str(shown), stored.terrain_odds])
+	var children: Array[Node] = page._sub_list.get_children()
+	var last_label: int = -1
+	for i: int in range(children.size()):
+		if children[i] is Label:
+			last_label = i
+	var tail: Node = children[last_label + 1] if last_label >= 0 and last_label + 1 < children.size() else null
+	TestFixtures.check(res, "sub_unknown_after_groups", last_label >= 0
+		and children[last_label].name == LocationPage.UNKNOWN_NODE and last_label == children.size() - 2
+		and tail == page.sub_rows[last].get_parent(), "last label %d '%s' of %d children" % [last_label,
+			children[last_label].name if last_label >= 0 else "", children.size()])
 	page.load_draft(ContractDraft.new())
 	TestFixtures.check(res, "sub_unknown_drop", page.sub_rows.size() == AREA_COUNT
 		and page.sub_sliders.size() == AREA_COUNT and page.sub_edits.size() == AREA_COUNT and _sub_on(page).is_empty(),
@@ -1137,11 +1530,11 @@ static func _case_location_sync(res: Dictionary, page: LocationPage) -> void:
 		return
 	page.load_draft(ContractDraft.new())
 	var rows: int = page.primary_rows.size()
-	var twelfth: String = page.primary_names[NATION_COUNT] if rows > NATION_COUNT else ""
+	var twelfth: String = page.primary_names[NATION_COUNT + 1] if rows > NATION_COUNT + 1 else ""
 	var restored: bool = _store_bytes(path, bytes) and FileAccess.get_md5(path) == sum
 	page.load_draft(ContractDraft.new())
-	TestFixtures.check(res, "location_sync", rows == PLACE_COUNT + 1 and twelfth == NEW_PLACE and restored
-		and page.primary_rows.size() == PLACE_COUNT and page.primary_names[NATION_COUNT] == "Cathistii",
+	TestFixtures.check(res, "location_sync", rows == PLACE_COUNT + 2 and twelfth == NEW_PLACE and restored
+		and page.primary_rows.size() == PLACE_COUNT + 1 and page.primary_names[NATION_COUNT + 1] == "Cathistii",
 		"%d rows with %s, 12th '%s'; copy restored %s, then %d rows" % [rows, NEW_PLACE, twelfth, restored,
 			page.primary_rows.size()])
 
@@ -1749,10 +2142,11 @@ static func _case_completion_builder_rejects(res: Dictionary, page: CompletionPa
 		bad.append("no Cognition row")
 	else:
 		cognition.button_pressed = true
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_DIFFERENT), true)
 	builder.press_confirm()
 	_expect(bad, "no opposed open", builder.visible, true)
-	_expect(bad, "no opposed status", builder.status_text().contains("Opposed"), true)
-	builder.opposed_no.button_pressed = true
+	_expect(bad, "no opposed status", builder.status_text(), "Pick the opposed check")
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_NO), true)
 	_type_into(builder.name_edit, POISON_VIAL)
 	builder.press_confirm()
 	_expect(bad, "taken open", builder.visible, true)
@@ -1793,7 +2187,7 @@ static func _case_completion_edit_new(res: Dictionary, page: CompletionPage) -> 
 	var multiplier: float = builder.multiplier_slider.value
 	_expect(bad, "multiplier %s" % multiplier, is_equal_approx(multiplier, 1.5), true)
 	_expect(bad, "duration", _duration_text(builder.duration), "2 hours")
-	_expect(bad, "Yes pressed", builder.opposed_yes.button_pressed, true)
+	_expect(bad, "same check", builder.opposed_mode(), CheckSheet.MODE_SAME)
 	_expect(bad, "hp", int(builder.consequences.values().get("hp", 0)), -2)
 	_expect(bad, "same cells", builder.built_cells(), BUILT_ROW)
 	_type_into(builder.name_edit, BUILT_NAME + " 2")
@@ -1809,6 +2203,114 @@ static func _case_completion_edit_new(res: Dictionary, page: CompletionPage) -> 
 	_verdict(res, "completion_edit_new", bad)
 
 
+#Card 896: three opposed modes; the picker and New... show only under Different check; each mode writes its two cells.
+static func _case_completion_opposed_modes(res: Dictionary, page: CompletionPage) -> void:
+	var bad: Array[String] = []
+	page.load_draft(_completion_draft("check", "", []))
+	page.press_build()
+	var builder: CheckBuilder = page.builder()
+	_type_into(builder.name_edit, BUILT_NAME)
+	var cognition: ToolFilterCheckRow = builder.attribute_row("Cognition")
+	if cognition != null:
+		cognition.button_pressed = true
+	var keys: Array[String] = []
+	for opt: Dictionary in builder.opposed_dropdown.options:
+		keys.append(String(opt.get("key", "")))
+	_expect(bad, "mode keys", ",".join(PackedStringArray(keys)), "no,same,different")
+	_expect(bad, "mode labels", ",".join(PackedStringArray(_option_labels(builder.opposed_dropdown))),
+		"No,Same check,Different check")
+	_expect(bad, "default mode", builder.opposed_mode(), CheckSheet.MODE_NO)
+	_expect(bad, "no picker", builder.opposed_picker.visible or builder.new_button.visible, false)
+	var no_cells: Array[String] = builder.built_cells()
+	_expect(bad, "no cells", "%s/%s" % [no_cells[CheckSheet.OPPOSED], no_cells[CheckSheet.OPPOSED_CHECK]], "No/")
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_SAME), true)
+	_expect(bad, "same picker", builder.opposed_picker.visible or builder.new_button.visible, false)
+	var same_cells: Array[String] = builder.built_cells()
+	_expect(bad, "same cells", "%s/%s" % [same_cells[CheckSheet.OPPOSED], same_cells[CheckSheet.OPPOSED_CHECK]], "Yes/")
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_DIFFERENT), true)
+	_expect(bad, "different picker", builder.opposed_picker.visible and builder.new_button.visible, true)
+	_expect(bad, "offers Poison Vial", _option_labels(builder.opposed_picker).has(POISON_VIAL), true)
+	_expect(bad, "offers no own name", _option_labels(builder.opposed_picker).has(BUILT_NAME), false)
+	_expect(bad, "no pick error", builder.check_error(), "Pick the opposed check")
+	builder.opposed_picker.select(StringName(POISON_VIAL), true)
+	var diff_cells: Array[String] = builder.built_cells()
+	_expect(bad, "different cells", "%s/%s" % [diff_cells[CheckSheet.OPPOSED], diff_cells[CheckSheet.OPPOSED_CHECK]],
+		"Yes/" + POISON_VIAL)
+	_expect(bad, "picked", builder.opposed_check(), POISON_VIAL)
+	_expect(bad, "error clear", builder.check_error(), "")
+	builder.unsavory_slider._apply(60.0)
+	_expect(bad, "unsavory cell", builder.built_cells()[CheckSheet.UNSAVORY], "60")
+	var loaded: Array[String] = []
+	loaded.assign(BUILT_ROW)
+	loaded[CheckSheet.OPPOSED_CHECK] = "Other"
+	loaded[CheckSheet.UNSAVORY] = "35"
+	builder.load_cells(loaded)
+	_expect(bad, "loaded mode", builder.opposed_mode(), CheckSheet.MODE_DIFFERENT)
+	_expect(bad, "loaded pick", builder.opposed_check(), "Other")
+	_expect(bad, "loaded picker", String(builder.opposed_picker.selected), "Other")
+	_expect(bad, "loaded unsavory", roundi(builder.unsavory_slider.value), 35)
+	_expect(bad, "loaded round trip", builder.built_cells(), loaded)
+	_close_builder(builder)
+	_verdict(res, "card896_opposed_modes", bad)
+
+
+#New... builds a rival check in a nested builder with no New... of its own; the outer pick and draft keep its row.
+static func _case_completion_opposed_new(res: Dictionary, page: CompletionPage) -> void:
+	var bad: Array[String] = []
+	page.load_draft(_completion_draft("check", "", []))
+	page.press_build()
+	var builder: CheckBuilder = page.builder()
+	_type_into(builder.name_edit, BUILT_NAME)
+	var cognition: ToolFilterCheckRow = builder.attribute_row("Cognition")
+	if cognition != null:
+		cognition.button_pressed = true
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_DIFFERENT), true)
+	builder.press_new()
+	var nested: CheckBuilder = builder.nested_builder()
+	if nested == null:
+		bad.append("no nested builder")
+		_close_builder(builder)
+		_verdict(res, "card896_opposed_new", bad)
+		return
+	_expect(bad, "nested open", nested.visible, true)
+	nested.opposed_dropdown.select(StringName(CheckSheet.MODE_DIFFERENT), true)
+	_expect(bad, "nested has no New...", nested.new_button.visible, false)
+	_expect(bad, "nested picker", nested.opposed_picker.visible, true)
+	nested.opposed_dropdown.select(StringName(CheckSheet.MODE_NO), true)
+	_type_into(nested.name_edit, BUILT_NAME)
+	nested.press_confirm()
+	_expect(bad, "outer name taken", nested.status_text().contains("already exists"), true)
+	_type_into(nested.name_edit, "Rival Wit")
+	var nested_cognition: ToolFilterCheckRow = nested.attribute_row("Cognition")
+	if nested_cognition != null:
+		nested_cognition.button_pressed = true
+	nested.press_confirm()
+	_expect(bad, "nested closed", nested.visible, false)
+	_expect(bad, "outer open", builder.visible, true)
+	_expect(bad, "outer pick", builder.opposed_check(), "Rival Wit")
+	_expect(bad, "outer mode", builder.opposed_mode(), CheckSheet.MODE_DIFFERENT)
+	_expect(bad, "page rows", _tl_row_names(page.opposed_checks()), "Rival Wit")
+	builder.press_confirm()
+	_expect(bad, "outer closed", builder.visible, false)
+	var out: ContractDraft = _completion_draft("check", "", [])
+	page.store_draft(out)
+	_expect(bad, "draft rows", _tl_row_names(out.opposed_checks), "Rival Wit")
+	_expect(bad, "draft row width", (out.opposed_checks[0] as Array).size() if not out.opposed_checks.is_empty() else 0,
+		CheckSheet.WIDTH)
+	var rival_cell: String = ""
+	if out.check_row.size() > CheckSheet.OPPOSED_CHECK:
+		rival_cell = out.check_row[CheckSheet.OPPOSED_CHECK]
+	_expect(bad, "pending names rival", rival_cell, "Rival Wit")
+	var copy: ContractDraft = ContractDraft.new()
+	copy.from_dict(JSON.parse_string(JSON.stringify(out.to_dict())) as Dictionary)
+	_expect(bad, "draft round trip", _tl_row_names(copy.opposed_checks), "Rival Wit")
+	var pending: Array = ContractRowWriter.pending_opposed_checks(out)
+	_expect(bad, "writer pending", _tl_row_names(pending), "Rival Wit")
+	_close_builder(builder)
+	page.load_draft(_completion_draft("check", "", []))
+	_verdict(res, "card896_opposed_new", bad)
+
+
 static func _case_completion_pick_drops_new(res: Dictionary, page: CompletionPage) -> void:
 	var bad: Array[String] = []
 	page.load_draft(_completion_draft("check", "check:" + BUILT_NAME, BUILT_ROW))
@@ -1822,7 +2324,7 @@ static func _case_completion_pick_drops_new(res: Dictionary, page: CompletionPag
 	_expect(bad, "completion", page.completion_text(), "check:" + POISON_VIAL)
 	_expect(bad, "status names the dropped check", page.status_text().contains(BUILT_NAME), true)
 	_expect(bad, "new option gone", _option_labels(page.check_dropdown).has(BUILT_NAME + " (new)"), false)
-	_expect(bad, "button text", page.build_button.text, "Build new")
+	_expect(bad, "button text", page.build_button.text, CompletionPage.EDIT_SHEET_TEXT)
 	_expect(bad, "emissions", hits[0], 1)
 	_verdict(res, "completion_pick_drops_new", bad)
 
@@ -1896,7 +2398,48 @@ static func _case_completion_notify(res: Dictionary, page: CompletionPage) -> vo
 	marks.append(hits[0])
 	page.changed.disconnect(count)
 	_close_builder(page.builder())
-	TestFixtures.check(res, "completion_notify", _steps(marks) == "0 1 0 1 1 1 0", "steps %s" % _steps(marks))
+	#Build on the Poison Vial pick is a sheet edit that renames it, so picking its option again changes nothing.
+	TestFixtures.check(res, "completion_notify", _steps(marks) == "0 1 0 1 0 1 0", "steps %s" % _steps(marks))
+
+
+static func _case_completion_sheet_edit(res: Dictionary, page: CompletionPage) -> void:
+	var renamed: String = "Vial of Ruin"
+	page.load_draft(_completion_draft("check", "check:" + POISON_VIAL, []))
+	_same(res, "completion_sheet_offers_edit", page.build_button.text, CompletionPage.EDIT_SHEET_TEXT)
+	page.press_build()
+	var builder: CheckBuilder = page.builder()
+	var dex: ToolFilterCheckRow = builder.attribute_row("Dexterity")
+	_same(res, "completion_edit_prefilled", "%s | %s | %s" % [builder.visible, builder.name_edit.text,
+		dex != null and dex.button_pressed], "true | %s | true" % POISON_VIAL)
+	var cognition: ToolFilterCheckRow = builder.attribute_row("Cognition")
+	if cognition != null:
+		cognition.button_pressed = true
+	builder.press_confirm()
+	var out: ContractDraft = _completion_draft("check", "", [])
+	page.store_draft(out)
+	var cells: Array = out.edited_checks.get(POISON_VIAL, [])
+	_same(res, "completion_edit_rides_draft", "%s | %s | %s | %s" % [builder.visible, out.completion,
+		cells.size() == CheckSheet.WIDTH and cells[CheckSheet.NAME] == POISON_VIAL,
+		cells.size() == CheckSheet.WIDTH and String(cells[CheckSheet.ATTRIBUTES]).contains("Cognition")],
+		"false | check:%s | true | true" % POISON_VIAL)
+	page.press_build()
+	_type_into(builder.name_edit, renamed)
+	builder.press_confirm()
+	var label: String = CompletionPage.RENAMED_LABEL % [renamed, POISON_VIAL]
+	_same(res, "completion_edit_rename", "%s | %s | %s" % [page.completion_text(), page.check_dropdown.button_text(),
+		page.pending_label.text.begins_with(CompletionPage.RENAMED_TEXT % [POISON_VIAL, renamed])],
+		"check:%s | %s | true" % [renamed, label])
+	out = _completion_draft("check", "", [])
+	page.store_draft(out)
+	var back: ContractDraft = ContractDraft.new()
+	back.from_dict(JSON.parse_string(JSON.stringify(out.to_dict())) as Dictionary)
+	page.load_draft(_completion_draft("check", "", []))
+	page.load_draft(back)
+	_same(res, "completion_edit_load_restores", "%s | %s | %s" % [page.completion_text(),
+		page.check_dropdown.button_text(), str(page.edited_checks()) == str(out.edited_checks)],
+		"check:%s | %s | true" % [renamed, label])
+	_close_builder(builder)
+	page.load_draft(_completion_draft("check", "", []))
 
 
 #Sheet rows named like the reserved keys (none, new:Foo, unknown:Bar) pick, show and load as sheet checks.
@@ -2311,14 +2854,14 @@ static func _append_event(event_name: String) -> String:
 static func _case_tl_fresh_two_steps(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "")
 	_same(res, "tl_fresh_two_steps", "%s | %s | %s %s %s | %s | %s '%s' | %s" % [_tl_ids(tl), tl.is_fresh(),
-		tl.fail_box(0).button_pressed, tl.fail_box(1).button_pressed, tl.fail_box(1).disabled,
-		tl.name_dropdown(0).selected, page.is_complete(), page.completion_text(), page.status_text()],
+		_tl_fail(tl, 0).button_pressed, _tl_fail(tl, 1).button_pressed, _tl_fail(tl, 1).disabled,
+		_tl_name(tl, 0).selected, page.is_complete(), page.completion_text(), page.status_text()],
 		"a b | true | false true true | none | false '' | " + CompletionPage.TIMELINE_EMPTY_TEXT)
 
 
 static func _case_tl_unnamed_step_survives_previous(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "")
-	tl.name_dropdown(1).select(&"Battle", true)
+	_tl_name(tl, 1).select(&"Battle", true)
 	_same(res, "tl_unnamed_step_survives_previous", "%s | %s | %s" % [page.completion_text(), page.is_complete(),
 		page.status_text()], "a=event: ; b=event:Battle fail time=60 | false | Timeline: Step a: pick an event or a check")
 
@@ -2326,9 +2869,10 @@ static func _case_tl_unnamed_step_survives_previous(res: Dictionary, page: Compl
 static func _case_tl_add_step_moves_fail(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, TL_VALID)
 	tl.add_button().pressed.emit()
+	var at: int = tl.selected_index()
 	_same(res, "tl_add_step_moves_fail", "%s | %s %s %s %s | %d" % [page.completion_text(),
-		tl.fail_box(1).button_pressed, tl.fail_box(1).disabled, tl.fail_box(2).button_pressed, tl.fail_box(2).disabled,
-		tl.selected_index()], "a=event:Battle time=60 ; b=check:Poison Vial fail ; c=event: fail | true false true true | 2")
+		_tl_fail(tl, 1).button_pressed, _tl_fail(tl, 1).disabled, _tl_fail(tl, 2).button_pressed, _tl_fail(tl, 2).disabled,
+		at], "a=event:Battle time=60 ; b=event: ; c=check:Poison Vial fail | false false true true | 1")
 
 
 static func _case_tl_add_step_disabled_at_max(res: Dictionary, page: CompletionPage) -> void:
@@ -2378,9 +2922,11 @@ static func _case_tl_add_branch_disabled_on_last(res: Dictionary, page: Completi
 static func _case_tl_remove_resets_when(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
 	tl.remove_button().pressed.emit()
-	_same(res, "tl_remove_resets_when", "%s | %s | %s" % [page.completion_text(), tl.when_dropdown(0).selected,
-		page.status_text()], "a=event:Battle time=60 ; b=check:Poison Vial fail | always | "
-		+ CompletionPage.REMOVED_TEXT % "a")
+	var held: bool = page.completion_text() == TL_WAIT
+	tl._on_delete_choice("promote")
+	_same(res, "tl_remove_resets_when", "%s %s | %s | %s" % [held, page.completion_text(), tl.when_dropdown(0).selected,
+		page.status_text()], "true a=event:Battle time=60 ; b=check:Poison Vial fail | always | "
+		+ CompletionPage.PROMOTED_TEXT % "a")
 
 
 static func _case_tl_remove_min_disabled(res: Dictionary, page: CompletionPage) -> void:
@@ -2395,20 +2941,21 @@ static func _case_tl_remove_min_disabled(res: Dictionary, page: CompletionPage) 
 static func _case_tl_remove_last_new_last_fails(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
 	tl.select_step(2)
-	tl.remove_button().pressed.emit()
-	_same(res, "tl_remove_last_new_last_fails", "%s | %s %s | %s" % [page.completion_text(),
-		tl.fail_box(1).button_pressed, tl.fail_box(1).disabled, page.status_text()],
-		"a=event:Battle time=60 ; b=event:Battle fail time=60 | true true | "
+	var asked: String = _tl_remove(tl, page)
+	var note: String = page.status_text()
+	_same(res, "tl_remove_last_new_last_fails", "%s | %s | %s %s | %s" % [asked, page.completion_text(),
+		_tl_fail(tl, 1).button_pressed, _tl_fail(tl, 1).disabled, note],
+		"asked true held true | a=event:Battle time=60 ; b=event:Battle fail time=60 | true true | "
 		+ CompletionPage.LAST_MOVED_TEXT % ["c", "b"])
 
 
 static func _case_tl_remove_no_waiter_no_note(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
 	tl.select_step(1)
-	tl.remove_button().pressed.emit()
-	_same(res, "tl_remove_no_waiter_no_note", "%s | %s" % [page.completion_text(),
+	var asked: String = _tl_remove(tl, page)
+	_same(res, "tl_remove_no_waiter_no_note", "%s | %s | %s" % [asked, page.completion_text(),
 		page.status_text().contains(CompletionPage.REMOVED_TEXT % "b")],
-		"a=event:Battle time=60 ; b=check:Poison Vial fail | false")
+		"asked true held true | a=event:Battle time=60 ; b=check:Poison Vial fail | false")
 
 
 static func _case_tl_move_refused(res: Dictionary, page: CompletionPage) -> void:
@@ -2422,9 +2969,8 @@ static func _case_tl_move_refused(res: Dictionary, page: CompletionPage) -> void
 	tl.select_step(0)
 	tl.down_button().pressed.emit()
 	page.changed.disconnect(count)
-	var want: String = CompletionPage.MOVE_REFUSED_TEXT % ["b", "a"]
 	_same(res, "tl_move_refused", "%s | %s | %s %d" % [up_note, page.status_text(), page.completion_text() == TL_WAIT,
-		hits[0]], "%s | %s | true 0" % [want, want])
+		hits[0]], "%s | %s | true 0" % [CompletionPage.MOVE_REFUSED_TEXT % ["b", "a"], CompletionPage.LAST_STAYS_TEXT % "c"])
 
 
 static func _case_tl_move_into_last_refused(res: Dictionary, page: CompletionPage) -> void:
@@ -2436,7 +2982,7 @@ static func _case_tl_move_into_last_refused(res: Dictionary, page: CompletionPag
 	tl.down_button().pressed.emit()
 	page.changed.disconnect(count)
 	_same(res, "tl_move_into_last_refused", "%s | %s %d" % [page.status_text(), page.completion_text() == TL_WAIT,
-		hits[0]], "%s | true 0" % (CompletionPage.LAST_IF_REFUSED_TEXT % ["b", "a"]))
+		hits[0]], "%s | true 0" % (CompletionPage.BRANCH_END_TEXT % ["b", "a"]))
 
 
 static func _case_tl_move_ok_renumber(res: Dictionary, page: CompletionPage) -> void:
@@ -2448,21 +2994,23 @@ static func _case_tl_move_ok_renumber(res: Dictionary, page: CompletionPage) -> 
 	_expect(bad, "down selected", tl.selected_index(), 1)
 	tl.select_step(2)
 	tl.up_button().pressed.emit()
-	_expect(bad, "last up", page.completion_text(),
-		"a=check:Poison Vial ; b=event:Battle fail time=120 ; c=event:Battle fail time=60")
-	_expect(bad, "old last free", "%s %s" % [tl.fail_box(1).button_pressed, tl.fail_box(1).disabled], "true false")
-	_expect(bad, "new last locked", "%s %s" % [tl.fail_box(2).button_pressed, tl.fail_box(2).disabled], "true true")
+	_expect(bad, "last up refused", "%s | %s" % [page.completion_text(), page.status_text()],
+		"a=check:Poison Vial ; b=event:Battle time=60 ; c=event:Battle fail time=120 | "
+		+ CompletionPage.LAST_STAYS_TEXT % "c")
+	_expect(bad, "moved free", "%s %s" % [_tl_fail(tl, 1).button_pressed, _tl_fail(tl, 1).disabled], "false false")
+	_expect(bad, "last locked", "%s %s" % [_tl_fail(tl, 2).button_pressed, _tl_fail(tl, 2).disabled], "true true")
 	_verdict(res, "tl_move_ok_renumber", bad)
 
 
 static func _case_tl_last_fail_locked(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	var box: CheckBox = _tl_fail(tl, 1)
 	var hits: Array[int] = [0]
 	var count: Callable = func() -> void: hits[0] += 1
 	page.changed.connect(count)
-	tl.fail_box(1).button_pressed = false
+	box.button_pressed = false
 	page.changed.disconnect(count)
-	_same(res, "tl_last_fail_locked", "%s %s | %s %s | %s %d" % [tl.fail_box(1).button_pressed, tl.fail_box(1).disabled,
+	_same(res, "tl_last_fail_locked", "%s %s | %s %s | %s %d" % [box.button_pressed, box.disabled,
 		tl.when_dropdown(1).disabled, tl.when_dropdown(1).selected, page.completion_text() == TL_VALID, hits[0]],
 		"true true | true always | true 0")
 
@@ -2473,13 +3021,13 @@ static func _case_tl_fail_on_with_failure_dependents(res: Dictionary, page: Comp
 	var hits: Array[int] = [0]
 	var count: Callable = func() -> void: hits[0] += 1
 	page.changed.connect(count)
-	tl.fail_box(0).button_pressed = true
+	_tl_fail(tl, 0).button_pressed = true
 	_expect(bad, "refused", page.status_text(), CompletionPage.FAIL_REFUSED_TEXT % ["b", "a", "a"])
-	_expect(bad, "box", tl.fail_box(0).button_pressed, false)
+	_expect(bad, "box", _tl_fail(tl, 0).button_pressed, false)
 	_expect(bad, "cell", page.completion_text(), TL_WAIT)
 	_expect(bad, "silent", hits[0], 0)
 	tl.when_dropdown(1).select(&"if:a.success", true)
-	tl.fail_box(0).button_pressed = true
+	_tl_fail(tl, 0).button_pressed = true
 	_expect(bad, "success waiter", page.completion_text(),
 		"a=event:Battle fail time=60 ; b=event:Battle if a.success time=60 ; c=check:Poison Vial fail")
 	_expect(bad, "notifies", hits[0], 2)
@@ -2502,19 +3050,19 @@ static func _case_tl_when_hides_dead_branch(res: Dictionary, page: CompletionPag
 
 static func _case_tl_kind_switch_clears(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "a=event:Battle role=Leader time=90 cons=hp -1 ; b=check:Poison Vial fail")
-	tl.kind_button(0, "check").button_pressed = true
-	_same(res, "tl_kind_switch_clears", "%s | %s %s" % [page.completion_text(), tl.name_dropdown(0).selected,
-		tl.kind_button(0, "check").button_pressed], "a=check: role=Leader ; b=check:Poison Vial fail | none true")
+	_tl_kind(tl, 0, "check").button_pressed = true
+	_same(res, "tl_kind_switch_clears", "%s | %s %s" % [page.completion_text(), _tl_name(tl, 0).selected,
+		_tl_kind(tl, 0, "check").button_pressed], "a=check: role=Leader ; b=check:Poison Vial fail | none true")
 
 
 static func _case_tl_event_pick_time_default(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "")
 	var bad: Array[String] = []
-	tl.name_dropdown(0).select(&"Battle", true)
+	_tl_name(tl, 0).select(&"Battle", true)
 	_expect(bad, "battle", page.completion_text(), "a=event:Battle time=60 ; b=event: fail")
 	_expect(bad, "shown", tl.duration().minutes(), 60)
 	tl.duration().stepper._move(1)
-	tl.name_dropdown(0).select(&"Chase", true)
+	_tl_name(tl, 0).select(&"Chase", true)
 	_expect(bad, "kept time", page.completion_text(), "a=event:Chase time=120 ; b=event: fail")
 	_verdict(res, "tl_event_pick_time_default", bad)
 
@@ -2561,6 +3109,85 @@ static func _case_tl_cons_per_step(res: Dictionary, page: CompletionPage) -> voi
 		"a=event:Battle time=60 cons=hp -1 ; b=event:Battle fail time=60 | 0 -1")
 
 
+static func _case_tl_reward_row(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=event:Battle time=60 ; c=check:Poison Vial fail")
+	var bad: Array[String] = []
+	var row: Control = tl.reward_dropdown().get_parent() as Control
+	tl.select_step(0)
+	_expect(bad, "check shown", row.visible, true)
+	_expect(bad, "check enabled", tl.reward_dropdown().disabled, false)
+	_expect(bad, "options", ", ".join(_keys(tl.reward_dropdown())), "none, next, forward")
+	tl.select_step(1)
+	_expect(bad, "event hidden", row.visible, false)
+	tl.select_step(2)
+	_expect(bad, "last shown", row.visible, true)
+	_expect(bad, "last disabled", tl.reward_dropdown().disabled, true)
+	_expect(bad, "last none", tl.reward_dropdown().selected, TimelineEditor.REWARD_NONE_KEY)
+	_expect(bad, "last tip", (tl.reward_dropdown().get_node(^"Toggle") as Button).tooltip_text, TimelineEditor.REWARD_LAST_TIP)
+	_verdict(res, "tl_reward_row", bad)
+
+
+static func _case_tl_reward_pick(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=event:Battle fail time=60")
+	var bad: Array[String] = []
+	tl.select_step(0)
+	var hits: Array[int] = [0]
+	var count: Callable = func() -> void: hits[0] += 1
+	page.changed.connect(count)
+	tl.reward_dropdown().select(&"forward", true)
+	page.changed.disconnect(count)
+	_expect(bad, "cell", page.completion_text(), "a=check:Poison Vial reward=forward ; b=event:Battle fail time=60")
+	_expect(bad, "edits", hits[0], 1)
+	_tl_kind(tl, 0, "event").button_pressed = true
+	_expect(bad, "event clears", page.completion_text().contains("reward"), false)
+	_expect(bad, "step clear", (tl.steps()[0] as TimelineGrammar.Step).reward, "")
+	_verdict(res, "tl_reward_pick", bad)
+
+
+static func _case_tl_unsavory_row(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=event:Battle time=60 ; c=check:Poison Vial fail")
+	var bad: Array[String] = []
+	var slider: ToolPixelSlider = tl.unsavory_slider()
+	var row: Control = slider.get_parent() as Control
+	var caption: Label = row.get_child(0) as Label
+	var shown: Label = row.get_child(2) as Label
+	tl.select_step(0)
+	_expect(bad, "caption", caption.text, "Unsavory")
+	_expect(bad, "curve", slider.curve is UnsavoryCurve, true)
+	_expect(bad, "range", "%d %d" % [roundi(slider.min_value), roundi(slider.max_value)], "0 100")
+	_expect(bad, "label", shown.text, "0%")
+	_expect(bad, "check shown", row.visible, true)
+	tl.select_step(1)
+	_expect(bad, "event hidden", row.visible, false)
+	tl.select_step(2)
+	_expect(bad, "last shown", row.visible, true)
+	_verdict(res, "card898_tl_unsavory_row", bad)
+
+
+static func _case_tl_unsavory_pick(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=event:Battle fail time=60")
+	var bad: Array[String] = []
+	tl.select_step(0)
+	var hits: Array[int] = [0]
+	var count: Callable = func() -> void: hits[0] += 1
+	page.changed.connect(count)
+	tl.unsavory_slider()._apply(40.0)
+	page.changed.disconnect(count)
+	_expect(bad, "cell", page.completion_text(), "a=check:Poison Vial unsavory=40 ; b=event:Battle fail time=60")
+	_expect(bad, "edits", hits[0], 1)
+	_expect(bad, "step", (tl.steps()[0] as TimelineGrammar.Step).unsavory, 40)
+	tl = _tl_load(page, "a=check:Poison Vial unsavory=25 ; b=check:Poison Vial unsavory=70 fail")
+	var shown: Label = tl.unsavory_slider().get_parent().get_child(2) as Label
+	_expect(bad, "first", "%d %s" % [roundi(tl.unsavory_slider().value), shown.text], "25 25%")
+	tl.select_step(1)
+	_expect(bad, "second", "%d %s" % [roundi(tl.unsavory_slider().value), shown.text], "70 70%")
+	tl.select_step(0)
+	_expect(bad, "back", "%d %s" % [roundi(tl.unsavory_slider().value), shown.text], "25 25%")
+	_tl_kind(tl, 0, "event").button_pressed = true
+	_expect(bad, "event clears", (tl.steps()[0] as TimelineGrammar.Step).unsavory, 0)
+	_verdict(res, "card898_tl_unsavory_pick", bad)
+
+
 static func _case_tl_role_list(res: Dictionary, page: CompletionPage) -> void:
 	var roles: Array[String] = ["Support", "Assassin", "Bogus", "Guide", "Leader"]
 	page.load_draft(_tl_draft(TL_VALID, roles, []))
@@ -2584,8 +3211,8 @@ static func _case_tl_role_stale_blocks(res: Dictionary, page: CompletionPage) ->
 
 static func _case_tl_unknown_names_pass(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "a=event:Mystery time=60 ; b=check:Nothing Here fail")
-	_same(res, "tl_unknown_names_pass", "%s | %s %s | %s | %s" % [page.is_complete(), tl.name_dropdown(0).selected,
-		tl.name_dropdown(0).button_text(), tl.name_dropdown(1).selected, page.status_text()],
+	_same(res, "tl_unknown_names_pass", "%s | %s %s | %s | %s" % [page.is_complete(), _tl_name(tl, 0).selected,
+		_tl_name(tl, 0).button_text(), _tl_name(tl, 1).selected, page.status_text()],
 		"true | unknown:Mystery Mystery (not in sheet) | unknown:Nothing Here | "
 		+ CompletionPage.STEP_EVENT_UNKNOWN_TEXT % ["a", "Mystery"] + "\n"
 		+ CompletionPage.STEP_CHECK_UNKNOWN_TEXT % ["b", "Nothing Here"])
@@ -2603,13 +3230,13 @@ static func _case_tl_name_disabled_rule(res: Dictionary, page: CompletionPage) -
 	var cell: String = "a=check:Poison Vial ; b=event:Battle fail time=60"
 	var tl: TimelineEditor = _tl_load(page, cell)
 	var opt: Dictionary = {}
-	for item: Dictionary in tl.name_dropdown(0).options:
+	for item: Dictionary in _tl_name(tl, 0).options:
 		if StringName(item.get("key", &"")) == _sheet_key(TL_BAD_NAME):
 			opt = item
 	_expect(bad, "listed", "%s | %s" % [opt.get("enabled", true), opt.get("reason", "")],
 		"false | Cannot be a step: holds ;")
-	tl.name_dropdown(0).select(_sheet_key(TL_BAD_NAME), true)
-	_expect(bad, "refused", "%s | %s" % [tl.name_dropdown(0).selected, page.completion_text() == cell],
+	_tl_name(tl, 0).select(_sheet_key(TL_BAD_NAME), true)
+	_expect(bad, "refused", "%s | %s" % [_tl_name(tl, 0).selected, page.completion_text() == cell],
 		"sheet:Poison Vial | true")
 	_verdict(res, "tl_name_disabled_rule", bad)
 
@@ -2670,11 +3297,11 @@ static func _case_tl_start_over(res: Dictionary, page: CompletionPage) -> void:
 static func _case_tl_next_gate(res: Dictionary, page: CompletionPage) -> void:
 	var tl: TimelineEditor = _tl_load(page, "")
 	var marks: Array[String] = [str(page.is_complete())]
-	tl.name_dropdown(0).select(&"Battle", true)
+	_tl_name(tl, 0).select(&"Battle", true)
 	marks.append(str(page.is_complete()))
-	tl.kind_button(1, "check").button_pressed = true
+	_tl_kind(tl, 1, "check").button_pressed = true
 	marks.append(str(page.is_complete()))
-	tl.name_dropdown(1).select(_sheet_key(POISON_VIAL), true)
+	_tl_name(tl, 1).select(_sheet_key(POISON_VIAL), true)
 	marks.append(str(page.is_complete()))
 	_same(res, "tl_next_gate", "%s | %s" % [" ".join(marks), page.completion_text()],
 		"false false false true | a=event:Battle time=60 ; b=check:Poison Vial fail")
@@ -2697,7 +3324,7 @@ static func _case_tl_one_notify_per_action(res: Dictionary, page: CompletionPage
 	var count: Callable = func() -> void: hits[0] += 1
 	page.changed.connect(count)
 	var marks: Array[int] = []
-	tl.name_dropdown(0).select(&"Battle", true)
+	_tl_name(tl, 0).select(&"Battle", true)
 	marks.append(hits[0])
 	tl.add_button().pressed.emit()
 	marks.append(hits[0])
@@ -2705,10 +3332,11 @@ static func _case_tl_one_notify_per_action(res: Dictionary, page: CompletionPage
 	tl.branch_button().pressed.emit()
 	marks.append(hits[0])
 	tl.remove_button().pressed.emit()
+	tl._on_remove_choice("remove")
 	marks.append(hits[0])
 	tl.up_button().pressed.emit()
 	marks.append(hits[0])
-	tl.kind_button(0, "check").button_pressed = true
+	_tl_kind(tl, 0, "check").button_pressed = true
 	marks.append(hits[0])
 	tl.role_dropdown().select(&"Leader", true)
 	marks.append(hits[0])
@@ -2717,11 +3345,11 @@ static func _case_tl_one_notify_per_action(res: Dictionary, page: CompletionPage
 	marks.append(hits[0])
 	tl.steppers().stepper("hp")._move(-1)
 	marks.append(hits[0])
-	tl.fail_box(2).button_pressed = false
+	_tl_fail(tl, 2).button_pressed = false
 	marks.append(hits[0])
 	page.changed.disconnect(count)
 	_same(res, "tl_one_notify_per_action", "%s | %s" % [_steps(marks), page.completion_text()],
-		"1 1 1 1 1 1 1 1 1 0 | a=check: fail role=Leader ; b=event:Battle time=120 cons=hp -1 ; c=event: fail")
+		"1 1 1 1 1 1 1 1 1 0 | a=check: role=Leader ; b=event:Battle time=120 cons=hp -1 ; c=event: fail")
 
 
 static func _case_tl_load_silent(res: Dictionary, page: CompletionPage) -> void:
@@ -2780,8 +3408,8 @@ static func _case_tl_unused_pending_dropped(res: Dictionary, page: CompletionPag
 	var tl: TimelineEditor = page.timeline()
 	var out: ContractDraft = ContractDraft.new()
 	page.store_draft(out)
-	_same(res, "tl_unused_pending_dropped", "%s %s | %s | %s" % [tl.name_dropdown(1).selected,
-		tl.name_dropdown(1).button_text(), _tl_row_names(out.timeline_checks), page.status_text()],
+	_same(res, "tl_unused_pending_dropped", "%s %s | %s | %s" % [_tl_name(tl, 1).selected,
+		_tl_name(tl, 1).button_text(), _tl_row_names(out.timeline_checks), page.status_text()],
 		"new:Interrogate Interrogate (new) | Interrogate | " + CompletionPage.LAST_STEP_TEXT % "b")
 
 
@@ -2862,10 +3490,10 @@ static func _case_tl_id_typed_survives_renumber(res: Dictionary, page: Completio
 	var bad: Array[String] = []
 	_submit(tl.id_edit(), "fight")
 	tl.add_button().pressed.emit()
-	_expect(bad, "add", page.completion_text(), "fight=event:Battle time=60 ; a=check:Poison Vial fail ; b=event: fail")
+	_expect(bad, "add", page.completion_text(), "fight=event:Battle time=60 ; a=event: ; b=check:Poison Vial fail")
 	tl.up_button().pressed.emit()
-	_expect(bad, "move", page.completion_text(), "fight=event:Battle time=60 ; a=event: fail ; b=check:Poison Vial fail")
-	tl.remove_button().pressed.emit()
+	_expect(bad, "move", page.completion_text(), "a=event: ; fight=event:Battle time=60 ; b=check:Poison Vial fail")
+	_expect(bad, "asked", _tl_remove(tl, page), "asked true held true")
 	_expect(bad, "remove", page.completion_text(), "fight=event:Battle time=60 ; a=check:Poison Vial fail")
 	_verdict(res, "tl_id_typed_survives_renumber", bad)
 
@@ -2876,7 +3504,7 @@ static func _case_tl_id_load_typed_kept(res: Dictionary, page: CompletionPage) -
 		(tl.steps()[1] as TimelineGrammar.Step).typed]
 	tl.add_button().pressed.emit()
 	_same(res, "tl_id_load_typed_kept", "%s | %s" % [typed, page.completion_text()],
-		"true false | fight=event:Battle time=60 ; a=check:Poison Vial fail ; b=event: fail")
+		"true false | fight=event:Battle time=60 ; a=event: ; b=check:Poison Vial fail")
 
 
 static func _case_tl_id_commit_one_notify(res: Dictionary, page: CompletionPage) -> void:
@@ -2893,7 +3521,7 @@ static func _case_tl_id_commit_one_notify(res: Dictionary, page: CompletionPage)
 
 static func _case_tl_build_check_step(res: Dictionary, page: CompletionPage) -> void:
 	var bad: Array[String] = []
-	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	var tl: TimelineEditor = _tl_load(page, TL_UNWRITTEN)
 	var hits: Array[int] = [0]
 	var count: Callable = func() -> void: hits[0] += 1
 	page.changed.connect(count)
@@ -2906,7 +3534,7 @@ static func _case_tl_build_check_step(res: Dictionary, page: CompletionPage) -> 
 	_expect(bad, "closed", builder.visible, false)
 	_expect(bad, "cell", page.completion_text(), "a=event:Battle time=60 ; b=check:%s fail" % BUILT_NAME)
 	_expect(bad, "rows", _tl_row_names(page.timeline_checks()), BUILT_NAME)
-	_expect(bad, "name option", tl.name_dropdown(1).button_text(), BUILT_NAME + " (new)")
+	_expect(bad, "name option", _tl_name(tl, 1).button_text(), BUILT_NAME + " (new)")
 	_expect(bad, "button", tl.build_button().text, CompletionPage.EDIT_TEXT)
 	_expect(bad, "status", page.status_text(), CompletionPage.LAST_STEP_TEXT % "b")
 	_expect(bad, "complete", page.is_complete(), true)
@@ -2916,7 +3544,7 @@ static func _case_tl_build_check_step(res: Dictionary, page: CompletionPage) -> 
 
 
 static func _case_tl_build_keeps_cell(res: Dictionary, page: CompletionPage) -> void:
-	_tl_load(page, TL_VALID)
+	_tl_load(page, TL_UNWRITTEN)
 	var builder: CheckBuilder = _tl_build(page, 1)
 	_fill_trial(builder)
 	builder.press_confirm()
@@ -2930,7 +3558,7 @@ static func _case_tl_build_keeps_cell(res: Dictionary, page: CompletionPage) -> 
 
 
 static func _case_tl_build_two_checks(res: Dictionary, page: CompletionPage) -> void:
-	_tl_load(page, "a=check:Poison Vial ; b=check:Poison Vial fail")
+	_tl_load(page, TL_TWO_UNWRITTEN)
 	var builder: CheckBuilder = _tl_build(page, 0)
 	_fill_trial(builder)
 	builder.press_confirm()
@@ -2947,26 +3575,26 @@ static func _case_tl_build_two_checks(res: Dictionary, page: CompletionPage) -> 
 
 
 static func _case_tl_build_shared_check(res: Dictionary, page: CompletionPage) -> void:
-	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=check:Poison Vial fail")
+	var tl: TimelineEditor = _tl_load(page, TL_TWO_UNWRITTEN)
 	var builder: CheckBuilder = _tl_build(page, 0)
 	_fill_trial(builder)
 	builder.press_confirm()
-	tl.name_dropdown(1).select(StringName(CompletionPage.NEW_PREFIX + BUILT_NAME), true)
+	_tl_name(tl, 1).select(StringName(CompletionPage.NEW_PREFIX + BUILT_NAME), true)
 	var out: ContractDraft = _completion_draft("timeline", "", [])
 	page.store_draft(out)
 	_close_builder(builder)
 	_same(res, "tl_build_shared_check", "%s | %s | %s" % [out.completion, _tl_row_names(out.timeline_checks),
-		tl.name_dropdown(1).button_text()],
+		_tl_name(tl, 1).button_text()],
 		"a=check:%s ; b=check:%s fail | %s | %s (new)" % [BUILT_NAME, BUILT_NAME, BUILT_NAME, BUILT_NAME])
 
 
 static func _case_tl_edit_check_renames_all_steps(res: Dictionary, page: CompletionPage) -> void:
 	var bad: Array[String] = []
-	var tl: TimelineEditor = _tl_load(page, "a=check:Poison Vial ; b=event:Battle time=60 ; c=check:Poison Vial fail")
+	var tl: TimelineEditor = _tl_load(page, "a=check:Unwritten ; b=event:Battle time=60 ; c=check:Unwritten fail")
 	var builder: CheckBuilder = _tl_build(page, 0)
 	_fill_trial(builder)
 	builder.press_confirm()
-	tl.name_dropdown(2).select(StringName(CompletionPage.NEW_PREFIX + BUILT_NAME), true)
+	_tl_name(tl, 2).select(StringName(CompletionPage.NEW_PREFIX + BUILT_NAME), true)
 	builder = _tl_build(page, 2)
 	_expect(bad, "loaded name", builder.name_edit.text, BUILT_NAME)
 	_expect(bad, "editing", builder.editing_name(), BUILT_NAME)
@@ -2987,7 +3615,7 @@ static func _case_tl_edit_check_renames_all_steps(res: Dictionary, page: Complet
 #D159: the CB:183 text for a Checks.tsv clash and for a clash with another pending timeline check.
 static func _case_tl_build_dup_refused(res: Dictionary, page: CompletionPage) -> void:
 	var bad: Array[String] = []
-	_tl_load(page, "a=check:Poison Vial ; b=check:Poison Vial fail")
+	_tl_load(page, TL_TWO_UNWRITTEN)
 	var builder: CheckBuilder = _tl_build(page, 0)
 	_fill_trial(builder)
 	_type_into(builder.name_edit, POISON_VIAL)
@@ -3003,10 +3631,30 @@ static func _case_tl_build_dup_refused(res: Dictionary, page: CompletionPage) ->
 	_expect(bad, "pending open", builder.visible, true)
 	_expect(bad, "pending status", builder.status_text(), "Check trial of wit already exists in Checks.tsv")
 	builder.press_cancel()
-	_expect(bad, "cell", page.completion_text(), "a=check:%s ; b=check:Poison Vial fail" % BUILT_NAME)
+	_expect(bad, "cell", page.completion_text(), "a=check:%s ; b=check:Unwritten fail" % BUILT_NAME)
 	_expect(bad, "rows", _tl_row_names(page.timeline_checks()), BUILT_NAME)
 	_close_builder(builder)
 	_verdict(res, "tl_build_dup_refused", bad)
+
+
+static func _case_tl_sheet_edit_renames_step(res: Dictionary, page: CompletionPage) -> void:
+	var renamed: String = "Vial of Ruin"
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	tl.select_step(1)
+	var offered: String = tl.build_button().text
+	var builder: CheckBuilder = _tl_build(page, 1)
+	var loaded: String = builder.name_edit.text
+	_type_into(builder.name_edit, renamed)
+	builder.press_confirm()
+	var out: ContractDraft = _completion_draft("timeline", "", [])
+	page.store_draft(out)
+	var cells: Array = out.edited_checks.get(POISON_VIAL, [])
+	_close_builder(builder)
+	_same(res, "tl_sheet_edit_renames_step", "%s | %s | %s | %d | %s" % [offered, loaded, out.completion,
+		out.timeline_checks.size(), cells.size() == CheckSheet.WIDTH and cells[CheckSheet.NAME] == renamed],
+		"%s | %s | a=event:Battle time=60 ; b=check:%s fail | 0 | true" % [CompletionPage.EDIT_SHEET_TEXT,
+			POISON_VIAL, renamed])
+	page.load_draft(_completion_draft("timeline", "", []))
 
 
 static func _case_tl_build_name_rule_refused(res: Dictionary, page: CompletionPage) -> void:
@@ -3067,9 +3715,479 @@ static func _tl_build(page: CompletionPage, index: int) -> CheckBuilder:
 	return page.builder()
 
 
+#Card 890 part 2: the step tree inside TimelineEditor.
+static func _case_tl_tree_plus_ok(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	var hits: int = _tl_count(page, func() -> void: tl.plus_button(0, "ok").pressed.emit())
+	_same(res, "tl_tree_plus_ok", "%s | %d %d | %s" % [page.completion_text(), tl.selected_index(), hits,
+		tl.when_dropdown(1).button_text()],
+		"a=event:Battle time=60 ; b=event: if a.success ; c=check:Poison Vial fail | 1 1 | a succeeds")
+
+
+static func _case_tl_tree_plus_fail_hidden(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle fail time=60 ; b=check:Poison Vial fail")
+	var hidden: bool = not tl.plus_button(0, "fail").visible
+	var hits: int = _tl_count(page, func() -> void: tl._on_plus(0, "fail"))
+	_same(res, "tl_tree_plus_fail_hidden", "%s %d %s" % [hidden, hits, tl.plus_button(0, "ok").visible], "true 0 true")
+
+
+static func _case_tl_tree_slot_foot(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; "
+		+ "c=check:Poison Vial fail")
+	tl.plus_button(0, "slot_ok").pressed.emit()
+	_same(res, "tl_tree_slot_foot", "%s | %s" % [page.completion_text(),
+		str(TimelineGrammar.children_of(tl.steps(), 0))], "a=event:Battle time=60 ; b1=event:Battle if a.success time=60 ; "
+		+ "b2=event: if a.success ; c=check:Poison Vial fail | [1, 2]")
+
+
+static func _case_tl_tree_plus_spine(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	tl.select_step(1)
+	var hits: int = _tl_count(page, func() -> void: tl.plus_button(0, "spine").pressed.emit())
+	_same(res, "tl_tree_plus_spine", "%s | %d %d | %s" % [page.completion_text(), tl.selected_index(), hits,
+		page.status_text().get_slice("
+", 0)], "a=event:Battle time=60 ; b=event: ; c=event:Battle time=60 ; "
+		+ "d=event:Battle fail time=60 | 1 1 | " + CompletionPage.RENUMBERED_TEXT % ["b", "c"])
+
+
+static func _case_tl_tree_plus_before_final(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	var shown: bool = tl.plus_button(1, "spine").visible and not tl.plus_button(2, "spine").visible
+	tl.plus_button(1, "spine").pressed.emit()
+	_same(res, "tl_tree_plus_before_final", "%s %s | %s %s" % [shown, page.completion_text(),
+		_tl_fail(tl, 3).button_pressed, _tl_fail(tl, 3).disabled], "true a=event:Battle time=60 ; b=event:Battle time=60 ; "
+		+ "c=event: ; d=event:Battle fail time=60 | true true")
+
+
+static func _case_tl_tree_cap(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(12))
+	var off: Array[bool] = [tl.plus_button(0, "ok").disabled, tl.plus_button(0, "fail").disabled,
+		tl.plus_button(10, "spine").disabled, tl.plus_button(5, "slot_ok").disabled]
+	var hits: int = _tl_count(page, func() -> void: tl._on_plus(0, "ok"))
+	_same(res, "tl_tree_cap", "%s %d %d" % [str(off), hits, tl.steps().size()], "[true, true, true, true] 0 12")
+
+
+static func _case_tl_tree_orphan(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if zz.success time=60 ; "
+		+ "c=check:Poison Vial fail")
+	var label: Label = tl.node(1).orphan_label
+	_same(res, "tl_tree_orphan", "%s %s | %s" % [label.visible, label.text, tl.node(0).orphan_label.visible],
+		"true " + TimelineEditor.ORPHAN_TEXT % "zz" + " | false")
+
+
+static func _case_tl_tree_badge(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_TIDY)
+	_same(res, "tl_tree_badge", "%s %d" % [tl.badge_text(2), int(tl.tree().records()[1]["index"])], "#3 2")
+
+
+static func _case_tl_tree_collapse_kept(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
+	tl.node(0).collapse_toggled.emit(0, true)
+	tl.add_button().pressed.emit()
+	_same(res, "tl_tree_collapse_kept", "%s %s | %s" % [tl.tree().is_collapsed(0), tl.node(0).fail_slot.visible,
+		page.completion_text()], "true false | a=event:Battle time=60 ; b=event:Battle if a.failure time=60 ; "
+		+ "c=event: ; d=check:Poison Vial fail")
+
+
+static func _case_tl_tree_move_subtree(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle time=60 ; "
+		+ "c=event:Battle if b.success time=60 ; d=check:Poison Vial fail")
+	tl.select_step(1)
+	var hits: int = _tl_count(page, func() -> void: tl.up_button().pressed.emit())
+	_same(res, "tl_tree_move_subtree", "%s | %d %d" % [page.completion_text(), tl.selected_index(), hits],
+		"a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; c=event:Battle time=60 ; "
+		+ "d=check:Poison Vial fail | 0 1")
+
+
+static func _case_tl_tree_remove_childless(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	tl.select_step(1)
+	tl.remove_dialog().dialog_text = ""
+	var asked: int = _tl_count(page, func() -> void: tl.remove_button().pressed.emit())
+	var question: bool = tl.remove_dialog().dialog_text == TimelineEditor.REMOVE_QUESTION % "b"
+	var hits: int = _tl_count(page, func() -> void: tl._on_remove_choice("remove"))
+	_same(res, "tl_tree_remove_childless", "%d %s | %s | %d" % [asked, question, page.completion_text(), hits],
+		"0 true | a=event:Battle time=60 ; b=event:Battle fail time=60 | 1")
+
+
+static func _case_tl_tree_remove_promote(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
+	var asked: int = _tl_count(page, func() -> void: tl.remove_button().pressed.emit())
+	var held: bool = page.completion_text() == TL_WAIT
+	var hits: int = _tl_count(page, func() -> void: tl._on_delete_choice("promote"))
+	_same(res, "tl_tree_remove_promote", "%d %s | %s | %d %s" % [asked, held, page.completion_text(), hits,
+		page.status_text()], "0 true | a=event:Battle time=60 ; b=check:Poison Vial fail | 1 "
+		+ CompletionPage.PROMOTED_TEXT % "a")
+
+
+static func _case_tl_tree_remove_branch(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.failure time=60 ; "
+		+ "c=event:Battle time=60 ; d=check:Poison Vial fail")
+	tl.remove_button().pressed.emit()
+	var choice: Button = tl.delete_dialog().get_meta(&"branch") as Button
+	var open: bool = not choice.disabled
+	var hits: int = _tl_count(page, func() -> void: tl._on_delete_choice("branch"))
+	_same(res, "tl_tree_remove_branch", "%s | %s | %d %s" % [open, page.completion_text(), hits, page.status_text()],
+		"true | a=event:Battle time=60 ; b=check:Poison Vial fail | 1 " + CompletionPage.BRANCH_REMOVED_TEXT % "a")
+
+
+static func _case_tl_tree_branch_min(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_WAIT)
+	tl.remove_button().pressed.emit()
+	var choice: Button = tl.delete_dialog().get_meta(&"branch") as Button
+	var hits: int = _tl_count(page, func() -> void: tl._on_delete_choice("branch"))
+	_same(res, "tl_tree_branch_min", "%s %s | %d %s" % [choice.disabled, choice.tooltip_text, hits,
+		page.completion_text() == TL_WAIT], "true 2 steps min | 0 true")
+
+
+static func _case_tl_tree_tidy(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	var bad: Array[String] = []
+	_expect(bad, "tidy already", "%s %s" % [tl.tidy_button().disabled, tl.tidy_button().tooltip_text],
+		"true " + TimelineEditor.TIDY_DONE_TIP)
+	tl = _tl_load(page, TL_TIDY)
+	_expect(bad, "untidy enabled", tl.tidy_button().disabled, false)
+	var hits: int = _tl_count(page, func() -> void: tl._on_tidy_choice("reorder"))
+	_expect(bad, "reorder", "%s | %d %s | %s" % [page.completion_text(), hits, page.status_text(),
+		tl.tidy_button().disabled], "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; "
+		+ "c=event:Battle time=60 ; d=check:Poison Vial fail | 1 " + CompletionPage.TIDIED_TEXT + " | true")
+	_verdict(res, "tl_tree_tidy", bad)
+
+
+static func _case_tl_tree_drop_reparent(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(4))
+	var hits: int = _tl_count(page, func() -> void: tl.node(2).dropped.emit(2, 0, "success"))
+	_same(res, "tl_tree_drop_reparent", "%s | %d %d %s" % [page.completion_text(), tl.selected_index(), hits,
+		page.status_text()], "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; c=event:Battle time=60 ; "
+		+ "d=event:Battle fail time=60 | 1 1 " + CompletionPage.STEP_MOVED_TEXT % "b")
+
+
+static func _case_tl_tree_drop_next_reparent(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	var hits: int = _tl_count(page, func() -> void: tl._on_dropped(1, 0, "success"))
+	_same(res, "tl_tree_drop_next_reparent", "%s | %d %d %s" % [page.completion_text(), tl.selected_index(), hits,
+		page.status_text()], "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; c=event:Battle fail time=60 | "
+		+ "1 1 " + CompletionPage.STEP_MOVED_TEXT % "b")
+
+
+static func _case_tl_tree_drop_own_refused(res: Dictionary, page: CompletionPage) -> void:
+	var cell: String = "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; c=event:Battle time=60 ; " \
+		+ "d=check:Poison Vial fail"
+	var tl: TimelineEditor = _tl_load(page, cell)
+	var hits: int = _tl_count(page, func() -> void: tl._on_dropped(0, 1, "success"))
+	_same(res, "tl_tree_drop_own_refused", "%s %d %s" % [page.completion_text() == cell, hits, page.status_text()],
+		"true 0 " + CompletionPage.DROP_REFUSED_TEXT % "a")
+
+
+static func _case_tl_tree_drop_last_refused(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(4))
+	var hits: int = _tl_count(page, func() -> void: tl._on_dropped(1, 3, "after"))
+	_same(res, "tl_tree_drop_last_refused", "%s %d %s" % [page.completion_text() == _tl_chain(4), hits,
+		page.status_text()], "true 0 " + CompletionPage.DROP_REFUSED_TEXT % "b")
+
+
+static func _case_tl_tree_runs_reparent(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	tl.select_step(1)
+	var hits: int = _tl_count(page, func() -> void: tl.runs_dropdown().select(&"if:a.success", true))
+	var record: Dictionary = TimelineLayout.record_of(tl.tree().records(), 1)
+	_same(res, "tl_tree_runs_reparent", "%s | %d %d" % [page.completion_text(), hits, int(record.get("parent", -1))],
+		"a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; c=event:Battle fail time=60 | 1 0")
+
+
+static func _case_tl_tree_build_header(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	var hidden: bool = not tl.build_button().visible
+	tl.select_step(1)
+	var head: Node = tl.build_button().get_parent()
+	_same(res, "tl_tree_build_header", "%s %s %s %s" % [hidden, tl.build_button().visible, head.name,
+		head.get_parent() is ScrollContainer], "true true DetailHeader false")
+
+
+#Every step header fits the list column, a nested fail step included (card 890 widths).
+static func _case_tl_tree_width(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.success fail time=60 ; "
+		+ "c=event:Battle if b.failure time=60 ; d=check:Poison Vial fail")
+	var widest: float = 0.0
+	for i: int in range(tl.steps().size()):
+		widest = maxf(widest, tl.node(i).header.get_combined_minimum_size().x)
+	_same(res, "tl_tree_width", "fits" if widest <= TimelineEditor.LIST_WIDTH else "%.0f wide" % widest, "fits")
+
+
+#Rows, headers and ghosts share the 34 px module. After layout the badge, kind and name columns start at one x on every
+#row, and the lead is the widest indent plus id, so a short id at depth 0 leaves no wide gap.
+static func _case_tl_tree_module_grid(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; "
+		+ "c=check:Poison Vial if b.failure ; d=event:Battle time=60 ; e=check:Poison Vial fail")
+	tl.tree().flush()
+	await TestFixtures.frames(page)
+	var bad: Array[String] = []
+	var need: float = 0.0
+	for i: int in range(tl.steps().size()):
+		need = maxf(need, tl.node(i).lead_need())
+	var columns: String = ""
+	for i: int in range(tl.steps().size()):
+		var node: StepNode = tl.node(i)
+		_expect(bad, "%d heights" % i, "%.0f %.0f" % [node.row().get_combined_minimum_size().y,
+			node.header.get_combined_minimum_size().y], "34 34")
+		_expect(bad, "%d lead" % i, node.connector.get_combined_minimum_size().x
+			+ node.id_label.get_combined_minimum_size().x, need)
+		var xs: String = "%.0f %.0f %.0f" % [node.badge_label.global_position.x, node.kind_label.global_position.x,
+			node.name_label.global_position.x]
+		if i == 0:
+			columns = xs
+		_expect(bad, "%d columns x" % i, xs, columns)
+	_expect(bad, "tight", need < StepNode.ID_WIDTH + 2.0 * TimelineLayout.INDENT, true)
+	var ghost: ToolListRow = tl.plus_button(3, "ok") as ToolListRow
+	_expect(bad, "ghost", "%s %s %.1f %.0f" % [ghost != null and ghost.visible, ghost.kind if ghost != null else &"",
+		ghost.modulate.a if ghost != null else 0.0, ghost.get_combined_minimum_size().y if ghost != null else 0.0],
+		"true neutral 0.6 34")
+	_verdict(res, "tl_tree_module_grid", bad)
+
+
+#Each open "+" ghost has its own line at the x a module row at its depth has, in tree order: a's success ghost right under
+#a, b's two ghosts under b, the foot of a's fail slot, then "+ step" at a's own depth before c.
+static func _case_tl_tree_ghost_lead(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.failure time=60 ; "
+		+ "c=event:Battle fail time=60")
+	tl.tree().flush()
+	await TestFixtures.frames(page)
+	var bad: Array[String] = []
+	var base: float = tl.node(0).row().global_position.x
+	_expect(bad, "b row", tl.node(1).row().global_position.x - base, float(TimelineLayout.INDENT))
+	var order: Array[Control] = [tl.node(0).row()]
+	for pick: Array in [[0, "ok", 1], [1, "ok", 2], [1, "fail", 2], [0, "slot_fail", 1], [0, "spine", 0]]:
+		var ghost: BevelButton = tl.plus_button(int(pick[0]), String(pick[1]))
+		_expect(bad, "%d %s" % [pick[0], pick[1]], "%s %.0f" % [ghost.is_visible_in_tree(), ghost.global_position.x - base],
+			"true %d" % (int(pick[2]) * TimelineLayout.INDENT))
+		order.append(ghost)
+	order.insert(2, tl.node(1).row())
+	order.append(tl.node(2).row())
+	for i: int in range(1, order.size()):
+		if order[i].global_position.y <= order[i - 1].global_position.y:
+			bad.append("line %d not below line %d" % [i, i - 1])
+	_verdict(res, "tl_tree_ghost_lead", bad)
+
+
+#A press on an unselected module neither selects nor rebuilds, so the drag that follows starts from it; a rebuild queued
+#during the drag waits for its end, and a press then release on a module selects it on the release.
+static func _case_tl_tree_press_drag(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle time=120 ; c=event:Battle fail time=60")
+	tl.tree().flush()
+	await TestFixtures.frames(page)
+	var bad: Array[String] = []
+	var view: Viewport = page.get_viewport()
+	var dragged: StepNode = tl.node(1)
+	var exits: Array[int] = [0]
+	var count: Callable = func() -> void: exits[0] += 1
+	dragged.tree_exiting.connect(count)
+	var at: Vector2 = dragged.row().get_global_rect().get_center()
+	#The main scene's HUD layers sit above the host and would take the pointer, so they hide for this case.
+	var hidden: Array[CanvasLayer] = []
+	for layer: Node in page.get_tree().root.get_children():
+		if layer is CanvasLayer and (layer as CanvasLayer).visible:
+			(layer as CanvasLayer).visible = false
+			hidden.append(layer as CanvasLayer)
+	view.push_input(_mouse_button(at, true), true)
+	await TestFixtures.frames(page)
+	_expect(bad, "press", "%d %d" % [tl.selected_index(), exits[0]], "0 0")
+	view.push_input(_mouse_motion(at + Vector2(12.0, 0.0), Vector2(12.0, 0.0)), true)
+	_expect(bad, "drag", "%s %s %s" % [view.gui_is_dragging(), str(view.gui_get_drag_data()), tl.tree()._dragging],
+		"true %s true" % str({StepNode.PAYLOAD_KEY: 1}))
+	tl.select_step(2)
+	await TestFixtures.frames(page)
+	_expect(bad, "held", "%d %s" % [exits[0], tl.tree()._queued], "0 true")
+	view.push_input(_mouse_button(at + Vector2(12.0, 0.0), false), true)
+	await TestFixtures.frames(page)
+	_expect(bad, "ended", "%s %s %s" % [view.gui_is_dragging(), tl.tree()._dragging, exits[0] > 0], "false false true")
+	dragged.tree_exiting.disconnect(count)
+	at = tl.node(0).row().get_global_rect().get_center()
+	view.push_input(_mouse_button(at, true), true)
+	var on_press: int = tl.selected_index()
+	view.push_input(_mouse_button(at, false), true)
+	_expect(bad, "release selects", "%d %d" % [on_press, tl.selected_index()], "2 0")
+	for layer: CanvasLayer in hidden:
+		layer.visible = true
+	await TestFixtures.frames(page)
+	_verdict(res, "tl_tree_press_drag", bad)
+
+
+static func _mouse_button(at: Vector2, down: bool) -> InputEventMouseButton:
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.position = at
+	click.global_position = at
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = down
+	if down:
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return click
+
+
+static func _mouse_motion(at: Vector2, relative: Vector2) -> InputEventMouseMotion:
+	var move: InputEventMouseMotion = InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	move.relative = relative
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return move
+
+
+#A drop in a module's upper half lands before it, the lower half after it; a drop of the step on itself shows no half.
+static func _case_tl_tree_drop_half(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle time=120 ; "
+		+ "c=event:Battle time=180 ; d=event:Battle fail time=60")
+	var bad: Array[String] = []
+	var target: StepNode = tl.node(1)
+	var payload: Dictionary = {StepNode.PAYLOAD_KEY: 2}
+	var lower_ok: bool = target._can_drop_data(Vector2(0.0, 25.0), payload)
+	var lower: String = target.drop_half
+	var upper_ok: bool = target._can_drop_data(Vector2(0.0, 5.0), payload)
+	_expect(bad, "halves", "%s %s %s %s" % [lower_ok, lower, upper_ok, target.drop_half], "true after true before")
+	var self_ok: bool = target._can_drop_data(Vector2(0.0, 5.0), {StepNode.PAYLOAD_KEY: 1})
+	_expect(bad, "self", "%s '%s'" % [self_ok, target.drop_half], "false ''")
+	var hits: int = _tl_count(page, func() -> void: target._drop_data(Vector2(0.0, 5.0), payload))
+	_expect(bad, "before", "%s | %d %d" % [page.completion_text(), tl.selected_index(), hits],
+		"a=event:Battle time=60 ; b=event:Battle time=180 ; c=event:Battle time=120 ; d=event:Battle fail time=60 | 1 1")
+	_verdict(res, "tl_tree_drop_half", bad)
+
+
+#A module's drop line clears when the drag moves on to a slot, a ghost or another module, at drag end and on any drop.
+static func _case_tl_tree_drop_half_clear(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.failure time=60 ; "
+		+ "c=event:Battle time=60 ; d=event:Battle fail time=60")
+	var bad: Array[String] = []
+	var target: StepNode = tl.node(1)
+	var other: StepNode = tl.node(3)
+	var payload: Dictionary = {StepNode.PAYLOAD_KEY: 2}
+	var lower: Vector2 = Vector2(0.0, 25.0)
+	target._can_drop_data(lower, payload)
+	tl.node(0).slot("failure")._can_drop_data(Vector2.ZERO, payload)
+	var on_slot: String = target.drop_half
+	target._can_drop_data(lower, payload)
+	tl.node(0)._can_drop_plus(Vector2.ZERO, payload)
+	var on_ghost: String = target.drop_half
+	target._can_drop_data(lower, payload)
+	other._can_drop_data(Vector2(0.0, 5.0), payload)
+	var moved: String = "%s %s" % [target.drop_half, other.drop_half]
+	other.notification(Node.NOTIFICATION_DRAG_END)
+	var ended: String = other.drop_half
+	target._can_drop_data(lower, payload)
+	tl.node(0).slot("failure")._drop_data(Vector2.ZERO, payload)
+	_same(res, "tl_tree_drop_half_clear", "'%s' '%s' '%s' '%s' '%s'" % [on_slot, on_ghost, moved, ended, target.drop_half],
+		"'' '' ' before' '' ''")
+
+
+#Move up is off on a slot's first step and Move down on its last, with no last-stays tooltip.
+static func _case_tl_move_sibling_edges(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle if a.success time=60 ; "
+		+ "c=event:Battle if a.success time=60 ; d=check:Poison Vial fail")
+	tl.select_step(1)
+	var first: String = "%s %s '%s'" % [tl.up_button().disabled, tl.down_button().disabled, tl.up_button().tooltip_text]
+	tl.select_step(2)
+	var last: String = "%s %s '%s'" % [tl.up_button().disabled, tl.down_button().disabled, tl.down_button().tooltip_text]
+	_same(res, "tl_move_sibling_edges", "%s | %s" % [first, last], "true false '' | false true ''")
+
+
+#The Moved note names the step by its name, or by its id after the renumber when it has none.
+static func _case_tl_move_note(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	tl.add_button().pressed.emit()
+	tl.select_step(0)
+	tl.down_button().pressed.emit()
+	var named: bool = page.status_text().contains(TimelineEditor.MOVED_TEXT % ["Battle", "down"])
+	tl.select_step(0)
+	tl.down_button().pressed.emit()
+	_same(res, "tl_move_note", "%s %s | %s" % [named, page.status_text().contains(TimelineEditor.MOVED_TEXT % ["b", "down"]),
+		page.completion_text()], "true true | a=event:Battle time=60 ; b=event: ; c=check:Poison Vial fail")
+
+
+#The Consequence row grows to hold every stepper row, so only the details scroll edge can cut it.
+static func _case_tl_detail_fit(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=event:Battle fail time=60")
+	await TestFixtures.frames(page)
+	var bad: Array[String] = []
+	var steppers: ConsequenceSteppers = tl.steppers()
+	var row: Rect2 = tl._cons_row.get_global_rect()
+	_expect(bad, "shown", tl._cons_row.is_visible_in_tree(), true)
+	_expect(bad, "steppers tall", steppers.size.y >= steppers.get_combined_minimum_size().y, true)
+	_expect(bad, "row holds steppers", row.grow(0.5).encloses(steppers.get_global_rect()), true)
+	_expect(bad, "details hold row", tl._details.get_global_rect().grow(0.5).encloses(row), true)
+	_verdict(res, "tl_detail_fit", bad)
+
+
+#load keeps the selected step only when the step count is unchanged; otherwise it selects step 0.
+static func _case_tl_load_selection(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, "a=event:Battle time=60 ; b=check:Poison Vial ; c=event:Battle fail time=120")
+	tl.select_step(2)
+	page.load_draft(_completion_draft("timeline", "a=check:Poison Vial ; b=event:Battle time=60 ; "
+		+ "c=event:Battle fail time=60", []))
+	var same_count: int = tl.selected_index()
+	tl.select_step(1)
+	page.load_draft(_completion_draft("timeline", TL_VALID, []))
+	_same(res, "tl_load_selection", "%d %d" % [same_count, tl.selected_index()], "2 0")
+
+
+static func _case_tl_drop_already(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(3))
+	var hits: int = _tl_count(page, func() -> void: tl._on_dropped(1, 0, "after"))
+	_same(res, "tl_drop_already", "%s %d %s" % [page.completion_text() == _tl_chain(3), hits, page.status_text()],
+		"true 0 " + TimelineEditor.ALREADY_TEXT)
+
+
+static func _case_tl_cap_ghost_tip(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, _tl_chain(12))
+	var ghost: BevelButton = tl.plus_button(0, "ok")
+	_same(res, "tl_cap_ghost_tip", "%s %s" % [ghost.disabled, ghost.tooltip_text], "true 12 steps max")
+
+
+static func _case_tl_remove_danger(res: Dictionary, page: CompletionPage) -> void:
+	var tl: TimelineEditor = _tl_load(page, TL_VALID)
+	_same(res, "tl_remove_danger", String(tl.remove_button().kind), "danger")
+
+
+static func _tl_count(page: CompletionPage, action: Callable) -> int:
+	var hits: Array[int] = [0]
+	var count: Callable = func() -> void: hits[0] += 1
+	page.changed.connect(count)
+	action.call()
+	page.changed.disconnect(count)
+	return hits[0]
+
+
+#load keeps the selection when the step count allows it, so each case starts on step 0.
 static func _tl_load(page: CompletionPage, cell: String) -> TimelineEditor:
 	page.load_draft(_completion_draft("timeline", cell, []))
+	page.timeline().select_step(0)
 	return page.timeline()
+
+
+#The Kind, Name and Fail controls sit in the details column and show the selected step, so these select index first.
+static func _tl_kind(tl: TimelineEditor, index: int, kind: String) -> BevelButton:
+	tl.select_step(index)
+	return tl.kind_button(index, kind)
+
+
+static func _tl_name(tl: TimelineEditor, index: int) -> ToolOptionDropdown:
+	tl.select_step(index)
+	return tl.name_dropdown(index)
+
+
+static func _tl_fail(tl: TimelineEditor, index: int) -> CheckBox:
+	tl.select_step(index)
+	return tl.fail_box(index)
+
+
+#Presses Remove on the selected childless step: the cell must hold while the dialog asks, then Remove is chosen.
+#Headless never pops the dialog up, so its question text stands in for it being shown.
+static func _tl_remove(tl: TimelineEditor, page: CompletionPage) -> String:
+	var before: String = page.completion_text()
+	var id: String = (tl.steps()[tl.selected_index()] as TimelineGrammar.Step).id
+	tl.remove_dialog().dialog_text = ""
+	tl.remove_button().pressed.emit()
+	var asked: String = "asked %s held %s" % [tl.remove_dialog().dialog_text == TimelineEditor.REMOVE_QUESTION % id,
+		page.completion_text() == before]
+	tl._on_remove_choice("remove")
+	return asked
 
 
 static func _tl_draft(cell: String, roles: Array[String], rows: Array) -> ContractDraft:
@@ -3182,7 +4300,7 @@ static func _fill_trial(builder: CheckBuilder) -> void:
 		mage._apply(15.0)
 	builder.multiplier_slider._apply(1.5)
 	builder.duration.stepper._move(1)
-	builder.opposed_yes.button_pressed = true
+	builder.opposed_dropdown.select(StringName(CheckSheet.MODE_SAME), true)
 	builder.consequences.stepper("hp")._move(-2)
 
 
@@ -3232,6 +4350,100 @@ static func _case_tradition_balance(res: Dictionary) -> void:
 	_verdict(res, "tradition_balance", bad)
 
 
+#A StepTree under host showing cell with plain views, rebuilt at once.
+static func _tree_of(host: Control, cell: String) -> StepTree:
+	var step_tree: StepTree = StepTree.new()
+	host.add_child(step_tree)
+	var steps: Array = TimelineGrammar.parse(cell)
+	step_tree.show_tree(_tree_views(steps), steps, 0)
+	step_tree.rebuild_now()
+	return step_tree
+
+
+static func _tree_views(steps: Array) -> Array[Dictionary]:
+	var views: Array[Dictionary] = []
+	for item: Variant in steps:
+		var step: TimelineGrammar.Step = item
+		views.append({"id": step.id, "kind": step.kind, "name_key": CompletionPage.NONE_KEY,
+			"name_options": [{"key": CompletionPage.NONE_KEY, "label": CompletionPage.NONE_LABEL}], "fail": step.fail,
+			"fail_locked": false, "fail_tip": "", "orphan_text": ""})
+	return views
+
+
+#Card 890: children sit in their parent's slot, the compact and slot "+" buttons, fail tags, the spine "+" and the badge.
+static func _case_tree_shape(res: Dictionary, host: Control) -> void:
+	var bad: Array[String] = []
+	var step_tree: StepTree = _tree_of(host, BuilderTests.TL_TREE)
+	_expect(bad, "count", step_tree.count(), 5)
+	_expect(bad, "a1 in a ok slot", step_tree.node(1).get_parent() == step_tree.node(0).children_box("success"), true)
+	_expect(bad, "a2 in a fail slot", step_tree.node(2).get_parent() == step_tree.node(0).children_box("failure"), true)
+	_expect(bad, "a compact + ok", step_tree.plus_button(0, "ok").visible, false)
+	_expect(bad, "a ok slot", step_tree.node(0).slot("success").visible, true)
+	_expect(bad, "a slot foot", step_tree.plus_button(0, "slot_ok").visible, true)
+	_expect(bad, "a1 + fail", step_tree.plus_button(1, "fail").visible, false)
+	_expect(bad, "a1 fails contract", step_tree.node(1).tags_text().contains("fail"), true)
+	_expect(bad, "a1 + ok", step_tree.plus_button(1, "ok").visible, true)
+	_expect(bad, "c fail tag", step_tree.node(4).tags_text().contains("fail"), true)
+	_expect(bad, "c no branch ghosts", "%s %s" % [step_tree.plus_button(4, "ok").visible,
+		step_tree.plus_button(4, "fail").visible], "false false")
+	_expect(bad, "b spine +", step_tree.plus_button(3, "spine").visible, true)
+	_expect(bad, "c spine +", step_tree.plus_button(4, "spine").visible, false)
+	_expect(bad, "a2 badge", step_tree.badge_text(2), "#3")
+	step_tree.free()
+	_verdict(res, "tree_shape", bad)
+
+
+static func _case_tree_collapse_kept(res: Dictionary, host: Control) -> void:
+	var bad: Array[String] = []
+	var step_tree: StepTree = _tree_of(host, BuilderTests.TL_TREE)
+	step_tree.node(0).collapse_toggled.emit(0, true)
+	step_tree.rebuild_now()
+	_expect(bad, "collapsed", step_tree.is_collapsed(0), true)
+	_expect(bad, "ok slot hidden", step_tree.node(0).slot("success").visible, false)
+	_expect(bad, "fail slot hidden", step_tree.node(0).slot("failure").visible, false)
+	var same: Array = step_tree._steps
+	step_tree.show_tree(_tree_views(same), same, 2)
+	step_tree.rebuild_now()
+	_expect(bad, "kept collapsed", step_tree.node(0).slot("success").visible, false)
+	_expect(bad, "a2 still placed", step_tree.node(2).get_parent() == step_tree.node(0).children_box("failure"), true)
+	step_tree.free()
+	_verdict(res, "tree_collapse_kept", bad)
+
+
+static func _case_tree_cap_disables_plus(res: Dictionary, host: Control) -> void:
+	var bad: Array[String] = []
+	var parts: PackedStringArray = ["a=event:A", "a1=event:B if a.success"]
+	for n: int in range(2, TimelineGrammar.MAX_STEPS - 1):
+		parts.append("x%d=event:C" % n)
+	parts.append("z=event:D fail")
+	var step_tree: StepTree = _tree_of(host, TimelineGrammar.SEP.join(parts))
+	_expect(bad, "count", step_tree.count(), TimelineGrammar.MAX_STEPS)
+	for i: int in range(step_tree.count()):
+		for where: String in ["ok", "fail", "slot_ok", "slot_fail", "spine"]:
+			if not step_tree.plus_button(i, where).disabled:
+				bad.append("%d %s enabled" % [i, where])
+	_expect(bad, "tip", step_tree.plus_button(0, "spine").tooltip_text, "12 steps max")
+	step_tree.free()
+	_verdict(res, "tree_cap_disables_plus", bad)
+
+
+static func _case_tree_signals(res: Dictionary, host: Control) -> void:
+	var bad: Array[String] = []
+	var step_tree: StepTree = _tree_of(host, BuilderTests.TL_TREE)
+	var got: Array[String] = []
+	step_tree.plus_pressed.connect(func(i: int, where: String) -> void: got.append("plus %d %s" % [i, where]))
+	step_tree.dropped.connect(func(from: int, i: int, where: String) -> void: got.append("drop %d %d %s" % [from, i, where]))
+	step_tree.plus_button(0, "ok").pressed.emit()
+	step_tree.node(3)._drop_data(Vector2(0.0, 5.0), {"step_index": 0})
+	step_tree.node(3)._drop_data(Vector2(0.0, 25.0), {"step_index": 0})
+	step_tree.node(0).slot("success")._drop_data(Vector2.ZERO, {"step_index": 3})
+	step_tree.node(3)._drop_data(Vector2(0.0, 5.0), {"step_index": 3})
+	_expect(bad, "emits", " | ".join(got), "plus 0 ok | drop 0 3 before | drop 0 3 after | drop 3 0 success")
+	_expect(bad, "self refused", step_tree.node(3)._can_drop_data(Vector2.ZERO, {"step_index": 3}), false)
+	step_tree.free()
+	_verdict(res, "tree_signals", bad)
+
+
 static func _case_duration_control(res: Dictionary, host: Control) -> void:
 	var bad: Array[String] = []
 	var duration: ToolDuration = ToolDuration.new()
@@ -3272,7 +4484,8 @@ static func _case_consequence_steppers(res: Dictionary, host: Control) -> void:
 	steppers.changed.connect(count)
 	steppers.set_values({"hp": -2, "guild": -1})
 	var got: Dictionary = steppers.values()
-	_expect(bad, "kinds", ",".join(PackedStringArray(got.keys())), "retry,hp,ep,mp,guild")
+	_expect(bad, "kinds", ",".join(PackedStringArray(got.keys())), "retry,hp,ep,mp,guild,flaws")
+	_expect(bad, "flaws caption", String(ConsequenceSteppers.CAPTIONS.get("flaws", "")), "Flaws")
 	_expect(bad, "hp", int(got.get("hp", 0)), -2)
 	_expect(bad, "guild", int(got.get("guild", 0)), -1)
 	_expect(bad, "cell", CheckSheet.format_consequence(got), "hp -2, guild -1")
@@ -3289,6 +4502,23 @@ static func _case_consequence_steppers(res: Dictionary, host: Control) -> void:
 	steppers.changed.disconnect(count)
 	_expect(bad, "rejected", rejects[0], 2)
 	_expect(bad, "changed", hits[0], 1)
+	var flaws: ToolQuantityStepper = steppers.stepper("flaws")
+	_expect(bad, "flaws max", flaws.max_value, 9)
+	_expect(bad, "flaws min", flaws.min_value, 0)
+	_expect(bad, "hp scope shown", steppers.scope_row("hp").visible, true)
+	_expect(bad, "ep scope hidden", steppers.scope_row("ep").visible, false)
+	_expect(bad, "guild has no scope", steppers.scope_row("guild") == null, true)
+	_expect(bad, "scopes default", steppers.scopes().size(), 0)
+	steppers.set_scopes({"hp": "all"})
+	_expect(bad, "scopes round trip", str(steppers.scopes()), str({"hp": "all"}))
+	steppers.changed.connect(count)
+	(steppers.scope_row("hp").get_child(0) as BaseButton).button_pressed = true
+	steppers.changed.disconnect(count)
+	_expect(bad, "scope pick changed", hits[0], 2)
+	_expect(bad, "scope back to roller", steppers.scopes().size(), 0)
+	steppers.set_values({"ep": -1})
+	_expect(bad, "hp scope hidden at 0", steppers.scope_row("hp").visible, false)
+	_expect(bad, "ep scope shown", steppers.scope_row("ep").visible, true)
 	steppers.queue_free()
 	_verdict(res, "consequence_steppers", bad)
 
@@ -3896,6 +5126,7 @@ static func _case_shell(res: Dictionary, host: Control) -> void:
 		host.add_child(shell)
 		await TestFixtures.frames(host)
 		await _shell_checks(res, shell)
+		_shell_tab_checks(res, shell)
 		shell.queue_free()
 		await host.get_tree().process_frame
 	if FileAccess.file_exists(ContractBuilder.DRAFT_PATH):
@@ -3975,6 +5206,41 @@ static func _shell_checks(res: Dictionary, shell: ContractBuilder) -> void:
 		"Next disabled %s, completion and time '%s'" % [next.disabled, event_cell])
 
 
+#Runs on the draft _shell_checks leaves (pages 1 to 5 complete); a blank check Completion makes page 4 the first incomplete.
+static func _shell_tab_checks(res: Dictionary, shell: ContractBuilder) -> void:
+	var tabs: TabStrip = shell.get_node_or_null("Margin/Column/Tabs") as TabStrip
+	if tabs == null:
+		TestFixtures.check(res, "shell_tab_back", false, "no TabStrip")
+		return
+	var full: Dictionary = shell.draft.to_dict()
+	shell.show_page(2)
+	_press_tab(tabs, &"overview")
+	_same(res, "shell_tab_back", "%d | %d | %s" % [shell.index, shell.draft.possible_locations.size(),
+		shell.draft.target == String(full.get("target", ""))], "0 | %d | true" % PLACE_COUNT)
+	var open: Dictionary = full.duplicate(true)
+	open["style"] = "check"
+	open["completion"] = ""
+	shell.draft.from_dict(open)
+	shell.show_page(0)
+	var locks: Array[String] = []
+	for key: StringName in ContractBuilder.PAGE_KEYS:
+		locks.append(str(tabs.button(key).locked))
+	_same(res, "shell_tab_locks", " ".join(locks), "false false false false true true")
+	_press_tab(tabs, &"description")
+	var refused_late: int = shell.index
+	_press_tab(tabs, &"completion")
+	_same(res, "shell_tab_forward", "%d %d" % [refused_late, shell.index], "0 3")
+	shell.draft.from_dict({})
+	shell.show_page(0)
+	_press_tab(tabs, &"completion")
+	_same(res, "shell_tab_forward_refused", shell.index, 0)
+	shell.clear_draft()
+
+
+static func _press_tab(tabs: TabStrip, key: StringName) -> void:
+	tabs.button(key).tab_pressed.emit(tabs.index_of(key))
+
+
 static func _case_tsv_guard(res: Dictionary, sums: Dictionary) -> void:
 	var changed: Array[String] = []
 	for path: String in _sheet_paths():
@@ -4027,11 +5293,28 @@ static func _keys(dropdown: OptionDropdown) -> Array[String]:
 	return out
 
 
-static func _role_row(page: OverviewPage, role: String) -> ToolFilterCheckRow:
-	for row: ToolFilterCheckRow in page.role_rows:
-		if row.label == role:
+static func _issuer_labels(page: OverviewPage) -> Array[String]:
+	var out: Array[String] = []
+	for row: ToolFilterCheckRow in page.issuer_rows:
+		out.append(row.label)
+	return out
+
+
+static func _issuer_row(page: OverviewPage, title: String) -> ToolFilterCheckRow:
+	for row: ToolFilterCheckRow in page.issuer_rows:
+		if row.label == title:
 			return row
 	return null
+
+
+static func _pick_issuer(page: OverviewPage, title: String) -> void:
+	var row: ToolFilterCheckRow = _issuer_row(page, title)
+	if row != null:
+		row.button_pressed = true
+
+
+static func _role_box(page: OverviewPage, role: String, required: bool) -> ToolFilterCheckRow:
+	return page.role_pairs[role]["req" if required else "opt"]
 
 
 static func _primary_row(page: LocationPage, place: String) -> ToolFilterCheckRow:

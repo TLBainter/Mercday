@@ -5,6 +5,7 @@ class_name GuiLockTests extends RefCounted
 #Flag --gui-lock-tests.
 
 const FEATURE_LOCK := preload("res://Scenes/GUI/Shared/FeatureLock.tscn")
+const LOCK_PANEL := preload("res://Scenes/GUI/Shared/LockPanel.tscn")
 const LOCKED_PAGE := preload("res://Scenes/GUI/Shared/LockedPage.tscn")
 const TAB_BUTTON := preload("res://Scenes/GUI/Shared/TabButton.tscn")
 const GRID_MENU_BUTTON := preload("res://Scenes/GUI/Shared/GridMenuButton.tscn")
@@ -37,6 +38,7 @@ static func run(host: Node) -> bool:
 	await _case_feature_lock(res, host)
 	await _case_tip_resettles(res, host)
 	await _case_lock_gate(res, host)
+	await _case_target_plan(res, host)
 	await _case_lock_open_default(res, host)
 	await _case_locked_page(res, host)
 	await _case_tab_button(res, host)
@@ -363,6 +365,47 @@ static func _case_lock_gate(res: Dictionary, host: Node) -> void:
 
 #A lock that names no key, no upgrade and no plan text gates nothing on the free plan; naming
 #a plan or an unowned upgrade locks it again.
+#The Plans target names the plan the lock needs; an Enterprise holder still gets the Customize target.
+static func _case_target_plan(res: Dictionary, host: Node) -> void:
+	var lock: FeatureLock = FEATURE_LOCK.instantiate()
+	host.add_child(lock)
+	await host.get_tree().process_frame
+	SubscriptionManager.set_state(SubscriptionManager.Plan.FREE, {})
+	lock.required_plan = SubscriptionManager.Plan.PRO
+	TestFixtures.check(res, "a Pro lock targets the Plans tab naming Pro",
+		lock.target_for_lock() == {"tab": "plans", "plan": SubscriptionManager.Plan.PRO},
+		"got %s" % [lock.target_for_lock()])
+	lock.required_plan = SubscriptionManager.Plan.ENTERPRISE
+	TestFixtures.check(res, "an Enterprise lock targets the Plans tab naming Enterprise",
+		lock.target_for_lock().get("plan") == SubscriptionManager.Plan.ENTERPRISE,
+		"got %s" % [lock.target_for_lock()])
+	TestFixtures.check(res, "the target default plan is Enterprise",
+		FeatureLock.target("", 1).get("plan") == SubscriptionManager.Plan.ENTERPRISE,
+		"got %s" % [FeatureLock.target("", 1)])
+	var panel: LockPanel = LOCK_PANEL.instantiate()
+	host.add_child(panel)
+	await host.get_tree().process_frame
+	lock.required_plan = SubscriptionManager.Plan.PRO
+	panel.set_lock(FeatureLock.to_props(lock))
+	TestFixtures.check(res, "a LockPanel built from a Pro lock names Pro in its target",
+		panel.target().get("plan") == SubscriptionManager.Plan.PRO, "got %s" % [panel.target()])
+	panel.set_lock({"feature": "x"})
+	TestFixtures.check(res, "a LockPanel with no required_plan key names Enterprise",
+		panel.target().get("plan") == SubscriptionManager.Plan.ENTERPRISE,
+		"got %s" % [panel.target()])
+	SubscriptionManager.set_plan(SubscriptionManager.Plan.ENTERPRISE)
+	lock.upgrade_id = TEST_UPGRADE
+	lock.tier = 2
+	var enterprise_target: Dictionary = lock.target_for_lock()
+	TestFixtures.check(res, "an Enterprise-holding guild still gets the Customize target",
+		enterprise_target.get("tab") == "customize" and enterprise_target.get("upgrade") == TEST_UPGRADE
+			and enterprise_target.get("tier") == 2 and not enterprise_target.has("plan"),
+		"got %s" % [enterprise_target])
+	panel.queue_free()
+	lock.queue_free()
+	_reset_subscription()
+
+
 static func _case_lock_open_default(res: Dictionary, host: Node) -> void:
 	var lock: FeatureLock = FEATURE_LOCK.instantiate()
 	host.add_child(lock)

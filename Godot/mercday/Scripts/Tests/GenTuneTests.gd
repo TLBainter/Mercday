@@ -38,9 +38,9 @@ static func _rng(seed_value: int) -> RandomNumberGenerator:
 
 static func _case_keys(res: Dictionary) -> void:
 	var keys: Array[String] = GenTune.keys()
-	var ok: bool = keys.size() == 62 and keys.has("LIKELY_BASE") and keys.has("LEVEL_CAP") \
-		and not keys.has("DISTANCE_KM") and not keys.has("VALUE_ANCHORS")
-	TestFixtures.check(res, "gen tune: 62 tunable keys, tables stay const", ok, "%d keys" % keys.size())
+	var ok: bool = keys.size() == 76 and keys.has("LIKELY_BASE") and keys.has("LOCAL_SLACK_LO_H") \
+		and keys.has("RAMP_STREAK_CAP") and not keys.has("DISTANCE_KM") and not keys.has("VALUE_ANCHORS")
+	TestFixtures.check(res, "gen tune: 76 tunable keys, tables stay const", ok, "%d keys" % keys.size())
 
 
 static func _case_unknown_key(res: Dictionary) -> void:

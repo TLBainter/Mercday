@@ -2,9 +2,9 @@ class_name ApplicantData extends RefCounted
 
 #One merc who applied to the guild, for the Hiring list and the applicant Merc Viewer. The trait
 #fields hold the placeholder option names the filter chips carry, so one matcher reads both sides.
-#uniq counts the traits no roster merc has and rarity says how rare they are; fit is the average
-#fit with the open contracts that lack a good match. campaign_id is WALK_IN for an applicant who
-#arrived on their own.
+#uniq counts the traits no roster merc has and rarity says how rare they are; fit is the half-star
+#standing of their solo odds against the available mercs on the open contracts. campaign_id is
+#WALK_IN for an applicant who arrived on their own.
 
 const STATUS_OPEN: String = "open"
 const STATUS_HIRED: String = "hired"

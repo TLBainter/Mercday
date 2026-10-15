@@ -5,10 +5,10 @@ class_name ContractList extends ListPanel
 
 signal selected(entry_id: int)
 
-enum Sort {DIFFICULTY, VALUE, TYPE, DISTANCE, COMPLETION}
+enum Sort {DIFFICULTY, VALUE, TYPE, DISTANCE, COMPLETION, URGENCY}
 
 const SORT_OPTIONS: Array[String] = ["Difficulty", "Value", "Type", "Distance",
-	"Completion Date"]
+	"Completion Date", "Urgency"]
 const ROW_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/ContractListItem.tscn")
 const TIP_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/ContractTooltip.tscn")
 #Open caps of a board with nothing on it; the filter never hides a row on these.
@@ -26,9 +26,9 @@ const STATUS_KEYS: Dictionary = {
 }
 #A settled posting nobody has opened sits under its own option, never under the outcome it had.
 const UNCLAIMED_KEY: String = "show_unclaimed"
-#Which options a fresh filter turns on (PROTO state 493).
+#Only Available and Unclaimed Results start on (PROTO state 493).
 const DEFAULT_SHOWN: Dictionary = {
-	"show_available": true, "show_active": true, "show_completed": false,
+	"show_available": true, "show_active": false, "show_completed": false,
 	"show_failed": false, "show_unclaimed": true, "show_rejected": false,
 	"show_expired": false,
 }
@@ -217,6 +217,8 @@ static func _key(view: ContractView, mode: int) -> float:
 			return float(view.distance_km)
 		Sort.COMPLETION:
 			return float(view.completion_hours)
+		Sort.URGENCY:
+			return float(view.urgency) * 10000.0 - maxf(view.expires_in_hours, 0.0)
 	return view.difficulty
 
 

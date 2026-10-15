@@ -1,0 +1,215 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://b78jfb7g21gsn"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_emyfm"]
+
+[resource]
+script = ExtResource("1_emyfm")
+profile_name = "Daemonborn"
+body_weights = {
+"HC9_X_SV_body_p01": 10.0,
+"MZ_X_SV_body_p01": 10.0,
+"TRI_X_SV_body_p01": 10.0
+}
+part_weights = {
+"accessory": {
+"none": 16.0
+},
+"beard": {
+"MZ_X_SV_Beard_p02": 2.0,
+"MZ_X_SV_Beard_p05": 2.0,
+"MZ_X_SV_Beard_p07": 2.0,
+"MZ_X_SV_Beard_p10": 2.0,
+"MZ_X_SV_Beard_p11": 2.0,
+"TRI_X_SV_Beard_p02": 2.0,
+"TRI_X_SV_Beard_p05": 3.0,
+"TRI_X_SV_Beard_p06": 3.0,
+"TRI_X_SV_Beard_p07": 3.0,
+"TRI_X_SV_Beard_p08": 3.0,
+"TRI_X_SV_Beard_p11": 3.0,
+"none": 70.0
+},
+"ears": {
+"MZ_X_SV_Ears_p02": 43.0,
+"TRI_X_SV_Ears_p02": 25.0
+},
+"facial_mark": {
+"TRI_F_SV_FacialMark_p07": 16.0,
+"TRI_M_SV_FacialMark_p01": 16.0,
+"TRI_M_SV_FacialMark_p02": 15.0,
+"TRI_M_SV_FacialMark_p03": 31.0,
+"TRI_M_SV_FacialMark_p04": 17.0,
+"none": 5.0
+},
+"hair_back": {
+"AWF_X_SV_RearHair1_p85002": 2.0,
+"AWF_X_SV_RearHair1_p85005": 2.0,
+"HC9_X_SV_RearHair1_p80043": 2.0,
+"HC9_X_SV_RearHair1_p80047": 2.0,
+"MZ_F_SV_RearHair1_p01": 2.0,
+"MZ_F_SV_RearHair1_p04": 2.0,
+"MZ_F_SV_RearHair1_p05": 2.0,
+"MZ_F_SV_RearHair1_p07": 2.0,
+"MZ_F_SV_RearHair1_p10": 2.0,
+"MZ_F_SV_RearHair1_p11": 3.0,
+"MZ_F_SV_RearHair1_p12": 3.0,
+"MZ_F_SV_RearHair1_p13": 3.0,
+"MZ_F_SV_RearHair1_p14": 3.0,
+"MZ_F_SV_RearHair1_p17": 3.0,
+"MZ_F_SV_RearHair1_p19": 3.0,
+"MZ_F_SV_RearHair1_p21": 3.0,
+"MZ_K_SV_RearHair1_p04": 3.0,
+"MZ_K_SV_RearHair1_p10": 3.0,
+"MZ_K_SV_RearHair1_p11": 3.0,
+"MZ_K_SV_RearHair1_p13": 3.0,
+"MZ_K_SV_RearHair1_p18": 3.0,
+"MZ_M_SV_RearHair1_p09": 3.0,
+"MZ_M_SV_RearHair1_p14": 3.0,
+"MZ_M_SV_RearHair1_p17": 3.0,
+"MZ_M_SV_RearHair1_p21": 3.0,
+"MZ_X_SV_RearHair1_p16": 3.0,
+"TRI_F_SV_RearHair1_p01": 3.0,
+"TRI_F_SV_RearHair1_p02": 3.0,
+"TRI_F_SV_RearHair1_p08": 3.0,
+"TRI_F_SV_RearHair1_p20": 3.0,
+"TRI_K_SV_RearHair1_p02": 3.0,
+"TRI_K_SV_RearHair1_p10": 3.0,
+"TRI_M_SV_RearHair1_p09": 10.0,
+"TRI_M_SV_RearHair1_p10": 3.0
+},
+"hair_front": {
+"AWF_X_SV_FrontHair_p85004": 3.0,
+"AWF_X_SV_FrontHair_p85005": 3.0,
+"AWH_X_SV_FrontHair_p96102": 3.0,
+"AWH_X_SV_FrontHair_p96103": 3.0,
+"HC9_X_SV_FrontHair_p80046": 3.0,
+"MZ_F_SV_FrontHair_p01": 3.0,
+"MZ_F_SV_FrontHair_p03": 3.0,
+"MZ_F_SV_FrontHair_p06": 3.0,
+"MZ_F_SV_FrontHair_p10": 3.0,
+"MZ_F_SV_FrontHair_p15": 3.0,
+"MZ_F_SV_FrontHair_p16": 3.0,
+"MZ_F_SV_FrontHair_p19": 3.0,
+"MZ_F_SV_FrontHair_p20": 3.0,
+"MZ_K_SV_FrontHair_p10": 3.0,
+"MZ_K_SV_FrontHair_p11": 3.0,
+"MZ_K_SV_FrontHair_p12": 3.0,
+"MZ_K_SV_FrontHair_p18": 3.0,
+"MZ_K_SV_FrontHair_p22": 3.0,
+"MZ_M_SV_FrontHair_p03": 3.0,
+"MZ_M_SV_FrontHair_p04": 3.0,
+"MZ_M_SV_FrontHair_p05": 3.0,
+"MZ_M_SV_FrontHair_p07": 3.0,
+"MZ_M_SV_FrontHair_p09": 4.0,
+"MZ_M_SV_FrontHair_p17": 4.0,
+"TRI_K_SV_FrontHair_p08": 4.0,
+"TRI_K_SV_FrontHair_p12": 4.0,
+"TRI_K_SV_FrontHair_p16": 4.0,
+"TRI_K_SV_FrontHair_p17": 4.0,
+"TRI_X_SV_FrontHair_p18": 10.0
+},
+"headband": {
+"HC9_X_SV_AccA_p80049": 10.0,
+"TRI_F_SV_AccB_p09": 34.0,
+"TRI_M_SV_AccB_p07": 10.0
+},
+"tail": {
+"TRI_K_SV_Tail_p01": 21.0,
+"TRI_X_SV_Tail_p07": 21.0,
+"none": 19.0
+},
+"wings": {
+"MZ_X_SV_Wing_p01": 10.0,
+"MZ_X_SV_Wing_p02": 10.0,
+"MZ_X_SV_Wing_p03": 10.0,
+"TRI_X_SV_Wing_p01": 10.0,
+"TRI_X_SV_Wing_p03": 10.0,
+"TRI_X_SV_Wing_p04": 10.0
+}
+}
+color_weights = {
+"common": {
+0: 10.0,
+1: 10.0,
+2: 10.0,
+3: 10.0,
+132: 10.0,
+133: 10.0,
+134: 10.0,
+135: 10.0,
+156: 10.0,
+157: 10.0,
+158: 10.0,
+159: 10.0,
+272: 10.0,
+273: 10.0,
+274: 10.0,
+275: 10.0,
+276: 10.0,
+277: 10.0,
+278: 10.0,
+279: 10.0
+},
+"eye_white": {
+0: 10.0,
+6: 10.0,
+7: 10.0
+},
+"eyes": {
+4: 10.0,
+5: 10.0,
+6: 10.0,
+7: 10.0,
+12: 10.0,
+13: 10.0,
+14: 10.0,
+15: 10.0,
+16: 10.0,
+17: 10.0,
+18: 10.0,
+19: 10.0,
+28: 10.0,
+29: 10.0,
+30: 10.0,
+31: 10.0,
+40: 10.0,
+41: 10.0,
+42: 10.0,
+43: 10.0
+},
+"hair": {
+4: 10.0,
+5: 10.0,
+6: 10.0,
+7: 10.0,
+24: 10.0,
+25: 10.0,
+26: 10.0,
+27: 10.0,
+84: 10.0,
+85: 10.0,
+86: 10.0,
+87: 10.0,
+92: 10.0,
+93: 10.0,
+94: 10.0,
+95: 10.0
+},
+"skin": {
+24: 10.0,
+25: 10.0,
+26: 10.0,
+27: 10.0,
+60: 10.0,
+61: 10.0,
+62: 10.0,
+63: 10.0,
+64: 10.0,
+65: 10.0,
+66: 10.0,
+67: 10.0,
+76: 10.0,
+77: 10.0,
+78: 10.0,
+79: 10.0
+}
+}

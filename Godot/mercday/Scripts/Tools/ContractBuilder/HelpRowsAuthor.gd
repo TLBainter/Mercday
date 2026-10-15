@@ -123,7 +123,7 @@ static func _draft(spec: Array) -> ContractDraft:
 		CheckSheet.format_percents(_entries(spec[3], "percent")), CheckSheet.format_percents(_entries(spec[4], "percent")),
 		CheckSheet.format_percents(_entries(spec[5], "percent")), CheckSheet.format_signed(_entries(spec[6], "value")),
 		CheckSheet.format_multiplier(MULTIPLIER), CheckSheet.format_time(CHECK_TIME), CheckSheet.format_opposed(false),
-		"", CheckSheet.format_consequence(CONSEQUENCE)]
+		"", CheckSheet.format_consequence(CONSEQUENCE), CheckSheet.format_unsavory(0)]
 	return draft
 
 

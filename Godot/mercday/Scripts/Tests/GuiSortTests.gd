@@ -30,8 +30,9 @@ const PROMO_VIEWER: PackedScene = preload("res://Scenes/GUI/Promotions/Promotion
 #tail of the list in both directions, so a recency of -1 is excluded before the flip check
 #compares key values; see _open_clients.
 const CLIENTS_SENTINEL: int = -1
-#Dispatch: the two start mercs tie on fit stars, so the list runs on a roster of ten whose stars differ.
+#Dispatch: the roster is padded to ten mercs of spread levels, and the entry opened is the first whose stars differ.
 const DISPATCH_ROSTER: int = 10
+const DISPATCH_LEVELS: Array[int] = [3, 5, 7, 9, 11, 13, 15, 17]
 
 
 static func run(host: Node) -> bool:
@@ -218,45 +219,57 @@ static func _open_contracts(host: Node) -> Dictionary:
 		"screen": viewer}
 
 
-static func _first_open_id(viewer: ContractViewer) -> int:
-	for view: ContractView in viewer.list().listed():
-		if view.status == GuiTypes.ContractStatus.AVAILABLE:
-			return view.entry_id
-	return -1
-
-
 static func _open_dispatch(host: Node) -> Dictionary:
 	_fresh()
 	_fill_board()
-	TestFixtures.add_mercs(DISPATCH_ROSTER - GameState.mercs.size())
+	var missing: int = DISPATCH_ROSTER - GameState.mercs.size()
+	for i: int in range(missing):
+		TestFixtures.add_mercs(1, DISPATCH_LEVELS[i % DISPATCH_LEVELS.size()])
 	var viewer: ContractViewer = CONTRACT_VIEWER.instantiate() as ContractViewer
 	host.add_child(viewer)
 	await host.get_tree().process_frame
-	var entry_id: int = _first_open_id(viewer)
 	var roster: DispatchRoster = null
-	if entry_id >= 0:
+	var first_roster: DispatchRoster = null
+	var open_ids: Array[int] = []
+	for view: ContractView in viewer.list().listed():
+		if view.status == GuiTypes.ContractStatus.AVAILABLE:
+			open_ids.append(view.entry_id)
+	for entry_id: int in open_ids:
 		viewer.select_entry(entry_id)
 		await host.get_tree().process_frame
 		viewer.detail().decisions().accept_button.pressed.emit()
 		await host.get_tree().process_frame
 		var window: DispatchWindow = viewer.window().current() as DispatchWindow
-		if window != null:
-			roster = window.roster_panel()
+		if window == null:
+			continue
+		roster = window.roster_panel()
+		if first_roster == null:
+			first_roster = roster
+		if _distinct_count(_roster_keys(roster)) >= 2:
+			break
+		viewer.window().close()
+		await host.get_tree().process_frame
+		roster = null
 	if roster == null:
+		roster = first_roster
+	if roster == null or not is_instance_valid(roster):
 		return {"toggle": null, "root": viewer, "order": func() -> Array: return [],
 			"keys": func() -> Array: return [], "screen": viewer}
 	var order: Callable = func() -> Array: return roster.shown_uids()
-	#Sort.BEST ranks by the solo net; DispatchRosterItem.stars_value() is MatchScore.stars of that
-	#same net, and stars never fall as the net rises, so the keys move with it.
-	var keys: Callable = func() -> Array:
-		var out: Array = []
-		var uids: Array = roster.shown_uids()
-		for i: int in uids.size():
-			var item: DispatchRosterItem = roster.row_at(i)
-			out.append(item.stars_value() if item != null else 0.0)
-		return out
+	var keys: Callable = func() -> Array: return _roster_keys(roster)
 	return {"toggle": roster.dir_toggle, "root": roster, "order": order, "keys": keys,
 		"screen": viewer}
+
+
+#Sort.BEST ranks by the chance priced for the row; DispatchRosterItem.stars_value() is MatchScore.odds_stars of
+#that same chance, and stars never fall as the chance rises, so the keys move with it.
+static func _roster_keys(roster: DispatchRoster) -> Array:
+	var out: Array = []
+	var uids: Array = roster.shown_uids()
+	for i: int in uids.size():
+		var item: DispatchRosterItem = roster.row_at(i)
+		out.append(item.stars_value() if item != null else 0.0)
+	return out
 
 
 static func _open_merc(host: Node) -> Dictionary:

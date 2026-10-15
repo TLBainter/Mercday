@@ -23,6 +23,8 @@ static func header(run: ContractRun) -> void:
 		run.emit("CONTRACT LOCATION: none")
 	else:
 		var parent_name: String = run.location.parent.location_name if run.location.parent != null else "none"
+		if run.location.location_type != "Country" and run.location.nations.size() > 1:
+			parent_name = "/".join(PackedStringArray(run.location.nations))
 		run.emit("CONTRACT LOCATION: %s (%s, parent %s) terrain %s" % [
 			run.location.location_name, run.location.location_type, parent_name,
 			ContractTerrain.describe(run.location)])
@@ -49,6 +51,9 @@ static func header(run: ContractRun) -> void:
 	var leader: MercenaryData = run.leader()
 	for merc: MercenaryData in run.team:
 		run.emit(OverallSuccess.describe(merc, OverallSuccess.for_merc(run.contract, run.team, merc, null, leader)))
+	if run.shown_odds >= 0:
+		var at_departure: String = "%d%%" % run.depart_odds if run.depart_odds >= 0 else "not priced"
+		run.emit("CONTRACT ODDS: shown %d%%, at departure %s" % [run.shown_odds, at_departure])
 
 
 static func verdict(run: ContractRun) -> void:

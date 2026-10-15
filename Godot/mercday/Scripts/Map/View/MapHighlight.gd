@@ -1,6 +1,7 @@
 class_name MapHighlight extends Node
 #Eases hover highlight (R) and nation dim (B); the old group fades while the new one rises. Nation hovers drive MapLift.
 #Hover id 0 is open water (every nation dims); clear() is off the map or locked (nothing dims).
+#A settlement hover (id = owner id) focuses its owner nation like a nation hover would.
 
 signal hover_changed(kind: int, id: int)
 
@@ -12,6 +13,7 @@ const TOKEN: StringName = &"highlight"
 #Settable for fixtures; resolved from the scene on first use.
 var gate: MapRenderGate = null
 var lift: MapLift = null
+var settlements: MapSettlements = null
 var _hl: MapEase = MapEase.new()
 var _dim: MapEase = MapEase.new()
 var _hover: Vector2i = Vector2i.ZERO
@@ -61,7 +63,7 @@ func step(delta: float) -> void:
 	_set_holding(is_easing())
 
 
-#Settlement and other group hovers leave the nation dim and lift as they were.
+#Other group hovers, and settlements without a known nation, leave the nation dim and lift as they were.
 func _apply(next: Vector2i, on_map: bool) -> void:
 	if next.y == 0:
 		next = Vector2i.ZERO
@@ -72,17 +74,29 @@ func _apply(next: Vector2i, on_map: bool) -> void:
 		_hl.target(_key(_hover), 0.0, MapConst.LIFT_MS, MapEase.EaseCurve.SMOOTH)
 	if next.y != 0:
 		_hl.target(_key(next), 1.0, MapConst.LIFT_MS, MapEase.EaseCurve.SMOOTH)
-	if next.y == 0 or next.x == MapGroupState.Kind.NATION:
+	var focus: int = _focus_nation(next)
+	if next.y == 0 or next.x == MapGroupState.Kind.NATION or focus != 0:
 		for n: int in range(1, MapNations.COUNT + 1):
-			var to: float = 1.0 if on_map and n != next.y else 0.0
+			var to: float = 1.0 if on_map and n != focus else 0.0
 			_dim.target(n, to, MapConst.DIM_MS, MapEase.EaseCurve.SMOOTHER)
 		if _lift() != null:
-			lift.set_lift(MapGroupState.Kind.NATION, next.y)
+			lift.set_lift(MapGroupState.Kind.NATION, focus)
 	_hover = next
 	_on_map = on_map
 	_set_holding(is_easing())
 	if moved:
 		hover_changed.emit(next.x, next.y)
+
+
+#Nation id a hover focuses: the nation itself, or the owner nation of a settlement; 0 for none.
+func _focus_nation(g: Vector2i) -> int:
+	if g.x == MapGroupState.Kind.NATION:
+		return g.y
+	if g.x == MapGroupState.Kind.SETTLEMENT and g.y != 0:
+		if settlements == null:
+			settlements = MapSettlements.load_default()
+		return settlements.nation_of(MapSettlements.index_from_pick(g.y))
+	return 0
 
 
 static func _key(g: Vector2i) -> int:

@@ -27,6 +27,8 @@ var mp: Vector2i = Vector2i.ZERO
 var hp_before: int = 0
 var ep_before: int = 0
 var mp_before: int = 0
+#gain_records produced during this posting, in order; what the level up dialog shows.
+var gains: Array[Dictionary] = []
 var mvp: bool = false
 var pay: int = 0
 #The bonus share held for a captured or departed merc; internal, the panel never shows it.
@@ -58,6 +60,10 @@ func forfeits() -> bool:
 
 func levelled() -> bool:
 	return level_after > level_before
+
+
+func has_gains() -> bool:
+	return not gains.is_empty()
 
 
 #The merc's live view: the roster's, else one built from the record, so a dead or captive member

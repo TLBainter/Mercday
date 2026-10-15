@@ -39,6 +39,11 @@ const ICON_SCALE: int = LockPanel.ICON_SCALE
 	set(value):
 		tiers = value
 		_refresh()
+#The plan rank a plans target names, so a Pro page sells Pro and not Enterprise.
+@export_enum("Free", "Pro", "Enterprise") var required_plan: int = 2:
+	set(value):
+		required_plan = value
+		_refresh()
 
 @onready var backing: ColorRect = $Backing
 @onready var panel: PanelContainer = $Panel
@@ -69,7 +74,7 @@ func _ready() -> void:
 
 #The Plans tab, or the Customize upgrade target when the guild already holds Enterprise.
 func target() -> Dictionary:
-	return FeatureLock.target(upgrade_id, tier)
+	return FeatureLock.target(upgrade_id, tier, required_plan)
 
 
 func press_take_me_there() -> void:
@@ -80,7 +85,8 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	lock_panel.set_lock({"feature": feature, "plan": plan, "upgrade": upgrade,
-		"upgrade_id": upgrade_id, "tier": tier, "tiers": tiers, "verb": verb})
+		"upgrade_id": upgrade_id, "tier": tier, "tiers": tiers, "verb": verb,
+		"required_plan": required_plan})
 
 
 func _center_panel() -> void:

@@ -2,6 +2,7 @@ class_name DispatchRoster extends ListPanel
 
 #The Dispatch Window left column: every merc who can still be sent, ordered by the picked key.
 #A merc already on the team stays listed, dimmed and tagged; clicking that row frees the slot.
+#Mercs still resting after a contract close the list, dimmed and tagged, and cannot be picked.
 
 signal picked(uid: int)
 signal remove_requested(uid: int)
@@ -12,13 +13,16 @@ const SORT_OPTIONS: Array[String] = ["Best", "Name A-Z", "Level", "Tradition A-Z
 const ROW_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchRosterItem.tscn")
 #The count keeps the SmallLabel size; the list head paints it at 11.
 const COUNT_FONT_SIZE: int = 8
+const ODDS_NOTE: String = "%d%% odds as %s"
 
 @onready var sort_button: SortButton = $Pad/Rows/Tools/Sort
 @onready var dir_toggle: SortDirToggle = $Pad/Rows/Tools/Dir
+@onready var hire: HireButton = $Pad/Rows/Hire
 
 var candidates: Array[MercView] = []
+var resting: Array[MercView] = []
 var taken: Array[int] = []
-#Returns the merc's solo net percent for the posting; the Best sort and the row stars read it.
+#Returns {"chance", "role"}: the team chance with the merc where a click seats them; the Best sort and the stars read it.
 var scorer: Callable = Callable()
 
 
@@ -33,8 +37,10 @@ func _ready() -> void:
 	rebuild()
 
 
-func configure(new_candidates: Array[MercView], new_scorer: Callable) -> void:
+func configure(new_candidates: Array[MercView], new_scorer: Callable,
+		new_resting: Array[MercView] = []) -> void:
 	candidates = new_candidates
+	resting = new_resting
 	scorer = new_scorer
 	rebuild()
 
@@ -44,53 +50,99 @@ func set_taken(uids: Array[int]) -> void:
 	rebuild()
 
 
+#The Hire tile is the last module of the scrolled column and gates itself.
+func hire_button() -> HireButton:
+	return hire
+
+
 func row_count() -> int:
-	return items().get_child_count() if is_node_ready() else 0
+	return _rows(false).size() if is_node_ready() else 0
 
 
 func row_at(index: int) -> DispatchRosterItem:
-	if index < 0 or index >= items().get_child_count():
-		return null
-	return items().get_child(index) as DispatchRosterItem
+	var rows: Array[DispatchRosterItem] = _rows(false) if is_node_ready() else []
+	return rows[index] if index >= 0 and index < rows.size() else null
+
+
+func resting_count() -> int:
+	return _rows(true).size() if is_node_ready() else 0
+
+
+func resting_row_at(index: int) -> DispatchRosterItem:
+	var rows: Array[DispatchRosterItem] = _rows(true) if is_node_ready() else []
+	return rows[index] if index >= 0 and index < rows.size() else null
 
 
 #The first row not already on the team; null when every listed merc is placed.
 func first_free_row() -> DispatchRosterItem:
 	if not is_node_ready():
 		return null
-	for child: Node in items().get_children():
-		var row: DispatchRosterItem = child as DispatchRosterItem
-		if row != null and not row.is_assigned():
+	for row: DispatchRosterItem in _rows(false):
+		if not row.is_assigned():
 			return row
 	return null
 
 
 func shown_uids() -> Array[int]:
-	var out: Array[int] = []
+	return _uids(false)
+
+
+func shown_resting_uids() -> Array[int]:
+	return _uids(true)
+
+
+#The listed rows of one kind in column order; the Hire tile and any other child are skipped.
+func _rows(want_resting: bool) -> Array[DispatchRosterItem]:
+	var out: Array[DispatchRosterItem] = []
 	for child: Node in items().get_children():
 		var row: DispatchRosterItem = child as DispatchRosterItem
-		if row != null:
-			out.append(row.merc_uid())
+		if row != null and row.is_resting() == want_resting:
+			out.append(row)
 	return out
 
 
+func _uids(want_resting: bool) -> Array[int]:
+	var out: Array[int] = []
+	for row: DispatchRosterItem in _rows(want_resting):
+		out.append(row.merc_uid())
+	return out
+
+
+#The Hire tile is pulled out before the wipe and seated again under the last row, so it is always
+#the module at the foot of the scrolled column.
 func rebuild() -> void:
 	if not is_node_ready():
 		return
+	if hire.get_parent() != null:
+		hire.get_parent().remove_child(hire)
 	clear_items()
 	var listed: Array[MercView] = []
 	listed.assign(candidates)
 	var scores: Dictionary = {}
+	var roles: Dictionary = {}
 	for view: MercView in listed:
-		scores[view.uid] = float(scorer.call(view)) if scorer.is_valid() else 0.0
+		var price: Dictionary = scorer.call(view) if scorer.is_valid() else {}
+		scores[view.uid] = float(price.get("chance", 0.0))
+		roles[view.uid] = str(price.get("role", ""))
 	listed = _sorted(listed, scores, sort_button.selected, dir_toggle.descending)
 	for view: MercView in listed:
 		var row: DispatchRosterItem = ROW_SCENE.instantiate()
 		items().add_child(row)
-		row.set_merc(view, MatchScore.stars(float(scores.get(view.uid, 0.0))),
-			taken.has(view.uid))
+		var chance: float = float(scores.get(view.uid, 0.0))
+		var role_name: String = String(roles.get(view.uid, ""))
+		row.set_merc(view, MatchScore.odds_stars(chance), taken.has(view.uid),
+			"" if role_name == "" else ODDS_NOTE % [roundi(chance * 100.0), role_name])
 		row.picked.connect(func(uid: int) -> void: picked.emit(uid))
 		row.remove_requested.connect(func(uid: int) -> void: remove_requested.emit(uid))
+	var waiting: Array[MercView] = []
+	waiting.assign(resting)
+	waiting.sort_custom(func(a: MercView, b: MercView) -> bool: return a.name < b.name)
+	for view: MercView in waiting:
+		var row: DispatchRosterItem = ROW_SCENE.instantiate()
+		items().add_child(row)
+		row.set_merc(view, 0.0, false, "")
+		row.set_resting(view.status_time_left_hours, view.status_fraction_left)
+	items().add_child(hire)
 	head.count_text = "%d" % listed.size()
 
 

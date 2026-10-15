@@ -4,6 +4,7 @@ class_name BakeGroundCover extends MapBakeStep
 #Ground clumps and sea ice (C13, MC:1262-1301) into place_ground; KIND and DENS fixed here, ice from gs_ice (E40).
 
 const STAGE := 3
+const HELPER_REV := 1
 const KIND: Dictionary = {0: "grass", 1: "grass", 2: "grass", 3: "grass", 4: "grass", 5: "sand", 6: "gravel",
 	7: "gravel", 8: "snow", 9: "grass", 10: "sand", 11: "grass", 12: "grass", 13: "wheat", 14: "gravel"}
 const DENS: Dictionary = {"grass": 0.8, "sand": 0.5, "gravel": 0.6, "snow": 0.65, "wheat": 0.95}
@@ -30,7 +31,7 @@ func _init() -> void:
 	inputs = PackedStringArray([BakeCellColor.LAND_KEY, BakeCellColor.WATER_KEY, "palette_table", "block_level",
 		"block_nation", "river_mask", "scatter_occ", "scatter_rules", "src/map-region.png", "src/map-region.json",
 		"rail_mask"])
-	optional = PackedStringArray(["occupancy", "paint"])
+	optional = PackedStringArray(["occupancy", "paint", "settle_level", "trail_mask", "trail_occ", "route_level"])
 	outputs = PackedStringArray(["place_ground"])
 
 
@@ -47,12 +48,17 @@ func run(ctx: MapBakeContext) -> bool:
 		return ctx.fail("BakeGroundCover: palette_table, scatter_rules or region json missing")
 	if land_img == null or _water_img == null or levels == null or socc_img == null or _region_img == null:
 		return ctx.fail("BakeGroundCover: colour, level, scatter_occ or region image missing")
+	levels = Image.create_from_data(levels.get_width(), levels.get_height(), false, levels.get_format(),
+		RouteLand.levels(ctx, true))
 	if (land_img.get_size() != levels.get_size() * 2 or socc_img.get_size() != levels.get_size()
 			or _region_img.get_size() != land_img.get_size()):
 		return ctx.fail("BakeGroundCover: image sizes do not match block_level")
 	_grid = ScatterGrid.new()
-	_grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), ctx.get_image("occupancy"),
-		ctx.get_image("paint"), rules, MapPlacementSet.new())
+	var occ: Image = ctx.get_image("occupancy")
+	for key: String in ["trail_mask", "trail_occ"]:
+		occ = BakeScatter.merge_occ(occ, ctx.get_image(key), levels.get_size())
+	_grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), occ, ctx.get_image("paint"), rules,
+		MapPlacementSet.new())
 	_sw = ScatterWater.new()
 	_sw.setup(_grid, PackedByteArray())
 	_socc = ScatterGrid.bytes_of(socc_img, _grid.rw, _grid.rh)
@@ -81,7 +87,7 @@ func ground(land: PackedByteArray, rgb: Dictionary, meadow: PackedByteArray, ski
 		for cx: int in range(2, g.rw - 2):
 			var j: int = cz * g.rw + cx
 			var reason: String = ""
-			if g.lvl[j] <= MapConst.LEVEL_WATER or _sw.is_riv(j):
+			if g.lvl[j] <= MapConst.LEVEL_WATER or g.river[j] != 0:
 				reason = "water"
 			elif (_socc[j] != 0 or g.occ[j] != 0 or g.paint[j] != 0 or g.rail[j] == 2 or g.rail[j - 1] == 2
 					or g.rail[j + 1] == 2 or g.rail[j - g.rw] == 2 or g.rail[j + g.rw] == 2):

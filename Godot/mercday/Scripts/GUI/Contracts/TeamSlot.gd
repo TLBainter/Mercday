@@ -5,6 +5,7 @@ class_name TeamSlot extends PanelContainer
 #whether it is required; filled it shows a face row of portrait and level badge, who took it, how
 #well they match and the traits that matter. The ring around it says whether the slot is the leader,
 #required, optional or already filled, and turns green under a drag.
+#A click on a free merc with no slot open shakes every filled slot red for REJECT_SECONDS.
 
 signal dropped(uid: int, slot: int)
 signal cleared(slot: int)
@@ -40,6 +41,10 @@ const BG_EMPTY: Color = GuiColors.ROW_FILL
 const BG_FILLED: Color = GuiColors.ROW_HOVER
 #How far the filled body fades while its ghost rides the cursor.
 const HELD_ALPHA: float = 0.45
+const REJECT_SECONDS: float = QuantityStepper.REJECT_SECONDS
+const SHAKE_STEPS: PackedFloat32Array = [-5.0, 5.0, -3.0, 3.0, 0.0]
+const REJECT_RING: Color = GuiColors.DANGER_HI
+const BG_REJECT: Color = GuiColors.DANGER_LO
 
 @onready var header: Control = $Rows/Head
 @onready var leader_band: PanelContainer = $Rows/Head/Band
@@ -88,6 +93,11 @@ var _held: bool = false
 var _forwarded: Array[Control] = []
 #The roles a slot below the leader offers; empty falls back to slot_roles().
 var offered: Array[String] = []
+#The posting's required role this slot is locked to; empty when the dropdown is free.
+var locked_role: String = ""
+
+var _reject_left: float = 0.0
+var _shake_base: float = 0.0
 
 
 func _ready() -> void:
@@ -183,8 +193,10 @@ func set_slot(index: int, caption: String) -> void:
 	_apply_ring()
 
 
-#"over", "leader", "required", "optional" or "filled", in that order of precedence.
+#"reject", "over", "leader", "required", "optional" or "filled", in that order of precedence.
 func ring_state() -> String:
+	if is_rejecting():
+		return "reject"
 	if drag_over:
 		return "over"
 	if slot == 0:
@@ -196,6 +208,8 @@ func ring_state() -> String:
 
 func ring_color() -> Color:
 	match ring_state():
+		"reject":
+			return REJECT_RING
 		"over":
 			return OVER_COLOR
 		"leader":
@@ -255,6 +269,8 @@ func is_filled() -> bool:
 func role() -> String:
 	if slot == 0:
 		return ContractResultData.ROLE_LEADER
+	if locked_role != "":
+		return locked_role
 	if not is_node_ready():
 		return DEFAULT_ROLE
 	var picked: String = String(role_option.selected)
@@ -266,6 +282,20 @@ func set_role(role_name: String) -> void:
 		return
 	var options: Array[String] = role_list()
 	role_option.select(StringName(role_name if options.has(role_name) else options[0]))
+
+
+#A required role fixes the dropdown and tags the empty body with the role; "" restores the slot 0 rule.
+func set_locked(role_name: String) -> void:
+	locked_role = role_name
+	if not is_node_ready():
+		return
+	var leader: bool = slot == 0
+	if role_name != "":
+		set_role(role_name)
+	role_option.disabled = leader or role_name != ""
+	caption_tag.text = role_name if role_name != "" else ContractResultData.ROLE_LEADER
+	caption_tag.visible = leader or role_name != ""
+	caption_dot.visible = leader or role_name != ""
 
 
 func stars_value() -> float:
@@ -329,11 +359,64 @@ func _refresh() -> void:
 func _apply_ring() -> void:
 	if not is_node_ready():
 		return
-	var bg: Color = BG_FILLED if is_filled() else BG_EMPTY
+	var bg: Color = BG_REJECT if is_rejecting() else (BG_FILLED if is_filled() else BG_EMPTY)
 	var box: StyleBoxFlat = GuiStyle.flat(bg, RING_WIDTH, ring_color(), float(RING_WIDTH))
 	box.content_margin_bottom = 6.0
 	add_theme_stylebox_override("panel", box)
 	queue_redraw()
+
+
+func reject() -> void:
+	if not is_filled():
+		return
+	if not is_rejecting():
+		_shake_base = position.x
+	_reject_left = REJECT_SECONDS
+	_show_reject()
+	set_process(true)
+
+
+func is_rejecting() -> bool:
+	return _reject_left > 0.0
+
+
+func shake_offset() -> float:
+	if not is_rejecting():
+		return 0.0
+	var done: float = 1.0 - _reject_left / REJECT_SECONDS
+	var index: int = clampi(int(done * SHAKE_STEPS.size()), 0, SHAKE_STEPS.size() - 1)
+	return SHAKE_STEPS[index]
+
+
+func step_reject(seconds: float) -> void:
+	if not is_rejecting():
+		return
+	var left: float = _reject_left - maxf(0.0, seconds)
+	if left <= 0.0:
+		end_reject()
+		return
+	_reject_left = left
+	_show_reject()
+
+
+func end_reject() -> void:
+	var was: bool = is_rejecting()
+	_reject_left = 0.0
+	if was:
+		position.x = _shake_base
+	_apply_ring()
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	step_reject(delta)
+
+
+func _show_reject() -> void:
+	if not is_node_ready():
+		return
+	_apply_ring()
+	position.x = _shake_base + shake_offset()
 
 
 func _draw() -> void:
@@ -408,7 +491,7 @@ func _fill_roles() -> void:
 
 
 func _on_role_selected(key: StringName) -> void:
-	if role_list().has(String(key)):
+	if locked_role == "" and role_list().has(String(key)):
 		role_changed.emit(slot, String(key))
 
 
@@ -417,7 +500,7 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	if view == null:
 		return null
 	_drag_started = true
-	MercDragGhost.attach(self, view, match_stars, Vector2.ZERO, at_position)
+	MercDragGhost.attach(self, view)
 	_set_held(true)
 	return {"slot": slot}
 

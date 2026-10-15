@@ -1101,7 +1101,7 @@ func land_applicant(campaign: CampaignData, hit: Dictionary = {}) -> ApplicantDa
 	applied.assign(hit.get("criteria", []))
 	var quality: float = HirePool.job_quality(hire_opinion(), float(hit.get("match_pct", 0.0)))
 	var filters: Dictionary = campaign.filters if campaign != null else {}
-	var applicant: ApplicantData = _draw_card(HirePool.quality_draws(quality), filters, applied, _fit_targets())
+	var applicant: ApplicantData = _draw_card(HirePool.quality_draws(quality), filters, applied, _fit_standing())
 	applicant.campaign_id = campaign.id if campaign != null else ApplicantData.WALK_IN
 	_post_card(applicant)
 	return applicant
@@ -1121,10 +1121,10 @@ func hire_round(now: int) -> void:
 #The POOL_START applicants a new game opens with.
 func fill_start_pool() -> void:
 	_ensure()
-	var targets: Array[ContractData] = _fit_targets()
+	var standing: Array[Dictionary] = _fit_standing()
 	var draws: int = HirePool.quality_draws(hire_opinion())
 	for _i: int in HirePool.POOL_START:
-		_post_card(_pool_card(draws, targets))
+		_post_card(_pool_card(draws, standing))
 	applicants_changed.emit()
 
 
@@ -1208,16 +1208,16 @@ func _refresh_pool() -> bool:
 			changed = true
 	var opinion: float = hire_opinion()
 	var count: int = HirePool.pool_size(opinion, HirePool.pool_cap(free_slots(), max_mercs()))
-	var targets: Array[ContractData] = _fit_targets()
+	var standing: Array[Dictionary] = _fit_standing()
 	var draws: int = HirePool.quality_draws(opinion)
 	for _i: int in count:
-		_post_card(_pool_card(draws, targets))
+		_post_card(_pool_card(draws, standing))
 		changed = true
 	return changed
 
 
-func _pool_card(draws: int, targets: Array[ContractData]) -> ApplicantData:
-	var applicant: ApplicantData = _draw_card(draws, {}, [], targets)
+func _pool_card(draws: int, standing: Array[Dictionary]) -> ApplicantData:
+	var applicant: ApplicantData = _draw_card(draws, {}, [], standing)
 	applicant.campaign_id = ApplicantData.WALK_IN
 	applicant.pool = true
 	return applicant
@@ -1229,27 +1229,55 @@ func _post_card(applicant: ApplicantData) -> void:
 	applicant_arrived.emit(applicant)
 
 
-#The open contracts a new merc is scored against: the ones the roster cannot cover, else every open one.
+#The available roster's odds on every open contract, built once per pool pass for HirePool.fit_against.
+func _fit_standing() -> Array[Dictionary]:
+	return HirePool.standing(_fit_targets(), _fit_available())
+
+
+#Every open contract on the board: a new merc is scored against each.
 func _fit_targets() -> Array[ContractData]:
 	var open: Array[ContractData] = []
 	if GameState.board != null:
 		for entry: BoardEntry in GameState.board.available():
 			if entry != null and entry.contract != null:
 				open.append(entry.contract)
-	var targets: Array[ContractData] = HirePool.needs(open, GameState.mercs)
-	return targets if not targets.is_empty() else open
+	return open
+
+
+#The fit standing of one contract alone, for a page that rates applicants against it; empty for no contract.
+func standing_for(contract: ContractData) -> Array[Dictionary]:
+	if contract == null:
+		return []
+	return HirePool.standing([contract], _fit_available())
+
+
+func fit_for(applicant: ApplicantData, rows: Array[Dictionary]) -> float:
+	var merc: MercenaryData = merc_of(applicant)
+	if merc == null or rows.is_empty():
+		return applicant.fit
+	return HirePool.fit_against(merc, rows)
+
+
+#The roster mercs free to take a contract now: status Available and on no running contract.
+func _fit_available() -> Array[MercenaryData]:
+	var busy: Array[int] = GameState.busy_uids()
+	var out: Array[MercenaryData] = []
+	for view: MercView in GameState.roster:
+		if view.merc != null and view.status == GuiTypes.MercStatus.AVAILABLE and not busy.has(view.uid):
+			out.append(view.merc)
+	return out
 
 
 #Draws draws candidates under one new id and keeps the best fit; the first candidate wins a tie.
 func _draw_card(draws: int, filters: Dictionary, applied: Array[String],
-		targets: Array[ContractData]) -> ApplicantData:
+		standing: Array[Dictionary]) -> ApplicantData:
 	var id: int = next_applicant_id
 	next_applicant_id += 1
 	var level: int = HirePool.level_for(hire_level_centre(), _rng)
 	var best: ApplicantData = null
 	var best_merc: MercenaryData = null
 	for _i: int in maxi(1, draws):
-		var card: ApplicantData = _candidate(id, level, filters, applied, targets)
+		var card: ApplicantData = _candidate(id, level, filters, applied, standing)
 		if best == null or card.fit > best.fit:
 			best = card
 			best_merc = merc_of(card)
@@ -1263,7 +1291,7 @@ func _draw_card(draws: int, filters: Dictionary, applied: Array[String],
 #One candidate card: tradition forced from an applied filter, the merc re-drawn up to FILTER_TRIES times until the
 #applied filters pass, the merc-read fields from the merc and the placeholder fields as _rng picks.
 func _candidate(id: int, level: int, filters: Dictionary, applied: Array[String],
-		targets: Array[ContractData]) -> ApplicantData:
+		standing: Array[Dictionary]) -> ApplicantData:
 	var bound: Dictionary = {}
 	for key: String in applied:
 		var want: Variant = _filter_value(filters, StringName(key))
@@ -1283,7 +1311,7 @@ func _candidate(id: int, level: int, filters: Dictionary, applied: Array[String]
 	if merc != null:
 		card.rarity = ApplicantData.RARITIES[clampi(SalarySystem.rarity_score(merc), 0, ApplicantData.RARITIES.size() - 1)]
 		card.uniq = float(SalarySystem.need_score(merc, GameState.mercs))
-		card.fit = HirePool.fit(merc, targets)
+		card.fit = HirePool.fit_against(merc, standing)
 	card.bloodline = _pick_name("Bloodline", TraitFilterDefs.BLOODLINE_COUNT)
 	card.heritage = _pick_name("Heritage", TraitFilterDefs.HERITAGE_COUNT)
 	card.criminality = _pick_name("Criminality", TraitFilterDefs.CRIMINALITY_COUNT)

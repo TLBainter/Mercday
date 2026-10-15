@@ -5,6 +5,7 @@ const SEED: int = 4242
 const ROSTER_FOR_TIMING: int = 20
 const FUNDS: int = 5000
 const BUDGET: int = 1350
+const SHOW_OFFSET: float = 50.0
 
 
 static func add_cases(res: Dictionary) -> void:
@@ -165,30 +166,116 @@ static func _case_job_rolls(res: Dictionary) -> void:
 	_check(res, "an applied filter holds", held, "tradition %s not kept" % trad)
 
 
+static func _fit_contract(type_name: String, primary: String) -> ContractData:
+	var contract: ContractData = ContractLibrary.contract_type(type_name)
+	if contract == null:
+		return null
+	contract.assigned_primary_event = primary
+	contract.rolled_mishaps.clear()
+	contract.contract_level = 5
+	contract.difficulty = 2.0
+	contract.max_mercs = 3
+	contract.reward_notes = 100
+	contract.status = "Draft"
+	return contract
+
+
+#Put on a Show subtracts about 50 before the odds, so entertain runs SHOW_OFFSET over investigate for like odds.
+static func _fit_merc(merc_name: String, investigate: float, entertain: float) -> MercenaryData:
+	return TestFixtures.fixed_merc(merc_name, {"investigate": investigate, "entertain": entertain + SHOW_OFFSET})
+
+
+static func _solo_odds(contract: ContractData, merc: MercenaryData, field: Array[MercenaryData]) -> int:
+	var solo: Array[int] = [merc.merc_uid]
+	return OddsEstimator.odds(OddsEstimator.prepare(contract, field), solo)
+
+
+#The applicant's odds as a one-merc team on HirePool's pair-seeded field.
+static func _lone_odds(contract: ContractData, merc: MercenaryData) -> int:
+	var solo: Array[int] = [merc.merc_uid]
+	return OddsEstimator.odds(HirePool.solo_model(contract, merc), solo)
+
+
+#Investigate reads team.investigate and Entertain team.entertain, so the two stats steer each contract's solo odds.
 static func _case_fit(res: Dictionary) -> void:
 	_fresh()
-	var open: Array[ContractData] = []
-	for entry: BoardEntry in GameState.board.available():
-		if entry != null and entry.contract != null:
-			open.append(entry.contract)
-	if open.is_empty() or GameState.mercs.is_empty():
-		_check(res, "fit fixtures", false, "board %d mercs %d" % [open.size(), GameState.mercs.size()])
+	var inv: ContractData = _fit_contract("Investigate", "Identify the Killer")
+	var show: ContractData = _fit_contract("Entertain", "Put on a Show")
+	if inv == null or show == null:
+		_check(res, "fit fixtures", false, "Investigate %s Entertain %s" % [inv != null, show != null])
 		return
+	var low: MercenaryData = _fit_merc("Fit Low", 20.0, 20.0)
+	var mid: MercenaryData = _fit_merc("Fit Mid", 50.0, 50.0)
+	var high: MercenaryData = _fit_merc("Fit High", 80.0, 80.0)
+	var twin: MercenaryData = _fit_merc("Fit Twin", 50.0, 50.0)
+	var split: MercenaryData = _fit_merc("Fit Split", 80.0, 20.0)
+	var field: Array[MercenaryData] = [low, mid, high]
+	var steered: bool = true
+	for c: ContractData in [inv, show]:
+		steered = steered and _solo_odds(c, low, field) < _solo_odds(c, mid, field)
+		steered = steered and _solo_odds(c, mid, field) < _solo_odds(c, high, field)
+	_check(res, "fit fixture stats steer the solo odds", steered, "inv %d/%d/%d show %d/%d/%d" % [
+		_solo_odds(inv, low, field), _solo_odds(inv, mid, field), _solo_odds(inv, high, field),
+		_solo_odds(show, low, field), _solo_odds(show, mid, field), _solo_odds(show, high, field)])
+	var both: Array[ContractData] = [inv, show]
+	var low_mid: Array[MercenaryData] = [low, mid]
+	var mid_high: Array[MercenaryData] = [mid, high]
+	var mids: Array[MercenaryData] = [mid]
 	var none: Array[MercenaryData] = []
-	_check(res, "needs with no roster is every contract", HirePool.needs(open, none).size() == open.size(),
-		str(HirePool.needs(open, none).size()))
-	var m: MercenaryData = GameState.mercs[0]
-	var c: ContractData = open[0]
-	var stars: float = MatchScore.stars(MatchScore.solo_net(c, m))
-	var one: Array[MercenaryData] = [m]
-	var excluded: bool = HirePool.needs([c], one).is_empty()
-	_check(res, "needs excludes a contract matched at 3.5 stars", excluded == (stars >= HirePool.GOOD_MATCH_STARS),
-		"stars %.2f excluded %s" % [stars, excluded])
-	var single: Array[ContractData] = [c]
-	_check(res, "fit is the stars of the one need", is_equal_approx(HirePool.fit(m, single), stars),
-		"%.2f vs %.2f" % [HirePool.fit(m, single), stars])
+	var got: float = HirePool.fit(low, both, mid_high)
+	_check(res, "fit below every available merc on every contract is 0", got == 0.0, "%.2f" % got)
+	got = HirePool.fit(twin, both, mids)
+	_check(res, "fit equal to every available merc is 3", got == 3.0, "%.2f" % got)
+	got = HirePool.fit(high, both, low_mid)
+	_check(res, "fit above every available merc is 5", got == 5.0, "%.2f" % got)
+	got = HirePool.fit(split, both, mids)
+	_check(res, "fit above on one contract and below on the other is 2.5", got == 2.5, "%.2f" % got)
+	got = HirePool.fit(low, both, none)
+	var inv_stars: float = MatchScore.odds_stars(_lone_odds(inv, low) / 100.0)
+	var show_stars: float = MatchScore.odds_stars(_lone_odds(show, low) / 100.0)
+	var own_stars: float = GuiTypes.snap_half((inv_stars + show_stars) / 2.0)
+	_check(res, "fit with no available merc is the applicant's own odds stars as a one-merc team",
+		got == own_stars and got < 5.0, "%.2f wanted %.2f" % [got, own_stars])
+	var high_alone: float = HirePool.fit(high, both, none)
+	_check(res, "fit with no available merc still tells a strong applicant from a weak one",
+		high_alone > got, "high %.2f low %.2f" % [high_alone, got])
+	seed(SEED)
+	HirePool.standing(both, none)
+	var plain: int = randi()
+	seed(SEED)
+	var bare: Array[Dictionary] = HirePool.standing(both, none)
+	HirePool.fit_against(low, bare)
+	HirePool.fit_against(high, bare)
+	var priced: int = randi()
+	_check(res, "the no-available-merc fallback leaves the global random stream untouched", priced == plain,
+		"%d vs %d" % [priced, plain])
+	var first: OddsModel = HirePool._model_for(low, bare[0])
+	var cached: bool = HirePool._model_for(low, bare[0]) == first and HirePool._model_for(high, bare[0]) != first
+	var solo_keys: Array = (bare[0].get("solo", {}) as Dictionary).keys()
+	_check(res, "the fallback prepares each applicant and contract pair once per standing",
+		cached and solo_keys.size() == 2 and not first.events.is_empty(), "cached %s solo %s" % [cached, str(solo_keys)])
+	var lone: OddsModel = HirePool.solo_model(inv, low)
+	var low_uid: Array[int] = [low.merc_uid]
+	_check(res, "the fallback field is rolled from the pair's seed, the same on every prepare",
+		lone.rng.seed == HirePool.pair_seed(inv, low) and _lone_odds(inv, low) == OddsEstimator.odds(lone, low_uid),
+		"seed %d pair %d" % [lone.rng.seed, HirePool.pair_seed(inv, low)])
+	var with_self: Array[MercenaryData] = [high, mid]
+	got = HirePool.fit(high, both, with_self)
+	_check(res, "an applicant listed as available does not count against itself", got == 5.0, "%.2f" % got)
 	var empty: Array[ContractData] = []
-	_check(res, "fit without contracts is 0", HirePool.fit(m, empty) == 0.0 and HirePool.fit(null, open) == 0.0, "")
+	_check(res, "fit without contracts is 0", HirePool.fit(mid, empty, low_mid) == 0.0
+		and HirePool.fit(null, both, low_mid) == 0.0, "")
+	seed(SEED)
+	var one_shot: float = HirePool.fit(split, both, low_mid)
+	seed(SEED)
+	var rows: Array[Dictionary] = HirePool.standing(both, low_mid)
+	var shared: float = HirePool.fit_against(split, rows)
+	var again: float = HirePool.fit_against(high, rows)
+	_check(res, "fit_against over one standing equals fit", shared == one_shot and again == HirePool.fit(high, both, low_mid),
+		"split %.2f vs %.2f, high %.2f" % [shared, one_shot, again])
+	var stats_kept: bool = (is_equal_approx(float(mid.stats.get("investigate", 0.0)), 50.0)
+		and is_equal_approx(float(mid.stats.get("entertain", 0.0)), 50.0 + SHOW_OFFSET))
+	_check(res, "fit leaves the mercs' stats untouched", stats_kept, str(mid.stats))
 
 
 static func _case_start_pool(res: Dictionary) -> void:
@@ -241,6 +328,7 @@ static func _case_refresh(res: Dictionary) -> void:
 		"%d -> %d" % [n0, PromotionsManager.applicants.size()])
 	var runs: Array[String] = []
 	for _run: int in 2:
+		seed(SEED)
 		GameState.start_new_game()
 		var shape: Array[int] = []
 		for a: ApplicantData in PromotionsManager.applicants:

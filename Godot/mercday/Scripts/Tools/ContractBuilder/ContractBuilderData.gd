@@ -23,7 +23,8 @@ const TYPES_COLUMN: String = "CONTRACT"
 const CREATURES_COLUMN: String = "CREATURES"
 const LOCATIONS_NAME_COLUMN: int = 1
 const LOCATIONS_TYPE_COLUMN: int = 23
-const PLACE_TYPES: Array[String] = ["Country", "Settlement"]
+const LOCATIONS_ENV_COLUMN: int = 24
+const PLACE_TYPES: Array[String] = ["Country", "Settlement", "Area"]
 const AREAS_NAME_COLUMN: int = 0
 const AREAS_TYPE_COLUMN: int = 1
 const BUILDINGS_NAME_COLUMN: int = 0
@@ -31,6 +32,9 @@ const INTERIOR_TYPE: String = "Interior"
 const ORGANIZATIONS_NAME_COLUMN: String = "Name"
 const ORGANIZATIONS_WIDTH: int = 3
 const ISSUER_TYPES: Array[String] = ["person", "place", "org"]
+const ISSUER_LOCATION: String = GenConstants.ISSUER_LOCATION
+const ISSUER_PLACE_TYPES: Array[String] = ["place", "org"]
+const SUMMARY_KEYS: Array[String] = ["name", "level", "difficulty", "issuer_type", "type"]
 const DESCRIPTIONS_KEY_COLUMN: int = 0
 const DESCRIPTIONS_HEADER: Array[String] = ["Contract Name", "Description"]
 const NPCS_TITLE_COLUMN: String = "Title"
@@ -122,6 +126,69 @@ static func contract_names() -> Array[String]:
 	return out
 
 
+#One {"name", "type", "issuer_type", "level", "difficulty", "level_max", "diff_max"} per row; level and difficulty are the
+#means of the bounds (see _bound_average), the max keys the raw Max cell; any missing number is -1.0.
+static func contract_summaries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row: Dictionary in contract_rows():
+		out.append({"name": String(row.get("Contract Name", "")), "type": String(row.get("Contract Type", "")),
+			"issuer_type": String(row.get("Issuer Type", "")),
+			"level": _bound_average(row, "Level Min", "Level Max", 0.0),
+			"difficulty": _bound_average(row, "Difficulty Min", "Difficulty Max", StarRangePicker.MIN_VALUE),
+			"level_max": _cell_number(row, "Level Max"), "diff_max": _cell_number(row, "Difficulty Max")})
+	return out
+
+
+#Stable sort by key; strings ignore case, a missing number (-1.0) is always last; ties by name; an unknown key sorts by name.
+static func sorted_summaries(key: String, descending: bool) -> Array[Dictionary]:
+	var sort_key: String = key if SUMMARY_KEYS.has(key) else "name"
+	var rows: Array[Dictionary] = contract_summaries()
+	var ordered: Array[Dictionary] = []
+	for index: int in rows.size():
+		rows[index]["_index"] = index
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _summary_before(a, b, sort_key, descending))
+	for row: Dictionary in rows:
+		row.erase("_index")
+		ordered.append(row)
+	return ordered
+
+
+static func _summary_before(a: Dictionary, b: Dictionary, key: String, descending: bool) -> bool:
+	var order: int = 0
+	if key == "level" or key == "difficulty":
+		var x: float = float(a[key])
+		var y: float = float(b[key])
+		if (x < 0.0) != (y < 0.0):
+			return y < 0.0
+		order = 0 if x == y else (-1 if x < y else 1)
+	else:
+		order = String(a[key]).nocasecmp_to(String(b[key]))
+	if descending:
+		order = -order
+	if order != 0:
+		return order < 0
+	var by_name: int = String(a["name"]).nocasecmp_to(String(b["name"]))
+	if by_name != 0:
+		return by_name < 0
+	return int(a["_index"]) < int(b["_index"])
+
+
+#A blank Min reads as low_floor when Max is set; a Min alone is the value; neither is -1.0.
+static func _bound_average(row: Dictionary, low_column: String, high_column: String, low_floor: float) -> float:
+	var low: float = _cell_number(row, low_column)
+	var high: float = _cell_number(row, high_column)
+	if high < 0.0:
+		return low
+	if low < 0.0:
+		low = low_floor
+	return (low + high) / 2.0
+
+
+static func _cell_number(row: Dictionary, column: String) -> float:
+	var cell: String = String(row.get(column, "")).strip_edges()
+	return cell.to_float() if cell.is_valid_float() else -1.0
+
+
 #The Types.tsv CONTRACT column plus every Contract Type in Contracts.tsv; distinct and sorted.
 static func contract_type_names() -> Array[String]:
 	var out: Array[String] = _type_column()
@@ -140,23 +207,28 @@ static func person_issuers() -> Array[String]:
 	return ContractDataValidator.PERSON_ISSUERS.duplicate()
 
 
-#Locations.tsv names whose Location Type is in PLACE_TYPES, in file order.
+#Locations.tsv nation names in file order; place issuers are nations.
 static func place_names() -> Array[String]:
 	var out: Array[String] = []
 	var rows: Array[PackedStringArray] = TsvReader.load_tsv(locations_path)
 	for i: int in range(1, rows.size()):
-		if PLACE_TYPES.has(TsvReader.row_get(rows[i], LOCATIONS_TYPE_COLUMN)):
+		if TsvReader.row_get(rows[i], LOCATIONS_TYPE_COLUMN) == PLACE_TYPES[0]:
 			_add_unique(out, TsvReader.row_get(rows[i], LOCATIONS_NAME_COLUMN))
 	return out
 
 
-#{"name", "type"} per Locations.tsv row of each PLACE_TYPES type in turn, in file order; distinct names.
+#{"name", "type"} per contract-hosting Locations.tsv row of each PLACE_TYPES type in turn, in file order; distinct names.
+#Uppercity and Undercity rows list as Settlement (LocationData.SETTLEMENT_TYPES).
 static func place_rows() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rows: Array[PackedStringArray] = TsvReader.load_tsv(locations_path)
 	for place_type: String in PLACE_TYPES:
 		for i: int in range(1, rows.size()):
-			if TsvReader.row_get(rows[i], LOCATIONS_TYPE_COLUMN) == place_type:
+			var row_type: String = TsvReader.row_get(rows[i], LOCATIONS_TYPE_COLUMN)
+			if LocationData.is_settlement_type(row_type) and LocationData.is_settlement_type(place_type):
+				row_type = place_type
+			if row_type == place_type \
+					and LocationData.type_hosts(place_type, TsvReader.row_get(rows[i], LOCATIONS_ENV_COLUMN)):
 				_add_row(out, TsvReader.row_get(rows[i], LOCATIONS_NAME_COLUMN), place_type)
 	return out
 
@@ -230,6 +302,26 @@ static func check_rows() -> Array[PackedStringArray]:
 #The Check Name cell of every Checks.tsv row: distinct non-blank names in sheet order.
 static func check_names() -> Array[String]:
 	return _column_values(checks_path, CHECKS_NAME_COLUMN)
+
+
+#The CheckSheet.WIDTH cells of the Checks.tsv row named check_name, an exact match before a case-blind one;
+#empty when no row has the name.
+static func check_row(check_name: String) -> Array[String]:
+	var rows: Array[PackedStringArray] = check_rows()
+	var found: int = -1
+	for i: int in range(rows.size()):
+		var name: String = TsvReader.row_get(rows[i], CHECKS_NAME_COLUMN)
+		if name == check_name:
+			found = i
+			break
+		if found < 0 and name.to_lower() == check_name.to_lower():
+			found = i
+	var out: Array[String] = []
+	if found < 0:
+		return out
+	for c: int in range(CheckSheet.WIDTH):
+		out.append(TsvReader.row_get(rows[found], c))
+	return out
 
 
 #The Stats.tsv rows whose Type is STATS_CORE_TYPE, in sheet order; CORE_STATS_FALLBACK when there is none.

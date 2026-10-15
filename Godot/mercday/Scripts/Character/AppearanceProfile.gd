@@ -8,6 +8,9 @@ const KINDS: Array[String] = ["ancestry", "bloodline", "tradition"]
 const CLOTHING_SLOTS: Array[String] = ["clothing1", "clothing2", "cloak1", "cloak2", "hat", "headband", "mask",
 	"accessory", "neck", "glasses"]
 const ROOT: String = "res://Resources/Appearance/Profiles"
+const AGE_ANY: String = ""
+const AGE_KID: String = "kid"
+const AGE_ADULT: String = "adult"
 
 @export var kind: String = "ancestry"
 @export var profile_name: String = ""
@@ -21,6 +24,12 @@ const ROOT: String = "res://Resources/Appearance/Profiles"
 @export var color_weights: Dictionary = {}
 #"weapon" | "armor" -> {item_name: weight}
 @export var gear_weights: Dictionary = {}
+#F bodies may roll the M beard parts
+@export var beard_female: bool = false
+#K bodies may roll the M beard parts
+@export var beard_kid: bool = false
+#"" (any), "kid" (K body always) or "adult" (K body never)
+@export var body_age: String = ""
 
 
 func sets_body() -> bool:
@@ -40,7 +49,7 @@ func sets_gear(category: String) -> bool:
 
 
 func is_empty() -> bool:
-	if sets_body() or not slot_odds.is_empty():
+	if sets_body() or not slot_odds.is_empty() or beard_female or beard_kid or not body_age.is_empty():
 		return false
 	for table: Dictionary in [part_weights, color_weights, gear_weights]:
 		for key: Variant in table:

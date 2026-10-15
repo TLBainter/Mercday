@@ -31,6 +31,7 @@ static func run() -> bool:
 	_case_crew(res)
 	_case_level_wrapper(res)
 	_case_enemy_team(res)
+	_case_request_for(res)
 	_reset_statics()
 	return TestFixtures.summarize(res, "OPPONENT")
 
@@ -438,23 +439,27 @@ static func _case_skew(res: Dictionary) -> void:
 	TestFixtures.check(res, "a +50% multiplier on the stat still takes the skew exactly", scaled_rise == 4,
 		"cognition %d rose %d, bonus now %.2f" % [scaled_before, scaled_rise,
 		float(scaled.stat_bonuses.get("cognition", 0.0))])
-	#Core stats settle before the name and gear rolls, so one opponent per request repeats under one seed.
+	#One opponent per request repeats under one seed when both twins start from an empty recent-name memory.
+	var names_saved: Array[Dictionary] = NameGenerator.take_recent()
 	seed(4242)
 	var plain: OpponentRequest = _request("Mercs", 1, 6.0, 3.0)
 	plain.fixed_level = 6
 	var base: Array[MercenaryData] = OpponentGenerator.generate(plain)
+	NameGenerator.take_recent()
 	seed(4242)
 	var skewed: OpponentRequest = _request("Mercs", 1, 6.0, 3.0)
 	skewed.fixed_level = 6
 	skewed.stat_skew = {"vigor": 2, "wile": 1}
 	var lifted: Array[MercenaryData] = OpponentGenerator.generate(skewed)
+	NameGenerator.put_recent(names_saved)
 	var dv: int = -99
 	var dw: int = -99
 	if base.size() == 1 and lifted.size() == 1:
 		dv = int(lifted[0].stats.get("vigor", 0)) - int(base[0].stats.get("vigor", 0))
 		dw = int(lifted[0].stats.get("wile", 0)) - int(base[0].stats.get("wile", 0))
 	TestFixtures.check(res, "generate applies the request skew", dv == 2 and dw == 1,
-		"vigor %d, wile %d over the unskewed twin" % [dv, dw])
+		"vigor %d, wile %d over the unskewed twin (%s, %s)" % [dv, dw,
+		base[0].merc_name if base.size() == 1 else "", lifted[0].merc_name if lifted.size() == 1 else ""])
 
 
 static func _case_hooks(res: Dictionary) -> void:
@@ -563,3 +568,23 @@ static func _case_enemy_team(res: Dictionary) -> void:
 		and MercGenerator.tradition_odds.is_empty(),
 		"forced_level %d forced_tradition '%s' odds %s"
 		% [MercGenerator.forced_level, MercGenerator.forced_tradition, str(MercGenerator.tradition_odds)])
+
+
+static func _case_request_for(res: Dictionary) -> void:
+	var skirmish: EventData = ContractLibrary.event(SKIRMISH)
+	if skirmish == null:
+		TestFixtures.check(res, "request_for matches build", false, "%s did not load" % SKIRMISH)
+		return
+	var contract_run := ContractRun.new()
+	contract_run.contract = ContractLibrary.contract_type("Military")
+	contract_run.team = _party(3, 5.0)
+	var req: OpponentRequest = EnemyTeamBuilder.request_for(skirmish, contract_run.living_team(),
+		contract_run.contract, contract_run.difficulty(), contract_run.event_config(), 2)
+	var config: ContractConfig = ContractLibrary.config()
+	var want_traditions: Array[String] = [config.enemy_odd_tradition, config.enemy_tradition]
+	var ok: bool = (req.source == skirmish.enemy and req.count_formula == skirmish.enemy_counter
+		and req.difficulty == contract_run.difficulty() and req.contract_level == contract_run.contract.contract_level
+		and req.tag == skirmish.event_name and req.traditions == want_traditions
+		and int(req.extra_ctx.get("bad_luck_roll", -1)) == 2 and req.party.size() == contract_run.living_team().size())
+	TestFixtures.check(res, "request_for matches build", ok, "source %s count %s level %d tag %s traditions %s"
+		% [req.source, req.count_formula, req.contract_level, req.tag, str(req.traditions)])

@@ -65,12 +65,12 @@ const FAILED_OPTION: String = "Failed"
 const FAILED_FILTER_KEY: String = "show_failed"
 
 #README J13 and I5: the seconds the step reads the panel at.
-const T_BARS: float = 0.8
-const T_FATES: float = 1.2
-const T_VERDICT: float = 2.3
-const T_SHRINK: float = 3.2
-const T_DOCKED: float = 3.75
-const T_XP: float = 6.0
+const T_BARS: float = 0.4
+const T_FATES: float = 0.6
+const T_VERDICT: float = 1.1
+const T_SHRINK: float = 1.6
+const T_DOCKED: float = 1.9
+const T_XP: float = 3.0
 const TICK: float = 0.01
 const SLACK: float = 2.0
 
@@ -668,13 +668,13 @@ static func _case_j12_bell(res: Dictionary, host: Node) -> void:
 		"viewer %s" % str(viewer != null))
 	var shown: ContractResults = null
 	if viewer != null:
-		shown = viewer.window().current() as ContractResults
+		shown = viewer.results_panel() as ContractResults
 	var told: ContractResultData = null if shown == null else shown.result()
 	TestFixtures.check(res, "J12 pressing a row brings up the results of that contract",
 		told != null and told.entry_id == ids[1],
 		"%d" % (-1 if told == null else told.entry_id))
-	TestFixtures.check(res, "J12 the Contract Viewer stays on the contract the row names",
-		viewer != null and viewer.selected_id == ids[1],
+	TestFixtures.check(res, "J12 the claimed contract leaves the board and the selection falls to the first row",
+		viewer != null and viewer.selected_id == viewer.list().first_id(),
 		"%d" % (0 if viewer == null else viewer.selected_id))
 	TestFixtures.check(res, "J12 the row that was pressed counts as read",
 		NotificationCenter.unread_count() == unread - 1,
@@ -700,13 +700,13 @@ static func _case_j12_bell(res: Dictionary, host: Node) -> void:
 		viewer2 != null, "viewer %s" % str(viewer2 != null))
 	var shown2: ContractResults = null
 	if viewer2 != null:
-		shown2 = viewer2.window().current() as ContractResults
+		shown2 = viewer2.results_panel() as ContractResults
 	var told2: ContractResultData = null if shown2 == null else shown2.result()
 	TestFixtures.check(res, "J12 pressing the completed row brings up its own results",
 		told2 != null and told2.entry_id == ids[0],
 		"%d" % (-1 if told2 == null else told2.entry_id))
-	TestFixtures.check(res, "J12 the Contract Viewer stays on the completed contract",
-		viewer2 != null and viewer2.selected_id == ids[0],
+	TestFixtures.check(res, "J12 the claimed completed contract leaves the board and the selection falls to the first row",
+		viewer2 != null and viewer2.selected_id == viewer2.list().first_id(),
 		"%d" % (0 if viewer2 == null else viewer2.selected_id))
 	TestFixtures.check(res, "J12 the completed row that was pressed counts as read",
 		NotificationCenter.unread_count() == won_unread - 1,
@@ -810,7 +810,7 @@ static func _show_results(host: Node, viewer: ContractViewer, entry_id: int) -> 
 	viewer.select_entry(entry_id)
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
-	return viewer.window().current() as ContractResults
+	return viewer.results_panel() as ContractResults
 
 
 #Opens the results of one seeded contract through the HUD and hands the panel back.
@@ -864,8 +864,8 @@ static func _case_j13_failure(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "J13 the money counter keeps its idle color",
 		counter != null and counter.tint().is_equal_approx(MoneyMenu.IDLE_COLOR),
 		"" if counter == null else str(counter.tint()))
-	TestFixtures.check(res, "J13 Continue is still dead when the tally ends with nothing to fly",
-		not panel.continue_ready(), "ready %s" % str(panel.continue_ready()))
+	TestFixtures.check(res, "J13 Continue is live when the tally ends with nothing to fly",
+		panel.continue_ready(), "ready %s" % str(panel.continue_ready()))
 	panel.set_time(ResultsTimeline.total_time(result))
 	TestFixtures.check(res, "J13 Continue wakes up at the end of the tally",
 		panel.continue_ready() and panel.is_finished(), "ready %s" % str(panel.continue_ready()))
@@ -1001,13 +1001,14 @@ static func _failure_totals(res: Dictionary, panel: ContractResults, result: Con
 		panel.notes().net_color().is_equal_approx(FAILED_COLOR), str(panel.notes().net_color()))
 	TestFixtures.check(res, "J13 a failed contract pays no merc bonus",
 		not panel.notes().bonus_shown() and result.bonus() == 0, "%d" % result.bonus())
-	#README line 539 and DATA_DELTA.md line 242, no MVP on a failure.
+	#A failure still crowns one living MVP, whose cut XP is doubled.
 	var fail_badges: int = _mvp_count(panel, result, false)
 	var fail_gold_rings: int = _mvp_count(panel, result, true)
-	TestFixtures.check(res, "J13 a failed contract crowns no MVP",
-		fail_badges == 0, "badges %d" % fail_badges)
-	TestFixtures.check(res, "J13 no row of a failed contract wears the gold MVP ring",
-		fail_gold_rings == 0, "gold %d" % fail_gold_rings)
+	var want_mvp: int = 1 if not result.living().is_empty() else 0
+	TestFixtures.check(res, "J13 a failed contract crowns one living MVP",
+		fail_badges == want_mvp, "badges %d want %d" % [fail_badges, want_mvp])
+	TestFixtures.check(res, "J13 one row of a failed contract wears the gold MVP ring",
+		fail_gold_rings == want_mvp, "gold %d want %d" % [fail_gold_rings, want_mvp])
 
 
 #README J13: "Open Contract 12: same with SUCCESS!, MVP, bonus payout."
@@ -1120,10 +1121,10 @@ static func _case_j14_after(res: Dictionary, host: Node) -> void:
 		view.shown_mark() == StatusMark.Mark.FAILED, "%d" % view.shown_mark())
 	TestFixtures.check(res, "J14 the failed contract leaves the Unclaimed Results shelf",
 		ContractList.filter_key(view) == FAILED_FILTER_KEY, ContractList.filter_key(view))
-	#The claim keeps the posting on the board; its own Failed option turns on for it.
+	#The claim leaves the filter alone; the settled failure drops off the board until Failed is turned on.
 	TestFixtures.check(res,
-		"J14 a settled failure stays on the board with its own Failed option now on",
-		_row_of(viewer.list(), ids[1]) != null and viewer.list().filter_panel.show_failed,
+		"J14 a settled failure leaves the board and the Failed option stays off",
+		_row_of(viewer.list(), ids[1]) == null and not viewer.list().filter_panel.show_failed,
 		"row %s failed %s" % [str(_row_of(viewer.list(), ids[1]) != null),
 		viewer.list().filter_panel.show_failed])
 	var rules: Dictionary = viewer.list().filter_panel.filter().duplicate(true)

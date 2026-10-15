@@ -11,7 +11,7 @@ const BOOST_HEADERS: Array[String] = ["15% Stat", "10% Stat", "5% Stat", "15% Ci
 const LIST_SEP: String = ", "
 const NAME_MAX: int = 24
 #Tags the game fills in a name; the builder cannot know the fill, so a tag counts 0 characters (answer 6).
-const NAME_TAGS: Array[String] = ["%target%", "%location%", "%requestor%"]
+const NAME_TAGS: Array[String] = ["%target%", "%location%", "%requestor%", "%guildname%"]
 
 var contract_name: String = ""
 var contract_type: String = ""
@@ -30,6 +30,8 @@ var difficulty_max: float = 0.0
 var story: bool = false
 var style: String = ""
 var roles: Array[String] = []
+#The roles marked * in the Roles cell, one entry per required slot.
+var required_roles: Array[String] = []
 var target: String = ""
 var completion: String = ""
 var event_config: String = ""
@@ -40,10 +42,16 @@ var merc_min: int = 0
 var merc_max: int = 0
 #Local: the job is at the guild; a TRUE cell when set, a blank cell otherwise.
 var local: bool = false
+#Unsavory percent 0..100; 0 is a blank cell.
+var unsavory: int = 0
 #The CheckSheet.WIDTH cells of the Checks.tsv row Confirm adds, the name first; empty for no new check.
 var check_row: Array[String] = []
 #Under Style timeline, the Checks.tsv rows built from steps, each CheckSheet.WIDTH cells; Confirm adds those a step names.
 var timeline_checks: Array = []
+#Rows the check builder's New... made for Different check; Confirm adds those an added or edited row names (card 896).
+var opposed_checks: Array = []
+#Sheet checks opened for an edit: the Checks.tsv name -> the edited CheckSheet.WIDTH cells; Confirm replaces those rows.
+var edited_checks: Dictionary = {}
 var descriptions: Array[String] = []
 var page: int = 0
 #The Contract Name of the loaded row; "" for a new contract.
@@ -69,6 +77,7 @@ func to_dict() -> Dictionary:
 		"story": story,
 		"style": style,
 		"roles": roles.duplicate(),
+		"required_roles": required_roles.duplicate(),
 		"target": target,
 		"completion": completion,
 		"event_config": event_config,
@@ -77,8 +86,11 @@ func to_dict() -> Dictionary:
 		"merc_min": merc_min,
 		"merc_max": merc_max,
 		"local": local,
+		"unsavory": unsavory,
 		"check_row": check_row.duplicate(),
 		"timeline_checks": timeline_checks.duplicate(true),
+		"opposed_checks": opposed_checks.duplicate(true),
+		"edited_checks": edited_checks.duplicate(true),
 		"descriptions": descriptions.duplicate(),
 		"page": page,
 		"source_name": source_name,
@@ -110,6 +122,7 @@ func from_dict(d: Dictionary) -> void:
 	story = _bool(d, "story")
 	style = _text(d, "style")
 	roles = _strings(d, "roles")
+	required_roles = _strings(d, "required_roles")
 	target = _text(d, "target")
 	completion = _text(d, "completion")
 	event_config = _text(d, "event_config")
@@ -118,6 +131,7 @@ func from_dict(d: Dictionary) -> void:
 	merc_min = _int(d, "merc_min")
 	merc_max = _int(d, "merc_max")
 	local = _bool(d, "local")
+	unsavory = clampi(_int(d, "unsavory"), 0, 100)
 	check_row = _cells(d, "check_row", CheckSheet.WIDTH)
 	timeline_checks = []
 	var pending: Variant = d.get("timeline_checks", [])
@@ -126,6 +140,20 @@ func from_dict(d: Dictionary) -> void:
 			var row: Array[String] = _row(entry, CheckSheet.WIDTH)
 			if not row.is_empty():
 				timeline_checks.append(row)
+	opposed_checks = []
+	var opposed: Variant = d.get("opposed_checks", [])
+	if opposed is Array:
+		for entry: Variant in (opposed as Array):
+			var row: Array[String] = _row(entry, CheckSheet.WIDTH)
+			if not row.is_empty():
+				opposed_checks.append(row)
+	edited_checks = {}
+	var edited: Variant = d.get("edited_checks", {})
+	if edited is Dictionary:
+		for key: Variant in (edited as Dictionary):
+			var cells: Array[String] = _row((edited as Dictionary)[key], CheckSheet.WIDTH)
+			if key is String and String(key) != "" and not cells.is_empty():
+				edited_checks[String(key)] = cells
 	descriptions = _strings(d, "descriptions")
 	page = _int(d, "page")
 	source_name = _text(d, "source_name")
@@ -145,6 +173,19 @@ static func name_length(name: String) -> int:
 	return tags.sub(name, "", true).length()
 
 
+#The Issuer cell as names in cell order, blanks and repeats dropped.
+static func issuer_list(cell: String) -> Array[String]:
+	var out: Array[String] = []
+	for name: String in TsvReader.split_field(cell):
+		if not out.has(name):
+			out.append(name)
+	return out
+
+
+static func issuer_cell(names: Array[String]) -> String:
+	return LIST_SEP.join(PackedStringArray(names))
+
+
 #Every field from a header-keyed row as ContractBuilderData.contract_rows() returns it; a missing cell reads "".
 #The page stays; a Story or Local cell is set when it reads TRUE in any case, as ContractResourceBuilder reads it.
 func from_row(row: Dictionary) -> void:
@@ -159,7 +200,9 @@ func from_row(row: Dictionary) -> void:
 	difficulty_max = _float_text(_text(row, "Difficulty Max"))
 	story = _text(row, "Story").strip_edges().to_upper() == "TRUE"
 	style = _text(row, "Style")
-	roles = TsvReader.split_field(_text(row, "Roles"))
+	var parsed: Dictionary = ContractResourceBuilder.parse_roles(_text(row, "Roles"))
+	roles = parsed["roles"]
+	required_roles = parsed["required"]
 	target = _text(row, "Target")
 	completion = _text(row, "Completion")
 	event_config = _text(row, "Event Config")
@@ -168,6 +211,7 @@ func from_row(row: Dictionary) -> void:
 	merc_min = _int_text(_text(row, "Min Mercs"))
 	merc_max = _int_text(_text(row, "Max Mercs"))
 	local = _text(row, "Local").strip_edges().to_upper() == "TRUE"
+	unsavory = maxi(0, ContractResourceBuilder.unsavory_percent(_text(row, "Unsavory")))
 	check_row = []
 	timeline_checks = []
 	descriptions = ContractBuilderData.descriptions_for(contract_name)
@@ -231,7 +275,7 @@ func cell(column: String) -> String:
 		"Style":
 			return style
 		"Roles":
-			return LIST_SEP.join(PackedStringArray(roles))
+			return _roles_cell()
 		"Target":
 			return target
 		"Completion":
@@ -248,6 +292,8 @@ func cell(column: String) -> String:
 			return _int_cell(merc_max)
 		"Local":
 			return "TRUE" if local else ""
+		"Unsavory":
+			return _int_cell(unsavory)
 	return ""
 
 
@@ -310,14 +356,35 @@ static func _cells(d: Dictionary, key: String, width: int) -> Array[String]:
 	return _row(d.get(key, []), width)
 
 
-#An Array of exactly width Strings, blanks kept; anything else gives an empty array.
+#An Array of exactly width Strings, blanks kept; anything else gives an empty array. A check row saved before the
+#Unsavory column (one cell short) gets a blank last cell.
 static func _row(value: Variant, width: int) -> Array[String]:
 	var out: Array[String] = []
-	if not (value is Array) or (value as Array).size() != width:
+	if not (value is Array):
+		return out
+	var count: int = (value as Array).size()
+	var short: bool = width == CheckSheet.WIDTH and count == CheckSheet.UNSAVORY
+	if count != width and not short:
 		return out
 	for item: Variant in (value as Array):
 		if not (item is String):
 			out.clear()
 			return out
 		out.append(String(item))
+	if short:
+		out.append("")
 	return out
+
+
+#Roles in order, a required one with * once per required slot; optional Support is implied and Leader is never written.
+func _roles_cell() -> String:
+	var parts: PackedStringArray = []
+	for role_name: String in roles:
+		if role_name == "Leader":
+			continue
+		var count: int = required_roles.count(role_name)
+		for i: int in count:
+			parts.append(role_name + "*")
+		if count == 0 and role_name != "Support":
+			parts.append(role_name)
+	return LIST_SEP.join(parts)

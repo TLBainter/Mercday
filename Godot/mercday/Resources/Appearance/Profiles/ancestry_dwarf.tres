@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+profile_name = "Dwarf"
+body_weights = {
+"HC9_X_SV_body_p01": 10.0,
+"MZ_X_SV_body_p01": 10.0,
+"TRI_X_SV_body_p01": 10.0
+}

@@ -1,6 +1,6 @@
 @tool
 class_name MapRenderGate extends Node
-#Owns the map SubViewport update mode: disabled while locked, always while a token is held, once when dirty.
+#Owns the map SubViewport update mode: once when dirty, always while a token is held and unlocked, else disabled.
 
 signal frame_rendered
 
@@ -15,6 +15,7 @@ var _once_drawn: int = 0
 var _once_frame: int = 0
 var _undrawn: bool = false
 var _expected: int = SubViewport.UPDATE_DISABLED
+var _apply_queued: bool = false
 
 
 func _enter_tree() -> void:
@@ -55,10 +56,18 @@ func _process(_delta: float) -> void:
 	_apply()
 
 
+#Idle gates do not process, so a mark queues one deferred apply per frame however many marks arrive.
 func mark_dirty() -> void:
 	_dirty = true
-	if Engine.is_editor_hint():
-		_apply.call_deferred()
+	if _apply_queued:
+		return
+	_apply_queued = true
+	_apply_marked.call_deferred()
+
+
+func _apply_marked() -> void:
+	_apply_queued = false
+	_apply()
 
 
 func is_dirty() -> bool:
@@ -98,6 +107,10 @@ func is_locked() -> bool:
 	return _locked
 
 
+func is_once_pending() -> bool:
+	return _once_pending
+
+
 func reapply() -> void:
 	_dirty = true
 	_apply()
@@ -111,12 +124,10 @@ func _desired() -> int:
 	return desired(_locked, not _tokens.is_empty(), _dirty, Engine.is_editor_hint())
 
 
-#The editor ignores the lock and tokens: one frame per dirty mark bounds GPU work in the open scene.
+#The editor ignores the lock and tokens; the lock ignores tokens. One frame per dirty mark bounds GPU work there.
 static func desired(locked: bool, held: bool, dirty: bool, editor: bool) -> int:
-	if editor:
+	if editor or locked:
 		return SubViewport.UPDATE_ONCE if dirty else SubViewport.UPDATE_DISABLED
-	if locked:
-		return SubViewport.UPDATE_DISABLED
 	if held:
 		return SubViewport.UPDATE_ALWAYS
 	if dirty:
@@ -156,10 +167,8 @@ func _apply_mode() -> void:
 		return
 	_expected = want
 	if (_once_pending or _undrawn) and want == SubViewport.UPDATE_DISABLED:
-		#An armed ONCE has not drawn yet; only the lock may cancel it.
-		if not _locked:
-			return
-		_once_pending = false
+		#An armed ONCE has not drawn yet; it stands, under the lock too.
+		return
 	_undrawn = false
 	if _viewport.render_target_update_mode != want:
 		_viewport.render_target_update_mode = want as SubViewport.UpdateMode

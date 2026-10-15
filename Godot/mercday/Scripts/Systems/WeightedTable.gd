@@ -30,7 +30,7 @@ static func roll(
 	if table.is_empty():
 		return ""
 
-	var roll_value: float = randf() * 100.0
+	var roll_value: float = Rng.rand_float() * 100.0
 	var cumulative: float = 0.0
 	for entry: Dictionary in table:
 		cumulative += entry.get("pct", 0.0) as float
@@ -152,7 +152,7 @@ static func pick_index(weights: Array[int]) -> int:
 	var total: int = 0
 	for w: int in weights:
 		total += w
-	var drawn: int = randi_range(1, maxi(1, total))
+	var drawn: int = Rng.rand_range_i(1, maxi(1, total))
 	var cum: int = 0
 	for i: int in range(weights.size()):
 		cum += weights[i]

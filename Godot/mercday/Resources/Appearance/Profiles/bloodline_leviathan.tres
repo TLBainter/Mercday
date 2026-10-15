@@ -1,0 +1,95 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://dr480a6gp0xi8"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_8qkcr"]
+
+[resource]
+script = ExtResource("1_8qkcr")
+kind = "bloodline"
+profile_name = "Leviathan"
+body_weights = {
+"HC9_X_SV_body_p01": 10.0,
+"MZ_X_SV_body_p01": 10.0,
+"TRI_X_SV_body_p01": 10.0
+}
+part_weights = {
+"beard": {
+"none": 100.0
+},
+"ears": {
+"MZ_X_SV_Ears_p02": 10.0
+},
+"hair_back": {
+"MZ_M_SV_RearHair1_p04": 10.0,
+"MZ_M_SV_RearHair1_p07": 10.0,
+"MZ_M_SV_RearHair1_p20": 10.0,
+"TRI_F_SV_RearHair1_p10": 10.0,
+"TRI_F_SV_RearHair1_p15": 10.0,
+"TRI_K_SV_RearHair1_p03": 10.0,
+"TRI_K_SV_RearHair1_p07": 10.0,
+"TRI_M_SV_RearHair1_p01": 10.0,
+"TRI_M_SV_RearHair1_p02": 10.0,
+"TRI_M_SV_RearHair1_p18": 10.0
+},
+"hair_front": {
+"MZ_F_SV_FrontHair_p02": 10.0,
+"MZ_K_SV_FrontHair_p22": 10.0,
+"TRI_M_SV_FrontHair_p16": 10.0
+},
+"tail": {
+"none": 100.0
+},
+"wings": {
+"none": 100.0
+}
+}
+color_weights = {
+"eye_white": {
+1: 10.0,
+5: 10.0,
+12: 10.0
+},
+"eyes": {
+4: 10.0,
+5: 10.0,
+6: 10.0,
+7: 10.0,
+48: 10.0,
+49: 10.0
+},
+"hair": {
+32: 10.0,
+33: 10.0,
+34: 10.0,
+35: 10.0,
+36: 10.0,
+37: 10.0,
+38: 10.0,
+39: 10.0,
+52: 10.0,
+53: 10.0,
+54: 10.0,
+55: 10.0,
+88: 10.0,
+89: 10.0,
+90: 10.0,
+91: 10.0,
+92: 10.0,
+93: 10.0,
+94: 10.0,
+95: 10.0
+},
+"skin": {
+60: 10.0,
+61: 10.0,
+62: 10.0,
+63: 10.0,
+72: 10.0,
+73: 10.0,
+74: 10.0,
+75: 10.0,
+84: 10.0,
+85: 10.0,
+86: 10.0,
+87: 10.0
+}
+}

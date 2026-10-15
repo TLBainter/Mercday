@@ -23,6 +23,8 @@ var _tilt: float = 0.0
 var _pitch: float = 0.0
 var _piv: Vector3 = Vector3.ZERO
 var _prims: Dictionary = {}
+#The scale build() applies to the parts; a prim reads it to keep fixed model-unit insets.
+var part_scale: float = 1.0
 
 
 func begin(a: PixelAtlas) -> void:
@@ -47,6 +49,7 @@ func set_rot(tilt: float, pitch: float, pivot: Vector3) -> void:
 func build(model: PixelModel, scale: float = 1.0, nation: int = 0) -> ArrayMesh:
 	_clear()
 	_nation = nation
+	part_scale = scale
 	_sway = int(model.get("sway")) if "sway" in model else 0
 	for p0: PixelPart in model.parts:
 		var prim: PixelPrim = prim_of(p0.kind)
@@ -58,7 +61,7 @@ func build(model: PixelModel, scale: float = 1.0, nation: int = 0) -> ArrayMesh:
 	return commit()
 
 
-func quad(P: Array[Vector3], face: int, tex: Dictionary, tint: Color, tiled: bool, r: Rect2i) -> void:
+func quad(P: Array[Vector3], face: int, tex: Dictionary, tint: Color, tiled: bool, r: Rect2i, u0: float = 0.0) -> void:
 	var rect: Rect2i = r if r.size != Vector2i.ZERO else rect_for(tex)
 	var wq: float = float(rect.size.x)
 	var hq: float = float(rect.size.y)
@@ -72,7 +75,7 @@ func quad(P: Array[Vector3], face: int, tex: Dictionary, tint: Color, tiled: boo
 		var ub: float = minf(1.0, nu * tw / wq); var va: float = maxf(0.0, 1.0 - nv * th / hq); wq *= ub; hq *= 1.0 - va
 		if ub < 1.0 or va > 0.0:
 			P = PixelPrim.quad4(PixelPrim.bilerp(P, 0.0, va), P[1], PixelPrim.bilerp(P, ub, va), PixelPrim.bilerp(P, ub, 1.0))
-	emit_quad(P, face, rect, tint, wq, hq)
+	emit_quad(P, face, rect, tint, wq, hq, Vector2(u0, 0.0))
 
 
 func emit_quad(P: Array[Vector3], face: int, rect: Rect2i, tint: Color, wq: float, hq: float,
@@ -207,4 +210,6 @@ func _scaled(p0: PixelPart, scale: float) -> PixelPart:
 	var p: PixelPart = p0.duplicate() as PixelPart
 	for key: String in ["x", "z", "y", "w", "d", "h"]:
 		p.set(key, float(p.get(key)) * scale)
+	if p.has_pivot:
+		p.pivot = p.pivot * scale
 	return p

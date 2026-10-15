@@ -3,8 +3,8 @@ class_name TsvRowWriter extends RefCounted
 
 #Writes one row, the rows under a set of keys, or one cell of a column into a TSV sheet in place. The file keeps its
 #line ending (LF or CRLF) and every line the call leaves alone, and never gains a trailing newline. Cells are written
-#raw: get_csv_line reads a double quote specially, so no cell may hold one. Every check runs first; a refused call
-#writes nothing.
+#raw; a double quote is an ordinary character since the readers split on tabs, and no cell may hold a tab, a CR or an
+#LF. Every check runs first; a refused call writes nothing.
 
 const TAB: String = "\t"
 const CRLF: String = "\r\n"
@@ -169,6 +169,38 @@ static func set_column_cell(path: String, column_title: String, value: String) -
 	return _write(path, String(table["eol"]), lines, target)
 
 
+#{"ok", "error", "line", "changed"}: mapper takes the raw cell of column on every data line and returns its new text;
+#the file is written once when any cell changed. A line too short for column is left alone.
+static func map_column(path: String, column: int, mapper: Callable) -> Dictionary:
+	var table: Dictionary = read_table(path)
+	if not bool(table["ok"]):
+		return _rows_changed(_result(false, String(table["error"]), -1), 0)
+	var lines: PackedStringArray = table["lines"]
+	var changed: int = 0
+	for i: int in range(1, lines.size()):
+		var cells: PackedStringArray = lines[i].split(TAB)
+		if column < 0 or column >= cells.size():
+			continue
+		var now: String = String(mapper.call(cells[column]))
+		if now == cells[column]:
+			continue
+		var bad: String = _bad_character(now)
+		if bad != "":
+			return _rows_changed(_result(false, "line %d column %d holds %s" % [i, column, bad], -1), 0)
+		cells[column] = now
+		lines[i] = TAB.join(cells)
+		changed += 1
+	if changed == 0:
+		return _rows_changed(_result(true, "", -1), 0)
+	var written: Dictionary = _write(path, String(table["eol"]), lines, -1)
+	return _rows_changed(written, changed if bool(written["ok"]) else 0)
+
+
+static func _rows_changed(result: Dictionary, changed: int) -> Dictionary:
+	result["changed"] = changed
+	return result
+
+
 static func _find(lines: PackedStringArray, key_column: int, key: String, source: String) -> int:
 	if key == "":
 		return -1
@@ -205,8 +237,6 @@ static func _bad_character(text: String) -> String:
 		match code:
 			9:
 				return "a tab"
-			34:
-				return "a double quote"
 			13:
 				return "a CR"
 			10:

@@ -239,6 +239,12 @@ static func _remove(merc: MercenaryData, event_name: String) -> void:
 #Records what the event moved so a later displacement can put the stats back exactly.
 static func _apply(merc: MercenaryData, lp: LifepathData) -> void:
 	merc.lifepaths.append(lp)
+	#Only a guild member records a gain, and a level up has its record open already.
+	var level_open: bool = not GainRecord.current(merc).is_empty()
+	var recording: bool = merc.merc_uid > 0 and (merc.hire_index >= 0 or level_open)
+	var snap: Dictionary = {}
+	if recording:
+		snap = GainRecord.snapshot(merc)
 	var flat_before: Dictionary = merc.stat_flat_bonuses.duplicate(true)
 	var mult_before: Dictionary = merc.stat_multipliers.duplicate(true)
 	var resolved: Array[String] = []
@@ -256,6 +262,28 @@ static func _apply(merc: MercenaryData, lp: LifepathData) -> void:
 		"traits": resolved,
 	}
 	StatCalculator.refresh(merc)
+	if not recording:
+		return
+	GainRecord.ensure(merc, ExperienceSystem.current_level(merc))
+	GainRecord.lifepath(merc, lp.event_name)
+	for name: String in lp.perks:
+		GainRecord.perk(merc, name)
+	for name: String in lp.drawbacks:
+		GainRecord.drawback(merc, name)
+	GainRecord.diff(merc, snap, _granted_targets(merc, lp))
+	#An event with no level up owns its record, so nothing won later writes into it.
+	if not level_open:
+		GainRecord.close(merc)
+
+
+#The stat keys this event's own tokens wrote; a value that only followed from one is not a row.
+static func _granted_targets(merc: MercenaryData, lp: LifepathData) -> Dictionary:
+	var out: Dictionary = {}
+	var moved: Dictionary = merc.lifepath_stat_deltas.get(lp.event_name, {}) as Dictionary
+	for field: String in ["flat", "mult"]:
+		for key: String in (moved.get(field, {}) as Dictionary):
+			out[key] = true
+	return out
 
 
 static func _delta(before: Dictionary, after: Dictionary) -> Dictionary:

@@ -9,6 +9,8 @@ const WORLD_SCENE: String = "res://Scenes/Map/World.tscn"
 const TERRAIN_MATERIAL: String = "res://Resources/Map/Materials/terrain.tres"
 const WATER_MATERIAL: String = "res://Resources/Map/Materials/water.tres"
 const NATION_MASK: int = 0x7F
+const SETTLE_LEVEL_FILE: String = "settle_level.res"
+const ROUTE_LEVEL_FILE: String = "route_level.res"
 
 static var _cache: Dictionary = {}
 
@@ -36,6 +38,16 @@ static func cell_index_texture() -> Texture2D:
 	return tex
 
 
+#Editor layer view only: the merged block levels as one R8 texture; null without a bake.
+static func block_level_texture() -> Texture2D:
+	if _cache.has(&"level_tex"):
+		return _cache[&"level_tex"]
+	var img: Image = block_level()
+	var tex: Texture2D = ImageTexture.create_from_image(img) if img != null else null
+	_cache[&"level_tex"] = tex
+	return tex
+
+
 static func chunk_index() -> MapChunkIndex:
 	if _cache.has(&"terrain_index"):
 		return _cache[&"terrain_index"]
@@ -55,6 +67,13 @@ static func level_at_img(p: Vector2) -> int:
 	return _byte_at(block_level(), p)
 
 
+#Baked route network, or null when absent.
+static func routes() -> RouteNetwork:
+	if not _cache.has(&"routes"):
+		_cache[&"routes"] = RouteNetwork.load_baked()
+	return _cache[&"routes"]
+
+
 static func has_bake() -> bool:
 	return ResourceLoader.exists(TERRAIN_INDEX)
 
@@ -64,6 +83,15 @@ static func reset() -> void:
 	_cache.clear()
 
 
+static func merge_levels(level: PackedByteArray, over: PackedByteArray) -> PackedByteArray:
+	if over.size() != level.size():
+		return level
+	var out: PackedByteArray = level.duplicate()
+	for j: int in out.size():
+		out[j] = over[j] - 1 if over[j] > 0 else level[j]
+	return out
+
+
 static func _image(key: StringName) -> Image:
 	if _cache.has(key):
 		return _cache[key]
@@ -71,6 +99,14 @@ static func _image(key: StringName) -> Image:
 	var img: Image = null
 	if ResourceLoader.exists(path):
 		img = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as Image
+	if img != null and key == &"block_level":
+		for file: String in [SETTLE_LEVEL_FILE, ROUTE_LEVEL_FILE]:
+			if not ResourceLoader.exists(BAKED_DIR + file):
+				continue
+			var over: Image = ResourceLoader.load(BAKED_DIR + file, "", ResourceLoader.CACHE_MODE_REPLACE) as Image
+			if over != null:
+				img = Image.create_from_data(img.get_width(), img.get_height(), false, img.get_format(),
+					merge_levels(img.get_data(), over.get_data()))
 	_cache[key] = img
 	return img
 

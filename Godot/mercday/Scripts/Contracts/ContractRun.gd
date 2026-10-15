@@ -46,6 +46,19 @@ var travel_mode: String = "foot"
 var roles: Dictionary = {}
 #The running timeline step's normalized Event Config cell; "" outside a timeline event step.
 var step_config: String = ""
+#The running timeline step's Unsavory percent; 0 outside a timeline step.
+var step_unsavory: int = 0
+#Timeline carried dice, one signed tally (flaws negative): forward lasts the contract, next feeds the next check only.
+var carry_forward: int = 0
+var carry_next: int = 0
+#The merc_uid of the contract's MVP, set when experience is awarded; -1 = none.
+var mvp_uid: int = -1
+#The odds the Dispatch window showed; -1 = none.
+var shown_odds: int = -1
+#The odds re-priced at departure; -1 = not priced.
+var depart_odds: int = -1
+#The Dispatch window's prepared model; null outside a GUI dispatch.
+var odds_model: OddsModel = null
 
 
 #A fresh run for this contract and team, with the contract's start location looked up.
@@ -98,6 +111,21 @@ func event_config() -> String:
 	if step_config != "":
 		return step_config
 	return contract.event_config if contract != null else ""
+
+
+func carry_bonus() -> int:
+	return carry_forward + carry_next
+
+
+func add_carry(scope: String, amount: int) -> void:
+	if scope == "next":
+		carry_next += amount
+	else:
+		carry_forward += amount
+
+
+func consume_next() -> void:
+	carry_next = 0
 
 
 func difficulty() -> float:

@@ -1,36 +1,76 @@
 {
-	"disk_bytes": 97864591,
+	"disk_bytes": 225412999,
 	"disk_cap_bytes": 268435456,
 	"layers": {
 		"props/foliage": {
-			"bytes": 11551533,
+			"bytes": 8123170,
 			"cap": 40000,
 			"chunks": 125,
-			"max_surface_verts": 39856,
-			"max_surfaces": 2,
-			"max_verts": 54144,
-			"surfaces": 127,
-			"total_verts": 1291408
+			"max_surface_verts": 26464,
+			"max_surfaces": 1,
+			"max_verts": 26464,
+			"surfaces": 125,
+			"total_verts": 903920
+		},
+		"props/forts": {
+			"bytes": 113855,
+			"cap": 20000,
+			"chunks": 18,
+			"max_surface_verts": 2256,
+			"max_surfaces": 1,
+			"max_verts": 2256,
+			"surfaces": 18,
+			"total_verts": 12700
 		},
 		"props/ground": {
-			"bytes": 7401610,
+			"bytes": 6474996,
 			"cap": 500000,
 			"chunks": 172,
-			"max_surface_verts": 32480,
+			"max_surface_verts": 31136,
 			"max_surfaces": 72,
-			"max_verts": 466408,
-			"surfaces": 4898,
-			"total_verts": 16946564
+			"max_verts": 335472,
+			"surfaces": 4877,
+			"total_verts": 14721156
+		},
+		"props/rail": {
+			"bytes": 1172154,
+			"cap": 20000,
+			"chunks": 30,
+			"max_surface_verts": 10908,
+			"max_surfaces": 4,
+			"max_verts": 10908,
+			"surfaces": 40,
+			"total_verts": 138252
+		},
+		"props/routes": {
+			"bytes": 1781894,
+			"cap": 20000,
+			"chunks": 88,
+			"max_surface_verts": 8928,
+			"max_surfaces": 1,
+			"max_verts": 8928,
+			"surfaces": 88,
+			"total_verts": 188604
+		},
+		"props/settlements": {
+			"bytes": 5934759,
+			"cap": 20000,
+			"chunks": 97,
+			"max_surface_verts": 19984,
+			"max_surfaces": 2,
+			"max_verts": 38124,
+			"surfaces": 103,
+			"total_verts": 693956
 		},
 		"terrain": {
-			"bytes": 8031329,
+			"bytes": 8530764,
 			"cap": 60000,
 			"chunks": 175,
-			"max_surface_verts": 33360,
+			"max_surface_verts": 31656,
 			"max_surfaces": 1,
-			"max_verts": 33360,
+			"max_verts": 31656,
 			"surfaces": 175,
-			"total_verts": 1695060
+			"total_verts": 1792496
 		}
 	},
 	"problems": []

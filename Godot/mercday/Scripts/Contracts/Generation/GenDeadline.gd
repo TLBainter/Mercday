@@ -7,14 +7,20 @@ static func expected_minutes(mode_key: String, km: int, completion_minutes: int)
 	return Reachability.base_minutes(mode_key, km) + completion_minutes
 
 
-static func slack_minutes(expected: int, q: float, face: int) -> int:
-	var slack: int = roundi(float(expected) * lerpf(GenConstants.SLACK_LO, GenConstants.SLACK_HI, q)) \
-			+ GenConstants.SLACK_OPINION_H * CampaignClock.MINUTES_PER_HOUR * maxi(0, face)
-	return maxi(slack, GenConstants.DEADLINE_MIN_H * CampaignClock.MINUTES_PER_HOUR)
+#Local rows take LOCAL_SLACK_LO_H to LOCAL_SLACK_HI_H hours by quality in place of a share of expected.
+static func slack_minutes(expected: int, q: float, face: int, local: bool = false) -> int:
+	var hour: int = CampaignClock.MINUTES_PER_HOUR
+	var base: int = roundi(float(expected) * lerpf(GenConstants.SLACK_LO, GenConstants.SLACK_HI, q))
+	if local:
+		base = roundi(lerpf(float(GenConstants.LOCAL_SLACK_LO_H), float(GenConstants.LOCAL_SLACK_HI_H), q) * hour)
+	var floor_h: int = GenConstants.LOCAL_DEADLINE_MIN_H if local else GenConstants.DEADLINE_MIN_H
+	return maxi(base + GenConstants.SLACK_OPINION_H * hour * maxi(0, face), floor_h * hour)
 
 
-static func deadline(now: int, expected: int, slack: int) -> int:
-	return now + expected + slack
+#A team leaving as late as now plus the slack still makes it: travel walks the field clock as Reachability does.
+static func deadline(now: int, mode_key: String, km: int, completion_minutes: int, slack: int) -> int:
+	var depart: int = Reachability.departure_minute(now + slack)
+	return Reachability.arrival_minute(depart, Reachability.base_minutes(mode_key, km)) + completion_minutes
 
 
 #2 under URGENT_H hours of slack, 1 under SOON_H, else 0.

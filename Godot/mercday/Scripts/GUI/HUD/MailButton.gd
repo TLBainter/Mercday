@@ -10,7 +10,6 @@ var _dot: NotificationDot = null
 
 func _ready() -> void:
 	super()
-	tooltip_text = MAIL_TIP
 	_dot = NotificationDot.attach(self, DOT_OFFSET)
 	if not MailCenter.changed.is_connected(refresh):
 		MailCenter.changed.connect(refresh)

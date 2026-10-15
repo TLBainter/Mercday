@@ -8,18 +8,19 @@ const BODY_WEIGHTS: Dictionary = {"F": 42, "M": 43, "K": 15}
 const KID_BODY: String = "K"
 #Roll units in draw order. A unit is one slot, a "|" group (one pick across its slots) or a "&" link (one fill
 #roll, then one pick per slot). Partner slots (cloak2) never roll; CharacterParts.cloak_partner fills them.
-const UNITS: Array[String] = ["clothing2", "clothing1", "hair_front&hair_back", "ears", "hat", "cloak1",
-	"beard", "glasses|mask", "facial_mark", "accessory|headband", "wings", "tail", "beast_ears", "neck"]
+const UNITS: Array[String] = ["clothing2", "clothing1", "hair_front&hair_back", "ears|beast_ears", "hat",
+	"cloak1", "beard", "glasses|mask", "facial_mark", "accessory|headband", "wings", "tail", "neck"]
 #Chance that a unit is filled when its pool sets no parts.
-const UNIT_ODDS: Dictionary = {"clothing2": 1.0, "clothing1": 0.5, "hair_front&hair_back": 0.9, "ears": 0.3,
-	"hat": 0.35, "cloak1": 0.15, "beard": 0.4, "glasses|mask": 0.2, "facial_mark": 0.2,
-	"accessory|headband": 0.3, "wings": 0.05, "tail": 0.05, "beast_ears": 0.05, "neck": 0.2}
+const UNIT_ODDS: Dictionary = {"clothing2": 1.0, "clothing1": 0.5, "hair_front&hair_back": 0.9,
+	"ears|beast_ears": 0.3, "hat": 0.35, "cloak1": 0.15, "beard": 0.4, "glasses|mask": 0.2, "facial_mark": 0.2,
+	"accessory|headband": 0.3, "wings": 0.05, "tail": 0.05, "neck": 0.2}
+#Open rolls of a group pick the slot by these weights first, else uniform over every part of the group.
+const OPEN_SLOT_WEIGHTS: Dictionary = {"ears|beast_ears": {"ears": 6.0, "beast_ears": 1.0}}
 const PARTNER_SLOTS: Array[String] = ["cloak2"]
 #Pool key for the empty choice of a unit.
 const NONE_ID: String = "none"
-const NO_BEARD: Array[String] = ["F", "K"]
 #Groups rolled once per character and shared by every part; any other group rolls per part region.
-const SHARED_GROUPS: Array[String] = ["skin", "hair", "eyes"]
+const SHARED_GROUPS: Array[String] = ["skin", "hair", "eyes", "eye_white"]
 
 
 static func unit_slots(unit: String) -> Array[String]:

@@ -144,11 +144,12 @@ static func _apply_stat(effect: String, owner: MercenaryData, target: MercenaryD
 	var key: String = _resolve_stat_key(parts[1], ctx, td)
 	if key == "":
 		return
-	var alias: String = str(TraitDSL.MAX_STAT_ALIASES.get(key, ""))
+	var route: Dictionary = TraitDSL.route_stat_key(key)
+	var store: String = str(route["store"])
+	key = str(route["key"])
 	var kind: String = "flat"
-	if alias != "":
-		key = alias
-	elif key.begins_with("max_"):
+	#A rowless key that is not a max_ spelling stays flat, so _fold_leftover still reports it.
+	if store == "max" or (store == "dead" and key.begins_with("max_")):
 		kind = "max"
 	var value: String = parts[2]
 	var sign_op: float = -1.0 if value.begins_with("-") else 1.0

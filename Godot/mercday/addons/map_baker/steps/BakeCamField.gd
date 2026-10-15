@@ -5,12 +5,14 @@ class_name BakeCamField extends MapBakeStep
 #Sea and water blocks count as the water line; three separable box passes of radius CAM_BLUR.
 
 const STAGE := 1
+const HELPER_REV := 1
 
 
 func _init() -> void:
 	step_name = &"BakeCamField"
 	stage = STAGE
 	inputs = PackedStringArray(["block_level"])
+	optional = PackedStringArray(["settle_level", "route_level"])
 	outputs = PackedStringArray(["cam_field"])
 
 
@@ -18,6 +20,8 @@ func run(ctx: MapBakeContext) -> bool:
 	var level: Image = ctx.get_image("block_level")
 	if level == null:
 		return ctx.fail("BakeCamField: block_level missing")
+	level = Image.create_from_data(level.get_width(), level.get_height(), false, level.get_format(),
+		RouteLand.levels(ctx, true))
 	var gw: int = ceili(float(MapConst.IMG_W) / MapConst.GRID) + 1
 	var gh: int = ceili(float(MapConst.IMG_H) / MapConst.GRID) + 1
 	var bw: int = level.get_width()

@@ -25,7 +25,7 @@ func set_contract(new_view: ContractView) -> void:
 	set_text(view.name, body_text(view))
 	difficulty_label.text = "Difficulty %s" % view.difficulty_name()
 	difficulty_label.add_theme_color_override("font_color", view.difficulty_color())
-	urgency_label.text = "Urgency %s" % String(GuiTypes.URGENCY_NAMES.get(view.urgency, ""))
+	urgency_label.text = "Urgency %s" % String(GuiTypes.URGENCY_NAMES.get(view.urgency, "Low"))
 	urgency_label.add_theme_color_override("font_color", GuiTypes.urgency_color(view.urgency))
 	issuer_label.text = "Issuer %s" % (view.issuer if view.issuer != "" else "Unknown")
 

@@ -11,7 +11,6 @@ var _dialog: CalendarDialog = null
 
 func _ready() -> void:
 	super()
-	tooltip_text = TOOLTIP
 	toggled.connect(_on_toggled)
 	GameState.open_calendar_requested.connect(open_on)
 

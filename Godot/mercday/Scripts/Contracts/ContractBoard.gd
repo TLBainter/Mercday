@@ -9,6 +9,8 @@ var entries: Array[BoardEntry] = []
 var next_id: int = 1
 #Generated contracts waiting for roster room; the daily round fills it and provisions from it.
 var pool: ContractPool = ContractPool.new()
+#Type name -> reject cooldown; each point quarters the type's generator odds until other contracts settle.
+var type_cooldown: Dictionary = {}
 
 
 #The opening board: count postings (-1 posts board_target), every contract row once before any repeats.
@@ -85,11 +87,12 @@ func next_refill_minute(now: int) -> int:
 	return ContractScheduler.next_hour_after(now, ContractLibrary.config().board_refill_hour)
 
 
-#The contract's Min Mercs when set, else board_merc_min.
+#The contract's Min Mercs when set, else board_merc_min; never below the Leader plus each required role.
 static func merc_min_for(contract: ContractData) -> int:
-	if contract != null and contract.min_mercs > 0:
-		return contract.min_mercs
-	return ContractLibrary.config().board_merc_min
+	if contract == null:
+		return ContractLibrary.config().board_merc_min
+	var low: int = contract.min_mercs if contract.min_mercs > 0 else ContractLibrary.config().board_merc_min
+	return maxi(low, mini(1 + contract.required_roles.size(), ContractDataValidator.MERC_CAP))
 
 
 #One posting with its Q29 placeholders rolled once.
@@ -165,12 +168,41 @@ func entry(id: int) -> BoardEntry:
 	return null
 
 
+func cooldown_of(type_name: String) -> float:
+	return float(type_cooldown.get(type_name, 0.0))
+
+
+func cool_type(type_name: String) -> void:
+	if type_name == "":
+		return
+	type_cooldown[type_name] = minf(GenConstants.REJECT_COOLDOWN_CAP,
+			cooldown_of(type_name) + GenConstants.REJECT_COOLDOWN_STEP)
+
+
+#Every cooldown except the settled type's drops by the recovery step; a cooldown at zero is forgotten.
+func warm_types(except_type: String) -> void:
+	var names: Array = type_cooldown.keys()
+	for type_name: String in names:
+		if type_name == except_type:
+			continue
+		var left: float = cooldown_of(type_name) - GenConstants.REJECT_COOLDOWN_RECOVERY
+		if left <= 0.0:
+			type_cooldown.erase(type_name)
+		else:
+			type_cooldown[type_name] = left
+
+
+#A turned-down posting leaves the board and cools its type; a story posting stays listed as Rejected.
 func reject(id: int) -> bool:
 	var target: BoardEntry = entry(id)
 	if target == null or not target.is_open():
 		return false
-	target.status = BoardEntry.STATUS_REJECTED
-	target.closed_minute = CampaignClock.now()
+	cool_type(target.contract_type())
+	if target.story:
+		target.status = BoardEntry.STATUS_REJECTED
+		target.closed_minute = CampaignClock.now()
+	else:
+		entries.erase(target)
 	return true
 
 
@@ -196,7 +228,7 @@ func post_pooled(item: BoardEntry, now: int) -> BoardEntry:
 #Sends a team: the run is built by ContractRun.make with the travel mode, then the scheduler departs.
 func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int,
 		line_fn: Callable, leader_uid: int = -1, mode: String = "foot",
-		roles: Dictionary = {}) -> ContractScheduler:
+		roles: Dictionary = {}, shown_odds: int = -1, odds_model: OddsModel = null) -> ContractScheduler:
 	var target: BoardEntry = entry(id)
 	if target == null or not target.is_open() or team.is_empty():
 		return null
@@ -205,6 +237,8 @@ func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int
 	run.roles = roles.duplicate()
 	run.deadline_minute = target.deadline_minute
 	run.completion_minutes = Reachability.completion_minutes(target)
+	run.shown_odds = shown_odds
+	run.odds_model = odds_model
 	target.log_lines.clear()
 	target.verdict = ""
 	target.status = BoardEntry.STATUS_ACTIVE
@@ -226,6 +260,8 @@ func settle(entry_done: BoardEntry, now: int) -> String:
 	entry_done.scheduler = null
 	entry_done.status = entry_done.verdict
 	entry_done.closed_minute = now
+	if run.verdict == BoardEntry.STATUS_SUCCEEDED or run.verdict == BoardEntry.STATUS_FAILED:
+		warm_types(entry_done.contract_type())
 	if entry_done.story and run.verdict == BoardEntry.STATUS_FAILED and entry_done.contract != null:
 		var copy: BoardEntry = pool.return_rejected(entry_done, 0, now)
 		copy.reject_count = entry_done.reject_count

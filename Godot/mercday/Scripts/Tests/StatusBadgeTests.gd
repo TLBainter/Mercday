@@ -401,14 +401,47 @@ static func _case_portrait(res: Dictionary, host: Node) -> void:
 		none_null and bad.is_empty(), str(bad))
 	face.set_merc(_view(GuiTypes.MercStatus.RESTING, 0.25))
 	var node: IconRect = face.badge_node()
-	TestFixtures.check(res, "a resting merc wears the resting badge centred on the portrait, ramp tinted",
-		face.badge_id() == "status_resting" and node != null and node.position == ((Vector2(48, 48) - node.size) / 2.0).floor()
-			and _same(face.badge_tint(), GuiColors.ramp_color(0.75)) and node.pixel_scale == _fit("status_resting", 48),
+	var corner: Vector2 = Vector2(48 - Icons.CELL, 48 - Icons.CELL)
+	TestFixtures.check(res, "a resting merc wears the resting badge in the bottom right corner, ramp tinted",
+		face.badge_id() == "status_resting" and node != null and node.position == corner
+			and node.size == Vector2(Icons.CELL, Icons.CELL) and node.pixel_scale == 1
+			and _same(face.badge_tint(), GuiColors.ramp_color(0.75)),
 		"%s %s %s" % [face.badge_id(), face.badge_tint(), node.position if node != null else Vector2(-1, -1)])
 	face.pixel_size = 96
-	TestFixtures.check(res, "the badge scales to fit the portrait in whole steps",
-		node != null and node.pixel_scale == _fit("status_resting", 96) and node.size == Vector2(Icons.tex("status_resting", true).get_size() * node.pixel_scale),
-		"scale %d size %s" % [node.pixel_scale if node != null else -1, node.size if node != null else Vector2.ZERO])
+	TestFixtures.check(res, "the badge stays 16 px at pixel scale 1 and follows the corner at a larger portrait",
+		node != null and node.pixel_scale == 1 and node.size == Vector2(Icons.CELL, Icons.CELL)
+			and node.position == Vector2(96 - Icons.CELL, 96 - Icons.CELL),
+		"scale %d size %s pos %s" % [node.pixel_scale if node != null else -1, node.size if node != null else Vector2.ZERO,
+			node.position if node != null else Vector2.ZERO])
+	TestFixtures.check(res, "the badge takes hover but passes clicks on",
+		node != null and node.mouse_filter == Control.MOUSE_FILTER_PASS, "")
+	TestFixtures.check(res, "no tip exists before the first hover", face.tip_node() == null and not face.badge_hovered(), "")
+	node.mouse_entered.emit()
+	var tip: TooltipPanel = face.tip_node()
+	TestFixtures.check(res, "hovering the badge shows the status name and text and clears the name tooltip",
+		tip != null and tip.visible and tip.title_label.text == "Resting"
+			and tip.body_label.text == MercStatusBook.text_of(GuiTypes.MercStatus.RESTING)
+			and face.tooltip_text == "" and face.badge_hovered(),
+		"%s | %s" % [tip.title_label.text if tip != null else "no tip", face.tooltip_text])
+	face.set_merc(_view(GuiTypes.MercStatus.RESTING, 0.25))
+	TestFixtures.check(res, "a set_merc while the badge is hovered keeps the name tooltip clear",
+		face.tooltip_text == "" and tip.visible, face.tooltip_text)
+	node.mouse_exited.emit()
+	TestFixtures.check(res, "leaving the badge hides the tip and restores the merc name tooltip",
+		not tip.visible and face.tooltip_text == "Badge Probe" and not face.badge_hovered(), face.tooltip_text)
+	node.mouse_entered.emit()
+	face.show_badge = false
+	TestFixtures.check(res, "hiding the badge while hovered closes the tip and restores the name tooltip",
+		not tip.visible and face.tooltip_text == "Badge Probe", face.tooltip_text)
+	face.show_badge = true
+	var book_bad: Array[String] = []
+	for status: int in GuiTypes.MercStatus.values():
+		if MercStatusBook.name_of(status) == "" or MercStatusBook.text_of(status) == "":
+			book_bad.append(MercStatusBook.id_of(status))
+	TestFixtures.check(res, "MercStatusBook has a name and text for every status and no warnings",
+		book_bad.is_empty() and MercStatusBook.warnings.is_empty(), "%s %s" % [book_bad, MercStatusBook.warnings])
+	TestFixtures.check(res, "MercStatusBook names the odd job status by its lower snake case key",
+		MercStatusBook.id_of(GuiTypes.MercStatus.ODD_JOB) == "odd_job", MercStatusBook.id_of(GuiTypes.MercStatus.ODD_JOB))
 	face.show_badge = false
 	var off: bool = not face.badge_shown()
 	face.show_badge = true
@@ -420,11 +453,6 @@ static func _case_portrait(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "an applicant shows no badge",
 		hopeful.status == GuiTypes.MercStatus.AVAILABLE and not face.badge_shown(), "status %d" % hopeful.status)
 	face.queue_free()
-
-
-static func _fit(id: String, px: int) -> int:
-	var art: Vector2i = Icons.tex(id, true).get_size()
-	return maxi(1, int(px / float(maxi(art.x, art.y))))
 
 
 static func _case_captive_filter(res: Dictionary, host: Node) -> void:

@@ -1,6 +1,7 @@
 class_name TsvReader
 
 
+#Sheets are plain TSV: a double quote is an ordinary character and a cell never holds a tab.
 static func load_tsv(path: String) -> Array[PackedStringArray]:
 	var rows: Array[PackedStringArray] = []
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -11,7 +12,7 @@ static func load_tsv(path: String) -> Array[PackedStringArray]:
 	AsciiNormalizer.reset_count()
 	var row_index: int = 0
 	while not file.eof_reached():
-		var row: PackedStringArray = file.get_csv_line("\t")
+		var row: PackedStringArray = file.get_line().split("\t")
 		for c: int in range(row.size()):
 			row[c] = AsciiNormalizer.normalize(row[c], source, row_index)
 		rows.append(row)

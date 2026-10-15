@@ -1,5 +1,6 @@
 class_name MapCameraTests extends RefCounted
 #Camera zoom steps, clamps, height damp, fly_to, gate token, input routing, MapSpace round trips and gate update modes.
+#Also the held key pan ramp, key echo, diagonal keys and the drag release fling.
 #Run: godot --headless --path . -- --map-camera-tests
 
 const DT: float = 0.05
@@ -32,7 +33,8 @@ static func run(host: Node) -> bool:
 	_case_clamp(res, cam)
 	_case_damp(res, cam, spy)
 	_case_fly(res, cam)
-	_case_input(res, cam, vp.get_node("Input") as MapCameraInput)
+	_case_input(res, cam, vp.get_node("Input") as MapCameraInput, spy)
+	_case_pan(res, cam, vp.get_node("Input") as MapCameraInput, spy)
 	vp.queue_free()
 	await _case_update_mode(res, host)
 	return TestFixtures.summarize(res, "MAP CAMERA")
@@ -164,7 +166,7 @@ static func _case_fly(res: Dictionary, cam: MapCamera) -> void:
 	cam.settle()
 
 
-static func _case_input(res: Dictionary, cam: MapCamera, input: MapCameraInput) -> void:
+static func _case_input(res: Dictionary, cam: MapCamera, input: MapCameraInput, spy: GateSpy) -> void:
 	var wheel: InputEventMouseButton = InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
@@ -179,12 +181,20 @@ static func _case_input(res: Dictionary, cam: MapCamera, input: MapCameraInput) 
 	motion.relative = Vector2(10.0, 0.0)
 	var x: float = cam.target().x
 	TestFixtures.check(res, "drag right moves the target west", input.handle(motion) and cam.target().x < x, str(cam.target()))
+	var held: bool = not cam.is_settled() and not spy.held.has(MapCamera.TOKEN)
+	var d0: int = spy.dirty
+	press.pressed = false
+	input.handle(press)
+	TestFixtures.check(res, "a held drag is unsettled without the gate token; release settles and marks dirty", held
+		and cam.is_settled() and spy.dirty > d0 and not spy.held.has(MapCamera.TOKEN), "held %s dirty %d" % [held, spy.dirty - d0])
+	press.pressed = true
+	input.handle(press)
 	cam.locked = true
 	var at: Vector2 = cam.target()
 	var used: bool = input.handle(motion) or input.handle(wheel)
 	var kept: bool = cam.target() == at and cam.zoom_target() == z - MapConst.ZOOM_STEP
 	TestFixtures.check(res, "locked camera ignores input", not used and kept, str(cam.target()))
-	TestFixtures.check(res, "lock drops the drag", not input.is_dragging(), "")
+	TestFixtures.check(res, "lock drops the drag", not input.is_dragging() and cam.is_settled(), "")
 	cam.locked = false
 
 
@@ -231,3 +241,158 @@ static func _watch(host: Node, vp: SubViewport, secs: float) -> int:
 		if vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
 			busy += 1
 	return busy
+
+
+#Held keys ramp to full speed, ease out, combine diagonally and ignore OS echo; a drag release flings within the cap.
+static func _case_pan(res: Dictionary, cam: MapCamera, input: MapCameraInput, spy: GateSpy) -> void:
+	var r: Rect2i = MapConst.PLAY_RECT
+	var mid: Vector2 = Vector2(r.get_center())
+	var west: Vector2 = Vector2(r.position.x + 100.0, mid.y)
+	for _i: int in 8:
+		cam.zoom_step(-1)
+	_pan_reset(cam, input, mid)
+	input.handle(_key_ev(KEY_RIGHT, true, false))
+	input.handle(_key_ev(KEY_UP, true, false))
+	_input_steps(input, 10)
+	var d: Vector2 = cam.target() - mid
+	var sp: float = sin(deg_to_rad(MapConst.CAM_PITCH_DEG))
+	var even: bool = absf(absf(d.x) - absf(d.y) * sp) <= absf(d.x) * 0.01
+	TestFixtures.check(res, "right and up held pan diagonally at equal screen speed", d.x > 0.0 and d.y < 0.0 and even, str(d))
+	_pan_reset(cam, input, west)
+	input.handle(_key_ev(KEY_RIGHT, true, false))
+	var dx: PackedFloat32Array = _step_dx(cam, input, 21)
+	var rising: bool = true
+	for i: int in range(1, 20):
+		rising = rising and dx[i] > dx[i - 1]
+	TestFixtures.check(res, "held key speed ramps up over the first second", rising and dx[0] > 0.0, str(dx.slice(0, 4)))
+	var full: float = MapCameraInput.key_speed_img(MapConst.ZOOM_MIN)
+	var rate: float = dx[20] / DT
+	var at_rate: bool = absf(rate - float(r.size.x) / 3.0) <= full * 0.02 and cam.zoom() == MapConst.ZOOM_MIN
+	TestFixtures.check(res, "full key speed crosses the play rect in 3 s at zoom out", at_rate, "%.1f img px/s" % rate)
+	TestFixtures.check(res, "a held key pan holds the gate token", spy.held.has(MapCamera.TOKEN), "")
+	input.handle(_key_ev(KEY_RIGHT, false, false))
+	var out: PackedFloat32Array = _step_dx(cam, input, 6)
+	var easing: bool = out[0] < dx[20] and out[5] == 0.0
+	for i: int in range(1, 6):
+		easing = easing and (out[i] < out[i - 1] or out[i] == 0.0)
+	TestFixtures.check(res, "key release eases out and stops within 0.3 s", easing, str(out))
+	cam.step(DT)
+	var freed: bool = not spy.held.has(MapCamera.TOKEN) and not cam.is_moving()
+	TestFixtures.check(res, "stopped key pan releases the gate token", freed, "")
+	_pan_reset(cam, input, mid)
+	input.handle(_key_ev(KEY_RIGHT, true, false))
+	var plain: float = _step_dx(cam, input, 4)[3]
+	_pan_reset(cam, input, mid)
+	input.handle(_key_ev(KEY_RIGHT, true, false))
+	var echoed: float = 0.0
+	var still: bool = true
+	for _i: int in 4:
+		var at: Vector2 = cam.target()
+		input.handle(_key_ev(KEY_RIGHT, true, true))
+		input.handle(_key_ev(KEY_RIGHT, true, true))
+		still = still and cam.target() == at
+		input.step(DT)
+		echoed = cam.target().x - at.x
+	var why: String = "%.3f vs %.3f" % [echoed, plain]
+	TestFixtures.check(res, "key echo adds no displacement", still and is_equal_approx(echoed, plain), why)
+	_case_fling(res, cam, input, west)
+
+
+static func _case_fling(res: Dictionary, cam: MapCamera, input: MapCameraInput, west: Vector2) -> void:
+	var cap: float = float(MapConst.PLAY_RECT.size.x) * MapCameraInput.FLING_MAX_FRAC
+	var k: float = input.band_to_img(cam, Vector2.RIGHT).x
+	_pan_reset(cam, input, west)
+	_stroke(input, 3.0 * cap / MapCameraInput.FLING_TAU / k)
+	var at: Vector2 = cam.target()
+	var flung: bool = input.is_flinging()
+	for _i: int in 400:
+		if not input.is_flinging():
+			break
+		input.step(DT)
+	var travel: float = cam.target().distance_to(at)
+	var why: String = "travel %.1f, cap %.1f" % [travel, cap]
+	TestFixtures.check(res, "hard drag release flings at most half and at least a quarter of the map", flung
+		and travel <= cap + 0.5 and travel >= cap * 0.5, why)
+	_pan_reset(cam, input, west)
+	_stroke(input, MapCameraInput.FLING_MIN * 0.5 / k)
+	TestFixtures.check(res, "slow drag release does not fling", not input.is_flinging(), "")
+	_pan_reset(cam, input, west)
+	_stroke(input, 3.0 * cap / MapCameraInput.FLING_TAU / k)
+	_input_steps(input, 3)
+	input.handle(_drag_ev(true))
+	at = cam.target()
+	input.step(DT)
+	var stopped: bool = not input.is_flinging() and cam.target() == at
+	input.handle(_drag_ev(false))
+	TestFixtures.check(res, "a mouse press stops a fling", stopped and not input.is_flinging(), str(cam.target() - at))
+	_pan_reset(cam, input, west)
+	input.handle(_key_ev(KEY_DOWN, true, false))
+	_input_steps(input, 3)
+	_stroke(input, 3.0 * cap / MapCameraInput.FLING_TAU / k)
+	var both: bool = input.is_flinging() and input.key_ramp() > 0.0
+	cam.locked = true
+	input.step(DT)
+	at = cam.target()
+	input.step(DT)
+	var idle: bool = both and not input.is_flinging() and input.key_ramp() == 0.0 and cam.target() == at
+	TestFixtures.check(res, "a locked camera stops the fling and the key ramp", idle, "both %s" % both)
+	cam.locked = false
+	_pan_reset(cam, input, Vector2(MapConst.PLAY_RECT.get_center()))
+
+
+#Presses the drag button and moves it left by band_px_s band px/s over two steps, then releases.
+static func _stroke(input: MapCameraInput, band_px_s: float) -> void:
+	var pos: Vector2 = Vector2(MapConst.BAND_SIZE) * 0.5
+	var press: InputEventMouseButton = _drag_ev(true)
+	press.position = pos
+	input.handle(press)
+	input.step(DT)
+	for _i: int in 2:
+		var mm: InputEventMouseMotion = InputEventMouseMotion.new()
+		mm.relative = Vector2(-band_px_s * DT, 0.0)
+		pos += mm.relative
+		mm.position = pos
+		input.handle(mm)
+		input.step(DT)
+	var up: InputEventMouseButton = _drag_ev(false)
+	up.position = pos
+	input.handle(up)
+
+
+#A lock drops held keys, ramp and fling; the camera then settles at p with the gate token released.
+static func _pan_reset(cam: MapCamera, input: MapCameraInput, p: Vector2) -> void:
+	cam.locked = true
+	input.step(DT)
+	cam.locked = false
+	cam.set_target(p)
+	cam.settle()
+	cam.step(DT)
+
+
+static func _step_dx(cam: MapCamera, input: MapCameraInput, n: int) -> PackedFloat32Array:
+	var out: PackedFloat32Array = PackedFloat32Array()
+	for _i: int in n:
+		var x: float = cam.target().x
+		input.step(DT)
+		out.append(cam.target().x - x)
+	return out
+
+
+static func _input_steps(input: MapCameraInput, n: int) -> void:
+	for _i: int in n:
+		input.step(DT)
+
+
+static func _key_ev(code: Key, pressed: bool, echo: bool) -> InputEventKey:
+	var e: InputEventKey = InputEventKey.new()
+	e.keycode = code
+	e.pressed = pressed
+	e.echo = echo
+	return e
+
+
+static func _drag_ev(pressed: bool) -> InputEventMouseButton:
+	var e: InputEventMouseButton = InputEventMouseButton.new()
+	e.button_index = MapCameraInput.DRAG_BUTTON
+	e.pressed = pressed
+	return e

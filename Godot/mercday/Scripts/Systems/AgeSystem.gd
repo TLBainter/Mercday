@@ -47,7 +47,7 @@ static func age_third(lo: int, hi: int, third: int) -> Array[int]:
 #Rolls the designer's band table and returns a uniform age inside the third it picked.
 static func roll_age(le: int) -> int:
 	var bands: Dictionary = age_bands(le)
-	var r: float = randf() * 100.0
+	var r: float = Rng.rand_float() * 100.0
 	var pick: Array[int] = []
 	if r < 10.0:
 		pick = age_third(int(bands["young_lo"]), int(bands["young_hi"]), 1)
@@ -61,7 +61,7 @@ static func roll_age(le: int) -> int:
 		pick = age_third(int(bands["adult_lo"]), int(bands["adult_hi"]), 2)
 	else:
 		pick = age_third(int(bands["adult_lo"]), int(bands["adult_hi"]), 1)
-	return clampi(randi_range(pick[0], pick[1]), 0, le)
+	return clampi(Rng.rand_range_i(pick[0], pick[1]), 0, le)
 
 
 #The higher life expectancy of a hybrid's two ancestries; -1 when neither ancestry has one.
@@ -76,7 +76,7 @@ static func life_expectancy_for(merc: MercenaryData) -> int:
 static func step_age(merc: MercenaryData) -> void:
 	var le: int = life_expectancy_for(merc)
 	if le <= 0:
-		merc.age = randi_range(AGELESS_MIN_AGE, AGELESS_MAX_AGE)
+		merc.age = Rng.rand_range_i(AGELESS_MIN_AGE, AGELESS_MAX_AGE)
 		merc.age_category = AGE_ADULT
 		return
 	merc.age = roll_age(le)
@@ -113,7 +113,7 @@ static func _scale_xp(merc: MercenaryData, percent: int) -> void:
 #Moves one named core stat by delta; a stat that would break the floor or its maximum is skipped.
 static func _shift_core_stat(merc: MercenaryData, keys: Array[String], delta: int, floor_value: int) -> void:
 	var order: Array[String] = keys.duplicate()
-	order.shuffle()
+	Rng.shuffle(order)
 	for key: String in order:
 		var cur: int = int(merc.stats.get(key, 0))
 		var cap: int = int(merc.max_stats.get("max_" + key, 0))

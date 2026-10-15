@@ -10,9 +10,10 @@ the Principality of	Rossade	Rossade	Forestry	Fainarr	Carpenter's	Fisherman's	Woo
 the Principality of	Buern	Buern	Nautical	Fainarr	Trapper's	Tracker's	Fisherman's	Athletics (Vigor)	Resist (Vigor)	Grace (Dexterity)	Above 25	Human	Human	Conquest	Bastard	Soldier	Watchman	Orc	Fairy	Buernish	Elzveir		Country	Forest
 the Principality of	Vaernebo	Vaernebo	Tactics	Fainarr	Shipwright's	Blacksmith's	Armorer's	Spellcast (Cognition)	Speech (Wile)	Resist (Vigor)	Below 0	Human	Human	Conquest	Bastard	Soldier	Watchman	Orc	Fairy	Vaernish	Elzveir		Country	Snowy
 the Corrupted Lands of	Cyfrolaef	Cyfrolaef	Unknowables	Primeval	Scavenger's	Archaeologist's	Navigator's	Spellcast (Vigor)	Resist (Vigor)	Grace (Dexterity)	0	Moet	Hibridia	Eldritch	Immune	Merc	Deserter	Fairy	Orc	Cyfrian	Elzveir		Country	Marsh
-the	Gledd Sea	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Below 0	Daemonborn	Dwarf	Leviathan	Plunder	Sailor	Trader	Elf	Steeljoint	Navalborn	Aen		Area	Sea
-the	Marric Sea	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Above 0	Orc	Dwarf	Eygwon	Plunder	Sailor	Trader	Human	Steeljoint	Navalborn	Aen		Area	Sea
-the	Halen Ocean	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Above 0	Hibridia	Orc	Amphibifolk	Eygwon	Sailor	Trader	Moet	Steeljoint	Navalborn	Aen		Area	Sea
+	Open Water																				Elzveir		Area	Open Water
+the	Gledd Sea	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Below 0	Daemonborn	Dwarf	Leviathan	Plunder	Sailor	Trader	Elf	Steeljoint	Navalborn	Open Water		Area	Open Water
+the	Marric Sea	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Above 0	Orc	Dwarf	Eygwon	Plunder	Sailor	Trader	Human	Steeljoint	Navalborn	Open Water		Area	Open Water
+the	Halen Ocean	Oceanography	Nautical	Sea	Shipwright's	Navigator's	Diver's	Intuition (Cognition)	Notice (Cognition)	Grace (Dexterity)	Above 0	Hibridia	Orc	Amphibifolk	Eygwon	Sailor	Trader	Moet	Steeljoint	Navalborn	Open Water		Area	Open Water
 the Domain of Darkness,	Umbra	Umbra	Cavern	Domain Walking	Cartographer's	Navigator's	Miner's	Resist (Vigor)	Notice (Cognition)	Intuition (Cognition)	0	Orc	Moet	Tunneler	Vaettir	Artisan	Deserter	Fairy	Human	Umbral	Intradomain		Domain	Cavern
 the Domain of Spirits,	Spectral	Spectral	Ethereal	Domain Walking	Exorcist's	Missionary's	Mortician's	Resist (Wile)	Resist (Cognition)	Presence (Wile)	Below 0	Daemonborn	Daemonborn	Sanguine	Angelic	Cultist	Mortician	Human	Gnome	Etherean	Intradomain		Domain	Sky
 the Domain of Demons,	Hel	Hel	Daemon	Domain Walking	Exorcist's	Survivalist's	Missionary's	Resist (Vigor)	Presence (Wile)	Resist (Wile)	Above 50	Daemonborn	Elf	Hel	Brimstone	Cultist	Shamed	Dwarf	Fairy	Helborn	Intradomain		Domain	Volcanic
@@ -32,3 +33,223 @@ Capital of Vaernebo,	Okun	Vaernebo	Fainarr	Snowy	Shipwright's	Engineer's	Scout's
 Beneath the Capital of Aerdis,	Undercity	Chivalry	Magic	Aerdis	Brewer's	Cartomancer's	Gardener's	Intuition (Cognition)	Performance (Wile)	Performance (Dexterity)		Elf	Human			Soldier	Alumni			Undercity	Aerdis		Settlement	Urban
 Beneath the Capital of Kathaya,	Kahfald Dungeons	Diplomacy	Tactics	Desert	Shipwright's	Book Binder's	Fisherman's	Intuition (Wile)	Intuition (Cognition)	Resist (Wile)						Bartender	Merc				Kathaya		Area	Dungeon
 Beneath the Capital of Aldurstein,	Austyg Catacombs	Colosseum	Snowy	Diplomacy	Blacksmith's	Armorer's	Mount Tack	Athletics (Vigor)	Attack (Vigor)	Speech (Wile)		Gaian	Gaian	Arctic	Arctic	Gladiator	Soldier				Aldurstein		Area	Dungeon
+	Fjord Diviir										Above 0										Miliim, Cyfrolaef		Area	Water
+	Gulf of Buern										Above 25										Buern		Area	Water
+	Bay of Intaer										Above 25										Aerdis		Area	Water
+	Gaeti's Bight										Above 25										Aerdis, Zukei		Area	Water
+	Faisal's Eye										Above 25										Open Water		Area	Open Water
+	Lover's Branch										Above 25										Open Water		Area	Open Water
+	Sidara's Lake										Above 50										Open Water		Area	Open Water
+	Yahn Bay										Above 50										Kathaya		Area	Water
+	Abmaw Bank										Above 50										Kathaya		Area	Water
+	Chwahwr										0										Cyfrolaef, Buern		Area	Waterlogged Chaos Ruin
+	Karina's Bay										Above 50										Suorr		Area	Water
+	Baraka Fjord										Below -50										Aldurstein, Suorr		Area	Water
+	Ushiin Cove										Above 0										Zukei		Area	Water
+	Aldur's Fangs										Below 0										Open Water		Area	Open Water
+	Rossian Channel										Above 25										Open Water		Area	Open Water
+	Robi Cove										Above 0										Zukei		Area	Water
+	Glimmerglen Spout										Above 0										Zukei, Aerdis		Area	Water
+	Zamstrov Isles										Below 0										Vaernebo		Area	Snowy
+	Belameir Icefield										Below 0										Vaernebo		Area	Snowy
+	Bair Taiga										Above 0										Miliim, Vaernebo		Area	Snowy Forest
+	Leonov's Rest										Above 0										Miliim		Area	Hill
+	Batalkan										Below 0										Vaernebo		Area	Mountain
+	Leonov's Landing										Below 0										Vaernebo		Area	Snowy
+	Vaern Pass										Below 0										Vaernebo, Miliim		Area	Mountain
+	Behlwood										Below 0										Vaernebo, Miliim		Area	Snowy Forest
+	Rozhi's Shieldwall										Above 0										Miliim, Vaernebo		Area	Mountain
+	Nortmol										Above 50										Suorr		Area	Plain
+	Forlog Pines										Below -50										Aldurstein		Area	Snowy Forest
+	Molbroto Tundra										Below -50										Aldurstein		Area	Snowy
+	Spine of Aldur										Below -50										Aldurstein, Copari		Area	Mountain
+	Toppuran Spires										Above 25										Copari		Area	Mountain
+	Rotbreach										Above 25										Copari		Area	Mountain
+	Avala's Rest										Below 0										Rossade		Area	Mountain
+	Lugnaf Boreal										Below 0										Rossade		Area	Snowy Forest
+	Kitazu Peninsula										Above 0										Zukei		Area	Snowy
+	Lazia										Above 25										Copari		Area	Plain
+	Plains of Ushu										Above 0										Zukei		Area	Plain
+	Moru Thicket										Above 0										Zukei		Area	Forest
+	Nonamian Hills										Above 0										Zukei		Area	Mountain
+	Ebul										Above 50										Suorr		Area	Marsh
+	Suorran Plains										Above 50										Suorr		Area	Plain
+	Iyaad's Pass										Above 50										Suorr		Area	Mountain
+	Indra's Shield										Above 50										Suorr, Kathaya		Area	Mountain
+	Indra's Blade										Above 50										Suorr		Area	Mountain
+	Abmar Desert										Above 50										Kathaya		Area	Desert
+	Tiir Savanna										Above 50										Kathaya		Area	Plain
+	Tiir Wood										Above 25										Copari		Area	Forest
+	Kathayan Grassland										Above 50										Kathaya		Area	Plain
+	Bardholt										Above 25										Aerdis		Area	Rain Forest
+	Miru Pass										Above 25										Aerdis		Area	Mountain
+	Tengoshi Forest										Above 25										Aerdis		Area	Rain Forest
+	The Glassar										Above 25										Aerdis		Area	Rain Forest
+	Lecaille's Ridge										Above 25										Aerdis		Area	Cliff
+	Westwood										Above 25										Buern		Area	Forest
+	Westreach										Above 25										Buern		Area	Mountain
+	Esther Savannah										Above 25										Buern, Aerdis		Area	Plain
+	Erakha Wood										Above 25										Buern		Area	Forest
+	Divine Reach										0										Cyfrolaef		Area	Mountain
+	Divine Wall										Above 25										Buern, Aerdis		Area	Mountain
+	Nathair's Prairie										Above 25										Aerdis		Area	Plain
+	Muhl Flats										Above 0										Miliim		Area	Plain
+	Muhlmound										Above 0										Miliim, Cyfrolaef		Area	Plain
+	Ultimsicao										Above 0										Miliim, Cyfrolaef		Area	Wasteland
+	Ridge Mpevan										0										Cyfrolaef		Area	Mountain
+	Pretan Sands										Above 0										Miliim, Cyfrolaef		Area	Desert
+	Yrspholahs										0										Cyfrolaef		Area	Chaos Ruin
+	Effarswyd										0										Cyfrolaef		Area	Valley
+	Mt. Zakiya										Above 0										Miliim		Area	Volcanic
+	Leandra's Breach										Above 50										Suorr, Miliim		Area	Cliff
+	Birlihk Freshet										Below 0										Vaernebo, Miliim		Area	Water
+	Kilioref West										Above 0										Miliim		Area	Water
+	Birlihk South										Above 0										Miliim		Area	Water
+	Kilioref River										Above 50										Suorr		Area	Water
+	Kilioref South										Above 0										Miliim, Suorr		Area	Water
+	Ehdeth River										Above 50										Suorr		Area	Water
+	Crawdflow										Above 50										Suorr		Area	Water
+	Corru River										Above 25										Buern		Area	Water
+	Corru West										Above 25										Buern, Cyfrolaef		Area	Water
+	Aisling Rapids										Above 25										Aerdis		Area	Water
+	Aisling Falls										Above 25										Aerdis		Area	Water
+	Ogham's Run										Above 25										Aerdis		Area	Water
+	Tsukika										Above 0										Zukei		Area	Water
+	Hoshiza										Above 0										Zukei		Area	Water
+	Gokmagam										Below 0										Rossade		Area	Water
+	Kuzeylkovan										Below 0										Rossade, Copari		Area	Water
+	Fjordvein Tributary										Below -50										Aldurstein, Copari		Area	Water
+	Fjordvein South										Above 25										Copari		Area	Water
+	Fjordeluun										Above 50										Kathaya		Area	Water
+	Serpent Demarais										Above 50										Kathaya, Suorr		Area	Water
+	Serpent's Tongue										Above 50										Kathaya		Area	Water
+	Abbscurite Vein										Above 25										Copari, Suorr, Kathaya		Area	Water
+	Mawlenbyd										0										Cyfrolaef		Area	Water
+	Mtoflow										0										Cyfrolaef		Area	Water
+Capital of Suorr,	Cidmolha										Above 50										Suorr		Settlement	Urban
+	Ostgeln										Below 0										Rossade		Settlement	Urban
+	Zashnik										Below 0										Vaernebo		Settlement	Urban
+	Ostravid										Below 0										Rossade		Settlement	Urban
+	Priliv										Below 0										Vaernebo		Settlement	Urban
+	Strid										Below 0										Rossade		Settlement	Urban
+	Vastgen										Below 0										Rossade		Settlement	Urban
+	Kale Vidneku										Below 0										Vaernebo		Settlement	Urban
+	Boragel										Below 0										Rossade		Settlement	Urban
+	Gelryad										Below 0										Rossade		Settlement	Urban
+	Dromar										Below 0										Rossade		Settlement	Urban
+	Rebnok										Below 0										Vaernebo		Settlement	Urban
+	Norromberg										Below 0										Rossade		Settlement	Urban
+	Bergsvid										Below 0										Rossade		Settlement	Urban
+	Hachbal										Above 25										Buern		Settlement	Urban
+	Norton										Above 25										Buern		Settlement	Urban
+	Waterview										Above 25										Buern		Settlement	Urban
+	Sidara's Edge										Above 25										Buern		Settlement	Urban
+	Erakhaton										Above 25										Buern		Settlement	Urban
+	Erakha's Hollow										Above 25										Buern		Settlement	Urban
+	Westville										Above 25										Buern		Settlement	Urban
+	Northmount										Above 25										Buern		Settlement	Urban
+	Fork										Above 25										Buern		Settlement	Urban
+	Tuckington										Above 25										Buern		Settlement	Urban
+	Taliton										Above 25										Buern		Settlement	Urban
+	Kaltam										Below -50										Aldurstein		Settlement	Urban
+	Durton										Below -50										Aldurstein		Settlement	Urban
+	Sudein										Below -50										Aldurstein		Settlement	Urban
+	Gonj										Below -50										Aldurstein		Settlement	Urban
+	Ora'Luli										Above 25										Copari		Settlement	Urban
+	Ahfand										Below -50										Aldurstein		Settlement	Urban
+	Drekahorn										Below -50										Aldurstein		Settlement	Urban
+	Hjalt										Below -50										Aldurstein		Settlement	Urban
+	Pannor										Above 50										Suorr		Settlement	Urban
+	Vergrur										Below -50										Aldurstein		Settlement	Urban
+	Tanskjol										Below -50										Aldurstein		Settlement	Urban
+	Lemnor										Above 25										Copari		Settlement	Urban
+	Yuzreg										Above 0										Miliim		Settlement	Urban
+	Ukwam										Above 0										Miliim		Settlement	Urban
+	Kazini										Above 0										Miliim		Settlement	Urban
+	Uldescan										Above 50										Suorr		Settlement	Urban
+	Kilm										Above 0										Miliim		Settlement	Urban
+	Lageira										Above 50										Suorr		Settlement	Urban
+	Panvila										Above 50										Suorr		Settlement	Urban
+	Polmun										Above 25										Copari		Settlement	Urban
+	D'Regel										Above 25										Copari		Settlement	Urban
+	Capria										Above 50										Suorr		Settlement	Urban
+	D'Casta										Above 25										Copari		Settlement	Urban
+	Castelo Divirio										Above 50										Suorr		Settlement	Urban
+	Kilsiini										Above 0										Miliim		Settlement	Urban
+	Kimachi										Above 0										Zukei		Settlement	Urban
+	Marvest										Above 25										Copari		Settlement	Urban
+	Nosutan										Above 0										Zukei		Settlement	Urban
+	Ninhar										Above 50										Suorr		Settlement	Urban
+	Shilatur										Above 25										Copari		Settlement	Urban
+	Satizo										Above 25										Copari		Settlement	Urban
+	Lunora										Above 25										Copari		Settlement	Urban
+	Madijara										Above 50										Kathaya		Settlement	Urban
+	Viin										Above 0										Miliim		Settlement	Urban
+	Port Stramtor										Above 25										Copari		Settlement	Urban
+	Raha										Above 50										Kathaya		Settlement	Urban
+	Mjwaka										Above 0										Miliim		Settlement	Urban
+	Prateri										Above 25										Copari		Settlement	Urban
+	Halsoba										Above 0										Zukei		Settlement	Urban
+	Maluvi										Above 25										Copari		Settlement	Urban
+	Marrigwani										Above 0										Miliim		Settlement	Urban
+	Gurulu										Above 25										Copari		Settlement	Urban
+	Almahr										Above 50										Kathaya		Settlement	Urban
+	Caer Baqal										Above 25										Copari		Settlement	Urban
+	Rasaido										Above 0										Zukei		Settlement	Urban
+	Hafna										Above 50										Kathaya		Settlement	Urban
+	Okasu										Above 0										Zukei		Settlement	Urban
+	Erdwadi										Above 50										Kathaya		Settlement	Urban
+	Aliunu										Above 50										Kathaya		Settlement	Urban
+	Reiku										Above 0										Zukei		Settlement	Urban
+	Konago										Above 0										Zukei		Settlement	Urban
+	Pascol										Above 25										Aerdis		Settlement	Urban
+	Achtain										Above 25										Aerdis		Settlement	Urban
+	Hebino										Above 0										Zukei		Settlement	Urban
+	Adalville										Above 25										Aerdis		Settlement	Urban
+	Ancaton										Above 25										Aerdis		Settlement	Urban
+	Alaicost										Above 25										Aerdis		Settlement	Urban
+	Mondtau										Above 0										Zukei		Settlement	Urban
+	Bairao										Above 25										Aerdis		Settlement	Urban
+	Dharsl										Above 25										Aerdis		Settlement	Urban
+	Zetsu										Above 0										Zukei		Settlement	Urban
+	Leitho										Above 25										Aerdis		Settlement	Urban
+	Nanchi										Above 0										Zukei		Settlement	Urban
+	O'Dai										Above 25										Aerdis		Settlement	Urban
+	Reilea										Above 25										Aerdis		Settlement	Urban
+	O'Beil										Above 25										Aerdis		Settlement	Urban
+	Bhrisea										Above 25										Aerdis		Settlement	Urban
+	Folach										Above 25										Aerdis		Settlement	Urban
+	Skolot										Below 0										Vaernebo		Settlement	Urban
+	Anadol Station										Below -50										Aldurstein		Settlement	Urban
+	Bayoubend Station										Above 50										Suorr		Settlement	Urban
+	Lavanta Station										Below -50										Aldurstein		Settlement	Urban
+	Ushoroba Station										Above 0										Miliim		Settlement	Urban
+	Loebleu Station										Above 25										Copari		Settlement	Urban
+	Canopy Junction										Above 50										Suorr		Settlement	Urban
+	Fenwyn Memorial Station										Above 50										Suorr		Settlement	Urban
+	Cypress Junction										Above 50										Suorr		Settlement	Urban
+	Majii Junction										Above 0										Miliim		Settlement	Urban
+	Voidela Station										Above 25										Copari		Settlement	Urban
+	Alcazar Central Station										Above 50										Kathaya		Settlement	Urban
+	Sierra Station										Above 50										Kathaya		Settlement	Urban
+	Bardsborough Station										Above 25										Aerdis		Settlement	Urban
+	Dukstalon Memorial Station										Above 25										Aerdis		Settlement	Urban
+	Temple of Stars										Below 0										Vaernebo		Settlement	Urban
+	Roserun Temple										Below -50										Aldurstein		Settlement	Urban
+	Temple of War										Below 0										Rossade		Settlement	Urban
+	Temple of the Drunkard										Above 50										Suorr		Settlement	Urban
+	Temple of Dragons										Above 25										Buern		Settlement	Urban
+	Temple of Knowledge										Above 25										Aerdis		Settlement	Urban
+	Temple of the Dead										Above 25										Aerdis		Settlement	Urban
+	Temple of Shadows										Above 25										Aerdis		Settlement	Urban
+	Temple of Life										Above 25										Aerdis		Settlement	Urban
+	Church of Eternal Night										Above 25										Aerdis		Settlement	Urban
+	Temple of Elements										Above 25										Aerdis		Settlement	Urban
+	Mlinzjia										Above 25										Copari		Settlement	Cavern
+	Kardmen Deep										Below -50										Aldurstein		Settlement	Cavern
+	Aerdan South										Above 25										Aerdis		Settlement	Urban
+	Bleeding Mountain										Above 25										Copari		Area	Mountain
+	Marida Station										Above 0										Miliim		Settlement	Urban
+	Petalshore										Above 25										Aerdis		Area	Water
+	Shadetrail										Above 0										Zukei		Area	Haunted Forest
+	Snout of Revansa										Above 25										Buern		Area	Volcanic

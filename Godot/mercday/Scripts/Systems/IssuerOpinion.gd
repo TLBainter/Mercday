@@ -76,6 +76,16 @@ static func satisfaction(id: int) -> int:
 	return int(_seat(id).get("satisfaction", SAT_UNKNOWN))
 
 
+#Mean satisfaction over every seat; SAT_UNKNOWN when the store holds none.
+static func mean_satisfaction() -> float:
+	if seats.is_empty():
+		return float(SAT_UNKNOWN)
+	var total: int = 0
+	for id: int in ids():
+		total += satisfaction(id)
+	return float(total) / float(seats.size())
+
+
 static func face(id: int) -> int:
 	var steps: int = roundi(satisfaction(id) / float(SAT_PER_FACE))
 	return clampi(steps - FACE_OFFSET, ClientRegistry.REL_MIN, ClientRegistry.REL_MAX)

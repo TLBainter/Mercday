@@ -273,7 +273,7 @@ func status_of(uid: int) -> int:
 		if record != null and record.reason == GameState.REMOVED_DEFECTED:
 			return GuiTypes.MercStatus.DEFECTED
 		return GuiTypes.MercStatus.DEAD
-	if merc.is_dead:
+	if merc.is_dead and not GameState.hides_death(merc):
 		return GuiTypes.MercStatus.DEAD
 	if SalarySystem.is_captive(merc):
 		return GuiTypes.MercStatus.CAPTURED

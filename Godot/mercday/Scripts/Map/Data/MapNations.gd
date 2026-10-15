@@ -14,6 +14,11 @@ const RIM_BY_SHORT: Dictionary = {
 	"Copari": Color("#9b4dff"), "Zukei": Color("#ff2fd6"), "Kathaya": Color("#ff3b30"),
 	"Miliim": Color("#ff8a1f"), "Suorr": Color("#a7adb8"),
 }
+const LABEL_COLORS: Dictionary = {
+	"Vaernebo": "#4fd35a", "Rossade": "#4fd35a", "Buern": "#4fd35a", "Aerdis": "#2fe0cf", "Aldurstein": "#f2b51d",
+	"Copari": "#9b4dff", "Zukei": "#ff2fd6", "Kathaya": "#ff3b30", "Miliim": "#ff8a1f", "Suorr": "#6e7480",
+	"Cyfrolaef": "#3a1458",
+}
 const WHITE_OUTLINE: PackedStringArray = ["Kathaya", "Aldurstein", "Copari", "Zukei", "Suorr", "Cyfrolaef"]
 const GLOW_YELLOW := Color("#ffd95a")
 const GLOW_WHITE := Color("#fff6e6")
@@ -41,6 +46,11 @@ static func short_name_of(id: int) -> String:
 
 static func rim_color(id: int) -> Color:
 	return RIM_BY_SHORT.get(short_name_of(id), RIM_DEFAULT)
+
+
+static func label_color(id: int) -> Color:
+	var hex: String = LABEL_COLORS.get(short_name_of(id), "")
+	return Color(hex) if not hex.is_empty() else MapConst.SETTLEMENT_TINT
 
 
 static func outline_white(id: int) -> bool:

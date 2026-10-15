@@ -7,7 +7,8 @@ class_name VacationDays
 const LATE_CALL_OFF_MINUTE := 480
 
 
-#Step 1: each TAKEN row whose day before this one is a vacation day counts it for a living merc; returns their uids.
+#Each TAKEN row whose day before this one is a vacation day counts it for a living or hidden-dead merc;
+#returns their uids.
 static func count(book: VacationBook, day: int) -> Array[int]:
 	var out: Array[int] = []
 	for req: VacationRequest in book.rows:
@@ -16,7 +17,7 @@ static func count(book: VacationBook, day: int) -> Array[int]:
 		if day - 1 < req.start_day or day - 1 > req.end_day():
 			continue
 		var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not GameState.hides_death(merc)):
 			continue
 		req.counted += 1
 		out.append(req.merc_uid)
@@ -24,10 +25,11 @@ static func count(book: VacationBook, day: int) -> Array[int]:
 
 
 #Step 0b (card 649): every live row of a merc that died or left the roster closes CANCELLED with no mail.
+#A death the results screen has not told yet keeps the rows.
 static func close_gone(book: VacationBook) -> void:
 	for req: VacationRequest in book.rows:
 		var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
-		if req.is_live() and (merc == null or merc.is_dead):
+		if req.is_live() and (merc == null or (merc.is_dead and not GameState.hides_death(merc))):
 			_drop(book, req)
 
 
@@ -43,7 +45,7 @@ static func start(book: VacationBook, day: int) -> void:
 		if req.state != VacationRequest.State.APPROVED or GameState.is_queued(req.merc_uid):
 			continue
 		var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not GameState.hides_death(merc)):
 			_drop(book, req)
 		elif merc.missing_since >= 0 or not RestSystem.is_idle(merc):
 			cancel(book, req)
@@ -74,7 +76,7 @@ static func release_held(book: VacationBook, uids: Array[int], minute: int) -> v
 		if req.start_day > today or req.end_day() < today:
 			continue
 		var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not GameState.hides_death(merc)):
 			continue
 		if minute - today * CampaignClock.MINUTES_PER_DAY >= LATE_CALL_OFF_MINUTE and not _shift_late(book, req):
 			continue
@@ -141,10 +143,12 @@ static func book_row(book: VacationBook, uid: int, start_day: int, days: int, to
 	book.changed.emit()
 
 
-#Every merc the guild employs and that lives, captives included; the fired and the dead never count.
+#Every merc the guild employs and that lives, captives included; the fired and the dead never count, though a death
+#the results screen has not told yet still does.
 static func employed() -> Array[MercenaryData]:
 	var out: Array[MercenaryData] = []
 	for merc: MercenaryData in GameState.mercs:
-		if merc != null and not merc.is_dead and not BenefitsManager.fired.has(merc.merc_uid):
+		if merc != null and (not merc.is_dead or GameState.hides_death(merc)) \
+				and not BenefitsManager.fired.has(merc.merc_uid):
 			out.append(merc)
 	return out

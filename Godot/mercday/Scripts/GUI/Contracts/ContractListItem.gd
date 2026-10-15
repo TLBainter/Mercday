@@ -111,7 +111,7 @@ func _on_exited() -> void:
 #Only a posting still on offer can run out of time, so a settled or running one never flashes.
 static func pulses(row: ContractView) -> bool:
 	return row != null and row.status == GuiTypes.ContractStatus.AVAILABLE \
-		and row.urgency == GuiTypes.Urgency.HIGH
+		and row.urgency >= GuiTypes.Urgency.HIGH
 
 
 #Completed, Failed, Expired and Rejected postings are closed; the filter hides each one unless its

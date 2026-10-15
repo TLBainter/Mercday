@@ -19,6 +19,12 @@ const CATEGORY_MATCH_FACTOR := 1.5
 const LOW_POOL_FACTOR := 1.5
 const NON_CASTER_SPELLCAST_FACTOR := 0.25
 const CIRCUMSTANCE_FACTOR_CAP := 2.0
+#Record captions for the picks that move no number: words only, no total. The log keeps its own.
+const SKILL_POINT_NOTE := "Skill point banked"
+const TRADITION_POINT_NOTE := "Tradition skill point banked"
+const SKILL_TREE_NOTE := "Class skill tree unlocked"
+const BANKED_NOTE := "Experience point banked"
+const CIRCUMSTANCE_NOTE := "Circumstance %s"
 const MAGIC_POINT_BOOST := "Maximum Magic Points"
 const SPELLCAST_PREFIX := "Spellcast ("
 
@@ -60,6 +66,7 @@ static func on_level(merc: MercenaryData, level: int) -> Array[String]:
 		merc.skill_points += 1
 		merc.level_up_log.append({"level": level, "tier": "Schedule",
 			"option": "schedule_skill_point", "detail": "total %d" % merc.skill_points})
+		GainRecord.note(merc, SKILL_POINT_NOTE)
 		lines.append("SKILL POINT: %s L%d total %d" % [merc.merc_name, level, merc.skill_points])
 	if is_experience_level(level):
 		var picks: int = 1 + merc.banked_experience_points
@@ -71,6 +78,7 @@ static func on_level(merc: MercenaryData, level: int) -> Array[String]:
 				merc.banked_experience_points += picks - _i
 				lines.append("EXPERIENCE POINT BANKED: %s L%d no option, banked %d"
 					% [merc.merc_name, level, merc.banked_experience_points])
+				GainRecord.note(merc, BANKED_NOTE)
 				break
 			var drawn: Dictionary = _draw_entry(pool)
 			var row: Dictionary = drawn.get("row", {}) as Dictionary
@@ -214,23 +222,30 @@ static func _apply(merc: MercenaryData, row: Dictionary) -> Dictionary:
 			return _apply_lifepath(merc)
 		"skill_point":
 			merc.skill_points += 1
+			GainRecord.note(merc, SKILL_POINT_NOTE)
 			return _granted("skill points %d" % merc.skill_points)
 		"tradition_skill_point":
 			merc.tradition_skill_points += 1
+			GainRecord.note(merc, TRADITION_POINT_NOTE)
 			return _granted("tradition skill points %d" % merc.tradition_skill_points)
 		"class_skill_tree":
 			merc.class_skill_trees += 1
+			GainRecord.note(merc, SKILL_TREE_NOTE)
 			return _granted("class skill trees %d" % merc.class_skill_trees)
 		"bank":
 			merc.banked_experience_points += 1
+			GainRecord.note(merc, BANKED_NOTE)
 			return _granted("banked %d" % merc.banked_experience_points)
 	return _missed("no effect")
 
 
 static func _apply_pool(merc: MercenaryData, key: String, label: String) -> String:
+	var before: int = int(merc.stats.get(key, 0))
 	StatCalculator.add_flat(merc, key, 1.0)
 	StatCalculator.refresh(merc)
-	return "%s %d" % [label, int(merc.stats.get(key, 0))]
+	var after: int = int(merc.stats.get(key, 0))
+	GainRecord.stat(merc, key, before, after)
+	return "%s %d" % [label, after]
 
 
 static func _apply_attribute(merc: MercenaryData, option: String) -> Dictionary:
@@ -242,7 +257,9 @@ static func _apply_attribute(merc: MercenaryData, option: String) -> Dictionary:
 	StatCalculator.prime(merc)
 	merc.stat_bonuses[key] = float(merc.stat_bonuses.get(key, 0.0)) + 1.0
 	StatCalculator.refresh(merc)
-	return _granted("%s %d to %d" % [key, before, int(merc.stats.get(key, 0))])
+	var after: int = int(merc.stats.get(key, 0))
+	GainRecord.stat(merc, key, before, after)
+	return _granted("%s %d to %d" % [key, before, after])
 
 
 static func _apply_circumstance(merc: MercenaryData) -> Dictionary:
@@ -253,6 +270,7 @@ static func _apply_circumstance(merc: MercenaryData) -> Dictionary:
 	StatCalculator.prime(merc)
 	merc.circumstance_flags[display] = true
 	StatCalculator.refresh(merc)
+	GainRecord.note(merc, CIRCUMSTANCE_NOTE % display)
 	return _granted(display)
 
 
@@ -263,8 +281,10 @@ static func _apply_utility(merc: MercenaryData, want_knowledge: bool, want_tool:
 		return _missed("no trait")
 	if str(pick.get("kind", "")) == "knowledge":
 		merc.knowledges.append(data)
+		GainRecord.named(merc, "knowledges", data.utility_name)
 		return _granted("knowledge %s" % data.utility_name)
 	merc.tools.append(data)
+	GainRecord.named(merc, "tools", data.utility_name)
 	return _granted("tool %s" % data.utility_name)
 
 
@@ -276,12 +296,16 @@ static func _apply_gear_perk(merc: MercenaryData) -> Dictionary:
 	perks.assign(pick.get("perks", []) as Array)
 	if perks.is_empty():
 		return _missed("no gear perk")
-	var perk: TraitData = perks[randi() % perks.size()]
+	var perk: TraitData = perks[Rng.rand_int() % perks.size()]
 	var kind: String = str(pick.get("kind", ""))
+	var added: String = ""
 	if kind == "weapon":
-		PerkGrants.grant_weapon_perk(merc, perk, "level up")
+		added = PerkGrants.grant_weapon_perk(merc, perk, "level up")
 	else:
-		PerkGrants.grant_armor_perk(merc, perk, "level up")
+		added = PerkGrants.grant_armor_perk(merc, perk, "level up")
+	#An empty return means the merc already held the perk, so the point granted nothing.
+	if added == "":
+		return _missed("no gear perk")
 	return _granted("%s %s perk %s" % [kind, str(pick.get("key", "")), perk.trait_name])
 
 
@@ -299,7 +323,7 @@ static func _apply_lifepath(merc: MercenaryData) -> Dictionary:
 			tied.append(lp)
 		elif score == best:
 			tied.append(lp)
-	var choice: LifepathData = tied[randi() % tied.size()]
+	var choice: LifepathData = tied[Rng.rand_int() % tied.size()]
 	if LifepathProgression.grant(merc, choice.event_name).is_empty():
 		return _missed("lifepath %s not granted" % choice.event_name)
 	return _granted("lifepath %s (score %d)" % [choice.event_name, best])
@@ -592,7 +616,7 @@ static func _draw_entry(entries: Array[Dictionary]) -> Dictionary:
 		total += maxf(0.0, float(entry.get("weight", 0.0)))
 	if entries.is_empty() or total <= 0.0:
 		return {}
-	var roll: float = randf() * total
+	var roll: float = Rng.rand_float() * total
 	var acc: float = 0.0
 	for entry: Dictionary in entries:
 		acc += maxf(0.0, float(entry.get("weight", 0.0)))

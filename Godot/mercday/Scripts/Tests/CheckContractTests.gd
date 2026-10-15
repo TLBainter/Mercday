@@ -28,11 +28,22 @@ static func run() -> bool:
 	_case_resolve_basic(res)
 	_case_resolve_drains(res)
 	_case_resolve_guild(res)
+	_case_flaws_consequence(res)
+	_case_scope_consequence(res)
 	_case_resolve_contract_row(res)
 	_case_resolve_outcome(res)
 	_case_resolve_tally(res)
 	_case_resolve_critical(res)
 	_case_resolve_opposed(res)
+	_case_rival_named(res)
+	_case_opposed_log(res)
+	_case_unsavory(res)
+	_case_step_unsavory(res)
+	_case_unsavory_cells(res)
+	_case_area_knowledges(res)
+	_case_area_relevance(res)
+	_case_area_tool_fallback(res)
+	_case_relevance_paths(res)
 	await _case_runner_routes(res)
 	_case_generator_board(res)
 	await _case_clock(res)
@@ -611,6 +622,49 @@ static func _case_resolve_guild(res: Dictionary) -> void:
 	_end()
 
 
+static func _case_flaws_consequence(res: Dictionary) -> void:
+	var merc: MercenaryData = _merc("Fay")
+	var team: Array[MercenaryData] = [merc]
+	var run: ContractRun = _run(team)
+	var hp: int = merc.current_hp
+	var lines: Array[String] = []
+	CheckEventResolver.fire_consequences(run, merc, {"flaws": 2}, "TEST:", lines)
+	TestFixtures.check(res, "cons_flaws_carry", run.carry_forward == -2 and run.carry_bonus() == -2
+		and merc.current_hp == hp and lines.size() == 1 and lines[0] == "TEST: +2 flaws going forward",
+		"carry %d hp %d lines %s" % [run.carry_forward, merc.current_hp, str(lines)])
+	var none: Array[String] = []
+	CheckEventResolver.fire_consequences(run, null, {"flaws": 1}, "TEST:", none)
+	TestFixtures.check(res, "cons_flaws_no_roller", run.carry_forward == -3 and none.size() == 1, str(none))
+	var odd: Array[String] = []
+	CheckEventResolver.fire_consequences(run, merc, {"xp": -1}, "TEST:", odd)
+	TestFixtures.check(res, "cons_unknown_kind_ignored", odd.is_empty() and merc.current_hp == hp
+		and run.carry_forward == -3, str(odd))
+	run.add_carry("next", 2)
+	var before: int = run.carry_bonus()
+	run.consume_next()
+	TestFixtures.check(res, "carry_next_consumed", before == -1 and run.carry_bonus() == -3 and run.carry_next == 0,
+		"before %d after %d" % [before, run.carry_bonus()])
+
+
+static func _case_scope_consequence(res: Dictionary) -> void:
+	var a: MercenaryData = _merc("Ari")
+	var b: MercenaryData = _merc("Bex")
+	var c: MercenaryData = _merc("Cal")
+	c.is_dead = true
+	var team: Array[MercenaryData] = [a, b, c]
+	var run: ContractRun = _run(team)
+	var hps: Array[int] = [a.current_hp, b.current_hp, c.current_hp]
+	var lines: Array[String] = []
+	CheckEventResolver.fire_consequences(run, a, {"hp": -2}, "TEST:", lines, {"hp": "all"})
+	TestFixtures.check(res, "cons_scope_all", a.current_hp < hps[0] and b.current_hp < hps[1] and c.current_hp == hps[2]
+		and lines.size() == 3 and lines[0] == "TEST: hp -2 all mercs", str(lines))
+	var after: Array[int] = [a.current_hp, b.current_hp]
+	var solo: Array[String] = []
+	CheckEventResolver.fire_consequences(run, a, {"hp": -2}, "TEST:", solo)
+	TestFixtures.check(res, "cons_scope_roller", a.current_hp < after[0] and b.current_hp == after[1] and solo.size() == 1,
+		str(solo))
+
+
 static func _case_resolve_contract_row(res: Dictionary) -> void:
 	_begin()
 	var rows: Array[Dictionary] = [_row("Plain")]
@@ -756,6 +810,245 @@ static func _case_resolve_opposed(res: Dictionary) -> void:
 		generated != null and generated != merc and generated != rival and count == 1,
 		"rival %s count %d" % [str(generated), count])
 	_end()
+
+
+#Card 896: a named Opposed Check gives the rival that row's def and log name; blank keeps the check's own; area names pass.
+static func _case_rival_named(res: Dictionary) -> void:
+	_begin()
+	var rows: Array[Dictionary] = [_row("Duel", {"Opposed": "Yes", "Opposed Check": "Parry"}),
+		_row("Parry", {"Attributes": "Cognition", "Knowledges": "Zoology 10"}), _row("Plain", {"Opposed": "Yes"})]
+	_use_rows(rows)
+	var duel: Dictionary = CheckStore.parse(CheckStore.find("Duel"))
+	var parry: Dictionary = CheckStore.parse(CheckStore.find("Parry"))
+	var plain: Dictionary = CheckStore.parse(CheckStore.find("Plain"))
+	var named: Dictionary = CheckStore.rival_def(duel)
+	TestFixtures.check(res, "card896_rival_named", named == CheckStore.check_def(parry)
+		and named != CheckStore.check_def(duel) and CheckStore.rival_name(duel) == "Parry",
+		"rival %s; name %s" % [str(named), CheckStore.rival_name(duel)])
+	TestFixtures.check(res, "card896_rival_blank", CheckStore.rival_def(plain) == CheckStore.check_def(plain)
+		and CheckStore.rival_name(plain) == CheckSheet.MODE_SAME, CheckStore.rival_name(plain))
+	var area: Array[String] = ["Mountain"]
+	var know: Array = CheckStore.rival_def(duel, area)["knowledges"]
+	TestFixtures.check(res, "card896_rival_area", _names_eq(know, ["Zoology", "Mountain"]), str(know))
+	var known: Callable = func(check_name: String) -> bool: return not CheckStore.find(check_name).is_empty()
+	var ghost: Dictionary = duel.duplicate()
+	ghost["opposed_check"] = "Ghost"
+	var unopposed: Dictionary = ghost.duplicate()
+	unopposed["opposed"] = false
+	var reasons: Array[String] = [CheckStore.opposed_reason(duel, known), CheckStore.opposed_reason(plain, known),
+		CheckStore.opposed_reason(ghost, known), CheckStore.opposed_reason(unopposed, known)]
+	TestFixtures.check(res, "card896_opposed_reason", reasons[0] == "" and reasons[1] == ""
+		and reasons[2] == "no Checks.tsv row named Ghost" and reasons[3] == "", " | ".join(PackedStringArray(reasons)))
+	TestFixtures.check(res, "card896_rival_name_missing", CheckStore.rival_name(ghost) == reasons[2]
+		and CheckStore.rival_def(ghost) == CheckStore.check_def(ghost), CheckStore.rival_name(ghost))
+	_end()
+
+
+#Card 896: the CHECK RIVAL DEF and CHECK RIVAL log lines of an opposed check for a named, a blank and a missing rival row.
+static func _case_opposed_log(res: Dictionary) -> void:
+	_begin()
+	var rows: Array[Dictionary] = [_row("Duel", {"Opposed": "Yes", "Opposed Check": "Parry"}), _row("Parry"),
+		_row("Plain", {"Opposed": "Yes"}), _row("Lost", {"Opposed": "Yes", "Opposed Check": "Ghost"})]
+	_use_rows(rows)
+	var merc: MercenaryData = _merc("Duelist")
+	var team: Array[MercenaryData] = [merc]
+	var rival: MercenaryData = _merc("Rival")
+	var want_def: Dictionary = {"Duel": "Parry", "Plain": CheckSheet.MODE_SAME, "Lost": "no Checks.tsv row named Ghost"}
+	var wrong: Array[String] = []
+	for check_name: String in want_def:
+		CheckStore.forced_rival = rival
+		var parsed: Dictionary = CheckStore.parse(CheckStore.find(check_name))
+		var rival_dice: int = _dice(rival, CheckStore.rival_def(parsed))
+		var rolls: Array[int] = _passes(mini(2, rival_dice))
+		rolls.append_array(_fails(maxi(0, rival_dice - 2), 1))
+		rolls.append_array(_fails(_row_dice(merc, check_name), 1))
+		var r: Dictionary = _resolve(check_name, team, rolls)
+		var out: Dictionary = r["out"]
+		var lines: Array[String] = _lines(r)
+		var def_line: String = _first_line(lines, "CHECK RIVAL DEF: ")
+		var rival_line: String = _first_line(lines, "CHECK RIVAL: ")
+		var want_rival: String = "CHECK RIVAL: Rival rolls %d successes; Duelist needs %d" % [mini(2, rival_dice),
+			CheckStore.opposed_needed(mini(2, rival_dice), 1.0)]
+		if def_line != "CHECK RIVAL DEF: " + String(want_def[check_name]) or rival_line != want_rival \
+				or int(out["rival_successes"]) != mini(2, rival_dice):
+			wrong.append("%s: '%s' '%s'" % [check_name, def_line, rival_line])
+	CheckStore.forced_rival = null
+	TestFixtures.check(res, "card896_opposed_log_lines", wrong.is_empty(), " | ".join(PackedStringArray(wrong)))
+	_end()
+
+
+#Card 898: the check row's Unsavory parses 0..100, and the effective value is the larger of row and contract.
+static func _case_unsavory(res: Dictionary) -> void:
+	_begin()
+	var rows: Array[Dictionary] = [_row("Shady", {"Unsavory": "40"}), _row("Clean")]
+	_use_rows(rows)
+	var shady: Dictionary = CheckStore.parse(CheckStore.find("Shady"))
+	var clean: Dictionary = CheckStore.parse(CheckStore.find("Clean"))
+	var low := ContractData.new()
+	low.unsavory = 20
+	var high := ContractData.new()
+	high.unsavory = 70
+	var got: Array[int] = [CheckStore.effective_unsavory(shady, low), CheckStore.effective_unsavory(shady, high),
+		CheckStore.effective_unsavory(shady, null), CheckStore.effective_unsavory(clean, low)]
+	var want: Array[int] = [40, 70, 40, 20]
+	TestFixtures.check(res, "card898_effective_unsavory", int(shady.get("unsavory", -1)) == 40
+		and int(clean.get("unsavory", -1)) == 0 and got == want, str(got))
+	var stepped: Array[int] = [CheckStore.effective_unsavory(shady, low, 70), CheckStore.effective_unsavory(shady, low, 0),
+		CheckStore.effective_unsavory(shady, high, 30), CheckStore.effective_unsavory(clean, null, 15)]
+	TestFixtures.check(res, "card898_effective_unsavory_step", stepped == [70, 40, 70, 15], str(stepped))
+	_end()
+
+
+#Card 898: a timeline step's Unsavory rides on the ContractRun and raises the logged percent.
+static func _case_step_unsavory(res: Dictionary) -> void:
+	_begin()
+	var rows: Array[Dictionary] = [_row("Climb")]
+	_use_rows(rows)
+	var team: Array[MercenaryData] = [_merc("Solo", {"dexterity": 3, "wile": 3})]
+	var contract_run: ContractRun = _run(team)
+	contract_run.step_unsavory = 55
+	CheckSystem.forced_rolls.append_array(_passes(20))
+	CheckEventResolver.resolve(CheckStore.stand_in("Climb"), contract_run)
+	var stepped: String = _first_line(contract_run.log_lines, "CHECK UNSAVORY:")
+	var plain_run: ContractRun = _run(team)
+	CheckSystem.forced_rolls.clear()
+	CheckSystem.forced_rolls.append_array(_passes(20))
+	CheckEventResolver.resolve(CheckStore.stand_in("Climb"), plain_run)
+	var quiet: String = _first_line(plain_run.log_lines, "CHECK UNSAVORY:")
+	TestFixtures.check(res, "card898_resolver_step_unsavory", stepped == "CHECK UNSAVORY: 55%" and quiet == "",
+		"stepped '%s' plain '%s'" % [stepped, quiet])
+	_end()
+
+
+#Card 898: the validator takes any number 0..100 (decimals too) and the summary prints the cell as a percent.
+static func _case_unsavory_cells(res: Dictionary) -> void:
+	var cells: Array[String] = ["40.5", "0", "100", "", "TRUE", "100.5", "-1", "abc"]
+	var got: Array[bool] = []
+	for cell: String in cells:
+		got.append(ContractDataValidator.unsavory_cell_ok(cell))
+	var want: Array[bool] = [true, true, true, true, true, false, false, false]
+	TestFixtures.check(res, "card898_unsavory_cell_ok", got == want, str(got))
+	var row: Array[String] = CheckSheet.blank_row()
+	row[CheckSheet.NAME] = "Shady"
+	row[CheckSheet.ATTRIBUTES] = "Dexterity"
+	row[CheckSheet.UNSAVORY] = "35"
+	var text: String = CheckSheet.summary(row)
+	TestFixtures.check(res, "card898_summary_unsavory_percent", text.split("\n").has("Unsavory: 35%"), text)
+
+
+static func _place(place_name: String, type_name: String, env: String, parent: LocationData) -> LocationData:
+	var loc := LocationData.new()
+	loc.location_name = place_name
+	loc.location_type = type_name
+	loc.environment = env
+	loc.parent = parent
+	return loc
+
+
+#Card 897: the Country up the chain, the geography (Urban when the nearest Environment is Urban) and any city layer type.
+static func _case_area_knowledges(res: Dictionary) -> void:
+	var nation: LocationData = _place("Aldurstein", ContractDataValidator.NATION_TYPE, "Mountain", null)
+	var town: LocationData = _place("Hill Town", "Settlement", "Mountain", nation)
+	var city: LocationData = _place("Big City", "Settlement", ContractTerrain.URBAN, nation)
+	var under: LocationData = _place("Big City Under", "Undercity", "", city)
+	var got: Array[String] = []
+	for loc: LocationData in [town, city, under, null]:
+		got.append(",".join(PackedStringArray(ContractTerrain.area_knowledges(loc))))
+	var want: Array[String] = ["Aldurstein,Mountain", "Aldurstein,Urban", "Aldurstein,Urban,Undercity", ""]
+	TestFixtures.check(res, "card897_area_knowledges", got == want, " | ".join(PackedStringArray(got)))
+	var def: Dictionary = CheckStore.check_def({"knowledges": [{"name": "Zoology", "percent": 10}]}, 0.0,
+		ContractTerrain.area_knowledges(town))
+	TestFixtures.check(res, "card897_check_def_area", _names_eq(def["knowledges"], ["Zoology", "Aldurstein", "Mountain"]),
+		str(def["knowledges"]))
+
+
+#Card 897: one declared and one area match stack to twice the bonus; a name in both counts once.
+static func _case_area_relevance(res: Dictionary) -> void:
+	var merc: MercenaryData = _merc("Local")
+	for knowledge_name: String in ["Zoology", "Aldurstein"]:
+		var known := UtilityTraitData.new()
+		known.utility_name = knowledge_name
+		merc.knowledges.append(known)
+	var event := EventData.new()
+	event.knowledges.assign(["Zoology"])
+	var area: Array[String] = ["Aldurstein", "Mountain"]
+	var repeat: Array[String] = ["Zoology"]
+	var none: Array[String] = []
+	var both: float = OverallSuccess.relevance_percent(merc, event, area)
+	var once: float = OverallSuccess.relevance_percent(merc, event, repeat)
+	var declared: float = OverallSuccess.relevance_percent(merc, event, none)
+	TestFixtures.check(res, "card897_relevance_area", is_equal_approx(both, 30.0) and is_equal_approx(once, 15.0)
+		and is_equal_approx(declared, 15.0), "both %.1f once %.1f declared %.1f" % [both, once, declared])
+
+
+static func _knowing_merc(merc_name: String, names: Array) -> MercenaryData:
+	var merc: MercenaryData = _merc(merc_name)
+	for knowledge_name: Variant in names:
+		var known := UtilityTraitData.new()
+		known.utility_name = str(knowledge_name)
+		merc.knowledges.append(known)
+	return merc
+
+
+static func _known_event(event_name: String, names: Array) -> EventData:
+	var event := EventData.new()
+	event.event_name = event_name
+	event.event_type = "Mishap"
+	event.knowledges.assign(names)
+	return event
+
+
+#Card 897: a Tool match with an area Knowledge match counts the bonus once (no tool add) yet keeps both +1 dice.
+static func _case_area_tool_fallback(res: Dictionary) -> void:
+	_begin()
+	var rows: Array[Dictionary] = [_row("Trap", {"Tools": "Trapper's 15"})]
+	_use_rows(rows)
+	var merc: MercenaryData = _knowing_merc("Trapper", ["Aldurstein"])
+	var kit := UtilityTraitData.new()
+	kit.utility_name = "Trapper's Tools"
+	merc.tools.append(kit)
+	var event: EventData = CheckStore.stand_in("Trap")
+	var area: Array[String] = ["Aldurstein", "Mountain"]
+	var none: Array[String] = []
+	var bonus: float = ContractLibrary.config().mishap_relevance_bonus_percent
+	var tool_only: float = OverallSuccess.relevance_percent(merc, event, none)
+	var with_area: float = OverallSuccess.relevance_percent(merc, event, area)
+	var parsed: Dictionary = CheckStore.parse(CheckStore.find("Trap"))
+	var plain_dice: int = _dice(merc, CheckStore.check_def(parsed))
+	var area_dice: int = _dice(merc, CheckStore.check_def(parsed, 0.0, area))
+	TestFixtures.check(res, "card897_area_tool_fallback", is_equal_approx(tool_only, bonus)
+		and is_equal_approx(with_area, bonus) and area_dice == plain_dice + 1,
+		"tool %.1f area %.1f dice %d -> %d" % [tool_only, with_area, plain_dice, area_dice])
+	_end()
+
+
+#Card 897: Battle (apply_event_delta) and Respite (party_delta) relevance stack the bonus per matched Knowledge.
+static func _case_relevance_paths(res: Dictionary) -> void:
+	var merc: MercenaryData = _knowing_merc("Scholar", ["Zoology", "Tactics"])
+	var team: Array[MercenaryData] = [merc]
+	var contract_run: ContractRun = _run(team)
+	var bonus: float = ContractLibrary.config().mishap_relevance_bonus_percent
+	var base0: float = OverallSuccess.base(merc)
+	var step: float = base0 * bonus / 100.0
+	var one: EventData = _known_event("Battle One", ["Zoology"])
+	var two: EventData = _known_event("Battle Two", ["Zoology", "Tactics"])
+	var lifts: Array[float] = []
+	for event: EventData in [one, two]:
+		var record: Dictionary = OverallSuccess.apply_event_delta(contract_run.contract, team, event)
+		lifts.append(OverallSuccess.base(merc) - base0)
+		OverallSuccess.revert_event_delta(record)
+	var battle_rel: float = float(OverallSuccess.for_merc(contract_run.contract, team, merc, two)["relevance_percent"])
+	TestFixtures.check(res, "card897_battle_relevance_stacked", is_equal_approx(battle_rel, bonus * 2.0)
+		and is_equal_approx(lifts[1] - lifts[0], step) and is_equal_approx(OverallSuccess.base(merc), base0),
+		"relevance %.1f lifts %.2f %.2f step %.2f" % [battle_rel, lifts[0], lifts[1], step])
+	var rest_one: EventData = _known_event("Respite One", ["Zoology"])
+	var rest_two: EventData = _known_event("Respite Two", ["Zoology", "Tactics"])
+	var d1: float = RespiteKidnapResolver.party_delta(contract_run, rest_one, merc)
+	var d2: float = RespiteKidnapResolver.party_delta(contract_run, rest_two, merc)
+	var rest_rel: float = float(OverallSuccess.for_merc(contract_run.contract, contract_run.living_team(), merc,
+		rest_two, contract_run.leader())["relevance_percent"])
+	TestFixtures.check(res, "card897_respite_relevance_stacked", is_equal_approx(rest_rel, bonus * 2.0)
+		and is_equal_approx(d2 - d1, step), "relevance %.1f deltas %.2f %.2f step %.2f" % [rest_rel, d1, d2, step])
 
 
 static func _case_runner_routes(res: Dictionary) -> void:

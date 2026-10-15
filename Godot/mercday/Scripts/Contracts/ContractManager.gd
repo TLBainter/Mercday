@@ -54,9 +54,25 @@ static func depart(contract_run: ContractRun) -> void:
 	for merc: MercenaryData in contract_run.team:
 		contract_run.penalties_by_merc[merc] = ContractPenalty.matching(contract, merc, contract_run.team.size())
 	_settle_loadouts(contract_run)
+	_price_departure(contract_run)
 	ContractLog.header(contract_run)
 	if is_local(contract_run):
 		contract_run.emit(LOCAL_LINE)
+
+
+#Re-prices the shown odds on the settled team; the boosts come off while the estimator adds its own.
+static func _price_departure(contract_run: ContractRun) -> void:
+	if contract_run.odds_model == null:
+		return
+	ContractModifiers.revert(contract_run.modifier_record)
+	var uids: Array[int] = []
+	for merc: MercenaryData in contract_run.team:
+		if merc == null or merc.is_dead:
+			continue
+		OddsEstimator.extend(contract_run.odds_model, merc)
+		uids.append(merc.merc_uid)
+	contract_run.depart_odds = OddsEstimator.odds(contract_run.odds_model, uids, contract_run.leader_uid, contract_run.roles)
+	contract_run.modifier_record = ContractModifiers.apply(contract_run.contract, contract_run.team)
 
 
 #What the party puts down before it marches out, once any merc is at or over its Weight Limit.
@@ -194,7 +210,8 @@ static func event_consequence(contract_run: ContractRun, outcome: Dictionary, ce
 	var values: Dictionary = CheckSheet.parse_consequence(cell)
 	if int(values.get("retry", 0)) != 0:
 		contract_run.emit("%s retry has no meaning for an event, ignored" % prefix)
-	CheckEventResolver.fire_consequences(contract_run, roller, values, prefix, fired)
+	CheckEventResolver.fire_consequences(contract_run, roller, values, prefix, fired,
+		CheckSheet.parse_consequence_scopes(cell))
 	var all: Array[String] = []
 	all.assign(outcome.get("consequences", []))
 	all.append_array(fired)
@@ -322,6 +339,28 @@ static func end(contract_run: ContractRun) -> void:
 	arrive_home(contract_run)
 
 
+#Each living merc whose Unsavory stat sits under the contract percent loses opinion scaled by the gap.
+#The stat is read on the scale BetrayalSystem uses for its bar, so a gap of 40 points at scale 0.1 costs 4.
+static func _unsavory_opinion(contract_run: ContractRun) -> Array[String]:
+	var lines: Array[String] = []
+	var contract: ContractData = contract_run.contract
+	if contract == null or contract.unsavory <= 0:
+		return lines
+	var cfg: ContractConfig = ContractLibrary.config()
+	var pct: float = float(contract.unsavory)
+	for merc: MercenaryData in contract_run.living_team():
+		var u: float = float(merc.stats.get("unsavory", 0.0))
+		if u >= pct:
+			continue
+		var loss: int = roundi((pct - u) * cfg.unsavory_opinion_scale)
+		if loss == 0:
+			continue
+		SalarySystem.adjust_opinion(merc, -loss)
+		lines.append("UNSAVORY: %s loses %d opinion (contract %d%%, merc %.0f)" % [
+			merc.merc_name, loss, contract.unsavory, u])
+	return lines
+
+
 #Everything the return settles: boosts off, the verdict, experience, the respite and the log file.
 static func arrive_home(contract_run: ContractRun) -> void:
 	contract_run.expire_states(contract_run.team)
@@ -344,6 +383,7 @@ static func arrive_home(contract_run: ContractRun) -> void:
 	TraitRuntime.revert_contract(contract_run)
 	contract_run.emit_all(RelationshipSystem.end_contract(contract_run))
 	contract_run.emit_all(LifepathProgression.end_contract(contract_run))
+	contract_run.emit_all(_unsavory_opinion(contract_run))
 	contract_run.emit_all(ExperienceSystem.award_contract(contract_run))
 	for merc: MercenaryData in contract_run.living_team():
 		contract_run.emit_all(ExperienceSystem.resolve_level_ups(merc))

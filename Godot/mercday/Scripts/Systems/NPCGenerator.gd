@@ -42,7 +42,7 @@ static func generate(template: NPCTemplate, party_context: Dictionary = {},
 	LevelUpSystem.catch_up(merc)
 	merc.action_set = _DEFAULT_ACTIONS
 	RollingPenalties.update_rolling_penalties(merc, true)
-	merc.appearance_seed = randi_range(1, CharacterAppearance.SEED_MAX)
+	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
 	var pool: ResolvedPool = AppearanceRules.resolve(merc)
 	merc.appearance = CharacterAppearance.roll(merc.appearance_seed, true, pool)
 	return merc
@@ -79,7 +79,7 @@ static func _eval_le_count(le_str: String, party: Dictionary) -> int:
 	if "-" in s:
 		var parts: PackedStringArray = s.split("-")
 		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
-			return randi_range(int(parts[0]), int(parts[1]))
+			return Rng.rand_range_i(int(parts[0]), int(parts[1]))
 	return maxi(0, OpponentGenerator.eval_level(s, party))
 
 
@@ -92,7 +92,7 @@ static func _npc_step_origin(merc: MercenaryData, template: NPCTemplate) -> void
 		for entry: String in template.origin_pool:
 			var loc: LocationData = DataManager.locations.get(entry, null) as LocationData
 			if loc:
-				if loc.location_type == "Settlement":
+				if LocationData.is_settlement_type(loc.location_type):
 					pool.append(loc)
 				else:
 					for s: LocationData in all_settlements:
@@ -224,7 +224,7 @@ static func _npc_step_lifepaths(merc: MercenaryData, template: NPCTemplate, part
 			candidates.append_array(_find_lifepaths(ev_name))
 
 	candidates.assign(LifepathRequirements.filter(merc, candidates))
-	candidates.shuffle()
+	Rng.shuffle(candidates)
 	var added: int = 0
 	for lp: LifepathData in candidates:
 		if added >= remaining:
@@ -314,7 +314,7 @@ static func _npc_step_equip(merc: MercenaryData, template: NPCTemplate) -> void:
 
 	if template.loadout_pool.is_empty():
 		return
-	var loadout: String = template.loadout_pool[randi() % template.loadout_pool.size()]
+	var loadout: String = template.loadout_pool[Rng.rand_int() % template.loadout_pool.size()]
 	if loadout == "None":
 		return
 
@@ -357,7 +357,7 @@ static func _filter_weapon_pool(weapon_pool: Array[String], want_ranged: bool) -
 static func _equip_from_candidates(merc: MercenaryData, candidates: Array[WeaponData], count: int, is_ranged: bool) -> bool:
 	if candidates.is_empty():
 		return false
-	candidates.shuffle()
+	Rng.shuffle(candidates)
 	var equipped_first: bool = false
 	for i: int in range(mini(count, candidates.size())):
 		var w: WeaponData = candidates[i]
@@ -384,7 +384,7 @@ static func _npc_equip_armor(merc: MercenaryData, template: NPCTemplate) -> void
 	if pool_with_none.is_empty():
 		return
 
-	var chosen: String = pool_with_none[randi() % pool_with_none.size()]
+	var chosen: String = pool_with_none[Rng.rand_int() % pool_with_none.size()]
 	if chosen == "None":
 		return
 

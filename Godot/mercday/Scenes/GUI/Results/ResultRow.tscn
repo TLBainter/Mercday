@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://Scripts/GUI/Results/ResultRow.gd" id="1"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/results_row.tres" id="2"]
@@ -10,6 +10,7 @@
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/PixelifyMedium.tres" id="8"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="9"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_ResultRow.tres" id="10"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ResourceBar.tscn" id="11"]
 
 [node name="ResultRow" type="PanelContainer"]
 mouse_filter = 2
@@ -192,12 +193,14 @@ custom_minimum_size = Vector2(22, 0)
 vertical_alignment = 1
 text = "HP"
 
-[node name="Bar" type="Control" parent="Grid/BarsCol/HP"]
-custom_minimum_size = Vector2(0, 10)
+[node name="Bar" parent="Grid/BarsCol/HP" instance=ExtResource("11")]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
+label = "HP"
+pixel_scale = 1
+show_head = false
 
 [node name="Value" type="Label" parent="Grid/BarsCol/HP"]
 layout_mode = 2
@@ -223,12 +226,14 @@ custom_minimum_size = Vector2(22, 0)
 vertical_alignment = 1
 text = "EP"
 
-[node name="Bar" type="Control" parent="Grid/BarsCol/EP"]
-custom_minimum_size = Vector2(0, 10)
+[node name="Bar" parent="Grid/BarsCol/EP" instance=ExtResource("11")]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
+label = "EP"
+pixel_scale = 1
+show_head = false
 
 [node name="Value" type="Label" parent="Grid/BarsCol/EP"]
 layout_mode = 2
@@ -254,12 +259,14 @@ custom_minimum_size = Vector2(22, 0)
 vertical_alignment = 1
 text = "MP"
 
-[node name="Bar" type="Control" parent="Grid/BarsCol/MP"]
-custom_minimum_size = Vector2(0, 10)
+[node name="Bar" parent="Grid/BarsCol/MP" instance=ExtResource("11")]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
+label = "MP"
+pixel_scale = 1
+show_head = false
 
 [node name="Value" type="Label" parent="Grid/BarsCol/MP"]
 layout_mode = 2

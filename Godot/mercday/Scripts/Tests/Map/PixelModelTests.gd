@@ -9,7 +9,7 @@ static func run(_host: Node) -> bool:
 	var doc: Dictionary = v if v is Dictionary else {}; var atlas: PixelAtlas = PixelAtlas.load_default()
 	_t1_t3(res, doc.get("sequences", {})); _t4(res, atlas); _t4b(res); _t5(res, doc); _t6_t14(res, atlas)
 	_t7_t9(res, doc); _t10(res, atlas); _t11(res); _t12(res); _t13(res, atlas); _t15(res, doc, atlas); _t16(res, atlas)
-	_t27(res)
+	_t27(res); _t28_t30(res); _t31(res); _t32(res); _t33(res, atlas); _t34(res)
 	return TestFixtures.summarize(res, "PIXEL MODELS")
 static func _chk(res: Dictionary, label: String, bad: Array[String], total: int) -> void:
 	TestFixtures.check(res, label, total > 0 and bad.is_empty(), TestFixtures.detail(bad, total, "cases", 8))
@@ -142,7 +142,7 @@ static func _t7_t9(res: Dictionary, doc: Dictionary) -> void:
 	for id: String in ids:
 		var c: int = PixelKitBuilder.variant_count(StringName(id)); total += c
 		if c != (doc.get("variants", {}) as Dictionary).get(id, {}).size(): vbad.append("%s variant_count %d" % [id, c])
-	var ok: bool = ids.size() == 136 and total == 155 and vbad.is_empty() and models.size() + skip.size() == 136
+	var ok: bool = ids.size() == 148 and total == 155 and vbad.is_empty() and models.size() + skip.size() == 136
 	var info: String = "%d ids, %d variants, %d errors, %s" % [ids.size(), total, skip.size(), str(vbad.slice(0, 5))]
 	TestFixtures.check(res, "T9 coverage", ok, info)
 static func _t10(res: Dictionary, atlas: PixelAtlas) -> void:
@@ -273,5 +273,89 @@ static func _t27(res: Dictionary) -> void:
 	var fresh: PixelModel = PixelKitBuilder.build(&"f_oak", &"buern", 0.4, 0)
 	var same: bool = got is PixelModelDynamic and fresh != null and got.content_hash == fresh.content_hash
 	var info: String = "written %d then %d, f_oak#0 dynamic and hash equal %s" % [n1, n2, str(same)]
-	TestFixtures.check(res, "T27 build_all round trip", n1 == 291 and n2 == 0 and same, info)
+	TestFixtures.check(res, "T27 build_all round trip", n1 == 303 and n2 == 0 and same, info)
 	_clear_dir(dir); DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+static func _span(a: float, aw: float, b: float, bw: float, tol: float) -> bool:
+	return a - aw / 2.0 <= b + bw / 2.0 + tol and b - bw / 2.0 <= a + aw / 2.0 + tol
+static func _yspan(a: PixelPart, b: PixelPart, tol: float) -> bool:
+	return a.y <= b.y + b.h + tol and b.y <= a.y + a.h + tol
+static func _touch(a: PixelPart, b: PixelPart, tol: float) -> bool:
+	return _span(a.x, a.w, b.x, b.w, tol) and _span(a.z, a.d, b.z, b.d, tol) and _yspan(a, b, tol)
+static func _leaf(p: PixelPart) -> bool:
+	return p.tex.has("top") and p.tex["top"] is Dictionary and String(p.tex["top"]["id"]) == "leaf_g"
+static func _t28_t30(res: Dictionary) -> void:
+	var ac: Array[PixelPart] = PixelKitBuilder.build(&"f_acacia").parts; var t: PixelPart = ac[0]
+	var ok: bool = t.y + t.h >= ac[3].y and _span(ac[1].x, ac[1].w, t.x, t.w, 0.0) and _span(ac[2].x, ac[2].w, t.x, t.w, 0.0)
+	TestFixtures.check(res, "T28 acacia trunk and branches", ok, "trunk top %s canopy %s" % [str(t.y + t.h), str(ac[3].y)])
+	var zp: Array[PixelPart] = PixelKitBuilder.build(&"f_zpine").parts; var bad: Array[String] = []; var cans: int = 0
+	for p: PixelPart in zp:
+		if not _leaf(p): continue
+		cans += 1; var hit: bool = _yspan(p, zp[1], 0.0)
+		for q: PixelPart in zp:
+			hit = hit or (q != p and _leaf(q) and _yspan(p, q, 0.0))
+		if not hit: bad.append("canopy y %s" % str(p.y))
+	_chk(res, "T29 zpine canopies overlap", bad, cans); bad.clear(); var fruits: int = 0
+	for v: int in range(-1, PixelKitBuilder.variant_count(&"f_deadc")):
+		var parts: Array[PixelPart] = PixelKitBuilder.build(&"f_deadc", &"buern", 0.4, v).parts; var n: int = 0
+		for f: PixelPart in parts:
+			if f.tint_color != "#9a5ac0": continue
+			n += 1; fruits += 1; var hit: bool = false
+			for i: int in range(1, parts.size()):
+				var q: PixelPart = parts[i]; var tol: float = 1e-6 if v < 0 else q.w / 2.0
+				if q == f or q.tint_color == "#9a5ac0" or not is_equal_approx(q.w, q.d) or q.w >= 1.0: continue
+				hit = hit or (absf(f.y - q.y - q.h) <= 0.15 and absf(f.x - q.x) <= tol and absf(f.z - q.z) <= tol)
+			if not hit: bad.append("f_deadc#%d fruit at %s" % [v, str(Vector3(f.x, f.y, f.z))])
+		if n != 2: bad.append("f_deadc#%d has %d fruit" % [v, n])
+	_chk(res, "T30 deadc fruit on tips", bad, fruits)
+static func _t31(res: Dictionary) -> void:
+	var bad: Array[String] = []; var total: int = 0
+	for id: String in PixelKitTrees.TREES:
+		for v: int in range(-1, PixelKitBuilder.variant_count(StringName(id))):
+			var parts: Array[PixelPart] = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v).parts
+			for i: int in parts.size():
+				var p: PixelPart = parts[i]
+				if p.w >= 1.0 and p.d >= 1.0: continue
+				total += 1; var hit: bool = false
+				for q: PixelPart in parts:
+					hit = hit or (q != p and _touch(p, q, 0.05))
+				if not hit: bad.append("%s#%d part %d" % [id, v, i])
+	_chk(res, "T31 thin tree parts touch", bad, total)
+static func _t32(res: Dictionary) -> void:
+	var bad: Array[String] = []; var total: int = 0
+	for id: String in PixelKitTrees.TREES:
+		for v: int in range(-1, PixelKitBuilder.variant_count(StringName(id))):
+			var parts: Array[PixelPart] = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v).parts
+			var seen: PackedInt32Array = PackedInt32Array(); seen.resize(parts.size()); seen.fill(0)
+			for i: int in parts.size():
+				if seen[i] == 1: continue
+				total += 1; seen[i] = 1; var group: Array[int] = [i]; var k: int = 0; var grounded: bool = false
+				while k < group.size():
+					var a: PixelPart = parts[group[k]]; k += 1; grounded = grounded or a.y <= 0.02
+					for j: int in parts.size():
+						if seen[j] == 0 and _touch(a, parts[j], 0.02):
+							seen[j] = 1; group.append(j)
+				if not grounded:
+					group.sort(); bad.append("%s#%d group %s" % [id, v, str(group)])
+	_chk(res, "T32 tree part groups grounded", bad, total)
+static func _t33(res: Dictionary, atlas: PixelAtlas) -> void:
+	var bad: Array[String] = []; var total: int = 0; var m: PixelModel = PixelKitBuilder.build(&"p_dune")
+	for s: float in [0.4, 1.0]:
+		for i: int in m.parts.size():
+			var p: PixelPart = m.parts[i]
+			if p.kind != &"gable": continue
+			var one: PixelModel = PixelModelStatic.new(); one.W = m.W; one.D = m.D; one.parts = [p] as Array[PixelPart]
+			var b: PixelMeshBuilder = PixelMeshBuilder.new(); b.begin(atlas); var box: AABB = b.build(one, s).get_aabb()
+			var lo: float = -(p.z + p.d / 2.0) * s * PixelPrim.K; var hi: float = -(p.z - p.d / 2.0) * s * PixelPrim.K
+			total += 1
+			if absf(box.position.z - lo) > 0.02 or absf(box.end.z - hi) > 0.02:
+				bad.append("p_dune s=%.1f part %d z %.3f..%.3f want %.3f..%.3f" % [s, i, box.position.z, box.end.z, lo, hi])
+	_chk(res, "T33 gable inset", bad, total)
+static func _t34(res: Dictionary) -> void:
+	var r: Rect2i = Rect2i(0, 0, 2, 3); var wq: float = 2.01 * r.size.x; var hq: float = 3.01 * r.size.y
+	var w: float = wq * PixelPrim.K; var h: float = hq * PixelPrim.KY
+	var pts: Array[Vector3] = PixelPrim.quad4(Vector3(0, 0, 0), Vector3(0, h, 0), Vector3(w, 0, 0), Vector3(w, h, 0))
+	var b: PixelMeshBuilder = PixelMeshBuilder.new(); b.begin(null); PixelPrim.new().split(b, pts, 1, r, Color.WHITE)
+	var box: AABB = b.commit().get_aabb(); var ok: bool = b.vertex_count() == 2 * 3 * 4
+	ok = ok and absf(box.position.y) < 1e-4 and absf(box.end.x - w) < 1e-4
+	TestFixtures.check(res, "T34 split reaches the edge", ok, "%d verts, box %s, want x to %.3f y from 0" % [
+		b.vertex_count(), str(box), w])

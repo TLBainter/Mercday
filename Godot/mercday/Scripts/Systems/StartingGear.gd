@@ -100,9 +100,9 @@ static func _weighted_item(fits: Array, weights: Dictionary) -> ItemData:
 		if w > 0.0:
 			picks[item.item_name] = w
 	if picks.is_empty():
-		return fits[randi() % fits.size()] as ItemData
+		return fits[Rng.rand_int() % fits.size()] as ItemData
 	var rng := RandomNumberGenerator.new()
-	rng.seed = randi()
+	rng.seed = Rng.rand_int()
 	var picked: String = ResolvedPool.weighted_pick(rng, picks)
 	for item: ItemData in fits:
 		if item.item_name == picked:
@@ -165,7 +165,7 @@ static func step_gear(merc: MercenaryData) -> Array[String]:
 			categories.erase("armor")
 		elif not _lower_to_floor(lightest, floor_cost, "melee"):
 			break
-	categories.shuffle()
+	Rng.shuffle(categories)
 	var melee_w: WeaponData = null
 	var ranged_w: WeaponData = null
 	var ammo_pick: AmmoData = null
@@ -204,7 +204,7 @@ static func step_gear(merc: MercenaryData) -> Array[String]:
 			ranged_w = _weighted_item(ranged_fits, weapon_weights) as WeaponData
 			var ammo_fits: Array = _items_within(_compatible_ammo(ranged_w), room - ranged_w.weight)
 			if not ammo_fits.is_empty():
-				ammo_pick = ammo_fits[randi() % ammo_fits.size()] as AmmoData
+				ammo_pick = ammo_fits[Rng.rand_int() % ammo_fits.size()] as AmmoData
 			carried += ranged_w.weight
 			if ammo_pick != null:
 				carried += ammo_pick.weight
@@ -288,4 +288,4 @@ static func equip_starting_ammo(merc: MercenaryData) -> void:
 	var pool: Array = _compatible_ammo(merc.equipped_weapon)
 	if pool.is_empty():
 		return
-	_load_starting_ammo(merc, pool[randi() % pool.size()] as AmmoData)
+	_load_starting_ammo(merc, pool[Rng.rand_int() % pool.size()] as AmmoData)

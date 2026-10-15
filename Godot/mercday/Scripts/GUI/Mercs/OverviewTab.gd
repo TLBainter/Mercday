@@ -89,7 +89,7 @@ func set_view(new_view: MercView) -> void:
 	for box: AttributeBox in attribute_boxes():
 		var entry: Dictionary = view.attributes.get(box.attribute_key, {})
 		box.set_attribute(box.attribute_key, entry)
-	_set_bar(hp_bar, "HP", view.hp, view.hp_max)
+	_set_hp_bar()
 	_set_bar(ep_bar, "EP", view.ep, view.ep_max)
 	_set_bar(mp_bar, "MP", view.mp, view.mp_max)
 	employment_field.value = employment_text(view.employment_months)
@@ -190,6 +190,19 @@ func _set_bar(bar: ResourceBar, label: String, current: int, maximum: int) -> vo
 	bar.label = label
 	bar.max_value = maxi(1, maximum)
 	bar.current = current
+
+
+#A death the results screen has not told yet shows the HP the merc left with; with no record the bar hides.
+func _set_hp_bar() -> void:
+	var merc: MercenaryData = view.merc
+	if merc == null or not GameState.hides_death(merc):
+		hp_bar.visible = true
+		_set_bar(hp_bar, "HP", view.hp, view.hp_max)
+		return
+	var snap: Dictionary = GameState.departure_snap(merc.merc_uid)
+	hp_bar.visible = snap.has("hp")
+	if hp_bar.visible:
+		_set_bar(hp_bar, "HP", int(snap["hp"]), int(snap.get("hp_max", view.hp_max)))
 
 
 func _chips(grid: Container) -> Array[SlotChip]:

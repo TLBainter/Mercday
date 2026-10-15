@@ -26,6 +26,14 @@ class MemoryCtx extends MapBakeContext:
 		put_value(key, img)
 
 
+	func put_json(key: String, v: Variant) -> void:
+		put_value(key, v)
+
+
+	func put_resource(key: String, res: Resource) -> void:
+		put_value(key, res)
+
+
 static func height_image() -> Image:
 	var img: Image = _blank(FIX_W, FIX_H, Color8(MapConst.SEA_GRAY, MapConst.SEA_GRAY, MapConst.SEA_GRAY))
 	img.fill_rect(LAND_RECT, Color8(LAND_GRAY, LAND_GRAY, LAND_GRAY))

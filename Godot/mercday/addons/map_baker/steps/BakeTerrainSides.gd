@@ -6,6 +6,7 @@ class_name BakeTerrainSides extends MapBakeStep
 #dir 1 S, 2 W, 3 E, 4 N; face_code = dir | 8 for a river block face; key = owner nation | neighbour nation << 8.
 
 const STAGE := 1
+const HELPER_REV := 1
 const STRIDE := 8
 const WATER_BIT := 8
 #Neighbour offset per dir; index 0 is unused.
@@ -16,7 +17,7 @@ func _init() -> void:
 	step_name = &"BakeTerrainSides"
 	stage = STAGE
 	inputs = PackedStringArray(["block_level", "block_nation"])
-	optional = PackedStringArray(["river_mask", "pond_mask"])
+	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level"])
 	outputs = PackedStringArray(["terrain_sides"])
 	run_last = true
 
@@ -28,6 +29,8 @@ func run(ctx: MapBakeContext) -> bool:
 		return ctx.fail("terrain sides need block_level and block_nation")
 	if level.get_size() != nation.get_size():
 		return ctx.fail("block_level and block_nation sizes differ")
+	level = Image.create_from_data(level.get_width(), level.get_height(), false, level.get_format(),
+		RouteLand.levels(ctx, true))
 	var river: Image = ctx.get_image("river_mask")
 	if river != null and river.get_size() != level.get_size():
 		ctx.log("river_mask size differs from block_level; river faces get no water bit")
@@ -35,8 +38,12 @@ func run(ctx: MapBakeContext) -> bool:
 	var pond: Image = ctx.get_image("pond_mask")
 	if pond != null and pond.get_size() != level.get_size():
 		return ctx.fail("pond_mask and block_level sizes differ")
+	var trail: Image = ctx.get_image("trail_mask")
+	if trail != null and trail.get_size() != level.get_size():
+		return ctx.fail("trail_mask and block_level sizes differ")
+	var carve: PackedByteArray = trail.get_data() if trail != null else PackedByteArray()
 	var job: Callable = func(c: Vector2i) -> PackedInt32Array:
-		return sides_chunk(level, nation, river, c, pond)
+		return sides_chunk(level, nation, river, c, pond, carve)
 	var sides: Dictionary = BakeTerrainGreedy.per_chunk(level, job)
 	var walls: int = 0
 	var skirts: int = 0
@@ -60,7 +67,8 @@ func run(ctx: MapBakeContext) -> bool:
 #Side runs of chunk c; river and pond may be null. Blocks past the image edge count as sea bed of nation 0.
 #A water-line top gets no wall over sea, only a WATER_H skirt when it has a nation, so a lifted block stays closed.
 #Neighbours below the water line key as nation 0: the sea plane never lifts, so wall bottoms stay put.
-static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, pond: Image = null) -> PackedInt32Array:
+static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, pond: Image = null,
+		trail: PackedByteArray = PackedByteArray()) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	var rect: Rect2i = BakeTerrainGreedy.chunk_rect(level, c)
 	if not rect.has_area():
@@ -74,6 +82,7 @@ static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, 
 		var pb: PackedByteArray = _padded(pond, rect)
 		for i: int in lv.size():
 			lv[i] |= MapConst.POND_BIT if pb[i] != 0 else 0
+	RouteTrailColor.mark_carve(lv, trail, level.get_width(), rect, 1)
 	var rv: PackedByteArray = _padded(river, rect) if river != null else PackedByteArray()
 	if rv.is_empty():
 		rv.resize(pw * (h + 2))

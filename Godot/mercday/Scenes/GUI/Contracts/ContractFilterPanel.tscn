@@ -32,6 +32,11 @@ on = true
 [node name="Active" parent="Rows/Statuses" instance=ExtResource("4")]
 layout_mode = 2
 label = "Active"
+on = false
+
+[node name="Unclaimed" parent="Rows/Statuses" instance=ExtResource("4")]
+layout_mode = 2
+label = "Unclaimed Results"
 on = true
 
 [node name="Completed" parent="Rows/Statuses" instance=ExtResource("4")]
@@ -43,15 +48,6 @@ on = false
 layout_mode = 2
 label = "Failed"
 on = false
-
-[node name="UnclaimedWrap" type="MarginContainer" parent="Rows/Statuses"]
-layout_mode = 2
-theme_override_constants/margin_left = 24
-
-[node name="Unclaimed" parent="Rows/Statuses/UnclaimedWrap" instance=ExtResource("4")]
-layout_mode = 2
-label = "Unclaimed Results"
-on = true
 
 [node name="Rejected" parent="Rows/Statuses" instance=ExtResource("4")]
 layout_mode = 2

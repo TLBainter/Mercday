@@ -34,6 +34,8 @@ static var _var_index: Dictionary = {}
 static var _expr_cache: Dictionary = {}
 #Var names whose Stats.tsv Round cell is signed; a percent bonus on these scales the magnitude.
 static var _signed_vars: Dictionary = {}
+#Every Stats.tsv var name, so a stat token key can be told from one no row defines.
+static var _row_keys: Dictionary = {}
 static var _cached_def_count: int = -1
 
 
@@ -104,6 +106,12 @@ static func invalidate_cache() -> void:
 	_expr_cache.clear()
 
 
+#True when key names a Stats.tsv row, so the formula loop can fold a flat bonus on it.
+static func has_stat_row(key: String) -> bool:
+	_ensure_cache()
+	return _row_keys.has(key)
+
+
 #Reapplies granted movement and sight stats, which no Stats.tsv formula can reproduce.
 static func apply_ability_grants(merc: MercenaryData) -> void:
 	if merc == null:
@@ -151,7 +159,9 @@ static func _ensure_cache() -> void:
 	_cached_def_count = DataManager.stat_definitions.size()
 	_expr_cache.clear()
 	_signed_vars.clear()
+	_row_keys.clear()
 	for stat_def: Dictionary in DataManager.stat_definitions:
+		_row_keys[str(stat_def["var_name"])] = true
 		if str(stat_def["round"]) == "signed":
 			_signed_vars[str(stat_def["var_name"])] = true
 	var seeds: Array[String] = ["size", "level", "max_cognition", "max_dexterity", "max_vigor", "max_wile", "luck_roll"]

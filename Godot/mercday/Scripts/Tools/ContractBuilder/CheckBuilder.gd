@@ -3,11 +3,21 @@ class_name CheckBuilder extends ToolModalDialog
 
 #Page 4's new-check modal: one Checks.tsv row built through the CheckSheet formatters; check_built carries the cells.
 #Fills under _loading stay silent, so only user edits emit changed. Edit CheckBuilder.tscn as text, never in the editor.
+#New... opens a nested builder of this scene, made by load() at first use since a preload of its own scene is cyclic.
 
 signal check_built(cells: Array[String])
+signal opposed_check_built(cells: PackedStringArray)
 signal changed
 
 const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
+const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
+const SCENE_PATH: String = "res://Scenes/Tools/CheckBuilder.tscn"
+const NESTED_TITLE: String = "New opposed check"
+const MODE_LABELS: Dictionary = {"no": "No", "same": "Same check", "different": "Different check"}
+const PICK_NONE: StringName = &""
+const PICK_NONE_LABEL: String = "(pick a check)"
+const NEW_TEXT: String = "New..."
+const UNSAVORY_TEXT: String = "%d%%"
 const FALLBACK_ATTRIBUTES: Array[String] = ["Cognition", "Dexterity", "Vigor", "Wile"]
 const CAPTION_WIDTH: float = 150.0
 const ROW_HEIGHT: float = 30.0
@@ -24,7 +34,10 @@ const TRADITION_LABEL_WIDTH: float = 90.0
 const TRADITION_VALUE_WIDTH: float = 36.0
 const SLIDER_SIZE: Vector2 = Vector2(120.0, 21.0)
 const MULTIPLIER_SIZE: Vector2 = Vector2(240.0, 21.0)
-const OPPOSED_SIZE: Vector2 = Vector2(100.0, 30.0)
+const MODE_WIDTH: float = 140.0
+const PICK_WIDTH: float = 160.0
+const NEW_SIZE: Vector2 = Vector2(64.0, 30.0)
+const UNSAVORY_SIZE: Vector2 = Vector2(240.0, 21.0)
 const LIST_HEIGHT: float = 130.0
 
 var items: ScrollContainer = null
@@ -32,8 +45,10 @@ var status_label: Label = null
 var name_edit: LineEdit = null
 var multiplier_slider: ToolPixelSlider = null
 var duration: ToolDuration = null
-var opposed_no: BevelButton = null
-var opposed_yes: BevelButton = null
+var opposed_dropdown: ToolOptionDropdown = null
+var opposed_picker: ToolOptionDropdown = null
+var new_button: BevelButton = null
+var unsavory_slider: ToolPixelSlider = null
 var consequences: ConsequenceSteppers = null
 var circumstance_list: PercentPickList = null
 var knowledge_list: PercentPickList = null
@@ -52,8 +67,14 @@ var _tradition_sigils: Array[ToolTraditionSigil] = []
 var _tradition_sliders: Array[ToolPixelSlider] = []
 var _tradition_value_labels: Array[Label] = []
 var _multiplier_value: Label = null
-var _opposed_group: ButtonGroup = null
-var _opposed_shown: String = ""
+var _unsavory_label: Label = null
+var _check_names: Array[String] = []
+var _rival: String = ""
+var _nested: bool = false
+var _nested_builder: CheckBuilder = null
+var _circumstance_rows: Array[Dictionary] = []
+var _knowledge_rows: Array[Dictionary] = []
+var _tool_rows: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -75,6 +96,7 @@ func set_attributes(names: Array[String]) -> void:
 #The stat is the entry category, so the list sorts by it; the attribute rows already gate it, so it is not hideable.
 func set_circumstances(circumstances: Array[Dictionary]) -> void:
 	_ensure_form()
+	_circumstance_rows = circumstances.duplicate(true)
 	var entries: Array[Dictionary] = []
 	var seen: Dictionary = {}
 	for circumstance: Dictionary in circumstances:
@@ -94,12 +116,14 @@ func set_circumstances(circumstances: Array[Dictionary]) -> void:
 #Rows {name, category, rarity} from ContractBuilderData.knowledge_rows().
 func set_knowledges(rows_in: Array[Dictionary]) -> void:
 	_ensure_form()
+	_knowledge_rows = rows_in.duplicate(true)
 	knowledge_list.set_entries(_row_entries(rows_in))
 
 
 #Rows {name, category, rarity} from ContractBuilderData.tool_rows().
 func set_tools(rows_in: Array[Dictionary]) -> void:
 	_ensure_form()
+	_tool_rows = rows_in.duplicate(true)
 	tool_list.set_entries(_row_entries(rows_in))
 
 
@@ -121,6 +145,24 @@ func set_taken_names(names: Array[String]) -> void:
 		_taken.append(taken_name.strip_edges().to_lower())
 
 
+#The checks Different check offers; a loaded or built pick that is not among them is offered as well.
+func set_check_names(names: Array[String]) -> void:
+	_ensure_form()
+	_check_names.clear()
+	for check_name: String in names:
+		var trimmed: String = check_name.strip_edges()
+		if trimmed != "" and not _check_names.has(trimmed):
+			_check_names.append(trimmed)
+	_refresh_picker()
+
+
+#A nested builder has no New..., so opposed checks go one level deep.
+func set_nested(on: bool) -> void:
+	_ensure_form()
+	_nested = on
+	_refresh_opposed()
+
+
 func reset() -> void:
 	_ensure_form()
 	var was_loading: bool = _loading
@@ -133,7 +175,8 @@ func reset() -> void:
 		slider.set_value_silent(0.0)
 	multiplier_slider.set_value_silent(1.0)
 	duration.set_minutes(CheckSheet.TIME_DEFAULT)
-	_set_opposed("")
+	_set_opposed(CheckSheet.MODE_NO, "")
+	unsavory_slider.set_value_silent(0.0)
 	consequences.clear()
 	circumstance_list.clear()
 	knowledge_list.clear()
@@ -169,10 +212,16 @@ func load_cells(cells: Array[String]) -> void:
 			_tradition_sliders[t].set_value_silent(float(int(entry.get("value", 0))))
 	multiplier_slider.set_value_silent(CheckSheet.parse_multiplier(row[CheckSheet.MULTIPLIER]))
 	duration.set_minutes(CheckSheet.parse_time(row[CheckSheet.TIME]))
-	var opposed: String = row[CheckSheet.OPPOSED].strip_edges()
-	if opposed != "":
-		_set_opposed(CheckSheet.format_opposed(CheckSheet.parse_opposed(opposed)))
+	var rival: String = row[CheckSheet.OPPOSED_CHECK].strip_edges()
+	if not CheckSheet.parse_opposed(row[CheckSheet.OPPOSED]):
+		_set_opposed(CheckSheet.MODE_NO, "")
+	elif rival == "":
+		_set_opposed(CheckSheet.MODE_SAME, "")
+	else:
+		_set_opposed(CheckSheet.MODE_DIFFERENT, rival)
+	unsavory_slider.set_value_silent(float(CheckSheet.parse_unsavory(row[CheckSheet.UNSAVORY])))
 	consequences.set_values(CheckSheet.parse_consequence(row[CheckSheet.CONSEQUENCE]))
+	consequences.set_scopes(CheckSheet.parse_consequence_scopes(row[CheckSheet.CONSEQUENCE]))
 	_refresh_labels()
 	_loading = was_loading
 
@@ -191,8 +240,8 @@ func check_error() -> String:
 		return "Check Name %s cannot be a step: %s" % [check_name, TimelineGrammar.name_reason(check_name)]
 	if _on_attributes().is_empty():
 		return "Pick at least one Attribute"
-	if opposed_pick() == "":
-		return "Pick Opposed: Yes or No"
+	if opposed_mode() == CheckSheet.MODE_DIFFERENT and _rival == "":
+		return "Pick the opposed check"
 	return ""
 
 
@@ -210,8 +259,11 @@ func built_cells() -> Array[String]:
 	out[CheckSheet.TRADITIONS] = CheckSheet.format_signed(signed)
 	out[CheckSheet.MULTIPLIER] = CheckSheet.format_multiplier(multiplier_slider.value)
 	out[CheckSheet.TIME] = CheckSheet.format_time(duration.minutes())
-	out[CheckSheet.OPPOSED] = opposed_pick()
-	out[CheckSheet.CONSEQUENCE] = CheckSheet.format_consequence(consequences.values())
+	var opposed: Array[String] = CheckSheet.format_opposed_cells(opposed_mode(), _rival)
+	out[CheckSheet.OPPOSED] = opposed[0]
+	out[CheckSheet.OPPOSED_CHECK] = opposed[1]
+	out[CheckSheet.CONSEQUENCE] = CheckSheet.format_consequence(consequences.values(), consequences.scopes())
+	out[CheckSheet.UNSAVORY] = CheckSheet.format_unsavory(roundi(unsavory_slider.value))
 	return out
 
 
@@ -244,11 +296,23 @@ func tradition_values() -> Array[int]:
 	return out
 
 
-#"Yes", "No", or "" while neither is pressed.
-func opposed_pick() -> String:
-	if opposed_yes.button_pressed or opposed_no.button_pressed:
-		return CheckSheet.format_opposed(opposed_yes.button_pressed)
-	return ""
+#CheckSheet.MODE_NO, MODE_SAME or MODE_DIFFERENT.
+func opposed_mode() -> String:
+	var mode: String = String(opposed_dropdown.selected)
+	return mode if MODE_LABELS.has(mode) else CheckSheet.MODE_NO
+
+
+#The picked rival check under Different check, "" while none is picked.
+func opposed_check() -> String:
+	return _rival
+
+
+func nested_builder() -> CheckBuilder:
+	return _nested_builder
+
+
+func press_new() -> void:
+	new_button.pressed.emit()
 
 
 func status_text() -> String:
@@ -338,13 +402,45 @@ func _build_left(left: VBoxContainer) -> void:
 	duration.changed.connect(_on_form_changed)
 	time_row.add_child(duration)
 	var opposed_row: HBoxContainer = _row(left, "Opposed")
-	_opposed_group = ButtonGroup.new()
-	opposed_no = _radio(opposed_row, CheckSheet.OPPOSED_NO)
-	opposed_yes = _radio(opposed_row, CheckSheet.OPPOSED_YES)
+	opposed_dropdown = _dropdown(opposed_row, MODE_WIDTH)
+	var modes: Array[Dictionary] = []
+	for mode: String in MODE_LABELS:
+		modes.append({"key": StringName(mode), "label": String(MODE_LABELS[mode])})
+	opposed_dropdown.set_options(modes)
+	opposed_dropdown.select(StringName(CheckSheet.MODE_NO), false)
+	opposed_dropdown.option_selected.connect(_on_opposed_mode_picked)
+	opposed_picker = _dropdown(opposed_row, PICK_WIDTH)
+	opposed_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opposed_picker.option_selected.connect(_on_opposed_check_picked)
+	new_button = BUTTON_SCENE.instantiate() as BevelButton
+	new_button.text = NEW_TEXT
+	new_button.kind = &"blue"
+	new_button.min_size = NEW_SIZE
+	new_button.custom_minimum_size = NEW_SIZE
+	new_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	new_button.pressed.connect(_on_new_pressed)
+	opposed_row.add_child(new_button)
 	var consequence_row: HBoxContainer = _row(left, "Consequence")
 	consequences = ConsequenceSteppers.new()
 	consequences.changed.connect(_on_form_changed)
 	consequence_row.add_child(consequences)
+	var unsavory_row: HBoxContainer = _row(left, "Unsavory")
+	unsavory_slider = ToolPixelSlider.make()
+	unsavory_slider.min_value = 0.0
+	unsavory_slider.max_value = float(CheckSheet.UNSAVORY_MAX)
+	unsavory_slider.step = 1.0
+	unsavory_slider.curve = UnsavoryCurve.new()
+	unsavory_slider.custom_minimum_size = UNSAVORY_SIZE
+	unsavory_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	unsavory_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	unsavory_slider.set_value_silent(0.0)
+	unsavory_slider.value_changed.connect(_on_unsavory_moved)
+	unsavory_row.add_child(unsavory_slider)
+	_unsavory_label = _label("", &"DescriptionLabel")
+	_unsavory_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	unsavory_row.add_child(_unsavory_label)
+	_refresh_picker()
+	_refresh_opposed()
 
 
 func _build_right(right: VBoxContainer) -> void:
@@ -393,21 +489,16 @@ func _slider(low: float, high: float, stride: float, marks: Array[float]) -> Too
 	return slider
 
 
-#Toggle buttons of one ButtonGroup; pressed also presses, so a pressed signal sent from code picks it like a click.
-func _radio(row: HBoxContainer, caption: String) -> BevelButton:
-	var radio: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	radio.text = caption
-	radio.kind = &"blue"
-	radio.active_kind = &"orange"
-	radio.min_size = OPPOSED_SIZE
-	radio.custom_minimum_size = OPPOSED_SIZE
-	radio.toggle_mode = true
-	radio.button_group = _opposed_group
-	radio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	radio.toggled.connect(_on_opposed_toggled)
-	radio.pressed.connect(_on_opposed_pressed.bind(radio))
-	row.add_child(radio)
-	return radio
+#The toggle is widened before the dropdown enters the tree, as CompletionPage does.
+func _dropdown(row: HBoxContainer, width: float) -> ToolOptionDropdown:
+	var dropdown: ToolOptionDropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
+	var toggle: Control = dropdown.get_node(^"Toggle") as Control
+	toggle.custom_minimum_size = Vector2(width, ROW_HEIGHT)
+	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dropdown.custom_minimum_size = Vector2(width, 0)
+	dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(dropdown)
+	return dropdown
 
 
 static func _label(caption: String, variation: StringName) -> Label:
@@ -515,10 +606,28 @@ func _set_check_silent(row: ToolFilterCheckRow, on_now: bool) -> void:
 	row.on = on_now
 
 
-func _set_opposed(pick: String) -> void:
-	opposed_no.set_pressed_no_signal(pick == CheckSheet.OPPOSED_NO)
-	opposed_yes.set_pressed_no_signal(pick == CheckSheet.OPPOSED_YES)
-	_opposed_shown = opposed_pick()
+func _set_opposed(mode: String, rival: String) -> void:
+	opposed_dropdown.select(StringName(mode), false)
+	_rival = rival.strip_edges()
+	_refresh_picker()
+	_refresh_opposed()
+
+
+#The picker and New... show only under Different check; a nested builder never shows New....
+func _refresh_opposed() -> void:
+	var different: bool = opposed_mode() == CheckSheet.MODE_DIFFERENT
+	opposed_picker.visible = different
+	new_button.visible = different and not _nested
+
+
+func _refresh_picker() -> void:
+	var opts: Array[Dictionary] = [{"key": PICK_NONE, "label": PICK_NONE_LABEL}]
+	for check_name: String in _check_names:
+		opts.append({"key": StringName(check_name), "label": check_name})
+	if _rival != "" and not _check_names.has(_rival):
+		opts.append({"key": StringName(_rival), "label": _rival})
+	opposed_picker.set_options(opts)
+	opposed_picker.select(StringName(_rival), false)
 
 
 func _set_status(message: String) -> void:
@@ -531,6 +640,7 @@ func _refresh_labels() -> void:
 		var amount: int = roundi(_tradition_sliders[i].value)
 		_tradition_value_labels[i].text = "%+d" % amount if amount != 0 else "0"
 	_multiplier_value.text = "x" + CheckSheet.format_multiplier(multiplier_slider.value)
+	_unsavory_label.text = UNSAVORY_TEXT % roundi(unsavory_slider.value)
 
 
 func _on_name_changed(_new_text: String) -> void:
@@ -567,15 +677,64 @@ func _on_multiplier_moved(_new_value: float) -> void:
 	_on_form_changed()
 
 
-#A click on the pressed radio toggles it on again; only a new pick counts as a change.
-func _on_opposed_toggled(now_on: bool) -> void:
-	var pick: String = opposed_pick()
-	if not now_on or pick == _opposed_shown:
-		return
-	_opposed_shown = pick
+func _on_unsavory_moved(_new_value: float) -> void:
+	_refresh_labels()
 	_on_form_changed()
 
 
-func _on_opposed_pressed(radio: BevelButton) -> void:
-	if not radio.button_pressed:
-		radio.button_pressed = true
+func _on_opposed_mode_picked(_key: StringName) -> void:
+	_refresh_opposed()
+	_on_form_changed()
+
+
+func _on_opposed_check_picked(key: StringName) -> void:
+	_rival = String(key)
+	_on_form_changed()
+
+
+#Taken names for the nested builder: this builder's taken names, every offered check, this check's name and its original.
+func _on_new_pressed() -> void:
+	if _nested:
+		return
+	_ensure_nested()
+	if _nested_builder.is_open():
+		return
+	var taken: Array[String] = []
+	taken.assign(_taken)
+	taken.append_array(_check_names)
+	taken.append(name_edit.text.strip_edges())
+	taken.append(_editing)
+	_nested_builder.set_taken_names(taken)
+	_nested_builder.set_extra_name_rule(false)
+	_nested_builder.set_attributes(_attributes)
+	_nested_builder.set_circumstances(_circumstance_rows)
+	_nested_builder.set_knowledges(_knowledge_rows)
+	_nested_builder.set_tools(_tool_rows)
+	_nested_builder.set_traditions(_traditions)
+	_nested_builder.set_check_names(_check_names)
+	_nested_builder.reset()
+	_nested_builder.present()
+	new_button.release_focus()
+
+
+func _ensure_nested() -> void:
+	if _nested_builder != null:
+		return
+	var scene: PackedScene = load(SCENE_PATH) as PackedScene
+	_nested_builder = scene.instantiate() as CheckBuilder
+	_nested_builder.title = NESTED_TITLE
+	_nested_builder.set_nested(true)
+	_nested_builder.check_built.connect(_on_nested_built)
+	add_child(_nested_builder)
+
+
+#The new check joins the offered names and becomes the pick; the owner keeps its row through opposed_check_built.
+func _on_nested_built(cells: Array[String]) -> void:
+	var built_name: String = cells[CheckSheet.NAME].strip_edges()
+	if built_name == "":
+		return
+	if not _check_names.has(built_name):
+		_check_names.append(built_name)
+	_set_opposed(CheckSheet.MODE_DIFFERENT, built_name)
+	opposed_check_built.emit(PackedStringArray(cells))
+	_on_form_changed()

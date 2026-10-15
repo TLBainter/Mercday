@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/TooltipPanel.tscn" id="1"]
+[ext_resource type="Script" path="res://Scripts/Map/View/LabelTooltip.gd" id="2"]
+
+[node name="LabelTooltip" unique_id=1338904320 instance=ExtResource("1")]
+script = ExtResource("2")

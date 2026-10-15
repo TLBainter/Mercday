@@ -1,14 +1,17 @@
 @tool
 class_name PixelKitRuins extends RefCounted
 
-#Cyfrolaef ruin kits cy_b01..cy_b26 and cy_s01..cy_s15 (ME:534-561, ME:640-654), parts in JS push order.
+#Cyfrolaef ruin kits cy_b01..cy_b26, cy_s01..cy_s15 and cy_pile1..3 (ME:534-584, ME:640-654), parts in JS push order.
 
 const M: int = 0xFFFFFFFF
 const IDS: PackedStringArray = [
 	"cy_b01", "cy_b02", "cy_b03", "cy_b04", "cy_b05", "cy_b06", "cy_b07", "cy_b08", "cy_b09", "cy_b10", "cy_b11",
 	"cy_b12", "cy_b13", "cy_b14", "cy_b15", "cy_b16", "cy_b17", "cy_b18", "cy_b19", "cy_b20", "cy_b21", "cy_b22",
 	"cy_b23", "cy_b24", "cy_b25", "cy_b26", "cy_s01", "cy_s02", "cy_s03", "cy_s04", "cy_s05", "cy_s06", "cy_s07",
-	"cy_s08", "cy_s09", "cy_s10", "cy_s11", "cy_s12", "cy_s13", "cy_s14", "cy_s15"]
+	"cy_s08", "cy_s09", "cy_s10", "cy_s11", "cy_s12", "cy_s13", "cy_s14", "cy_s15", "cy_pile1", "cy_pile2", "cy_pile3"]
+#Posed sunken variant ids "<kit>~p<k>", k < POSES; tilt and pitch inside the SUNKEN limits of map-scatter.json.
+const POSE_SEP: String = "~p"
+const POSES: int = 6
 const BOX_KEYS: PackedStringArray = ["kind", "x", "z", "y", "w", "d", "h", "tex", "tint"]
 const PYR_KEYS: PackedStringArray = ["kind", "x", "z", "y", "w", "d", "h", "tint", "tex"]
 
@@ -43,6 +46,35 @@ static func _make(id: StringName, settle: bool) -> PixelModel:
 	if settle:
 		parts = PixelKitRuinsOverlap.de_overlap(parts)
 	m.set_parts(parts)
+	return m
+
+
+#Tilt and pitch of pose k of base inside the limits of sk (the SUNKEN key), as MapRng draws from the base id.
+static func pose_of(base: String, k: int, sk: Dictionary) -> Vector2:
+	var hs: int = MapRng.hstr(base)
+	return Vector2((MapRng.hh(hs, k * 2 + 1) - 0.5) * 2.0 * float(sk.get("tilt", 0.0)),
+		(MapRng.hh(hs, k * 2 + 2) - 0.5) * 2.0 * float(sk.get("pitch", 0.0)))
+
+
+#MC:888: every part adds the pose to its own tilt and pitch and turns about [W/2, 0, D/2]; no foot is added.
+static func posed(id: String, sk: Dictionary, style: StringName = &"buern") -> PixelModel:
+	var base: String = id.get_slice(POSE_SEP, 0)
+	var k: int = int(id.get_slice(POSE_SEP, 1))
+	var m: PixelModel = PixelKitBuilder.build(StringName(base), style)
+	if m == null:
+		return null
+	var pose: Vector2 = pose_of(base, k, sk)
+	var ps: Array[PixelPart] = []
+	for p0: PixelPart in m.parts:
+		var p: PixelPart = p0.duplicate() as PixelPart
+		p.tilt += pose.x
+		p.pitch += pose.y
+		p.pivot = Vector3(m.W / 2.0, 0.0, m.D / 2.0)
+		p.has_pivot = true
+		_keys(p, ["tilt", "pitch", "piv"])
+		ps.append(p)
+	m.id = StringName(id)
+	m.set_parts(ps)
 	return m
 
 
@@ -192,6 +224,18 @@ static func _r2(items: Array, tilt: float, pitch: float, px: float, py: float, p
 	return r2(_cat(items), tilt, pitch, Vector3(px, py, pz))
 
 
+static func _lean_stack() -> Array[PixelPart]:
+	var out: Array[PixelPart] = []
+	for k: int in 6:
+		var q: PixelPart = _tw(4, 4, 1.5 + k * 3, 4.5, 4.5, 3)
+		q.tilt = -0.07 * k * (k + 1) / 2
+		q.pivot = Vector3(4, 1.5 + k * 3, 4)
+		q.has_pivot = true
+		_keys(q, ["tilt", "piv"])
+		out.append(q)
+	return out
+
+
 static func _loop(id: StringName) -> Array[PixelPart]:
 	var out: Array[PixelPart] = []
 	match id:
@@ -211,18 +255,76 @@ static func _loop(id: StringName) -> Array[PixelPart]:
 		&"cy_b19":
 			for k: int in 5:
 				out.append(_mt(8, 1.4 + k * 2.3, 7 + k * 0.6, 13, 2.3, 0.8, "#9aa0b4"))
-		&"cy_b24":
-			for k: int in 6:
-				var p: PixelPart = _tw(4, 4, 1.5 + k * 3, 4.5, 4.5, 3)
-				p.tilt = -0.07 * k * (k + 1) / 2
-				p.pivot = Vector3(4, 1.5 + k * 3, 4)
-				p.has_pivot = true
-				_keys(p, ["tilt", "piv"])
-				out.append(p)
 		&"cy_s09":
 			for k: int in 4:
 				out.append(_cc(0.8 + k * 1.5, 1, 0, 1.2, 0.8, 0.5 if k == 2 else 0.9, "#c8b040" if (k & 1) == 1 else "#b0aca4"))
 	return out
+
+
+#Part p with JS spread keys appended in the order given (tilt, pitch, piv).
+static func _o(p: PixelPart, keys: Dictionary) -> PixelPart:
+	for k: String in keys:
+		match k:
+			"tilt": p.tilt = float(keys[k])
+			"pitch": p.pitch = float(keys[k])
+			"piv":
+				p.pivot = keys[k]
+				p.has_pivot = true
+	_keys(p, Array(keys.keys(), TYPE_STRING, "", null))
+	return p
+
+
+#ME:564-584 crash piles.
+static func _pile(id: StringName) -> Array[PixelPart]:
+	var o: Array[PixelPart] = []
+	match id:
+		&"cy_pile1":
+			for k: int in 14:
+				o.append(_rk(3 + n(k, 401) * 20, 2 + n(k, 402) * 15, n(k, 403) * 3, 3 + n(k, 404) * 5, 2.5 + n(k, 405) * 4,
+					2 + n(k, 406) * 4, "#7a7470" if k % 3 != 0 else "#5e5852"))
+			o.append_array(_r2([_tw(9, 11, 0, 5, 5, 26, "#7080a8"), jag(9, 11, 26, 5, 5, 3, 3, 3, _tw, 411)], 0.42, -0.2, 9, 0, 11))
+			o.append_array(_r2([_tw(17, 8, 0, 4, 4, 20, "#6a7aa4"), jag(17, 8, 20, 4, 4, 2, 2, 3, _sc, 413)], -0.6, 0.15, 17, 0, 8))
+			for i: int in 3:
+				for k: int in 4:
+					o.append(_o(_mt(4 + i * 2.4, 4, k * 3, 0.35, 0.35, 3, "#8a6a5a"), {"tilt": 0.25, "piv": Vector3(4, 0, 4)}))
+					o.append(_o(_mt(5.2 + i * 2.4 - 1.2, 4, k * 3 + 3, 2.4, 0.3, 0.3, "#8a6a5a"),
+						{"tilt": 0.25, "piv": Vector3(4, 0, 4)}))
+			o.append_array(_r2([_mt(21, 14, 0, 1, 1, 22, "#c8a040"), _mt(21, 14, 22, 14, 0.8, 0.8, "#c8a040"), _mt(15, 14, 20, 0.4,
+				0.4, 2, "#5a5a5a")], -1.05, 0.1, 21, 0, 14))
+			for k: int in 5:
+				o.append(_o(_mt(4 + n(k, 421) * 18, 3 + n(k, 422) * 14, 3 + n(k, 423) * 4, 10, 0.6, 0.6, "#8a6a5a"),
+					{"tilt": (n(k, 424) - 0.5) * 1.4, "pitch": (n(k, 425) - 0.5) * 0.8}))
+			for k: int in 4:
+				o.append(_o(_mt(3 + n(k, 431) * 20, 2 + n(k, 432) * 15, 2 + n(k, 433) * 3, 0.4, 0.4, 6, "#4a4a52"),
+					{"tilt": (n(k, 434) - 0.5) * 2}))
+			o.append_array(_cat([_o(_mt(13, 3, 1, 9, 5, 0.8, "#9aa0b4"), {"tilt": 0.3, "pitch": -0.4}), _o(_cc(5, 16, 2, 6, 1, 7),
+				{"tilt": -0.5}), _glow(12, 6, 4, 1), _glow(6, 13, 5, 0.8), _glow(20, 4, 3, 0.9)]))
+		&"cy_pile2":
+			for k: int in 12:
+				o.append(_rk(2 + n(k, 501) * 18, 2 + n(k, 502) * 13, n(k, 503) * 2.5, 3 + n(k, 504) * 4, 2.5 + n(k, 505) * 3,
+					2 + n(k, 506) * 3.5, "#86807a" if k % 2 != 0 else "#625c58"))
+			o.append_array(_r2([_cc(6, 9, 0, 6, 5, 18), jag(6, 9, 18, 6, 5, 3, 2, 3, _cc, 511)], -0.35, 0, 6, 0, 9))
+			o.append_array(_r2([_tw(15, 10, 0, 6, 6, 9, "#8090c0"), _py(15, 10, 9, 6, 6, 9, &"tower_glass", "#8090c0")], 1.2, 0, 15,
+				0, 10))
+			for i: int in 4:
+				o.append(_o(_mt(13 + i * 1.8, 4, 0, 0.35, 0.35, 12, "#8a6a5a"), {"tilt": -0.18}))
+				o.append(_o(_mt(15.5, 4, 3 + i * 3, 6.4, 0.3, 0.3, "#8a6a5a"), {"tilt": -0.18, "piv": Vector3(13, 0, 4)}))
+			for k: int in 6:
+				o.append(_o(_mt(2 + n(k, 521) * 18, 2 + n(k, 522) * 12, 2 + n(k, 523) * 4, 8, 0.5, 0.5, "#8a6a5a"),
+					{"tilt": (n(k, 524) - 0.5) * 1.6, "pitch": n(k, 525) - 0.5}))
+			o.append_array(_cat([_o(_mt(10, 12, 3, 8, 6, 1, "#9aa0b4"), {"tilt": -0.5, "pitch": 0.3}), _o(_mt(3, 2, 0, 4, 2.4, 1,
+				"#7a5a6a"), {"tilt": 1.3}), _o(_mt(18, 13, 1, 0.4, 0.4, 6, "#4a4a52"), {"tilt": 0.9}), _glow(4, 4, 3, 0.9),
+				_glow(16, 7, 5, 1)]))
+		&"cy_pile3":
+			for k: int in 10:
+				o.append(_rk(2 + n(k, 601) * 14, 2 + n(k, 602) * 10, n(k, 603) * 2, 2.5 + n(k, 604) * 4, 2 + n(k, 605) * 3,
+					1.5 + n(k, 606) * 3, "#6e6862"))
+			for k: int in 7:
+				o.append(_o(_mt(2 + k * 2.2, 7, k * 0.9, 2.4, 6 - k * 0.3, 2.4, "#8a8ea0"), {"pitch": 0.35}))
+			o.append_array(_cat([_mt(14, 5, 6, 0.4, 2.4, 3.4), _mt(14, 9.6, 6, 0.4, 2.4, 3.4), _o(_tw(8, 4, 4, 9, 0.6, 1, "#90a0d0"),
+				{"pitch": 0.35}), _o(_mt(4, 12, 0, 0.4, 0.4, 7, "#4a4a52"), {"tilt": 0.6}), _o(_mt(12, 12, 0, 0.4, 0.4, 7,
+				"#4a4a52"), {"tilt": -0.4}), _glow(9, 3, 2, 1.1), _glow(15, 12, 3, 0.8)]))
+	return o
 
 
 #[W, D, items]; items nest and are flattened by _cat.
@@ -267,19 +369,19 @@ static func _kit(id: StringName) -> Array:
 			4, 0.6, 1.2, 4, 4.6, "#4a4e60"), _sc(2, 4, 0, 3, 4.4, 3), _glow(12.8, 4, 5.2), deb(7, 0.8, 5, 9, 17)]]
 		&"cy_b18": return [12, 12, [_cc(6, 6, 0, 10, 10, 3), _cc(6, 6, 3, 8, 8, 4), _cc(6, 6, 7, 7, 7, 3), _cc(6, 6, 10, 8, 8, 2),
 			jag(6, 6, 12, 8, 8, 4, 4, 3, _cc, 181), _glow(6, 3, 12.5, 1), _glow(9, 6, 12, 0.8)]]
-		&"cy_b19": return [16, 12, [_mt(3, 3, 0, 1, 1, 7), _mt(13, 3, 0, 1, 1, 9), _mt(3, 9, 0, 1, 1, 8), _mt(13, 9, 0, 1, 1, 3),
-			_loop(id), _tw(6, 7, 9.5, 4, 3, 3, "#90a0d0"), deb(12, 1.2, 5, 5, 19)]]
+		&"cy_b19": return [16, 12, [_mt(3, 3, 0, 1, 1, 8.5), _mt(13, 3, 0, 1, 1, 9), _mt(3, 9, 0, 1, 1, 9.7),
+			_mt(13, 9, 0, 1, 1, 9.7), _loop(id), _tw(6, 7, 9.5, 4, 3, 3, "#90a0d0"), deb(12, 1.2, 5, 5, 19)]]
 		&"cy_b20": return [14, 9, [_tw(2.5, 5, 0, 3.6, 3.6, 9), _sc(7, 5, 0, 3.6, 3.6, 6), _tw(11.5, 5, 0, 3.6, 3.6, 13), jag(2.5, 5,
 			9, 3.6, 3.6, 2, 2, 3, _tw, 201), jag(11.5, 5, 13, 3.6, 3.6, 2, 2, 4, _tw, 203), _mt(9.2, 5, 10, 4.5, 2.4, 0.5), _mt(7, 2, 0,
 			5, 1, 0.8), deb(7, 1.4, 5, 6, 20)]]
 		&"cy_b21": return [22, 8, [_cc(3, 4, 0, 5, 6, 2), _r2([_tw(3, 4, 0, 5, 5, 18), jag(3, 4, 18, 5, 5, 3, 3, 3, _tw, 211)],
 			-PI / 2 + 0.06, 0, 3, 0, 4), deb(12, 1, 8, 16, 21), _glow(20, 6, 0)]]
-		&"cy_b22": return [14, 8, [_tw(10.5, 4, 0, 4, 4, 16), jag(10.5, 4, 16, 4, 4, 2, 2, 3, _tw, 221), _r2([_tw(3.5, 4, 0, 4, 4, 15,
-			"#6a7aa4"), jag(3.5, 4, 15, 4, 4, 2, 2, 2, _sc, 223)], -0.62, 0, 3.5, 0, 4), deb(6, 1, 5, 8, 22)]]
+		&"cy_b22": return [14, 8, [_tw(10.5, 4, 0, 4, 4, 16), jag(10.5, 4, 16, 4, 4, 2, 2, 3, _tw, 221), _r2([_tw(2.5, 4, 0, 4, 4, 15,
+			"#6a7aa4"), jag(2.5, 4, 15, 4, 4, 2, 2, 2, _sc, 223)], -0.24, 0, 2.5, 0, 4), deb(6, 1, 5, 8, 22)]]
 		&"cy_b23": return [12, 9, [_r2([_tw(6, 4.5, 0, 4, 4, 14, "#8a90c8"), _py(6, 4.5, 14, 4, 4, 8, &"tower_glass", "#8a90c8"),
 			_mt(6, 4.5, -1.2, 5, 5, 1.2)], PI * 0.84, 0, 6, 6, 4.5), _sc(6, 4.5, 0, 9, 7, 0.4), deb(6, 2, 8, 10, 23), _glow(2, 7, 0,
 			0.8)]]
-		&"cy_b24": return [12, 8, [_cc(4, 4, 0, 5.5, 5.5, 1.5), _loop(id), deb(9, 1.4, 5, 5, 24)]]
+		&"cy_b24": return [12, 8, [_cc(4, 4, 0, 5.5, 5.5, 1.5), _lean_stack(), deb(9, 1.4, 5, 5, 24)]]
 		&"cy_b25": return [12, 18, [_r2([_tw(6, 3, 0, 5, 5, 20, "#7484ac"), jag(6, 3, 20, 5, 5, 3, 3, 3, _tw, 251)], 0, 0.78, 6, 0,
 			3), _cc(6, 3, 0, 7, 6, 1.2), deb(6, 1, 6, 9, 25)]]
 		&"cy_b26": return [21, 8, [_tw(4, 4, 0, 5, 5, 9), jag(4, 4, 9, 5, 5, 3, 3, 2, _sc, 261), _r2([_tw(9.5, 4, 0, 5, 5, 10),
@@ -314,4 +416,7 @@ static func _kit(id: StringName) -> Array:
 			&"bark_g")]]
 		&"cy_s15": return [4, 3, [_mt(1.4, 1.5, 0, 1.8, 1.2, 2.8, "#7a3a4a"), _tw(1.4, 0.85, 1, 1.2, 0.1, 1.4, "#c0b060"), _mt(3, 1.4,
 			0, 1.6, 1.4, 0.6, "#5a5a66"), _mt(3, 1.4, 0.6, 0.4, 0.4, 0.6), _glow(3.6, 2.4, 0, 0.4)]]
+		&"cy_pile1": return [26, 20, [_pile(id)]]
+		&"cy_pile2": return [22, 17, [_pile(id)]]
+		&"cy_pile3": return [18, 14, [_pile(id)]]
 	return []

@@ -27,9 +27,16 @@ static func qualifies(merc: MercenaryData, run: ContractRun) -> bool:
 	var u: float = float(merc.stats.get("unsavory", 0.0))
 	if u >= cfg.betrayal_unsavory_bar:
 		return true
-	if run != null and run.contract != null and run.contract.unsavory and u < cfg.betrayal_clean_max:
+	if run != null and run.contract != null and run.contract.unsavory > 0 and u < cfg.betrayal_clean_max:
 		return true
 	return false
+
+
+#How far the contract's Unsavory percent lowers every betrayal roll threshold.
+static func contract_threshold_cut(run: ContractRun, cfg: ContractConfig) -> float:
+	if run == null or run.contract == null:
+		return 0.0
+	return float(run.contract.unsavory) * cfg.betrayal_unsavory_scale
 
 
 #Split the way OpponentGenerator reads a crew cell: comma terms, each stripped.
@@ -70,6 +77,7 @@ static func run_pre_battle(run: ContractRun, state: BattleState, roster: Array[M
 		if not open:
 			return switched
 	var luck: float = PartyStats.average_stat(roster, "luck")
+	var contract_term: float = contract_threshold_cut(run, cfg)
 	var attempted: int = 0
 	for merc: MercenaryData in cands:
 		var standing: int = -switched.size()
@@ -81,11 +89,11 @@ static func run_pre_battle(run: ContractRun, state: BattleState, roster: Array[M
 			continue
 		attempted += 1
 		var u: float = float(merc.stats.get("unsavory", 0.0))
-		var threshold: float = luck - u
+		var threshold: float = luck - u - contract_term
 		var r: int = Dice.d100(forced_rolls)
 		var fires: bool = float(r) > threshold
-		_say(run, state, "BETRAYAL ROLL: %s d100 %d vs Luck %.1f minus Unsavory %.1f = %.1f -> %s" % [
-			merc.merc_name, r, luck, u, threshold, "betrays" if fires else "holds"])
+		_say(run, state, "BETRAYAL ROLL: %s d100 %d vs Luck %.1f minus Unsavory %.1f minus Contract %.1f = %.1f -> %s" % [
+			merc.merc_name, r, luck, u, contract_term, threshold, "betrays" if fires else "holds"])
 		if not fires:
 			continue
 		state.switch_team(merc)

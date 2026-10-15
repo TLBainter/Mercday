@@ -146,7 +146,7 @@ static func _case_height_steps(res: Dictionary) -> void:
 		return
 	var sea: Image = ctx.get_image("sea_frac")
 	var river: Image = ctx.get_image("river_mask")
-	var lvl: Image = ctx.get_image("block_level")
+	var lvl: Image = ctx.get_image("block_raw")
 	var dims: bool = sea.get_size() == Vector2i(MapTestFixtures.FIX_W / 2, MapTestFixtures.FIX_H / 2) \
 		and river.get_size() == sea.get_size() and lvl.get_size() == sea.get_size()
 	TestFixtures.check(res, "block images are half the fixture size", dims, "sea %s" % str(sea.get_size()))
@@ -218,11 +218,11 @@ static func _case_crop(res: Dictionary) -> void:
 	if not (_run_step(res, BakeHeightFlood.new(), ctx) and _run_step(res, BakeHeightRivers.new(), ctx) \
 			and _run_step(res, BakeHeightBlocks.new(), ctx)):
 		return
-	var lvl: Image = ctx.get_image("block_level")
+	var lvl: Image = ctx.get_image("block_raw")
 	var top: int = 0
 	for y: int in lvl.get_height():
 		for x: int in lvl.get_width():
 			top = maxi(top, lvl.get_pixel(x, y).r8)
-	TestFixtures.check(res, "real crop: block_level is half size with every level under LEVEL_COUNT",
+	TestFixtures.check(res, "real crop: block_raw is half size with every level under LEVEL_COUNT",
 		lvl.get_size() == Vector2i(CROP_RECT.size.x / 2, CROP_RECT.size.y / 2) and top < MapConst.LEVEL_COUNT,
 		"size %s top %d" % [str(lvl.get_size()), top])

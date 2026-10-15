@@ -32,6 +32,10 @@ static func run() -> bool:
 	_case_payoff_placeholder(res)
 	_case_apply_effect(res)
 	_case_location_condition(res)
+	_case_gain_records(res)
+	_case_wile_row(res)
+	_case_vigor_row(res)
+	_case_pool_target_row(res)
 	LifepathAudit.pool_summary()
 	return TestFixtures.summarize(res, "LIFEPATH")
 
@@ -459,6 +463,20 @@ static func _case_location(res: Dictionary) -> void:
 			"Spectral is not Weird")
 		TestFixtures.check(res, "location by environment", TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Sky"),
 			"Spectral is a Sky domain")
+	var taiga: LocationData = DataManager.locations.get("Bair Taiga", null) as LocationData
+	var ruin: LocationData = DataManager.locations.get("Yrspholahs", null) as LocationData
+	var family_ok: bool = taiga != null and ruin != null
+	if family_ok:
+		contract_run.location = taiga
+		family_ok = TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Snowy Forest") \
+			and TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Forest") \
+			and TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Snowy") \
+			and not TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Desert")
+		contract_run.location = ruin
+		family_ok = family_ok and TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Chaos Ruin") \
+			and TestFixtures.ok(a, contract_run, "Contract Location", "IS", "Desert")
+	TestFixtures.check(res, "location by special environment and its base family", family_ok,
+		"Bair Taiga is Snowy Forest, Forest and Snowy, Yrspholahs is Chaos Ruin and Desert")
 	var cath: LocationData = DataManager.locations.get("Cathistii", null) as LocationData
 	TestFixtures.check(res, "cathistii row found", cath != null, "Locations.tsv holds Cathistii")
 	if cath != null:
@@ -768,3 +786,138 @@ static func _case_location_condition(res: Dictionary) -> void:
 		"hp held at %d in a Forest country" % a.current_hp)
 	TraitRuntime.clear_all()
 
+
+
+#The gain records the level up dialog reads: an event taken at a level up shares that level's
+#record, one forced with no level up owns a quiet record of its own.
+static func _case_gain_records(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var rise := _merc("Riser")
+	var at_level: LifepathData = _fake("TEST Gain At Level", "Another Miracle")
+	rise.lifepath_pool = [at_level.event_name] as Array[String]
+	_force_draw(rise)
+	rise.xp = ExperienceSystem.xp_for_level(6)
+	var lines: Array[String] = ExperienceSystem.resolve_level_ups(rise)
+	var record: Dictionary = rise.gain_records[0] if not rise.gain_records.is_empty() else {}
+	var events: Array = record.get("lifepaths", [])
+	var perks: Array = record.get("perks", [])
+	TestFixtures.check(res, "an event taken at a level up shares that level's record",
+		rise.gain_records.size() == 1 and int(record.get("level", 0)) == 6
+			and bool(record.get("fanfare", false)) and events.has(at_level.event_name),
+		"%d records, level %s, %s" % [rise.gain_records.size(), str(record.get("level", 0)),
+			str(events)])
+	TestFixtures.check(res, "the event's perk is recorded with it",
+		perks.has("Another Miracle"), str(perks))
+	TestFixtures.check(res, "the lifepath lines of a level up are unchanged",
+		TestFixtures.has_line(lines, "LIFEPATH ROLL: Riser hit 100% and draws TEST Gain At Level")
+			and TestFixtures.has_line(lines, "LIFEPATH GAINED: Riser takes TEST Gain At Level"),
+		" | ".join(lines))
+	var forced := _merc("Forced")
+	forced.hire_index = 0
+	var alone: LifepathData = _fake("TEST Gain Forced", "Another Miracle")
+	var forced_lines: Array[String] = LifepathProgression.force(forced, alone.event_name)
+	var quiet: Dictionary = forced.gain_records[0] if not forced.gain_records.is_empty() else {}
+	TestFixtures.check(res, "an event forced with no level up leaves one quiet record",
+		forced.gain_records.size() == 1 and not bool(quiet.get("fanfare", true))
+			and int(quiet.get("level", 0)) == 5
+			and (quiet.get("lifepaths", []) as Array).has(alone.event_name),
+		"%d records, %s" % [forced.gain_records.size(), str(quiet)])
+	TestFixtures.check(res, "a quiet record closes itself, so nothing won later joins it",
+		GainRecord.current(forced).is_empty(), str(GainRecord.current(forced)))
+	TestFixtures.check(res, "the forced line is unchanged",
+		TestFixtures.has_line(forced_lines, "LIFEPATH FORCED: Forced takes TEST Gain Forced"),
+		" | ".join(forced_lines))
+	var loose := _merc("Loose")
+	var _l: Array[String] = LifepathProgression.force(loose, alone.event_name)
+	TestFixtures.check(res, "a merc off the roster with no record open records nothing",
+		LifepathProgression.has_event(loose, alone.event_name) and loose.gain_records.is_empty(),
+		"%d records, hire index %d" % [loose.gain_records.size(), loose.hire_index])
+	TestFixtures.unregister_stub(at_level)
+	TestFixtures.unregister_stub(alone)
+
+
+#An event that raises Wile: one change row and none of the stats that one point cascades into.
+#max_wile 4 keeps wile under vigor and cognition, which the HP and MP maximums read.
+static func _case_wile_row(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var td: TraitData = TestFixtures.perk("TEST Wile Point", "stat:wile:+1")
+	DataManager.traits[td.trait_name] = td
+	var lp: LifepathData = _fake("TEST Wile Event", td.trait_name)
+	var merc := TestFixtures.sheet_merc("Wiler", 5.0, {"max_wile": 4})
+	merc.hire_index = 0
+	var before: int = int(merc.stats.get("wile", 0))
+	var lines: Array[String] = LifepathProgression.grant(merc, lp.event_name)
+	var record: Dictionary = merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+	var rows: Array = record.get("changes", [])
+	var keys: Array[String] = []
+	for entry: Dictionary in rows:
+		keys.append(String(entry.get("key", "")))
+	var row: Dictionary = rows[0] as Dictionary if not rows.is_empty() else {}
+	TestFixtures.check(res, "an event that raises wile leaves exactly one change row",
+		keys == (["wile"] as Array[String]) and String(row.get("label", "")) == "WIL"
+			and int(row.get("before", 0)) == before and int(row.get("after", 0)) == before + 1,
+		"%s from wile %d, %s" % [str(keys), before, str(row)])
+	var banned: Array[String] = []
+	for key: String in LevelUpTests.DERIVED_KEYS:
+		if keys.has(key):
+			banned.append(key)
+	TestFixtures.check(res, "the stats a wile point cascades into are named in no row",
+		banned.is_empty() and not lines.is_empty(),
+		TestFixtures.detail(banned, rows.size(), "rows"))
+	DataManager.traits.erase(td.trait_name)
+	TestFixtures.unregister_stub(lp)
+
+
+#A vigor point lifts hit points, endurance and pace with it. The player picked the point, not the
+#three that followed, so the record names vigor alone.
+static func _case_vigor_row(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var td: TraitData = TestFixtures.perk("TEST Vigor Point", "stat:vigor:+1")
+	DataManager.traits[td.trait_name] = td
+	var lp: LifepathData = _fake("TEST Vigor Event", td.trait_name)
+	var merc := TestFixtures.sheet_merc("Vigorous", 5.0, {"max_vigor": 8, "max_wile": 2})
+	merc.hire_index = 0
+	var before: Dictionary = {}
+	for key: String in GainRecord.DERIVED:
+		before[key] = int(merc.stats.get(key, 0))
+	var vigor_before: int = int(merc.stats.get("vigor", 0))
+	var lines: Array[String] = LifepathProgression.grant(merc, lp.event_name)
+	var record: Dictionary = merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+	var keys: Array[String] = []
+	for entry: Dictionary in (record.get("changes", []) as Array):
+		keys.append(String(entry.get("key", "")))
+	var moved: Array[String] = []
+	for key: String in GainRecord.DERIVED:
+		if int(merc.stats.get(key, 0)) != int(before[key]):
+			moved.append(key)
+	TestFixtures.check(res, "a vigor point leaves one vigor row and nothing the cascade earned",
+		keys == (["vigor"] as Array[String]) and not lines.is_empty()
+			and int(merc.stats.get("vigor", 0)) == vigor_before + 1,
+		"%s from vigor %d" % [str(keys), vigor_before])
+	TestFixtures.check(res, "hit points, endurance and pace all moved and none of them is a row",
+		moved == (["maximum_hit_points", "maximum_endurance_points", "pace"] as Array[String]),
+		"%s of %s" % [str(moved), str(GainRecord.DERIVED)])
+	DataManager.traits.erase(td.trait_name)
+	TestFixtures.unregister_stub(lp)
+
+
+#The skip drops what cascaded, never what the event itself granted: a pool token keeps its row.
+static func _case_pool_target_row(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var td: TraitData = TestFixtures.perk("TEST Pool Point", "stat:maximum_hit_points:+1")
+	DataManager.traits[td.trait_name] = td
+	var lp: LifepathData = _fake("TEST Pool Event", td.trait_name)
+	var merc := TestFixtures.sheet_merc("Tanky")
+	merc.hire_index = 0
+	var before: int = int(merc.stats.get("maximum_hit_points", 0))
+	var _lines: Array[String] = LifepathProgression.grant(merc, lp.event_name)
+	var record: Dictionary = merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+	var rows: Array = record.get("changes", [])
+	var row: Dictionary = rows[0] as Dictionary if not rows.is_empty() else {}
+	TestFixtures.check(res, "an event that raises hit points itself keeps its HP row",
+		rows.size() == 1 and String(row.get("key", "")) == "maximum_hit_points"
+			and String(row.get("label", "")) == "HP"
+			and int(row.get("before", 0)) == before and int(row.get("after", 0)) == before + 1,
+		"%s from hit points %d" % [str(row), before])
+	DataManager.traits.erase(td.trait_name)
+	TestFixtures.unregister_stub(lp)

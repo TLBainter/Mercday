@@ -9,6 +9,7 @@ const NATIONS_JSON: String = "res://Art/Map/Source/map-nations.json"
 var _id: StringName = &""
 var _variant: int = -1
 var _model: PixelModel
+var _framed_key: String = ""
 
 @onready var _pick: OptionButton = $Bar/ModelPick
 @onready var _spin: SpinBox = $Bar/Variant
@@ -106,11 +107,19 @@ func _index_of(text: String) -> int:
 
 func _on_view_input(event: InputEvent) -> void:
 	var mm: InputEventMouseMotion = event as InputEventMouseMotion
-	if mm != null and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		_scene.orbit(mm.relative)
+	if mm != null:
+		var left: bool = (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
+		if (mm.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0 or (left and mm.shift_pressed):
+			_scene.pan(mm.relative, _view.size.y)
+		elif left:
+			_scene.orbit(mm.relative)
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+	if mb == null or not mb.pressed:
+		return
+	if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_scene.zoom(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	elif mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
+		_scene.frame_model()
 
 
 func _rebuild_model() -> void:
@@ -119,12 +128,15 @@ func _rebuild_model() -> void:
 	_model = PixelKitBuilder.build(_id, STYLE, 0.4, _variant)
 	if _model != null:
 		_model.changed.connect(_show)
-	_show()
+	var key: String = "%s#%d" % [_id, _variant]
+	var frame: bool = key != _framed_key
+	_framed_key = key
+	_show(frame)
 
 
-func _show() -> void:
+func _show(frame: bool = false) -> void:
 	if _model != null:
 		_model.invalidate()
-	_scene.show_model(_model, _nation.get_selected_id())
+	_scene.show_model(_model, _nation.get_selected_id(), frame)
 	var c: Vector2i = _scene.counts()
-	_counts.text = "%d verts, %d parts" % [c.x, c.y]
+	_counts.text = "%d verts, %d parts, atlas %s" % [c.x, c.y, "ok" if _scene.atlas_bound() else "missing"]

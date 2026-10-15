@@ -2,14 +2,14 @@ class_name GenProvision
 #Moves pooled entries onto the roster in priority order, one per issuer, up to the room (proposal 5.15, 5.16).
 
 
-#Posted count; skips an issuer with an open posting and a reject pooled at now; a story entry gets a fresh deadline.
+#Posted count; skips busy issuers and rejects pooled at now; a story or short-slack entry gets a fresh deadline.
 static func provision(ctx: Dictionary, board: ContractBoard, now: int, room: int) -> int:
 	var centre: float = float(ctx["level_centre"])
 	var niches: Dictionary = {}
 	for campaign: Dictionary in ctx["campaigns"]:
 		niches[int(campaign["id"])] = GenPriority.niche(campaign)
 	var slack_fn: Callable = func(e: BoardEntry) -> int:
-		return e.deadline_minute - now - GenPosting.expected_minutes(e, centre)
+		return GenPosting.slack_left(e, now, centre)
 	var niche_fn: Callable = func(e: BoardEntry) -> float: return float(niches.get(e.campaign_id, 0.0))
 	var busy: Array[int] = busy_issuers(board)
 	var posted: int = 0
@@ -18,7 +18,8 @@ static func provision(ctx: Dictionary, board: ContractBoard, now: int, room: int
 			break
 		if (entry.issuer_id >= 0 and busy.has(entry.issuer_id)) or (entry.reject_count > 0 and entry.pooled_minute == now):
 			continue
-		if entry.story:
+		#A story entry or one with less slack than its floor gets a deadline from the posting minute.
+		if entry.story or GenPosting.slack_left(entry, now, centre) < GenPosting.slack_floor_minutes(entry):
 			entry.deadline_minute = GenPosting.fresh_deadline(entry, now, centre)
 		board.post_pooled(entry, now)
 		busy.append(entry.issuer_id)

@@ -25,6 +25,15 @@ const float RIM_GLOW_K = 0.9;
 const float RIM_SIDE_BASE = 0.55;
 const float RIM_SIDE_SHADE = 0.45;
 
+//Editor layer view; heights in world units: HEIGHT_SCALE 160 x (WATER_H 77/255 + k x TERRACE 10.5/255).
+global uniform bool map_show_relief;
+global uniform bool map_show_color;
+global uniform sampler2D map_block_level : filter_nearest;
+const float MAP_LAND_MIN_Y = 79.625 / 255.0 * 160.0;
+const float MAP_FLAT_Y = 87.5 / 255.0 * 160.0;
+const vec3 MAP_NEUTRAL_LAND = vec3(0.62);
+const vec3 MAP_NEUTRAL_WATER = vec3(0.42);
+
 //x nation byte (bit 7 = islet), y group kind, z group index, w face code bits 0-2, water bit 3, sway bits 4-7.
 vec4 decode_tag(vec4 custom0) {
 	return floor(custom0 * 255.0 + 0.5);
@@ -137,4 +146,37 @@ float nation_dim(int nation) {
 		return group_state(KIND_NATION, nation).b;
 	}
 	return max(group_state(KIND_NATION, 1).b, group_state(KIND_NATION, 2).b);
+}
+
+//With relief off, terrain vertices above the water line drop to the shore top.
+float flat_land_delta(float world_y) {
+	if (map_show_relief || world_y < MAP_LAND_MIN_Y) {
+		return 0.0;
+	}
+	return MAP_FLAT_Y - world_y;
+}
+
+//Land block level code (2 river floor, 3 shore, n >= 4 is n + 5 terraces) to its top height.
+float level_top_y(int level) {
+	if (level == 2) {
+		return 84.0 / 255.0 * 160.0;
+	}
+	if (level == 3) {
+		return MAP_FLAT_Y;
+	}
+	return float(level + 5) * 10.5 / 255.0 * 160.0;
+}
+
+//With relief off, props move by the drop of the land block under world_pos; water and sea blocks do not move.
+float prop_flat_delta(vec3 world_pos) {
+	if (map_show_relief) {
+		return 0.0;
+	}
+	ivec2 size = textureSize(map_block_level, 0);
+	ivec2 block = clamp(ivec2(floor((world_pos.xz + MAP_PAD) * 0.5)), ivec2(0), max(size - ivec2(1), ivec2(0)));
+	int level = int(texelFetch(map_block_level, block, 0).r * 255.0 + 0.5) & 63;
+	if (level < 2) {
+		return 0.0;
+	}
+	return MAP_FLAT_Y - level_top_y(level);
 }

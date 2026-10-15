@@ -129,6 +129,12 @@ static func is_mono(id: String) -> bool:
 	return bool(_monos[id])
 
 
+#Cells an id covers per axis: one unless its art reaches past the first cell.
+static func span(id: String) -> Vector2i:
+	var reach: Vector2i = offset(id) + size(id)
+	return Vector2i(maxi(1, ceili(float(reach.x) / CELL)), maxi(1, ceili(float(reach.y) / CELL)))
+
+
 static func atlas() -> Texture2D:
 	return ATLAS_TEX
 
@@ -151,7 +157,8 @@ static func tex(id: String, trimmed: bool = false) -> AtlasTexture:
 	if _tex_cache.has(key):
 		return _tex_cache[key] as AtlasTexture
 	var origin: Vector2i = cell(id) * CELL
-	var region := Rect2(origin.x, origin.y, CELL, CELL)
+	var cells: Vector2i = span(id)
+	var region := Rect2(origin.x, origin.y, cells.x * CELL, cells.y * CELL)
 	if trimmed:
 		var off: Vector2i = offset(id)
 		var box: Vector2i = size(id)
@@ -172,8 +179,8 @@ static func window(id: String, box: Rect2i) -> AtlasTexture:
 	if not _cells.has(id):
 		_unknown(id)
 		return null
-	if not Rect2i(0, 0, CELL, CELL).encloses(box) or box.size.x <= 0 or box.size.y <= 0:
-		push_error("Icons: window %s outside the cell of %s" % [box, id])
+	if not Rect2i(Vector2i.ZERO, span(id) * CELL).encloses(box) or box.size.x <= 0 or box.size.y <= 0:
+		push_error("Icons: window %s outside the span of %s" % [box, id])
 		return tex(id)
 	var key: String = "%s|%d,%d,%d,%d" % [id, box.position.x, box.position.y, box.size.x, box.size.y]
 	if _window_cache.has(key):

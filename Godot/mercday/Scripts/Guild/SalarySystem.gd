@@ -125,11 +125,11 @@ static func is_captive(merc: MercenaryData) -> bool:
 	return not MercPool.captive_record(merc.merc_uid).is_empty()
 
 
-#What the guild owes on the next debit: the dead cost nothing and a captive's wage is withheld.
+#What the guild owes on the next debit: the dead cost nothing once the results tell the death; a captive's wage is withheld.
 static func month_expenses(mercs: Array[MercenaryData]) -> int:
 	var total: int = 0
 	for merc: MercenaryData in mercs:
-		if merc == null or merc.is_dead or is_captive(merc):
+		if merc == null or (merc.is_dead and not GameState.hides_death(merc)) or is_captive(merc):
 			continue
 		total += merc.monthly_salary
 	return total
@@ -142,7 +142,7 @@ static func monthly_debit(mercs: Array[MercenaryData], stamp: String) -> Diction
 	var backpay: int = 0
 	var lines: Array[String] = []
 	for merc: MercenaryData in mercs:
-		if merc == null or merc.is_dead:
+		if merc == null or (merc.is_dead and not GameState.hides_death(merc)):
 			continue
 		if is_captive(merc):
 			merc.backpay += merc.monthly_salary

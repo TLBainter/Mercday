@@ -44,7 +44,21 @@ static func run() -> bool:
 	_case_rest_beau_scopes(res)
 	_case_inflict_outside(res)
 	_case_item_grant(res)
+	_case_stat_max_routing(res)
+	_case_text_keeps_quotes(res)
 	return TestFixtures.summarize(res, "TRAIT")
+
+
+#Sheets are plain TSV, so a quote inside a description cell is kept as typed.
+static func _case_text_keeps_quotes(res: Dictionary) -> void:
+	var phrase: String = char(34) + "seen what happens" + char(34)
+	var found: String = ""
+	for td: TraitData in DataManager.traits.values():
+		if td.description.contains(phrase):
+			found = td.description
+			break
+	TestFixtures.check(res, "trait_text_keeps_quotes", found.contains("Yeah, right.") and found.count(char(34)) == 2,
+		found if found != "" else "no trait description holds the quoted phrase")
 
 
 #Helpers
@@ -1001,3 +1015,152 @@ static func _case_item_grant(res: Dictionary) -> void:
 		after_gear == before_gear + 1 and after_rarity == want,
 		"gear %d to %d, rarity %d to %d, wanted %d" % [before_gear, after_gear,
 		before_rarity, after_rarity, want])
+
+
+#Where a stat:max_ token lands: a pool maximum takes a flat bonus, a core ceiling keeps max_stats.
+static func _case_stat_max_routing(res: Dictionary) -> void:
+	TraitRuntime.clear_all()
+	var plain := _merc("Rt0")
+	var base_hp: int = int(plain.stats.get("maximum_hit_points", 0))
+	var base_ep: int = int(plain.stats.get("maximum_endurance_points", 0))
+	var base_mp: int = int(plain.stats.get("maximum_magic_points", 0))
+
+	var m1 := _applied("Rt1", "stat:max_hp:+3")
+	TestFixtures.check(res, "max hp alias lands as a flat bonus",
+		int(m1.stats.get("maximum_hit_points", 0)) == base_hp + 3
+		and m1.stat_flat_bonuses.has("maximum_hit_points") and not m1.max_stats.has("max_hp"),
+		"maximum_hit_points %d vs base %d, flat %s, max_stats has max_hp %s"
+		% [int(m1.stats.get("maximum_hit_points", 0)), base_hp,
+		str(m1.stat_flat_bonuses.get("maximum_hit_points", 0.0)), str(m1.max_stats.has("max_hp"))])
+
+	var m2 := _applied("Rt2", "stat:max_ep:+2")
+	TestFixtures.check(res, "max ep alias lands on maximum endurance points",
+		int(m2.stats.get("maximum_endurance_points", 0)) == base_ep + 2
+		and not m2.max_stats.has("max_ep"),
+		"maximum_endurance_points %d vs base %d, max_stats has max_ep %s"
+		% [int(m2.stats.get("maximum_endurance_points", 0)), base_ep, str(m2.max_stats.has("max_ep"))])
+
+	var arcane: TraitData = _begin(res, "arcane blood row", "Arcane Blood")
+	if arcane != null:
+		var m3 := _applied("Rt3", arcane.effect_dsl)
+		TestFixtures.check(res, "arcane blood raises maximum magic points by 3",
+			int(m3.stats.get("maximum_magic_points", 0)) == base_mp + 3
+			and not m3.max_stats.has("max_mp"),
+			"maximum_magic_points %d vs base %d, max_stats has max_mp %s"
+			% [int(m3.stats.get("maximum_magic_points", 0)), base_mp, str(m3.max_stats.has("max_mp"))])
+
+	var fragile: TraitData = _begin(res, "fragile body row", "Fragile Body")
+	if fragile != null:
+		var m4 := _applied("Rt4", fragile.effect_dsl)
+		TestFixtures.check(res, "fragile body lowers maximum hit points by 1",
+			int(m4.stats.get("maximum_hit_points", 0)) == base_hp - 1,
+			"maximum_hit_points %d vs base %d" % [int(m4.stats.get("maximum_hit_points", 0)), base_hp])
+
+	var before_vigor: int = int(plain.max_stats.get("max_vigor", 0))
+	var m5 := _applied("Rt5", "stat:max_vigor:+1")
+	TestFixtures.check(res, "a core ceiling token still writes max_stats",
+		int(m5.max_stats.get("max_vigor", 0)) == before_vigor + 1
+		and not m5.stat_flat_bonuses.has("max_vigor"),
+		"max_vigor %d vs base %d, flat has max_vigor %s" % [int(m5.max_stats.get("max_vigor", 0)),
+		before_vigor, str(m5.stat_flat_bonuses.has("max_vigor"))])
+
+	var grave: TraitData = _begin(res, "grave insight row", "Grave Insight")
+	if grave != null:
+		var before_cog: int = int(plain.max_stats.get("max_cognition", 0))
+		var m6 := _applied("Rt6", grave.effect_dsl)
+		TestFixtures.check(res, "grave insight raises the cognition ceiling and the hit point pool",
+			int(m6.max_stats.get("max_cognition", 0)) == before_cog + 1
+			and int(m6.stats.get("maximum_hit_points", 0)) == base_hp + 1,
+			"max_cognition %d vs base %d, maximum_hit_points %d vs base %d"
+			% [int(m6.max_stats.get("max_cognition", 0)), before_cog,
+			int(m6.stats.get("maximum_hit_points", 0)), base_hp])
+
+	var pulled: TraitData = _begin(res, "pulled something row", "Pulled Something")
+	if pulled != null:
+		var m7 := _applied("Rt7", pulled.effect_dsl)
+		TestFixtures.check(res, "pulled something lowers maximum hit points by 1",
+			int(m7.stats.get("maximum_hit_points", 0)) == base_hp - 1,
+			"maximum_hit_points %d vs base %d" % [int(m7.stats.get("maximum_hit_points", 0)), base_hp])
+
+	#Pre-seeded so a deliberately dead key adds no warning line to this suite's log.
+	TraitDSL._warned_tokens["stat:max_no_such_stat:+2"] = true
+	var m8 := _applied("Rt8", "stat:max_no_such_stat:+2")
+	TestFixtures.check(res, "a dead max token still writes max_stats and warns once",
+		int(m8.max_stats.get("max_no_such_stat", 0)) == 2
+		and not m8.stat_flat_bonuses.has("max_no_such_stat")
+		and not m8.stats.has("max_no_such_stat")
+		and TraitDSL._warned_tokens.has("stat:max_no_such_stat:+2"),
+		"max_stats %d, flat %s, stats %s" % [int(m8.max_stats.get("max_no_such_stat", 0)),
+		str(m8.stat_flat_bonuses.has("max_no_such_stat")), str(m8.stats.has("max_no_such_stat"))])
+
+	var dead_cells: Dictionary = {"High Frequency": "stat:max_resonance:+2",
+		"Already Mad": "stat:max_symbiosis:+2", "Embrace Curse": "stat:max_symbiosis:+2"}
+	for cell_name: String in dead_cells:
+		var ctd: TraitData = _lib(cell_name)
+		var token: String = dead_cells[cell_name]
+		TestFixtures.check(res, "%s still names a capacity that does not exist" % cell_name,
+			ctd != null and ctd.effect_dsl.contains(token),
+			"effect_dsl '%s' wanted '%s'" % ["" if ctd == null else ctd.effect_dsl, token])
+	TestFixtures.check(res, "no Stats.tsv row owns resonance or symbiosis",
+		not StatCalculator.has_stat_row("max_resonance")
+		and not StatCalculator.has_stat_row("max_symbiosis"),
+		"max_resonance %s, max_symbiosis %s" % [str(StatCalculator.has_stat_row("max_resonance")),
+		str(StatCalculator.has_stat_row("max_symbiosis"))])
+
+	#Pre-seeded so the leftover drop report stays out of this suite's log.
+	StatCalculator._dropped_keys["no_such_stat"] = true
+	var m10 := _merc("Rt10")
+	var td10: TraitData = TestFixtures.perk("Rt10", "stat:no_such_stat:+1")
+	TraitEffects._apply_stat("stat:no_such_stat:+1", m10, m10, {}, TraitRuntime.SCOPE_PERMANENT, "", 1, td10)
+	TestFixtures.check(res, "a dead non-max runtime key stays a flat bonus",
+		int(m10.stat_flat_bonuses.get("no_such_stat", 0)) == 1
+		and not m10.max_stats.has("no_such_stat"),
+		"flat %s, max_stats has it %s" % [str(m10.stat_flat_bonuses.get("no_such_stat", 0)),
+		str(m10.max_stats.has("no_such_stat"))])
+
+	var base_rep: int = int(plain.stats.get("max_reputation_points", 0))
+	var m11 := _applied("Rt11", "stat:max_reputation_points:+1")
+	TestFixtures.check(res, "max reputation points is a Stats.tsv row and takes a flat bonus",
+		StatCalculator.has_stat_row("max_reputation_points")
+		and int(m11.stat_flat_bonuses.get("max_reputation_points", 0)) == 1
+		and not m11.max_stats.has("max_reputation_points")
+		and int(m11.stats.get("max_reputation_points", 0)) == base_rep + 1,
+		"row %s, flat %s, stats %d vs base %d"
+		% [str(StatCalculator.has_stat_row("max_reputation_points")),
+		str(m11.stat_flat_bonuses.get("max_reputation_points", 0)),
+		int(m11.stats.get("max_reputation_points", 0)), base_rep])
+
+	var m12 := _merc("Rt12")
+	m12.current_hp = int(m12.stats.get("maximum_hit_points", 0))
+	var full_hp: int = m12.current_hp
+	TraitDSL.apply_dsl_to_merc(m12, "stat:max_hp:+1")
+	StatCalculator.refresh(m12)
+	TestFixtures.check(res, "a raised pool maximum leaves current hit points alone",
+		m12.current_hp == full_hp and int(m12.stats.get("maximum_hit_points", 0)) == full_hp + 1,
+		"current_hp %d vs %d, maximum_hit_points %d" % [m12.current_hp, full_hp,
+		int(m12.stats.get("maximum_hit_points", 0))])
+
+	var m13 := _merc("Rt13")
+	m13.current_hp = int(m13.stats.get("maximum_hit_points", 0))
+	TraitDSL.apply_dsl_to_merc(m13, "stat:max_hp:-2")
+	StatCalculator.refresh(m13)
+	TestFixtures.check(res, "a lowered pool maximum pulls current hit points down",
+		m13.current_hp == int(m13.stats.get("maximum_hit_points", 0)),
+		"current_hp %d, maximum_hit_points %d" % [m13.current_hp,
+		int(m13.stats.get("maximum_hit_points", 0))])
+
+	var m14 := _merc("Rt14")
+	m14.current_ep = int(m14.stats.get("maximum_endurance_points", 0))
+	var full_ep: int = m14.current_ep
+	TraitDSL.apply_dsl_to_merc(m14, "stat:max_ep:+1")
+	StatCalculator.refresh(m14)
+	TestFixtures.check(res, "a raised endurance maximum leaves current endurance alone",
+		m14.current_ep == full_ep and int(m14.stats.get("maximum_endurance_points", 0)) == full_ep + 1,
+		"current_ep %d vs %d, maximum_endurance_points %d" % [m14.current_ep, full_ep,
+		int(m14.stats.get("maximum_endurance_points", 0))])
+
+	TestFixtures.check(res, "a core ceiling token names no Stats.tsv row",
+		not StatCalculator.has_stat_row("max_vigor")
+		and StatCalculator.has_stat_row("maximum_hit_points"),
+		"max_vigor %s, maximum_hit_points %s" % [str(StatCalculator.has_stat_row("max_vigor")),
+		str(StatCalculator.has_stat_row("maximum_hit_points"))])

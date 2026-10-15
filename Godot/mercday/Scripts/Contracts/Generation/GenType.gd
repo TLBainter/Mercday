@@ -16,10 +16,12 @@ static func is_long(row: ContractData) -> bool:
 
 
 #Type name -> weight; each open roster or pool contract of a type multiplies its weight by TYPE_REPEAT_FACTOR.
-static func type_weights(types: Array[String], open_types: Array[String]) -> Dictionary:
+#A reject cooldown adds to that exponent.
+static func type_weights(types: Array[String], open_types: Array[String], cooldowns: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = {}
 	for type_name: String in types:
-		out[type_name] = pow(GenConstants.TYPE_REPEAT_FACTOR, open_types.count(type_name))
+		out[type_name] = pow(GenConstants.TYPE_REPEAT_FACTOR,
+				float(open_types.count(type_name)) + float(cooldowns.get(type_name, 0.0)))
 	return out
 
 

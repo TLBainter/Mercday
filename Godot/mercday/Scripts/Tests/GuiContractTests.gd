@@ -6,6 +6,7 @@ class_name GuiContractTests
 
 const VIEWER: PackedScene = preload("res://Scenes/GUI/Contracts/ContractViewer.tscn")
 const WINDOW: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchWindow.tscn")
+const OVERVIEW: PackedScene = preload("res://Scenes/GUI/Mercs/OverviewTab.tscn")
 const OLD_DIR_TOGGLE_SCENE: String = "res://Scenes/GUI/Shared/DirToggle.tscn"
 const SORT_DIR_TOGGLE_SCENE: String = "res://Scenes/GUI/Shared/SortDirToggle.tscn"
 
@@ -31,6 +32,8 @@ const BONUS_PCT: int = 10
 #Past the horse gate and short of the teleport gate, so no permit brings in a deadline an hour out.
 const LATE_KM: int = 100
 const LATE_MINUTES: int = 60
+#The roster the dispatch rebuild budget is measured over.
+const DISPATCH_FIT_ROSTER: int = 12
 
 
 static func run(host: Node) -> bool:
@@ -40,6 +43,8 @@ static func run(host: Node) -> bool:
 	await _case_list(res, host)
 	await _case_filter(res, host)
 	await _case_filter_reopen(res, host)
+	await _case_filter_caps_follow(res, host)
+	await _case_filter_caps_grid(res, host)
 	await _case_detail(res, host)
 	await _case_reject(res, host)
 	await _case_show_closed(res, host)
@@ -48,6 +53,10 @@ static func run(host: Node) -> bool:
 	await _case_tooltip(res, host)
 	await _case_payout(res, host)
 	await _case_dispatch_window(res, host)
+	await _case_dispatch_fit(res, host)
+	await _case_dispatch_hire(res, host)
+	await _case_dispatch_resting(res, host)
+	await _case_rest_band_color(res, host)
 	await _case_dispatch_time_hold(res, host)
 	await _case_reopen_dispatch(res, host)
 	await _case_preview_rows(res, host)
@@ -73,6 +82,7 @@ static func run(host: Node) -> bool:
 	await _case_decision_colors(res, host)
 	await _case_drag_ghost(res, host)
 	await _case_slot_roles(res, host)
+	await _case_required_slots(res, host)
 	await _case_trait_scroll(res, host)
 	await _case_roster_rows(res, host)
 	await _case_picker_overlay(res, host)
@@ -90,12 +100,17 @@ static func run(host: Node) -> bool:
 	await _case_claim_keeps_selection(res, host)
 	await _case_claim_no_scene_fallback(res, host)
 	await _case_claim_selection_narrow(res, host)
+	await _case_dispatch_reprice(res, host)
 	await _case_icon_marks(res, host)
 	_case_bonus_pct_live(res)
 	await _case_viewer_fit(res, host)
 	await _case_completed_summary(res, host)
 	await _case_completed_popup(res, host)
 	await _case_story_marks(res, host)
+	await _case_unseen_postings(res, host)
+	await _case_hire_fit_empty_roster(res, host)
+	await _case_dead_on_contract(res, host)
+	await _case_dead_while_queued(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "GUI CONTRACT")
@@ -221,6 +236,18 @@ static func _case_list(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "Value descending puts the richest posting first",
 		by_value.size() > 0 and by_value[0].reward == dearest,
 		"top %d of %d" % [by_value[0].reward, dearest])
+	var by_urgency: Array[ContractView] = ContractList.sorted(GameState.contracts,
+		ContractList.Sort.URGENCY, true)
+	var urgent_first: bool = by_urgency.size() > 0
+	for i: int in range(1, by_urgency.size()):
+		var prev: ContractView = by_urgency[i - 1]
+		var cur: ContractView = by_urgency[i]
+		if cur.urgency > prev.urgency:
+			urgent_first = false
+		elif cur.urgency == prev.urgency and cur.expires_in_hours < prev.expires_in_hours:
+			urgent_first = false
+	TestFixtures.check(res, "sort by urgency puts the most urgent posting first", urgent_first,
+		"%d rows" % by_urgency.size())
 	var by_type: Array[ContractView] = ContractList.sorted(GameState.contracts,
 		ContractList.Sort.TYPE, false)
 	var alphabetical: bool = true
@@ -349,6 +376,90 @@ static func _case_filter_reopen(res: Dictionary, host: Node) -> void:
 	_fresh()
 
 
+#A pick left on its cap follows a new posting past it; a pick the player moved holds.
+static func _case_filter_caps_follow(res: Dictionary, host: Node) -> void:
+	_fresh()
+	GuiSortTests._fill_board()
+	var held: ContractView = GameState.contracts.pop_back()
+	for view: ContractView in GameState.contracts:
+		view.reward = mini(view.reward, 300)
+	GameState.contracts[0].reward = 300
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var panel: ContractFilterPanel = viewer.list().filter_panel
+	var opened: int = int(panel.filter()["reward_max"])
+	held.reward = 517
+	held.status = GuiTypes.ContractStatus.AVAILABLE
+	GameState.contracts.append(held)
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	var after: int = int(panel.filter()["reward_max"])
+	TestFixtures.check(res, "a 517 N posting past the 300 N reward cap is listed after the rebuild",
+		opened == 300 and after == 517 and viewer.list().has_id(held.entry_id),
+		"opened %d after %d listed %s" % [opened, after, viewer.list().has_id(held.entry_id)])
+	_set_rule(viewer, "reward_max", 200)
+	held.reward = 640
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	var moved: int = int(panel.filter()["reward_max"])
+	TestFixtures.check(res, "a reward pick moved to 200 N stays 200 N when the cap rises",
+		moved == 200 and not viewer.list().has_id(held.entry_id), "reward max %d" % moved)
+	viewer.queue_free()
+	_fresh()
+
+
+#Difficulty caps off the 0.5 grid, the difficulty floor and the distance cap follow new postings too.
+static func _case_filter_caps_grid(res: Dictionary, host: Node) -> void:
+	_fresh()
+	GuiSortTests._fill_board()
+	var high: ContractView = GameState.contracts.pop_back()
+	var low: ContractView = GameState.contracts.pop_back()
+	for view: ContractView in GameState.contracts:
+		view.difficulty = clampf(view.difficulty, 1.2, 3.2)
+		view.distance_km = mini(view.distance_km, 40)
+	GameState.contracts[0].difficulty = 3.2
+	GameState.contracts[0].distance_km = 40
+	GameState.contracts[1].difficulty = 1.2
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var panel: ContractFilterPanel = viewer.list().filter_panel
+	var opened: Dictionary = panel.filter()
+	for view: ContractView in [high, low]:
+		view.status = GuiTypes.ContractStatus.AVAILABLE
+		view.reward = GameState.contracts[0].reward
+	high.difficulty = 4.4
+	high.distance_km = 90
+	GameState.contracts.append(high)
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	var raised: Dictionary = panel.filter()
+	TestFixtures.check(res, "a difficulty max on the grid point of a 3.2 cap follows a 4.4 posting",
+		float(raised["difficulty_max"]) >= 4.4 and viewer.list().has_id(high.entry_id),
+		"opened %.2f after %.2f listed %s" % [float(opened["difficulty_max"]), float(raised["difficulty_max"]),
+			viewer.list().has_id(high.entry_id)])
+	TestFixtures.check(res, "a distance pick on its 40 km cap follows a 90 km posting",
+		int(opened["max_distance"]) == 40 and int(raised["max_distance"]) == 90,
+		"opened %d after %d" % [int(opened["max_distance"]), int(raised["max_distance"])])
+	low.difficulty = 0.7
+	GameState.contracts.append(low)
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	var lowered: float = float(panel.filter()["difficulty_min"])
+	TestFixtures.check(res, "a difficulty min on its 1.2 floor follows a 0.7 posting",
+		lowered <= 0.7 and viewer.list().has_id(low.entry_id),
+		"opened %.2f after %.2f listed %s" % [float(opened["difficulty_min"]), lowered,
+			viewer.list().has_id(low.entry_id)])
+	_set_rule(viewer, "difficulty_max", 2.0)
+	high.difficulty = 4.9
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	var moved: float = float(panel.filter()["difficulty_max"])
+	TestFixtures.check(res, "a difficulty max moved to 2.0 stays 2.0 when the cap rises",
+		is_equal_approx(moved, 2.0) and not viewer.list().has_id(high.entry_id), "difficulty max %.2f" % moved)
+	viewer.queue_free()
+	_fresh()
+
+
 #Designer rule 2026-10-04: the picks reset once the Dispatch window is fully closed.
 static func _case_reopen_dispatch(res: Dictionary, host: Node) -> void:
 	_fresh()
@@ -388,11 +499,22 @@ static func _case_reopen_dispatch(res: Dictionary, host: Node) -> void:
 	roster.sort_button.pick(DispatchRoster.Sort.NAME)
 	roster.dir_toggle.toggle()
 	await host.get_tree().process_frame
+	var merc_names: Dictionary = {}
+	for merc: MercenaryData in GameState.mercs:
+		merc_names[merc.merc_uid] = merc.merc_name
+	var expected_order: Array[int] = first_order.duplicate()
+	var by_name_desc: bool = roster.dir_toggle.descending
+	expected_order.sort_custom(func(a: int, b: int) -> bool:
+		var left: String = String(merc_names.get(a, ""))
+		var right: String = String(merc_names.get(b, ""))
+		if left == right:
+			return false
+		return left > right if by_name_desc else left < right)
 	TestFixtures.check(res, "the Dispatch roster picks under test moved",
-		roster.sort_button.selected != first_key and roster.dir_toggle.descending != first_descending
-		and roster.shown_uids() != first_order,
-		"key %d descending %s order %s of %s" % [roster.sort_button.selected, roster.dir_toggle.descending,
-		str(roster.shown_uids()), str(first_order)])
+		roster.sort_button.selected == DispatchRoster.Sort.NAME and roster.sort_button.selected != first_key
+		and roster.dir_toggle.descending != first_descending and roster.shown_uids() == expected_order,
+		"key %d descending %s got %s expected %s" % [roster.sort_button.selected, roster.dir_toggle.descending,
+		str(roster.shown_uids()), str(expected_order)])
 	viewer.window().close()
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
@@ -476,9 +598,8 @@ static func _case_reject(res: Dictionary, host: Node) -> void:
 	viewer.confirm().press(1)
 	await host.get_tree().process_frame
 	var kept: ContractView = _view_by_id(view.entry_id)
-	TestFixtures.check(res, "a rejected posting stays on record as Rejected",
-		kept != null and kept.status == GuiTypes.ContractStatus.REJECTED
-		and not viewer.list().has_id(view.entry_id),
+	TestFixtures.check(res, "a rejected posting leaves the board",
+		kept == null and not viewer.list().has_id(view.entry_id),
 		"status %d" % (kept.status if kept != null else -1))
 	TestFixtures.check(res, "the board loses one row",
 		viewer.list().row_count() == before - 1,
@@ -708,6 +829,324 @@ static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 	viewer.window().close()
 	await host.get_tree().process_frame
 	viewer.queue_free()
+
+
+#The expected roster price: the chance of a lineup in slot order, slot 0 leading, each member on its slot's role.
+static func _lineup_chance(window: DispatchWindow, lineup: Array[int]) -> float:
+	var members: Array[int] = []
+	var roles: Dictionary = {}
+	for i: int in lineup.size():
+		if lineup[i] != 0:
+			members.append(lineup[i])
+			roles[lineup[i]] = window.roles[i]
+	return OddsEstimator.chance(window.model, members, lineup[0] if lineup[0] != 0 else -1, roles)
+
+
+#Rows whose stars differ from the odds of the lineup the window prices them in.
+static func _off_rows(window: DispatchWindow, slot: int) -> Array[int]:
+	var off: Array[int] = []
+	var roster: DispatchRoster = window.roster_panel()
+	for i: int in roster.row_count():
+		var row: DispatchRosterItem = roster.row_at(i)
+		var lineup: Array[int] = []
+		lineup.assign(window.team)
+		if not lineup.has(row.merc_uid()):
+			lineup[slot] = row.merc_uid()
+		var want: float = MatchScore.odds_stars(_lineup_chance(window, lineup))
+		if not is_equal_approx(row.stars_value(), want):
+			off.append(row.merc_uid())
+	return off
+
+
+#A two slot posting whose first step rolls on the leader: a roster row is priced in the next open slot, so one merc
+#reads differently as the leader than behind another leader, and a full team prices a free merc in the last slot.
+static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	if view == null:
+		TestFixtures.check(res, "the board lists an open posting for the fit case", false, "none")
+		viewer.queue_free()
+		return
+	TestFixtures.add_mercs(3, 5)
+	view.contract = OddsTests._timeline_contract(OddsTests.TIMELINE_O3)
+	view.contract.contract_level = 1
+	view.contract.difficulty = 1.0
+	view.merc_min = 1
+	view.merc_max = 2
+	var window: DispatchWindow = await _spawn_window(view, host)
+	var roster: DispatchRoster = window.roster_panel()
+	var uids: Array[int] = roster.shown_uids()
+	var mover: int = 0
+	var lead: int = 0
+	var alone: float = 0.0
+	var behind: float = 0.0
+	for x: int in uids:
+		var solo: Array[int] = [x, 0]
+		var as_leader: float = MatchScore.odds_stars(_lineup_chance(window, solo))
+		for y: int in uids:
+			var pair: Array[int] = [y, x]
+			var stars: float = MatchScore.odds_stars(_lineup_chance(window, pair))
+			if y != x and absf(stars - as_leader) > absf(behind - alone) + 0.25:
+				mover = x
+				lead = y
+				alone = as_leader
+				behind = stars
+	var open_row: DispatchRosterItem = _roster_row(roster, mover)
+	var open_stars: float = open_row.stars_value() if open_row != null else -1.0
+	var open_tip: String = open_row.tooltip_text if open_row != null else ""
+	var off_open: Array[int] = _off_rows(window, 0)
+	window.place(lead, 0)
+	await host.get_tree().process_frame
+	var led_row: DispatchRosterItem = _roster_row(roster, mover)
+	var led_stars: float = led_row.stars_value() if led_row != null else -1.0
+	var led_tip: String = led_row.tooltip_text if led_row != null else ""
+	var off_led: Array[int] = _off_rows(window, 1)
+	var led_pair: Array[int] = [lead, mover]
+	var led_pct: int = roundi(_lineup_chance(window, led_pair) * 100.0)
+	TestFixtures.check(res, "a roster star prices the merc as leader while slot 0 is open and as support behind a leader",
+		mover != 0 and is_equal_approx(open_stars, alone) and is_equal_approx(led_stars, behind)
+			and not is_equal_approx(open_stars, led_stars),
+		"merc %d leader %d open %.1f of %.1f led %.1f of %.1f" % [mover, lead, open_stars, alone, led_stars, behind])
+	TestFixtures.check(res, "every roster star is the odds of the team with the merc in the next open slot",
+		off_open.is_empty() and off_led.is_empty() and roster.row_count() == uids.size(),
+		"off open %s off led %s" % [off_open, off_led])
+	TestFixtures.check(res, "the roster tooltip names the odds and the slot role priced",
+		open_tip.ends_with("odds as %s" % ContractResultData.ROLE_LEADER)
+			and led_tip.ends_with("%d%% odds as %s" % [led_pct, DispatchWindow.SUPPORT_ROLE]),
+		"open '%s' led '%s' pct %d" % [open_tip.replace("\n", " | "), led_tip.replace("\n", " | "), led_pct])
+	window.place(mover, 1)
+	await host.get_tree().process_frame
+	var off_full: Array[int] = _off_rows(window, 1)
+	var team_stars: float = MatchScore.odds_stars(_lineup_chance(window, window.team))
+	var placed_row: DispatchRosterItem = _roster_row(roster, mover)
+	TestFixtures.check(res, "a full team prices a free merc in place of the last slot's holder",
+		off_full.is_empty() and window._first_empty_slot() == -1, "off %s" % [off_full])
+	var free_row: DispatchRosterItem = roster.first_free_row()
+	var before: Array = window.team.duplicate()
+	window._on_roster_picked(free_row.merc_uid())
+	var shake_a: TeamSlot = window.slot_at(0)
+	var shake_b: TeamSlot = window.slot_at(1)
+	TestFixtures.check(res, "a click on a free merc with every slot full shakes the filled slots red",
+		shake_a.is_rejecting() and shake_b.is_rejecting()
+		and shake_a.ring_state() == "reject" and shake_b.ring_state() == "reject"
+		and shake_a.ring_color() == TeamSlot.REJECT_RING and shake_b.ring_color() == TeamSlot.REJECT_RING
+		and shake_a.shake_offset() == TeamSlot.SHAKE_STEPS[0] and window.team == before,
+		"state %s %s offset %.1f" % [shake_a.ring_state(), shake_b.ring_state(), shake_a.shake_offset()])
+	shake_a.step_reject(TeamSlot.REJECT_SECONDS)
+	shake_b.step_reject(TeamSlot.REJECT_SECONDS)
+	TestFixtures.check(res, "the slot ring and shake end with the reject",
+		not shake_a.is_rejecting() and not shake_b.is_rejecting()
+		and shake_a.ring_state() == "leader" and shake_b.ring_state() == "filled"
+		and shake_a.shake_offset() == 0.0 and shake_b.shake_offset() == 0.0,
+		"state %s %s" % [shake_a.ring_state(), shake_b.ring_state()])
+	var bare := TeamSlot.new()
+	bare.reject()
+	TestFixtures.check(res, "an empty slot never shakes", not bare.is_rejecting(), "rejecting")
+	bare.free()
+	TestFixtures.check(res, "every filled slot shows the odds stars of the team, and a placed row reads the same",
+		is_equal_approx(window.slot_at(0).stars_value(), team_stars)
+			and is_equal_approx(window.slot_at(1).stars_value(), team_stars)
+			and placed_row != null and is_equal_approx(placed_row.stars_value(), team_stars),
+		"slots %.1f %.1f row %.1f team %.1f" % [window.slot_at(0).stars_value(), window.slot_at(1).stars_value(),
+			placed_row.stars_value() if placed_row != null else -1.0, team_stars])
+	window.queue_free()
+	var driver_roles: Array[String] = ["Driver"]
+	view.contract = OddsTests._timeline_contract(OddsTests.TIMELINE_O4)
+	view.contract.roles = driver_roles
+	var driven: DispatchWindow = await _spawn_window(view, host)
+	var pool: Array[int] = driven.roster_panel().shown_uids()
+	var tip: String = ""
+	var off_roles: Array[int] = [-1]
+	if pool.size() >= 2:
+		driven.place(pool[0], 0)
+		driven.place(pool[1], 1)
+		driven.set_role(1, "Driver")
+		await host.get_tree().process_frame
+		off_roles = _off_rows(driven, 1)
+		var held: DispatchRosterItem = _roster_row(driven.roster_panel(), pool[1])
+		tip = held.tooltip_text if held != null else ""
+	TestFixtures.check(res, "a role change reprices the roster rows in that role",
+		off_roles.is_empty() and tip.ends_with("odds as Driver"),
+		"off %s tip '%s'" % [off_roles, tip.replace("\n", " | ")])
+	driven.queue_free()
+	await host.get_tree().process_frame
+	viewer.queue_free()
+
+
+#The Hire tile as the last module of the dispatch roster scroll, one hiring window at a time, and a hire lists at once.
+static func _case_dispatch_hire(res: Dictionary, host: Node) -> void:
+	_fresh()
+	TestFixtures.add_mercs(DISPATCH_FIT_ROSTER - GameState.mercs.size())
+	PromotionsManager.reset()
+	GuiMercTests._seed_applicants(3)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	if window == null:
+		TestFixtures.check(res, "Accept opens a dispatch window for the hire case", false, "none")
+		viewer.queue_free()
+		return
+	var roster: DispatchRoster = window.roster_panel()
+	var tile: HireButton = roster.hire_button()
+	var column: Node = roster.items()
+	TestFixtures.check(res, "the Hire tile is the last module inside the dispatch roster scroll",
+		tile != null and tile.get_parent() == column and tile.get_index() == column.get_child_count() - 1
+			and roster.row_count() == window.candidates.size()
+			and roster.first_free_row() != null,
+		"index %d of %d rows %d of %d" % [tile.get_index() if tile != null else -1, column.get_child_count(),
+			roster.row_count(), window.candidates.size()])
+	var started: int = Time.get_ticks_usec()
+	roster.rebuild()
+	var spent: int = Time.get_ticks_usec() - started
+	TestFixtures.check(res, "a dispatch roster rebuild stays under 100 ms",
+		spent < 100000, "%d us over %d rows" % [spent, roster.row_count()])
+	tile.pressed.emit()
+	await host.get_tree().process_frame
+	var popup: ViewerPopup = window.popup()
+	var finance: FinanceViewer = null
+	if popup != null:
+		finance = popup.current() as FinanceViewer
+	TestFixtures.check(res, "a Hire press opens the hiring window over the dispatch window",
+		finance != null and finance.hiring_only and GuiFrameStack.top() == popup,
+		"finance %s top %s" % [str(finance != null), str(GuiFrameStack.top())])
+	await host.get_tree().process_frame
+	var page: HiringTab = null
+	if finance != null:
+		page = finance.page(FinanceViewer.HIRING_KEY) as HiringTab
+	TestFixtures.check(res, "the dispatch hiring page rates applicants against the dispatch contract",
+		page != null and page.has_fit_contract() and page.fit_contract_of() == view.contract,
+		"page %s" % str(page))
+	var ids: Array[int] = page.card_ids() if page != null else []
+	var rows: Array[Dictionary] = PromotionsManager.standing_for(view.contract)
+	var off: String = ""
+	var differs: bool = false
+	for id: int in ids:
+		var applicant: ApplicantData = PromotionsManager.applicant_of(id)
+		var card: ApplicantCard = page.card_of(id)
+		if applicant == null or card == null:
+			off = str(id)
+			continue
+		if absf(card.shown_fit() - PromotionsManager.fit_for(applicant, rows)) > 0.01:
+			off = str(id)
+		if absf(PromotionsManager.fit_for(applicant, rows) - applicant.fit) > 0.01:
+			differs = true
+	TestFixtures.check(res, "every dispatch hiring card shows the single-contract fit",
+		not ids.is_empty() and off == "", "cards %d off '%s'" % [ids.size(), off])
+	if differs:
+		TestFixtures.check(res, "the single-contract fit is computed, not the stored mean", true, "")
+	else:
+		var sample: ApplicantData = PromotionsManager.applicant_of(ids[0]) if not ids.is_empty() else null
+		var empty: Array[Dictionary] = []
+		TestFixtures.check(res, "the single-contract standing holds one row and falls back to the stored fit without rows",
+			sample != null and rows.size() == 1 and is_equal_approx(PromotionsManager.fit_for(sample, empty),
+				sample.fit), "rows %d sample %s" % [rows.size(), str(sample)])
+	tile.pressed.emit()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a second Hire press opens no second window",
+		window.popup() == popup and GuiFrameStack.top() == popup, "popup %s" % str(window.popup()))
+	if popup != null:
+		popup.close()
+		await host.get_tree().process_frame
+	TestFixtures.check(res, "the dispatch window forgets the hiring window once it closes",
+		window.popup() == null, "popup %s" % str(window.popup()))
+	var leader: int = roster.row_at(0).merc_uid()
+	window.place(leader, 0)
+	await host.get_tree().process_frame
+	var before: int = roster.row_count()
+	var hired: Array[MercenaryData] = TestFixtures.add_mercs(1)
+	await host.get_tree().process_frame
+	var uid: int = hired[0].merc_uid if not hired.is_empty() else 0
+	TestFixtures.check(res, "a merc hired while the window is open joins the roster and the picks stay",
+		roster.row_count() == before + 1 and roster.shown_uids().has(uid) and window.team[0] == leader
+			and tile.get_index() == column.get_child_count() - 1,
+		"rows %d of %d uid %d slot 0 %d of %d" % [roster.row_count(), before + 1, uid, window.team[0], leader])
+	PromotionsManager.reset()
+	viewer.window().close()
+	await host.get_tree().process_frame
+	viewer.queue_free()
+
+
+#A merc back from a contract and resting is listed after the candidates, tagged, and cannot be picked.
+static func _case_dispatch_resting(res: Dictionary, host: Node) -> void:
+	_fresh()
+	TestFixtures.add_mercs(DISPATCH_FIT_ROSTER - GameState.mercs.size())
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	var resting_uid: int = GameState.roster[0].uid
+	var merc: MercenaryData = GameState.merc_by_uid(resting_uid)
+	merc.rest_lockout_kind = RestSystem.KIND_RESPITE
+	merc.rest_lockout_start = CampaignClock.now()
+	merc.rest_lockout_until = CampaignClock.now() + CampaignClock.MINUTES_PER_DAY
+	GameState.refresh_views()
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	if window == null:
+		TestFixtures.check(res, "Accept opens a dispatch window for the resting case", false, "none")
+		viewer.queue_free()
+		return
+	var roster: DispatchRoster = window.roster_panel()
+	var row: DispatchRosterItem = roster.resting_row_at(0)
+	var column: VBoxContainer = roster.items()
+	TestFixtures.check(res, "a resting merc is listed after the candidates and out of their count",
+		row != null and roster.shown_resting_uids() == [resting_uid]
+			and not roster.shown_uids().has(resting_uid) and roster.row_count() == window.candidates.size()
+			and row.get_index() == roster.row_count() and roster.row_count() == GameState.roster.size() - 1,
+		"resting %s rows %d candidates %d" % [str(roster.shown_resting_uids()), roster.row_count(),
+		window.candidates.size()])
+	TestFixtures.check(res, "a resting row reads RESTING, hides its stars and dims",
+		row != null and row.status_text() == DispatchRosterItem.RESTING_TEXT and row.rest_text() != ""
+			and row.rest_panel.visible and not row.stars.visible and row.modulate.a == 1.0
+			and row.portrait.modulate.a < 1.0 and row.text_column.modulate.a < 1.0
+			and row.rest_panel.modulate.a == 1.0,
+		"text '%s' rest '%s'" % [row.status_text() if row != null else "", row.rest_text() if row != null else ""])
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "the rest band sits under the state band",
+		row != null and row.rest_panel.position.y >= row.status_panel.position.y + row.status_panel.size.y - 0.5,
+		"rest %s state %s" % [str(row.rest_panel.position) if row != null else "", str(row.status_panel.position) if row != null else ""])
+	var seated: int = window.team_uids().size()
+	if row != null:
+		row.pressed.emit()
+		await host.get_tree().process_frame
+	TestFixtures.check(res, "pressing a resting row seats nobody",
+		window.team_uids().size() == seated and row != null and row._get_drag_data(Vector2.ZERO) == null,
+		"team %d of %d" % [window.team_uids().size(), seated])
+	TestFixtures.check(res, "the Hire tile stays the last child under the resting rows",
+		roster.hire_button().get_parent() == column
+			and roster.hire_button().get_index() == column.get_child_count() - 1,
+		"index %d of %d" % [roster.hire_button().get_index(), column.get_child_count()])
+	viewer.window().close()
+	await host.get_tree().process_frame
+	viewer.queue_free()
+
+
+#The time-left band on a resting row follows the rest completed: red at 0 percent, green from 90 percent.
+static func _case_rest_band_color(res: Dictionary, host: Node) -> void:
+	_fresh()
+	TestFixtures.add_mercs(1)
+	GameState.refresh_views()
+	var row: DispatchRosterItem = DispatchRoster.ROW_SCENE.instantiate()
+	host.add_child(row)
+	await host.get_tree().process_frame
+	row.set_merc(GameState.roster[0], 0.0, false, "")
+	var cases: Array = [[1.0, GuiColors.RAMP_RED], [0.55, GuiColors.RAMP_YELLOW], [0.1, GuiColors.RAMP_GREEN],
+		[0.0, GuiColors.RAMP_GREEN], [-1.0, GuiColors.ramp_color(GuiTypes.BADGE_UNKNOWN_FRACTION)]]
+	for entry: Array in cases:
+		var fraction: float = entry[0]
+		var want: Color = entry[1]
+		row.set_resting(24.0, fraction)
+		var shown: Color = row.rest_label.get_theme_color("font_color")
+		TestFixtures.check(res, "rest band color at fraction left %s" % str(fraction),
+			DispatchRosterItem.rest_color(fraction).is_equal_approx(want) and shown.is_equal_approx(want),
+			"got %s want %s" % [str(shown), str(want)])
+	row.set_resting(0.0, 0.5)
+	TestFixtures.check(res, "a rest with no time left shows no time band",
+		row.rest_text() == "" and not row.rest_panel.visible and row.status_text() == DispatchRosterItem.RESTING_TEXT,
+		"text '%s' visible %s" % [row.rest_text(), str(row.rest_panel.visible)])
+	row.queue_free()
+	await host.get_tree().process_frame
 
 
 #The eight preview rows off a standalone ContractPreview instance, not the live window, so
@@ -955,6 +1394,12 @@ static func _case_commit_return(res: Dictionary, host: Node) -> void:
 	GameState.bank_notes = bank
 	var sent: bool = window.commit()
 	var made: ActiveRun = window._last_run
+	var entry: BoardEntry = GameState.board.entry(made.entry_id) if made != null else null
+	var by_day: bool = entry != null and entry.scheduler != null and entry.scheduler.run != null
+	TestFixtures.check(res, "commit carries the model",
+		made != null and made.model != null and (not by_day or entry.scheduler.run.shown_odds == made.odds),
+		"model %s by day %s shown %d odds %d" % [made != null and made.model != null, by_day,
+		entry.scheduler.run.shown_odds if by_day else -1, made.odds if made != null else -1])
 	await host.get_tree().process_frame
 	await _walk_dialogs(window, host)
 	TestFixtures.check(res, "a return picked off foot rides on the committed run beside a foot venture",
@@ -1074,6 +1519,10 @@ static func _case_pulse(res: Dictionary, host: Node) -> void:
 			GuiTypes.Urgency.HIGH))
 		and not ContractListItem.pulses(_urgent(GuiTypes.ContractStatus.ACTIVE,
 			GuiTypes.Urgency.HIGH))
+		and ContractListItem.pulses(_urgent(GuiTypes.ContractStatus.AVAILABLE,
+			GuiTypes.Urgency.EXTREME))
+		and not ContractListItem.pulses(_urgent(GuiTypes.ContractStatus.AVAILABLE,
+			GuiTypes.Urgency.MEDIUM))
 		and not ContractListItem.pulses(_urgent(GuiTypes.ContractStatus.AVAILABLE,
 			GuiTypes.Urgency.LOW))
 		and not ContractListItem.pulses(null),
@@ -1219,6 +1668,129 @@ static func _case_story_marks(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
+#A new posting stays unseen until the detail panel shows it; the postings row counts the ones still unviewed.
+static func _case_unseen_postings(res: Dictionary, host: Node) -> void:
+	_fresh()
+	await _free_viewers(host)
+	var source: ContractData = GameState.board.entries[0].contract
+	var hidden: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	TestFixtures.check(res, "a posting made with the board closed goes unseen",
+		GameState.unseen_posting_ids().size() == 1 and GameState.unseen_posting_ids()[0] == hidden.id,
+		"unseen %s id %d" % [GameState.unseen_posting_ids(), hidden.id])
+	GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var row: NotificationData = _postings_row()
+	TestFixtures.check(res, "the postings row counts the open postings still unviewed",
+		row != null and GameState.unseen_posting_ids().size() == 2
+		and row.count() == GameState.unseen_posting_ids().size(),
+		"row %s unseen %s" % [row != null and row.count(), GameState.unseen_posting_ids()])
+	var single: ContractViewer = VIEWER.instantiate()
+	single.hide_list = true
+	single.visible = false
+	host.add_child(single)
+	await host.get_tree().process_frame
+	var beside: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var before: int = GameState.unseen_posting_ids().size()
+	single.select_entry(beside.id)
+	var held: bool = GameState.unseen_posting_ids().has(beside.id)
+	single.visible = true
+	TestFixtures.check(res, "the one-posting view marks only the posting it shows",
+		held and not GameState.unseen_posting_ids().has(beside.id) and GameState.unseen_posting_ids().has(hidden.id),
+		"held %s unseen %s" % [held, GameState.unseen_posting_ids()])
+	TestFixtures.check(res, "viewing one posting lowers the same row by one",
+		_postings_row() == row and row.count() == before - 1,
+		"count %d before %d" % [row.count(), before])
+	single.queue_free()
+	await host.get_tree().process_frame
+	var left: Array[int] = GameState.unseen_posting_ids()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	left.erase(viewer.selected_id)
+	TestFixtures.check(res, "showing the viewer marks only its selected posting seen",
+		GameState.unseen_posting_ids() == left and not left.is_empty(),
+		"unseen %s selected %d" % [GameState.unseen_posting_ids(), viewer.selected_id])
+	var picked: int = left[0]
+	viewer.select_entry(picked)
+	TestFixtures.check(res, "selecting another posting on the board marks it seen",
+		not GameState.unseen_posting_ids().has(picked), "unseen %s" % [GameState.unseen_posting_ids()])
+	var landed: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var waited: bool = GameState.unseen_posting_ids().has(landed.id)
+	viewer.select_entry(landed.id)
+	TestFixtures.check(res, "a posting landing while the viewer is open stays unseen until selected",
+		waited and not GameState.unseen_posting_ids().has(landed.id),
+		"waited %s unseen %s" % [waited, GameState.unseen_posting_ids()])
+	viewer.visible = false
+	var later: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	viewer.select_entry(later.id)
+	held = GameState.unseen_posting_ids().has(later.id)
+	viewer.visible = true
+	TestFixtures.check(res, "a hidden viewer views nothing until it shows again",
+		held and not GameState.unseen_posting_ids().has(later.id),
+		"held %s unseen %s" % [held, GameState.unseen_posting_ids()])
+	viewer.queue_free()
+	await host.get_tree().process_frame
+	GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var turned: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var counted: int = _postings_row().count()
+	GameState.reject(turned.id)
+	TestFixtures.check(res, "a posting turned down drops out of the unseen list and the row",
+		not GameState.unseen_posting_ids().has(turned.id) and _postings_row() != null
+		and _postings_row().count() == counted - 1,
+		"unseen %s counted %d" % [GameState.unseen_posting_ids(), counted])
+	var lapsed: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	await GameState.process_until(lapsed.expires_minute)
+	TestFixtures.check(res, "an expired posting drops out of the unseen list",
+		not lapsed.is_open() and not GameState.unseen_posting_ids().has(lapsed.id),
+		"open %s unseen %s" % [lapsed.is_open(), GameState.unseen_posting_ids()])
+	var last: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	for id: int in GameState.unseen_posting_ids():
+		last.select_entry(id)
+	TestFixtures.check(res, "viewing the last unviewed posting removes the postings row",
+		GameState.unseen_posting_ids().is_empty() and _postings_row() == null,
+		"unseen %s" % [GameState.unseen_posting_ids()])
+	last.queue_free()
+	await host.get_tree().process_frame
+	_fresh()
+	var taken: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	var was_unseen: bool = GameState.unseen_posting_ids().has(taken.id)
+	var sent: bool = GameState.dispatch(taken.id, _unseen_run())
+	TestFixtures.check(res, "a posting taken by day drops out of the unseen list",
+		was_unseen and sent and GameState.active_contracts.has(taken.id)
+		and not GameState.unseen_posting_ids().has(taken.id),
+		"was %s sent %s unseen %s" % [was_unseen, sent, GameState.unseen_posting_ids()])
+	_fresh()
+	await GameState.process_until(NIGHT_MINUTE)
+	var night: BoardEntry = GameState.post_campaign_contract(source.duplicate() as ContractData, 0)
+	was_unseen = GameState.unseen_posting_ids().has(night.id)
+	sent = GameState.dispatch(night.id, _unseen_run())
+	TestFixtures.check(res, "a posting queued at night drops out of the unseen list",
+		was_unseen and sent and GameState.queued.has(night.id)
+		and not GameState.unseen_posting_ids().has(night.id),
+		"was %s sent %s unseen %s" % [was_unseen, sent, GameState.unseen_posting_ids()])
+	_fresh()
+
+
+#Viewers earlier cases left in the tree would mark postings seen, so they go before the unseen checks.
+static func _free_viewers(host: Node) -> void:
+	for left: Node in host.get_tree().root.find_children("*", "ContractViewer", true, false):
+		left.queue_free()
+	await host.get_tree().process_frame
+
+
+static func _postings_row() -> NotificationData:
+	var found: NotificationData = null
+	for row: NotificationData in NotificationCenter.items:
+		if row.type == NotificationData.TYPE_NEW_POSTINGS:
+			found = row
+	return found
+
+
+#The two starting mercs walking out, the run the Dispatch Window would hand over.
+static func _unseen_run() -> ActiveRun:
+	var uids: Array[int] = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
+	return GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)
+
+
 #The payout tooltip says how far off the payday is.
 static func _case_payout(res: Dictionary, host: Node) -> void:
 	_fresh()
@@ -1301,19 +1873,14 @@ static func _case_team_controls(res: Dictionary, host: Node) -> void:
 		str(window.venture_mode.get("key", "")) == String(window.last_plan.get("mode", "")),
 		"tile %s mode %s" % [window.venture_mode.get("key", ""), window.last_plan.get("mode", "")])
 	var off_stars: int = 0
-	var crew: Array[MercenaryData] = []
-	for uid: int in members:
-		crew.append(window._view_of(uid).merc)
-	var lead_merc: MercenaryData = window._view_of(window.team[0]).merc
+	var team_stars: float = MatchScore.odds_stars(_lineup_chance(window, window.team))
 	for i: int in window.team.size():
 		if window.team[i] == 0 or window.slot_at(i) == null:
 			continue
-		var net: float = MatchScore.merc_net(window.contract.contract, crew, window._view_of(window.team[i]).merc,
-			lead_merc)
-		if not is_equal_approx(window.slot_at(i).stars_value(), MatchScore.stars(net)):
+		if not is_equal_approx(window.slot_at(i).stars_value(), team_stars):
 			off_stars += 1
-	TestFixtures.check(res, "optimize: slot stars equal MatchScore.stars of the member's net",
-		off_stars == 0, "%d slots off" % off_stars)
+	TestFixtures.check(res, "optimize: every slot shows the odds stars of the team as it stands",
+		off_stars == 0, "%d slots off %.1f" % [off_stars, team_stars])
 	var entry: BoardEntry = GameState.board.entry(view.entry_id)
 	var permit: bool = GameState.tele_permit_for(entry)
 	var trip: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, GameState.bank_notes,
@@ -1480,13 +2047,14 @@ static func _case_picker(res: Dictionary, host: Node) -> void:
 		and picker.row_count() == window.candidates.size(),
 		"rows %d of %d" % [picker.row_count(), window.candidates.size()])
 	var scores: Dictionary = window.scores_for(1)
-	var best: float = -1.0
+	var best: float = -INF
 	for uid: int in scores.keys():
 		best = maxf(best, float(scores[uid]))
 	var top: int = picker.row_uid(0)
 	TestFixtures.check(res, "the picker lists the best fit for the role first",
-		is_equal_approx(float(scores.get(top, -1.0)), best),
-		"top %.3f of %.3f" % [float(scores.get(top, -1.0)), best])
+		is_equal_approx(float(scores.get(top, -1.0)), best)
+			and is_equal_approx(picker.row_fit(0), MatchScore.odds_stars(best)),
+		"top %.3f of %.3f fit %.1f" % [float(scores.get(top, -1.0)), best, picker.row_fit(0)])
 	picker.press_row(top)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "picking a row fills the slot and closes the picker",
@@ -1985,8 +2553,8 @@ static func _case_failed(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the failure names the posting it could not take",
 		lost == [view.entry_id], "lost %s" % str(lost))
 	var still: bool = _view_by_id(view.entry_id) != null
-	TestFixtures.check(res, "a failed posting stays on the board",
-		still and GameState.board.entry(view.entry_id) != null,
+	TestFixtures.check(res, "a failed posting is already off the board",
+		not still and GameState.board.entry(view.entry_id) == null,
 		"listed %s" % still)
 	TestFixtures.check(res, "nobody left and no notes were charged",
 		_same_busy(busy_before) and _none_busy(team),
@@ -2198,10 +2766,20 @@ static func _case_detail_layout(res: Dictionary, host: Node) -> void:
 		detail.stars.tooltip_text == view.difficulty_name(),
 		"tip %s" % detail.stars.tooltip_text)
 	var card: StatCard = detail.card(ContractDetail.CARD_URGENCY)
+	TestFixtures.check(res, "the urgency card never reads empty",
+		GuiTypes.URGENCY_NAMES.values().has(card.value_text()), "value '%s'" % card.value_text())
 	TestFixtures.check(res, "the urgency card hides its accent bar and keeps its colour",
 		not card.accent_bar.visible
 		and card.accent_color() == GuiTypes.urgency_color(view.urgency),
 		"visible %s colour %s" % [card.accent_bar.visible, str(card.accent_color())])
+	var completion: StatCard = detail.card(ContractDetail.CARD_COMPLETION)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "the completion and urgency cards give their value a width",
+		completion.value_label.size.x > 0.0
+		and completion.value_label.text == StatCard.hours_text(view.completion_hours)
+		and card.value_label.size.x > 0.0 and card.value_label.text == card.value_text(),
+		"completion %.1f %s urgency %.1f %s" % [completion.value_label.size.x,
+			completion.value_label.text, card.value_label.size.x, card.value_label.text])
 	var distance: StatCard = detail.card(ContractDetail.CARD_DISTANCE)
 	TestFixtures.check(res, "the distance card puts its location beside the value",
 		distance.note_inline_label.visible and not distance.note_label.visible,
@@ -2288,7 +2866,7 @@ static func _case_decision_colors(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#A drop lands anywhere on the slot and the drag carries a copy of the roster row.
+#A drop lands anywhere on the slot and the drag carries the merc's full-body sprite.
 static func _case_drag_ghost(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var viewer: ContractViewer = _viewer(host)
@@ -2322,36 +2900,24 @@ static func _case_drag_ghost(res: Dictionary, host: Node) -> void:
 		strips_pass and slot.portrait.mouse_filter == Control.MOUSE_FILTER_PASS,
 		"filters %s portrait %d" % [strip_modes, slot.portrait.mouse_filter])
 	var row: DispatchRosterItem = window.roster_panel().first_free_row()
-	var ghost: MercDragGhost = MercDragGhost.build(row.view, 3.0, Vector2(240.0, 64.0),
-		Vector2(30.0, 20.0))
+	var ghost: MercDragGhost = MercDragGhost.build(row.view)
 	host.add_child(ghost)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "the ghost carries a copy of the roster row",
-		ghost.row() != null and ghost.row().name_label.text == row.view.name,
-		"row %s" % [ghost.row()])
-	TestFixtures.check(res, "the ghost row takes the size it was grabbed at",
-		ghost.row().size == Vector2(240.0, 64.0), "size %s" % [ghost.row().size])
-	TestFixtures.check(res, "the grab point stays under the cursor",
-		ghost.row().position == Vector2(-30.0, -20.0), "position %s" % [ghost.row().position])
-	TestFixtures.check(res, "the held module is nearly opaque and takes no mouse",
+	var carried: MercPortrait = ghost.portrait()
+	TestFixtures.check(res, "the ghost carries the merc's full-body sprite",
+		carried != null and carried.full_body and carried.pixel_size == MercDragGhost.GHOST_SIZE
+		and carried.merc_uid == row.view.uid and not carried.show_badge,
+		"portrait %s" % [carried])
+	TestFixtures.check(res, "the sprite hangs centred under the cursor",
+		carried.position == -Vector2(MercDragGhost.GHOST_SIZE, MercDragGhost.GHOST_SIZE) * 0.5
+		and ghost.custom_minimum_size == Vector2(MercDragGhost.GHOST_SIZE, MercDragGhost.GHOST_SIZE),
+		"position %s min %s" % [carried.position, ghost.custom_minimum_size])
+	TestFixtures.check(res, "the held sprite is nearly opaque and takes no mouse",
 		is_equal_approx(ghost.modulate.a, MercDragGhost.GHOST_ALPHA)
 		and ghost.mouse_filter == Control.MOUSE_FILTER_IGNORE
-		and ghost.row().mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		and carried.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"alpha %.2f" % ghost.modulate.a)
-	var ghost_box: StyleBoxFlat = ghost.box()
-	TestFixtures.check(res, "the ghost wears its own module box and hides the status band",
-		ghost_box != null
-		and ghost_box.bg_color.to_html(false) == GuiColors.BOX_BG.to_html(false)
-		and ghost_box.border_color.to_html(false) == MercDragGhost.BOX_RING.to_html(false)
-		and ghost_box.border_width_top == MercDragGhost.BOX_RING_WIDTH
-		and not ghost.row().status_panel.visible,
-		"box %s band %s" % [ghost_box, ghost.row().status_panel.visible])
 	ghost.queue_free()
-	var far: MercDragGhost = MercDragGhost.build(row.view, 3.0, Vector2(240.0, 64.0),
-		Vector2(500.0, 500.0))
-	TestFixtures.check(res, "a grab past the row is pulled back to its corner",
-		far.row().position == Vector2(-240.0, -64.0), "position %s" % [far.row().position])
-	far.free()
 	row._get_drag_data(Vector2(10.0, 10.0))
 	TestFixtures.check(res, "the dragged roster row dims while it is held",
 		row.is_held() and is_equal_approx(row.modulate.a, DispatchRosterItem.HELD_ALPHA),
@@ -2370,8 +2936,57 @@ static func _case_drag_ghost(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the slot comes back when the drag ends",
 		not slot.is_held() and is_equal_approx(slot.filled_box.modulate.a, 1.0),
 		"held %s alpha %.2f" % [slot.is_held(), slot.filled_box.modulate.a])
+	await _live_drag_checks(res, host, window.roster_panel().first_free_row(), "a roster row")
+	await _live_drag_checks(res, host, slot if slot.merc_uid() != 0 else null, "a filled team slot")
 	window.queue_free()
 	viewer.queue_free()
+
+
+#A drag driven through the viewport the way a mouse sends it: the ghost must be attached and drawn over every frame.
+#A slot is pressed on its portrait, which passes the pointer up to the slot.
+static func _live_drag_checks(res: Dictionary, host: Node, live: Control, from: String) -> void:
+	MercDragGhost.clear_last_preview()
+	if live == null:
+		TestFixtures.check(res, "%s is there to drag" % from, false, "none")
+		return
+	var uid: int = int(live.call("merc_uid"))
+	var vp: Viewport = host.get_viewport()
+	var at: Vector2 = live.get_global_rect().get_center()
+	if live is TeamSlot:
+		at = (live as TeamSlot).portrait.get_global_rect().get_center()
+	var press: InputEventMouseButton = _left_button(true)
+	press.position = at
+	press.global_position = at
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	vp.push_input(press, true)
+	await host.get_tree().process_frame
+	var step: Vector2 = Vector2(12.0, 0.0)
+	for i: int in 4:
+		var motion := InputEventMouseMotion.new()
+		motion.position = at + step * float(i + 1)
+		motion.global_position = motion.position
+		motion.relative = step
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		vp.push_input(motion, true)
+		await host.get_tree().process_frame
+	var ghost: MercDragGhost = MercDragGhost.last_preview
+	var carried: MercPortrait = ghost.portrait() if ghost != null else null
+	TestFixtures.check(res, "a live drag from %s hands the viewport the merc's ghost" % from,
+		vp.gui_is_dragging() and ghost != null and ghost.is_inside_tree()
+		and carried != null and carried.merc_uid == uid,
+		"dragging %s ghost %s" % [vp.gui_is_dragging(), ghost])
+	TestFixtures.check(res, "the live ghost from %s is drawn over every open frame" % from,
+		ghost != null and ghost.top_level and ghost.z_index > GuiFrameStack.MAX_Z,
+		"z %d top %s" % [ghost.z_index if ghost != null else -1, ghost.top_level if ghost != null else false])
+	var release: InputEventMouseButton = _left_button(false)
+	release.position = at
+	release.global_position = at
+	vp.push_input(release, true)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "the ghost leaves when the live drag from %s ends" % from,
+		not vp.gui_is_dragging() and MercDragGhost.last_preview == null,
+		"dragging %s ghost %s" % [vp.gui_is_dragging(), MercDragGhost.last_preview])
+	MercDragGhost.clear_last_preview()
 
 
 static func _names(controls: Array[Control]) -> Array[String]:
@@ -2536,6 +3151,76 @@ static func _case_slot_roles(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
+#Required roles lock slots 1 and 2 to their role; the team waits until both hold a merc.
+static func _case_required_slots(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	var named: Array[String] = ["Guide", "Driver"]
+	view.contract = view.contract.duplicate() as ContractData
+	view.contract.roles = named
+	view.contract.required_roles = named.duplicate()
+	TestFixtures.add_mercs(4 - GameState.mercs.size())
+	var window: DispatchWindow = await _wide_window(view, host)
+	await host.get_tree().process_frame
+	var guide: TeamSlot = window.slot_at(1)
+	var driver: TeamSlot = window.slot_at(2)
+	TestFixtures.check(res, "required roles lock slots 1 and 2 to their role",
+		window.locked_count == 2 and window.is_locked(1) and window.is_locked(2) and not window.is_locked(3)
+		and guide.role() == "Guide" and driver.role() == "Driver"
+		and guide.role_option.disabled and driver.role_option.disabled and not window.slot_at(3).role_option.disabled,
+		"locked %d roles %s %s" % [window.locked_count, guide.role(), driver.role()])
+	TestFixtures.check(res, "a locked slot reads Required and tags its role",
+		guide.caption_label.text == TeamSlot.REQUIRED_TEXT and guide.caption_tag.visible
+		and guide.caption_tag.text == "Guide" and driver.caption_tag.text == "Driver"
+		and not window.slot_at(3).caption_tag.visible,
+		"caption %s tag %s" % [guide.caption_label.text, guide.caption_tag.text])
+	window.set_role(1, DispatchWindow.SUPPORT_ROLE)
+	TestFixtures.check(res, "a locked slot refuses a role change", window.roles[1] == "Guide",
+		"role %s" % window.roles[1])
+	var leader_uid: int = window.roster_panel().first_free_row().merc_uid()
+	window.place(leader_uid, 0)
+	var spare_uid: int = window.roster_panel().first_free_row().merc_uid()
+	window.place(spare_uid, 3)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "an empty locked slot keeps the team home and names the role",
+		not window.ready_to_dispatch() and window._hint_for(0) == "Fill the Guide slot",
+		"hint %s" % window._hint_for(0))
+	var guide_uid: int = window.roster_panel().first_free_row().merc_uid()
+	window.place(guide_uid, 1)
+	var driver_uid: int = window.roster_panel().first_free_row().merc_uid()
+	window.place(driver_uid, 2)
+	await host.get_tree().process_frame
+	var travel_ok: bool = window.venture_keys().has(str(window.venture_mode.get("key", ""))) and window.fares_ok()
+	TestFixtures.check(res, "filled locked slots free the team",
+		window.locked_filled() and window.ready_to_dispatch() == travel_ok
+		and not window._hint_for(0).begins_with("Fill"), "hint %s" % window._hint_for(0))
+	window.swap_slots(1, 3)
+	TestFixtures.check(res, "a swap with a locked slot moves the mercs and keeps the role",
+		window.roles[1] == "Guide" and window.roles[3] == DispatchWindow.SUPPORT_ROLE
+		and window.team[1] == spare_uid and window.team[3] == guide_uid,
+		"roles %s" % str(window.roles))
+	window.swap_slots(1, 3)
+	window.commit()
+	var carried: Dictionary = {}
+	if window._last_run != null:
+		for member: TeamMember in window._last_run.team:
+			carried[member.merc_uid] = member.role
+	TestFixtures.check(res, "the committed members carry the locked roles",
+		carried.get(guide_uid, "") == "Guide" and carried.get(driver_uid, "") == "Driver"
+		and carried.get(leader_uid, "") == ContractResultData.ROLE_LEADER, "roles %s" % str(carried))
+	window.clear_team()
+	TestFixtures.check(res, "clearing keeps the locked roles and stays clean",
+		window.roles[1] == "Guide" and window.roles[2] == "Driver" and not window.is_dirty(),
+		"roles %s dirty %s" % [str(window.roles), window.is_dirty()])
+	window.optimize()
+	TestFixtures.check(res, "optimize keeps the locked roles",
+		window.roles[1] == "Guide" and window.roles[2] == "Driver", "roles %s" % str(window.roles))
+	window.queue_free()
+	viewer.queue_free()
+
+
 #The trait rows scroll inside the filled body, so a long list never pushes the slot open.
 static func _case_trait_scroll(res: Dictionary, host: Node) -> void:
 	_fresh()
@@ -2653,9 +3338,10 @@ static func _case_roster_rows(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a roster row stands 56 tall",
 		is_equal_approx(row.custom_minimum_size.y, 56.0) and is_equal_approx(row.size.y, 56.0),
 		"min %.1f live %.1f" % [row.custom_minimum_size.y, row.size.y])
-	TestFixtures.check(res, "the row stars read the merc's solo net",
-		is_equal_approx(row.stars_value(), MatchScore.stars(MatchScore.solo_net(view.contract, row.view.merc))),
-		"stars %.2f" % row.stars_value())
+	var lone: Array[int] = [row.merc_uid()]
+	var lone_stars: float = MatchScore.odds_stars(_lineup_chance(window, lone))
+	TestFixtures.check(res, "the row stars read the merc's odds as the leader of an empty team",
+		is_equal_approx(row.stars_value(), lone_stars), "stars %.2f of %.2f" % [row.stars_value(), lone_stars])
 	TestFixtures.check(res, "the sort row stands 26 tall beside a 40 px toggle, descending first",
 		is_equal_approx(panel.sort_button.custom_minimum_size.y, 26.0)
 		and panel.dir_toggle.custom_minimum_size == Vector2(40, 26) and panel.dir_toggle.descending,
@@ -3261,22 +3947,24 @@ static func _case_pay_rows(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#The seven status options, their order, the indent and the defaults.
+#The seven status options, their order, the Unclaimed Results seat and the defaults.
 static func _case_filter_options(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var panel: ContractFilterPanel = viewer.list().filter_panel
-	var wanted: Array[String] = ["Available", "Active", "Completed", "Failed",
-		"Unclaimed Results", "Rejected", "Expired"]
+	var wanted: Array[String] = ["Available", "Active", "Unclaimed Results", "Completed",
+		"Failed", "Rejected", "Expired"]
 	TestFixtures.check(res, "the filter lists the seven status options in order",
 		panel.row_labels() == wanted, "labels %s" % str(panel.row_labels()))
-	TestFixtures.check(res, "Unclaimed Results sits indented under the two outcomes",
-		panel.indent_of("show_unclaimed") == ContractFilterPanel.INDENT_PX
-		and panel.indent_of("show_completed") == 0 and panel.indent_of("show_failed") == 0,
-		"unclaimed %d completed %d" % [panel.indent_of("show_unclaimed"),
-		panel.indent_of("show_completed")])
-	var starts: Dictionary = {"show_available": true, "show_active": true,
+	var seated: bool = panel.row_labels().size() > 2 and panel.row_labels()[2] == "Unclaimed Results"
+	for option: Dictionary in ContractFilterPanel.OPTIONS:
+		var row: FilterCheckRow = panel.row_of(str(option["key"]))
+		if row == null or row.get_parent() != panel.statuses:
+			seated = false
+	TestFixtures.check(res, "Unclaimed Results sits third, under Active", seated,
+		"labels %s" % str(panel.row_labels()))
+	var starts: Dictionary = {"show_available": true, "show_active": false,
 		"show_completed": false, "show_failed": false, "show_unclaimed": true,
 		"show_rejected": false, "show_expired": false}
 	var flags: Dictionary = panel.flags()
@@ -3287,7 +3975,7 @@ static func _case_filter_options(res: Dictionary, host: Node) -> void:
 			starts_ok = false
 		if bool(ContractList.DEFAULT_SHOWN.get(key, not want)) != want:
 			starts_ok = false
-	TestFixtures.check(res, "only Available, Active and Unclaimed Results start on", starts_ok,
+	TestFixtures.check(res, "only Available and Unclaimed Results start on", starts_ok,
 		"flags %s" % str(flags))
 	TestFixtures.check(res, "the old option Completed (Unclaimed) is gone",
 		not panel.row_labels().has("Completed (Unclaimed)")
@@ -3309,7 +3997,7 @@ static func _case_filter_options(res: Dictionary, host: Node) -> void:
 	panel.reset()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "Reset puts the seven options back to the defaults",
-		not panel.show_failed and panel.show_available and panel.show_active
+		not panel.show_failed and panel.show_available and not panel.show_active
 		and panel.show_unclaimed and not panel.show_completed and not panel.show_rejected
 		and not panel.show_expired,
 		"failed %s completed %s" % [panel.show_failed, panel.show_completed])
@@ -3380,43 +4068,41 @@ static func _case_results_host(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	if has_scene:
 		TestFixtures.check(res, "an unclaimed posting opens the results panel over the viewer",
-			viewer.window().is_open() and viewer.window().current() != null,
-			"open %s" % viewer.window().is_open())
-		viewer.window().close()
+			viewer.results_panel() != null,
+			"open %s" % (viewer.results_panel() != null))
+		viewer.close_results()
 		await host.get_tree().process_frame
 	else:
 		TestFixtures.check(res, "with no results scene the posting is simply marked read",
-			not viewer.window().is_open() and not GameState.is_unclaimed(ids[0])
+			viewer.results_panel() == null and not GameState.is_unclaimed(ids[0])
 			and GameState.has_result(ids[0]),
-			"open %s unclaimed %s" % [viewer.window().is_open(),
+			"open %s unclaimed %s" % [viewer.results_panel() != null,
 			GameState.is_unclaimed(ids[0])])
 	viewer.results_scene = _stub_results_scene()
 	viewer.select_entry(ids[1])
 	await host.get_tree().process_frame
-	var panel: Node = viewer.window().current()
+	var panel: Node = viewer.results_panel()
 	TestFixtures.check(res, "the host hands the result to the panel it opens",
-		viewer.window().is_open() and panel != null and panel.has_method("show_result")
+		viewer.results_panel() != null and panel != null and panel.has_method("show_result")
 		and panel.get("shown") == GameState.result_of(ids[1]),
-		"open %s panel %s" % [viewer.window().is_open(), panel])
+		"open %s panel %s" % [viewer.results_panel() != null, panel])
+	TestFixtures.check(res, "the results panel is its own top frame with no window under it",
+		panel != null and not viewer.window().is_open() and GuiFrameStack.top() == panel,
+		"window open %s top %s" % [viewer.window().is_open(), GuiFrameStack.top()])
 	TestFixtures.check(res, "the posting is claimed as soon as the panel opens",
 		not GameState.is_unclaimed(ids[1]) and GameState.has_result(ids[1]),
 		"unclaimed %s" % GameState.is_unclaimed(ids[1]))
 	panel.call("finish")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "finished closes the panel and marks the result read",
-		not viewer.window().is_open() and not GameState.is_unclaimed(ids[1])
+		viewer.results_panel() == null and not GameState.is_unclaimed(ids[1])
 		and GameState.has_result(ids[1]),
-		"open %s unclaimed %s" % [viewer.window().is_open(), GameState.is_unclaimed(ids[1])])
-	TestFixtures.check(res, "the claimed failure stays selected and its Failed option turns on",
-		viewer.selected_id == ids[1] and viewer.list().has_id(ids[1])
-		and viewer.list().filter_panel.show_failed and _row_of(viewer.list(), ids[1]) != null,
-		"selected %d listed %s failed %s" % [viewer.selected_id, viewer.list().has_id(ids[1]),
-		viewer.list().filter_panel.show_failed])
-	_set_rule(viewer, "show_failed", false)
-	await host.get_tree().process_frame
-	TestFixtures.check(res, "turning the Failed option back off hides the row without moving the selection",
-		not viewer.list().has_id(ids[1]) and viewer.selected_id == ids[1],
-		"listed %s selected %d" % [viewer.list().has_id(ids[1]), viewer.selected_id])
+		"open %s unclaimed %s" % [viewer.results_panel() != null, GameState.is_unclaimed(ids[1])])
+	TestFixtures.check(res, "the claim leaves the Failed option off and the claimed posting leaves the board",
+		not viewer.list().filter_panel.show_failed and not viewer.list().has_id(ids[1])
+		and viewer.selected_id == viewer.list().first_id(),
+		"selected %d listed %s failed %s first %d" % [viewer.selected_id, viewer.list().has_id(ids[1]),
+		viewer.list().filter_panel.show_failed, viewer.list().first_id()])
 	_set_rule(viewer, "show_failed", true)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Failed option brings the claimed posting back",
@@ -3438,14 +4124,14 @@ static func _case_results_dismiss(res: Dictionary, host: Node) -> void:
 	viewer.select_entry(ids[0])
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the panel opens over the viewer on an unclaimed posting",
-		viewer.window().is_open() and viewer.window().current() != null,
-		"open %s" % viewer.window().is_open())
-	viewer.window().close()
+		viewer.results_panel() != null,
+		"open %s" % (viewer.results_panel() != null))
+	viewer.close_results()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a dismissed panel leaves the posting claimed",
 		not GameState.is_unclaimed(ids[0]) and GameState.has_result(ids[0])
-		and not viewer.window().is_open(),
-		"unclaimed %s open %s" % [GameState.is_unclaimed(ids[0]), viewer.window().is_open()])
+		and viewer.results_panel() == null,
+		"unclaimed %s open %s" % [GameState.is_unclaimed(ids[0]), viewer.results_panel() != null])
 	_set_rule(viewer, "show_completed", true)
 	await host.get_tree().process_frame
 	var row: ContractListItem = _row_of(viewer.list(), ids[0])
@@ -3454,14 +4140,14 @@ static func _case_results_dismiss(res: Dictionary, host: Node) -> void:
 		"mark %d" % (row.mark.kind if row != null else -1))
 	viewer.select_entry(ids[1])
 	await host.get_tree().process_frame
-	var panel: Node = viewer.window().current()
+	var panel: Node = viewer.results_panel()
 	if panel != null and panel.has_method("finish"):
 		panel.call("finish")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the finished path still closes the panel",
-		not viewer.window().is_open() and not GameState.is_unclaimed(ids[1])
+		viewer.results_panel() == null and not GameState.is_unclaimed(ids[1])
 		and GameState.has_result(ids[1]),
-		"open %s unclaimed %s" % [viewer.window().is_open(), GameState.is_unclaimed(ids[1])])
+		"open %s unclaimed %s" % [viewer.results_panel() != null, GameState.is_unclaimed(ids[1])])
 	viewer.queue_free()
 
 
@@ -3517,8 +4203,8 @@ static func _case_sort_toggle(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#select_entry on an unclaimed posting under the default filter leaves that posting
-#selected, listed and shown once its results are claimed, for both outcomes (PROTO applyOpen 703).
+#select_entry on an unclaimed posting under the default filter claims it without touching the filter;
+#the posting leaves the list and the selection falls to first_id(), for both outcomes.
 static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var viewer: ContractViewer = _viewer(host)
@@ -3531,18 +4217,20 @@ static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
 	viewer.results_scene = _stub_results_scene()
 	viewer.select_entry(lost_id)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "an unclaimed failed posting stays selected once claimed",
-		viewer.selected_id == lost_id and viewer.list().has_id(lost_id)
-		and viewer.list().filter_panel.show_failed and viewer.detail().entry_id() == lost_id
+	TestFixtures.check(res, "an unclaimed failed posting leaves the list once claimed and Failed stays off",
+		viewer.selected_id == viewer.list().first_id() and not viewer.list().has_id(lost_id)
+		and not viewer.list().filter_panel.show_failed
+		and viewer.detail().entry_id() == viewer.selected_id
 		and not GameState.is_unclaimed(lost_id),
 		"selected %d listed %s failed %s detail %d" % [viewer.selected_id,
 		viewer.list().has_id(lost_id), viewer.list().filter_panel.show_failed,
 		viewer.detail().entry_id()])
 	viewer.select_entry(won_id)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "an unclaimed completed posting stays selected once claimed",
-		viewer.selected_id == won_id and viewer.list().has_id(won_id)
-		and viewer.list().filter_panel.show_completed and viewer.detail().entry_id() == won_id
+	TestFixtures.check(res, "an unclaimed completed posting leaves the list once claimed and Completed stays off",
+		viewer.selected_id == viewer.list().first_id() and not viewer.list().has_id(won_id)
+		and not viewer.list().filter_panel.show_completed
+		and viewer.detail().entry_id() == viewer.selected_id
 		and not GameState.is_unclaimed(won_id),
 		"selected %d listed %s completed %s detail %d" % [viewer.selected_id,
 		viewer.list().has_id(won_id), viewer.list().filter_panel.show_completed,
@@ -3551,7 +4239,7 @@ static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
 
 
 #With no results scene at all, open_results takes its fallback branch (the posting is
-#simply marked read); the same narrow reveal still applies there.
+#simply marked read); the same rule applies there.
 static func _case_claim_no_scene_fallback(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var viewer: ContractViewer = _viewer(host)
@@ -3564,17 +4252,52 @@ static func _case_claim_no_scene_fallback(res: Dictionary, host: Node) -> void:
 	viewer.select_entry(lost_id)
 	await host.get_tree().process_frame
 	TestFixtures.check(res,
-		"the no-scene fallback still claims the posting and keeps it selected",
-		not viewer.window().is_open() and not GameState.is_unclaimed(lost_id)
-		and viewer.selected_id == lost_id and viewer.list().has_id(lost_id)
-		and viewer.list().filter_panel.show_failed and viewer.detail().entry_id() == lost_id,
-		"open %s selected %d listed %s" % [viewer.window().is_open(), viewer.selected_id,
+		"the no-scene fallback still claims the posting and leaves the filter alone",
+		viewer.results_panel() == null and not GameState.is_unclaimed(lost_id)
+		and not viewer.list().has_id(lost_id)
+		and not viewer.list().filter_panel.show_failed
+		and viewer.selected_id == viewer.list().first_id(),
+		"open %s selected %d listed %s" % [viewer.results_panel() != null, viewer.selected_id,
 		viewer.list().has_id(lost_id)])
 	viewer.queue_free()
 
 
-#The reveal is narrow. A rebuild from roster_changed, not from a claim,
-#never switches a filter option the player turned off back on, and still falls back to first_id().
+#Card 844: a roster or view refresh while the Dispatch window is open re-prices the prepared model in place.
+static func _case_dispatch_reprice(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	var window: DispatchWindow = await _open_window(viewer, view, host) if view != null else null
+	var row: DispatchRosterItem = window.roster_panel().first_free_row() if window != null else null
+	if row == null:
+		TestFixtures.check(res, "a roster change while open keeps the model and refreshes the odds", false,
+			"no window or free merc")
+		viewer.queue_free()
+		return
+	var uid: int = row.merc_uid()
+	window.place(uid, 0)
+	await host.get_tree().process_frame
+	var held: OddsModel = window.model
+	var noted: int = window.current_odds()
+	var merc: MercenaryData = GameState.merc_by_uid(uid)
+	TestFixtures.set_level(merc, ExperienceSystem.current_level(merc) + 10)
+	GameState.roster_changed.emit()
+	await host.get_tree().process_frame
+	var raised: int = window.current_odds()
+	TestFixtures.check(res, "a roster change while open keeps the model and refreshes the odds",
+		window.model == held and raised >= noted, "same %s odds %d -> %d" % [window.model == held, noted, raised])
+	GameState.views_refreshed.emit()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a views refresh while open keeps the model", window.model == held,
+		"same %s" % (window.model == held))
+	viewer.window().close()
+	await host.get_tree().process_frame
+	viewer.queue_free()
+
+
+#A rebuild from roster_changed, like a claim,
+#never switches a filter option back on, and falls back to first_id().
 static func _case_claim_selection_narrow(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var viewer: ContractViewer = _viewer(host)
@@ -3586,8 +4309,8 @@ static func _case_claim_selection_narrow(res: Dictionary, host: Node) -> void:
 	viewer.results_scene = _stub_results_scene()
 	viewer.select_entry(lost_id)
 	await host.get_tree().process_frame
-	if not viewer.list().filter_panel.show_failed or viewer.selected_id != lost_id:
-		TestFixtures.check(res, "setup: the claim reveals the failed posting first", false,
+	if viewer.list().filter_panel.show_failed or viewer.selected_id == lost_id:
+		TestFixtures.check(res, "setup: the claim leaves the Failed option off", false,
 			"selected %d failed %s" % [viewer.selected_id, viewer.list().filter_panel.show_failed])
 		viewer.queue_free()
 		return
@@ -3934,6 +4657,231 @@ static func _case_completed_popup(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
+#An empty roster still rates an applicant, as a one-merc team: the stars Dispatch shows once they are hired.
+#A strong applicant on an easy posting, so the odds clear the 15% floor and the stars carry the comparison.
+static func _case_hire_fit_empty_roster(res: Dictionary, host: Node) -> void:
+	const STRONG: float = 95.0
+	_fresh()
+	var open: Array[BoardEntry] = GameState.board.available()
+	var entry: BoardEntry = open[0] if not open.is_empty() else null
+	var easy: ContractData = HirePoolTests._fit_contract("Investigate", "Identify the Killer")
+	if entry != null and easy != null:
+		easy.contract_level = 1
+		easy.difficulty = 1.0
+		entry.contract = easy
+	for uid: int in GameState.roster_uids():
+		GameState.remove_merc(uid, "test")
+	var applicant: ApplicantData = _rolled_applicant()
+	if applicant == null:
+		PromotionsManager.fill_start_pool()
+		applicant = _rolled_applicant()
+	var merc: MercenaryData = PromotionsManager.merc_of(applicant)
+	if merc != null:
+		merc.stats["investigate"] = STRONG
+	GameState.refresh_views()
+	var view: ContractView = null
+	for listed: ContractView in GameState.contracts:
+		if entry != null and listed.entry_id == entry.id:
+			view = listed
+	var rows: Array[Dictionary] = []
+	if view != null and view.contract == easy:
+		rows = PromotionsManager.standing_for(view.contract)
+	TestFixtures.check(res, "an empty roster leaves one standing row with no merc to compare against",
+		GameState.roster.is_empty() and merc != null and rows.size() == 1
+		and (rows[0]["others"] as Array).is_empty(),
+		"roster %d merc %s rows %d" % [GameState.roster.size(), merc, rows.size()])
+	if merc == null or rows.size() != 1:
+		return
+	var pre: float = PromotionsManager.fit_for(applicant, rows)
+	var solo_uids: Array[int] = [merc.merc_uid]
+	var priced: OddsModel = HirePool.solo_model(easy, merc)
+	var solo: int = OddsEstimator.odds(priced, solo_uids)
+	TestFixtures.check(res, "with an empty roster a strong applicant's fit is their own odds as a one-merc team",
+		not priced.events.is_empty() and solo >= 30 and pre > 0.5
+		and is_equal_approx(pre, MatchScore.odds_stars(solo / 100.0)),
+		"fit %.1f solo %d events %d" % [pre, solo, priced.events.size()])
+	var window: DispatchWindow = await _spawn_window(view, host)
+	var blank: bool = window.model != null and window.model.events.is_empty()
+	GameState.hire(merc)
+	await host.get_tree().process_frame
+	var row: DispatchRosterItem = _roster_row(window.roster_panel(), merc.merc_uid)
+	TestFixtures.check(res, "a merc hired while Dispatch is open is priced on the pair-seeded field the Hire page used",
+		blank and window.model != null and not window.model.events.is_empty()
+		and window.model.rng.seed == HirePool.pair_seed(easy, merc),
+		"blank %s events %d" % [blank, window.model.events.size() if window.model != null else -1])
+	TestFixtures.check(res, "the merc hired into the open window shows the fit the Hire page showed",
+		row != null and is_equal_approx(row.stars_value(), pre),
+		"dispatch %.1f hire %.1f" % [row.stars_value() if row != null else -1.0, pre])
+	window.queue_free()
+	await host.get_tree().process_frame
+	var reopened: DispatchWindow = await _spawn_window(view, host)
+	var again: DispatchRosterItem = _roster_row(reopened.roster_panel(), merc.merc_uid)
+	TestFixtures.check(res, "a window opened after the hire shows the same stars",
+		again != null and is_equal_approx(again.stars_value(), pre),
+		"dispatch %.1f hire %.1f" % [again.stars_value() if again != null else -1.0, pre])
+	reopened.queue_free()
+	await host.get_tree().process_frame
+
+
+#The first applicant with a rolled merc behind them, or null when none is listed.
+static func _rolled_applicant() -> ApplicantData:
+	for candidate: ApplicantData in PromotionsManager.applicants:
+		if PromotionsManager.merc_of(candidate) != null:
+			return candidate
+	return null
+
+
+#A merc who dies on a running contract reads as on contract, named in the crew, until the run settles.
+static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var entry: BoardEntry = null
+	var uids: Array[int] = []
+	if GameState.mercs.size() >= 2:
+		uids = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
+		for open: BoardEntry in GameState.board.available():
+			if GameState.dispatch(open.id, GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)):
+				entry = open
+				break
+	var lead: MercenaryData = GameState.merc_by_uid(uids[0]) if not uids.is_empty() else null
+	var run: ContractRun = entry.scheduler.run if entry != null and entry.scheduler != null else null
+	TestFixtures.check(res, "a two-merc team left at once with its leader on the run",
+		run != null and not GameState.queued.has(entry.id) and run.team.has(lead),
+		"entry %s run %s" % [entry, run])
+	if run == null or not run.team.has(lead):
+		return
+	var counted: Dictionary = GameState._guild_metrics(0)
+	lead.is_dead = true
+	lead.current_hp = 0
+	run.team.erase(lead)
+	run.casualties.append(lead)
+	GameState.refresh_views()
+	var shown: MercView = GameState.view_by_uid(lead.merc_uid)
+	var state: int = int(GameState.merc_status(lead)["status"])
+	var benefits: int = BenefitsManager.status_of(lead.merc_uid)
+	TestFixtures.check(res, "a merc dead on a running contract stays on the roster as on contract",
+		shown != null and shown.status == GuiTypes.MercStatus.CONTRACT and state == GuiTypes.MercStatus.CONTRACT
+		and benefits == GuiTypes.MercStatus.CONTRACT,
+		"view %s status %d benefits %d" % [shown, state, benefits])
+	var lead_key: String = "%d/salary" % lead.merc_uid
+	var day: Dictionary = GameState._merc_metrics(0)
+	var guild: Dictionary = GameState._guild_metrics(0)
+	TestFixtures.check(res, "the daily metrics keep a hidden death present and alive until the results tell it",
+		day.has(lead_key) and int(guild["count"]) == int(counted["count"]) and int(guild["dead"]) == 0,
+		"sampled %s count %d/%d dead %d" % [day.has(lead_key), int(guild["count"]), int(counted["count"]),
+			int(guild["dead"])])
+	var snap: Dictionary = GameState.departure_snap(lead.merc_uid)
+	var tab: OverviewTab = OVERVIEW.instantiate()
+	host.add_child(tab)
+	await host.get_tree().process_frame
+	tab.set_view(shown)
+	TestFixtures.check(res, "the overview HP bar shows the hidden-dead merc's HP as the run left, not the 0 it holds",
+		shown != null and tab.hp_bar.visible and int(snap.get("hp", 0)) > 0
+		and tab.hp_bar.current == int(snap["hp"]) and tab.hp_bar.max_value == maxi(1, int(snap["hp_max"])),
+		"visible %s bar %d/%d snap %s view hp %d" % [tab.hp_bar.visible, tab.hp_bar.current, tab.hp_bar.max_value,
+			snap, shown.hp if shown != null else -1])
+	tab.queue_free()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	viewer.select_entry(entry.id)
+	await host.get_tree().process_frame
+	var crew: ActiveCrew = viewer.detail().active_crew()
+	var body: String = _hover_crew(crew, 0)
+	var title: String = crew.tip().title_label.text
+	var dead_word: String = ResultMemberData.FATE_NAMES[ResultMemberData.Fate.DEAD]
+	TestFixtures.check(res, "the crew tile names the dead leader and tells no fate before the results",
+		crew.portrait_count() == uids.size() and title == lead.merc_name and title != CrewTooltip.EMPTY_TITLE
+		and not body.contains(dead_word),
+		"columns %d title '%s' body '%s'" % [crew.portrait_count(), title, _one_line(body)])
+	crew.tip().hide_tip()
+	var held: MercenaryData = GameState.merc_by_uid(uids[1])
+	MercPool.add_captive(held, "Escort", "Aerdis", "Day 1")
+	GameState.refresh_views()
+	crew.set_run(crew.run)
+	await host.get_tree().process_frame
+	var lead_face: MercPortrait = _crew_face(crew, 0)
+	var held_face: MercPortrait = _crew_face(crew, 1)
+	TestFixtures.check(res, "a crew member the roster does not list shows no status badge, so no CAPTURED mark",
+		GameState.view_by_uid(held.merc_uid) == null and held_face != null and not held_face.show_badge
+		and not held_face.badge_shown() and lead_face != null and lead_face.show_badge,
+		"listed %s held %s badge '%s' lead %s" % [GameState.view_by_uid(held.merc_uid) != null, held_face,
+			held_face.badge_id() if held_face != null else "", lead_face])
+	MercPool.take_captive(held.merc_uid)
+	GameState.refresh_views()
+	entry.scheduler.phase = ContractScheduler.Phase.DONE
+	entry.scheduler.all_dead = false
+	run.verdict = BoardEntry.STATUS_FAILED
+	run.reward_paid = 0
+	GameState._clock_depth += 1
+	GameState._settle(entry)
+	GameState._clock_depth -= 1
+	GameState.refresh_views()
+	var result: ContractResultData = GameState.result_of(entry.id)
+	var fate: int = -1
+	if result != null:
+		for member: ResultMemberData in result.members:
+			if member.uid == lead.merc_uid:
+				fate = member.fate
+	var after: int = BenefitsManager.status_of(lead.merc_uid)
+	TestFixtures.check(res, "once the run settles the dead merc leaves the roster and the result tells the death",
+		GameState.view_by_uid(lead.merc_uid) == null and after == GuiTypes.MercStatus.DEAD
+		and fate == ResultMemberData.Fate.DEAD,
+		"listed %s status %d fate %d" % [GameState.view_by_uid(lead.merc_uid) != null, after, fate])
+	var told: Dictionary = GameState._guild_metrics(0)
+	TestFixtures.check(res, "once the results tell the death the daily metrics drop the merc and count it dead",
+		not GameState._merc_metrics(0).has(lead_key) and int(told["count"]) == int(counted["count"]) - 1
+		and int(told["dead"]) == 1,
+		"count %d/%d dead %d" % [int(told["count"]), int(counted["count"]), int(told["dead"])])
+	viewer.queue_free()
+	await host.get_tree().process_frame
+
+
+#A merc who dies while the team waits for 6:00 never left, so the departure does not hide that death.
+static func _case_dead_while_queued(res: Dictionary, host: Node) -> void:
+	_fresh()
+	await GameState.process_until(NIGHT_MINUTE)
+	var entry: BoardEntry = null
+	var uids: Array[int] = []
+	if GameState.mercs.size() >= 2:
+		uids = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
+		for open: BoardEntry in GameState.board.available():
+			if GameState.dispatch(open.id, GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)):
+				entry = open
+				break
+	var waiting: ActiveRun = null
+	if entry != null and GameState.queued.has(entry.id):
+		waiting = GameState.queued[entry.id] as ActiveRun
+	TestFixtures.check(res, "a two-merc night dispatch waits for the 6:00 departure", waiting != null,
+		"entry %s" % [entry])
+	if waiting == null:
+		return
+	var lead: MercenaryData = GameState.merc_by_uid(uids[0])
+	var gone: MercenaryData = GameState.merc_by_uid(uids[1])
+	gone.is_dead = true
+	var hid_waiting: bool = GameState.hides_death(gone)
+	CampaignClock.advance_to(waiting.depart_minute)
+	GameState._depart_queued(waiting.depart_minute)
+	GameState.refresh_views()
+	var trip: ContractRun = entry.scheduler.run if entry.scheduler != null else null
+	TestFixtures.check(res, "the rest of the team leaves at 6:00 without the merc who died while queued",
+		not GameState.queued.has(entry.id) and trip != null and trip.team.has(lead) and not trip.team.has(gone)
+		and GameState.departed_run_of(lead.merc_uid) != null,
+		"queued %s run %s" % [GameState.queued.has(entry.id), trip])
+	TestFixtures.check(res, "a death while queued is not hidden before or after the 6:00 departure",
+		not hid_waiting and not GameState.hides_death(gone) and GameState.departed_run_of(gone.merc_uid) == null
+		and GameState.departure_snap(gone.merc_uid).is_empty() and GameState.view_by_uid(gone.merc_uid) == null,
+		"before %s after %s listed %s" % [hid_waiting, GameState.hides_death(gone),
+			GameState.view_by_uid(gone.merc_uid) != null])
+	await host.get_tree().process_frame
+
+
+#The portrait in one crew column; null when no column sits there.
+static func _crew_face(crew: ActiveCrew, index: int) -> MercPortrait:
+	var box: PanelContainer = crew.portrait_box(index)
+	if box == null or box.get_child_count() == 0:
+		return null
+	return box.get_child(0) as MercPortrait
+
+
 #Hovers one crew column and returns the tooltip body it shows; empty when no column sits there.
 static func _hover_crew(crew: ActiveCrew, index: int) -> String:
 	if index < 0 or index >= crew.portrait_count():
@@ -3960,3 +4908,4 @@ static func _available_view() -> ContractView:
 static func _settle_fit(host: Node) -> void:
 	for _i: int in SETTLE_FRAMES:
 		await host.get_tree().process_frame
+

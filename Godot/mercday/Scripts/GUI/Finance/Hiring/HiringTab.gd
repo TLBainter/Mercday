@@ -5,6 +5,7 @@ class_name HiringTab extends FinancePage
 #itself; every card press marks the applicant seen and opens a modal on the modal host of the shell.
 #A refresh while the page is hidden only marks it dirty, so the shell can leave it built and cold.
 #A page held to fixed_campaign hides the filter column and lists that one campaign's applicants.
+#A page given fit_contract rates every card against that contract alone.
 
 const CARD_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Hiring/ApplicantCard.tscn")
 const DIALOG_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Hiring/HireOfferDialog.tscn")
@@ -58,11 +59,14 @@ const NO_FIXED: int = FinanceViewer.NO_FIXED
 
 #Set before the page enters the tree; NO_FIXED lists every applicant.
 var fixed_campaign: int = NO_FIXED
+#Set before the page enters the tree; null shows each applicant's stored fit.
+var fit_contract: ContractData = null
 
 var _sort: StringName = &"fit"
 var _desc: bool = true
 var _shown: Array[int] = []
 var _pending: Dictionary = {}
+var _fit_rows: Array[Dictionary] = []
 
 var _filter_column: PanelContainer = null
 var _panel: TraitFilterPanel = null
@@ -277,6 +281,9 @@ func _refresh() -> void:
 	var defs: Array[Dictionary] = _panel.defs()
 	var ents: Dictionary = SubscriptionManager.entitlements()
 	var free: int = PromotionsManager.free_slots()
+	_fit_rows = PromotionsManager.standing_for(fit_contract)
+	if fit_contract != null and _sort == &"fit":
+		list = _resorted_by_fit(list)
 	_shown.clear()
 	_clear_cards()
 	for a: ApplicantData in list:
@@ -287,7 +294,7 @@ func _refresh() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_grid.add_child(card)
-		card.set_applicant(a, defs, ents, free)
+		card.set_applicant(a, defs, ents, free, shown_fit(a))
 		card.view_pressed.connect(press_view)
 		card.reject_pressed.connect(press_reject)
 		card.offer_pressed.connect(press_offer)
@@ -296,6 +303,35 @@ func _refresh() -> void:
 	_empty.text = empty_text()
 	_empty.visible = list.is_empty()
 	_grid.visible = not list.is_empty()
+
+
+func _resorted_by_fit(list: Array[ApplicantData]) -> Array[ApplicantData]:
+	var pairs: Array[Array] = []
+	for i: int in list.size():
+		pairs.append([shown_fit(list[i]), i])
+	var desc: bool = _desc
+	pairs.sort_custom(func(x: Array, y: Array) -> bool:
+		if x[0] != y[0]:
+			return x[0] > y[0] if desc else x[0] < y[0]
+		return x[1] < y[1])
+	var out: Array[ApplicantData] = []
+	for pair: Array in pairs:
+		out.append(list[pair[1]])
+	return out
+
+
+func has_fit_contract() -> bool:
+	return fit_contract != null
+
+
+func fit_contract_of() -> ContractData:
+	return fit_contract
+
+
+func shown_fit(a: ApplicantData) -> float:
+	if fit_contract == null:
+		return a.fit
+	return PromotionsManager.fit_for(a, _fit_rows)
 
 
 func _clear_cards() -> void:

@@ -106,6 +106,8 @@ var lifepath_stat_deltas: Dictionary = {}
 #Level-up picks: marks are "<tier>|<option>|<ordinal>"; level_ups_resolved is the last level whose picks ran.
 var level_up_marks: Dictionary = {}
 var level_up_log: Array[Dictionary] = []
+#Gain records the GUI reads; one per level gained and one per lifepath event taken without a level.
+var gain_records: Array[Dictionary] = []
 var level_ups_resolved: int = -1
 #Guild employment: the hire order, the minute of the hire, the flat wage and the guild's standing.
 var hire_index: int = -1     #order of hire from 0; -1 never hired

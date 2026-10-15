@@ -38,6 +38,7 @@ const LEVEL_TERRACE_OFFSET: int = 5
 const RIVER_FLOOR_TERRACES: int = 8
 const LEVEL_COUNT: int = 20
 const POND_BIT := 128
+const TRAIL_BIT: int = 64
 
 const FACE_TOP: float = 1.0
 const FACE_S: float = 0.62
@@ -86,8 +87,11 @@ const RIM_GLOW_K: float = 0.9
 const RIM_SIDE_BASE: float = 0.55
 const RIM_SIDE_SHADE: float = 0.45
 const SETTLEMENT_TINT: Color = Color("#f28c28")
-const SETTLEMENT_TINT_MIX: float = 0.42
-const SETTLEMENT_TINT_GAIN: float = 1.12
+const SETTLE_LAYERS: PackedStringArray = ["settlements", "forts"]
+const SETTLE_HIT_PRIORITY: int = 1
+const ROUTE_LAYER: StringName = &"routes"
+const RAIL_LAYER: StringName = &"rail"
+const SETTLE_LABEL_MIN_ELEMENTS: int = 3
 const POPUP_MS: int = 160
 
 const TEXEL_K: float = 1.4
@@ -123,6 +127,8 @@ const LABEL_REGION_OTHER: int = 11
 const LABEL_POI: int = 10
 const LABEL_POI_HOVER: int = 13
 const LABEL_REGION_HOVER_ADD: int = 4
+const LABEL_TITLE_HOVER_ADD: int = 4
+const LABEL_LEAD_HOVER_ADD: int = 2
 const TOOLTIP_TOP_MIN: int = 84
 
 const LAT0_DEG: float = 45.0

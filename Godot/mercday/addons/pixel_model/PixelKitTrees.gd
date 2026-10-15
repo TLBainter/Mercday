@@ -4,6 +4,7 @@ class_name PixelKitTrees extends RefCounted
 #Tree kits: conifer, broad, droop, palm and dead builders draw from the VR source in JS order.
 
 const KH = preload("res://addons/pixel_model/PixelKitHelpers.gd")
+const CONTACT_TOL: float = 0.02
 const TREES: Array[String] = ["f_pine", "f_fir", "f_spruce", "f_snowpine", "f_snowfir", "f_juniper", "f_violetfir",
 	"f_zpine", "f_oak", "f_beech", "f_maple", "f_birch", "f_cherry", "f_jacaranda", "f_wisteria", "f_wisteria_w",
 	"f_willow", "f_acacia", "f_baobab", "f_palm", "f_palm2", "f_jungle", "f_kapok", "f_cypress", "f_mangrove", "f_dead",
@@ -11,12 +12,12 @@ const TREES: Array[String] = ["f_pine", "f_fir", "f_spruce", "f_snowpine", "f_sn
 
 const STATIC: Dictionary = {
 	"f_zpine": [6, 6, [["trk", 2.6, 3, 2.6, 0.7, "#4a3a30"],
-		["tb", 3.2, 3, 2.4, 0.6, 0.6, 2.4, "bark_g", "#4a3a30", "bark_g"], ["can", 1.8, 3, 2.6, 3.4, 3, 0.7, "#2e5a3a"],
+		["tb", 3.2, 3, 2.4, 0.6, 0.6, 3.0, "bark_g", "#4a3a30", "bark_g"], ["can", 1.8, 3, 2.6, 3.4, 3, 0.7, "#2e5a3a"],
 		["can", 4, 3, 3.9, 3.4, 2.8, 0.7, "#346440"], ["can", 2.8, 3, 5.2, 2.8, 2.4, 0.6, "#3a6c46"],
-		["can", 3.2, 3, 5.8, 1.4, 1.2, 0.4, "#427650"]]],
-	"f_acacia": [7, 6, [["trk", 3.5, 3, 3.6, 0.5, "#6a4a30"],
-		["tb", 2.4, 3, 2.2, 0.4, 0.4, 1.8, "bark_g", "#6a4a30", "bark_g"],
-		["tb", 4.6, 3, 2.6, 0.4, 0.4, 1.4, "bark_g", "#6a4a30", "bark_g"], ["can", 3.5, 3, 3.8, 7, 5, 0.6, "#7a8e38"],
+		["can", 3.2, 3, 5.7, 1.4, 1.2, 0.4, "#427650"]]],
+	"f_acacia": [7, 6, [["trk", 3.5, 3, 4.0, 0.5, "#6a4a30"],
+		["tb", 3.1, 3, 2.2, 0.4, 0.4, 1.8, "bark_g", "#6a4a30", "bark_g"],
+		["tb", 3.9, 3, 2.6, 0.4, 0.4, 1.4, "bark_g", "#6a4a30", "bark_g"], ["can", 3.5, 3, 3.8, 7, 5, 0.6, "#7a8e38"],
 		["can", 3.2, 3, 4.3, 5, 3.6, 0.5, "#889c40"], ["can", 3.6, 3, 4.7, 3, 2.2, 0.4, "#96aa4a"]]],
 	"f_baobab": [5, 5, [["tb", 2.5, 2.5, 0, 2.2, 2.2, 4.2, "bark_g", "#9a8a74", "bark_g"],
 		["tb", 1.2, 2.5, 3.8, 1.6, 0.5, 0.5, "bark_g", "#9a8a74", "bark_g"],
@@ -109,11 +110,11 @@ static func palm(l0: float, h0: float) -> PixelModel:
 	var ln: float = l0 + KH.vv(-0.22, 0.22)
 	var ht: float = h0 * KH.vv(0.85, 1.2)
 	var x: float = 3.0
-	var seg: float = ht / 3.0
+	var seg: float = ht / 6.0
 	var o: Array[PixelPart] = []
-	for i: int in 3:
-		o.append(KH.tb(x, 3.0, seg * float(i), 0.6 - i * 0.05, 0.6 - i * 0.05, seg, "bark_g", "#9a7a52", "bark_g"))
-		x += ln
+	for i: int in 6:
+		o.append(KH.tb(x, 3.0, seg * float(i), 0.6 - i * 0.025, 0.6 - i * 0.025, seg, "bark_g", "#9a7a52", "bark_g"))
+		x += ln * 0.5
 	o.append_array([KH.can(x, 3.0, ht, 6.0, 1.0, 0.35, "#4e9a40"), KH.can(x, 3.0, ht, 1.0, 6.0, 0.35, "#4e9a40"),
 		KH.can(x, 3.0, ht + 0.3, 1.6, 1.6, 0.6, "#5aa848"),
 		KH.tb(x + 0.5, 3.4, ht - 0.4, 0.5, 0.5, 0.4, "plain_white", "#6a4a2a", "plain_white")])
@@ -138,8 +139,16 @@ static func dead(c: String) -> PixelModel:
 			o.append(KH.tb(2.5 + sd * ln, 2.5, y, 0.4, 0.4, KH.vv(0.8, 1.6), "bark_g", c, "bark_g"))
 	return KH.model(5.0, 5.0, o, true)
 
-#varyTree in place: height step by v, drawn width and lean, crown parts jittered.
+#varyTree in place: height step by v, drawn width and lean, crown parts jittered. A crown part with w and d of 1 or
+#more draws its own x/z/w/d jitter; every thin crown part (w or d under 1) shares one x/z offset drawn on the first
+#thin part and keeps its size, so branches, tips and the parts they touch do not drift apart. Parts touching before
+#the change are moved back into contact after it (_restore_contacts); no extra draws.
 static func vary_tree(m: PixelModel, v: int) -> void:
+	var pairs: Array[Vector2i] = []
+	for i: int in m.parts.size():
+		for j: int in range(i + 1, m.parts.size()):
+			if _touching(m.parts[i], m.parts[j], CONTACT_TOL):
+				pairs.append(Vector2i(i, j))
 	var hs: float = [0.82, 0.92, 1.0, 1.1, 1.24][v % 5]
 	var ws: float = KH.vv(0.86, 1.14)
 	var ln: float = KH.vv(-0.1, 0.1)
@@ -148,21 +157,68 @@ static func vary_tree(m: PixelModel, v: int) -> void:
 	var top: float = 0.0
 	for p: PixelPart in m.parts:
 		top = maxf(top, p.y + p.h)
+	var shared: bool = false
+	var jx: float = 0.0
+	var jz: float = 0.0
 	for p: PixelPart in m.parts:
 		var y: float = p.y
+		var wide: bool = p.w >= 1.0 and p.d >= 1.0
 		p.y = y * hs
 		p.h = p.h * hs
 		p.x = cx + (p.x - cx) * ws + ln * y
 		p.z = cz + (p.z - cz) * ws
 		p.w = p.w * ws
 		p.d = p.d * ws
-		if y > top * 0.3:
+		if y <= top * 0.3:
+			continue
+		if wide:
 			p.x += KH.vv(-1.0, 1.0) * 0.06 * m.W
 			p.z += KH.vv(-1.0, 1.0) * 0.06 * m.D
 			p.w *= KH.vv(0.9, 1.1)
 			p.d *= KH.vv(0.9, 1.1)
+			continue
+		if not shared:
+			jx = KH.vv(-1.0, 1.0) * 0.06 * m.W
+			jz = KH.vv(-1.0, 1.0) * 0.06 * m.D
+			shared = true
+		p.x += jx
+		p.z += jz
 	m.W = m.W * ws
 	m.D = m.D * ws
+	_restore_contacts(m, pairs)
+
+#Each recorded pair that drifted apart on x or z moves the part with fewer recorded contacts (a root, branch or cap
+#rather than the trunk or canopy) back to an overlap of min(0.1, half the smaller size); every later part joined to the
+#moved one through recorded pairs moves with it, so tips and fruit follow.
+static func _restore_contacts(m: PixelModel, pairs: Array[Vector2i]) -> void:
+	var links: PackedInt32Array = PackedInt32Array()
+	links.resize(m.parts.size())
+	for pr: Vector2i in pairs:
+		links[pr.x] += 1
+		links[pr.y] += 1
+	for pr: Vector2i in pairs:
+		var mover: int = pr.x if links[pr.x] < links[pr.y] else pr.y
+		var anchor: int = pr.y if mover == pr.x else pr.x
+		var a: PixelPart = m.parts[anchor]
+		var b: PixelPart = m.parts[mover]
+		for ax: String in ["x", "z"]:
+			var sz: String = "w" if ax == "x" else "d"
+			var ca: float = float(a.get(ax))
+			var cb: float = float(b.get(ax))
+			var gap: float = absf(cb - ca) - (float(a.get(sz)) + float(b.get(sz))) / 2.0
+			if gap <= 0.0:
+				continue
+			var shift: float = (gap + minf(0.1, minf(float(a.get(sz)), float(b.get(sz))) / 2.0)) * signf(ca - cb)
+			var moved: Array[int] = [mover]
+			for q: Vector2i in pairs:
+				if moved.has(q.x) and q.y > mover and q.y != anchor and not moved.has(q.y):
+					moved.append(q.y)
+			for k: int in moved:
+				m.parts[k].set(ax, float(m.parts[k].get(ax)) + shift)
+
+static func _touching(a: PixelPart, b: PixelPart, tol: float) -> bool:
+	return absf(a.x - b.x) <= (a.w + b.w) / 2.0 + tol and absf(a.z - b.z) <= (a.d + b.d) / 2.0 + tol \
+		and a.y <= b.y + b.h + tol and b.y <= a.y + a.h + tol
 
 static func build(id: String) -> PixelModel:
 	match id:
@@ -194,7 +250,10 @@ static func build(id: String) -> PixelModel:
 			return m
 		"f_deadc":
 			var m: PixelModel = dead("#3a3038")
-			m.parts.append_array([KH.can(0.8, 2.5, 5.2, 0.5, 0.5, 0.4, "#9a5ac0"),
-				KH.can(4.2, 2.5, 6.2, 0.5, 0.5, 0.4, "#9a5ac0")])
+			var fruit: Array[PixelPart] = []
+			for p: PixelPart in m.parts:
+				if fruit.size() < 2 and is_equal_approx(p.w, 0.4) and is_equal_approx(p.d, 0.4) and p.h >= 0.8:
+					fruit.append(KH.can(p.x, p.z, p.y + p.h - 0.1, 0.5, 0.5, 0.4, "#9a5ac0"))
+			m.parts.append_array(fruit)
 			return m
 	return KH.from_rows(STATIC[id], true)

@@ -60,6 +60,7 @@ static func run(host: Node) -> bool:
 	await _case_dot_placements(res, host)
 	await _case_body_hover(res, host)
 	await _case_new_postings(res, host)
+	_case_postings_sync(res)
 	await _case_postings_route(res, host)
 	LoanOfferBody.hours_override = Callable()
 	NotificationCenter.reset()
@@ -136,8 +137,8 @@ static func _box_fill(btn: Button) -> Color:
 static func _case_bell_face(res: Dictionary, host: Node) -> void:
 	var bell: NotificationBell = await _bell(host)
 	var panel: NotificationPanel = bell.panel()
-	TestFixtures.check(res, "the bell is 56 x 56 and names itself in a tooltip",
-		bell.size == NotificationBell.BELL_SIZE and bell.tooltip_text == "Notifications",
+	TestFixtures.check(res, "the bell is 56 x 56 and leaves the engine tooltip empty",
+		bell.size == NotificationBell.BELL_SIZE and bell.tooltip_text == "",
 		"size %s tooltip %s" % [str(bell.size), bell.tooltip_text])
 	TestFixtures.check(res, "the closed bell wears the blue face",
 		bell.bg_color() == NotificationBell.BG_IDLE, str(bell.bg_color()))
@@ -1386,6 +1387,33 @@ static func _case_new_postings(res: Dictionary, host: Node) -> void:
 		next_day.title_text())
 	NotificationCenter.alerted.disconnect(on_alert)
 	await _drop(bell, host)
+
+
+#sync_postings keeps the one postings row at the count still unviewed and drops it at zero.
+static func _case_postings_sync(res: Dictionary) -> void:
+	NotificationCenter.reset()
+	var row: NotificationData = NotificationCenter.add_postings(5, 3)
+	var was_read: bool = row.read
+	var changes: Array[int] = []
+	var on_change: Callable = func() -> void: changes.append(1)
+	NotificationCenter.changed.connect(on_change)
+	NotificationCenter.sync_postings(2)
+	var rows: Array[NotificationData] = _postings_rows()
+	TestFixtures.check(res, "sync_postings lowers the same row to the count left and emits changed once",
+		rows.size() == 1 and rows[0] == row and row.count() == 2
+			and row.title_text() == "2 new contracts on the board" and changes.size() == 1 and row.read == was_read,
+		"%s rows %d changed %d" % [row.title_text(), rows.size(), changes.size()])
+	NotificationCenter.sync_postings(2)
+	TestFixtures.check(res, "sync_postings at the same count emits nothing",
+		changes.size() == 1 and row.count() == 2, "changed %d" % changes.size())
+	NotificationCenter.sync_postings(0)
+	TestFixtures.check(res, "sync_postings at zero removes the postings row",
+		_postings_rows().is_empty() and changes.size() == 2, "rows %d" % _postings_rows().size())
+	NotificationCenter.sync_postings(1)
+	NotificationCenter.changed.disconnect(on_change)
+	TestFixtures.check(res, "sync_postings with no row does nothing",
+		_postings_rows().is_empty() and changes.size() == 2, "rows %d changed %d" % [_postings_rows().size(), changes.size()])
+	NotificationCenter.reset()
 
 
 #A postings row routes to the contract board with no entry point: the HUD opens the whole board.

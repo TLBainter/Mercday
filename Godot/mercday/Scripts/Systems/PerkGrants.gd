@@ -25,6 +25,7 @@ static func _add_perk(owned: Array[TraitData], perk: TraitData) -> bool:
 static func grant_weapon_perk(merc: MercenaryData, perk: TraitData, source: String = "") -> String:
 	if merc == null or not _add_perk(merc.weapon_perks, perk):
 		return ""
+	_record_gain(merc, perk)
 	return _grant_detail("weapon", perk, source)
 
 
@@ -33,7 +34,16 @@ static func grant_armor_perk(merc: MercenaryData, perk: TraitData, source: Strin
 	if merc == null or not _add_perk(merc.armor_perks, perk):
 		return ""
 	_apply_permanent_tokens(merc, perk)
+	_record_gain(merc, perk)
 	return _grant_detail("armor", perk, source)
+
+
+#A perk taken at a level up shows in the gain dialog; one won mid-battle raises nothing.
+static func _record_gain(merc: MercenaryData, perk: TraitData) -> void:
+	if GainRecord.current(merc).is_empty():
+		return
+	var label: String = "%s %s" % [perk.gear_key, WeaponArmorPerkLibrary.perk_display_name(perk)]
+	GainRecord.perk(merc, label.strip_edges())
 
 
 #"<kind> <gear key> perk <name>", the shape the level-up log already prints.
@@ -177,7 +187,7 @@ static func grant_random_group_perks(merc: MercenaryData, group: String, count: 
 	if choices.is_empty():
 		log_grant_skipped(merc, token)
 		return
-	choices.shuffle()
+	Rng.shuffle(choices)
 	for i: int in range(mini(count, choices.size())):
 		var drawn: TraitData = choices[i]
 		match drawn.trait_source:
@@ -222,7 +232,7 @@ static func grant_gear_perks(merc: MercenaryData, kind: String, filter: String, 
 	if choices.is_empty():
 		log_grant_skipped(merc, token)
 		return
-	choices.shuffle()
+	Rng.shuffle(choices)
 	for i: int in range(mini(count, choices.size())):
 		if kind == "weapon":
 			grant_weapon_perk(merc, choices[i], source_name)

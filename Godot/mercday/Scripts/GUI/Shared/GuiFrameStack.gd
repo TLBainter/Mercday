@@ -37,8 +37,7 @@ static func push(frame: Control) -> void:
 		return
 	remove(frame)
 	_frames.append(frame)
-	if frame.top_level:
-		frame.z_index = z_for(depth())
+	_reflow()
 	_notify()
 
 
@@ -48,7 +47,18 @@ static func remove(frame: Control) -> void:
 	for i: int in range(_frames.size() - 1, -1, -1):
 		if _frames[i] == frame:
 			_frames.remove_at(i)
+	_reflow()
 	_notify()
+
+
+#Re-deals the ladder to every top level frame left, so a frame that outlived the ones below it
+#(a window reopened while the dialog that opened it is freed) does not keep a rung above the next push.
+static func _reflow() -> void:
+	_prune()
+	for i: int in _frames.size():
+		var frame: Control = _frames[i]
+		if frame.top_level:
+			frame.z_index = z_for(i + 1)
 
 
 static func _notify() -> void:

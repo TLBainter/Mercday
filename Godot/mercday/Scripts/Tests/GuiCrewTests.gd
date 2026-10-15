@@ -101,10 +101,13 @@ static func _case_crew_candidates(res: Dictionary, _host: Node) -> void:
 	TestFixtures.check(res, "fit rounds 3.26 up to 3.5",
 		is_equal_approx(float(by_id.get(9103, 0.0)), 3.5), "got %s" % str(by_id))
 	var clamped_by_id: Dictionary = _fit_by_id(_candidate_rows({9102: -4.0, 9103: 40.0}))
-	TestFixtures.check(res, "fit clamps to a 0.5 floor",
-		is_equal_approx(float(clamped_by_id.get(9102, 0.0)), 0.5), "got %s" % str(clamped_by_id))
+	TestFixtures.check(res, "fit of 0 or less reads 0",
+		is_equal_approx(float(clamped_by_id.get(9102, -1.0)), 0.0), "got %s" % str(clamped_by_id))
 	TestFixtures.check(res, "fit clamps to a 5.0 ceiling",
 		is_equal_approx(float(clamped_by_id.get(9103, 0.0)), 5.0), "got %s" % str(clamped_by_id))
+	TestFixtures.check(res, "snap_half 0 reads 0, 0.1 keeps the 0.5 floor",
+		is_equal_approx(GuiTypes.snap_half(0.0), 0.0) and is_equal_approx(GuiTypes.snap_half(0.1), 0.5),
+		"0 -> %.1f, 0.1 -> %.1f" % [GuiTypes.snap_half(0.0), GuiTypes.snap_half(0.1)])
 	GameState.roster = saved_roster
 	GameState.mercs = saved_mercs
 

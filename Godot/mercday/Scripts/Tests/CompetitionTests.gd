@@ -430,7 +430,7 @@ static func _case_war_round(res: Dictionary) -> void:
 		TestFixtures.check(res, "war_setup", false, "contract %s, event %s" % [str(contract != null), str(event != null)])
 		return
 	contract.difficulty = 1.0
-	contract.unsavory = false
+	contract.unsavory = 0
 	var lines: Array[String] = []
 	var cr: ContractRun = ContractFixtures.contract_run(contract, mercs, _location_for(contract),
 		func(line: String) -> void: lines.append(line))
@@ -609,7 +609,7 @@ static func _case_manager(res: Dictionary) -> ContractRun:
 	if contract == null:
 		TestFixtures.check(res, "manager_setup", false, "Entertain contract generation failed")
 		return null
-	contract.unsavory = false
+	contract.unsavory = 0
 	contract.assigned_primary_event = "Competition"
 	contract.rolled_mishaps.clear()
 	var cr: ContractRun = ContractFixtures.contract_run(contract, mercs, _location_for(contract))

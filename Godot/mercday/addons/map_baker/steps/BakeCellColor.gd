@@ -5,6 +5,7 @@ class_name BakeCellColor extends MapBakeStep
 #cell_color is R8 at block size. Px order inside a block: centre, then (x0,y0), (x0+1,y0), (x0,y0+1).
 
 const STAGE := 2
+const HELPER_REV := 2
 const LAND_KEY := "src/map-color-land.png"
 const WATER_KEY := "src/map-color-water.png"
 const RESERVED_HEX := "#1a1616"
@@ -16,8 +17,8 @@ const TOP_HEX: int = 8
 func _init() -> void:
 	step_name = &"BakeCellColor"
 	stage = STAGE
-	inputs = PackedStringArray([LAND_KEY, WATER_KEY, "palette_table", "block_level", "river_mask"])
-	optional = PackedStringArray(["pond_mask"])
+	inputs = PackedStringArray([LAND_KEY, WATER_KEY, "palette_table", "block_level", "river_mask", BakePalette.LAND_KEY])
+	optional = PackedStringArray(["pond_mask", "paint", BakeSunken.OVERRIDE_KEY, "trail_mask"])
 	outputs = PackedStringArray(["cell_color"])
 
 
@@ -28,6 +29,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var rivers: Image = ctx.get_image("river_mask")
 	var table: Variant = ctx.get_value("palette_table")
 	var pond: Image = ctx.get_image("pond_mask")
+	var paint: Image = ctx.get_image("paint")
 	var absent: PackedStringArray = PackedStringArray()
 	for pair: Array in [[land, LAND_KEY], [water, WATER_KEY], [levels, "block_level"], [rivers, "river_mask"],
 			[table if table is Dictionary else null, "palette_table"]]:
@@ -40,9 +42,26 @@ func run(ctx: MapBakeContext) -> bool:
 		var want: Vector2i = land.get_size() if img == water else half
 		if img.get_size() != want:
 			return ctx.fail("BakeCellColor: size %s does not match %s" % [img.get_size(), want])
+	if paint != null and paint.get_size() != half:
+		ctx.log("BakeCellColor: paint size differs from block_level; settlement paint ignored")
+		paint = null
 	if ((table as Dictionary).get("hex", {}) as Dictionary).is_empty():
 		return ctx.fail("BakeCellColor: palette_table has no colours")
-	var res: Dictionary = color_blocks(land, water, levels, rivers, table, pond)
+	var ov: Image = ctx.get_image(BakeSunken.OVERRIDE_KEY)
+	if ov != null and ov.get_size() != land.get_size():
+		ctx.log("BakeCellColor: water_override size differs from the colour layers; ignored")
+		ov = null
+	var res: Dictionary = color_blocks(land, water, levels, rivers, table, pond, paint, ov)
+	var trail: Image = ctx.get_image("trail_mask")
+	if trail != null and trail.get_size() == half:
+		var cells: PackedByteArray = (res["image"] as Image).get_data()
+		var groups: PackedByteArray = RouteLand.groups(RouteLand.land_index(ctx), RouteLand.class_names(ctx))
+		var settle: Array = table.keys().filter(func(k: Variant) -> bool: return String(k).begins_with("settle:")).map(
+			func(k: Variant) -> int: return int(table[k]))
+		var kept: PackedByteArray = PackedByteArray(Array(cells).map(func(c: int) -> int: return 1 if settle.has(c) else 0))
+		var n: int = RouteTrailColor.apply(cells, trail.get_data(), groups, table, half.x, kept)
+		res["image"] = Image.create_from_data(half.x, half.y, false, Image.FORMAT_R8, cells)
+		ctx.log("BakeCellColor: %d trail blocks" % n)
 	ctx.put_image("cell_color", res["image"], true)
 	var un: Array = [res["unmatched_land"], res["unmatched_water"]]
 	var reserved_px: int = int(un[0].get(RESERVED_HEX, 0)) + int(un[1].get(RESERVED_HEX, 0))
@@ -77,7 +96,7 @@ static func index_of(rgb: Color, table: Dictionary, layer_base: int = -1) -> int
 
 
 static func color_blocks(land: Image, water: Image, levels: Image, rivers: Image, table: Dictionary,
-		pond: Image = null) -> Dictionary:
+		pond: Image = null, paint: Image = null, override: Image = null) -> Dictionary:
 	var lc: Image = land.duplicate()
 	var wc: Image = water.duplicate()
 	lc.convert(Image.FORMAT_RGBA8)
@@ -87,6 +106,8 @@ static func color_blocks(land: Image, water: Image, levels: Image, rivers: Image
 	var lv: PackedByteArray = levels.get_data()
 	var rv: PackedByteArray = rivers.get_data()
 	var pd: PackedByteArray = pond.get_data() if pond != null else PackedByteArray()
+	var sp: PackedByteArray = paint.get_data() if paint != null else PackedByteArray()
+	var od: PackedByteArray = ScatterGrid.bytes_of(override, 1, 1) if override != null else PackedByteArray()
 	var w: int = lc.get_width()
 	var h: int = lc.get_height()
 	var bw: int = w / 2
@@ -112,9 +133,13 @@ static func color_blocks(land: Image, water: Image, levels: Image, rivers: Image
 			for i: int in 4:
 				li[i] = _px_index(ld, qs[i], lut, misses[0], table, 0, unmatched[0])
 				wi[i] = _px_index(wd, qs[i], lut, misses[1], table, BakePalette.WATER_BASE, unmatched[1])
+				if not od.is_empty() and wi[i] >= 0 and od[int(qs[i]) >> 2] != 255:
+					wi[i] = BakePalette.WATER_BASE + od[int(qs[i]) >> 2]
 			var b: int = by * bw + bx
 			var is_water: bool = lv[b] <= MapConst.LEVEL_WATER or rv[b] > 0
 			var result: int = _pick(li, wi, is_water, magma)
+			if not sp.is_empty() and sp[b] != 0 and lv[b] >= MapConst.LEVEL_SHORE and not is_water and not magma.has(result):
+				result = int(table.get("settle:%d" % sp[b], result))
 			if not pd.is_empty() and pd[b] != 0:
 				var slot: Array = (table.get("pond", {}) as Dictionary).get(str(pd[b]), [])
 				counts[4] += 1

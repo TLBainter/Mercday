@@ -1,7 +1,7 @@
 class_name BuilderTests
 
 #Contract builder stage 1: the Contracts.tsv schema, new cell parsing and checks, name keyed files and pruning,
-#ContractLibrary name lookups, the header-only tables, the Urban and TBD areas and Terrain Odds forcing.
+#ContractLibrary name lookups, the header-only tables, the Urban area, the removed TBD areas and Terrain Odds forcing.
 #Stage 2: TsvRowWriter, ContractDraft row loads and the issuer readers, on user:// copies of the five sheets;
 #ContractRowWriter, ContractRebuild, the Review page text and Confirm on the real scene.
 #Stage 3: the place and area row readers and ToolPixelSlider; the copies and the md5 guard add Areas.tsv and Buildings.tsv.
@@ -20,10 +20,19 @@ const CONTRACTS_OLD_TSV := "res://TSVs/Contracts_OLD.tsv"
 const NEW_COLUMNS: Array[String] = ["Level Min", "Level Max", "Issuer Type", "Issuer", "Difficulty Min",
 	"Difficulty Max", "Story", "Style", "Roles", "Target", "Completion", "Event Config", "Time", "Consequence",
 	"Min Mercs", "Max Mercs", "Local"]
+#Card 898: the live sheet alone gains Unsavory after Local; the template sheet keeps 42 cells.
+const LIVE_COLUMNS: Array[String] = ["Level Min", "Level Max", "Issuer Type", "Issuer", "Difficulty Min",
+	"Difficulty Max", "Story", "Style", "Roles", "Target", "Completion", "Event Config", "Time", "Consequence",
+	"Min Mercs", "Max Mercs", "Local", "Unsavory"]
 const TEMPLATE_NAMES: Array[String] = ["Assassinate", "Entertain", "Escort", "Investigate", "Military",
 	"Monster Hunt", "Rescue", "Treasure Hunt"]
-const TBD_AREAS: Array[String] = ["Desert", "Forest", "Marsh", "Mountain", "Plain", "Sea", "Sky", "Snowy",
-	"Tropical", "Volcanic"]
+#Areas.tsv TBD rows removed 2026-10-14, and the Exterior rows with the Environments each names.
+const REMOVED_TBD_AREAS: Array[String] = ["Desert", "Mountain", "Plain", "Sea", "Sky", "Snowy", "Tropical"]
+const REAL_AREAS: Dictionary = {
+	"Forest": {"forest": 100, "haunted forest": 100}, "Marsh": {"marsh": 100, "waterlogged chaos ruin": 100},
+	"Volcanic": {"volcanic": 100}, "Shore": {"open water": 100}, "Hills": {"hill": 100},
+	"Snowy Forest": {"snowy forest": 100}, "Rain Forest": {"rain forest": 100},
+}
 const AREA_ROW_TYPES: Array[String] = ["Exterior", "Cavern", "Dungeon", "City", "TBD", "Interior"]
 const ODDS_LOCATION := "Rossade"
 const DRAWS := 20
@@ -41,12 +50,16 @@ const BUILDER_SCENE: String = "res://Scenes/Tools/ContractBuilder.tscn"
 #The Checks.tsv row the check cases write, Knowledges, Tools and Opposed Check left blank, and its summary lines.
 const CHECK_NAME: String = "Trial of Wit"
 const CHECK_CELLS: Array[String] = ["Trial of Wit", "Cognition", "Clever (Cognition) 10", "", "", "Mage +15", "1.5",
-	"120", "Yes", "", "hp -2"]
+	"120", "Yes", "", "hp -2", ""]
 const CHECK_SUMMARY: Array[String] = ["Attributes: Cognition", "Circumstances: Clever (Cognition) 10",
-	"Traditions: Mage +15", "Multiplier: 1.5", "Time: 120", "Opposed: Yes", "Consequence: hp -2"]
+	"Traditions: Mage +15", "Multiplier: 1.5", "Time: 120", "Opposed: same check", "Consequence: hp -2"]
 #The P:78 timeline example in canonical form.
 const TL_P78: String = ("a=event:Fight Bandits time=120 ; b1=event:Chase if a.failure cfg=chase=vehicle,chasing=mercs ; "
 	+ "b2=check:Interrogate if a.success role=Leader ; c=check:Deliver fail")
+const TL_TREE: String = ("a=check:Scout ; a1=event:Ambush if a.success fail ; a2=check:Detour if a.failure ; "
+	+ "b=check:Deliver ; c=check:Pay fail")
+const TL_NESTED: String = "a=event:A ; b=event:B if a.success ; c=event:C if b.success ; d=event:D fail"
+const TL_LATE: String = "a=event:A ; b=event:B ; c=event:C if a.success ; d=event:D fail"
 
 
 static func run() -> bool:
@@ -83,6 +96,8 @@ static func run() -> bool:
 	_case_area_rows(res)
 	_case_reset_paths(res)
 	_case_pixel_slider(res)
+	await _case_tool_list_row(res)
+	await _case_builder_shot_headless(res)
 	_scratch_case(res, "data_npc_titles", _case_data_npc_titles)
 	_case_data_creature_types(res)
 	_case_data_tradition_names(res)
@@ -95,6 +110,7 @@ static func run() -> bool:
 	_scratch_case(res, "card285_draft_mercs", _case_draft_mercs)
 	_scratch_case(res, "card736_draft_local", _case_draft_local)
 	_scratch_case(res, "card736_row_writer_local", _case_row_writer_local)
+	_case_draft_unsavory(res)
 	_scratch_case(res, "card745_help_rows_author", _case_help_rows_author)
 	_scratch_case(res, "row_writer_append", _case_row_writer_append)
 	_scratch_case(res, "row_writer_replace", _case_row_writer_replace)
@@ -112,6 +128,7 @@ static func run() -> bool:
 	_case_check_sheet_signed(res)
 	_case_check_sheet_scalars(res)
 	_case_check_sheet_summary(res)
+	_case_check_sheet_unsavory_opposed(res)
 	_case_check_sheet_ascii(res)
 	_scratch_case(res, "data_check_readers", _case_data_check_readers)
 	_case_draft_check_row(res)
@@ -120,6 +137,10 @@ static func run() -> bool:
 	_case_share_balance(res)
 	_scratch_case(res, "row_writer_check_append", _case_row_writer_check_append)
 	_scratch_case(res, "row_writer_check_sheet", _case_row_writer_check_sheet)
+	_scratch_case(res, "row_writer_check_edit_rules", _case_row_writer_check_edit_rules)
+	_scratch_case(res, "row_writer_check_edit", _case_row_writer_check_edit)
+	_scratch_case(res, "row_writer_opposed", _case_row_writer_opposed)
+	_case_draft_edited_checks(res)
 	_scratch_case(res, "review_text_check", _case_review_text_check)
 	await _case_confirm_flow(res)
 	_case_event_config_parse(res)
@@ -128,6 +149,7 @@ static func run() -> bool:
 	_case_event_config_validate(res)
 	_case_event_config_numbers(res)
 	_scratch_case(res, "builder_data_events", _case_builder_data_events)
+	_scratch_case(res, "contract_summaries", _case_contract_summaries)
 	_scratch_case(res, "writer_event_rules", _case_writer_event_rules)
 	_scratch_case(res, "writer_event_round_trip", _case_writer_event_round_trip)
 	_case_timeline_parse(res)
@@ -135,6 +157,8 @@ static func run() -> bool:
 	_case_timeline_names(res)
 	_case_timeline_walk(res)
 	_case_timeline_ids(res)
+	_case_timeline_tree(res)
+	_case_timeline_layout(res)
 	_scratch_case(res, "writer_timeline_rules", _case_writer_timeline_rules)
 	_scratch_case(res, "writer_timeline_pending", _case_writer_timeline_pending)
 	_scratch_case(res, "writer_timeline_sheet", _case_writer_timeline_sheet)
@@ -175,20 +199,21 @@ static func _live_event_count() -> int:
 
 #The tsv_ labels check the template sheet (Contracts_OLD.tsv); the live_tsv_ labels check the live sheet.
 static func _case_tsv_header(res: Dictionary) -> void:
-	_check_sheet_shape(res, CONTRACTS_OLD_TSV, "tsv_", TEMPLATE_NAMES.size() + 1)
-	_check_sheet_shape(res, CONTRACTS_TSV, "live_tsv_", 2)
+	_check_sheet_shape(res, CONTRACTS_OLD_TSV, "tsv_", TEMPLATE_NAMES.size() + 1, NEW_COLUMNS, 42)
+	_check_sheet_shape(res, CONTRACTS_TSV, "live_tsv_", 2, LIVE_COLUMNS, 43)
 
 
-static func _check_sheet_shape(res: Dictionary, path: String, prefix: String, min_lines: int) -> void:
+static func _check_sheet_shape(res: Dictionary, path: String, prefix: String, min_lines: int,
+		columns: Array[String], width: int) -> void:
 	var text: String = FileAccess.get_file_as_string(path)
 	var lines: PackedStringArray = text.split("\n")
 	TestFixtures.check(res, prefix + "lines", lines.size() >= min_lines, "%d lines" % lines.size())
 	var header: PackedStringArray = lines[0].split("\t")
-	TestFixtures.check(res, prefix + "header_cells", header.size() == 42, "%d cells" % header.size())
+	TestFixtures.check(res, prefix + "header_cells", header.size() == width, "%d cells" % header.size())
 	TestFixtures.check(res, prefix + "name_then_type", header.size() > 1 and header[0] == "Contract Name"
 		and header[1] == "Contract Type", "first cells %s" % ", ".join(header.slice(0, 2)))
-	var tail: String = ", ".join(header.slice(maxi(0, header.size() - NEW_COLUMNS.size())))
-	TestFixtures.check(res, prefix + "new_columns", tail == ", ".join(NEW_COLUMNS), "last cells %s" % tail)
+	var tail: String = ", ".join(header.slice(maxi(0, header.size() - columns.size())))
+	TestFixtures.check(res, prefix + "new_columns", tail == ", ".join(columns), "last cells %s" % tail)
 	TestFixtures.check(res, prefix + "no_cr", text.find("\r") < 0, "first CR at %d" % text.find("\r"))
 	TestFixtures.check(res, prefix + "no_trailing_newline", text != "" and not text.ends_with("\n"),
 		"%d characters" % text.length())
@@ -422,6 +447,20 @@ static func _case_validate(res: Dictionary) -> void:
 	TestFixtures.check(res, "org_issuer", unchecked.is_empty() and found.is_empty()
 		and _has_warning(missing, "Issuer", "unknown organization TEST Guild"),
 		"empty table %d, missing %d, found %d" % [unchecked.size(), missing.size(), found.size()])
+	var two_people: Array[String] = _warnings_of({"Issuer Type": "person", "Issuer": "Noble, King", "_row": 96})
+	TestFixtures.check(res, "issuer_list_person", _column_count(two_people, "Issuer") == 1
+		and _has_warning(two_people, "Issuer", "got King"), "; ".join(two_people))
+	var two_places: Array[String] = _warnings_of({"Issuer Type": "place", "Issuer": "Rossade, TEST Nowhere", "_row": 96})
+	TestFixtures.check(res, "issuer_list_place", _column_count(two_places, "Issuer") == 1
+		and _has_warning(two_places, "Issuer", "unknown location TEST Nowhere"), "; ".join(two_places))
+	var town: Array[String] = _warnings_of({"Issuer Type": "place", "Issuer": "Cathistii", "_row": 96})
+	TestFixtures.check(res, "issuer_place_not_nation", _has_warning(town, "Issuer", "issuer Cathistii is not a nation"),
+		"; ".join(town))
+	DataManager.organization_rows = orgs
+	var two_orgs: Array[String] = _warnings_of({"Issuer Type": "org", "Issuer": "TEST Lodge, TEST Guild", "_row": 96})
+	DataManager.organization_rows = saved
+	TestFixtures.check(res, "issuer_list_org", _column_count(two_orgs, "Issuer") == 1
+		and _has_warning(two_orgs, "Issuer", "unknown organization TEST Guild"), "; ".join(two_orgs))
 	var tokens_ok: bool = ContractDataValidator.consequence_token_ok("guild") \
 		and ContractDataValidator.consequence_token_ok("mp -9") and ContractDataValidator.consequence_token_ok("retry -1") \
 		and not ContractDataValidator.consequence_token_ok("ep 0") and not ContractDataValidator.consequence_token_ok("xp -1") \
@@ -429,6 +468,11 @@ static func _case_validate(res: Dictionary) -> void:
 		and not ContractDataValidator.consequence_token_ok("hp -1 -2")
 	TestFixtures.check(res, "consequence_tokens", tokens_ok,
 		"guild, mp -9, retry -1 pass; ep 0, xp -1, retry -10, hp -1 -2 fail")
+	var flaws_ok: bool = ContractDataValidator.consequence_token_ok("flaws 2") 		and ContractDataValidator.consequence_token_ok("flaws") and not ContractDataValidator.consequence_token_ok("flaws -2") 		and not ContractDataValidator.consequence_token_ok("flaws 10") and not ContractDataValidator.consequence_token_ok("hp 2")
+	TestFixtures.check(res, "consequence_tokens_flaws", flaws_ok, "flaws 2, flaws pass; flaws -2, flaws 10, hp 2 fail")
+	var scope_ok: bool = ContractDataValidator.consequence_token_ok("hp -2 all") 		and ContractDataValidator.consequence_token_ok("mp -1 roller") 		and not ContractDataValidator.consequence_token_ok("guild -1 all") 		and not ContractDataValidator.consequence_token_ok("flaws 2 all") 		and not ContractDataValidator.consequence_token_ok("retry -1 roller") 		and not ContractDataValidator.consequence_token_ok("hp -2 some")
+	TestFixtures.check(res, "consequence_tokens_scope", scope_ok,
+		"hp -2 all, mp -1 roller pass; guild -1 all, flaws 2 all, retry -1 roller, hp -2 some fail")
 	var forms_ok: bool = ContractDataValidator.completion_ok("") and ContractDataValidator.completion_ok("check:Scout") \
 		and ContractDataValidator.completion_ok("0=check:Scout, 30=event:Ambush") \
 		and not ContractDataValidator.completion_ok("check:") and not ContractDataValidator.completion_ok("later")
@@ -612,7 +656,7 @@ static func _case_new_tables(res: Dictionary) -> void:
 			ContractBuilderData.ORGANIZATIONS_PATH]:
 		var first: String = FileAccess.get_file_as_string(path).replace("\r", "").split("\n")[0]
 		cells.append(str(first.split("\t").size()))
-	TestFixtures.check(res, "new_tsv_headers", ", ".join(cells) == "11, 2, 3", "header cells %s" % ", ".join(cells))
+	TestFixtures.check(res, "new_tsv_headers", ", ".join(cells) == "12, 2, 3", "header cells %s" % ", ".join(cells))
 
 
 static func _area_type(area_name: String) -> String:
@@ -621,21 +665,28 @@ static func _area_type(area_name: String) -> String:
 
 static func _case_areas(res: Dictionary) -> void:
 	TestFixtures.check(res, "area_urban_city", _area_type("Urban") == "City", _area_type("Urban"))
-	TestFixtures.check(res, "area_forest_tbd", _area_type("Forest") == "TBD", _area_type("Forest"))
-	var missing: Array[String] = []
-	var loaded: Array[String] = []
-	for area_name: String in TBD_AREAS:
-		if _area_type(area_name) != "TBD":
-			missing.append(area_name)
-			continue
-		var area: Dictionary = DataManager.get_area_by_name(area_name)
-		var weight: int = 0
-		for w: Variant in area.get("weights", []) as Array:
-			weight += int(w)
-		if weight != 0 or not (area.get("environments", {}) as Dictionary).is_empty():
-			loaded.append(area_name)
-	TestFixtures.check(res, "area_tbd_all", missing.is_empty(), TestFixtures.detail(missing, TBD_AREAS.size(), "TBD names"))
-	TestFixtures.check(res, "area_tbd_inert", loaded.is_empty(), TestFixtures.detail(loaded, TBD_AREAS.size(), "TBD rows"))
+	var tbd: Array[String] = []
+	for area: Dictionary in DataManager.areas_pool:
+		if String(area.get("type", "")) == "TBD":
+			tbd.append(String(area.get("name", "")))
+	TestFixtures.check(res, "area_no_tbd_rows", tbd.is_empty(), TestFixtures.detail(tbd, DataManager.areas_pool.size(),
+		"TBD rows"))
+	var kept: Array[String] = []
+	for area_name: String in REMOVED_TBD_AREAS:
+		if not DataManager.get_area_by_name(area_name).is_empty():
+			kept.append(area_name)
+	TestFixtures.check(res, "area_tbd_removed", kept.is_empty(), TestFixtures.detail(kept, REMOVED_TBD_AREAS.size(),
+		"names still rows"))
+	var off: Array[String] = []
+	for area_name: String in REAL_AREAS:
+		var envs: Dictionary = DataManager.get_area_by_name(area_name).get("environments", {}) as Dictionary
+		var want: Dictionary = REAL_AREAS[area_name]
+		var same: bool = envs.size() == want.size()
+		for key: String in want:
+			same = same and int(envs.get(key, 0)) == int(want[key])
+		if _area_type(area_name) != "Exterior" or not same:
+			off.append("%s %s %s" % [area_name, _area_type(area_name), str(envs)])
+	TestFixtures.check(res, "area_real_rows", off.is_empty(), TestFixtures.detail(off, REAL_AREAS.size(), "rows off"))
 	TestFixtures.check(res, "area_tavern_interior", _area_type("Tavern") == "Interior", _area_type("Tavern"))
 	var seen: Dictionary = {}
 	var dups: Array[String] = []
@@ -662,15 +713,19 @@ static func _case_odds_allowed(res: Dictionary) -> void:
 		if not ContractTerrain.odds_allowed(DataManager.get_area_by_name(area_name)):
 			refused.append(area_name)
 	TestFixtures.check(res, "odds_allowed_types", refused.is_empty(), "refused %s" % ", ".join(refused))
-	TestFixtures.check(res, "odds_allowed_not_tbd", not ContractTerrain.odds_allowed(DataManager.get_area_by_name("Forest")),
-		"Forest")
+	var tbd_row: Dictionary = {"name": "TEST TBD", "type": "TBD"}
+	TestFixtures.check(res, "odds_allowed_not_tbd", not ContractTerrain.odds_allowed(tbd_row)
+		and ContractTerrain.odds_allowed(DataManager.get_area_by_name("Forest")), "TBD refused, Forest allowed")
 	var drawn: Array[String] = []
-	for area_name: String in ["Urban", "City Block", "Tavern", "Forest"]:
+	for area_name: String in ["Urban", "City Block", "Tavern"]:
 		if ContractTerrain.drawable(DataManager.get_area_by_name(area_name)):
 			drawn.append(area_name)
+	if ContractTerrain.drawable(tbd_row):
+		drawn.append("TBD")
 	var kept: bool = ContractTerrain.drawable(DataManager.get_area_by_name("Desert Plain")) \
 		and ContractTerrain.drawable(DataManager.get_area_by_name("Cavern")) \
-		and ContractTerrain.drawable(DataManager.get_area_by_name("Dungeon"))
+		and ContractTerrain.drawable(DataManager.get_area_by_name("Dungeon")) \
+		and ContractTerrain.drawable(DataManager.get_area_by_name("Forest"))
 	TestFixtures.check(res, "drawable_unchanged", drawn.is_empty() and kept, "drawable %s" % ", ".join(drawn))
 	var listed: Array[String] = []
 	for loc_name: String in DataManager.locations:
@@ -702,7 +757,9 @@ static func _case_draw(res: Dictionary) -> void:
 		TestFixtures.check(res, "draw_location", false, "%s is missing or has no terrain candidates" % ODDS_LOCATION)
 		return
 	var forest: int = _forced_hits(loc, "Forest")
-	TestFixtures.check(res, "draw_skips_tbd", forest == 0, "%d of %d draws landed on Forest" % [forest, DRAWS])
+	TestFixtures.check(res, "draw_forces_forest", forest == DRAWS, "%d of %d draws landed on Forest" % [forest, DRAWS])
+	var gone: int = _forced_hits(loc, "Sea")
+	TestFixtures.check(res, "draw_skips_removed", gone == 0, "%d of %d draws landed on Sea" % [gone, DRAWS])
 	var urban: int = _forced_hits(loc, "Urban")
 	TestFixtures.check(res, "draw_forces_city", urban == DRAWS, "%d of %d draws landed on Urban" % [urban, DRAWS])
 	var tavern: int = _forced_hits(loc, "Tavern")
@@ -892,7 +949,6 @@ static func _case_writer_refuse(res: Dictionary) -> void:
 	var quoted: String = "say " + char(34) + "hi" + char(34)
 	_refused(res, "writer_refuse_width", path, _cells(38, "Rescue"), "expected 39 cells, got 38")
 	_refused(res, "writer_refuse_tab", path, _bad_row("a\tb"), "cell 2 holds a tab")
-	_refused(res, "writer_refuse_quote", path, _bad_row(quoted), "cell 2 holds a double quote")
 	_refused(res, "writer_refuse_cr", path, _bad_row("a\rb"), "cell 2 holds a CR")
 	_refused(res, "writer_refuse_lf", path, _bad_row("a\nb"), "cell 2 holds an LF")
 	_refused(res, "writer_refuse_ascii", path, _bad_row("caf" + char(233)),
@@ -907,6 +963,14 @@ static func _case_writer_refuse(res: Dictionary) -> void:
 	_table_refused(res, "writer_refuse_empty", odd, PackedByteArray(), "has no header line")
 	_table_refused(res, "writer_refuse_bom", odd, PackedByteArray([239, 187, 191]) + "A\tB".to_utf8_buffer(),
 		"is not plain UTF-8 text")
+	var said: String = SCRATCH_DIR + "/quote.tsv"
+	var kept: Dictionary = {}
+	if _store_text(said, "A\tB\tC"):
+		var row: Array[String] = ["x", "y", quoted]
+		kept = TsvRowWriter.append_row(said, row)
+	var back: Array[PackedStringArray] = TsvReader.load_tsv(said)
+	TestFixtures.check(res, "writer_accepts_quote", bool(kept.get("ok", false)) and back.size() > 1
+		and TsvReader.row_get(back[1], 2) == quoted, "%s; %s" % [_result_text(kept), _text_of(said).c_escape()])
 	var missing: String = SCRATCH_DIR + "/missing.tsv"
 	if FileAccess.file_exists(missing):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(missing))
@@ -985,7 +1049,7 @@ static func _case_writer_column(res: Dictionary) -> void:
 	_column_refusal(refusals, path, title, "", "empty value")
 	_column_refusal(refusals, path, title, "  ", "empty value")
 	_column_refusal(refusals, path, title, "a\tb", "value holds a tab")
-	_column_refusal(refusals, path, title, "say " + char(34) + "hi" + char(34), "value holds a double quote")
+	_column_refusal(refusals, path, title, "a\rb", "value holds a CR")
 	_column_refusal(refusals, path, title, "caf" + char(233), "value holds a character outside ASCII 32 to 126")
 	TestFixtures.check(res, "writer_column_refusals", refusals.is_empty() and _bytes_of(path) == bytes,
 		"%d refusals off: %s" % [refusals.size(), "; ".join(refusals)])
@@ -1012,6 +1076,11 @@ static func _case_writer_column(res: Dictionary) -> void:
 		padded = TsvRowWriter.set_column_cell(short, "C", " v ")
 	TestFixtures.check(res, "writer_column_pads", bool(padded.get("ok", false)) and int(padded.get("line", -1)) == 1
 		and _text_of(short) == "A\tB\tC\nx\t\tv", "%s; %s" % [_result_text(padded), _text_of(short).c_escape()])
+	var quoted: String = "say " + char(34) + "hi" + char(34)
+	var said: Dictionary = TsvRowWriter.set_column_cell(short, "B", quoted)
+	var back: Array[PackedStringArray] = TsvReader.load_tsv(short)
+	TestFixtures.check(res, "writer_column_accepts_quote", bool(said["ok"]) and back.size() > 1
+		and TsvReader.row_get(back[1], 1) == quoted, "%s; %s" % [_result_text(said), _text_of(short).c_escape()])
 
 
 static func _column_refusal(out: Array[String], path: String, title: String, value: String, reason: String) -> void:
@@ -1072,6 +1141,13 @@ static func _case_draft_round_trip(res: Dictionary) -> void:
 	if draft.boosts.size() != ContractDraft.BOOST_HEADERS.size() or draft.page != 2:
 		fields.append("%d boosts, page %d" % [draft.boosts.size(), draft.page])
 	TestFixtures.check(res, "draft_synthetic_fields", fields.is_empty(), "; ".join(fields))
+	var role_off: Array[String] = []
+	for text: String in ["Support*, Guide*, Driver", "Driver, Guide*"]:
+		var roled: ContractDraft = ContractDraft.new()
+		roled.from_row({"Roles": text})
+		if roled.cell("Roles") != text:
+			role_off.append("%s came back %s" % [text, roled.cell("Roles")])
+	TestFixtures.check(res, "draft_required_roles_round_trip", role_off.is_empty(), "; ".join(role_off))
 	TestFixtures.check(res, "draft_source_name", draft.source_name == "TEST Synthetic" and not draft.is_new(),
 		"source_name %s" % draft.source_name)
 	var copy: ContractDraft = ContractDraft.new()
@@ -1176,7 +1252,9 @@ static func _case_data_readers(res: Dictionary) -> void:
 	for place: String in places:
 		if place == "" or others.has(place):
 			wrong.append(place)
-	TestFixtures.check(res, "data_place_names", places.size() == 22 and wrong.is_empty() and not others.is_empty()
+	var country: Array[String] = ["Country"]
+	TestFixtures.check(res, "data_place_names", places.size() == 11 and wrong.is_empty() and not others.is_empty()
+		and places == _location_names(country) and not places.has("Cathistii")
 		and ContractBuilderData.issuer_options("place") == places, "%d places, %d Domain or Area names; wrong: %s"
 		% [places.size(), others.size(), ", ".join(wrong)])
 	var orgs: Array[String] = ContractBuilderData.organization_names()
@@ -1224,16 +1302,19 @@ static func _case_place_rows(res: Dictionary) -> void:
 	var rows: Array[Dictionary] = ContractBuilderData.place_rows()
 	var names: Array[String] = _row_values(rows, "name")
 	var types: Array[String] = _row_values(rows, "type")
-	TestFixtures.check(res, "place_rows_count", rows.size() == 22, "%d rows" % rows.size())
+	TestFixtures.check(res, "place_rows_count", rows.size() == 25, "%d rows" % rows.size())
 	TestFixtures.check(res, "place_rows_nations", types.slice(0, 11).count("Country") == 11 and names[0] == "Aerdis"
 		and names[10] == "Cyfrolaef", ", ".join(names.slice(0, 11)))
-	TestFixtures.check(res, "place_rows_settlements", rows.size() == 22 and types.slice(11).count("Settlement") == 11
-		and names[11] == "Cathistii" and names[21] == "Undercity", ", ".join(names.slice(11)))
+	TestFixtures.check(res, "place_rows_settlements", rows.size() == 25 and types.slice(11, 22).count("Settlement") == 11
+		and names[11] == "Cathistii" and names[21] == "Undercity", ", ".join(names.slice(11, 22)))
+	TestFixtures.check(res, "place_rows_regions", rows.size() == 25 and types.slice(22).count("Area") == 3
+		and ", ".join(names.slice(22)) == "Gledd Sea, Marric Sea, Halen Ocean"
+		and not names.has("Kahfald Dungeons") and not names.has("Austyg Catacombs"), ", ".join(names.slice(22)))
 	var repeats: Array[String] = _repeats(names)
 	TestFixtures.check(res, "place_rows_distinct", repeats.is_empty(),
 		TestFixtures.detail(repeats, names.size(), "names repeat"))
 	var places: Array[String] = ContractBuilderData.place_names()
-	TestFixtures.check(res, "place_rows_place_names", places.size() == 22, "%d names" % places.size())
+	TestFixtures.check(res, "place_rows_place_names", places.size() == 11, "%d names" % places.size())
 	ContractBuilderData.reset_paths()
 
 
@@ -1437,6 +1518,51 @@ static func _case_pixel_slider(res: Dictionary) -> void:
 	slider.free()
 
 
+#ToolListRow: made from its scene, the selected frame colors, the strip and the row height.
+static func _case_tool_list_row(res: Dictionary) -> void:
+	var row: ToolListRow = ToolListRow.make_row()
+	TestFixtures.check(res, "tl_toollistrow_make", row != null and row is ListRow, "make_row() gave %s" % str(row))
+	if row == null:
+		return
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	#run() starts inside the main scene's _ready, where the root refuses add_child until a frame passes.
+	await tree.process_frame
+	tree.root.add_child(row)
+	row.size = Vector2(200.0, ToolListRow.ROW_HEIGHT)
+	TestFixtures.check(res, "tl_toollistrow_height", is_equal_approx(row.custom_minimum_size.y, 34.0),
+		"min height %.1f" % row.custom_minimum_size.y)
+	var plain: ListRow = ListRow.new()
+	var idle_hi: Color = row.hi
+	var idle_lo: Color = row.lo
+	TestFixtures.check(res, "tl_toollistrow_look", idle_hi == plain.hi and idle_lo == plain.lo and row.fill == plain.fill,
+		"hi %s vs %s" % [str(idle_hi), str(plain.hi)])
+	plain.free()
+	row.selected = true
+	TestFixtures.check(res, "tl_toollistrow_selected", row.hi == ListRow.PICKED_EDGE and row.lo == ListRow.PICKED_EDGE,
+		"hi %s, lo %s" % [str(row.hi), str(row.lo)])
+	row.selected = false
+	TestFixtures.check(res, "tl_toollistrow_unselected", row.hi == idle_hi and row.lo == idle_lo,
+		"hi %s, lo %s" % [str(row.hi), str(row.lo)])
+	await TestFixtures.frames(row)
+	TestFixtures.check(res, "tl_toollistrow_strip_off", row.strip_color.a == 0.0 and row.is_inside_tree(),
+		"strip alpha %.2f" % row.strip_color.a)
+	row.strip_color = Color.RED
+	await TestFixtures.frames(row)
+	TestFixtures.check(res, "tl_toollistrow_strip_on", row.strip_color == Color.RED and row.is_inside_tree(),
+		"strip %s" % str(row.strip_color))
+	row.queue_free()
+	await tree.process_frame
+
+
+#BuilderShot refuses to run without a window, and this suite runs headless.
+static func _case_builder_shot_headless(res: Dictionary) -> void:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	var ran: bool = await BuilderShot.run(tree.root, "1", "")
+	var headless: bool = DisplayServer.get_name() == "headless"
+	TestFixtures.check(res, "tl_buildershot_headless", not headless or not ran,
+		"run returned %s under %s" % [str(ran), DisplayServer.get_name()])
+
+
 static func _row_values(rows: Array[Dictionary], key: String) -> Array[String]:
 	var out: Array[String] = []
 	for row: Dictionary in rows:
@@ -1515,8 +1641,7 @@ static func _case_row_writer_check(res: Dictionary) -> void:
 		["issuer", " ", ContractRowWriter.ISSUER_EMPTY],
 		["style", "", "Style must be check, event or timeline"],
 		["level_min", 241, "Level Min 241 is above Level Max 240"],
-		["difficulty_min", 5.5, "Difficulty Min 5.5 is above Difficulty Max 5.0"],
-		["description_template", quoted, "Description Template holds a double quote"]]
+		["difficulty_min", 5.5, "Difficulty Min 5.5 is above Difficulty Max 5.0"]]
 	var wrong: Array[String] = []
 	for item: Array in cases:
 		var broken: ContractDraft = _writer_draft("Caravan Watch")
@@ -1526,6 +1651,37 @@ static func _case_row_writer_check(res: Dictionary) -> void:
 			wrong.append("%s: %s" % [String(item[0]), got])
 	TestFixtures.check(res, "row_writer_check_reasons", wrong.is_empty(),
 		TestFixtures.detail(wrong, cases.size(), "reasons off"))
+	var trailing: ContractDraft = _writer_draft("Caravan Watch")
+	trailing.issuer_type = ContractRowWriter.ORG_ISSUER
+	trailing.issuer = "Guild of Lamps, "
+	reason = ContractRowWriter.check(trailing)
+	var trailing_orgs: Array[String] = ContractRowWriter.new_orgs(trailing)
+	TestFixtures.check(res, "row_writer_check_org_trailing_comma", reason == "" and trailing_orgs == ["Guild of Lamps"],
+		"%s; %s" % [reason, ", ".join(trailing_orgs)])
+	trailing.issuer = "Guild of Lamps, " + quoted
+	reason = ContractRowWriter.check(trailing)
+	TestFixtures.check(res, "row_writer_check_org_quote", reason == ContractRowWriter.ORG_INVALID % quoted, reason)
+	var templated: ContractDraft = _writer_draft("Caravan Watch")
+	templated.description_template = quoted
+	reason = ContractRowWriter.check(templated)
+	TestFixtures.check(res, "row_writer_check_template_quote", reason == "", reason)
+	var staffed: ContractDraft = _writer_draft("Caravan Watch")
+	var both: Array[String] = ["Support", "Guide"]
+	staffed.roles = both
+	staffed.required_roles = both.duplicate()
+	reason = ContractRowWriter.check(staffed)
+	var writer_header: Array[String] = ContractBuilderData.header()
+	var roles_text: String = staffed.row_cells(writer_header)[writer_header.find("Roles")]
+	TestFixtures.check(res, "row_writer_required_roles", reason == "" and roles_text == "Support*, Guide*",
+		"%s; roles '%s'" % [reason, roles_text])
+	var told: ContractDraft = _writer_draft("Lamp Run")
+	var said: Array[String] = ["He said " + char(34) + "no" + char(34) + "."]
+	told.descriptions = said
+	reason = ContractRowWriter.check(told)
+	var written: Dictionary = ContractRowWriter.write(told) if reason == "" else {}
+	TestFixtures.check(res, "row_writer_description_quote", reason == "" and bool(written.get("ok", false))
+		and ContractBuilderData.descriptions_for("Lamp Run") == said,
+		"%s; %s" % [reason, _text_of(ContractBuilderData.descriptions_path).c_escape()])
 	var file_off: Array[String] = []
 	var forbidden: String = "\\/:*?<>|"
 	for i: int in range(forbidden.length()):
@@ -1590,6 +1746,37 @@ static func _case_draft_local(res: Dictionary) -> void:
 	TestFixtures.check(res, "card736_draft_local_round_trip", draft.local and ", ".join(cells) == "TEST Local, TRUE"
 		and copy.local and bool(draft.to_dict()["local"]) and off.is_empty(),
 		"cells %s, copy %s, off %s" % [", ".join(cells), str(copy.local), ", ".join(PackedStringArray(off))])
+
+
+#Card 898: Unsavory survives to_dict, from_dict and cell; a blank cell reads 0; old TRUE cells read 100 in both readers.
+static func _case_draft_unsavory(res: Dictionary) -> void:
+	var draft: ContractDraft = ContractDraft.new()
+	draft.unsavory = 35
+	var copy: ContractDraft = ContractDraft.new()
+	copy.from_dict(draft.to_dict())
+	var header: Array[String] = ["Contract Name", "Unsavory"]
+	var cell: String = copy.row_cells(header)[1]
+	TestFixtures.check(res, "card898_draft_unsavory_round_trip", copy.unsavory == 35 and cell == "35",
+		"copy %d cell %s" % [copy.unsavory, cell])
+	var blank: ContractDraft = ContractDraft.new()
+	blank.from_row({"Contract Name": "TEST Clean", "Unsavory": ""})
+	var missing: ContractDraft = ContractDraft.new()
+	missing.from_row({"Contract Name": "TEST Old"})
+	TestFixtures.check(res, "card898_draft_unsavory_blank", blank.unsavory == 0 and missing.unsavory == 0
+		and blank.row_cells(header)[1] == "", "blank %d missing %d" % [blank.unsavory, missing.unsavory])
+	var marked: ContractDraft = ContractDraft.new()
+	marked.from_row({"Contract Name": "TEST Vile", "Unsavory": "true"})
+	var data: ContractData = _build({"Contract Name": "TEST Vile", "Contract Type": "Escort", "Unsavory": "true"})
+	TestFixtures.check(res, "card898_unsavory_true_reads_100", marked.unsavory == 100 and data != null
+		and data.unsavory == 100, "draft %d data %s" % [marked.unsavory, str(data.unsavory) if data != null else "null"])
+	var reads: Array[int] = []
+	for raw: String in ["150", "-5", "42.4", "no"]:
+		reads.append(ContractResourceBuilder.unsavory_percent(raw))
+	var before: int = ContractResourceBuilder.last_warnings.size()
+	var odd: ContractData = _build({"Contract Name": "TEST Odd", "Contract Type": "Escort", "Unsavory": "vile"})
+	var warned: int = ContractResourceBuilder.last_warnings.size() - before
+	TestFixtures.check(res, "card898_unsavory_cell_reader", str(reads) == "[100, 0, 42, 0]" and odd != null
+		and odd.unsavory == 0 and warned == 1, "reads %s, odd warnings %d" % [str(reads), warned])
 
 
 #Card 736: on a 42 column sheet the row writer puts TRUE in the Local column for a local draft and leaves it blank
@@ -1832,15 +2019,16 @@ static func _case_row_writer_new_org(res: Dictionary) -> void:
 	var path: String = ContractBuilderData.organizations_path
 	var draft: ContractDraft = _writer_draft("Lamp Watch")
 	draft.issuer_type = "org"
-	draft.issuer = "Guild of Lamps"
+	draft.issuer = "Guild of Lamps, Guild of Ropes"
 	var written: Dictionary = ContractRowWriter.write(draft)
 	var text: String = _text_of(path)
+	var names: Array[String] = ["Guild of Lamps", "Guild of Ropes"]
 	TestFixtures.check(res, "row_writer_new_org_ok", bool(written["ok"]) and bool(written["new_org"])
-		and not bool(written["new_type"]) and text == "Name\tType\tHome\nGuild of Lamps\t\t",
-		"%s; %s" % [_written_text(written), text.c_escape()])
+		and not bool(written["new_type"]) and text == "Name\tType\tHome\nGuild of Lamps\t\t\nGuild of Ropes\t\t"
+		and written["new_orgs"] == names, "%s; %s" % [_written_text(written), text.c_escape()])
 	var second: ContractDraft = _writer_draft("Lamp Guard")
 	second.issuer_type = "org"
-	second.issuer = "Guild of Lamps"
+	second.issuer = "Guild of Lamps, Guild of Ropes"
 	var again: Dictionary = ContractRowWriter.write(second)
 	TestFixtures.check(res, "row_writer_known_org", bool(again["ok"]) and not bool(again["new_org"])
 		and _text_of(path) == text, _written_text(again))
@@ -1998,13 +2186,14 @@ static func _case_review_text(res: Dictionary) -> void:
 	var fresh: ContractDraft = _writer_draft("Night Heist")
 	fresh.contract_type = "Heist"
 	fresh.issuer_type = "org"
-	fresh.issuer = "Guild of Lamps"
+	fresh.issuer = "Guild of Lamps, Guild of Ropes"
 	var lines: PackedStringArray = ReviewPage.review_text(fresh).split("\n")
 	var want: PackedStringArray = PackedStringArray([ReviewPage.FOLLOW_UPS, "Stats.tsv derived stat for Heist",
-		"Events.tsv event pool for Heist", "New organization Guild of Lamps: fill Type and Home in Organizations.tsv"])
+		"Events.tsv event pool for Heist", "New organization Guild of Lamps: fill Type and Home in Organizations.tsv",
+		"New organization Guild of Ropes: fill Type and Home in Organizations.tsv"])
 	var tail: PackedStringArray = lines.slice(lines.size() - want.size())
-	TestFixtures.check(res, "review_text_follow_ups", tail == want and lines[lines.size() - want.size() - 1] == "",
-		" | ".join(tail))
+	TestFixtures.check(res, "review_text_follow_ups", tail == want and lines[lines.size() - want.size() - 1] == ""
+		and lines.has("Issuer: Guild of Lamps, Guild of Ropes"), " | ".join(tail))
 
 
 static func _case_check_sheet_lists(res: Dictionary) -> void:
@@ -2063,31 +2252,67 @@ static func _case_check_sheet_scalars(res: Dictionary) -> void:
 	TestFixtures.check(res, "check_sheet_opposed", CheckSheet.format_opposed(true) == "Yes"
 		and CheckSheet.format_opposed(false) == "No" and CheckSheet.parse_opposed("yes")
 		and not CheckSheet.parse_opposed("No") and not CheckSheet.parse_opposed(""), "Yes and No")
-	var values: Dictionary = {"retry": 0, "hp": -2, "ep": 0, "mp": 0, "guild": -1}
-	var zeros: Dictionary = {"retry": 0, "hp": 0, "ep": 0, "mp": 0, "guild": 0}
+	var values: Dictionary = {"retry": 0, "hp": -2, "ep": 0, "mp": 0, "guild": -1, "flaws": 0}
+	var zeros: Dictionary = {"retry": 0, "hp": 0, "ep": 0, "mp": 0, "guild": 0, "flaws": 0}
 	var text: String = CheckSheet.format_consequence(values)
 	TestFixtures.check(res, "check_sheet_consequence_format", text == "hp -2, guild -1"
 		and CheckSheet.format_consequence(zeros) == "", text)
 	var parsed: Dictionary = CheckSheet.parse_consequence(text)
 	var capped: Dictionary = CheckSheet.parse_consequence("hp -20, nope -1")
 	var bare: Dictionary = CheckSheet.parse_consequence("retry")
-	TestFixtures.check(res, "check_sheet_consequence_parse", parsed == values and capped.size() == 5
+	TestFixtures.check(res, "check_sheet_consequence_parse", parsed == values and capped.size() == 6
 		and int(capped.get("hp", 0)) == -9 and not capped.has("nope") and int(bare.get("retry", 0)) == -1,
 		"%s; %s; %s" % [str(parsed), str(capped), str(bare)])
 
 
-#The summary skips the name and the blank columns; blank_row and HEADER match the sheet's eleven columns.
+#The summary skips the name and the blank columns; blank_row and HEADER match the sheet's twelve columns.
 static func _case_check_sheet_summary(res: Dictionary) -> void:
 	var text: String = CheckSheet.summary(CHECK_CELLS)
 	TestFixtures.check(res, "check_sheet_summary", text == "\n".join(PackedStringArray(CHECK_SUMMARY)), text.c_escape())
+	var named: Array[String] = []
+	named.assign(CHECK_CELLS)
+	named[CheckSheet.OPPOSED_CHECK] = "Other"
+	var no: Array[String] = []
+	no.assign(CHECK_CELLS)
+	no[CheckSheet.OPPOSED] = "No"
+	var named_text: String = CheckSheet.summary(named)
+	var no_text: String = CheckSheet.summary(no)
+	TestFixtures.check(res, "check_sheet_summary_opposed", named_text.contains("Opposed: Other")
+		and not named_text.contains("Opposed Check") and not no_text.contains("Opposed"),
+		"%s | %s" % [named_text.c_escape(), no_text.c_escape()])
 	var blank: Array[String] = CheckSheet.blank_row()
 	var first: String = _text_of(ContractBuilderData.CHECKS_PATH).replace("\r", "").split("\n")[0]
 	var header: PackedStringArray = first.split("\t")
-	TestFixtures.check(res, "check_sheet_header", blank.size() == 11 and blank.count("") == 11 and header.size() == 11
-		and header == PackedStringArray(CheckSheet.HEADER), "%d blank cells; %s" % [blank.size(), " | ".join(header)])
+	TestFixtures.check(res, "check_sheet_header", blank.size() == 12 and blank.count("") == 12 and header.size() == 12
+		and header == PackedStringArray(CheckSheet.HEADER) and header[CheckSheet.UNSAVORY] == "Unsavory",
+		"%d blank cells; %s" % [blank.size(), " | ".join(header)])
 
 
-#is_ascii keeps to what TsvRowWriter writes into a cell: a double quote, a tab, a control code, 127 and above fail.
+#Card 898: Unsavory reads blank as 0, clamps to 0..100 and writes 0 as blank; card 896: the opposed cells round trip.
+static func _case_check_sheet_unsavory_opposed(res: Dictionary) -> void:
+	TestFixtures.check(res, "check_sheet_unsavory", CheckSheet.format_unsavory(35) == "35"
+		and CheckSheet.parse_unsavory("35") == 35 and CheckSheet.parse_unsavory("") == 0
+		and CheckSheet.parse_unsavory("140") == 100 and CheckSheet.format_unsavory(0) == ""
+		and CheckSheet.format_unsavory(140) == "100", "%s; %d; %d" % [CheckSheet.format_unsavory(35),
+		CheckSheet.parse_unsavory(""), CheckSheet.parse_unsavory("140")])
+	var modes: Array[String] = [CheckSheet.MODE_NO, CheckSheet.MODE_SAME, "Other"]
+	var wrong: Array[String] = []
+	for mode: String in modes:
+		var cells: Array[String] = CheckSheet.format_opposed_cells(mode, "")
+		var back: String = CheckSheet.parse_opposed_mode(cells[0], cells[1])
+		if back != mode:
+			wrong.append("%s -> %s/%s -> %s" % [mode, cells[0], cells[1], back])
+	var different: Array[String] = CheckSheet.format_opposed_cells(CheckSheet.MODE_DIFFERENT, "Other")
+	if different[0] != "Yes" or different[1] != "Other":
+		wrong.append("different -> %s" % "/".join(PackedStringArray(different)))
+	var no: Array[String] = CheckSheet.format_opposed_cells(CheckSheet.MODE_NO, "Other")
+	if no[0] != "No" or no[1] != "":
+		wrong.append("no keeps a name")
+	TestFixtures.check(res, "check_sheet_opposed_modes", wrong.is_empty(), TestFixtures.detail(wrong, modes.size() + 2,
+		"modes do not round trip"))
+
+
+#A check name is a lookup key: a double quote, a tab, a control code, 127 and above fail is_ascii.
 static func _case_check_sheet_ascii(res: Dictionary) -> void:
 	var refused: Array[String] = ["Trial \"of\" Wit", "Trial\tof Wit", "Trial" + char(127), "Trial" + char(1),
 		"Cogniti" + char(243) + "n"]
@@ -2320,7 +2545,7 @@ static func _case_writer_check_completion(res: Dictionary) -> void:
 
 
 #check() runs the check rules after the others: Style check needs a Completion, a check Completion needs Style check,
-#and a pending row needs eleven writable cells and a name Checks.tsv does not hold, compared without letter case.
+#and a pending row needs twelve writable cells and a name Checks.tsv does not hold, compared without letter case.
 static func _case_row_writer_check_rules(res: Dictionary) -> void:
 	var draft: ContractDraft = _writer_draft("Lamp Run")
 	draft.completion = ""
@@ -2339,7 +2564,7 @@ static func _case_row_writer_check_rules(res: Dictionary) -> void:
 	short.resize(10)
 	draft.check_row = short
 	reason = ContractRowWriter.check(draft)
-	TestFixtures.check(res, "row_writer_check_row_width", reason == "Check row: expected 11 cells, got 10", reason)
+	TestFixtures.check(res, "row_writer_check_row_width", reason == "Check row: expected 12 cells, got 10", reason)
 	var accented: Array[String] = _check_cells()
 	accented[CheckSheet.ATTRIBUTES] = "Cogniti" + char(243) + "n"
 	draft.check_row = accented
@@ -2410,6 +2635,169 @@ static func _case_row_writer_check_append(res: Dictionary) -> void:
 		and not bool(described["check"])
 		and said.ends_with("; already written, not rolled back: Contracts.tsv row, Descriptions.tsv rows")
 		and ContractBuilderData.descriptions_for("Lamp Roam") == texts, said)
+
+
+#The Checks copy holds Poison Vial, Sneak Past (opposed by Poison Vial) and Trial of Nerve.
+static func _seed_edit_checks() -> bool:
+	var sneak: Array[String] = _named_check("Sneak Past")
+	sneak[CheckSheet.OPPOSED] = CheckSheet.OPPOSED_YES
+	sneak[CheckSheet.OPPOSED_CHECK] = "Poison Vial"
+	var lines: Array[String] = [_joined(CheckSheet.HEADER), _joined(_named_check("Poison Vial")), _joined(sneak),
+		_joined(_named_check("Trial of Nerve"))]
+	return _store_text(ContractBuilderData.checks_path, "\n".join(PackedStringArray(lines)))
+
+
+static func _named_check(check_name: String) -> Array[String]:
+	var cells: Array[String] = _check_cells()
+	cells[CheckSheet.NAME] = check_name
+	return cells
+
+
+static func _edit_draft(title: String, completion: String, original: String, new_name: String) -> ContractDraft:
+	var draft: ContractDraft = _writer_draft(title)
+	draft.completion = completion
+	var cells: Array[String] = _named_check(new_name)
+	cells[CheckSheet.ATTRIBUTES] = "Dexterity"
+	draft.edited_checks = {original: cells}
+	return draft
+
+
+static func _case_row_writer_check_edit_rules(res: Dictionary) -> void:
+	if not _seed_edit_checks():
+		TestFixtures.check(res, "row_writer_edit_gone", false, "cannot seed the Checks copy")
+		return
+	var reason: String = ContractRowWriter.check(_edit_draft("Lamp Run", "check:Ghost", "Ghost", "Ghost"))
+	TestFixtures.check(res, "row_writer_edit_gone", reason == ContractRowWriter.CHECK_GONE % "Ghost", reason)
+	reason = ContractRowWriter.check(_edit_draft("Lamp Run", "check:trial of nerve", "Poison Vial", "trial of nerve"))
+	TestFixtures.check(res, "row_writer_edit_onto_sheet", reason == ContractRowWriter.CHECK_EXISTS % "trial of nerve",
+		reason)
+	var away: ContractDraft = _edit_draft("Lamp Run", "check:Poison Vial", "Poison Vial", "Vial of Ruin")
+	away.check_row = _named_check("Poison Vial")
+	var accepted: String = ContractRowWriter.check(away)
+	away.check_row = _named_check("vial of ruin")
+	away.completion = "check:vial of ruin"
+	reason = ContractRowWriter.check(away)
+	TestFixtures.check(res, "row_writer_edit_names", accepted == "" and reason == ContractRowWriter.CHECK_EXISTS
+		% "vial of ruin", "%s | %s" % [accepted, reason])
+
+
+#Confirm replaces edited rows on their own lines, and a rename follows check: cells, timeline steps and Opposed Check.
+static func _case_row_writer_check_edit(res: Dictionary) -> void:
+	var checks: String = ContractBuilderData.checks_path
+	var contracts: String = ContractBuilderData.contracts_path
+	var run: ContractDraft = _writer_draft("Lamp Run")
+	run.completion = "check:Sneak Past"
+	if not _seed_edit_checks() or not bool(ContractRowWriter.write(run).get("ok", false)):
+		TestFixtures.check(res, "row_writer_edit_in_place", false, "cannot seed the copies")
+		return
+	var nerve: ContractDraft = _edit_draft("Lamp Trek", "check:Trial of Nerve", "Trial of Nerve", "Trial of Nerve")
+	var written: Dictionary = ContractRowWriter.write(nerve)
+	var lines: PackedStringArray = _text_of(checks).split("\n")
+	var want: Array[String] = nerve.edited_checks["Trial of Nerve"]
+	TestFixtures.check(res, "row_writer_edit_in_place", bool(written["ok"]) and int(written["checks_replaced"]) == 1
+		and int(written["checks_renamed"]) == 0 and lines.size() == 4 and lines[3] == _joined(want),
+		"%s; %d lines" % [_check_text(written), lines.size()])
+	var table: Dictionary = TsvRowWriter.read_table(contracts)
+	var column: int = ContractBuilderData.header().find(ContractRowWriter.COMPLETION_TITLE)
+	var at: int = TsvRowWriter.find_row(contracts, 0, "Lamp Run")
+	if at < 0 or column < 0:
+		TestFixtures.check(res, "row_writer_edit_rename", false, "no Lamp Run row or Completion column")
+		return
+	var lamp: PackedStringArray = (table["lines"] as PackedStringArray)[at].split("\t")
+	lamp[0] = "Lamp Walk"
+	lamp[column] = "a=check:Poison Vial ; b=event:Battle time=60 fail"
+	var timeline: Array[String] = []
+	timeline.assign(lamp)
+	var walk: Dictionary = TsvRowWriter.append_row(contracts, timeline)
+	lamp[0] = "Lamp Hike"
+	lamp[column] = "check:poison vial"
+	timeline.assign(lamp)
+	var hike: Dictionary = TsvRowWriter.append_row(contracts, timeline)
+	written = ContractRowWriter.write(_edit_draft("Lamp Roam", "check:Vial of Ruin", "Poison Vial", "Vial of Ruin"))
+	lines = _text_of(checks).split("\n")
+	var sneak: PackedStringArray = lines[2].split("\t") if lines.size() > 2 else PackedStringArray()
+	var cells: Array[String] = []
+	var now: PackedStringArray = TsvRowWriter.read_table(contracts)["lines"]
+	for title: String in ["Lamp Run", "Lamp Walk", "Lamp Hike"]:
+		var row: int = TsvRowWriter.find_row(contracts, 0, title)
+		var found: PackedStringArray = now[row].split("\t") if row > 0 and row < now.size() else PackedStringArray()
+		cells.append(found[column] if found.size() > column else "")
+	var steps: String = TimelineGrammar.format(TimelineGrammar.parse("a=check:Vial of Ruin ; b=event:Battle time=60 fail"))
+	TestFixtures.check(res, "row_writer_edit_rename", bool(walk["ok"]) and bool(hike["ok"]) and bool(written["ok"])
+		and int(written["checks_replaced"]) == 1 and int(written["checks_renamed"]) == 1 and lines.size() == 4
+		and lines[1].begins_with("Vial of Ruin\t") and sneak.size() > CheckSheet.OPPOSED_CHECK
+		and sneak[CheckSheet.OPPOSED_CHECK] == "Vial of Ruin" and cells[0] == "check:Sneak Past"
+		and cells[1] == steps and cells[2] == "check:Vial of Ruin", "%s; %s; %s" % [_check_text(written),
+			" | ".join(PackedStringArray(cells)), lines[2] if lines.size() > 2 else ""])
+
+
+#A row of draft.opposed_checks with Opposed set to rival, or No when rival is blank.
+static func _rival_row(check_name: String, rival: String) -> Array[String]:
+	var cells: Array[String] = _named_check(check_name)
+	var both: Array[String] = CheckSheet.format_opposed_cells(CheckSheet.MODE_NO if rival == "" else rival, "")
+	cells[CheckSheet.OPPOSED] = both[0]
+	cells[CheckSheet.OPPOSED_CHECK] = both[1]
+	return cells
+
+
+#Card 896: Confirm appends the opposed rows the kept rows name, followed through their own Opposed Check names; a row
+#the sheet holds, a name built twice or a short row refuses; a rename reaches a pending row's Opposed Check.
+static func _case_row_writer_opposed(res: Dictionary) -> void:
+	var checks: String = ContractBuilderData.checks_path
+	var draft: ContractDraft = _check_draft("Lamp Run", "Trial of Wit")
+	draft.check_row = _rival_row("Trial of Wit", "Rival Wit")
+	draft.opposed_checks = [_rival_row("Rival Wit", "Rival Two"), _rival_row("Rival Two", ""), _rival_row("Stray", "")]
+	var pending: Array = ContractRowWriter.pending_opposed_checks(draft)
+	var names: Array[String] = []
+	for row: Variant in pending:
+		names.append(String((row as Array)[CheckSheet.NAME]))
+	var reason: String = ContractRowWriter.check(draft)
+	TestFixtures.check(res, "row_writer_opposed_pending", ", ".join(PackedStringArray(names)) == "Rival Wit, Rival Two"
+		and reason == "", "%s; %s" % [", ".join(PackedStringArray(names)), reason])
+	var twice: ContractDraft = _check_draft("Lamp Walk", "Trial of Wit")
+	twice.check_row = _rival_row("Trial of Wit", "Rival Wit")
+	twice.opposed_checks = [_rival_row("Rival Wit", "trial of wit"), _rival_row("trial of wit", "")]
+	reason = ContractRowWriter.check(twice)
+	TestFixtures.check(res, "row_writer_opposed_twice", reason == ContractRowWriter.CHECK_BUILT_TWICE % "trial of wit",
+		reason)
+	var short: ContractDraft = _check_draft("Lamp Walk", "Trial of Wit")
+	short.check_row = _rival_row("Trial of Wit", "Rival Wit")
+	var cut: Array[String] = _rival_row("Rival Wit", "")
+	cut.resize(CheckSheet.UNSAVORY)
+	short.opposed_checks = [cut]
+	reason = ContractRowWriter.check(short)
+	TestFixtures.check(res, "row_writer_opposed_width", reason.begins_with("Check row Rival Wit: "), reason)
+	var written: Dictionary = ContractRowWriter.write(draft)
+	var lines: PackedStringArray = _text_of(checks).split("\n")
+	TestFixtures.check(res, "row_writer_opposed_write", bool(written["ok"]) and int(written["opposed_checks"]) == 2
+		and lines.size() == 4 and lines[1].begins_with("Trial of Wit\t") and lines[2].begins_with("Rival Wit\t")
+		and lines[3].begins_with("Rival Two\t") and lines[2].split("\t").size() == CheckSheet.WIDTH,
+		"%s; %d lines" % [_check_text(written), lines.size()])
+	var grit: ContractDraft = _check_draft("Lamp Hike", "Trial of Grit")
+	grit.check_row = _rival_row("Trial of Grit", "Rival Wit")
+	grit.opposed_checks = [_rival_row("Rival Wit", "")]
+	reason = ContractRowWriter.check(grit)
+	TestFixtures.check(res, "row_writer_opposed_exists", reason == ContractRowWriter.CHECK_EXISTS % "Rival Wit", reason)
+	if not _seed_edit_checks():
+		TestFixtures.check(res, "row_writer_opposed_rename", false, "cannot seed the Checks copy")
+		return
+	var roam: ContractDraft = _edit_draft("Lamp Roam", "check:Trial of Grit", "Poison Vial", "Vial of Ruin")
+	roam.check_row = _rival_row("Trial of Grit", "Poison Vial")
+	written = ContractRowWriter.write(roam)
+	lines = _text_of(checks).split("\n")
+	var last: PackedStringArray = lines[lines.size() - 1].split("\t")
+	TestFixtures.check(res, "row_writer_opposed_rename", bool(written["ok"]) and last[CheckSheet.NAME] == "Trial of Grit"
+		and last.size() == CheckSheet.WIDTH and last[CheckSheet.OPPOSED_CHECK] == "Vial of Ruin",
+		"%s; %s" % [_check_text(written), lines[lines.size() - 1]])
+
+
+static func _case_draft_edited_checks(res: Dictionary) -> void:
+	var draft: ContractDraft = _writer_draft("Lamp Run")
+	draft.edited_checks = {"Poison Vial": _named_check("Vial of Ruin")}
+	var copy: ContractDraft = ContractDraft.new()
+	copy.from_dict(JSON.parse_string(JSON.stringify(draft.to_dict())) as Dictionary)
+	TestFixtures.check(res, "draft_edited_checks_round_trip", str(copy.edited_checks) == str(draft.edited_checks)
+		and copy.to_dict() == draft.to_dict(), str(copy.edited_checks))
 
 
 #_writer_draft(title) with a pending check row named check_name.
@@ -2787,6 +3175,39 @@ static func _case_event_config_numbers(res: Dictionary) -> void:
 		"a key of the other kind reads as NAN or blank")
 
 
+#contract_summaries takes the mean of the Level and Difficulty bounds: a blank Min reads as 0 (Level) or
+#StarRangePicker.MIN_VALUE (Difficulty) when Max is set, a Min alone counts, none is -1.0; the max keys hold the raw Max
+#cell. sorted_summaries keeps a missing number last either way, breaks ties by name and sorts an unknown key by name.
+static func _case_contract_summaries(res: Dictionary) -> void:
+	var lines: Array[String] = ["Contract Name	Contract Type	Issuer Type	Level Min	Level Max	Difficulty Min	Difficulty Max",
+		"B Half	Escort	place		4	1.5	", "A Range	Escort	person	3	7	1	2.5",
+		"C None	Rescue	org				", "D Tie	Rescue		5	5		"]
+	lines.append("E Floor\tHelp\torg\t2\t6\t\t1.5")
+	if not _store_text(ContractBuilderData.contracts_path, "\n".join(lines)):
+		TestFixtures.check(res, "contract_summaries_write", false, "cannot write the scratch Contracts.tsv")
+		return
+	var got: Dictionary = {}
+	var maxes: Dictionary = {}
+	for summary: Dictionary in ContractBuilderData.contract_summaries():
+		got[String(summary["name"])] = [float(summary["level"]), float(summary["difficulty"])]
+		maxes[String(summary["name"])] = [float(summary["level_max"]), float(summary["diff_max"])]
+	var want: Dictionary = {"B Half": [2.0, 1.5], "A Range": [5.0, 1.75], "C None": [-1.0, -1.0], "D Tie": [5.0, -1.0],
+		"E Floor": [4.0, 1.0]}
+	TestFixtures.check(res, "contract_summaries_averages", got == want, str(got))
+	var want_maxes: Dictionary = {"B Half": [4.0, -1.0], "A Range": [7.0, 2.5], "C None": [-1.0, -1.0],
+		"D Tie": [5.0, -1.0], "E Floor": [6.0, 1.5]}
+	TestFixtures.check(res, "contract_summaries_maxes", maxes == want_maxes, str(maxes))
+	var orders: Array[String] = []
+	for args: Array in [["level", false], ["level", true], ["bogus", false], ["difficulty", true]]:
+		var names: Array[String] = []
+		for summary: Dictionary in ContractBuilderData.sorted_summaries(String(args[0]), bool(args[1])):
+			names.append(String(summary["name"]))
+		orders.append(", ".join(names))
+	var want_orders: Array[String] = ["B Half, E Floor, A Range, D Tie, C None", "A Range, D Tie, E Floor, B Half, C None",
+		"A Range, B Half, C None, D Tie, E Floor", "A Range, B Half, E Floor, C None, D Tie"]
+	TestFixtures.check(res, "contract_summaries_sorted", orders == want_orders, " | ".join(orders))
+
+
 #The Events.tsv readers on the copy: the Primary names in sheet order, the planned names after them, is_planned, an
 #appended Primary row read at the end, a repeated name kept once, and reset_paths back on the res:// constant.
 static func _case_builder_data_events(res: Dictionary) -> void:
@@ -2966,8 +3387,8 @@ static func _tl_fields(steps: Array) -> String:
 	var parts: PackedStringArray = []
 	for item: Variant in steps:
 		var s: TimelineGrammar.Step = item
-		parts.append("%s|%s|%s|%s|%s|%s|%s|%d|%s|%s|%s" % [s.id, s.kind, s.name, s.if_id, s.if_outcome, str(s.fail),
-			s.role, s.time, s.cons, s.cfg, str(s.typed)])
+		parts.append("%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s|%s|%s" % [s.id, s.kind, s.name, s.if_id, s.if_outcome, str(s.fail),
+			s.role, s.reward, s.time, s.unsavory, s.cons, s.cfg, str(s.typed)])
 	return " / ".join(parts)
 
 
@@ -2978,7 +3399,7 @@ static func _tl_format(cell: String) -> String:
 #The parse of single cells and the P78 example, canonical format, round trips, and cons and cfg normalizing.
 static func _case_timeline_parse(res: Dictionary) -> void:
 	var one: Array = TimelineGrammar.parse("a=event:Fight Bandits")
-	TestFixtures.check(res, "tl_parse_single", _tl_fields(one) == "a|event|Fight Bandits|||false||0|||false"
+	TestFixtures.check(res, "tl_parse_single", _tl_fields(one) == "a|event|Fight Bandits|||false|||0|0|||false"
 		and TimelineGrammar.syntax_error("a=event:Fight Bandits") == "", _tl_fields(one))
 	var p78: Array = TimelineGrammar.parse(TL_P78)
 	var shaped: bool = p78.size() == 4
@@ -3039,6 +3460,46 @@ static func _case_timeline_parse(res: Dictionary) -> void:
 		_tl_format("a=event:Chase cfg=chase=foot ; b=event:B fail")]
 	TestFixtures.check(res, "tl_cfg_default_omitted", defaults[0] == "a=event:Chase ; b=event:B fail"
 		and defaults[1] == defaults[0], " | ".join(defaults))
+	var rewarded: String = "a=check:Scout reward=forward ; b=check:Deliver fail"
+	var reward_steps: Array = TimelineGrammar.parse(rewarded)
+	TestFixtures.check(res, "tl_reward_round_trip", TimelineGrammar.error(rewarded) == "" and _tl_format(rewarded) == rewarded
+		and reward_steps.size() == 2 and (reward_steps[0] as TimelineGrammar.Step).reward == "forward"
+		and (reward_steps[1] as TimelineGrammar.Step).reward == "", _tl_fields(reward_steps))
+	var reward_order: String = _tl_format("a=check:Scout reward=next role=Leader ; b=check:Deliver fail")
+	TestFixtures.check(res, "tl_reward_token_order", reward_order
+		== "a=check:Scout role=Leader reward=next ; b=check:Deliver fail", reward_order)
+	var shady: String = "a=check:Climb unsavory=40"
+	var shady_steps: Array = TimelineGrammar.parse(shady + " ; b=check:Deliver fail")
+	TestFixtures.check(res, "tl_parse_unsavory", shady_steps.size() == 2
+		and (shady_steps[0] as TimelineGrammar.Step).unsavory == 40
+		and (shady_steps[0] as TimelineGrammar.Step).name == "Climb" and (shady_steps[1] as TimelineGrammar.Step).unsavory == 0,
+		_tl_fields(shady_steps))
+	var shady_cell: String = shady + " ; b=check:Deliver fail unsavory=100"
+	TestFixtures.check(res, "tl_unsavory_round_trip", TimelineGrammar.error(shady_cell) == ""
+		and _tl_format(shady_cell) == shady_cell
+		and _tl_fields(TimelineGrammar.parse(_tl_format(shady_cell))) == _tl_fields(TimelineGrammar.parse(shady_cell)),
+		_tl_format(shady_cell))
+	var shady_order: String = _tl_format("a=check:Scout unsavory=30 reward=next role=Leader ; b=check:Deliver fail")
+	TestFixtures.check(res, "tl_unsavory_token_order", shady_order
+		== "a=check:Scout role=Leader reward=next unsavory=30 ; b=check:Deliver fail", shady_order)
+	var flaws: Dictionary = CheckSheet.parse_consequence("flaws 2, hp -1")
+	var flaws_cell: String = CheckSheet.format_consequence(flaws)
+	TestFixtures.check(res, "cons_flaws_round_trip", int(flaws.get("flaws", 0)) == 2 and int(flaws.get("hp", 0)) == -1
+		and flaws_cell == "hp -1, flaws 2" and CheckSheet.format_consequence(CheckSheet.parse_consequence(flaws_cell))
+		== flaws_cell and CheckSheet.CONSEQUENCE_KINDS.has("flaws"), flaws_cell)
+	var scoped_cell: String = "hp -2 all, ep -1"
+	var scoped: Dictionary = CheckSheet.parse_consequence(scoped_cell)
+	var scopes: Dictionary = CheckSheet.parse_consequence_scopes(scoped_cell)
+	var scoped_back: String = CheckSheet.format_consequence(scoped, scopes)
+	TestFixtures.check(res, "cons_scope_round_trip", int(scoped.get("hp", 0)) == -2 and int(scoped.get("ep", 0)) == -1
+		and scopes == {"hp": "all"} and scoped_back == scoped_cell
+		and CheckSheet.parse_consequence_scopes("hp -2 roller").is_empty(), "%s; %s; %s" % [str(scoped), str(scopes),
+		scoped_back])
+	var guild_all: String = "a=event:Ambush cons=guild -1 all ; b=check:Deliver fail"
+	var hp_all: String = "a=event:Ambush cons=hp -2 all ; b=check:Deliver fail"
+	TestFixtures.check(res, "tl_cons_scope_tokens", TimelineGrammar.error(guild_all)
+		== "Step a: bad consequence token guild -1 all" and TimelineGrammar.error(hp_all) == ""
+		and _tl_format(hp_all) == hp_all, "%s | %s" % [TimelineGrammar.error(guild_all), _tl_format(hp_all)])
 
 
 #Every syntax and rule text of TimelineGrammar.error, one check per name.
@@ -3048,6 +3509,7 @@ static func _case_timeline_errors(res: Dictionary) -> void:
 	var shape: String = "Step 1: expected <id>=<kind>:<name>, got %s"
 	var time_text: String = "Step a: time must be whole minutes from 1 to 1438560, got %s"
 	var if_text: String = "Step b: if must be <id>.success or <id>.failure, got %s"
+	var unsavory_text: String = "Step a: unsavory must be a whole percent from 1 to 100, got %s"
 	var table: Array = [
 		["tl_err_empty", [["", "Timeline is empty"], ["   ", "Timeline is empty"]]],
 		["tl_err_empty_step", [["a=event:A ; ; b=event:B fail", "Step 2 is empty"], ["a=event:A ;", "Step 2 is empty"]]],
@@ -3075,6 +3537,16 @@ static func _case_timeline_errors(res: Dictionary) -> void:
 		["tl_err_time_text", [["a=event:A time=abc" + tail, time_text % "abc"], ["a=event:A time=-5" + tail, time_text % "-5"],
 			["a=event:A time=+5" + tail, time_text % "+5"], ["a=event:A time=1.5" + tail, time_text % "1.5"]]],
 		["tl_err_time_max", [["a=event:A time=1438561" + tail, time_text % "1438561"], ["a=event:A time=1438560" + tail, ""]]],
+		["tl_err_unsavory_zero", [["a=check:Scout unsavory=0" + tail, unsavory_text % "0"],
+			["a=check:Scout unsavory=012" + tail, unsavory_text % "012"]]],
+		["tl_err_unsavory_max", [["a=check:Scout unsavory=101" + tail, unsavory_text % "101"],
+			["a=check:Scout unsavory=100" + tail, ""]]],
+		["tl_err_unsavory_text", [["a=check:Scout unsavory=abc" + tail, unsavory_text % "abc"],
+			["a=check:Scout unsavory=-5" + tail, unsavory_text % "-5"], ["a=check:Scout unsavory=" + tail, unsavory_text % ""]]],
+		["tl_err_unsavory_event", [["a=event:A unsavory=10" + tail,
+			"Step a: an event step takes no unsavory (checks carry it)"]]],
+		["tl_err_unsavory_repeat", [["a=check:Scout unsavory=5 unsavory=6" + tail, "Step a: repeated token unsavory"]]],
+		["tl_err_reserved_id_unsavory", [["unsavory=event:A" + tail, "Step 1: id unsavory is a reserved word"]]],
 		["tl_err_cons_token", [["a=event:A cons=hp -10" + tail, "Step a: bad consequence token hp -10"],
 			["a=event:A cons=xp -1" + tail, "Step a: bad consequence token xp -1"],
 			["a=event:A cons=hp 0" + tail, "Step a: bad consequence token hp 0"]]],
@@ -3105,6 +3577,14 @@ static func _case_timeline_errors(res: Dictionary) -> void:
 			["success=event:A" + tail, "Step 1: id success is a reserved word"],
 			["failure=event:A" + tail, "Step 1: id failure is a reserved word"]]],
 		["tl_id_case_sensitive_unique", [["A=event:X ; a=event:Y fail", ""]]],
+		["tl_err_reward_scope", [["a=check:Scout reward=sideways" + tail, "Step a: reward must be next or forward, got sideways"],
+			["a=check:Scout reward=" + tail, "Step a: reward must be next or forward, got "]]],
+		["tl_err_reward_event", [["a=event:A reward=next" + tail, "Step a: an event step cannot carry a reward"]]],
+		["tl_err_reward_last", [["a=check:Scout ; b=check:Deliver fail reward=forward",
+			"Step b: the final step has no later step to reward"]]],
+		["tl_err_reserved_id_reward", [["reward=event:A" + tail, "Step 1: id reward is a reserved word"],
+			["next=event:A" + tail, "Step 1: id next is a reserved word"],
+			["forward=event:A" + tail, "Step 1: id forward is a reserved word"]]],
 	]
 	_tl_table(res, table)
 	var steps: PackedStringArray = []
@@ -3131,6 +3611,11 @@ static func _case_timeline_names(res: Dictionary) -> void:
 	var safe: String = TimelineGrammar.error("a=event:Failsafe ; b=event:Fail fail")
 	TestFixtures.check(res, "tl_name_failsafe_ok", safe == "" and TimelineGrammar.name_reason("Failsafe") == ""
 		and TimelineGrammar.name_reason("fails") == "", safe)
+	var named: Array = TimelineGrammar.parse("a=check:Unsavory Deal ; b=check:Deliver fail")
+	TestFixtures.check(res, "tl_name_unsavory_word_ok", named.size() == 2
+		and (named[0] as TimelineGrammar.Step).name == "Unsavory Deal"
+		and (named[0] as TimelineGrammar.Step).unsavory == 0 and TimelineGrammar.name_reason("Unsavory Deal") == "",
+		_tl_fields(named))
 	var cased: String = TimelineGrammar.error("a=event:Stop If ; b=event:X fail")
 	TestFixtures.check(res, "tl_name_case_if_ok", cased == "" and TimelineGrammar.name_reason("Stop If") == "", cased)
 
@@ -3201,6 +3686,90 @@ static func _case_timeline_ids(res: Dictionary) -> void:
 		var refused: String = TimelineGrammar.set_id(held, 0, String(item[1]))
 		TestFixtures.check(res, "tl_set_id_refused_" + String(item[0]), refused == String(item[2])
 			and TimelineGrammar.format(held) == before and not (held[0] as TimelineGrammar.Step).typed, refused)
+
+
+static func _tl_ids(steps: Array) -> String:
+	var ids: PackedStringArray = []
+	for item: Variant in steps:
+		ids.append((item as TimelineGrammar.Step).id)
+	return " ".join(ids)
+
+
+#Card 890 tree helpers: children, descendants, subtree end, siblings, tree order and subtree moves.
+static func _case_timeline_tree(res: Dictionary) -> void:
+	var five: Array = TimelineGrammar.parse(TL_TREE)
+	var shape: Array = [TimelineGrammar.children_of(five, 0), TimelineGrammar.descendants(five, 0),
+		TimelineGrammar.subtree_end(five, 0), TimelineGrammar.subtree_end(five, 3), TimelineGrammar.siblings(five, 0),
+		TimelineGrammar.siblings(five, 1), TimelineGrammar.tree_order(five)]
+	TestFixtures.check(res, "tl_tree_shape", str(shape) == str([[1, 2], [1, 2], 2, 3, [0, 3, 4], [1], [0, 1, 2, 3, 4]]),
+		str(shape))
+	var moved: Array = TimelineGrammar.parse(TL_TREE)
+	var up_ok: bool = TimelineGrammar.move_subtree(moved, 3, true)
+	TestFixtures.check(res, "tl_move_subtree_up", up_ok and _tl_ids(moved) == "b a a1 a2 c", _tl_ids(moved))
+	var held: Array = TimelineGrammar.parse(TL_TREE)
+	var refusals: Array[bool] = [TimelineGrammar.move_subtree(held, 1, true), TimelineGrammar.move_subtree(held, 4, true),
+		TimelineGrammar.move_subtree(held, 3, false)]
+	TestFixtures.check(res, "tl_move_subtree_refused", not refusals.has(true) and _tl_ids(held) == "a a1 a2 b c",
+		"%s %s" % [str(refusals), _tl_ids(held)])
+	var down: Array = TimelineGrammar.parse("a=event:A ; b=event:B ; b1=event:C if b.success ; c=event:D ; d=event:E fail")
+	var down_ok: bool = TimelineGrammar.move_subtree(down, 1, false)
+	TestFixtures.check(res, "tl_move_subtree_down", down_ok and _tl_ids(down) == "a c b b1 d", _tl_ids(down))
+	var nested: Array = TimelineGrammar.parse(TL_NESTED)
+	var deep: Array = [TimelineGrammar.subtree_end(nested, 0), TimelineGrammar.descendants(nested, 0),
+		TimelineGrammar.tree_order(nested)]
+	TestFixtures.check(res, "tl_tree_nested", str(deep) == str([2, [1, 2], [0, 1, 2, 3]]), str(deep))
+	var late: Array = TimelineGrammar.parse(TL_LATE)
+	TestFixtures.check(res, "tl_tree_order_out_of_list", str(TimelineGrammar.tree_order(late)) == str([0, 2, 1, 3]),
+		str(TimelineGrammar.tree_order(late)))
+	var block: Array = TimelineGrammar.parse(TL_TREE)
+	var spots: Array[int] = [TimelineGrammar.move_block(block, 0, 4)]
+	var after_first: String = _tl_ids(block)
+	block = TimelineGrammar.parse(TL_TREE)
+	spots.append(TimelineGrammar.move_block(block, 3, 0))
+	var after_second: String = _tl_ids(block)
+	block = TimelineGrammar.parse(TL_TREE)
+	spots.append(TimelineGrammar.move_block(block, 0, 2))
+	var after_refused: String = _tl_ids(block)
+	spots.append(TimelineGrammar.move_block(block, 1, 5))
+	var after_moved: String = _tl_ids(block)
+	spots.append(TimelineGrammar.move_block(block, 1, 1))
+	var shown: String = "%s | %s | %s | %s | %s | %s" % [str(spots), after_first, after_second, after_refused, after_moved,
+		_tl_ids(block)]
+	TestFixtures.check(res, "tl_move_block", shown == "[1, 0, -1, 4, 1] | b a a1 a2 c | b a a1 a2 c | a a1 a2 b c | "
+		+ "a a2 b c a1 | a a2 b c a1", shown)
+
+
+#Card 890 TimelineLayout: depth, parent, outcome, badge, final, orphans, cycles and the depth cap.
+static func _case_timeline_layout(res: Dictionary) -> void:
+	var nested: Array = TimelineGrammar.parse(TL_NESTED)
+	var records: Array[Dictionary] = TimelineLayout.build(nested)
+	var c: Dictionary = TimelineLayout.record_of(records, 2)
+	var last: Dictionary = TimelineLayout.record_of(records, 3)
+	TestFixtures.check(res, "tl_layout_nested_record", int(c["depth"]) == 2 and int(c["parent"]) == 1
+		and String(c["outcome"]) == "success" and int(c["badge"]) == 3 and bool(last["final"])
+		and not bool(c["final"]) and str(TimelineLayout.order(nested)) == str(TimelineGrammar.tree_order(nested)), str(c))
+	var orphan: Array = TimelineGrammar.parse("a=event:A ; b=event:B if zz.success ; c=event:C fail")
+	var b: Dictionary = TimelineLayout.record_of(TimelineLayout.build(orphan), 1)
+	TestFixtures.check(res, "tl_layout_orphan", bool(b["orphan"]) and int(b["depth"]) == 0 and int(b["parent"]) == -1
+		and str(TimelineLayout.order(orphan)) == str([0, 1, 2]), str(b))
+	var cycle: Array = TimelineGrammar.parse("a=event:A ; b=event:B if c.success ; c=event:C if b.success ; d=event:D fail")
+	var flags: Array[bool] = []
+	for record: Dictionary in TimelineLayout.build(cycle):
+		flags.append(bool(record["orphan"]))
+	TestFixtures.check(res, "tl_layout_cycle_orphans", str(flags) == str([false, true, true, false])
+		and str(TimelineLayout.order(cycle)) == str([0, 1, 2, 3]), str(flags))
+	var chain: Array = TimelineGrammar.parse("a=event:A ; b=event:B if a.success ; c=event:C if b.success ; "
+		+ "d=event:D if c.success ; e=event:E if d.success ; f=event:F if e.success ; g=event:G fail")
+	var f: Dictionary = TimelineLayout.record_of(TimelineLayout.build(chain), 5)
+	TestFixtures.check(res, "tl_layout_depth_cap", int(f["raw_depth"]) == 5 and int(f["depth"]) == TimelineLayout.DEPTH_CAP,
+		str(f))
+	var badges: Array[int] = []
+	for record: Dictionary in TimelineLayout.build(TimelineGrammar.parse(TL_LATE)):
+		badges.append(int(record["badge"]))
+	TestFixtures.check(res, "tl_layout_badges_out_of_list", str(badges) == str([1, 3, 2, 4]), str(badges))
+	var five: Dictionary = TimelineLayout.record_of(TimelineLayout.build(TimelineGrammar.parse(TL_TREE)), 0)
+	TestFixtures.check(res, "tl_layout_slots", str(five["ok_children"]) == str([1]) and str(five["fail_children"]) == str([2])
+		and bool(TimelineLayout.record_of(TimelineLayout.build(TimelineGrammar.parse(TL_TREE)), 2)["rejoin"]), str(five))
 
 
 #A _writer_draft under Style timeline whose Completion passes the timeline rules, with no pending timeline row.

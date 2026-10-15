@@ -96,18 +96,29 @@ static func apply_dsl_to_merc(merc: MercenaryData, dsl: String, source_name: Str
 			_tok_unhandled(t)
 
 
+#The one rule for a stat token key: flat lands on a Stats.tsv row, max on a core ceiling, dead nowhere.
+static func route_stat_key(key: String) -> Dictionary:
+	if MAX_STAT_ALIASES.has(key):
+		return {"key": MAX_STAT_ALIASES[key] as String, "store": "flat"}
+	if key.begins_with("max_") and StatCalculator.CORE_STATS.has(key.trim_prefix("max_")):
+		return {"key": key, "store": "max"}
+	if StatCalculator.has_stat_row(key):
+		return {"key": key, "store": "flat"}
+	return {"key": key, "store": "dead"}
+
+
 static func _tok_stat_max(merc: MercenaryData, t: String) -> void:
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 3:
-		var stat_key: String = parts[1]
 		var amount: int = _signed_int(parts[2])
-		if MAX_STAT_ALIASES.has(stat_key):
-			StatCalculator.add_flat(merc, MAX_STAT_ALIASES[stat_key] as String, float(amount))
-		else:
-			#StatCalculator reads only the core max_ keys
-			if not TraitRuntime.CORE_STATS.has(stat_key.trim_prefix("max_")):
-				warn_token_once(t, "writes a max_stats key that nothing reads")
-			merc.max_stats[stat_key] = (merc.max_stats.get(stat_key, 0) as int) + amount
+		var route: Dictionary = route_stat_key(parts[1])
+		var stat_key: String = str(route["key"])
+		if str(route["store"]) == "flat":
+			StatCalculator.add_flat(merc, stat_key, float(amount))
+			return
+		if str(route["store"]) == "dead":
+			warn_token_once(t, "writes a max_stats key that nothing reads")
+		merc.max_stats[stat_key] = (merc.max_stats.get(stat_key, 0) as int) + amount
 
 
 static func _tok_stat_min(merc: MercenaryData, t: String) -> void:
@@ -137,7 +148,7 @@ static func _tok_block_random_circumstance(merc: MercenaryData, t: String) -> vo
 	if parts.size() == 5:
 		var count: int = int(parts[4])
 		var candidates: Array[String] = available_circumstances(merc, ConstCircumstances.ALL)
-		candidates.shuffle()
+		Rng.shuffle(candidates)
 		for i: int in range(mini(count, candidates.size())):
 			merc.blocked_circumstances.append(candidates[i])
 
@@ -154,7 +165,7 @@ static func _tok_block_circumstance(merc: MercenaryData, t: String) -> void:
 			if do_replace:
 				var available: Array[String] = available_circumstances(merc, ConstCircumstances.ALL)
 				if not available.is_empty():
-					available.shuffle()
+					Rng.shuffle(available)
 					merc.circumstance_flags[available[0]] = true
 
 
@@ -163,7 +174,7 @@ static func _tok_grant_random_bloodline_traits(merc: MercenaryData, t: String) -
 	if parts.size() == 5:
 		var ancestry_names: Array = Array(parts[3].split(","))
 		var count: int = int(parts[4])
-		ancestry_names.shuffle()
+		Rng.shuffle(ancestry_names)
 		for i: int in range(mini(count, ancestry_names.size())):
 			var ancestry: AncestryData = DataManager.ancestries.get(
 					(ancestry_names[i] as String).strip_edges(), null) as AncestryData
@@ -175,7 +186,7 @@ static func _tok_grant_random_bloodline_traits(merc: MercenaryData, t: String) -
 					bl_names.append(bl_name)
 			if bl_names.is_empty():
 				continue
-			bl_names.shuffle()
+			Rng.shuffle(bl_names)
 			var bl: AncestryData = DataManager.bloodlines.get(bl_names[0], null) as AncestryData
 			if bl:
 				for trait_name: String in bl.perks + bl.drawbacks:
@@ -233,7 +244,7 @@ static func _tok_grant_random_circumstance(merc: MercenaryData, t: String) -> vo
 				if (circ_data.get("circumstance_name", "") as String).to_lower() == filter:
 					pool.append(d)
 	var available: Array[String] = available_circumstances(merc, pool)
-	available.shuffle()
+	Rng.shuffle(available)
 	for i: int in range(mini(count, available.size())):
 		merc.circumstance_flags[available[i]] = true
 
@@ -267,7 +278,7 @@ static func _tok_grant_random_lifepath(merc: MercenaryData, t: String) -> void:
 			if names.has(lp_data.event_name.to_lower()):
 				candidates.append(lp_data)
 	candidates.assign(LifepathRequirements.filter(merc, candidates))
-	candidates.shuffle()
+	Rng.shuffle(candidates)
 	for i: int in range(mini(count, candidates.size())):
 		var granted_lp: LifepathData = candidates[i]
 		merc.lifepaths.append(granted_lp)
@@ -296,7 +307,7 @@ static func _tok_grant_random_knowledge(merc: MercenaryData, t: String) -> void:
 	for k: UtilityTraitData in candidates:
 		if not _holds_utility(merc.knowledges, k):
 			available_k.append(k)
-	available_k.shuffle()
+	Rng.shuffle(available_k)
 	for i: int in range(mini(count, available_k.size())):
 		merc.knowledges.append(available_k[i])
 
@@ -321,7 +332,7 @@ static func _tok_grant_random_tool(merc: MercenaryData, t: String) -> void:
 	for tool_data: UtilityTraitData in candidates:
 		if not _holds_utility(merc.tools, tool_data):
 			available_t.append(tool_data)
-	available_t.shuffle()
+	Rng.shuffle(available_t)
 	for i: int in range(mini(count, available_t.size())):
 		merc.tools.append(available_t[i])
 
@@ -333,7 +344,7 @@ static func _grant_random_pool_stat(merc: MercenaryData, t: String, pool: Array)
 		var count: int = int(parts[3])
 		var amount: float = _signed_float(parts[4])
 		var picks: Array = pool.duplicate()
-		picks.shuffle()
+		Rng.shuffle(picks)
 		for i: int in range(mini(count, picks.size())):
 			var stat_key: String = (picks[i] as String).to_lower().replace(" ", "_")
 			StatCalculator.add_flat(merc, stat_key, amount)
@@ -353,7 +364,7 @@ static func _tok_stat_random_core_stat_max(merc: MercenaryData, t: String) -> vo
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 4:
 		var amount: int = _signed_int(parts[3])
-		var chosen: String = "max_" + TraitRuntime.CORE_STATS[randi() % TraitRuntime.CORE_STATS.size()]
+		var chosen: String = "max_" + TraitRuntime.CORE_STATS[Rng.rand_int() % TraitRuntime.CORE_STATS.size()]
 		merc.max_stats[chosen] = (merc.max_stats.get(chosen, 0) as int) + amount
 
 
@@ -366,7 +377,7 @@ static func _tok_stat_random(merc: MercenaryData, t: String) -> void:
 		for i: int in range(2, parts.size() - 1):
 			keys.append(parts[i])
 		if not keys.is_empty():
-			var chosen: String = keys[randi() % keys.size()]
+			var chosen: String = keys[Rng.rand_int() % keys.size()]
 			if chosen.begins_with("max_"):
 				merc.max_stats[chosen] = (merc.max_stats.get(chosen, 0) as int) + amount
 			else:
@@ -386,7 +397,7 @@ static func _tok_grant_random_item_rarity(merc: MercenaryData, t: String) -> voi
 			var item: Dictionary = DataManager.items[item_name] as Dictionary
 			if rarities.has((item.get("item_rarity", "") as String).to_lower()):
 				candidates.append(item)
-		candidates.shuffle()
+		Rng.shuffle(candidates)
 		for i: int in range(mini(count, candidates.size())):
 			var row: Dictionary = candidates[i] as Dictionary
 			var item := ItemData.new()
@@ -466,7 +477,7 @@ static func _tok_grant_random_protection(merc: MercenaryData, t: String) -> void
 				pool.append(protect_token)
 		if pool.is_empty():
 			warn_token_once(t, "has no damage type left in that category")
-		pool.shuffle()
+		Rng.shuffle(pool)
 		for i: int in range(mini(count, pool.size())):
 			merc.passive_effects.append(pool[i])
 	else:
@@ -494,7 +505,7 @@ static func _tok_remove_random_circumstance(merc: MercenaryData, t: String) -> v
 			continue
 		if _circumstance_matches_filter(d, filter):
 			held.append(d)
-	held.shuffle()
+	Rng.shuffle(held)
 	for i: int in range(mini(count, held.size())):
 		merc.circumstance_flags[held[i]] = false
 
@@ -600,7 +611,7 @@ static func _expand_trait_placeholders(name: String) -> String:
 		var values: Array = span["values"]
 		if values.is_empty():
 			return ""
-		var pick: String = values[randi() % values.size()] as String
+		var pick: String = values[Rng.rand_int() % values.size()] as String
 		result = result.substr(0, int(span["open"])) + pick + result.substr(int(span["close"]) + 1)
 	return result
 

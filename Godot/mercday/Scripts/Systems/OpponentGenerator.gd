@@ -40,7 +40,7 @@ static func triangular(low: float, mode: float, high: float) -> float:
 	if high <= low:
 		return low
 	var f: float = (mode - low) / (high - low)
-	var u: float = randf()
+	var u: float = Rng.rand_float()
 	if u < f:
 		return low + sqrt(u * (high - low) * (mode - low))
 	return high - sqrt((1.0 - u) * (high - low) * (high - mode))
@@ -104,7 +104,7 @@ static func eval_formula(formula: String, ctx: Dictionary) -> Variant:
 		var hi: float = _eval_number(m.get_string(2), float(m.get_string(2)))
 		var start: int = m.get_start(0)
 		var end: int = m.get_end(0)
-		processed = processed.substr(0, start) + str(randf_range(lo, hi)) + processed.substr(end)
+		processed = processed.substr(0, start) + str(Rng.rand_range_f(lo, hi)) + processed.substr(end)
 	var expr := Expression.new()
 	if expr.parse(processed) != OK:
 		return null
@@ -163,7 +163,15 @@ static func roll_level(req: OpponentRequest, template_formula: String = "") -> i
 	return level
 
 
-static func generate(req: OpponentRequest) -> Array[MercenaryData]:
+#A passed rng carries every draw of the generation; null draws the global stream.
+static func generate(req: OpponentRequest, rng: RandomNumberGenerator = null) -> Array[MercenaryData]:
+	Rng.push(rng)
+	var out: Array[MercenaryData] = _generate(req)
+	Rng.pop()
+	return out
+
+
+static func _generate(req: OpponentRequest) -> Array[MercenaryData]:
 	var out: Array[MercenaryData] = []
 	if req == null:
 		return out
@@ -234,7 +242,7 @@ static func _build_crew(cell: String, count: int, req: OpponentRequest) -> Array
 	if rest.is_empty():
 		rest = terms
 	for i: int in range(1, count):
-		_add_crew_member(crew, rest[randi() % rest.size()], req)
+		_add_crew_member(crew, rest[Rng.rand_int() % rest.size()], req)
 	_bump_leader(crew)
 	return crew
 

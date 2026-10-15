@@ -9,6 +9,7 @@ static func add_cases(res: Dictionary) -> void:
 	_case_value(res)
 	_case_quality(res)
 	_case_deadline(res)
+	_case_life_covers_slack(res)
 	_case_expense(res)
 	_case_tier_mode(res)
 	_case_location(res)
@@ -24,6 +25,13 @@ static func _row(names: Array[String]) -> ContractData:
 	var row: ContractData = ContractData.new()
 	row.possible_locations = names
 	return row
+
+
+static func _shown(cands: Array[Dictionary]) -> Array[String]:
+	var out: Array[String] = []
+	for cand: Dictionary in cands:
+		out.append(str(cand["shown"]))
+	return out
 
 
 static func _all_places(blocked: String = "") -> Array[Dictionary]:
@@ -83,10 +91,47 @@ static func _case_deadline(res: Dictionary) -> void:
 	_check(res, "face -3 adds no slack", cold == 1000, "got %d" % cold)
 	var expected: int = GenDeadline.expected_minutes("foot", 30, 8 * HOUR)
 	_check(res, "expected is one foot day plus 8 hours of work", expected == 32 * HOUR, "got %d" % expected)
-	_check(res, "deadline is now plus expected plus slack", GenDeadline.deadline(100, 200, 300) == 600, "wrong sum")
+	var local_lo: int = GenDeadline.slack_minutes(10000, 0.0, 0, true)
+	var local_mid: int = GenDeadline.slack_minutes(60, 0.5, 0, true)
+	var local_hi: int = GenDeadline.slack_minutes(10000, 1.0, 0, true)
+	var local_kind: int = GenDeadline.slack_minutes(60, 0.0, 3, true)
+	_check(res, "local slack: 12 to 60 hours by quality whatever the expected, face 3 adds 12 hours",
+		local_lo == 12 * HOUR and local_mid == 36 * HOUR and local_hi == 60 * HOUR and local_kind == 24 * HOUR,
+		"got %d %d %d %d" % [local_lo, local_mid, local_hi, local_kind])
+	var local_urgency: Array[int] = [GenDeadline.urgency(local_lo), GenDeadline.urgency(local_hi)]
+	_check(res, "local urgency: 2 at quality 0, 0 at quality 1 (face 0)", local_urgency == [2, 0],
+		str(local_urgency))
+	var morning: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * HOUR
+	var day_only: int = GenDeadline.deadline(morning, "foot", 10, HOUR, 2 * HOUR)
+	_check(res, "deadline: leave at 10:00, walk 8 hours, work 1 hour", day_only == morning + 11 * HOUR,
+		"got %d" % (day_only - morning))
+	var overnight: int = GenDeadline.deadline(morning, "foot", 10, HOUR, 12 * HOUR)
+	_check(res, "deadline: leave at 20:00, camp 22:00 to 6:00, arrive 12:00, work 1 hour",
+		overnight == morning + 29 * HOUR, "got %d" % (overnight - morning))
 	var tiers: Array[int] = [GenDeadline.urgency(23 * HOUR), GenDeadline.urgency(47 * HOUR),
 			GenDeadline.urgency(48 * HOUR)]
 	_check(res, "urgency 2 under 24 hours, 1 under 48, else 0", tiers == [2, 1, 0], str(tiers))
+
+
+#Foot can still leave at now plus the slack, including when the arrival would fall in the 22:00 to 6:00 halt.
+static func _case_life_covers_slack(res: Dictionary) -> void:
+	var short: Array[String] = []
+	var checked: int = 0
+	for hour: int in [0, 6, 8, 13, 21, 23]:
+		var now: int = 10 * CampaignClock.MINUTES_PER_DAY + hour * HOUR
+		for km: int in [0, 5, 8, 10, 12, 20, 45]:
+			for work_h: int in [1, 8, 30]:
+				for slack: int in [12 * HOUR, 12 * HOUR + 31, 17 * HOUR, 24 * HOUR, 40 * HOUR + 7]:
+					var entry := BoardEntry.new()
+					entry.distance_km = km
+					entry.completion_hours = work_h
+					entry.deadline_minute = GenDeadline.deadline(now, "foot", km, work_h * HOUR, slack)
+					var life: int = Reachability.auto_reject_minute(entry, [Reachability.FOOT], now) - now
+					checked += 1
+					if life <= slack:
+						short.append("h%d km%d w%d s%d life%d" % [hour, km, work_h, slack, life])
+	_check(res, "foot can still leave at now plus the slack (%d cases)" % checked, short.is_empty(),
+		", ".join(PackedStringArray(short.slice(0, 5))))
 
 
 static func _case_expense(res: Dictionary) -> void:
@@ -131,8 +176,102 @@ static func _case_location(res: Dictionary) -> void:
 			and GenLocation.country_of("Cathistii") == "Aerdis", GenLocation.country_of("Beldapor"))
 	_check(res, "a country gives itself and an unknown name gives none", GenLocation.country_of("Copari") == "Copari"
 			and GenLocation.country_of("Nowhere") == "", GenLocation.country_of("Nowhere"))
+	var river: Array[String] = GenLocation.countries_of("Abbscurite Vein")
+	var taiga: Array[String] = GenLocation.countries_of("Bair Taiga")
+	_check(res, "countries_of lists every nation a spanning place lies in, in sheet order",
+			river == ["Copari", "Suorr", "Kathaya"] and taiga == ["Miliim", "Vaernebo"]
+			and GenLocation.country_of("Abbscurite Vein") == "Copari", str(river) + " " + str(taiga))
+	_check(res, "countries_of keeps a DISTANCE_KM settlement and gives none for an unknown name",
+			GenLocation.countries_of("Kahfald") == ["Kahfald"] and GenLocation.countries_of("Beldapor") == ["Buern"]
+			and GenLocation.countries_of("Nowhere").is_empty(), str(GenLocation.countries_of("Kahfald")))
+	var spans: Array[Dictionary] = GenLocation.candidates(_row(["Abbscurite Vein"]), _all_places("Suorr"))
+	var span_names: Array[String] = []
+	for cand: Dictionary in spans:
+		span_names.append(str(cand["name"]))
+	_check(res, "a spanning place gives one candidate per nation with ops, each showing the place",
+			span_names == ["Copari", "Kathaya"] and _shown(spans) == ["Abbscurite Vein", "Abbscurite Vein"],
+			str(span_names) + " " + str(_shown(spans)))
+	var river_places: Array[Dictionary] = GenPick.only_places(_all_places(), ["Abbscurite Vein"])
+	var river_names: Array[String] = []
+	for place: Dictionary in river_places:
+		river_names.append(str(place["name"]))
+	river_names.sort()
+	_check(res, "only_places keeps every nation a campaign place spans", river_names == ["Copari", "Kathaya", "Suorr"],
+			str(river_names))
+	_case_open_water(res)
 	var bands: Array[String] = [GenLocation.band(0.6, 0.2), GenLocation.band(0.2, 0.6), GenLocation.band(0.5, 0.5)]
 	_check(res, "band far, near, any by the roster shares", bands == ["far", "near", "any"], str(bands))
+	_check(res, "issuer_place gives a place issuer and no org home yet", GenLocation.issuer_place("place", "Aerdis") == "Aerdis"
+			and GenLocation.issuer_place("org", "Guild") == "", GenLocation.issuer_place("place", "Aerdis"))
+	var token: String = GenConstants.ISSUER_LOCATION
+	var listed: Array[String] = [token, "Buern"]
+	var issuers: Array[String] = ["Aerdis", "Zukei"]
+	var grown: Array[String] = GenLocation.expand(listed, "place", issuers)
+	var only_token: Array[String] = [token]
+	var org_issuers: Array[String] = ["X"]
+	var org_grown: Array[String] = GenLocation.expand(only_token, "org", org_issuers)
+	_check(res, "expand swaps Issuer Location for the issuers' places in order",
+			grown == ["Aerdis", "Zukei", "Buern"] and org_grown.is_empty(), str(grown) + " " + str(org_grown))
+	var row: ContractData = _row(only_token)
+	row.issuer_type = "place"
+	row.issuer = "Aerdis, Zukei"
+	var places: Array[Dictionary] = _all_places()
+	var every: Array[String] = _shown(GenLocation.candidates(row, places))
+	var one: Array[String] = _shown(GenLocation.candidates(row, places, "Aerdis"))
+	_check(res, "Issuer Location lists every issuer place, or the chosen one", every == ["Aerdis", "Zukei"]
+			and one == ["Aerdis"], str(every) + " " + str(one))
+	var spot: Dictionary = GenLocation.pick(row, places, 0.0, 0.0, _rng(), "Zukei")
+	_check(res, "pick with an issuer goes to that issuer's place", str(spot["place"]) == "Zukei", str(spot))
+	row.issuer_type = "org"
+	var fallback: Array[String] = _shown(GenLocation.candidates(row, places))
+	var reachable: Array[String] = _shown(GenLocation.candidates(null, places))
+	_check(res, "an org Issuer Location falls back to every reachable place", fallback == reachable
+			and not fallback.is_empty(), str(fallback))
+
+
+#Nationless water: its children price at OPEN_WATER_KM, are held when any nation is, and a blank row never draws them.
+static func _case_open_water(res: Dictionary) -> void:
+	var ow: String = GenConstants.OPEN_WATER
+	_check(res, "open water: a sea and a channel resolve to Open Water, Petalshore to Aerdis",
+			GenLocation.country_of("Gledd Sea") == ow and GenLocation.countries_of("Rossian Channel") == [ow]
+			and GenLocation.countries_of(ow) == [ow] and GenLocation.country_of("Petalshore") == "Aerdis",
+			"%s %s" % [GenLocation.country_of("Gledd Sea"), GenLocation.country_of("Petalshore")])
+	var places: Array[Dictionary] = _all_places()
+	var last: Dictionary = places[places.size() - 1]
+	var tele_one: Array[Dictionary] = GenLocation.places(func(_p: String) -> bool: return false,
+			func(p: String) -> bool: return p == "Suorr")
+	var tele_ow: Dictionary = tele_one[tele_one.size() - 1]
+	_check(res, "open water: one places() entry at OPEN_WATER_KM after the countries, held when any nation is",
+			places.size() == GenConstants.DISTANCE_KM.size() + 1 and str(last["name"]) == ow
+			and int(last["km"]) == GenConstants.OPEN_WATER_KM and bool(last["ops"]) and not bool(last["tele"])
+			and bool(tele_ow["ops"]) and bool(tele_ow["tele"]), str(last) + " " + str(tele_ow))
+	var sea: Array[Dictionary] = GenLocation.candidates(_row(["Gledd Sea", "Aerdis"]), places)
+	var sea_ok: bool = sea.size() == 2 and str(sea[0]["name"]) == ow and str(sea[0]["shown"]) == "Gledd Sea" \
+			and int(sea[0]["km"]) == GenConstants.OPEN_WATER_KM and str(sea[1]["name"]) == "Aerdis"
+	_check(res, "open water: a row listing a sea gives an Open Water candidate showing the sea", sea_ok, str(sea))
+	var rng: RandomNumberGenerator = _rng()
+	var lo: int = 9999
+	var hi: int = 0
+	var shown_ok: bool = true
+	for i: int in 500:
+		var spot: Dictionary = GenLocation.pick(_row(["Gledd Sea"]), places, 0.0, 0.0, rng)
+		shown_ok = shown_ok and spot["place"] == "Gledd Sea" and spot["country"] == ow
+		lo = mini(lo, int(spot["km"]))
+		hi = maxi(hi, int(spot["km"]))
+	_check(res, "open water: a sea posting jitters 80 km inside +-20% over 500 draws",
+			shown_ok and lo >= 64 and hi <= 96 and lo < hi, "%d..%d shown %s" % [lo, hi, str(shown_ok)])
+	var blank: Array[String] = []
+	for cand: Dictionary in GenLocation.candidates(null, places):
+		blank.append(str(cand["name"]))
+	var drawn_ow: bool = false
+	for i: int in 300:
+		drawn_ow = drawn_ow or GenLocation.pick(null, places, 0.0, 0.0, rng)["country"] == ow
+	_check(res, "open water: a blank Possible Locations cell never draws Open Water",
+			not blank.has(ow) and blank.size() == GenConstants.DISTANCE_KM.size() and not drawn_ow,
+			"%d candidates, drawn %s" % [blank.size(), str(drawn_ow)])
+	var own: Array[Dictionary] = GenLocation.candidates(_row([ow]), places)
+	_check(res, "open water: a row listing Open Water itself shows Open Water",
+			own.size() == 1 and str(own[0]["shown"]) == ow and str(own[0]["name"]) == ow, str(own))
 
 
 static func _case_pick(res: Dictionary) -> void:

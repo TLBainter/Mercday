@@ -38,6 +38,15 @@ func card_of(plan: int) -> PlanCard:
 	return card(UpgradeDefs.plan_key(plan))
 
 
+#Puts keyboard focus on the switch button of one plan's card; false when the plan has no card.
+func focus_plan(plan: int) -> bool:
+	var entry: PlanCard = card_of(plan)
+	if entry == null:
+		return false
+	entry.switch_button.grab_focus()
+	return true
+
+
 func refresh() -> void:
 	for entry: PlanCard in _cards:
 		entry.refresh()

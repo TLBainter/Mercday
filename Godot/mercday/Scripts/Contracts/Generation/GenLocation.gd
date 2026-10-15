@@ -2,46 +2,104 @@ class_name GenLocation
 #Where a generated posting takes place: permitted, reachable places, the distance band and the jittered distance.
 
 
-#A DISTANCE_KM name gives itself, a settlement or area its parent country, an unknown name "".
+#The first of countries_of(), or "".
 static func country_of(place: String) -> String:
-	if GenConstants.DISTANCE_KM.has(place):
-		return place
+	var all: Array[String] = countries_of(place)
+	return all[0] if not all.is_empty() else ""
+
+
+#A DISTANCE_KM name gives itself, a settlement or area the DISTANCE_KM nations it lies in (else its parent country,
+#or OPEN_WATER for a nationless water child), an unknown name none.
+static func countries_of(place: String) -> Array[String]:
+	var out: Array[String] = []
+	if GenConstants.DISTANCE_KM.has(place) or place == GenConstants.OPEN_WATER:
+		out.append(place)
+		return out
 	var loc: LocationData = DataManager.locations.get(place, null) as LocationData
+	if loc == null:
+		return out
+	for nation: String in loc.nations:
+		if GenConstants.DISTANCE_KM.has(nation) and not out.has(nation):
+			out.append(nation)
+	if not out.is_empty():
+		return out
 	while loc != null:
-		if GenConstants.DISTANCE_KM.has(loc.location_name) or loc.location_type == "Country":
-			return loc.location_name
+		if GenConstants.DISTANCE_KM.has(loc.location_name) or loc.location_type == "Country" \
+				or loc.location_name == GenConstants.OPEN_WATER:
+			out.append(loc.location_name)
+			return out
 		loc = loc.parent
-	return ""
-
-
-#One {"name", "km", "ops", "tele"} per DISTANCE_KM row; the callables take the country name.
-static func places(ops_held: Callable, tele_held: Callable) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for place: String in GenConstants.DISTANCE_KM:
-		var ops: bool = place == GenConstants.GUILD_HOME or bool(ops_held.call(place))
-		out.append({"name": place, "km": int(GenConstants.DISTANCE_KM[place]), "ops": ops,
-				"tele": bool(tele_held.call(place))})
 	return out
 
 
-#Permitted, reachable places the row allows; "shown" is the name the posting shows.
-static func candidates(row: ContractData, places: Array[Dictionary]) -> Array[Dictionary]:
+static func base_km(country: String) -> int:
+	if country == GenConstants.OPEN_WATER:
+		return GenConstants.OPEN_WATER_KM
+	return int(GenConstants.DISTANCE_KM[country])
+
+
+#One {"name", "km", "ops", "tele"} per DISTANCE_KM row, the callables taking the country name, then OPEN_WATER,
+#held when any country is.
+static func places(ops_held: Callable, tele_held: Callable) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var any_ops: bool = false
+	var any_tele: bool = false
+	for place: String in GenConstants.DISTANCE_KM:
+		var ops: bool = place == GenConstants.GUILD_HOME or bool(ops_held.call(place))
+		var tele: bool = bool(tele_held.call(place))
+		any_ops = any_ops or ops
+		any_tele = any_tele or tele
+		out.append({"name": place, "km": base_km(place), "ops": ops, "tele": tele})
+	out.append({"name": GenConstants.OPEN_WATER, "km": GenConstants.OPEN_WATER_KM, "ops": any_ops, "tele": any_tele})
+	return out
+
+
+static func issuer_place(issuer_type: String, issuer: String) -> String:
+	if issuer_type == "place":
+		return issuer.strip_edges()
+	#Organization homes come later.
+	return ""
+
+
+#names in order with each ISSUER_LOCATION entry replaced by the issuers' places; an unresolvable token adds nothing.
+static func expand(names: Array[String], issuer_type: String, issuers: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for entry: String in names:
+		if entry != GenConstants.ISSUER_LOCATION:
+			out.append(entry)
+			continue
+		for issuer: String in issuers:
+			var place: String = issuer_place(issuer_type, issuer)
+			if place != "" and not out.has(place):
+				out.append(place)
+	return out
+
+
+#Permitted, reachable places the row allows, one per nation a shown place lies in; "shown" is the name the posting shows.
+#A blank row draws every country but never OPEN_WATER.
+static func candidates(row: ContractData, places: Array[Dictionary], issuer: String = "") -> Array[Dictionary]:
 	var by_name: Dictionary = {}
 	for place: Dictionary in places:
 		by_name[str(place["name"])] = place
 	var wanted: Array[String] = []
 	if row != null and not row.possible_locations.is_empty():
-		wanted = row.possible_locations
-	else:
-		wanted.assign(by_name.keys())
+		var issuers: Array[String] = TsvReader.split_field(row.issuer)
+		if issuer != "":
+			issuers = [issuer]
+		wanted = expand(row.possible_locations, row.issuer_type, issuers)
+	if wanted.is_empty():
+		for key: String in by_name:
+			if key != GenConstants.OPEN_WATER:
+				wanted.append(key)
 	var out: Array[Dictionary] = []
 	for shown: String in wanted:
-		var place: Dictionary = by_name.get(country_of(shown), {})
-		if place.is_empty() or not bool(place["ops"]) or not _reachable(int(place["km"]), bool(place["tele"])):
-			continue
-		var cand: Dictionary = place.duplicate()
-		cand["shown"] = shown
-		out.append(cand)
+		for country: String in countries_of(shown):
+			var place: Dictionary = by_name.get(country, {})
+			if place.is_empty() or not bool(place["ops"]) or not _reachable(int(place["km"]), bool(place["tele"])):
+				continue
+			var cand: Dictionary = place.duplicate()
+			cand["shown"] = shown
+			out.append(cand)
 	return out
 
 
@@ -54,10 +112,10 @@ static func band(near_share: float, far_share: float) -> String:
 
 
 static func pick(row: ContractData, places: Array[Dictionary], near_share: float, far_share: float,
-		rng: RandomNumberGenerator) -> Dictionary:
+		rng: RandomNumberGenerator, issuer: String = "") -> Dictionary:
 	if row != null and row.local:
 		return {"place": GenConstants.GUILD_HOME, "country": GenConstants.GUILD_HOME, "km": 0}
-	var all: Array[Dictionary] = candidates(row, places)
+	var all: Array[Dictionary] = candidates(row, places, issuer)
 	var want: String = band(near_share, far_share)
 	var pool: Array[Dictionary] = []
 	for cand: Dictionary in all:
@@ -73,7 +131,7 @@ static func pick(row: ContractData, places: Array[Dictionary], near_share: float
 		var cand: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
 		shown = str(cand["shown"])
 		country = str(cand["name"])
-	var base: float = float(GenConstants.DISTANCE_KM[country])
+	var base: float = float(base_km(country))
 	var jitter: float = rng.randf_range(-GenConstants.DISTANCE_JITTER, GenConstants.DISTANCE_JITTER)
 	return {"place": shown, "country": country, "km": maxi(1, roundi(base * (1.0 + jitter)))}
 

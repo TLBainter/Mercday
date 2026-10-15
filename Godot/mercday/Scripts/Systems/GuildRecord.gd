@@ -12,6 +12,8 @@ static var guild: GuildRecord = GuildRecord.new()
 
 var successes: int = 0
 var failures: int = 0
+#Consecutive successes since the last failure.
+var streak: int = 0
 #"year-month" -> [successes, failures].
 var by_month: Dictionary = {}
 
@@ -25,9 +27,11 @@ func record(success: bool, minute: int) -> void:
 	var tally: Array = by_month.get(key, [0, 0])
 	if success:
 		successes += 1
+		streak += 1
 		tally[0] = int(tally[0]) + 1
 	else:
 		failures += 1
+		streak = 0
 		tally[1] = int(tally[1]) + 1
 	by_month[key] = tally
 

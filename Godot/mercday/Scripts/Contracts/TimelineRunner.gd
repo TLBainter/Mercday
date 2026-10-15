@@ -6,6 +6,7 @@ extends RefCounted
 
 const PRIMARY_PREFIX: String = "timeline:"
 const STEP_PREFIX: String = "STEP CONSEQUENCE:"
+const REWARD_CAP: int = 5
 
 #Test hook only: step id to a forced success; a held step is not executed.
 static var forced_results: Dictionary = {}
@@ -73,10 +74,14 @@ static func _run_step(contract_run: ContractRun, step: TimelineGrammar.Step, lab
 	var lib: String = CheckStore.PREFIX + step.name if step.kind == "check" else step.name
 	if step.kind == "event":
 		contract_run.step_config = step.cfg
+	contract_run.step_unsavory = step.unsavory
 	var step_out: Dictionary = {}
-	if forced_results.has(step.id):
+	var forced: bool = forced_results.has(step.id)
+	if forced:
 		step_out = {"event": lib, "event_type": "Primary", "success": bool(forced_results[step.id]),
 			"minutes": step.time}
+		if forced_results[step.id] is int:
+			step_out["successes"] = int(forced_results[step.id])
 	else:
 		var event: EventData = ContractLibrary.event(lib) \
 			if step.kind == "check" or ContractLibrary.has_event(step.name) else null
@@ -86,9 +91,17 @@ static func _run_step(contract_run: ContractRun, step: TimelineGrammar.Step, lab
 		else:
 			step_out = await EventRunner.run(event, contract_run, {"role": step.role})
 	contract_run.step_config = ""
+	contract_run.step_unsavory = 0
 	if step.kind == "event":
 		ContractManager.event_consequence(contract_run, step_out, step.cons, _cons_roller(contract_run, step.role),
 			STEP_PREFIX)
+	elif step.reward != "" and bool(step_out.get("success", false)) \
+			and (not forced or forced_results[step.id] is int):
+		var x: int = clampi(int(step_out.get("successes", 0)), 0, REWARD_CAP)
+		if x > 0:
+			contract_run.add_carry(step.reward, x)
+			contract_run.emit("TIMELINE REWARD %s: +%d dice %s" % [step.id, x,
+				"next step" if step.reward == "next" else "going forward"])
 	var minutes: int = step.time if step.time > 0 else int(step_out.get("minutes", 0))
 	if minutes <= 0:
 		minutes = CampaignClock.EVENT_MINUTES

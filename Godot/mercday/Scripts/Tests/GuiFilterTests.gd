@@ -67,6 +67,7 @@ static func run(host: Node) -> bool:
 	await _case_star_range_picker(res, host)
 	await _case_star_locked_ends(res, host)
 	await _case_section_numbers(res, host)
+	_case_unsavory_curve(res)
 	await _case_salary_curve(res, host)
 	await _case_section_chips(res, host)
 	await _case_section_mods(res, host)
@@ -406,6 +407,24 @@ static func _case_section_numbers(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a min row at its floor filters nothing",
 		not vigor.is_active() and moves.size() == 1, "active with the floor value")
 	vigor.queue_free()
+
+
+static func _case_unsavory_curve(res: Dictionary) -> void:
+	var curve: UnsavoryCurve = UnsavoryCurve.new()
+	var mid: float = curve.value_of(0.5, 0.0, 100.0)
+	TestFixtures.check(res, "the unsavory track sits near 17.7 at half travel",
+		absf(mid - pow(0.5, UnsavoryCurve.EXPONENT) * 100.0) < 0.001 and absf(mid - 17.68) < 0.01, "%.3f" % mid)
+	var back: float = curve.ratio_of(17.68, 0.0, 100.0)
+	TestFixtures.check(res, "the unsavory ratio of 17.68 is about half", absf(back - 0.5) < 0.001, "%.4f" % back)
+	var snapped: float = curve.snap(33.4, 0.0, 100.0, 1.0)
+	TestFixtures.check(res, "the unsavory track snaps 33.4 to 33", is_equal_approx(snapped, 33.0), str(snapped))
+	var ends: Array[float] = [curve.value_of(0.0, 0.0, 100.0), curve.value_of(1.0, 0.0, 100.0),
+		curve.ratio_of(0.0, 0.0, 100.0), curve.ratio_of(100.0, 0.0, 100.0)]
+	TestFixtures.check(res, "the unsavory track ends at 0 and 100",
+		is_equal_approx(ends[0], 0.0) and is_equal_approx(ends[1], 100.0) and is_equal_approx(ends[2], 0.0)
+			and is_equal_approx(ends[3], 1.0), str(ends))
+	TestFixtures.check(res, "the unsavory arrow step stays one", is_equal_approx(curve.step_at(50.0, true, 1.0), 1.0),
+		str(curve.step_at(50.0, true, 1.0)))
 
 
 static func _case_salary_curve(res: Dictionary, host: Node) -> void:

@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="AppearanceProfile" format=3 uid="uid://cm4cl632ox123"]
+
+[ext_resource type="Script" uid="uid://btrbj7j4i7tgt" path="res://Scripts/Character/AppearanceProfile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+kind = "bloodline"
+profile_name = "Scalefolk"
+body_weights = {
+"DRG_X_SV_body_p01": 10.0
+}
+color_weights = {
+"eye_white": {
+0: 10.0,
+5: 10.0,
+6: 10.0
+},
+"eyes": {
+8: 10.0,
+9: 10.0,
+10: 10.0,
+11: 10.0,
+16: 10.0,
+17: 10.0,
+18: 10.0,
+19: 10.0,
+44: 10.0,
+45: 10.0,
+46: 10.0,
+47: 10.0,
+51: 10.0
+},
+"hair": {
+88: 10.0,
+89: 10.0,
+90: 10.0,
+91: 10.0,
+92: 10.0,
+93: 10.0,
+94: 10.0,
+95: 10.0
+},
+"skin": {
+60: 10.0,
+61: 10.0,
+62: 10.0,
+63: 10.0,
+64: 10.0,
+65: 10.0,
+66: 10.0,
+67: 10.0,
+72: 10.0,
+73: 10.0,
+74: 10.0,
+75: 10.0,
+76: 10.0,
+77: 10.0,
+78: 10.0,
+79: 10.0,
+90: 10.0,
+93: 10.0,
+100: 10.0,
+102: 10.0,
+104: 10.0
+}
+}

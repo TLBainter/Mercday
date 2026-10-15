@@ -136,6 +136,12 @@ func _region_set(names: Array, cats: Array) -> PackedByteArray:
 			out[int(r["id"]) & 255] = 1
 	return out
 
+func region_cat_set(cats: Array) -> PackedByteArray:
+	return _region_set([], cats)
+
+func region_at(x: int, z: int) -> int:
+	return _region_at(x, z)
+
 func _nation_at(x: int, z: int) -> int:
 	return 0 if _nat.is_empty() else _nat[mini(z >> 1, _nat_h - 1) * _nat_w + mini(x >> 1, _nat_w - 1)] & 0x7F
 

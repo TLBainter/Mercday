@@ -181,8 +181,7 @@ static func building_warning(sheet_row: int, column: String, detail: String) -> 
 	return ContractDataValidator.warning("Buildings.tsv", sheet_row, column, detail)
 
 
-#Areas.tsv Environments keys and the Country rows no Area row covers (Settlements share their Country's
-#Environment; Domains host no contract for now).
+#Areas.tsv Environments keys and the contract-hosting Locations rows whose resolved Environments no Area row covers.
 static func area_warnings() -> Array[String]:
 	var out: Array[String] = []
 	var known: Dictionary = {}
@@ -199,15 +198,23 @@ static func area_warnings() -> Array[String]:
 					% [int(area.get("row", 0)), env]))
 	for key: String in DataManager.locations:
 		var loc: LocationData = DataManager.locations[key] as LocationData
-		if loc == null or loc.location_type != "Country":
+		if loc == null or not loc.hosts_contracts():
 			continue
-		var env_name: String = ContractTerrain.terrain_environment(loc)
-		if env_name != "" and not ContractTerrain.has_terrain(loc):
-			out.append(area_warning("Locations.tsv: %s Environment %s is named by no Areas.tsv row"
-				% [loc.location_name, env_name]))
+		for env_name: String in ContractTerrain.terrain_environments(loc):
+			if not _env_drawn(env_name):
+				out.append(area_warning("Locations.tsv: %s Environment %s is named by no Areas.tsv row"
+					% [loc.location_name, env_name]))
 	out.append_array(building_warnings())
 	return out
 
 
 static func area_warning(detail: String) -> String:
 	return "ContractResourceBuilder: %s" % detail
+
+
+static func _env_drawn(env_name: String) -> bool:
+	var env: String = env_name.to_lower()
+	for area: Dictionary in DataManager.areas_pool:
+		if ContractTerrain.drawable(area) and int((area.get("environments", {}) as Dictionary).get(env, 0)) > 0:
+			return true
+	return false

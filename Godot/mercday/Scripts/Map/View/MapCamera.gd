@@ -4,6 +4,7 @@ class_name MapCamera extends Camera3D
 #World is map px (MapSpace); the target is clamped to MapConst.PLAY_RECT; holds the gate token while it moves.
 
 signal view_rect_changed(r: Rect2)
+signal moved
 
 const TOKEN: StringName = &"camera"
 const NEAR: float = 10.0
@@ -40,6 +41,10 @@ var _fly_to: Vector2 = Vector2.ZERO
 var _fly_t: float = 1.0
 var _fly_dur: float = 0.0
 var _holding: bool = false
+#MapCameraInput key ramp or fling in progress; holds the gate token like a glide.
+var _input_moving: bool = false
+#Drag button held; reported by is_settled without holding the gate token.
+var _dragging: bool = false
 var _gate_ref: MapRenderGate = null
 var _rect: Rect2 = Rect2()
 #Editor only: the saved camera values, put back before each scene save.
@@ -102,7 +107,7 @@ func step(delta: float) -> void:
 	if absf(_zoom_to - _zoom) < MapConst.ZOOM_SNAP:
 		_zoom = _zoom_to
 	_apply()
-	_set_holding(_fly_dur > 0.0 or absf(_vy) > EPS or absf(_y - ground) > EPS or _zoom != _zoom_to)
+	_set_holding(_input_moving or _fly_dur > 0.0 or absf(_vy) > EPS or absf(_y - ground) > EPS or _zoom != _zoom_to)
 
 
 func set_target(img_p: Vector2) -> void:
@@ -140,7 +145,7 @@ func settle() -> void:
 	_y = ground_y(_target)
 	_vy = 0.0
 	_apply()
-	_set_holding(false)
+	_set_holding(_input_moving)
 
 
 func view_rect_img() -> Rect2:
@@ -161,6 +166,31 @@ func target() -> Vector2:
 
 func is_moving() -> bool:
 	return _holding
+
+
+#At rest: no glide, zoom ease, height damp, held key, fling or held drag button; labels snap to whole px only then.
+func is_settled() -> bool:
+	return not _holding and not _dragging
+
+
+#A drag release marks the gate dirty so one more frame renders and the labels snap.
+func set_dragging(v: bool) -> void:
+	_dragging = v
+	if not v:
+		_mark_dirty()
+
+
+func is_flying() -> bool:
+	return _fly_dur > 0.0
+
+
+#Continuous input pans hold the gate token from the first frame; the next step releases it once all else is idle.
+func set_input_moving(v: bool) -> void:
+	_input_moving = v
+	if v:
+		_set_holding(true)
+	else:
+		set_process(true)
 
 
 #World y of the blurred ground under image px p, bilinear over the field.
@@ -198,6 +228,7 @@ func _apply() -> void:
 	if t.is_equal_approx(transform) and _rect.has_area():
 		return
 	transform = t
+	moved.emit()
 	_mark_dirty()
 	var r: Rect2 = _ground_rect(t.origin, p)
 	if not r.is_equal_approx(_rect):
