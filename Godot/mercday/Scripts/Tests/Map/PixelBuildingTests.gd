@@ -1,6 +1,6 @@
 class_name PixelBuildingTests extends RefCounted
 
-#Building kits against the buildings.json oracle, determinism, variants, helper vertex counts and the baked kit files (C26).
+#Building kits against the buildings.json oracle, determinism, variants, helper vertex counts and the baked kit files.
 #Run: godot --headless --path . -- --pixel-building-tests. Nothing is written.
 
 const ORACLE_PATH: String = "res://Scripts/Tests/Map/Fixtures/buildings.json"
@@ -20,25 +20,25 @@ static func run(_host: Node) -> bool:
 	var ids: PackedStringArray = PixelKitBuilder.building_ids()
 	var atlas: PixelAtlas = PixelAtlas.load_default()
 	PixelKitBuildingHelpers.fixed_r = -1.0
-	_b1(res, kits, ids)
-	_b2_b3(res, kits, ids)
-	_b4(res, ids)
+	_buildings_load(res, kits, ids)
+	_oracle_dims_parts(res, kits, ids)
+	_ids_disjoint(res, ids)
 	var meshes: Dictionary = {}
 	for id: String in ids:
-		var m: PixelModel = _build(id, 0)
+		var m: PixelModel = build(id, 0)
 		if m != null:
 			meshes[id] = _mesh(m, atlas)
-	_b5(res, ids, atlas, meshes)
-	_b6(res, ids, atlas)
-	_b7(res, atlas)
-	_b8(res, kits, ids, meshes)
-	_b9(res, meshes)
-	_b10(res, meshes)
-	_b12_temples(res, meshes)
-	_b11(res, ids)
+	_build_deterministic(res, ids, atlas, meshes)
+	_variant_rules(res, ids, atlas)
+	_vertex_counts(res, atlas)
+	_baked_aabb(res, kits, ids, meshes)
+	_vertex_cap(res, meshes)
+	_palette_copies(res, meshes)
+	_temple_kits(res, meshes)
+	_dock_deck(res, ids)
 	return TestFixtures.summarize(res, "PIXEL BUILDINGS")
 
-static func _build(id: String, v: int) -> PixelModel:
+static func build(id: String, v: int = 0) -> PixelModel:
 	var style: StringName = StringName(id.get_slice("@", 1)) if id.contains("@") else &"buern"
 	return PixelKitBuilder.build(StringName(id), style, R, v)
 
@@ -92,8 +92,8 @@ static func _part_diff(id: String, idx: int, want: Dictionary, got: Dictionary) 
 			return "%s part %d field %s want %s got %s" % [id, idx, k, str(want[k]), str(got[k])]
 	return ""
 
-static func _b1(res: Dictionary, kits: Dictionary, ids: PackedStringArray) -> void:
-	TestFixtures.check(res, "B1 buildings.json loads", not kits.is_empty(), "%d kits in %s" % [kits.size(), ORACLE_PATH])
+static func _buildings_load(res: Dictionary, kits: Dictionary, ids: PackedStringArray) -> void:
+	TestFixtures.check(res, "buildings.json loads", not kits.is_empty(), "%d kits in %s" % [kits.size(), ORACLE_PATH])
 	var bad: Array[String] = []
 	for id: String in ids:
 		if not kits.has(id):
@@ -101,15 +101,15 @@ static func _b1(res: Dictionary, kits: Dictionary, ids: PackedStringArray) -> vo
 	for key: String in kits:
 		if not key.contains("@") and not ids.has(key):
 			bad.append("%s not in building_ids" % key)
-	_flag(res, "B1 oracle and building_ids agree", bad, ids.size())
+	_flag(res, "oracle and building_ids agree", bad, ids.size())
 
-static func _b2_b3(res: Dictionary, kits: Dictionary, ids: PackedStringArray) -> void:
+static func _oracle_dims_parts(res: Dictionary, kits: Dictionary, ids: PackedStringArray) -> void:
 	var dims: Array[String] = []
 	var parts: Array[String] = []
 	var total: int = 0
 	PixelKitBuildingHelpers.fixed_r = R
 	for id: String in ids:
-		var m: PixelModel = _build(id, 0) if kits.has(id) else null
+		var m: PixelModel = build(id, 0) if kits.has(id) else null
 		if m == null:
 			continue
 		total += 1
@@ -126,39 +126,39 @@ static func _b2_b3(res: Dictionary, kits: Dictionary, ids: PackedStringArray) ->
 		if not _same(m.W, want["W"]) or not _same(m.D, want["D"]):
 			dims.append("%s W x D want %s x %s got %s x %s" % [id, str(want["W"]), str(want["D"]), str(m.W), str(m.D)])
 	PixelKitBuildingHelpers.fixed_r = -1.0
-	_flag(res, "B2 W and D equal the oracle", dims, total)
-	_flag(res, "B3 part count and first 3 parts equal the oracle", parts, total)
+	_flag(res, "W and D equal the oracle", dims, total)
+	_flag(res, "part count and first 3 parts equal the oracle", parts, total)
 
-static func _b4(res: Dictionary, ids: PackedStringArray) -> void:
+static func _ids_disjoint(res: Dictionary, ids: PackedStringArray) -> void:
 	var bad: Array[String] = []
-	var stage3: PackedStringArray = PixelKitBuilder.ids()
+	var kit_ids: PackedStringArray = PixelKitBuilder.ids()
 	for i: int in ids.size():
-		if (i > 0 and not ids[i - 1] < ids[i]) or stage3.has(ids[i]):
+		if (i > 0 and not ids[i - 1] < ids[i]) or kit_ids.has(ids[i]):
 			bad.append("%s unsorted, repeated or also in ids()" % ids[i])
-	_flag(res, "B4 building_ids sorted, unique, disjoint from ids", bad, ids.size())
+	_flag(res, "building_ids sorted, unique, disjoint from ids", bad, ids.size())
 
-static func _b5(res: Dictionary, ids: PackedStringArray, atlas: PixelAtlas, meshes: Dictionary) -> void:
+static func _build_deterministic(res: Dictionary, ids: PackedStringArray, atlas: PixelAtlas, meshes: Dictionary) -> void:
 	var bad: Array[String] = []
 	for id: String in ids:
-		var again: PixelModel = _build(id, 0)
+		var again: PixelModel = build(id, 0)
 		if not meshes.has(id) or again == null or _digest(_mesh(again, atlas)) != _digest(meshes[id] as ArrayMesh):
 			bad.append(id)
-	_flag(res, "B5 build is deterministic", bad, ids.size())
+	_flag(res, "build is deterministic", bad, ids.size())
 
 static func _differ(id: String, atlas: PixelAtlas) -> bool:
-	var a: PixelModel = _build(id, 0)
-	var b: PixelModel = _build(id, 1)
+	var a: PixelModel = build(id, 0)
+	var b: PixelModel = build(id, 1)
 	return a == null or b == null or _digest(_mesh(a, atlas)) != _digest(_mesh(b, atlas))
 
-static func _b6(res: Dictionary, ids: PackedStringArray, atlas: PixelAtlas) -> void:
+static func _variant_rules(res: Dictionary, ids: PackedStringArray, atlas: PixelAtlas) -> void:
 	var bad: Array[String] = []
 	if not ids.has("kt_falsefront") or not _differ("kt_falsefront", atlas):
 		bad.append("kt_falsefront variants equal or missing")
 	if not ids.has("hut") or _differ("hut", atlas):
 		bad.append("hut variants differ or missing")
-	_flag(res, "B6 variants differ for falsefront and match for hut", bad, 2)
+	_flag(res, "variants differ for falsefront and match for hut", bad, 2)
 
-static func _b7(res: Dictionary, atlas: PixelAtlas) -> void:
+static func _vertex_counts(res: Dictionary, atlas: PixelAtlas) -> void:
 	var bad: Array[String] = []
 	var rows: Array = [["card", PixelKitBuildingHelpers.card(5.0, 5.0, 0.0, 4.0, 3.0, "#ffffff", "pise_wall"), 4]]
 	var profs: Dictionary = {"cyl": PixelKitBuildingHelpers.cyl(2.0, 3.0), "cone": PixelKitBuildingHelpers.cone(2.0, 3.0),
@@ -175,9 +175,9 @@ static func _b7(res: Dictionary, atlas: PixelAtlas) -> void:
 		var got: int = _count(_mesh(m, atlas))
 		if got != int(row[2]) or got <= 0:
 			bad.append("%s verts want %d got %d" % [row[0], int(row[2]), got])
-	_flag(res, "B7 card and lathe vertex counts", bad, rows.size())
+	_flag(res, "card and lathe vertex counts", bad, rows.size())
 
-static func _b8(res: Dictionary, kits: Dictionary, ids: PackedStringArray, meshes: Dictionary) -> void:
+static func _baked_aabb(res: Dictionary, kits: Dictionary, ids: PackedStringArray, meshes: Dictionary) -> void:
 	if not MapTestFixtures.require_baked(res, "kits/hashes"):
 		return
 	var bad: Array[String] = []
@@ -205,18 +205,18 @@ static func _b8(res: Dictionary, kits: Dictionary, ids: PackedStringArray, meshe
 			if out > FRAME_UNIT or (gap > FRAME_UNIT and not is_dock) or low > LOW_TOL + sink:
 				bad.append("%s out %.2f gap %.2f low %.2f px, w %.1f d %.1f" % [id, out, gap, low, w, d])
 	var ok: bool = not ids.is_empty() and bad.is_empty()
-	TestFixtures.check(res, "B8 baked kit AABB within 2 px of the C25 frame", ok,
+	TestFixtures.check(res, "baked kit AABB within 2 px of the footprint frame", ok,
 			"max over %.2f px" % worst if ok else TestFixtures.detail(bad, ids.size(), "kits", 8))
 
-static func _b9(res: Dictionary, meshes: Dictionary) -> void:
+static func _vertex_cap(res: Dictionary, meshes: Dictionary) -> void:
 	var bad: Array[String] = []
 	for id: String in meshes:
 		var n: int = _count(meshes[id] as ArrayMesh)
 		if n > (WALLED_VERTS if id.begins_with("walled_core_") else 2000) or n == 0:
 			bad.append("%s %d verts" % [id, n])
-	_flag(res, "B9 max verts per kit <= 2000 (walled cores 6000)", bad, meshes.size())
+	_flag(res, "max verts per kit <= 2000 (walled cores 6000)", bad, meshes.size())
 
-static func _b10(res: Dictionary, meshes: Dictionary) -> void:
+static func _palette_copies(res: Dictionary, meshes: Dictionary) -> void:
 	var bad: Array[String] = []
 	var recolored: int = 0
 	var total: int = 0
@@ -235,11 +235,11 @@ static func _b10(res: Dictionary, meshes: Dictionary) -> void:
 					break
 			if a[Mesh.ARRAY_COLOR] != b[Mesh.ARRAY_COLOR]:
 				recolored += 1
-	TestFixtures.check(res, "B10 palette copies differ in COLOR only", total > 0 and bad.is_empty() and recolored > 0,
+	TestFixtures.check(res, "palette copies differ in COLOR only", total > 0 and bad.is_empty() and recolored > 0,
 		"%s; %d of %d copies recolored" % [TestFixtures.detail(bad, total, "copies", 8), recolored, total])
 
 #Dock "_l<n>" copies: the wl deck plank top sits DECK_TOP over the water line and one stair step spans plot top to deck.
-static func _b11(res: Dictionary, ids: PackedStringArray) -> void:
+static func _dock_deck(res: Dictionary, ids: PackedStringArray) -> void:
 	var bad: Array[String] = []
 	var total: int = 0
 	for id: String in ids:
@@ -248,7 +248,7 @@ static func _b11(res: Dictionary, ids: PackedStringArray) -> void:
 			continue
 		total += 1
 		var dy: float = PixelKitCivic.deck_rise(int(lv.substr(1)))
-		var m: PixelModel = _build(id, 0)
+		var m: PixelModel = build(id, 0)
 		if m == null:
 			bad.append("%s did not build" % id)
 			continue
@@ -264,7 +264,7 @@ static func _b11(res: Dictionary, ids: PackedStringArray) -> void:
 				stair = _shore_edge(plank, q)
 		if absf(deck + dy - PixelKitCivic.DECK_TOP) > 1.0 or not stair:
 			bad.append("%s deck top %.2f over water line, stair %s" % [id, deck + dy, str(stair)])
-	_flag(res, "B11 dock deck at the water line with a stair to the plot top", bad, total)
+	_flag(res, "dock deck at the water line with a stair to the plot top", bad, total)
 
 
 #The top step starts flush with the deck plank's shore end along the plank's long axis, so no gap opens at the plot edge.
@@ -279,16 +279,16 @@ static func _shore_edge(plank: PixelPart, step: PixelPart) -> bool:
 	return absf((sc - sl) - (pc - pl)) < 0.01 or absf((sc + sl) - (pc + pl)) < 0.01
 
 
-#B12 temples and landmarks: every id builds with parts, and W x D times TEXEL_K is the baked fort_layout footprint (the
-#exact landmark kits already hold MC:556's 2x).
-static func _b12_temples(res: Dictionary, meshes: Dictionary) -> void:
+#Temples and landmarks: every id builds with parts, and W x D times TEXEL_K is the baked fort_layout footprint (the
+#exact landmark kits already hold the 2x scale).
+static func _temple_kits(res: Dictionary, meshes: Dictionary) -> void:
 	var fl: Variant = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "fort_layout.json"))
 	var foot: Dictionary = {}
 	for e: Variant in (fl as Dictionary).get("elements", []) if fl is Dictionary else []:
 		foot[String((e as Dictionary).get("kit", ""))] = e
 	var bad: Array[String] = []
 	for id: String in PixelKitTemples.IDS:
-		var m: PixelModel = _build(id, 0)
+		var m: PixelModel = build(id, 0)
 		if m == null or m.parts.is_empty() or not meshes.has(id):
 			bad.append("%s no model or parts" % id)
 			continue
@@ -299,4 +299,4 @@ static func _b12_temples(res: Dictionary, meshes: Dictionary) -> void:
 		var d: float = float(foot[id]["d"])
 		if absf(m.W * MapConst.TEXEL_K - w) > FRAME_UNIT or absf(m.D * MapConst.TEXEL_K - d) > FRAME_UNIT:
 			bad.append("%s %s x %s px, fort_layout %s x %s" % [id, str(m.W * MapConst.TEXEL_K), str(m.D * MapConst.TEXEL_K), w, d])
-	_flag(res, "B12 temple and landmark kits build and match the fort_layout footprint", bad, PixelKitTemples.IDS.size())
+	_flag(res, "temple and landmark kits build and match the fort_layout footprint", bad, PixelKitTemples.IDS.size())

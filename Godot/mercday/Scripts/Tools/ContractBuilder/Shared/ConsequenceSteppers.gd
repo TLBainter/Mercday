@@ -11,7 +11,6 @@ const CAPTIONS: Dictionary = {"retry": "Retry", "hp": "HP", "ep": "EP", "mp": "M
 	"flaws": "Flaws"}
 const CAPTION_WIDTH: float = 60.0
 const ROW_GAP: int = 8
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
 const SCOPE_SIZE: Vector2 = Vector2(64.0, 30.0)
 
 var _steppers: Dictionary = {}
@@ -92,15 +91,7 @@ func _scope_pair(kind: String) -> HBoxContainer:
 	var group: ButtonGroup = ButtonGroup.new()
 	var buttons: Array = []
 	for scope: String in CheckSheet.CONSEQUENCE_SCOPES:
-		var toggle: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-		toggle.text = scope.capitalize()
-		toggle.kind = &"blue"
-		toggle.active_kind = &"orange"
-		toggle.min_size = SCOPE_SIZE
-		toggle.custom_minimum_size = SCOPE_SIZE
-		toggle.toggle_mode = true
-		toggle.button_group = group
-		toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var toggle: BevelButton = ToolBevelButton.make_radio(scope.capitalize(), group, SCOPE_SIZE)
 		toggle.toggled.connect(_on_scope_toggled)
 		pair.add_child(toggle)
 		buttons.append(toggle)

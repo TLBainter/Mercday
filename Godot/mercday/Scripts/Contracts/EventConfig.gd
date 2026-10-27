@@ -1,6 +1,7 @@
 class_name EventConfig
 
-#The Contracts.tsv Event Config cell grammar, "key=value; key=value": the builder writes it and stage 6 reads it.
+#The Contracts.tsv Event Config cell grammar, "key=value; key=value".
+#The builder writes it; EnemyTeamBuilder, ChaseResolver and OddsEstimator read it.
 
 const _PAIR_SEP := ";"
 const _KEY_SEP := "="
@@ -29,7 +30,7 @@ const FIELDS: Dictionary = {
 	],
 	"Prison Break": [],
 }
-#The four event rows stage 6 added to Events.tsv; the builder fixture sheet still lacks them.
+#Events.tsv rows the builder fixture sheet lacks.
 const PLANNED: Array[String] = ["Fight Bandits", "Military Battle", "Prison Break", "Chase"]
 
 

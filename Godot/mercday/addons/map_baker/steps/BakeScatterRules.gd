@@ -1,7 +1,7 @@
 @tool
 class_name BakeScatterRules extends MapBakeStep
 
-#Builds the scatter rules table (D3) from map-scatter.json and the two palette sources.
+#Builds the scatter rules table from map-scatter.json and the two palette sources.
 #Zones keep FOLIAGE_ZONES order, then one row per land class and the jungle row.
 
 const STAGE := 3
@@ -12,8 +12,6 @@ const FILTER_KEYS: PackedStringArray = ["cls", "clsNot", "tone", "nation", "regi
 
 
 func _init() -> void:
-	step_name = &"BakeScatterRules"
-	stage = STAGE
 	inputs = PackedStringArray([SCATTER_KEY, BakePalette.LAND_KEY, BakePalette.WATER_KEY])
 	outputs = PackedStringArray([OUT_KEY])
 
@@ -28,15 +26,9 @@ func run(ctx: MapBakeContext) -> bool:
 	if not String(packed["error"]).is_empty():
 		return ctx.fail("BakeScatterRules: " + String(packed["error"]))
 	var rules: Dictionary = build(d2, packed["table"])
-	ctx.put_value(OUT_KEY, rules)
-	var file: FileAccess = FileAccess.open(ctx.path_of(OUT_KEY + ".json"), FileAccess.WRITE)
-	if file == null:
-		return ctx.fail("BakeScatterRules: cannot write scatter_rules.json")
-	file.store_string(JSON.stringify(rules, "", false, true))
-	if file.get_error() != OK:
-		file.close()
-		return ctx.fail("BakeScatterRules: write failed scatter_rules.json")
-	file.close()
+	ctx.put_json(OUT_KEY, rules)
+	if ctx.failed:
+		return false
 	ctx.log("BakeScatterRules: %d zones, %d scat ids, %d flat ids" % [(rules["zones"] as Array).size(),
 		(rules["scat_ids"] as Array).size(), (rules["flat_ids"] as Array).size()])
 	return not ctx.failed

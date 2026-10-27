@@ -4,7 +4,7 @@ class_name TestFixtures
 
 
 const DECK_SIZE := 100
-#Difficulty then copies per 100 cards, in the order the designer set them.
+#Difficulty then copies per 100 cards; build_deck shuffles them.
 const DECK_CARDS: Array = [[3.0, 50], [2.5, 7], [3.5, 6], [2.0, 6], [4.0, 6],
 	[1.5, 10], [4.5, 10], [1.0, 3], [5.0, 2]]
 #The seed every Hiring suite pins the applicant draws to, so a reset lays down the same levels.
@@ -14,7 +14,7 @@ const INCOME_LABEL := "Fixture Income"
 
 
 #Counts one case into res and prints its PASS or FAIL line.
-static func check(res: Dictionary, label: String, passed: bool, why: String) -> void:
+static func check(res: Dictionary, label: String, passed: bool, why: String = "") -> void:
 	if passed:
 		res["pass"] = int(res["pass"]) + 1
 		print("PASS %s | %s" % [label, why])
@@ -23,13 +23,20 @@ static func check(res: Dictionary, label: String, passed: bool, why: String) -> 
 		print("FAIL %s | %s" % [label, why])
 
 
+#A case that could not run: printed and counted apart, never as a pass.
+static func skip(res: Dictionary, label: String, why: String) -> void:
+	res["skip"] = int(res.get("skip", 0)) + 1
+	print("SKIP %s | %s" % [label, why])
+
+
 #Prints the suite summary line and reports whether every case passed; a suite that ran no check fails.
 static func summarize(res: Dictionary, suite: String) -> bool:
 	var total: int = int(res["pass"]) + int(res["fail"])
+	var skipped: String = ", %d skipped" % int(res["skip"]) if int(res.get("skip", 0)) > 0 else ""
 	if total == 0:
-		print("%s TESTS SUMMARY: 0/0 passed, 0 failed (no checks: FAIL)" % suite)
+		print("%s TESTS SUMMARY: 0/0 passed, 0 failed%s (no checks: FAIL)" % [suite, skipped])
 		return false
-	print("%s TESTS SUMMARY: %d/%d passed, %d failed" % [suite, int(res["pass"]), total, int(res["fail"])])
+	print("%s TESTS SUMMARY: %d/%d passed, %d failed%s" % [suite, int(res["pass"]), total, int(res["fail"]), skipped])
 	return int(res["fail"]) == 0
 
 
@@ -54,7 +61,7 @@ static func reset_campaign() -> void:
 	CampaignKnowledge.clear()
 	RelationshipSystem.clear_tallies()
 	LifepathTally.clear()
-	LifepathProgression.clear()
+	LifepathProgression.team().clear()
 	CheckSystem.forced_rolls.clear()
 
 
@@ -121,9 +128,145 @@ static func fix_applicant_seed() -> void:
 	PromotionsManager.fixed_seed = APPLICANT_SEED
 
 
-#Empties the rolling penalties of both generators; long probe and batch runs call it once per trial.
+#Empties the rolling penalties of both generators and the mishap tally; long probe and batch runs call it once per trial.
 static func reset_generator_rolls() -> void:
 	RollingPenalties.clear_all()
+	MishapTally.reset()
+	MishapRoller.forced_d100 = -1
+
+
+#A paused new game started under seed_i after the generator rolls reset.
+static func new_game(seed_i: int = 7) -> void:
+	reset_generator_rolls()
+	seed(seed_i)
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	GameState.start_new_game()
+
+
+#Every file under dir whose extension is ext in any case, subfolders first; subfolders starting with skip_prefix
+#are left out.
+static func files_under(dir: String, ext: String, skip_prefix: String = "") -> Array[String]:
+	var out: Array[String] = []
+	var d: DirAccess = DirAccess.open(dir)
+	if d == null:
+		return out
+	for sub: String in d.get_directories():
+		var sub_path: String = dir.path_join(sub)
+		if skip_prefix != "" and sub_path.begins_with(skip_prefix):
+			continue
+		out.append_array(files_under(sub_path, ext, skip_prefix))
+	for f: String in d.get_files():
+		if f.get_extension().to_lower() == ext:
+			out.append(dir.path_join(f))
+	return out
+
+
+#True when a and b match in their 8-bit red, green and blue.
+static func same_rgb(a: Color, b: Color) -> bool:
+	return a.r8 == b.r8 and a.g8 == b.g8 and a.b8 == b.b8
+
+
+#Pixel test for count_pixels: any alpha above zero.
+static func is_opaque(_x: int, _y: int, px: Color) -> bool:
+	return px.a > 0.0
+
+
+#Counts the pixels of img that test(x, y, pixel) accepts.
+static func count_pixels(img: Image, test: Callable) -> int:
+	var total: int = 0
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			if test.call(x, y, img.get_pixel(x, y)):
+				total += 1
+	return total
+
+
+#A key event for keycode, pressed unless pressed is false.
+static func key_event(keycode: Key, pressed: bool = true, unicode: int = 0) -> InputEventKey:
+	var k := InputEventKey.new()
+	k.keycode = keycode
+	k.pressed = pressed
+	k.unicode = unicode
+	return k
+
+
+#Key tests push the event through the viewport because _unhandled_key_input is an engine virtual.
+static func push_key(host: Node, event: InputEventKey) -> void:
+	host.get_viewport().push_input(event)
+	await host.get_tree().process_frame
+
+
+#An Esc the way the keyboard sends it, so the topmost frame answers it.
+static func push_cancel(host: Node) -> void:
+	var event := InputEventAction.new()
+	event.action = &"ui_cancel"
+	event.pressed = true
+	host.get_viewport().push_input(event)
+
+
+#A RandomNumberGenerator seeded with seed_value.
+static func rng(seed_value: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	return r
+
+
+#Stops the clock's own ticking and sets PLAY; the result goes back to release_clock.
+static func hold_clock() -> bool:
+	var ticking: bool = GameState.clock.is_processing()
+	GameState.clock.set_process(false)
+	GameState.set_speed(ClockRunner.Speed.PLAY)
+	return ticking
+
+
+static func release_clock(ticking: bool) -> void:
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	GameState.clock.set_process(ticking)
+
+
+#Passes when time is held at PAUSE, or free at PLAY when want_held is false, and extra_ok holds.
+static func check_time_held(res: Dictionary, label: String, want_held: bool, extra_ok: bool = true) -> void:
+	var speed: int = ClockRunner.Speed.PAUSE if want_held else ClockRunner.Speed.PLAY
+	check(res, label, extra_ok and GameState.is_time_held() == want_held and GameState.clock.speed == speed,
+		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+
+
+#The merc's first gain record, or an empty Dictionary when it has none.
+static func first_gain(merc: MercenaryData) -> Dictionary:
+	return merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+
+
+#Queues count forced d100 results of value on CheckSystem.
+static func force_rolls(value: int, count: int = 1) -> void:
+	for _i: int in range(count):
+		CheckSystem.forced_rolls.append(value)
+
+
+static func near(a: float, b: float, eps: float) -> bool:
+	return absf(a - b) <= eps
+
+
+#Within tol of the larger magnitude, or of 1.0 when both are smaller.
+static func near_rel(a: float, b: float, tol: float) -> bool:
+	return absf(a - b) <= tol * maxf(1.0, maxf(absf(a), absf(b)))
+
+
+#Total occurrences of needle across the lines.
+static func count_hits(lines: Array, needle: String) -> int:
+	var n: int = 0
+	for line: String in lines:
+		n += line.count(needle)
+	return n
+
+
+#True when both arrays hold the same items in order, compared as text.
+static func same_text(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i: int in range(a.size()):
+		if str(a[i]) != str(b[i]):
+			return false
+	return true
 
 
 #Flat exterior field dim cells square and 24 high.
@@ -170,6 +313,15 @@ static func cavern_field(w: int, l: int, ceilings: Dictionary) -> BattlefieldAre
 	return f
 
 
+#An open cavern rectangle inset one cell from the border, every cell at the same clear height.
+static func cavern_room(w: int, l: int, clear: float) -> BattlefieldArea:
+	var ceilings: Dictionary = {}
+	for y: int in range(1, l - 1):
+		for x: int in range(1, w - 1):
+			ceilings[Vector2i(x, y)] = clear
+	return cavern_field(w, l, ceilings)
+
+
 #Armor that halves the swim stat, forbids swimming outright, or does neither.
 static func swim_armor(halve: bool, cannot: bool) -> ArmorData:
 	var a := ArmorData.new()
@@ -187,11 +339,20 @@ static func field_state(field: BattlefieldArea, mercs: Array[MercenaryData]) -> 
 
 
 #True when one of the lines contains text.
-static func has_line(lines: Array[String], text: String) -> bool:
+static func has_line(lines, text: String) -> bool:
 	for line: String in lines:
 		if line.contains(text):
 			return true
 	return false
+
+
+#The names of the mercs in this list, skipping empty slots.
+static func merc_names(mercs: Array) -> Array[String]:
+	var out: Array[String] = []
+	for merc: MercenaryData in mercs:
+		if merc != null:
+			out.append(merc.merc_name)
+	return out
 
 
 #How many of the lines contain needle, or start with it when prefix_only is set.
@@ -289,7 +450,7 @@ static func city_gen(tier: String, seed_i: int, area_row: String) -> Battlefield
 	seed(seed_i)
 	var ctx := GenerationContext.new()
 	ctx.city_tier = tier
-	return BattlefieldArea.generate_random(null, ctx, "City", DataManager.get_area_by_name(area_row))
+	return MapFactory.generate_random(null, ctx, "City", DataManager.get_area_by_name(area_row))
 
 
 #Caverns rolled from seeds 1..count, so every case that reads them sees the same maps.
@@ -298,7 +459,7 @@ static func seeded_caverns(count: int) -> Array[BattlefieldArea]:
 	for i: int in range(count):
 		seed(i + 1)
 		var ctx := GenerationContext.new()
-		out.append(BattlefieldArea.generate_random(null, ctx, "Cavern"))
+		out.append(MapFactory.generate_random(null, ctx, "Cavern"))
 	return out
 
 
@@ -307,7 +468,7 @@ static func seeded_tavern(seed_i: int) -> BattlefieldArea:
 	seed(seed_i)
 	var ctx := GenerationContext.new()
 	var area_data: Dictionary = DataManager.get_area_by_name("Tavern")
-	return BattlefieldArea.generate_random(null, ctx, String(area_data.get("type", "Interior")), area_data)
+	return MapFactory.generate_random(null, ctx, String(area_data.get("type", "Interior")), area_data)
 
 
 static func index(i: int, total: int) -> String:
@@ -389,13 +550,6 @@ static func ensure_gen_dir(sub_dir: String) -> void:
 	EncounterLogger.ensure_dir()
 	DirAccess.make_dir_recursive_absolute(
 		ProjectSettings.globalize_path(EncounterLogger.LOG_DIR + "/" + sub_dir))
-
-
-#Writes the viewer page and the level dump of map i into the batch subfolder.
-static func dump_gen(field: BattlefieldArea, sub_dir: String, i: int) -> void:
-	var stem: String = "%s/%s/%s_%03d" % [EncounterLogger.LOG_DIR, sub_dir, sub_dir, i]
-	HtmlWireframeGenerator.save(field, stem)
-	LevelDumpWriter.save(field, stem)
 
 
 #One line per dumped map beside the dumps themselves.
@@ -500,11 +654,7 @@ static func req(subject: String, op: String, value: String, conj: String = "") -
 
 #A lifepath built in code, for requirement shapes no Lifepaths.tsv row carries.
 static func hand(reqs: Array[Dictionary]) -> LifepathData:
-	var lp := LifepathData.new()
-	lp.event_type = "Experienced"
-	lp.event_name = "TEST Hand"
-	lp.requirements.assign(reqs)
-	return lp
+	return lifepath_stub("TEST Hand", "", reqs)
 
 
 static func ok(merc: MercenaryData, run: ContractRun, subject: String, op: String, value: String) -> bool:
@@ -538,6 +688,26 @@ static func battle_state(a: Array[MercenaryData], b: Array[MercenaryData],
 		field: BattlefieldArea = null) -> BattleState:
 	var st: BattleState = BattleState.create(a, b, null)
 	st.battlefield = field if field != null else exterior_field()
+	return st
+
+
+#Two-team state on this field without the create() resets; the caller places every unit itself.
+static func bare_state(field: BattlefieldArea, a: Array, b: Array) -> BattleState:
+	var st := BattleState.new()
+	st.battlefield = field
+	st.teams = [a, b]
+	for ti: int in range(st.teams.size()):
+		for m: MercenaryData in (st.teams[ti] as Array):
+			st._merc_team_index[m] = ti
+	return st
+
+
+#One unit a side on this field, each seated at its own cell.
+static func seat_pair(field: BattlefieldArea, a: MercenaryData, a_pos: Vector3i, b: MercenaryData,
+		b_pos: Vector3i) -> BattleState:
+	var st: BattleState = bare_state(field, [a], [b])
+	st.set_pos3(a, a_pos)
+	st.set_pos3(b, b_pos)
 	return st
 
 
@@ -595,6 +765,11 @@ static func perk(trait_name: String, dsl: String, source: String = "") -> TraitD
 	td.trait_source = source
 	td.effect_dsl = dsl
 	return td
+
+
+#Adds one to counts[key].
+static func bump(counts: Dictionary, key: Variant) -> void:
+	counts[key] = int(counts.get(key, 0)) + 1
 
 
 #An ArmorData with each given field set on it.
@@ -707,6 +882,15 @@ static func generated_team(size: int, level: int, catch_up: bool = false) -> Arr
 	return team
 
 
+#One generated merc at this level; the forced level the generator had before is put back.
+static func merc_at_level(level: int, index: int = 0) -> MercenaryData:
+	var previous_level: int = MercGenerator.forced_level
+	MercGenerator.forced_level = level
+	var merc: MercenaryData = MercGenerator.generate(index)
+	MercGenerator.forced_level = previous_level
+	return merc
+
+
 #Hires count more generated mercs at this level the way start_new_game signs its own and returns them; state is a
 #GameState instance a suite runs on its own, the autoload when null.
 static func add_mercs(count: int, level: int = 1, state: Node = null) -> Array[MercenaryData]:
@@ -714,11 +898,8 @@ static func add_mercs(count: int, level: int = 1, state: Node = null) -> Array[M
 	var added: Array[MercenaryData] = []
 	if count <= 0:
 		return added
-	var previous_level: int = MercGenerator.forced_level
 	for _i: int in range(count):
-		MercGenerator.forced_level = level
-		var merc: MercenaryData = MercGenerator.generate(int(target.mercs.size()))
-		MercGenerator.forced_level = previous_level
+		var merc: MercenaryData = merc_at_level(level, int(target.mercs.size()))
 		target.hire(merc)
 		added.append(merc)
 	GuildRoster.set_roster(target.mercs)
@@ -746,3 +927,75 @@ static func register_stub(lp: LifepathData) -> LifepathData:
 
 static func unregister_stub(lp: LifepathData) -> void:
 	(DataManager.lifepaths_by_category.get("Experienced", []) as Array).erase(lp)
+
+
+#Strips weapons, ammo and armor so a test can lay down its own gear.
+static func clear_gear(merc: MercenaryData) -> void:
+	merc.equipped_weapon = null
+	merc.offhand_weapon = null
+	var kept: Array = []
+	for entry: Dictionary in merc.inventory:
+		if entry.get("type") != "weapon":
+			kept.append(entry)
+	merc.inventory = kept
+	merc.ammo_inventory = {}
+	merc.ammo_loaded = 0
+	merc.ammo_loaded_type = ""
+	merc.equipped_armor = null
+
+
+#The rest action this merc wants most; ties keep the list order and an all-zero table picks none.
+static func rest_choice(kind: String, merc: MercenaryData) -> String:
+	return RestActions._pick(kind, RestActions._score_all(kind, merc, {}))
+
+
+#"Furlough 4/10 d": whole idle days so far over the days the Furlough needs; "" outside a counting window.
+static func furlough_note(merc: MercenaryData, now: int) -> String:
+	if merc == null or merc.idle_since_minute < 0:
+		return ""
+	var need: int = RestSystem.rest_minutes(merc, RestSystem.FURLOUGH_MINUTES)
+	var day: float = float(CampaignClock.MINUTES_PER_DAY)
+	var done: int = int(floor(float(mini(now - merc.idle_since_minute, need)) / day))
+	return "Furlough %d/%d d" % [done, int(ceil(float(need) / day))]
+
+
+static func level_up_summary(merc: MercenaryData) -> String:
+	if merc == null or merc.level_up_log.is_empty():
+		return "(none)"
+	var parts: PackedStringArray = PackedStringArray()
+	for entry: Dictionary in merc.level_up_log:
+		parts.append("L%d %s: %s" % [int(entry.get("level", 0)), str(entry.get("option", "")),
+			str(entry.get("detail", ""))])
+	return ", ".join(parts)
+
+
+static func level_up_counters(merc: MercenaryData) -> String:
+	if merc == null:
+		return ""
+	return "skill %d, tradition %d, class trees %d, banked XP %d" % [merc.skill_points,
+		merc.tradition_skill_points, merc.class_skill_trees, merc.banked_experience_points]
+
+
+#Counts emissions of one signal whatever it carries; stop() disconnects it and resume() connects it again.
+class SignalCount:
+	var count: int = 0
+	var _sig: Signal
+
+	func _init(sig: Signal) -> void:
+		_sig = sig
+		resume()
+
+	func resume() -> void:
+		if not _sig.is_connected(_hit):
+			_sig.connect(_hit)
+
+	func stop() -> void:
+		if _sig.is_connected(_hit):
+			_sig.disconnect(_hit)
+
+	func _hit(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
+		count += 1
+
+
+static func count_signal(sig: Signal) -> SignalCount:
+	return SignalCount.new(sig)

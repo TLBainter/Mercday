@@ -5,9 +5,7 @@ class_name ResourceBar extends VBoxContainer
 
 const EMPTY_COLOR: Color = GuiColors.BLUE_LO
 const TRACK_COLOR: Color = GuiColors.INK
-const CELL_HEIGHT_PX: int = 4
 const MIN_CELL_WIDTH: int = 2
-const GAP_PX: int = 1
 const TRACK_HEIGHT: int = 16
 const TRACK_INSET: float = 2.0
 const CELL_GAP: float = 2.0
@@ -29,13 +27,9 @@ const CELL_GAP: float = 2.0
 	set(value):
 		max_value = value
 		_refresh()
-@export var fill_color: Color = Color("#d6453d"):
+@export var fill_color: Color = GuiColors.HP_RED:
 	set(value):
 		fill_color = value
-		_refresh()
-@export var pixel_scale: int = 2:
-	set(value):
-		pixel_scale = value
 		_refresh()
 #Off when the host row prints its own name and reading beside the cells.
 @export var show_head: bool = true:

@@ -29,7 +29,7 @@ static func open() -> MapBakeManifest:
 	return MapBakeManifest.new()
 
 
-#Drops entries of steps that no longer exist.
+#Drops entries of steps missing from the current step list.
 func prune(live: PackedStringArray) -> void:
 	for key: String in steps.keys():
 		if not live.has(key):
@@ -44,7 +44,7 @@ func is_current(step: MapBakeStep, ctx: MapBakeContext) -> bool:
 	if entry.get("script", "") != _script_md5(step):
 		return false
 	var recorded: Dictionary = entry.get("inputs", {})
-	for key: String in step.inputs + step.optional:
+	for key: String in step.needs():
 		if recorded.get(key, "") != _md5(ctx, key):
 			return false
 	var outs: Dictionary = entry.get("outputs", {})
@@ -59,7 +59,7 @@ func is_current(step: MapBakeStep, ctx: MapBakeContext) -> bool:
 #Output bytes are -1 for a key with no file (in-memory only), which keeps the step from ever counting as current.
 func record(step: MapBakeStep, ctx: MapBakeContext, ms: int) -> void:
 	var ins: Dictionary = {}
-	for key: String in step.inputs + step.optional:
+	for key: String in step.needs():
 		ins[key] = _md5(ctx, key)
 	var outs: Dictionary = {}
 	for key: String in step.outputs + step.modifies:

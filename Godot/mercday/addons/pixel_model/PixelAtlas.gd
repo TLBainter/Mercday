@@ -4,7 +4,9 @@ class_name PixelAtlas extends Resource
 #Atlas rects read from the JSON of record; save_rects writes edits and splits back in the original key order.
 
 const AJ: String = "res://Art/Map/Atlases/atlas_map_elements.json"
-const SUBS: Dictionary = {&"pise_plain": [&"pise_wall", Rect2i(3, 3, 1, 1)]}
+#The window-free pise texel that pisePlain() and the pise door patch draw.
+const PISE_SUB: Rect2i = Rect2i(3, 3, 1, 1)
+const SUBS: Dictionary = {&"pise_plain": [&"pise_wall", PISE_SUB]}
 
 @export var json_path: String = AJ
 var texture: Texture2D
@@ -13,11 +15,20 @@ var entries: Dictionary
 var _doc: Dictionary
 var _warned: Dictionary
 
+static var _shared: PixelAtlas = null
+
 
 static func load_default() -> PixelAtlas:
 	var a: PixelAtlas = PixelAtlas.new()
 	a.reload()
 	return a
+
+
+#One read-only default atlas kept for the mesh kits that never edit it.
+static func shared() -> PixelAtlas:
+	if _shared == null:
+		_shared = load_default()
+	return _shared
 
 
 func reload() -> void:
@@ -61,16 +72,25 @@ func rect_of(id: StringName) -> Rect2i:
 	return Rect2i(rect_of(e.parent).position + e.rect.position, e.rect.size)
 
 
-func split(id: StringName, at: int, vertical: bool) -> StringName:
+#Id of the sub rect split would add, or &"" when at falls outside the rect of id.
+func split_id(id: StringName, at: int, vertical: bool) -> StringName:
 	var e: PixelAtlasEntry = entry(id)
 	if e == null or at <= 0 or at >= (e.rect.size.x if vertical else e.rect.size.y):
-		push_error("PixelAtlas: cannot split %s at %d" % [id, at])
 		return &""
 	var n: int = 1
 	while entries.has(StringName("%s_s%d" % [id, n])):
 		n += 1
+	return StringName("%s_s%d" % [id, n])
+
+
+func split(id: StringName, at: int, vertical: bool) -> StringName:
+	var sid: StringName = split_id(id, at, vertical)
+	if sid == &"":
+		push_error("PixelAtlas: cannot split %s at %d" % [id, at])
+		return &""
+	var e: PixelAtlasEntry = entries[id]
 	var off: Vector2i = Vector2i(at, 0) if vertical else Vector2i(0, at)
-	var s: PixelAtlasEntry = _add_sub(StringName("%s_s%d" % [id, n]), id, Rect2i(off, e.rect.size - off), true)
+	var s: PixelAtlasEntry = _add_sub(sid, id, Rect2i(off, e.rect.size - off), true)
 	if vertical:
 		e.rect.size.x = at
 	else:

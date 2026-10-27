@@ -41,7 +41,7 @@ const CREW_ROSTER: int = 3
 
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	await host.get_tree().process_frame
 	var viewer: PromotionsViewer = VIEWER.instantiate() as PromotionsViewer
 	host.add_child(viewer)
@@ -74,12 +74,6 @@ static func run(host: Node) -> bool:
 	return TestFixtures.summarize(res, "GUI ADS")
 
 
-#A new game with no campaigns and one entitlement table laid over a bare Enterprise plan.
-static func _fresh(ent: Dictionary = {}) -> void:
-	GuiPromoTests._fresh(ent)
-	GameState.bank_notes = BANK
-
-
 #Seven campaigns launched on staggered days, the clock then run on to BOARD_DAY: 1 Flyers 5 days (run
 #out), 2 Radio Infinite, 3 Flyers 30 days, 4 Radio 10 days and 5 Word of Mouth 10 days launched on one
 #day, 6 a 14 day Flyers guild promo and 7 Radio 25 days a day old. The bank is put back at BANK.
@@ -90,6 +84,9 @@ static func lay_board() -> void:
 	for merc: MercenaryData in TestFixtures.add_mercs(2):
 		crew.append(merc.merc_uid)
 	GameState.bank_notes = BANK * 10
+	#The start permit sits at Kahfald (11); the board's ads still go out to location 0.
+	if not LegalManager.permits.has(0):
+		LegalManager.permits[0] = {"ops": true, "tele": false}
 	_launch({"type": &"flyers", "days": 5})
 	SubscriptionManager.set_entitlements({"maxPromoDays": SubscriptionManager.PROMO_DAYS_INFINITE})
 	_launch({"type": &"radio", "infinite": true})
@@ -118,7 +115,7 @@ static func lay_board() -> void:
 	GameState.bank_notes = BANK
 
 
-#Lands one job applicant per listed campaign id, in order, the way the old three day arrivals fell.
+#Lands one job applicant per listed campaign id, in order.
 static func _land(ids: Array[int]) -> void:
 	for id: int in ids:
 		PromotionsManager.land_applicant(PromotionsManager.campaign_of(id))
@@ -129,16 +126,9 @@ static func _launch(spec: Dictionary) -> void:
 		push_error("lay_board could not launch %s" % [spec])
 
 
-#Every method and both tabs bought, with promos capped at a month.
-static func _full_ent() -> Dictionary:
-	var out: Dictionary = GuiPromoTests._launch_ent()
-	out["adRadio"] = true
-	return out
-
-
 #The full table with the given keys set over it.
 static func _ent_with(overrides: Dictionary) -> Dictionary:
-	var out: Dictionary = _full_ent()
+	var out: Dictionary = GuiFixtures.FULL_ENT.duplicate()
 	out.merge(overrides, true)
 	return out
 
@@ -176,9 +166,9 @@ static func _ordered(viewer: PromotionsViewer, up: bool) -> bool:
 	return ids.size() > 1
 
 
-#Case 1: the two tabs, the heading each one carries and the campaigns behind it.
+#The two tabs, the heading each one carries and the campaigns behind it.
 static func _case_tabs(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	TestFixtures.check(res, "the window opens on Job Ads under its own heading",
@@ -189,7 +179,7 @@ static func _case_tabs(res: Dictionary, viewer: PromotionsViewer) -> void:
 		viewer.tab_button(PromotionsViewer.JOB_KEY).active
 		and not viewer.tab_button(PromotionsViewer.PROMO_KEY).active, "job is active")
 	var guild_tab: TabButton = viewer.tab_button(PromotionsViewer.PROMO_KEY)
-	TestFixtures.check(res, "both tabs carry the caption and the hover line of the prototype",
+	TestFixtures.check(res, "both tabs carry the caption and the hover line of the design",
 		viewer.tab_button(PromotionsViewer.JOB_KEY).label == PromotionsViewer.JOB_TITLE
 		and viewer.tab_button(PromotionsViewer.JOB_KEY).description == "Ads that bring mercs to your door"
 		and guild_tab.label == PromotionsViewer.PROMO_TITLE
@@ -225,9 +215,9 @@ static func _case_tabs(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 
 
-#Case 2: the block a tab the guild has not bought shows, and what it offers to sell.
+#The block a tab the guild has not bought shows, and what it offers to sell.
 static func _case_mode_lock(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh()
+	GuiFixtures.fresh_ads()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	TestFixtures.check(res, "a bare plan locks the Job Ads tab and hides the header tools",
 		viewer.mode_locked() and viewer.lock_shown() and not viewer.toolbar_shown()
@@ -254,7 +244,7 @@ static func _case_mode_lock(res: Dictionary, viewer: PromotionsViewer) -> void:
 		and promo_lock.upgrade_id == "guildpromo" and promo_lock.tier == 1
 		and promo_lock.tiers == 4, "%s tier %d of %d" % [promo_lock.upgrade, promo_lock.tier,
 		promo_lock.tiers])
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	SubscriptionManager.set_entitlements({"guildPromo": false})
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
@@ -266,7 +256,7 @@ static func _case_mode_lock(res: Dictionary, viewer: PromotionsViewer) -> void:
 	TestFixtures.check(res, "Job Postings alone leaves the Guild tab locked",
 		viewer.mode_locked() and viewer.lock_shown() and viewer.card_count() == 0,
 		viewer.lock_block().text())
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	SubscriptionManager.set_entitlements({"jobPostings": false})
 	viewer.open_tab(PromotionsViewer.PROMO_KEY)
@@ -278,7 +268,7 @@ static func _case_mode_lock(res: Dictionary, viewer: PromotionsViewer) -> void:
 	TestFixtures.check(res, "Guild Promotion alone leaves the Job tab locked",
 		viewer.mode_locked() and viewer.lock_block().text() == "Job Postings are locked.",
 		viewer.lock_block().text())
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	var job_open: bool = not viewer.mode_locked()
 	viewer.open_tab(PromotionsViewer.PROMO_KEY)
@@ -286,13 +276,13 @@ static func _case_mode_lock(res: Dictionary, viewer: PromotionsViewer) -> void:
 		job_open and not viewer.mode_locked() and not viewer.lock_shown(), "both tabs are open")
 	TestFixtures.check(res, "an unknown mode key has no lock row to show",
 		PromotionsManager.mode_lock("nonsense").is_empty()
-		and not PromotionsManager.mode_unlocked("nonsense", _full_ent()), "no such tab")
+		and not PromotionsManager.mode_unlocked("nonsense", GuiFixtures.FULL_ENT), "no such tab")
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 
 
-#Case 3: the count line, the two show toggles and the empty lines under them.
+#The count line, the two show toggles and the empty lines under them.
 static func _case_counts(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.set_filter(AdsToolbar.DEFAULT_CONCLUDED, AdsToolbar.DEFAULT_INFINITE)
@@ -349,9 +339,9 @@ static func _case_counts(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.set_filter(AdsToolbar.DEFAULT_CONCLUDED, AdsToolbar.DEFAULT_INFINITE)
 
 
-#Case 4: the five header sorts, each one read in both directions.
+#The five header sorts, each one read in both directions.
 static func _case_sorts(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.set_filter(AdsToolbar.DEFAULT_CONCLUDED, AdsToolbar.DEFAULT_INFINITE)
@@ -388,9 +378,9 @@ static func _case_sorts(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.pick_sort(PromotionsManager.CAMPAIGN_SORT_DEFAULT)
 
 
-#Case 5: what one campaign card says, for a fixed ad, an Infinite one, a crew ad and a dead one.
+#What one campaign card says, for a fixed ad, an Infinite one, a crew ad and a dead one.
 static func _case_cards(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.set_filter(true, true)
@@ -413,7 +403,7 @@ static func _case_cards(res: Dictionary, viewer: PromotionsViewer) -> void:
 	TestFixtures.check(res, "a job ad counts its applicants and offers to show them",
 		fixed.results_caption() == CampaignCard.JOB_RESULTS and fixed.results_text() == "4"
 		and fixed.has_view() and fixed.has_end(), fixed.results_text())
-	TestFixtures.check(res, "the End control is the underlined red link of the prototype",
+	TestFixtures.check(res, "the End control is the underlined red link of the design",
 		fixed.end_button.get_class() == "LinkButton"
 		and fixed.end_button.underline == LinkButton.UNDERLINE_MODE_ALWAYS
 		and fixed.end_button.get_theme_color(&"font_color") == CampaignCard.END_COLOR
@@ -498,9 +488,9 @@ static func _case_cards(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.set_filter(AdsToolbar.DEFAULT_CONCLUDED, AdsToolbar.DEFAULT_INFINITE)
 
 
-#Case 5b: the contract board a promo's View Contracts opens, held to that campaign's postings.
+#The contract board a promo's View Contracts opens, held to that campaign's postings.
 static func _case_contract_board(res: Dictionary, host: Node) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	var military: Array[String] = ["Military"]
 	var anywhere: Array[String] = []
@@ -542,9 +532,9 @@ static func _entry_ids(views: Array[ContractView]) -> Array[int]:
 	return out
 
 
-#Case 6: the End Campaign dialog, with a refund, without one and on an ad nobody can end.
+#The End Campaign dialog, with a refund, without one and on an ad nobody can end.
 static func _case_end_flow(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.set_filter(true, true)
@@ -606,9 +596,9 @@ static func _case_end_flow(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.set_filter(AdsToolbar.DEFAULT_CONCLUDED, AdsToolbar.DEFAULT_INFINITE)
 
 
-#Case 7: what the New Campaign builder holds the moment it opens.
+#What the New Campaign builder holds the moment it opens.
 static func _case_builder(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -677,9 +667,9 @@ static func _case_builder(res: Dictionary, viewer: PromotionsViewer) -> void:
 
 
 
-#Case 8: the Campaign Type column, its locks and the Effect the boost lifts.
+#The Campaign Type column, its locks and the Effect the boost lifts.
 static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -691,7 +681,7 @@ static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
 		keys.append(rows[i].key())
 		stars_ok = stars_ok and is_equal_approx(rows[i].quality(), float(i + 1))
 		layer_ok = layer_ok and rows[i].z_index == TypeRow.TOP_Z - i
-	TestFixtures.check(res, "the five methods stand in the design prototype order",
+	TestFixtures.check(res, "the five methods stand in the design order",
 		keys == CampaignTypeDefs.keys() and rows.size() == 5, "%s" % [keys])
 	TestFixtures.check(res, "each method keeps its quality stars and its own layer",
 		stars_ok and layer_ok, "stars %s layers %s" % [stars_ok, layer_ok])
@@ -724,7 +714,7 @@ static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
 	TestFixtures.check(res, "no Marketing Agency means no boost header",
 		not builder.boost_label.visible, "boost header is down")
 	builder.press_close()
-	_fresh(_ent_with({"adBoost": BOOST}))
+	GuiFixtures.fresh_ads(_ent_with({"adBoost": BOOST}))
 	viewer.press_new()
 	TestFixtures.check(res, "the boost header names the lift the agency gives",
 		builder.boost_label.visible
@@ -736,7 +726,7 @@ static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
 		and builder.type_row(&"wom").effect_line() == "Varies",
 		builder.type_row(&"flyers").effect_line())
 	builder.press_close()
-	_fresh(_ent_with({"adRadio": false}))
+	GuiFixtures.fresh_ads(_ent_with({"adRadio": false}))
 	viewer.press_new()
 	var radio: TypeRow = builder.type_row(&"radio")
 	builder.pick_type(&"radio")
@@ -748,7 +738,7 @@ static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
 		radio.lock_button().upgrade_id == "promomethods" and radio.lock_button().tier == 2
 		and radio.lock_button().tiers == 3, radio.lock_button().upgrade_id)
 	builder.press_close()
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.PROMO_KEY)
 	viewer.press_new()
 	builder.pick_type(&"direct")
@@ -761,9 +751,9 @@ static func _case_types(res: Dictionary, viewer: PromotionsViewer) -> void:
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 
 
-#Case 9: the duration stepper, its units, the cap they ride on and the Infinite bill.
+#The duration stepper, its units, the cap they ride on and the Infinite bill.
 static func _case_duration(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -827,14 +817,14 @@ static func _case_duration(res: Dictionary, viewer: PromotionsViewer) -> void:
 		and builder.chip_label.text == "Billed monthly on the %s" % bill_on,
 		"%d days | %s | %d" % [gap, builder.cost_note_text(), builder.cost()])
 	builder.press_close()
-	_fresh(_ent_with({"maxPromoDays": 10}))
+	GuiFixtures.fresh_ads(_ent_with({"maxPromoDays": 10}))
 	viewer.press_new()
 	TestFixtures.check(res, "a ten day cap keeps months shut and cuts the day count",
 		picker.row_locked(CampaignTypeDefs.UNIT_MONTHS)
 		and not picker.row_locked(CampaignTypeDefs.UNIT_WEEKS)
 		and dur.max_quantity() == 10 and dur.hint_text() == "Up to 10 days", dur.hint_text())
 	builder.press_close()
-	_fresh(_infinite_ent())
+	GuiFixtures.fresh_ads(_infinite_ent())
 	viewer.press_new()
 	builder.pick_type(&"radio")
 	builder.pick_unit(CampaignTypeDefs.UNIT_INFINITE)
@@ -884,9 +874,9 @@ static func _case_duration(res: Dictionary, viewer: PromotionsViewer) -> void:
 		steps.is_empty(), "%s" % [steps])
 
 
-#Case 10: the merc filters a job ad targets with.
+#The merc filters a job ad targets with.
 static func _case_job_target(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -929,7 +919,7 @@ static func _case_job_target(res: Dictionary, viewer: PromotionsViewer) -> void:
 		panel.active_total() == 0 and builder.draft().filters.has(&"salary"),
 		"%d rows active" % [panel.active_total()])
 	builder.press_close()
-	_fresh(_ent_with({"hiringDiscrim": true}))
+	GuiFixtures.fresh_ads(_ent_with({"hiringDiscrim": true}))
 	viewer.press_new()
 	TestFixtures.check(res, "the same row opens once the plan carries it",
 		not builder.job_panel().section_for("ancestry").is_locked(),
@@ -937,9 +927,9 @@ static func _case_job_target(res: Dictionary, viewer: PromotionsViewer) -> void:
 	builder.press_close()
 
 
-#Case 11: who a Guild Promo campaign reaches, and the rows the plan or the law shuts.
+#Who a Guild Promo campaign reaches, and the rows the plan or the law shuts.
 static func _case_guild_target(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.PROMO_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -1023,9 +1013,9 @@ static func _case_guild_target(res: Dictionary, viewer: PromotionsViewer) -> voi
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 
 
-#Case 12: the Word of Mouth crew, the seats Odd Jobs sells and the pay it takes.
+#The Word of Mouth crew, the seats Odd Jobs sells and the pay it takes.
 static func _case_crew(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	TestFixtures.add_mercs(CREW_ROSTER - GameState.mercs.size())
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
@@ -1055,7 +1045,7 @@ static func _case_crew(res: Dictionary, viewer: PromotionsViewer) -> void:
 		builder.cost() == 80 and builder.reason_text() == ""
 		and builder.draft().pay_per == 40, "%d notes" % [builder.cost()])
 	builder.press_close()
-	_fresh(_ent_with({"oddJobs": 0}))
+	GuiFixtures.fresh_ads(_ent_with({"oddJobs": 0}))
 	viewer.press_new()
 	builder.pick_type(&"wom")
 	TestFixtures.check(res, "with no Odd Job seats the method itself stays shut",
@@ -1064,18 +1054,16 @@ static func _case_crew(res: Dictionary, viewer: PromotionsViewer) -> void:
 	builder.press_close()
 
 
-#Case 13: every reason the footer gives for a campaign that cannot go out.
+#Every reason the footer gives for a campaign that cannot go out.
 static func _case_reasons(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
+	var unknown: String = _why(GuiPromoTests._campaign(&"nope", CampaignData.MODE_JOB, 5))
 	TestFixtures.check(res, "nothing to launch and an unknown method each say so",
-		_why(null) == "No campaign."
-		and _why(GuiPromoTests._campaign(&"nope", CampaignData.MODE_JOB, 5)) == "Unknown campaign type.",
-		_why(GuiPromoTests._campaign(&"nope", CampaignData.MODE_JOB, 5)))
+		_why(null) == "No campaign." and unknown == "Unknown campaign type.", unknown)
+	var guild_only: String = _why(GuiPromoTests._campaign(&"direct", CampaignData.MODE_JOB, 5))
 	TestFixtures.check(res, "a guild-only method refuses a job ad",
-		_why(GuiPromoTests._campaign(&"direct", CampaignData.MODE_JOB, 5))
-		== "Direct Sale is for Guild Promo only.",
-		_why(GuiPromoTests._campaign(&"direct", CampaignData.MODE_JOB, 5)))
+		guild_only == "Direct Sale is for Guild Promo only.", guild_only)
 	var short_run: CampaignData = GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 0)
 	var long_run: CampaignData = GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 40)
 	TestFixtures.check(res, "a run of no days and a run past the cap both refuse",
@@ -1120,24 +1108,24 @@ static func _case_reasons(res: Dictionary, viewer: PromotionsViewer) -> void:
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5)) == ""
 		and bool(PromotionsManager.can_launch(
 			GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5))["ok"]), "the launch is clear")
-	_fresh(_ent_with({"maxPromoDays": 0}))
+	GuiFixtures.fresh_ads(_ent_with({"maxPromoDays": 0}))
 	TestFixtures.check(res, "with no duration at all the whole promo is locked",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5)) == "Promos are locked.",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5)))
-	_fresh(_ent_with({"maxPromoDays": 5}))
+	GuiFixtures.fresh_ads(_ent_with({"maxPromoDays": 5}))
 	var weekly: CampaignData = GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 7)
 	weekly.unit_key = CampaignTypeDefs.UNIT_WEEKS
 	TestFixtures.check(res, "a unit the cap has not reached names itself in the reason",
 		_why(weekly) == "Weeks promos are locked.", _why(weekly))
-	_fresh(_ent_with({"jobPostings": false}))
+	GuiFixtures.fresh_ads(_ent_with({"jobPostings": false}))
 	TestFixtures.check(res, "a tab the guild has not bought refuses its own campaigns",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5)) == "Job Postings are locked.",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_JOB, 5)))
-	_fresh(_ent_with({"guildPromo": false}))
+	GuiFixtures.fresh_ads(_ent_with({"guildPromo": false}))
 	TestFixtures.check(res, "and so does the Guild Promo side",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_PROMO, 5)) == "Guild Promotion is locked.",
 		_why(GuiPromoTests._campaign(&"flyers", CampaignData.MODE_PROMO, 5)))
-	_fresh(_ent_with({"oddJobs": 0}))
+	GuiFixtures.fresh_ads(_ent_with({"oddJobs": 0}))
 	var shut: CampaignData = GuiPromoTests._campaign(&"wom", CampaignData.MODE_JOB, 5)
 	shut.crew.assign([1])
 	shut.pay_per = 25
@@ -1145,9 +1133,9 @@ static func _case_reasons(res: Dictionary, viewer: PromotionsViewer) -> void:
 		_why(shut) == "Word of Mouth is locked.", _why(shut))
 
 
-#Case 14: launching from the builder adds the card, takes the notes and says so.
+#Launching from the builder adds the card, takes the notes and says so.
 static func _case_launch(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	var sink := Sink.new()
 	viewer.campaign_launched.connect(sink.on_launched)
@@ -1180,7 +1168,7 @@ static func _case_launch(res: Dictionary, viewer: PromotionsViewer) -> void:
 	TestFixtures.check(res, "both launches reported once each",
 		sink.ids.size() == 2 and sink.ids[1] == FIRST_NEW_ID + 1, "%s" % [sink.ids])
 	viewer.campaign_launched.disconnect(sink.on_launched)
-	_fresh(_infinite_ent())
+	GuiFixtures.fresh_ads(_infinite_ent())
 	viewer.press_new()
 	builder.pick_type(&"radio")
 	builder.pick_unit(CampaignTypeDefs.UNIT_INFINITE)
@@ -1194,7 +1182,7 @@ static func _case_launch(res: Dictionary, viewer: PromotionsViewer) -> void:
 
 
 
-#Case 15: the icons of the window, read off the sheet in the three tones the screen draws.
+#The icons of the window, read off the sheet in the three tones the screen draws.
 static func _case_glyphs(res: Dictionary, viewer: PromotionsViewer) -> void:
 	Icons.clear_cache()
 	var off: String = ""
@@ -1287,7 +1275,7 @@ class Sink extends RefCounted:
 #The New, View Applicants and Launch buttons of the window are all BevelButton and shade
 #with the tab and the state they are in.
 static func _case_bevel_sweep(res: Dictionary, viewer: PromotionsViewer) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	var new_bevel: BevelButton = viewer.campaign_list().new_button
@@ -1320,7 +1308,7 @@ static func _case_bevel_sweep(res: Dictionary, viewer: PromotionsViewer) -> void
 
 #The window rect of a HUD viewer and the close X inside its top right corner.
 const CANVAS: Rect2 = Rect2(0.0, 0.0, 1280.0, 644.0)
-const X_RECT: Rect2 = Rect2(1280.0 - 10.0 - 36.0, 10.0, 36.0, 36.0)
+const X_RECT: Rect2 = Rect2(1280.0 - 10.0 - 30.0 - 3.0, 10.0 - 3.0, 36.0, 36.0)
 
 
 #Lays a viewer on the HUD band the way a SubWindow does: top left, 1280 x 644.
@@ -1402,7 +1390,7 @@ static func check_fit(res: Dictionary, label: String, viewer: Control, page: Nod
 
 
 static func _case_fit(res: Dictionary, viewer: PromotionsViewer, host: Node) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	lay_board()
 
 	fit_band(viewer)
@@ -1439,9 +1427,9 @@ static func _check_strip(res: Dictionary, label: String, viewer: PromotionsViewe
 		"strip ends %s, reserve starts %s" % [strip_end, reserve.get_global_rect().position.x])
 
 
-#Case 16: the builder with its layout settled; each type row holds its text and the footer sits right.
+#The builder with its layout settled; each type row holds its text and the footer sits right.
 static func _case_builder_fit(res: Dictionary, viewer: PromotionsViewer, host: Node) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.JOB_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()
@@ -1469,9 +1457,9 @@ static func _case_builder_fit(res: Dictionary, viewer: PromotionsViewer, host: N
 	builder.press_close()
 
 
-#Case 17: the Guild Promo builder with its layout settled; the frame, the guild columns and the tiles fit.
+#The Guild Promo builder with its layout settled; the frame, the guild columns and the tiles fit.
 static func _case_guild_builder_fit(res: Dictionary, viewer: PromotionsViewer, host: Node) -> void:
-	_fresh(_full_ent())
+	GuiFixtures.fresh_ads(GuiFixtures.FULL_ENT)
 	viewer.open_tab(PromotionsViewer.PROMO_KEY)
 	viewer.press_new()
 	var builder: CampaignBuilder = viewer.builder()

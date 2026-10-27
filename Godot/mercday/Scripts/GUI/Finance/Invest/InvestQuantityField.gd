@@ -14,6 +14,12 @@ const RAMP_SECONDS: float = 1.6
 const REJECT_TIME: float = 0.4
 const SHAKE_OFFSET: float = 6.0
 
+#Tooltip for the Max button that jumps to the ceiling.
+@export var ceiling_tooltip: String = "":
+	set(v):
+		ceiling_tooltip = v
+		_refresh()
+
 @onready var field: LineEdit = $ValueBox
 @onready var max_button: InvestBevelButton = $MaxButton
 
@@ -61,6 +67,7 @@ func _refresh() -> void:
 	super()
 	if not is_node_ready():
 		return
+	max_button.tooltip_text = ceiling_tooltip
 	field.text = str(value)
 	field.caret_column = field.text.length()
 

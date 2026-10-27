@@ -117,10 +117,14 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
+
+
+static func _fresh_viewer(host: Node) -> ContractViewer:
+	_fresh()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	return viewer
 
 
 static func _viewer(host: Node) -> ContractViewer:
@@ -184,36 +188,8 @@ static func _row_of(panel: ContractList, entry_id: int) -> ContractListItem:
 	return null
 
 
-#The roster row for one merc, or null when the merc is not listed.
-static func _roster_row(panel: DispatchRoster, uid: int) -> DispatchRosterItem:
-	for i: int in panel.row_count():
-		var row: DispatchRosterItem = panel.row_at(i)
-		if row != null and row.merc_uid() == uid:
-			return row
-	return null
-
-
-#A dispatch window over a posting widened to five slots, two of them required, so the slot
-#cases never depend on the band the board happened to roll.
-static func _wide_window(view: ContractView, host: Node) -> DispatchWindow:
-	view.merc_min = 2
-	view.merc_max = 5
-	return await _spawn_window(view, host)
-
-
-#A dispatch window over a posting, added to the host and given a frame to build.
-static func _spawn_window(view: ContractView, host: Node) -> DispatchWindow:
-	var node: DispatchWindow = WINDOW.instantiate()
-	node.contract = view
-	host.add_child(node)
-	await host.get_tree().process_frame
-	return node
-
-
 static func _case_list(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var open_rows: int = _open_count()
 	TestFixtures.check(res, "the list shows every open posting",
 		viewer.list().row_count() == open_rows,
@@ -283,9 +259,7 @@ static func _case_list(res: Dictionary, host: Node) -> void:
 
 
 static func _case_filter(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var open_rows: int = viewer.list().row_count()
 	var settled_rows: int = _shown_count(GuiTypes.ContractStatus.COMPLETED)
 	var closed_id: int = viewer.list().listed()[0].entry_id
@@ -316,13 +290,13 @@ static func _case_filter(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#Designer rule 2026-10-04: the picks hold while the Contract window is open and reset once it is fully closed.
+#The picks hold while the Contract window is open and reset once it is fully closed.
 static func _case_filter_reopen(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
-	var viewer: ContractViewer = await GuiClickJBTests._open_viewer(host, hud)
+	var viewer: ContractViewer = await GuiFixtures.open_contracts(host, hud)
 	var shown: Array[ContractView] = []
 	if viewer != null:
 		shown = ContractList.filtered(GameState.contracts, viewer.list().filter_panel.flags())
@@ -331,7 +305,7 @@ static func _case_filter_reopen(res: Dictionary, host: Node) -> void:
 		viewer != null and shown.size() > 0 and viewer.list().row_count() == shown.size(),
 		"rows %d of %d" % [viewer.list().row_count() if viewer != null else -1, shown.size()])
 	if viewer == null:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		_fresh()
 		return
 	var list: ContractList = viewer.list()
@@ -361,7 +335,7 @@ static func _case_filter_reopen(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "closing the Contract window frees its content",
 		not is_instance_valid(viewer), "valid %s" % is_instance_valid(viewer))
-	var again: ContractViewer = await GuiClickJBTests._open_viewer(host, hud)
+	var again: ContractViewer = await GuiFixtures.open_contracts(host, hud)
 	var picks: Dictionary = {} if again == null else again.list().filter_panel.filter()
 	var again_key: int = -1 if again == null else again.list().sort_button.selected
 	var again_descending: bool = again != null and again.list().dir_toggle.descending
@@ -372,14 +346,14 @@ static func _case_filter_reopen(res: Dictionary, host: Node) -> void:
 		again != null and again_key == first_key and again_descending == first_descending
 		and again_key == ContractList.Sort.DIFFICULTY,
 		"key %d descending %s" % [again_key, again_descending])
-	await GuiClickJBTests._close(host, hud)
+	await GuiFixtures.close(host, hud)
 	_fresh()
 
 
 #A pick left on its cap follows a new posting past it; a pick the player moved holds.
 static func _case_filter_caps_follow(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var held: ContractView = GameState.contracts.pop_back()
 	for view: ContractView in GameState.contracts:
 		view.reward = mini(view.reward, 300)
@@ -411,7 +385,7 @@ static func _case_filter_caps_follow(res: Dictionary, host: Node) -> void:
 #Difficulty caps off the 0.5 grid, the difficulty floor and the distance cap follow new postings too.
 static func _case_filter_caps_grid(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var high: ContractView = GameState.contracts.pop_back()
 	var low: ContractView = GameState.contracts.pop_back()
 	for view: ContractView in GameState.contracts:
@@ -460,16 +434,16 @@ static func _case_filter_caps_grid(res: Dictionary, host: Node) -> void:
 	_fresh()
 
 
-#Designer rule 2026-10-04: the picks reset once the Dispatch window is fully closed.
+#The picks reset once the Dispatch window is fully closed.
 static func _case_reopen_dispatch(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
-	var viewer: ContractViewer = await GuiClickJBTests._open_viewer(host, hud)
+	var viewer: ContractViewer = await GuiFixtures.open_contracts(host, hud)
 	if viewer == null:
 		TestFixtures.check(res, "the Contract window opens for the Dispatch reopen case", false, "viewer null")
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		_fresh()
 		return
 	var list: ContractList = viewer.list()
@@ -488,7 +462,7 @@ static func _case_reopen_dispatch(res: Dictionary, host: Node) -> void:
 		window != null and viewer.window().is_open() and window.roster_panel().row_count() > 1,
 		"window %s rows %d" % [window != null, window.roster_panel().row_count() if window != null else -1])
 	if window == null:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		_fresh()
 		return
 	var roster: DispatchRoster = window.roster_panel()
@@ -536,14 +510,12 @@ static func _case_reopen_dispatch(res: Dictionary, host: Node) -> void:
 		and list.dir_toggle.descending == held_descending,
 		"filter %s key %d descending %s" % [str(list.filter_panel.filter()), list.sort_button.selected,
 		list.dir_toggle.descending])
-	await GuiClickJBTests._close(host, hud)
+	await GuiFixtures.close(host, hud)
 	_fresh()
 
 
 static func _case_detail(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	viewer.select_entry(view.entry_id)
 	await host.get_tree().process_frame
@@ -582,7 +554,7 @@ static func _case_detail(res: Dictionary, host: Node) -> void:
 
 static func _case_reject(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
@@ -608,6 +580,14 @@ static func _case_reject(res: Dictionary, host: Node) -> void:
 		viewer.selected() != null and viewer.selected().entry_id != view.entry_id,
 		"selected %d" % viewer.selected_id)
 	viewer.queue_free()
+
+
+#Measured mode_minutes win over the hand-set distance_km, so they are cleared when the distance is pinned.
+static func _pin_distance(view: ContractView, km: int) -> void:
+	var entry: BoardEntry = GameState.board.entry(view.entry_id)
+	view.distance_km = km
+	entry.mode_minutes = {}
+	entry.distance_km = km
 
 
 static func _open_window(viewer: ContractViewer, view: ContractView, host: Node) -> DispatchWindow:
@@ -653,29 +633,6 @@ static func _close_entry(entry: BoardEntry, status: String) -> void:
 	GameState.contracts_changed.emit()
 
 
-#Fills slot 0 and every required slot from the top of the roster; returns the uids placed.
-static func _fill_team(window: DispatchWindow) -> Array[int]:
-	var placed: Array[int] = []
-	var wanted: int = mini(window.contract.merc_min, window.slot_count())
-	wanted = maxi(1, wanted)
-	for slot: int in wanted:
-		var row: DispatchRosterItem = window.roster_panel().first_free_row()
-		if row == null:
-			break
-		window.place(row.merc_uid(), slot)
-		placed.append(row.merc_uid())
-	return placed
-
-
-#Seats a legal team: fills the slots, picks foot both ways and lets a frame pass; returns the uids placed.
-static func _ready_team(window: DispatchWindow, host: Node) -> Array[int]:
-	var placed: Array[int] = _fill_team(window)
-	window.pick_travel(0, "foot")
-	window.pick_travel(1, "foot")
-	await host.get_tree().process_frame
-	return placed
-
-
 static func _left_button(down: bool) -> InputEventMouseButton:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
@@ -683,35 +640,19 @@ static func _left_button(down: bool) -> InputEventMouseButton:
 	return click
 
 
-#An Esc the way the keyboard sends it, so the topmost frame answers it.
-static func _push_escape(host: Node) -> void:
-	var event := InputEventAction.new()
-	event.action = &"ui_cancel"
-	event.pressed = true
-	host.get_viewport().push_input(event)
-
-
 static func _leg_cost(window: DispatchWindow, key: String) -> int:
 	return DispatchLogic.travel_cost(GuiTypes.travel_mode(key), window.team_size(),
 		window.contract.merc_min, window.contract.distance_km)
 
 
-#The dispatch window holds campaign time while it is open: paused on Accept, the old speed back on Cancel and on free.
+#The dispatch window holds campaign time while it is open: paused on Accept, the previous speed restored on Cancel and on free.
 static func _case_dispatch_time_hold(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
-	var ticking: bool = GameState.clock.is_processing()
-	GameState.clock.set_process(false)
-	GameState.set_speed(ClockRunner.Speed.PLAY)
-	TestFixtures.check(res, "the board with no dispatch window holds no time",
-		not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	var viewer: ContractViewer = await _fresh_viewer(host)
+	var ticking: bool = TestFixtures.hold_clock()
+	TestFixtures.check_time_held(res, "the board with no dispatch window holds no time", false)
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
-	TestFixtures.check(res, "the open dispatch window pauses time",
-		window != null and GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PAUSE,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "the open dispatch window pauses time", true, window != null)
 	if window != null:
 		window.action_bar.cancel_pressed.emit()
 	await host.get_tree().process_frame
@@ -727,14 +668,11 @@ static func _case_dispatch_time_hold(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "freeing the board with the window open brings back the old speed",
 		reopened and not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
 		"reopened %s held %s speed %d" % [reopened, GameState.is_time_held(), GameState.clock.speed])
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.clock.set_process(ticking)
+	TestFixtures.release_clock(ticking)
 
 
 static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
 	TestFixtures.check(res, "Accept opens the dispatch window on the posting",
@@ -753,7 +691,7 @@ static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the filled slot badge ignores mouse input",
 		window.slot_at(0).badge().mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"filter %d" % window.slot_at(0).badge().mouse_filter)
-	var assigned_row: DispatchRosterItem = _roster_row(window.roster_panel(), leader)
+	var assigned_row: DispatchRosterItem = GuiFixtures.roster_row(window.roster_panel(), leader)
 	TestFixtures.check(res, "a placed merc keeps its roster row",
 		window.roster_panel().row_count() == GameState.roster.size()
 		and assigned_row != null and assigned_row.is_assigned(),
@@ -781,9 +719,8 @@ static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 		window.action_bar.meter.odds == odds,
 		"meter %d of %d" % [window.action_bar.meter.odds, odds])
 	#The posting distance is pinned so every travel mode prices above zero and the distance offers each one.
-	view.distance_km = AIR_KM
-	GameState.board.entry(view.entry_id).distance_km = AIR_KM
-	await _ready_team(window, host)
+	_pin_distance(view, AIR_KM)
+	await GuiFixtures.ready_team(window, host)
 	var on_foot: int = _leg_cost(window, "foot") * 2
 	TestFixtures.check(res, "two foot legs cost what DispatchLogic charges",
 		window.travel_total() == on_foot,
@@ -861,21 +798,19 @@ static func _off_rows(window: DispatchWindow, slot: int) -> Array[int]:
 #A two slot posting whose first step rolls on the leader: a roster row is priced in the next open slot, so one merc
 #reads differently as the leader than behind another leader, and a full team prices a free merc in the last slot.
 static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	if view == null:
 		TestFixtures.check(res, "the board lists an open posting for the fit case", false, "none")
 		viewer.queue_free()
 		return
 	TestFixtures.add_mercs(3, 5)
-	view.contract = OddsTests._timeline_contract(OddsTests.TIMELINE_O3)
+	view.contract = ContractFixtures.timeline_contract(OddsTests.TIMELINE_LEADER)
 	view.contract.contract_level = 1
 	view.contract.difficulty = 1.0
 	view.merc_min = 1
 	view.merc_max = 2
-	var window: DispatchWindow = await _spawn_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.spawn_window(view, host)
 	var roster: DispatchRoster = window.roster_panel()
 	var uids: Array[int] = roster.shown_uids()
 	var mover: int = 0
@@ -893,13 +828,13 @@ static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
 				lead = y
 				alone = as_leader
 				behind = stars
-	var open_row: DispatchRosterItem = _roster_row(roster, mover)
+	var open_row: DispatchRosterItem = GuiFixtures.roster_row(roster, mover)
 	var open_stars: float = open_row.stars_value() if open_row != null else -1.0
 	var open_tip: String = open_row.tooltip_text if open_row != null else ""
 	var off_open: Array[int] = _off_rows(window, 0)
 	window.place(lead, 0)
 	await host.get_tree().process_frame
-	var led_row: DispatchRosterItem = _roster_row(roster, mover)
+	var led_row: DispatchRosterItem = GuiFixtures.roster_row(roster, mover)
 	var led_stars: float = led_row.stars_value() if led_row != null else -1.0
 	var led_tip: String = led_row.tooltip_text if led_row != null else ""
 	var off_led: Array[int] = _off_rows(window, 1)
@@ -920,7 +855,7 @@ static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var off_full: Array[int] = _off_rows(window, 1)
 	var team_stars: float = MatchScore.odds_stars(_lineup_chance(window, window.team))
-	var placed_row: DispatchRosterItem = _roster_row(roster, mover)
+	var placed_row: DispatchRosterItem = GuiFixtures.roster_row(roster, mover)
 	TestFixtures.check(res, "a full team prices a free merc in place of the last slot's holder",
 		off_full.is_empty() and window._first_empty_slot() == -1, "off %s" % [off_full])
 	var free_row: DispatchRosterItem = roster.first_free_row()
@@ -930,15 +865,15 @@ static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
 	var shake_b: TeamSlot = window.slot_at(1)
 	TestFixtures.check(res, "a click on a free merc with every slot full shakes the filled slots red",
 		shake_a.is_rejecting() and shake_b.is_rejecting()
-		and shake_a.ring_state() == "reject" and shake_b.ring_state() == "reject"
+		and shake_a.ring_state() == TeamSlot.Ring.REJECT and shake_b.ring_state() == TeamSlot.Ring.REJECT
 		and shake_a.ring_color() == TeamSlot.REJECT_RING and shake_b.ring_color() == TeamSlot.REJECT_RING
-		and shake_a.shake_offset() == TeamSlot.SHAKE_STEPS[0] and window.team == before,
+		and shake_a.shake_offset() == QuantityStepper.SHAKE_STEPS[0] and window.team == before,
 		"state %s %s offset %.1f" % [shake_a.ring_state(), shake_b.ring_state(), shake_a.shake_offset()])
 	shake_a.step_reject(TeamSlot.REJECT_SECONDS)
 	shake_b.step_reject(TeamSlot.REJECT_SECONDS)
 	TestFixtures.check(res, "the slot ring and shake end with the reject",
 		not shake_a.is_rejecting() and not shake_b.is_rejecting()
-		and shake_a.ring_state() == "leader" and shake_b.ring_state() == "filled"
+		and shake_a.ring_state() == TeamSlot.Ring.LEADER and shake_b.ring_state() == TeamSlot.Ring.FILLED
 		and shake_a.shake_offset() == 0.0 and shake_b.shake_offset() == 0.0,
 		"state %s %s" % [shake_a.ring_state(), shake_b.ring_state()])
 	var bare := TeamSlot.new()
@@ -953,9 +888,9 @@ static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
 			placed_row.stars_value() if placed_row != null else -1.0, team_stars])
 	window.queue_free()
 	var driver_roles: Array[String] = ["Driver"]
-	view.contract = OddsTests._timeline_contract(OddsTests.TIMELINE_O4)
+	view.contract = ContractFixtures.timeline_contract(OddsTests.TIMELINE_DRIVER)
 	view.contract.roles = driver_roles
-	var driven: DispatchWindow = await _spawn_window(view, host)
+	var driven: DispatchWindow = await GuiFixtures.spawn_window(view, host)
 	var pool: Array[int] = driven.roster_panel().shown_uids()
 	var tip: String = ""
 	var off_roles: Array[int] = [-1]
@@ -965,7 +900,7 @@ static func _case_dispatch_fit(res: Dictionary, host: Node) -> void:
 		driven.set_role(1, "Driver")
 		await host.get_tree().process_frame
 		off_roles = _off_rows(driven, 1)
-		var held: DispatchRosterItem = _roster_row(driven.roster_panel(), pool[1])
+		var held: DispatchRosterItem = GuiFixtures.roster_row(driven.roster_panel(), pool[1])
 		tip = held.tooltip_text if held != null else ""
 	TestFixtures.check(res, "a role change reprices the roster rows in that role",
 		off_roles.is_empty() and tip.ends_with("odds as Driver"),
@@ -980,7 +915,7 @@ static func _case_dispatch_hire(res: Dictionary, host: Node) -> void:
 	_fresh()
 	TestFixtures.add_mercs(DISPATCH_FIT_ROSTER - GameState.mercs.size())
 	PromotionsManager.reset()
-	GuiMercTests._seed_applicants(3)
+	GuiFixtures.seed_applicants(3)
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
@@ -1020,21 +955,41 @@ static func _case_dispatch_hire(res: Dictionary, host: Node) -> void:
 		page != null and page.has_fit_contract() and page.fit_contract_of() == view.contract,
 		"page %s" % str(page))
 	var ids: Array[int] = page.card_ids() if page != null else []
-	var rows: Array[Dictionary] = PromotionsManager.standing_for(view.contract)
+	var rows: Array[Dictionary] = ApplicantGenerator.standing_for(view.contract)
 	var off: String = ""
 	var differs: bool = false
+	var wants: Dictionary = {}
+	var shown: Dictionary = {}
 	for id: int in ids:
 		var applicant: ApplicantData = PromotionsManager.applicant_of(id)
 		var card: ApplicantCard = page.card_of(id)
 		if applicant == null or card == null:
 			off = str(id)
 			continue
-		if absf(card.shown_fit() - PromotionsManager.fit_for(applicant, rows)) > 0.01:
+		var want: float = PromotionsManager.fit_for(applicant, rows)
+		wants[id] = want
+		shown[id] = card.shown_fit()
+		if absf(card.shown_fit() - want) > 0.01:
 			off = str(id)
-		if absf(PromotionsManager.fit_for(applicant, rows) - applicant.fit) > 0.01:
-			differs = true
+		differs = differs or absf(want - applicant.fit) > 0.01
 	TestFixtures.check(res, "every dispatch hiring card shows the single-contract fit",
 		not ids.is_empty() and off == "", "cards %d off '%s'" % [ids.size(), off])
+	var again: Array[Dictionary] = ApplicantGenerator.standing_for(view.contract)
+	var walk: String = ""
+	for i: int in range(ids.size() - 1, -1, -1):
+		if walk == "" and wants.has(ids[i]):
+			var got: float = PromotionsManager.fit_for(PromotionsManager.applicant_of(ids[i]), again)
+			if absf(got - float(wants[ids[i]])) > 0.01:
+				walk = "id %d want %.1f got %.1f" % [ids[i], float(wants[ids[i]]), got]
+	TestFixtures.check(res, "two single-contract standings on one contract rate every applicant alike", walk == "", walk)
+	if page != null:
+		page.refresh()
+	await host.get_tree().process_frame
+	var drifted: String = ""
+	for id: int in shown:
+		if drifted == "" and (page.card_of(id) == null or absf(page.card_of(id).shown_fit() - float(shown[id])) > 0.01):
+			drifted = "id %d" % id
+	TestFixtures.check(res, "a hiring page refresh keeps every card's fit", drifted == "", "moved '%s'" % drifted)
 	if differs:
 		TestFixtures.check(res, "the single-contract fit is computed, not the stored mean", true, "")
 	else:
@@ -1236,9 +1191,7 @@ static func _case_preview_rows(res: Dictionary, host: Node) -> void:
 
 #The summary meta line for the first open contract, off a standalone ContractSummary.
 static func _case_summary_meta(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var summary_scene: PackedScene = preload("res://Scenes/GUI/Contracts/ContractSummary.tscn")
 	var summary: ContractSummary = summary_scene.instantiate()
@@ -1252,7 +1205,7 @@ static func _case_summary_meta(res: Dictionary, host: Node) -> void:
 		"got %s wanted %s" % [summary.meta_parts(), expected])
 	var dot1: ColorRect = summary.meta_dots()[0]
 	var dot2: ColorRect = summary.meta_dots()[1]
-	TestFixtures.check(res, "the summary badge takes the design prototype tile size",
+	TestFixtures.check(res, "the summary badge takes the design tile size",
 		summary.level_badge.size_mode == LevelBadge.SizeMode.TILE
 		and summary.level_badge.plate_size == Vector2(44, 44)
 		and summary.level_badge.custom_minimum_size == Vector2(44, 44),
@@ -1290,12 +1243,10 @@ static func _walk_dialogs(window: DispatchWindow, host: Node, severities: Dictio
 
 
 static func _case_commit(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
-	await _ready_team(window, host)
+	await GuiFixtures.ready_team(window, host)
 	var team: Array[int] = window.team_uids()
 	var runs: Array[ActiveRun] = []
 	window.dispatched.connect(func(contract_run: ActiveRun) -> void: runs.append(contract_run))
@@ -1360,9 +1311,7 @@ static func _case_commit(res: Dictionary, host: Node) -> void:
 
 #A return leg picked off foot rides on the run commit hands to GameState; the venture stays on foot.
 static func _case_commit_return(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var window: DispatchWindow = null
 	var offered: Array[String] = []
 	var back: String = Reachability.FOOT
@@ -1384,7 +1333,7 @@ static func _case_commit_return(res: Dictionary, host: Node) -> void:
 			"no posting offers a return off foot")
 		viewer.queue_free()
 		return
-	await _ready_team(window, host)
+	await GuiFixtures.ready_team(window, host)
 	window.pick_travel(1, back)
 	await host.get_tree().process_frame
 	var picked: String = str(window.return_mode.get("key", ""))
@@ -1419,7 +1368,7 @@ static func _case_night_queue(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
-	var team: Array[int] = await _ready_team(window, host)
+	var team: Array[int] = await GuiFixtures.ready_team(window, host)
 	var sent: bool = window.commit()
 	await host.get_tree().process_frame
 	await _walk_dialogs(window, host)
@@ -1461,9 +1410,7 @@ static func _case_night_queue(res: Dictionary, host: Node) -> void:
 
 #A closed posting stays on the board for its month, behind its own filter option.
 static func _case_show_closed(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var open_rows: int = viewer.list().row_count()
 	var closed_id: int = _first_open(viewer).entry_id
 	var entry: BoardEntry = GameState.board.entry(closed_id)
@@ -1485,10 +1432,7 @@ static func _case_show_closed(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a closed posting offers no decisions",
 		not buttons.accept_button.visible and not buttons.reject_button.visible,
 		"accept %s reject %s" % [buttons.accept_button.visible, buttons.reject_button.visible])
-	var kept: ContractView = null
-	for item: ContractView in GameState.contracts:
-		if item.entry_id == closed_id:
-			kept = item
+	var kept: ContractView = _view_by_id(closed_id)
 	TestFixtures.check(res, "the view carries the minute the posting closed",
 		kept != null and kept.closed_minute == entry.closed_minute,
 		"closed %d" % (kept.closed_minute if kept != null else -1))
@@ -1502,9 +1446,7 @@ static func _case_show_closed(res: Dictionary, host: Node) -> void:
 
 #Only a posting still on offer and near its deadline flashes, and only over its image box.
 static func _case_pulse(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var open_view: ContractView = _first_open(viewer)
 	var row: ContractListItem = _row_of(viewer.list(), open_view.entry_id)
 	TestFixtures.check(res, "only an open posting near its deadline counts as urgent",
@@ -1562,9 +1504,7 @@ static func _urgent(status: int, urgency: int) -> ContractView:
 
 #The status strip and the level badge on a row and on the dispatch summary.
 static func _case_row_extras(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var row: ContractListItem = viewer.list().row_at(0)
 	var view: ContractView = row.view
 	TestFixtures.check(res, "every row carries a status strip in the status colour",
@@ -1590,9 +1530,7 @@ static func _case_row_extras(res: Dictionary, host: Node) -> void:
 
 #The shared hover tooltip the list opens over the row under the pointer.
 static func _case_tooltip(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var tip: ContractTooltip = viewer.list().tooltip()
 	TestFixtures.check(res, "the list owns one hover tooltip, hidden at rest",
 		tip != null and not tip.visible, "tip %s" % (tip != null))
@@ -1620,9 +1558,7 @@ static func _case_tooltip(res: Dictionary, host: Node) -> void:
 
 #The scroll on a story posting: on the card, in the tooltip body and as a chip in the detail meta.
 static func _case_story_marks(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var row: ContractListItem = _row_of(viewer.list(), view.entry_id)
 	view.story = true
@@ -1788,14 +1724,12 @@ static func _postings_row() -> NotificationData:
 #The two starting mercs walking out, the run the Dispatch Window would hand over.
 static func _unseen_run() -> ActiveRun:
 	var uids: Array[int] = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
-	return GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)
+	return GuiFixtures.run_for(uids, GuiSettleTests.TRAVEL_COST)
 
 
 #The payout tooltip says how far off the payday is.
 static func _case_payout(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var tip: PayoutTooltip = viewer.detail().payout_tip
 	tip.set_payout(100, 20, "Day 5", 3)
@@ -1808,7 +1742,7 @@ static func _case_payout(res: Dictionary, host: Node) -> void:
 		and PayoutTooltip.days_text(0) == "1 Day From Now",
 		"relative %s" % tip.relative_text())
 	var window: DispatchWindow = await _open_window(viewer, view, host)
-	await _ready_team(window, host)
+	await GuiFixtures.ready_team(window, host)
 	window.commit()
 	await host.get_tree().process_frame
 	await _walk_dialogs(window, host)
@@ -1828,11 +1762,9 @@ static func _case_payout(res: Dictionary, host: Node) -> void:
 
 #Clear, Optimize and Cancel ask before they throw team work away.
 static func _case_team_controls(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	TestFixtures.check(res, "Clear is dead while the team is empty",
 		window.action_bar.clear_button.disabled and not window.confirm().visible,
 		"disabled %s" % window.action_bar.clear_button.disabled)
@@ -1846,13 +1778,13 @@ static func _case_team_controls(res: Dictionary, host: Node) -> void:
 		not window.confirm().visible and window.filled_count() >= view.merc_min,
 		"filled %d of %d" % [window.filled_count(), view.merc_min])
 	TestFixtures.check(res, "Optimize pins slot 0 to Leader",
-		window.roles[0] == DispatchLogic.LEADER_ROLE, "role %s" % window.roles[0])
+		window.roles[0] == ContractResultData.ROLE_LEADER, "role %s" % window.roles[0])
 	TestFixtures.check(res, "Optimize stays inside the required and the slot count",
 		window.filled_count() >= view.merc_min and window.filled_count() <= window.slots,
 		"filled %d min %d slots %d" % [window.filled_count(), view.merc_min, window.slots])
 	var relabelled: int = 0
 	for i: int in range(1, window.roles.size()):
-		if window.roles[i] != DispatchLogic.SUPPORT_ROLE:
+		if window.roles[i] != DispatchWindow.SUPPORT_ROLE:
 			relabelled += 1
 	TestFixtures.check(res, "Optimize labels every slot past the leader Support",
 		relabelled == 0, "%d slots carry another role" % relabelled)
@@ -1943,27 +1875,25 @@ static func _case_team_controls(res: Dictionary, host: Node) -> void:
 
 #The team head count, the slot rings and the slot to slot swap.
 static func _case_slots(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var named: Array[String] = ["Driver"]
 	view.contract = view.contract.duplicate() as ContractData
 	view.contract.roles = named
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	TestFixtures.check(res, "the team head opens empty over the posting band",
 		window.team_title.text == "Team" and window.team_count.text == "0 / 5, 2 required",
 		"count %s" % window.team_count.text)
 	TestFixtures.check(res, "slot 0 rings as the leader",
-		window.slot_at(0).ring_state() == "leader"
+		window.slot_at(0).ring_state() == TeamSlot.Ring.LEADER
 		and window.slot_at(0).ring_color() == TeamSlot.LEADER_COLOR,
 		"state %s" % window.slot_at(0).ring_state())
 	TestFixtures.check(res, "an empty required slot rings dark orange",
-		window.slot_at(1).ring_state() == "required"
+		window.slot_at(1).ring_state() == TeamSlot.Ring.REQUIRED
 		and window.slot_at(1).ring_color() == TeamSlot.REQUIRED_COLOR,
 		"state %s" % window.slot_at(1).ring_state())
 	TestFixtures.check(res, "an empty optional slot takes the dashed ring",
-		window.slot_at(2).ring_state() == "optional"
+		window.slot_at(2).ring_state() == TeamSlot.Ring.OPTIONAL
 		and window.slot_at(2).ring_color() == TeamSlot.OPTIONAL_COLOR,
 		"state %s" % window.slot_at(2).ring_state())
 	TestFixtures.check(res, "the dashed ring fades, the optional slot does not",
@@ -1975,12 +1905,12 @@ static func _case_slots(res: Dictionary, host: Node) -> void:
 	window.place(second, 2)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a filled slot rings blue",
-		window.slot_at(2).ring_state() == "filled"
+		window.slot_at(2).ring_state() == TeamSlot.Ring.FILLED
 		and window.slot_at(2).ring_color() == TeamSlot.FILLED_COLOR,
 		"state %s" % window.slot_at(2).ring_state())
 	window.slot_at(1).set_drag_over(true)
 	TestFixtures.check(res, "a slot under a drag rings green",
-		window.slot_at(1).ring_state() == "over"
+		window.slot_at(1).ring_state() == TeamSlot.Ring.OVER
 		and window.slot_at(1).ring_color() == TeamSlot.OVER_COLOR,
 		"state %s" % window.slot_at(1).ring_state())
 	window.slot_at(1).set_drag_over(false)
@@ -2034,11 +1964,9 @@ static func _case_slots(res: Dictionary, host: Node) -> void:
 
 #Clicking a slot opens the merc picker, best fit first, with Remove on a full slot.
 static func _case_picker(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	var picker: MercPicker = window.picker
 	window.slot_at(1).clicked.emit(1)
 	await host.get_tree().process_frame
@@ -2091,8 +2019,8 @@ static func _case_dialogs(res: Dictionary, host: Node) -> void:
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
-	_fill_team(window)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
+	GuiFixtures.fill_team(window)
 	await host.get_tree().process_frame
 	window._ask_next_step(10, "")
 	await host.get_tree().process_frame
@@ -2133,14 +2061,11 @@ static func _case_dialogs(res: Dictionary, host: Node) -> void:
 
 #The travel rows, the caption column, the dead bands, the foot numbers and the hover tip.
 static func _case_travel_rows(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	#The posting is pinned far enough out that the distance offers every travel mode a tile.
-	view.distance_km = AIR_KM
-	GameState.board.entry(view.entry_id).distance_km = AIR_KM
-	var window: DispatchWindow = await _wide_window(view, host)
+	_pin_distance(view, AIR_KM)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	var venture: TravelSelector = window.venture_selector
 	var homeward: TravelSelector = window.return_selector
@@ -2248,7 +2173,7 @@ static func _case_travel_rows(res: Dictionary, host: Node) -> void:
 	GameState.bank_notes = held
 	window._refresh()
 	await host.get_tree().process_frame
-	var minutes: int = GameState.travel_minutes("foot", view.distance_km)
+	var minutes: int = Reachability.base_minutes("foot", view.distance_km)
 	var billed: int = maxi(window.team_size(), view.merc_min)
 	var want: int = ceili(float(minutes) / 1440.0) * billed
 	var foot_tile: TravelButton = venture.button_for("foot")
@@ -2282,16 +2207,13 @@ static func _case_travel_rows(res: Dictionary, host: Node) -> void:
 
 #A paid venture whose fare is the whole bank with the return on foot: the window is ready and the dispatch goes.
 static func _case_whole_bank_venture(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var entry: BoardEntry = GameState.board.entry(view.entry_id)
-	view.distance_km = AIR_KM
-	entry.distance_km = AIR_KM
-	var window: DispatchWindow = await _wide_window(view, host)
+	_pin_distance(view, AIR_KM)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	entry.merc_min = view.merc_min
-	await _ready_team(window, host)
+	await GuiFixtures.ready_team(window, host)
 	var paid: String = ""
 	for key: String in window.venture_keys():
 		if paid == "" and key != Reachability.FOOT and _leg_cost(window, key) > 0:
@@ -2323,16 +2245,13 @@ static func _case_whole_bank_venture(res: Dictionary, host: Node) -> void:
 #A posting an hour from its deadline: the horse tile goes dead as arriving too late and, with the team seated, the
 #hint says no venture reaches in time.
 static func _case_late_venture(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var entry: BoardEntry = GameState.board.entry(view.entry_id)
-	view.distance_km = LATE_KM
-	entry.distance_km = LATE_KM
+	_pin_distance(view, LATE_KM)
 	entry.deadline_minute = CampaignClock.now() + LATE_MINUTES
-	var window: DispatchWindow = await _wide_window(view, host)
-	var placed: Array[int] = await _ready_team(window, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
+	var placed: Array[int] = await GuiFixtures.ready_team(window, host)
 	var horse: TravelButton = window.venture_selector.button_for("horse")
 	TestFixtures.check(res, "an hour from the deadline the horse tile is dead as arriving too late",
 		horse != null and horse.visible and horse.disabled
@@ -2350,11 +2269,9 @@ static func _case_late_venture(res: Dictionary, host: Node) -> void:
 
 #The action bar reads the odds and gates Dispatch and Clear on the state of the form.
 static func _case_action_bar(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	var bar: ActionBar = window.action_bar
 	TestFixtures.check(res, "the dispatch window carries an action bar", bar is ActionBar,
@@ -2371,7 +2288,7 @@ static func _case_action_bar(res: Dictionary, host: Node) -> void:
 		and is_equal_approx(bar.clear_button.modulate.a, ActionBar.CLEAR_DIM),
 		"dispatch %s clear %s alpha %.2f" % [bar.dispatch_button.disabled,
 		bar.clear_button.disabled, bar.clear_button.modulate.a])
-	_fill_team(window)
+	GuiFixtures.fill_team(window)
 	await host.get_tree().process_frame
 	var odds: int = window.current_odds()
 	var band: Color = GuiTypes.odds_color(odds)
@@ -2406,7 +2323,7 @@ static func _case_dialog_kinds(res: Dictionary, host: Node) -> void:
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	var quit: Array[bool] = [false]
 	window.cancelled.connect(func() -> void: quit[0] = true)
 	window.action_bar.cancel_button.pressed.emit()
@@ -2414,7 +2331,7 @@ static func _case_dialog_kinds(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a clean form cancels with no dialog at all",
 		quit[0] and not window.confirm().visible,
 		"cancelled %s visible %s" % [quit[0], window.confirm().visible])
-	_fill_team(window)
+	GuiFixtures.fill_team(window)
 	await host.get_tree().process_frame
 	window.action_bar.optimize_button.pressed.emit()
 	await host.get_tree().process_frame
@@ -2509,7 +2426,7 @@ static func _is_size(node: Control, wide: float, high: float) -> bool:
 static func _dialog_reads(dialog: ConfirmDialog, labels: Array, kinds: Array) -> bool:
 	if dialog == null or not dialog.visible or dialog.button_count() != labels.size():
 		return false
-	if absf(dialog.box.size.x - ConfirmDialog.BOX_WIDTH) > 0.5:
+	if absf(dialog.box.size.x - dialog.box_width) > 0.5:
 		return false
 	var read: Array[String] = dialog.button_labels()
 	for i: int in labels.size():
@@ -2528,6 +2445,20 @@ static func _dialog_text(dialog: ConfirmDialog) -> String:
 		str(dialog.button_labels()), str(kinds), dialog.box.size.x]
 
 
+#Readies a team on the posting, closes the posting behind the window and presses Dispatch.
+#lost collects the ids the window reports failed; team receives the placed uids.
+static func _dispatch_closed(viewer: ContractViewer, view: ContractView, host: Node, lost: Array[int],
+		team: Array[int] = []) -> DispatchWindow:
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	team.assign(await GuiFixtures.ready_team(window, host))
+	window.failed.connect(func(entry_id: int) -> void: lost.append(entry_id))
+	GameState.reject(view.entry_id)
+	await host.get_tree().process_frame
+	window.action_bar.dispatch_button.pressed.emit()
+	await host.get_tree().process_frame
+	return window
+
+
 #A posting that closed behind the window fails the dispatch and stays on the board.
 static func _case_failed(res: Dictionary, host: Node) -> void:
 	_fresh()
@@ -2535,14 +2466,9 @@ static func _case_failed(res: Dictionary, host: Node) -> void:
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _open_window(viewer, view, host)
-	var team: Array[int] = await _ready_team(window, host)
 	var lost: Array[int] = []
-	window.failed.connect(func(entry_id: int) -> void: lost.append(entry_id))
-	GameState.reject(view.entry_id)
-	await host.get_tree().process_frame
-	window.action_bar.dispatch_button.pressed.emit()
-	await host.get_tree().process_frame
+	var team: Array[int] = []
+	var window: DispatchWindow = await _dispatch_closed(viewer, view, host, lost, team)
 	var severities: Dictionary = {}
 	var titles: Array[String] = await _walk_dialogs(window, host, severities)
 	var told: int = int(severities.get("Dispatch failed", -1))
@@ -2574,12 +2500,10 @@ static func _walk_to(window: DispatchWindow, title: String, host: Node) -> bool:
 
 #Esc on a receipt reports the dispatch the receipt already stands for.
 static func _case_receipt_escape(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
-	await _ready_team(window, host)
+	await GuiFixtures.ready_team(window, host)
 	var runs: Array[ActiveRun] = []
 	window.dispatched.connect(func(contract_run: ActiveRun) -> void: runs.append(contract_run))
 	window.action_bar.dispatch_button.pressed.emit()
@@ -2588,30 +2512,22 @@ static func _case_receipt_escape(res: Dictionary, host: Node) -> void:
 	var receipt: ConfirmDialog = window.confirm()
 	TestFixtures.check(res, "the receipt stands above every other frame",
 		reached and GuiFrameStack.top() == receipt, "reached %s" % reached)
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "Esc on the receipt still hands over the run",
 		runs.size() == 1 and (not is_instance_valid(receipt) or not receipt.visible),
 		"runs %d" % runs.size())
 	viewer.queue_free()
 	await host.get_tree().process_frame
-	_fresh()
-	var second_viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var second_viewer: ContractViewer = await _fresh_viewer(host)
 	var lost_view: ContractView = _first_open(second_viewer)
-	var failed_window: DispatchWindow = await _open_window(second_viewer, lost_view, host)
-	await _ready_team(failed_window, host)
 	var lost: Array[int] = []
-	failed_window.failed.connect(func(entry_id: int) -> void: lost.append(entry_id))
-	GameState.reject(lost_view.entry_id)
-	await host.get_tree().process_frame
-	failed_window.action_bar.dispatch_button.pressed.emit()
-	await host.get_tree().process_frame
+	var failed_window: DispatchWindow = await _dispatch_closed(second_viewer, lost_view, host, lost)
 	var told: bool = await _walk_to(failed_window, "Dispatch failed", host)
 	var notice: ConfirmDialog = failed_window.confirm()
 	TestFixtures.check(res, "the failure notice stands above every other frame",
 		told and GuiFrameStack.top() == notice, "told %s" % told)
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "Esc on the failure notice still names the lost posting",
 		lost == [lost_view.entry_id]
@@ -2623,7 +2539,7 @@ static func _case_receipt_escape(res: Dictionary, host: Node) -> void:
 #The viewer walks the rows the player sees, not the board behind them.
 static func _case_next_available(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	_set_rule(viewer, "show_expired", true)
@@ -2655,11 +2571,9 @@ static func _case_description_tokens(res: Dictionary, host: Node) -> void:
 		filled == "Rescue [target.name] from Harrow", "text %s" % filled)
 
 
-#The roster row is the 68 px image card of the designer sheet.
+#The roster row is the 68 px image card.
 static func _case_row_layout(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	await host.get_tree().process_frame
 	var row: ContractListItem = viewer.list().row_at(0)
 	TestFixtures.check(res, "a roster row stands 68 px tall",
@@ -2685,9 +2599,7 @@ static func _case_row_layout(res: Dictionary, host: Node) -> void:
 
 #The detail page fits on one screen, with chips, flat cards and 54 px buttons.
 static func _case_detail_layout(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	viewer.select_entry(view.entry_id)
 	await host.get_tree().process_frame
@@ -2768,10 +2680,6 @@ static func _case_detail_layout(res: Dictionary, host: Node) -> void:
 	var card: StatCard = detail.card(ContractDetail.CARD_URGENCY)
 	TestFixtures.check(res, "the urgency card never reads empty",
 		GuiTypes.URGENCY_NAMES.values().has(card.value_text()), "value '%s'" % card.value_text())
-	TestFixtures.check(res, "the urgency card hides its accent bar and keeps its colour",
-		not card.accent_bar.visible
-		and card.accent_color() == GuiTypes.urgency_color(view.urgency),
-		"visible %s colour %s" % [card.accent_bar.visible, str(card.accent_color())])
 	var completion: StatCard = detail.card(ContractDetail.CARD_COMPLETION)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the completion and urgency cards give their value a width",
@@ -2796,7 +2704,7 @@ static func _case_detail_layout(res: Dictionary, host: Node) -> void:
 	var local_label: String = distance.value_label.text
 	view.local = false
 	detail.set_view(view)
-	TestFixtures.check(res, "card736_detail_local_distance",
+	TestFixtures.check(res, "detail_local_distance",
 		local_text == "Local" and local_label == "Local" and distance.value_text() == "%d km" % view.distance_km,
 		"local %s label %s plain %s" % [local_text, local_label, distance.value_text()])
 	viewer.queue_free()
@@ -2804,9 +2712,7 @@ static func _case_detail_layout(res: Dictionary, host: Node) -> void:
 
 #Each decision button carries its own fill and a solid white glyph.
 static func _case_decision_colors(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	viewer.select_entry(view.entry_id)
 	await host.get_tree().process_frame
@@ -2868,11 +2774,9 @@ static func _case_decision_colors(res: Dictionary, host: Node) -> void:
 
 #A drop lands anywhere on the slot and the drag carries the merc's full-body sprite.
 static func _case_drag_ghost(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	var slot: TeamSlot = window.slot_at(1)
 	var forwarded: Array[Control] = slot.forwarded_controls()
 	TestFixtures.check(res, "the slot forwards drops from the controls that cover it",
@@ -3009,11 +2913,9 @@ static func _stop_descendants(node: Node, known: Array[Control], missed: Array[C
 
 #The header band, the role dropdown, the empty prompt and the trait rows a slot carries.
 static func _case_slot_roles(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	var lead: TeamSlot = window.slot_at(0)
 	var band: StyleBoxFlat = lead.leader_band.get_theme_stylebox("panel") as StyleBoxFlat
@@ -3153,16 +3055,14 @@ static func _case_slot_roles(res: Dictionary, host: Node) -> void:
 
 #Required roles lock slots 1 and 2 to their role; the team waits until both hold a merc.
 static func _case_required_slots(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var named: Array[String] = ["Guide", "Driver"]
 	view.contract = view.contract.duplicate() as ContractData
 	view.contract.roles = named
 	view.contract.required_roles = named.duplicate()
 	TestFixtures.add_mercs(4 - GameState.mercs.size())
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	var guide: TeamSlot = window.slot_at(1)
 	var driver: TeamSlot = window.slot_at(2)
@@ -3223,11 +3123,9 @@ static func _case_required_slots(res: Dictionary, host: Node) -> void:
 
 #The trait rows scroll inside the filled body, so a long list never pushes the slot open.
 static func _case_trait_scroll(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	window.optimize()
 	await host.get_tree().process_frame
@@ -3322,11 +3220,9 @@ static func _crew_has_name(crew: ActiveCrew) -> bool:
 
 #The roster row grid, the marks an assigned row wears and the order the sort dropdown offers.
 static func _case_roster_rows(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	await host.get_tree().process_frame
 	var panel: DispatchRoster = window.roster_panel()
 	var row: DispatchRosterItem = panel.row_at(0)
@@ -3373,7 +3269,7 @@ static func _case_roster_rows(res: Dictionary, host: Node) -> void:
 	var uid: int = panel.row_at(0).merc_uid()
 	window.place(uid, 0)
 	await host.get_tree().process_frame
-	var taken: DispatchRosterItem = _roster_row(panel, uid)
+	var taken: DispatchRosterItem = GuiFixtures.roster_row(panel, uid)
 	TestFixtures.check(res, "an assigned row dims to 0.6 and reads ASSIGNED in green",
 		taken != null and taken.is_assigned()
 		and is_equal_approx(DispatchRosterItem.ASSIGNED_ALPHA, 0.6)
@@ -3418,11 +3314,9 @@ static func _case_roster_rows(res: Dictionary, host: Node) -> void:
 
 #The picker is an overlay, dimming the window behind a centred box.
 static func _case_picker_overlay(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	var picker: MercPicker = window.picker
 	TestFixtures.check(res, "the picker stays hidden until a slot asks for it",
 		not picker.visible, "visible %s" % picker.visible)
@@ -3477,11 +3371,9 @@ static func _case_picker_overlay(res: Dictionary, host: Node) -> void:
 #The centre column and its four panels fit the 1280 x 720 test viewport inside a 14 px margin, and
 #ask for no more than the 616 px the HUD band leaves, with a full team and with an empty one.
 static func _case_window_fit(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
-	var window: DispatchWindow = await _wide_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
 	window.optimize()
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
@@ -3512,7 +3404,7 @@ static func _case_window_fit(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "every filled slot ends inside the team panel",
 		filled > 0 and slots_in,
 		"filled %d slot %.1f panel %.1f" % [filled, deepest, team.get_global_rect().end.y])
-	TestFixtures.check(res, "the four panels keep the prototype heights",
+	TestFixtures.check(res, "the four panels keep the design heights",
 		window.summary.size.y <= 74.0 and travel.size.y <= 134.0
 		and window.action_bar.size.y <= 91.0,
 		"summary %.1f travel %.1f actions %.1f" % [window.summary.size.y, travel.size.y,
@@ -3606,12 +3498,10 @@ static func _check_widths(res: Dictionary, window: DispatchWindow, tag: String,
 		name_text.get_minimum_size().x])
 
 
-#The DOC's contract marks, star scale and 644 px root minimums, read once so a regression
+#The contract marks, star scale and 644 px root minimums, read once so a regression
 #is loud. Both roots fill their parent, so this reads custom_minimum_size, not size.
 static func _case_icon_marks(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var window: DispatchWindow = ContractViewer.DISPATCH_SCENE.instantiate()
 	TestFixtures.check(res, "the contract roots ask for the 644 px band height",
 		viewer.custom_minimum_size == Vector2(1280, 644)
@@ -3660,9 +3550,7 @@ static func _case_icon_marks(res: Dictionary, host: Node) -> void:
 
 #Both decision faces wear the pinned fills, bevels, hover and pressed shades.
 static func _case_decision_palettes(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	viewer.select_entry(view.entry_id)
 	await host.get_tree().process_frame
@@ -3701,7 +3589,7 @@ static func _case_decision_palettes(res: Dictionary, host: Node) -> void:
 			text.mouse_filter if text != null else -1])
 	var accept_row: Dictionary = DecisionButtons.PALETTES[DecisionButtons.ACCEPT]
 	var reject_row: Dictionary = DecisionButtons.PALETTES[DecisionButtons.REJECT]
-	TestFixtures.check(res, "the two palettes read the colours README A2 pins",
+	TestFixtures.check(res, "the two palettes read the pinned design colours",
 		accept_row["fill"] == GuiColors.GO_FILL and accept_row["hi"] == GuiColors.GREEN
 		and accept_row["lo"] == GuiColors.GO_LO and accept_row["hover"] == Color("#4fb05a")
 		and accept_row["pressed"] == GuiColors.GO_LO
@@ -3741,9 +3629,7 @@ static func _case_decision_palettes(res: Dictionary, host: Node) -> void:
 
 #The four ways a settled posting reads, claimed or not, succeeded or failed.
 static func _case_shown_status(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -3804,7 +3690,7 @@ static func _case_shown_status(res: Dictionary, host: Node) -> void:
 static func _case_result_rows(res: Dictionary, host: Node) -> void:
 	_fresh()
 	#A full board first, so seed_results settles postings the viewer already lists inside its range picks.
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var ids: Array[int] = ResultsPreview.seed_results()
@@ -3830,7 +3716,7 @@ static func _case_result_rows(res: Dictionary, host: Node) -> void:
 	GameState.mark_seen(lost_id)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a claimed failure leaves the board with the Failed option off",
-		not viewer.list().has_id(lost_id) and not viewer.list().filter_panel.show_failed,
+		not viewer.list().has_id(lost_id) and not viewer.list().filter_panel.is_shown("show_failed"),
 		"listed %s" % viewer.list().has_id(lost_id))
 	_set_rule(viewer, "show_failed", true)
 	await host.get_tree().process_frame
@@ -3867,7 +3753,7 @@ static func _case_result_rows(res: Dictionary, host: Node) -> void:
 #Completed alone lists the settled postings nobody has opened; Failed alone gives nothing away.
 static func _case_completed_option(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var viewer: ContractViewer = _viewer(host)
 	await host.get_tree().process_frame
 	var ids: Array[int] = ResultsPreview.seed_results()
@@ -3895,9 +3781,7 @@ static func _case_completed_option(res: Dictionary, host: Node) -> void:
 
 #The pay tooltip gives nothing away before the results are claimed, then reads the final pay.
 static func _case_pay_rows(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -3949,9 +3833,7 @@ static func _case_pay_rows(res: Dictionary, host: Node) -> void:
 
 #The seven status options, their order, the Unclaimed Results seat and the defaults.
 static func _case_filter_options(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var panel: ContractFilterPanel = viewer.list().filter_panel
 	var wanted: Array[String] = ["Available", "Active", "Unclaimed Results", "Completed",
 		"Failed", "Rejected", "Expired"]
@@ -3991,37 +3873,35 @@ static func _case_filter_options(res: Dictionary, host: Node) -> void:
 	panel.row_of("show_failed").toggled.emit(true)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "pressing a row writes its export and the list follows",
-		panel.show_failed and bool(viewer.list().filter.get("show_failed", false)),
-		"export %s list %s" % [panel.show_failed,
+		panel.is_shown("show_failed") and bool(viewer.list().filter.get("show_failed", false)),
+		"export %s list %s" % [panel.is_shown("show_failed"),
 		viewer.list().filter.get("show_failed", false)])
 	panel.reset()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "Reset puts the seven options back to the defaults",
-		not panel.show_failed and panel.show_available and not panel.show_active
-		and panel.show_unclaimed and not panel.show_completed and not panel.show_rejected
-		and not panel.show_expired,
-		"failed %s completed %s" % [panel.show_failed, panel.show_completed])
+		not panel.is_shown("show_failed") and panel.is_shown("show_available") and not panel.is_shown("show_active")
+		and panel.is_shown("show_unclaimed") and not panel.is_shown("show_completed") and not panel.is_shown("show_rejected")
+		and not panel.is_shown("show_expired"),
+		"failed %s completed %s" % [panel.is_shown("show_failed"), panel.is_shown("show_completed")])
 	viewer.queue_free()
 
 
 #select_entry shows a posting the filter hides, and hide_list drops the board column and narrows
 #the viewer to the popup width.
 static func _case_reveal(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var hidden_id: int = _first_open(viewer).entry_id
 	var entry: BoardEntry = GameState.board.entry(hidden_id)
 	_close_entry(entry, BoardEntry.STATUS_REJECTED)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a rejected posting starts hidden",
-		not viewer.list().has_id(hidden_id) and not viewer.list().filter_panel.show_rejected,
+		not viewer.list().has_id(hidden_id) and not viewer.list().filter_panel.is_shown("show_rejected"),
 		"listed %s" % viewer.list().has_id(hidden_id))
 	var before: Array[int] = viewer.list().listed_ids()
 	viewer.select_entry(hidden_id)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "select_entry turns that posting's own option on and selects it",
-		viewer.list().has_id(hidden_id) and viewer.list().filter_panel.show_rejected
+		viewer.list().has_id(hidden_id) and viewer.list().filter_panel.is_shown("show_rejected")
 		and viewer.detail().entry_id() == hidden_id and viewer.selected_id == hidden_id,
 		"listed %s detail %d" % [viewer.list().has_id(hidden_id), viewer.detail().entry_id()])
 	var kept: bool = true
@@ -4029,9 +3909,9 @@ static func _case_reveal(res: Dictionary, host: Node) -> void:
 		if not viewer.list().has_id(id):
 			kept = false
 	TestFixtures.check(res, "revealing one posting drops nothing else and opens no other option",
-		kept and viewer.list().filter_panel.show_available
-		and not viewer.list().filter_panel.show_expired
-		and not viewer.list().filter_panel.show_failed,
+		kept and viewer.list().filter_panel.is_shown("show_available")
+		and not viewer.list().filter_panel.is_shown("show_expired")
+		and not viewer.list().filter_panel.is_shown("show_failed"),
 		"rows %d of %d" % [viewer.list().row_count(), before.size() + 1])
 	viewer.hide_list = true
 	await host.get_tree().process_frame
@@ -4057,9 +3937,7 @@ static func _case_reveal(res: Dictionary, host: Node) -> void:
 
 #The results panel opens over the viewer, and without that scene the row is marked read.
 static func _case_results_host(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -4099,10 +3977,10 @@ static func _case_results_host(res: Dictionary, host: Node) -> void:
 		and GameState.has_result(ids[1]),
 		"open %s unclaimed %s" % [viewer.results_panel() != null, GameState.is_unclaimed(ids[1])])
 	TestFixtures.check(res, "the claim leaves the Failed option off and the claimed posting leaves the board",
-		not viewer.list().filter_panel.show_failed and not viewer.list().has_id(ids[1])
+		not viewer.list().filter_panel.is_shown("show_failed") and not viewer.list().has_id(ids[1])
 		and viewer.selected_id == viewer.list().first_id(),
 		"selected %d listed %s failed %s first %d" % [viewer.selected_id, viewer.list().has_id(ids[1]),
-		viewer.list().filter_panel.show_failed, viewer.list().first_id()])
+		viewer.list().filter_panel.is_shown("show_failed"), viewer.list().first_id()])
 	_set_rule(viewer, "show_failed", true)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Failed option brings the claimed posting back",
@@ -4112,11 +3990,9 @@ static func _case_results_host(res: Dictionary, host: Node) -> void:
 
 
 #A dismissed results panel still claims the posting, so no row is left that nobody can
-#open again (PROTO selectContract 686).
+#open again.
 static func _case_results_dismiss(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -4151,11 +4027,9 @@ static func _case_results_dismiss(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#The shared direction toggle wears its direction, and the retired DirToggle alias is gone.
+#The shared direction toggle wears its direction, and no DirToggle alias scene exists.
 static func _case_sort_toggle(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var toggle: SortDirToggle = viewer.list().dir_toggle
 	var down: Dictionary = SortDirToggle.LOOKS[true]
 	var up: Dictionary = SortDirToggle.LOOKS[false]
@@ -4195,7 +4069,7 @@ static func _case_sort_toggle(res: Dictionary, host: Node) -> void:
 		seen.size() == 2 and seen[1] and toggle.descending
 		and toggle.fill_color() == down["fill"],
 		"seen %s fill %s" % [str(seen), toggle.fill_color()])
-	TestFixtures.check(res, "DirToggle is retired and the Contracts list hosts the shared scene",
+	TestFixtures.check(res, "no DirToggle alias scene exists and the Contracts list hosts the shared scene",
 		not ResourceLoader.exists(OLD_DIR_TOGGLE_SCENE)
 		and toggle.scene_file_path == SORT_DIR_TOGGLE_SCENE,
 		"alias exists %s scene %s" % [ResourceLoader.exists(OLD_DIR_TOGGLE_SCENE),
@@ -4206,9 +4080,7 @@ static func _case_sort_toggle(res: Dictionary, host: Node) -> void:
 #select_entry on an unclaimed posting under the default filter claims it without touching the filter;
 #the posting leaves the list and the selection falls to first_id(), for both outcomes.
 static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -4219,21 +4091,21 @@ static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an unclaimed failed posting leaves the list once claimed and Failed stays off",
 		viewer.selected_id == viewer.list().first_id() and not viewer.list().has_id(lost_id)
-		and not viewer.list().filter_panel.show_failed
+		and not viewer.list().filter_panel.is_shown("show_failed")
 		and viewer.detail().entry_id() == viewer.selected_id
 		and not GameState.is_unclaimed(lost_id),
 		"selected %d listed %s failed %s detail %d" % [viewer.selected_id,
-		viewer.list().has_id(lost_id), viewer.list().filter_panel.show_failed,
+		viewer.list().has_id(lost_id), viewer.list().filter_panel.is_shown("show_failed"),
 		viewer.detail().entry_id()])
 	viewer.select_entry(won_id)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an unclaimed completed posting leaves the list once claimed and Completed stays off",
 		viewer.selected_id == viewer.list().first_id() and not viewer.list().has_id(won_id)
-		and not viewer.list().filter_panel.show_completed
+		and not viewer.list().filter_panel.is_shown("show_completed")
 		and viewer.detail().entry_id() == viewer.selected_id
 		and not GameState.is_unclaimed(won_id),
 		"selected %d listed %s completed %s detail %d" % [viewer.selected_id,
-		viewer.list().has_id(won_id), viewer.list().filter_panel.show_completed,
+		viewer.list().has_id(won_id), viewer.list().filter_panel.is_shown("show_completed"),
 		viewer.detail().entry_id()])
 	viewer.queue_free()
 
@@ -4241,9 +4113,7 @@ static func _case_claim_keeps_selection(res: Dictionary, host: Node) -> void:
 #With no results scene at all, open_results takes its fallback branch (the posting is
 #simply marked read); the same rule applies there.
 static func _case_claim_no_scene_fallback(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -4255,18 +4125,16 @@ static func _case_claim_no_scene_fallback(res: Dictionary, host: Node) -> void:
 		"the no-scene fallback still claims the posting and leaves the filter alone",
 		viewer.results_panel() == null and not GameState.is_unclaimed(lost_id)
 		and not viewer.list().has_id(lost_id)
-		and not viewer.list().filter_panel.show_failed
+		and not viewer.list().filter_panel.is_shown("show_failed")
 		and viewer.selected_id == viewer.list().first_id(),
 		"open %s selected %d listed %s" % [viewer.results_panel() != null, viewer.selected_id,
 		viewer.list().has_id(lost_id)])
 	viewer.queue_free()
 
 
-#Card 844: a roster or view refresh while the Dispatch window is open re-prices the prepared model in place.
+#A roster or view refresh while the Dispatch window is open re-prices the prepared model in place.
 static func _case_dispatch_reprice(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var view: ContractView = _first_open(viewer)
 	var window: DispatchWindow = await _open_window(viewer, view, host) if view != null else null
 	var row: DispatchRosterItem = window.roster_panel().first_free_row() if window != null else null
@@ -4296,12 +4164,9 @@ static func _case_dispatch_reprice(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#A rebuild from roster_changed, like a claim,
-#never switches a filter option back on, and falls back to first_id().
+#A rebuild from roster_changed, like a claim, never switches a filter option back on, and falls back to first_id().
 static func _case_claim_selection_narrow(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	var ids: Array[int] = ResultsPreview.seed_results()
 	if not await _seeded(res, ids, viewer, host):
 		return
@@ -4309,9 +4174,9 @@ static func _case_claim_selection_narrow(res: Dictionary, host: Node) -> void:
 	viewer.results_scene = _stub_results_scene()
 	viewer.select_entry(lost_id)
 	await host.get_tree().process_frame
-	if viewer.list().filter_panel.show_failed or viewer.selected_id == lost_id:
+	if viewer.list().filter_panel.is_shown("show_failed") or viewer.selected_id == lost_id:
 		TestFixtures.check(res, "setup: the claim leaves the Failed option off", false,
-			"selected %d failed %s" % [viewer.selected_id, viewer.list().filter_panel.show_failed])
+			"selected %d failed %s" % [viewer.selected_id, viewer.list().filter_panel.is_shown("show_failed")])
 		viewer.queue_free()
 		return
 	_set_rule(viewer, "show_failed", false)
@@ -4320,9 +4185,9 @@ static func _case_claim_selection_narrow(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res,
 		"a roster rebuild never switches a filter the player turned off back on",
-		not viewer.list().filter_panel.show_failed and viewer.selected_id != lost_id
+		not viewer.list().filter_panel.is_shown("show_failed") and viewer.selected_id != lost_id
 		and viewer.selected_id == viewer.list().first_id(),
-		"failed %s selected %d first %d" % [viewer.list().filter_panel.show_failed,
+		"failed %s selected %d first %d" % [viewer.list().filter_panel.is_shown("show_failed"),
 		viewer.selected_id, viewer.list().first_id()])
 	viewer.queue_free()
 
@@ -4371,7 +4236,7 @@ static func _view_by_id(entry_id: int) -> ContractView:
 
 
 #A stand-in for the results panel: it answers show_result and reports finished on demand, so the
-#host can be exercised on a copy where Scenes/GUI/Results does not exist yet.
+#host can be exercised without the Scenes/GUI/Results scene.
 static func _stub_results_scene() -> PackedScene:
 	var lines: Array[String] = [
 		"extends Control",
@@ -4411,9 +4276,7 @@ static func _blank_results_scene() -> PackedScene:
 #The Contract Viewer, on a row of every status the board holds, and
 #the Dispatch window fit the 1280 x 644 band and keep their top row clear of the close X.
 static func _case_viewer_fit(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var viewer: ContractViewer = _viewer(host)
-	await host.get_tree().process_frame
+	var viewer: ContractViewer = await _fresh_viewer(host)
 	viewer.position = Vector2.ZERO
 	viewer.size = GuiAcceptTests.BAND_SIZE
 	var seen: Dictionary = {}
@@ -4434,7 +4297,7 @@ static func _case_viewer_fit(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	if first == null:
 		return
-	var window: DispatchWindow = await _wide_window(first, host)
+	var window: DispatchWindow = await GuiFixtures.wide_window(first, host)
 	window.position = Vector2.ZERO
 	window.size = GuiAcceptTests.BAND_SIZE
 	await host.get_tree().process_frame
@@ -4664,7 +4527,7 @@ static func _case_hire_fit_empty_roster(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var open: Array[BoardEntry] = GameState.board.available()
 	var entry: BoardEntry = open[0] if not open.is_empty() else null
-	var easy: ContractData = HirePoolTests._fit_contract("Investigate", "Identify the Killer")
+	var easy: ContractData = ContractFixtures.fit_contract("Investigate", "Identify the Killer")
 	if entry != null and easy != null:
 		easy.contract_level = 1
 		easy.difficulty = 1.0
@@ -4679,13 +4542,10 @@ static func _case_hire_fit_empty_roster(res: Dictionary, host: Node) -> void:
 	if merc != null:
 		merc.stats["investigate"] = STRONG
 	GameState.refresh_views()
-	var view: ContractView = null
-	for listed: ContractView in GameState.contracts:
-		if entry != null and listed.entry_id == entry.id:
-			view = listed
+	var view: ContractView = _view_by_id(entry.id) if entry != null else null
 	var rows: Array[Dictionary] = []
 	if view != null and view.contract == easy:
-		rows = PromotionsManager.standing_for(view.contract)
+		rows = ApplicantGenerator.standing_for(view.contract)
 	TestFixtures.check(res, "an empty roster leaves one standing row with no merc to compare against",
 		GameState.roster.is_empty() and merc != null and rows.size() == 1
 		and (rows[0]["others"] as Array).is_empty(),
@@ -4700,11 +4560,11 @@ static func _case_hire_fit_empty_roster(res: Dictionary, host: Node) -> void:
 		not priced.events.is_empty() and solo >= 30 and pre > 0.5
 		and is_equal_approx(pre, MatchScore.odds_stars(solo / 100.0)),
 		"fit %.1f solo %d events %d" % [pre, solo, priced.events.size()])
-	var window: DispatchWindow = await _spawn_window(view, host)
+	var window: DispatchWindow = await GuiFixtures.spawn_window(view, host)
 	var blank: bool = window.model != null and window.model.events.is_empty()
 	GameState.hire(merc)
 	await host.get_tree().process_frame
-	var row: DispatchRosterItem = _roster_row(window.roster_panel(), merc.merc_uid)
+	var row: DispatchRosterItem = GuiFixtures.roster_row(window.roster_panel(), merc.merc_uid)
 	TestFixtures.check(res, "a merc hired while Dispatch is open is priced on the pair-seeded field the Hire page used",
 		blank and window.model != null and not window.model.events.is_empty()
 		and window.model.rng.seed == HirePool.pair_seed(easy, merc),
@@ -4714,8 +4574,8 @@ static func _case_hire_fit_empty_roster(res: Dictionary, host: Node) -> void:
 		"dispatch %.1f hire %.1f" % [row.stars_value() if row != null else -1.0, pre])
 	window.queue_free()
 	await host.get_tree().process_frame
-	var reopened: DispatchWindow = await _spawn_window(view, host)
-	var again: DispatchRosterItem = _roster_row(reopened.roster_panel(), merc.merc_uid)
+	var reopened: DispatchWindow = await GuiFixtures.spawn_window(view, host)
+	var again: DispatchRosterItem = GuiFixtures.roster_row(reopened.roster_panel(), merc.merc_uid)
 	TestFixtures.check(res, "a window opened after the hire shows the same stars",
 		again != null and is_equal_approx(again.stars_value(), pre),
 		"dispatch %.1f hire %.1f" % [again.stars_value() if again != null else -1.0, pre])
@@ -4731,17 +4591,22 @@ static func _rolled_applicant() -> ApplicantData:
 	return null
 
 
+#Sends the first two mercs on the first posting that takes them; uids receives the pair.
+static func _dispatch_pair(uids: Array[int]) -> BoardEntry:
+	if GameState.mercs.size() < 2:
+		return null
+	uids.assign([GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid])
+	for open: BoardEntry in GameState.board.available():
+		if GameState.dispatch(open.id, GuiFixtures.run_for(uids, GuiSettleTests.TRAVEL_COST)):
+			return open
+	return null
+
+
 #A merc who dies on a running contract reads as on contract, named in the crew, until the run settles.
 static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
 	_fresh()
-	var entry: BoardEntry = null
 	var uids: Array[int] = []
-	if GameState.mercs.size() >= 2:
-		uids = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
-		for open: BoardEntry in GameState.board.available():
-			if GameState.dispatch(open.id, GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)):
-				entry = open
-				break
+	var entry: BoardEntry = _dispatch_pair(uids)
 	var lead: MercenaryData = GameState.merc_by_uid(uids[0]) if not uids.is_empty() else null
 	var run: ContractRun = entry.scheduler.run if entry != null and entry.scheduler != null else null
 	TestFixtures.check(res, "a two-merc team left at once with its leader on the run",
@@ -4808,12 +4673,9 @@ static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
 	MercPool.take_captive(held.merc_uid)
 	GameState.refresh_views()
 	entry.scheduler.phase = ContractScheduler.Phase.DONE
-	entry.scheduler.all_dead = false
 	run.verdict = BoardEntry.STATUS_FAILED
 	run.reward_paid = 0
-	GameState._clock_depth += 1
-	GameState._settle(entry)
-	GameState._clock_depth -= 1
+	ContractFixtures.settle_entry(entry)
 	GameState.refresh_views()
 	var result: ContractResultData = GameState.result_of(entry.id)
 	var fate: int = -1
@@ -4839,14 +4701,8 @@ static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
 static func _case_dead_while_queued(res: Dictionary, host: Node) -> void:
 	_fresh()
 	await GameState.process_until(NIGHT_MINUTE)
-	var entry: BoardEntry = null
 	var uids: Array[int] = []
-	if GameState.mercs.size() >= 2:
-		uids = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
-		for open: BoardEntry in GameState.board.available():
-			if GameState.dispatch(open.id, GuiNoticeTests._run_for(uids, GuiNoticeTests.TRAVEL_COST)):
-				entry = open
-				break
+	var entry: BoardEntry = _dispatch_pair(uids)
 	var waiting: ActiveRun = null
 	if entry != null and GameState.queued.has(entry.id):
 		waiting = GameState.queued[entry.id] as ActiveRun

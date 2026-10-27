@@ -11,7 +11,7 @@ const GREY_SHADER: Shader = preload("res://Scenes/GUI/Shared/Desaturate.gdshader
 @onready var date_label_node: Label = $DateLabel
 @onready var clock_divider_node: ColorRect = $ClockDivider
 @onready var time_label_node: Label = $TimeLabel
-@onready var calendar_button_node: CalendarButton = $CalendarButton
+@onready var _calendar_button: CalendarButton = $CalendarButton
 @onready var speed_row: HBoxContainer = $SpeedRow
 @onready var refresh_timer: Timer = $RefreshTimer
 
@@ -98,4 +98,4 @@ func time_label() -> Label:
 
 
 func calendar_button() -> CalendarButton:
-	return calendar_button_node
+	return _calendar_button

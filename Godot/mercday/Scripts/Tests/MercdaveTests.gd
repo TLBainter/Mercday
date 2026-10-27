@@ -4,7 +4,7 @@ class_name MercdaveTests
 #Mercdave autoload state machine. No overlay class is used. Run with the mercdave-tests harness flag.
 
 const HEADER: Array[String] = ["id", "label", "text", "more"]
-const HELP_ROWS: int = 121
+const HELP_ROWS: int = 120
 const DIALOG_IDS: Array[StringName] = [&"scene_OddJobWindow", &"scene_InvestTradeConfirm",
 	&"scene_LoanAcceptConfirm", &"scene_ReviewDialog", &"scene_OrderPlacedDialog", &"scene_FeatureLockDialog",
 	&"scene_TextEntryDialog"]
@@ -22,17 +22,6 @@ class ScanProbe extends Node:
 
 	func scan() -> void:
 		count += 1
-
-
-#Counts the warning lines that name one key; hears them through OS.add_logger.
-class KeyWarnLog extends Logger:
-	var watched: String = ""
-	var hits: int = 0
-
-	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
-			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
-		if error_type == ERROR_TYPE_WARNING and (code.contains(watched) or rationale.contains(watched)):
-			hits += 1
 
 
 static func run(host: Node) -> bool:
@@ -66,10 +55,6 @@ static func _fresh() -> void:
 	Mercdave.reset_for_tests()
 
 
-static func _ids() -> Array[StringName]:
-	return HintBook.ids()
-
-
 static func _case_tsv(res: Dictionary) -> void:
 	var rows: Array[PackedStringArray] = TsvReader.load_tsv(HintBook.TSV_PATH)
 	var header: Array[String] = []
@@ -79,12 +64,12 @@ static func _case_tsv(res: Dictionary) -> void:
 	var sys_row: Dictionary = HintBook.row(HintBook.SYS_NONE)
 	TestFixtures.check(res, "tsv has sys_none", not sys_row.is_empty() and HintBook.label(HintBook.SYS_NONE) == "Mercdave",
 		"label '%s'" % HintBook.label(HintBook.SYS_NONE))
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var missing: Array[String] = []
 	for id: StringName in DIALOG_IDS:
 		if not ids.has(id):
 			missing.append(String(id))
-	TestFixtures.check(res, "tsv has 121 help rows incl. the 7 dialog ids",
+	TestFixtures.check(res, "tsv has 120 help rows incl. the 7 dialog ids",
 		ids.size() == HELP_ROWS and missing.is_empty(), "%d rows, missing %s" % [ids.size(), ", ".join(missing)])
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(HintBook.TSV_PATH)
 	var bad: int = 0
@@ -95,7 +80,7 @@ static func _case_tsv(res: Dictionary) -> void:
 
 
 static func _case_files(res: Dictionary) -> void:
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var files: Array[String] = []
 	for file: String in DirAccess.get_files_at(HintBook.HINT_DIR):
 		if file.ends_with(".tres"):
@@ -119,11 +104,12 @@ static func _case_files(res: Dictionary) -> void:
 
 static func _case_shipped_valid(res: Dictionary) -> void:
 	var bad: Array[String] = []
-	for id: StringName in _ids():
+	for id: StringName in HintBook.ids():
 		var found: PackedStringArray = HintBook.problems(HintBook.hint(id), HintBook.row(id))
 		if not found.is_empty():
 			bad.append("%s: %s" % [id, ", ".join(found)])
-	TestFixtures.check(res, "every shipped hint validates", bad.is_empty(), TestFixtures.detail(bad, _ids().size(), "hints"))
+	TestFixtures.check(res, "every shipped hint validates", bad.is_empty(),
+		TestFixtures.detail(bad, HintBook.ids().size(), "hints"))
 	TestFixtures.check(res, "zero HintBook warnings on the shipped data", HintBook.warnings.is_empty(),
 		"; ".join(HintBook.warnings))
 
@@ -134,7 +120,7 @@ static func _case_lock_triggers(res: Dictionary) -> void:
 		var row: Dictionary = GameHUD.LOCK_DEFS[key]
 		var id: StringName = StringName("menu_" + String(key))
 		var trig: UnlockTrigger = HintBook.hint(id).trigger as UnlockTrigger
-		if trig == null or trig.entitlement != String(row["entitlement"]) or trig.tier != int(row["tier"]):
+		if trig == null or trig.entitlement != String(key) or trig.tier != int(row["tier"]):
 			bad.append(String(id))
 	TestFixtures.check(res, "locked menu tiles carry an UnlockTrigger keyed as GameHUD.LOCK_DEFS", bad.is_empty(),
 		"keys %s, bad [%s]" % [str(GameHUD.LOCK_DEFS.keys()), ", ".join(bad)])
@@ -187,7 +173,7 @@ static func _case_negative(res: Dictionary) -> void:
 		["DayTrigger min_day 0", _make(day_zero, 2), good_row],
 		["UnlockTrigger empty key", _make(UnlockTrigger.new(), 2), good_row],
 	]
-	var probe_id: StringName = _ids()[0]
+	var probe_id: StringName = HintBook.ids()[0]
 	for entry: Array in fixtures:
 		var fixture: MercdaveHint = entry[1]
 		var found: PackedStringArray = HintBook.problems(fixture, entry[2] as Dictionary)
@@ -204,7 +190,7 @@ static func _case_negative(res: Dictionary) -> void:
 static func _case_tell_flag(res: Dictionary) -> void:
 	var flagged: int = 0
 	var mismatched: Array[String] = []
-	for id: StringName in _ids():
+	for id: StringName in HintBook.ids():
 		var has_text: bool = HintBook.more(id).strip_edges() != ""
 		if HintBook.has_more(id):
 			flagged += 1
@@ -261,7 +247,7 @@ static func _case_triggers(res: Dictionary, host: Node) -> void:
 		"below %s at %s" % [str(below), str(unlock.is_met())])
 	unlock.entitlement = MISSING_KEY
 	FeatureLock.warned_keys.erase(MISSING_KEY)
-	var warn_log: KeyWarnLog = KeyWarnLog.new()
+	var warn_log: MercdaveScopeCases.WarnLog = MercdaveScopeCases.WarnLog.new()
 	warn_log.watched = MISSING_KEY
 	OS.add_logger(warn_log)
 	var first: bool = unlock.is_met()
@@ -332,7 +318,7 @@ static func _user_hint_files() -> Array[String]:
 static func _case_memory(res: Dictionary) -> void:
 	var before: Array[String] = _user_hint_files()
 	Mercdave.reset_for_tests()
-	var id: StringName = _ids()[0]
+	var id: StringName = HintBook.ids()[0]
 	Mercdave.set_scope(&"t8", [id], [id])
 	Mercdave.toggle()
 	Mercdave.ok()
@@ -350,7 +336,7 @@ static func _case_memory(res: Dictionary) -> void:
 
 static func _case_set_scope(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var first: Array[StringName] = [ids[0], ids[1], ids[2], ids[3], ids[4]]
 	var shuffled: Array[StringName] = [ids[4], &"no_such_hint", ids[2], HintBook.SYS_NONE, ids[0], ids[3], ids[1]]
 	Mercdave.set_scope(&"t9a", shuffled, shuffled)
@@ -377,7 +363,7 @@ static func _case_set_scope(res: Dictionary) -> void:
 
 static func _case_no_auto_open(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var pair: Array[StringName] = [ids[0], ids[1]]
 	Mercdave.set_scope(&"t10", pair, pair)
 	var shut: bool = not Mercdave.card_open
@@ -394,7 +380,7 @@ static func _case_spoke(res: Dictionary) -> void:
 	_fresh()
 	var a: StringName = &""
 	var b: StringName = &""
-	for id: StringName in _ids():
+	for id: StringName in HintBook.ids():
 		if not HintBook.is_valid(id):
 			continue
 		if a == &"":
@@ -404,38 +390,36 @@ static func _case_spoke(res: Dictionary) -> void:
 	#No shipped hint has more text today, so the next valid id borrows some the way _case_card does.
 	var borrowed: bool = b == &""
 	if borrowed:
-		for id: StringName in _ids():
+		for id: StringName in HintBook.ids():
 			if id != a and HintBook.is_valid(id):
 				b = id
 				break
 		HintBook.row(b)["more"] = "More text"
-	var hits: Array[int] = [0]
-	var count: Callable = func() -> void: hits[0] += 1
-	Mercdave.spoke.connect(count)
+	var hits := TestFixtures.count_signal(Mercdave.spoke)
 	Mercdave.show_hint(a)
-	var first: int = hits[0]
+	var first: int = hits.count
 	Mercdave.show_hint(a)
-	var again: int = hits[0]
+	var again: int = hits.count
 	TestFixtures.check(res, "spoke fires once when a hint opens from a closed card and not for the same hint again",
 		first == 1 and again == 1, "a %s b %s counts %d then %d" % [a, b, first, again])
 	Mercdave.show_hint(b)
-	var other: int = hits[0]
+	var other: int = hits.count
 	Mercdave.tell_more()
-	var more: int = hits[0]
+	var more: int = hits.count
 	Mercdave.tell_more()
-	var more_again: int = hits[0]
+	var more_again: int = hits.count
 	TestFixtures.check(res, "spoke fires for a different hint and once for Tell Me More",
 		other == 2 and more == 3 and more_again == 3,
 		"borrowed more %s counts %d, %d, %d" % [str(borrowed), other, more, more_again])
 	Mercdave.close()
-	var closed: int = hits[0]
+	var closed: int = hits.count
 	Mercdave.toggle()
-	var toggled: int = hits[0]
+	var toggled: int = hits.count
 	Mercdave.ok()
-	var oked: int = hits[0]
+	var oked: int = hits.count
 	TestFixtures.check(res, "close and ok stay silent and toggle from a closed card speaks once",
 		closed == 3 and toggled == 4 and oked == 4, "counts %d, %d, %d" % [closed, toggled, oked])
-	Mercdave.spoke.disconnect(count)
+	hits.stop()
 	if borrowed:
 		HintBook.row(b)["more"] = ""
 	_fresh()
@@ -443,7 +427,7 @@ static func _case_spoke(res: Dictionary) -> void:
 
 static func _case_card(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var three: Array[StringName] = [ids[0], ids[1], ids[2]]
 	Mercdave.set_scope(&"t11", three, three)
 	Mercdave.toggle()
@@ -486,7 +470,7 @@ static func _case_card(res: Dictionary) -> void:
 
 static func _case_read_at_open(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var all: Array[StringName] = _ids()
+	var all: Array[StringName] = HintBook.ids()
 	var three: Array[StringName] = [all[0], all[1], all[2]]
 	Mercdave.set_scope(&"t14", three, three)
 	var ids: Array[StringName] = Mercdave.marks.duplicate()
@@ -516,7 +500,7 @@ static func _case_read_at_open(res: Dictionary) -> void:
 
 static func _case_wrap(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var all: Array[StringName] = _ids()
+	var all: Array[StringName] = HintBook.ids()
 	var five: Array[StringName] = all.slice(0, mini(5, all.size()))
 	Mercdave.set_scope(&"t15", five, five)
 	var ids: Array[StringName] = Mercdave.marks.duplicate()
@@ -565,7 +549,7 @@ static func _case_wrap(res: Dictionary) -> void:
 
 static func _case_scope_close(res: Dictionary) -> void:
 	Mercdave.reset_for_tests()
-	var ids: Array[StringName] = _ids()
+	var ids: Array[StringName] = HintBook.ids()
 	var pair: Array[StringName] = [ids[0], ids[1]]
 	var none: Array[StringName] = []
 	Mercdave.set_scope(&"t12a", pair, pair)
@@ -599,11 +583,11 @@ static func _case_no_windows(res: Dictionary) -> void:
 		+ "[node name=\"Drop\" type=\"PanelContainer\"]\nclass_name Pick extends MenuButton\nextends PopupButton\n"
 	var sees_fixture: bool = node_rx.search_all(fixture).size() == 2 and base_rx.search_all(fixture).size() == 1
 	var offenders: Array[String] = []
-	var scenes: Array[String] = _files_under("res://Scenes", ".tscn")
+	var scenes: Array[String] = TestFixtures.files_under("res://Scenes", "tscn")
 	for path: String in scenes:
 		for hit: RegExMatch in node_rx.search_all(FileAccess.get_file_as_string(path)):
 			offenders.append("%s %s" % [path, hit.get_string(1)])
-	var scripts: Array[String] = _files_under("res://Scripts", ".gd")
+	var scripts: Array[String] = TestFixtures.files_under("res://Scripts", "gd")
 	for path: String in scripts:
 		for hit: RegExMatch in base_rx.search_all(FileAccess.get_file_as_string(path)):
 			offenders.append("%s extends %s" % [path, hit.get_string(2)])
@@ -612,16 +596,3 @@ static func _case_no_windows(res: Dictionary) -> void:
 	TestFixtures.check(res, "no Window-family node or OptionButton/MenuButton in Scenes and no Scripts base",
 		sees_fixture and offenders.is_empty() and scenes.size() > 100 and scripts.size() > 100,
 		"fixture %s, %d offenders in %d scenes, %d scripts" % [sees_fixture, offenders.size(), scenes.size(), scripts.size()])
-
-
-static func _files_under(root: String, suffix: String) -> Array[String]:
-	var out: Array[String] = []
-	var dirs: Array[String] = [root]
-	while not dirs.is_empty():
-		var dir: String = dirs.pop_back()
-		for sub: String in DirAccess.get_directories_at(dir):
-			dirs.append(dir.path_join(sub))
-		for file: String in DirAccess.get_files_at(dir):
-			if file.ends_with(suffix):
-				out.append(dir.path_join(file))
-	return out

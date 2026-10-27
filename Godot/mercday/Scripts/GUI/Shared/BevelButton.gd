@@ -220,6 +220,18 @@ func fx_value(slot: StringName) -> int:
 	return raw
 
 
+#The list row fx: a flash on click, a lighten on hover, no motion, and a ring while active.
+func use_row_fx(active_ring: bool = true) -> void:
+	click_move = ButtonFx.ClickMove.NONE
+	click_shade = ButtonFx.ClickShade.FLASH
+	hover_move = ButtonFx.HoverMove.NONE
+	hover_shade = ButtonFx.HoverShade.LIGHTEN
+	stay_move = ButtonFx.StayMove.NONE
+	stay_shade = ButtonFx.StayShade.NONE
+	active_move = ButtonFx.HoverMove.NONE
+	active_shade = ButtonFx.HoverShade.RING if active_ring else ButtonFx.HoverShade.NONE
+
+
 func fx_active() -> bool:
 	return (toggle_mode and button_pressed) or (disabled and disabled_solid)
 
@@ -395,5 +407,4 @@ func _apply_boxes() -> void:
 	box.content_margin_right = pad_x
 	box.content_margin_top = PAD_Y
 	box.content_margin_bottom = PAD_Y
-	for state: StringName in STATES:
-		add_theme_stylebox_override(state, box)
+	GuiStyle.set_all_boxes(self, box, STATES)

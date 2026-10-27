@@ -24,8 +24,6 @@ const ASSIGNED_TEXT: String = "ASSIGNED"
 const RESTING_TEXT: String = "RESTING"
 const AVAILABLE_COLOR: Color = GuiColors.SKY
 const ASSIGNED_COLOR: Color = GuiColors.GREEN
-#Ink at 75 percent, so the portrait still reads under the band.
-const STATUS_BAND: Color = Color(0.039216, 0.058824, 0.109804, 0.75)
 const STATUS_FONT_PX: int = 7
 const STATUS_HEIGHT: int = 10
 #The fraction of the rest done at which the time left reads full green.
@@ -52,8 +50,6 @@ var rest_fraction_left: float = -1.0
 var odds_note: String = ""
 #True from the moment this row hands out a drag payload until the drag ends.
 var _held: bool = false
-#The drag ghost hides the band; the flag outlives the row reaching the tree.
-var _status_shown: bool = true
 
 
 #The row stays see-through over the inset panel; its bevel is shaded from that panel colour.
@@ -99,18 +95,6 @@ func is_resting() -> bool:
 	return resting
 
 
-func set_assigned(on: bool) -> void:
-	assigned = on
-	_refresh()
-
-
-func set_status_visible(on: bool) -> void:
-	_status_shown = on
-	if is_node_ready():
-		status_panel.visible = on
-		rest_panel.visible = on and rest_text() != ""
-
-
 func status_text() -> String:
 	if not is_node_ready():
 		return ""
@@ -122,6 +106,11 @@ func rest_text() -> String:
 		return ""
 	var minutes: int = int(round(rest_hours * 60.0))
 	return "" if minutes <= 0 else MercStatusStrip.time_text(minutes)
+
+
+#The hover text a merc row or a filled team slot shows: name, level and tradition.
+static func merc_tip(merc_view: MercView) -> String:
+	return "%s\nLevel %d\n%s" % [merc_view.name, merc_view.level, merc_view.tradition]
 
 
 static func rest_color(fraction_left: float) -> Color:
@@ -156,9 +145,7 @@ func _refresh() -> void:
 	portrait.pixel_size = PORTRAIT_SIZE
 	portrait.set_merc(view)
 	name_label.text = view.name
-	level_badge.level = view.level
-	level_badge.current_xp = 0
-	level_badge.next_level_xp = 1
+	level_badge.set_level_only(view.level)
 	tradition_label.text = view.tradition
 	tradition_label.add_theme_color_override("font_color", view.tradition_color())
 	stars.value = match_stars
@@ -166,12 +153,11 @@ func _refresh() -> void:
 	status_label.text = _status_text()
 	status_label.add_theme_color_override("font_color",
 		ASSIGNED_COLOR if assigned else (MercStatusStrip.OTHER_COLOR if resting else AVAILABLE_COLOR))
-	status_panel.visible = _status_shown
 	rest_label.text = rest_text()
 	rest_label.add_theme_color_override("font_color", rest_color(rest_fraction_left))
-	rest_panel.visible = _status_shown and rest_text() != ""
+	rest_panel.visible = rest_text() != ""
 	_apply_dim()
-	tooltip_text = "%s\nLevel %d\n%s" % [view.name, view.level, view.tradition]
+	tooltip_text = merc_tip(view)
 	if odds_note != "":
 		tooltip_text += "\n" + odds_note
 	queue_redraw()
@@ -214,7 +200,7 @@ func _draw_face(rect: Rect2) -> void:
 func _alpha() -> float:
 	if _held:
 		return HELD_ALPHA
-	return ASSIGNED_ALPHA if assigned or resting else 1.0
+	return ASSIGNED_ALPHA if assigned else 1.0
 
 
 func _notification(what: int) -> void:

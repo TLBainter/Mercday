@@ -272,7 +272,7 @@ static func _case_crew_merc_picker(res: Dictionary, host: Node) -> void:
 	picker.title = "Send a Merc"
 	picker.subtitle = "Sorted by best fit."
 	TestFixtures.check(res, "title and subtitle push to the labels",
-		picker.title_text() == "Send a Merc" and picker.subtitle_text() == "Sorted by best fit.", "")
+		picker.title_text() == "Send a Merc" and picker.subtitle_label.text == "Sorted by best fit.", "")
 	picker.open_for(1, [], false)
 	TestFixtures.check(res, "an empty candidate list shows No available mercs.",
 		picker.empty_label.visible and picker.row_count() == 0, "")
@@ -321,11 +321,10 @@ static func _case_crew_merc_picker(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "press_remove emits removed with the slot index and dismisses",
 		removed_slots == [2] and not picker.visible, "")
 	picker.open_for(2, rows_in, false)
-	var closed_count: Array[int] = [0]
-	picker.closed.connect(func() -> void: closed_count[0] += 1)
+	var closed_count := TestFixtures.count_signal(picker.closed)
 	picker.press_close()
 	TestFixtures.check(res, "press_close emits closed and dismisses",
-		closed_count[0] == 1 and not picker.visible, "")
+		closed_count.count == 1 and not picker.visible, "")
 	picker.queue_free()
 
 
@@ -384,27 +383,33 @@ static func _case_odd_job_crew(res: Dictionary, host: Node) -> void:
 	crew.team = [31, 33]
 	crew.open_picker(1)
 	var picker_ids: Array[int] = []
-	for i: int in crew.picker().row_count():
-		picker_ids.append(crew.picker().row_uid(i))
+	for i: int in crew.picker_node.row_count():
+		picker_ids.append(crew.picker_node.row_uid(i))
 	TestFixtures.check(res, "the picker leaves out mercs already in another slot",
 		not picker_ids.has(31) and picker_ids.has(32), "got %s" % str(picker_ids))
 	TestFixtures.check(res, "the picker still offers the occupant of the slot itself",
 		picker_ids.has(33), "got %s" % str(picker_ids))
 	TestFixtures.check(res, "the picker sorts its rows by fit descending",
-		crew.picker().row_uid(0) == 32, "got %s" % str(picker_ids))
-	crew.picker().press_row(32)
+		crew.picker_node.row_uid(0) == 32, "got %s" % str(picker_ids))
+	crew.picker_node.press_row(32)
 	TestFixtures.check(res, "picking a new id fills the target slot",
 		crew.team == [31, 32], "got %s" % str(crew.team))
 
 	crew.team = [31, 32, 33]
 	crew.open_picker(0)
-	crew.picker().press_row(33)
+	crew.picker_node.press_row(33)
 	TestFixtures.check(res, "picking an id already on the team moves it, overwriting the target",
 		crew.team == [33, 32], "got %s" % str(crew.team))
 
 	crew.team = [31, 32]
+	crew.open_picker(0)
+	crew.picker_node.press_row(31)
+	TestFixtures.check(res, "re-picking a slot's own occupant leaves the team as it was",
+		crew.team == [31, 32], "got %s" % str(crew.team))
+
+	crew.team = [31, 32]
 	crew.open_picker(1)
-	crew.picker().press_remove()
+	crew.picker_node.press_remove()
 	TestFixtures.check(res, "removing from the picker closes the gap",
 		crew.team == [31], "got %s" % str(crew.team))
 
@@ -419,7 +424,7 @@ static func _case_odd_job_crew(res: Dictionary, host: Node) -> void:
 
 	crew.size = Vector2(900.0, 300.0)
 	crew.team = []
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "the crew row took the width the block was given",
 		crew.cols.size.x > 800.0, "got %s" % crew.cols.size.x)
 	TestFixtures.check(res, "the pay column stays in the row while the pay panel hides",
@@ -504,7 +509,7 @@ static func _case_odd_job_window(res: Dictionary, host: Node) -> void:
 			and box_style.border_width_left == 4 and box_style.border_width_top == 4
 			and box_style.border_width_right == 4 and box_style.border_width_bottom == 4,
 		"got %s" % ("null" if box_style == null else box_style.bg_color.to_html(false)))
-	TestFixtures.check(res, "the box chrome adds no margin over the PROTO paddings",
+	TestFixtures.check(res, "the box chrome adds no content margin",
 		box_style != null and is_zero_approx(box_style.content_margin_left)
 			and is_zero_approx(box_style.content_margin_top)
 			and is_zero_approx(box_style.content_margin_right)
@@ -568,18 +573,17 @@ static func _case_odd_job_window(res: Dictionary, host: Node) -> void:
 
 	var sent_payload: Array = []
 	window.sent.connect(func(team: Array[int], per: int) -> void: sent_payload.append([team, per]))
-	window.press_send()
+	window.press_confirm()
 	TestFixtures.check(res, "sent carries the team and the per value",
 		sent_payload.size() == 1 and sent_payload[0][0] == [404] and sent_payload[0][1] == 40,
 		"got %s" % str(sent_payload))
 	TestFixtures.check(res, "press_send dismisses the window", not window.visible, "")
 
 	window.open(config)
-	var cancel_count: Array[int] = [0]
-	window.cancelled.connect(func() -> void: cancel_count[0] += 1)
+	var cancel_count := TestFixtures.count_signal(window.cancelled)
 	window.press_cancel()
 	TestFixtures.check(res, "press_cancel emits cancelled and dismisses",
-		cancel_count[0] == 1 and not window.visible, "")
+		cancel_count.count == 1 and not window.visible, "")
 
 	window.open(config)
 	window.show_outcome("It worked.", true)

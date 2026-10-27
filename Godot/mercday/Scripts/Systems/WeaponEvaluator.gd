@@ -102,34 +102,10 @@ static func score_weapon(
 	var damage_fragility_handled := false
 	if closest_dist <= 2:
 		if not weapon.is_ranged:
-			var avg_dmg := parse_formula_for_avg(weapon.damage_formula_1)
-			if avg_dmg > 0.0 and float(merc.stats.get("melee_accuracy", 0.0)) >= 1.0:
-				score += 2.0
-			if avg_dmg > 0.0:
-				var acc := clampf(float(merc.stats.get("melee_accuracy", 50.0)) / 100.0, 0.01, 1.0)
-				var flex_extra := 0.0
-				if allow_two_hand_die and WeaponArmorPerkLibrary.is_flex_grip(weapon, merc) \
-						and _offhand_free_for(merc, weapon):
-					var flex := AttackSystem.parse_damage_formula(weapon.damage_formula_1)
-					if not bool(flex["is_todo"]):
-						flex_extra = 0.85 * acc * (float(flex["die_sides"]) + 1.0) / 2.0
-				score += _per_use_score(acc, avg_dmg, weapon, flex_extra)
-				damage_fragility_handled = true
+			score += _score_close_melee(weapon, merc, allow_two_hand_die)
+			damage_fragility_handled = parse_formula_for_avg(weapon.damage_formula_1) > 0.0
 		else:
-			#Within 2 paces the shot carries the Threatened Flaw; it scores by what it yields over the merc's punch.
-			var flaws := 1
-			if weapon == merc.equipped_weapon and WeaponArmorPerkLibrary.has_weapon_passive(merc, "weapon_passive:ignore_threatened"):
-				flaws = 0
-			var shot := expected_attack_damage(merc, weapon, flaws)
-			var punch := expected_attack_damage(merc, DataManager.fight_weapon, 0)
-			#Bludgeon: an empty or threatened gun still swings for its flat makeshift damage.
-			if weapon == merc.equipped_weapon and closest_dist <= 1 \
-					and (merc.ammo_loaded <= 0 or ConstStates.has_state(merc, ConstStates.THREATENED)):
-				var swing := AttackSystem.melee_makeshift(merc)
-				if not swing.is_empty():
-					var acc_m := clampf(float(merc.stats.get("melee_accuracy", 50.0)) / 100.0, 0.01, 1.0)
-					shot = maxf(shot, acc_m * float(int(swing["amount"])))
-			score += clampf(shot - punch, -1.0, 1.0)
+			score += _score_close_ranged(weapon, merc, closest_dist)
 	else:
 		if weapon.is_ranged:
 			score = _score_ranged(weapon, merc, enemies, state)
@@ -162,6 +138,41 @@ static func score_weapon(
 			score -= float(maxi(1, int(rp.get("turns", 1))))
 
 	return score
+
+
+#Melee within 2 paces: expected damage per use, plus 2 when the merc has any melee accuracy.
+static func _score_close_melee(weapon: WeaponData, merc: MercenaryData, allow_two_hand_die: bool) -> float:
+	var score := 0.0
+	var avg_dmg := parse_formula_for_avg(weapon.damage_formula_1)
+	if avg_dmg > 0.0 and float(merc.stats.get("melee_accuracy", 0.0)) >= 1.0:
+		score += 2.0
+	if avg_dmg > 0.0:
+		var acc := clampf(float(merc.stats.get("melee_accuracy", 50.0)) / 100.0, 0.01, 1.0)
+		var flex_extra := 0.0
+		if allow_two_hand_die and WeaponArmorPerkLibrary.is_flex_grip(weapon, merc) \
+				and _offhand_free_for(merc, weapon):
+			var flex := AttackSystem.parse_damage_formula(weapon.damage_formula_1)
+			if not bool(flex["is_todo"]):
+				flex_extra = 0.85 * acc * (float(flex["die_sides"]) + 1.0) / 2.0
+		score += _per_use_score(acc, avg_dmg, weapon, flex_extra)
+	return score
+
+
+static func _score_close_ranged(weapon: WeaponData, merc: MercenaryData, closest_dist: int) -> float:
+	#Within 2 paces the shot carries the Threatened Flaw; it scores by what it yields over the merc's punch.
+	var flaws := 1
+	if weapon == merc.equipped_weapon and WeaponArmorPerkLibrary.has_weapon_passive(merc, "weapon_passive:ignore_threatened"):
+		flaws = 0
+	var shot := expected_attack_damage(merc, weapon, flaws)
+	var punch := expected_attack_damage(merc, DataManager.fight_weapon, 0)
+	#Bludgeon: an empty or threatened gun still swings for its flat makeshift damage.
+	if weapon == merc.equipped_weapon and closest_dist <= 1 \
+			and (merc.ammo_loaded <= 0 or ConstStates.has_state(merc, ConstStates.THREATENED)):
+		var swing := AttackSystem.melee_makeshift(merc)
+		if not swing.is_empty():
+			var acc_m := clampf(float(merc.stats.get("melee_accuracy", 50.0)) / 100.0, 0.01, 1.0)
+			shot = maxf(shot, acc_m * float(int(swing["amount"])))
+	return clampf(shot - punch, -1.0, 1.0)
 
 
 #What a shot is worth beyond melee reach: how many enemies it covers, its accuracy and its jam risk.
@@ -263,9 +274,8 @@ static func _needs_draw_plan(merc: MercenaryData, weapon: WeaponData) -> bool:
 		return false
 	if merc.offhand_weapon == weapon:
 		return true
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type") == "weapon" and entry.get("data") == weapon:
-			return true
+	if merc.inventory_weapons().has(weapon):
+		return true
 	return merc.equipped_weapon == weapon
 
 
@@ -315,6 +325,13 @@ static func get_available_weapons(merc: MercenaryData) -> Array[WeaponData]:
 	if fight != null and not result.has(fight):
 		result.append(fight)
 	return result
+
+
+#Hit chance from the accuracy stat and the average damage of the weapon in hand, each floored.
+static func hit_rate(merc: MercenaryData, acc_key: String) -> Dictionary:
+	var wp: WeaponData = merc.equipped_weapon
+	return {"acc": clampf(float(merc.stats.get(acc_key, 50)) / 100.0, 0.05, 1.0),
+		"dmg_avg": maxf(1.0, parse_formula_for_avg(wp.damage_formula_1)) if wp != null else 1.0}
 
 
 #Average damage of an "NdS + F" formula; 0.0 for an unauthored formula.
@@ -421,7 +438,7 @@ static func is_melee_preferred(merc: MercenaryData) -> bool:
 		var avg := WeaponEvaluator.parse_formula_for_avg(w.damage_formula_1)
 		if w.is_ranged:
 			best_ranged_dps = maxf(best_ranged_dps, avg * ranged_acc)
-		elif w.is_throwable and not w.is_ranged:
+		elif w.is_throwable:
 			var thrown_acc := ThrownWeaponRules.compute_thrown_accuracy(merc)
 			best_ranged_dps = maxf(best_ranged_dps, avg * thrown_acc)
 			best_melee_dps = maxf(best_melee_dps, avg * melee_acc)

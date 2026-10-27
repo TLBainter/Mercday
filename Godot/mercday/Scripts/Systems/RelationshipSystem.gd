@@ -115,14 +115,13 @@ static func record_aid(helper: MercenaryData, helped: MercenaryData) -> void:
 	_aided[_key(helper.merc_uid, helped.merc_uid)] = true
 
 
-static func _bond_def() -> Dictionary:
-	return {
-		"stat_keys": ["wile"],
-		"circumstances": ["Presence (Wile)", "Speech (Wile)"],
-		"knowledges": [],
-		"tools": [],
-		"formula": CHECK_FORMULA,
-	}
+const _BOND_DEF := {
+	"stat_keys": ["wile"],
+	"circumstances": ["Presence (Wile)", "Speech (Wile)"],
+	"knowledges": [],
+	"tools": [],
+	"formula": CHECK_FORMULA,
+}
 
 
 #Folds the pooled contract tallies and each survivor's Wile check into the stored values.
@@ -151,7 +150,7 @@ static func end_contract(run: ContractRun) -> Array[String]:
 				adjust_pair(a, b, 1)
 				lines.append("RELATIONSHIP: %s and %s helped each other, +1 each" % [a.merc_name, b.merc_name])
 	for roller: MercenaryData in survivors:
-		var result: Dictionary = CheckSystem.make_check(roller, _bond_def())
+		var result: Dictionary = CheckSystem.make_check(roller, _BOND_DEF)
 		if int(result["successes"]) < CHECK_TRIAL and not bool(result.get("critical", false)):
 			continue
 		var raised := 0

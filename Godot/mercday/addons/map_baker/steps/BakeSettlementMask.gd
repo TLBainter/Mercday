@@ -1,10 +1,10 @@
 @tool
 class_name BakeSettlementMask extends MapBakeStep
 
-#Hover hit mask: each owned block marks a rectangle DILATE blocks around it and NORTH blocks toward smaller z (MC:578-581).
-#Cells are stamped in raster order and only empty cells are written, so the first write wins (MC:580-581).
+#Hover hit mask: each owned block marks a rectangle DILATE blocks around it and NORTH blocks toward smaller z.
+#Cells are stamped in raster order and only empty cells are written, so the first write wins.
 #Then temple, landmark and station rows force their footprint cells and NORTH rows above them to their owner and
-#stamp the dilated rectangle around each cell into empty cells (MC:618-620).
+#stamp the dilated rectangle around each cell into empty cells.
 
 const STAGE := 4
 const DILATE := 2
@@ -12,8 +12,6 @@ const NORTH := 8
 const OWN_KINDS: PackedStringArray = ["temple", "landmark", "station"]
 
 func _init() -> void:
-	step_name = &"BakeSettlementMask"
-	stage = STAGE
 	inputs = PackedStringArray(["settle_owner", "settlements"])
 	outputs = PackedStringArray(["settle_hit"])
 

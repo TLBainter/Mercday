@@ -94,6 +94,16 @@ func is_held(token: StringName) -> bool:
 	return _tokens.has(token)
 
 
+#Acquires or releases token on gate when want differs from holding; returns want. A null gate only takes the flag.
+static func hold(gate: MapRenderGate, token: StringName, holding: bool, want: bool) -> bool:
+	if want != holding and gate != null:
+		if want:
+			gate.acquire(token)
+		else:
+			gate.release(token)
+	return want
+
+
 func set_locked(v: bool) -> void:
 	if _locked == v:
 		return

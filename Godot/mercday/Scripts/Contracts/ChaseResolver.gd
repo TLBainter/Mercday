@@ -39,8 +39,8 @@ static func run(contract_run: ContractRun, event: EventData, contract: ContractD
 		return out
 	var bonus: float = vehicle_bonus(contract_run, mode)
 	var gap: float = start_gap(contract_run, contract)
-	var merc_speed: float = side_speed(mercs, bonus)
-	var target_speed: float = side_speed(targets, bonus)
+	var merc_speed: float = side_speed(mercs)
+	var target_speed: float = side_speed(targets)
 	var sim: Dictionary = simulate(gap, merc_speed if mercs_chase else target_speed,
 		target_speed if mercs_chase else merc_speed)
 	var result: String = String(sim["result"])
@@ -92,8 +92,8 @@ static func simulate(gap0: float, chaser_speed: float, chased_speed: float, roun
 	return {"result": RESULT_ESCAPED, "rounds": rounds, "gaps": gaps, "timed_out": true}
 
 
-#Mean Speed plus Pace of the living members, plus bonus; 0.0 when nobody counts.
-static func side_speed(members: Array, bonus: float) -> float:
+#Mean Speed plus Pace of the living members; 0.0 when nobody counts.
+static func side_speed(members: Array) -> float:
 	var total: float = 0.0
 	var counted: int = 0
 	for member: Variant in members:
@@ -106,7 +106,7 @@ static func side_speed(members: Array, bonus: float) -> float:
 		counted += 1
 	if counted == 0:
 		return 0.0
-	return total / float(counted) + bonus
+	return total / float(counted)
 
 
 #The drawn area's Min Size, else DEFAULT_GAP.

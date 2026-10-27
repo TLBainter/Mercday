@@ -1,20 +1,16 @@
 @tool
 class_name RailCutFill extends MapBakeStep
 
-#Cuts the track bed into block_raw and publishes the result as block_level (R11, MC:466-490). Cut only: a cell is
+#Cuts the track bed into block_raw and publishes the result as block_level. Cut only: a cell is
 #never raised, never below LEVEL_SHORE, and sea or river_mask cells keep their level.
 
 const STAGE := 6
 const CUT_R: int = 6
 const CUT_STEP: int = 2
 const CUT_EPS: float = 1e-4
-const SEA_BYTE: int = 128
-const T_W: float = MapConst.TERRACE * MapConst.HEIGHT_SCALE
 
 
 func _init() -> void:
-	step_name = &"RailCutFill"
-	stage = STAGE
 	inputs = PackedStringArray(["block_raw", "rail_profile", "sea_frac", "river_mask"])
 	outputs = PackedStringArray(["block_level"])
 
@@ -40,7 +36,7 @@ func run(ctx: MapBakeContext) -> bool:
 
 
 static func target_code(y: float) -> int:
-	return maxi(MapConst.LEVEL_SHORE, floori(y / T_W + CUT_EPS) - MapConst.LEVEL_TERRACE_OFFSET)
+	return maxi(MapConst.LEVEL_SHORE, floori(y / RailGrade.T_W + CUT_EPS) - MapConst.LEVEL_TERRACE_OFFSET)
 
 
 static func offsets() -> PackedInt32Array:
@@ -53,7 +49,7 @@ static func offsets() -> PackedInt32Array:
 	return out
 
 
-#A cell is only ever lowered, so it is counted once, on its first change from raw (rule 5).
+#A cell is only ever lowered, so it is counted once, on its first change from raw.
 static func cut(levels: PackedByteArray, lines: Array, sea: PackedByteArray, river: PackedByteArray, rw: int,
 		rh: int) -> Vector2i:
 	var raw: PackedByteArray = levels.duplicate()
@@ -77,7 +73,7 @@ static func cut(levels: PackedByteArray, lines: Array, sea: PackedByteArray, riv
 				if px < 0 or pz < 0 or (px >> 1) >= rw or (pz >> 1) >= rh:
 					continue
 				var j: int = (pz >> 1) * rw + (px >> 1)
-				if sea[j] >= SEA_BYTE or river[j] != 0 or levels[j] < MapConst.LEVEL_SHORE or levels[j] <= t:
+				if sea[j] >= MapConst.SEA_BYTE or river[j] != 0 or levels[j] < MapConst.LEVEL_SHORE or levels[j] <= t:
 					continue
 				if levels[j] == raw[j]:
 					changed += 1

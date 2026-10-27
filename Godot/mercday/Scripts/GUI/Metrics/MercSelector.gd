@@ -12,7 +12,7 @@ const COMPACT_HEIGHT := 58
 const CLOSED_HEIGHT := 60
 const ROW_PORTRAIT := 30
 const ROW_HEIGHT := 40
-const SELECTED_SUB := Color(0.227451, 0.141176, 0.062745, 1)
+const SELECTED_SUB := Color(0.227451, 0.12549, 0.031373, 1)
 const ROW_SUB: Color = GuiColors.SKY
 const TENURE_COLOR: Color = GuiColors.DIM_TEXT
 const RING_COLOR: Color = GuiColors.ORANGE
@@ -27,8 +27,6 @@ const ALL_NAME := "All Mercs"
 const ALL_DETAIL := "Team average"
 const ALL_HINT := "Select a merc for their metrics"
 const ROW_NAME_SIZE := 11
-#The Margin around the popup list, top and bottom together.
-const POPUP_PAD := 16
 const SUB_SIZE := 11
 
 signal merc_selected(uid: int)
@@ -128,10 +126,7 @@ static func tenure_text(uid: int) -> String:
 func _view_at(index: int) -> MercView:
 	if index < 0 or index >= _uids.size():
 		return null
-	for view: MercView in GameState.roster:
-		if view.uid == _uids[index]:
-			return view
-	return null
+	return GameState.view_by_uid(_uids[index])
 
 
 func _apply_compact() -> void:
@@ -275,8 +270,7 @@ func popup_rect() -> Rect2i:
 
 
 func _popup_size() -> Vector2:
-	return Vector2(maxi(popup_width, int(get_global_rect().size.x)),
-		int(list.get_combined_minimum_size().y) + POPUP_PAD)
+	return _list_popup_size(list)
 
 
 func _on_row_pressed(index: int) -> void:

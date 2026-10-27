@@ -19,7 +19,7 @@ const CATEGORY_TABLE: Dictionary = {
 	"benefit": "Benefit", "bonus": "Benefit", "mail": "Other",
 }
 
-#The spend reasons the wave map pins. Every one has to file under a category of its own, so a
+#The spend reasons FinanceLedger.CATEGORY_OF pins. Every one has to file under a category of its own, so a
 #reason nobody mapped cannot sit in Other unnoticed.
 const PINNED_REASONS: Array[String] = ["subscription", "upgrade", "loan", "loan_payment",
 	"loan_payoff", "bazaar", "fine", "bail", "permit", "odd_job", "ads", "hire", "hiring",
@@ -44,7 +44,7 @@ static func run(host: Node) -> bool:
 	_case_projection(res)
 	_case_projection_real_loan(res)
 	_case_projection_one_day(res)
-	_case_projection_loans(res, host)
+	_case_projection_loans(res)
 	_case_projection_ads(res)
 	_case_breakdown(res)
 	_case_stat_cards(res)
@@ -61,10 +61,7 @@ static func run(host: Node) -> bool:
 #Every case starts bare: Enterprise with no upgrade tier, so the subscription bill is the plan fee
 #for the roster alone.
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	FinanceManager.reset()
@@ -90,7 +87,7 @@ static func _no_promos() -> void:
 #An Infinite campaign launched today through PromotionsManager.launch, with the rights and notes to pay for it.
 static func _ongoing_campaign(type_key: StringName, title: String) -> CampaignData:
 	GameState.bank_notes = maxi(GameState.bank_notes, 100000)
-	SubscriptionManager.set_entitlements(ForecastTests.promo_ent())
+	SubscriptionManager.set_entitlements(GuiPromoTests.promo_ent())
 	return TestFixtures.launch_campaign({"type": type_key, "infinite": true, "name": title})
 
 
@@ -104,14 +101,6 @@ static func _row_of(list: Array, key: String) -> Dictionary:
 		if row is Dictionary and str((row as Dictionary)["key"]) == key:
 			return row
 	return {}
-
-
-static func _keys_of(list: Array) -> Array[String]:
-	var out: Array[String] = []
-	for row: Variant in list:
-		if row is Dictionary:
-			out.append(str((row as Dictionary)["key"]))
-	return out
 
 
 static func _labels_of(list: Array) -> Array[String]:
@@ -265,7 +254,6 @@ static func _case_record(res: Dictionary) -> void:
 
 static func _case_trim(res: Dictionary) -> void:
 	_fresh()
-	FinanceLedger.transactions.clear()
 	for i: int in range(FinanceLedger.MAX_ROWS + 20):
 		FinanceLedger.record(1, "contract", "r%d" % i)
 	TestFixtures.check(res, "the ledger never grows past MAX_ROWS",
@@ -317,7 +305,7 @@ static func _case_seed(res: Dictionary) -> void:
 		"%d notes" % GameState.bank_notes)
 
 
-#The window sums positive rows in the ledger, not a placeholder rate.
+#The window sums positive rows in the ledger, not a fixed rate.
 static func _case_income_window(res: Dictionary) -> void:
 	_fresh()
 	_at_day(60)
@@ -350,6 +338,10 @@ static func _case_income_window(res: Dictionary) -> void:
 	TestFixtures.check(res, "income_in(1) counts only today",
 		FinanceLedger.income_in(1) == today_income + 500,
 		"%d against %d" % [FinanceLedger.income_in(1), today_income + 500])
+	FinanceLedger.record(900, GameState.REASON_LOAN, "Lender - Loan")
+	TestFixtures.check(res, "loan principal stays out of the income window",
+		FinanceLedger.income_in(FinanceLedger.RATE_DAYS) == window_income + 500,
+		"%d" % FinanceLedger.income_in(FinanceLedger.RATE_DAYS))
 	FinanceLedger.reset()
 
 
@@ -468,9 +460,9 @@ static func _case_projection(res: Dictionary) -> void:
 	var proj: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
 	TestFixtures.check(res, "the projection spans the calendar month", int(proj["days"]) == 30,
 		"%d" % int(proj["days"]))
-	TestFixtures.check(res, "the projection rows come in the prototype order",
-		_keys_of(proj["rows"]) == ["notes", "income", "payroll", "loans", "guild", "travel",
-		"ads", "total"], "got %s" % str(_keys_of(proj["rows"])))
+	TestFixtures.check(res, "the projection rows come in the design order",
+		GuiFixtures.keys_of(proj["rows"]) == ["notes", "income", "payroll", "loans", "guild", "travel",
+		"ads", "total"], "got %s" % str(GuiFixtures.keys_of(proj["rows"])))
 	var notes: Dictionary = _row_of(proj["rows"], "notes")
 	TestFixtures.check(res, "the first row is the bank", int(notes["amount"]) == GameState.bank_notes
 		and str(notes["label"]) == "Current Notes", "%d" % int(notes["amount"]))
@@ -555,7 +547,7 @@ static func _case_projection_one_day(res: Dictionary) -> void:
 	var payroll: Dictionary = _row_of(proj["rows"], "payroll")
 	TestFixtures.check(res, "a bill outside the window is counted zero times but keeps its amount",
 		str(payroll["label"]) == "Payroll" and int(payroll["count"]) == 0
-		and int(payroll["amount"]) == -FinanceLedger.payroll(),
+		and int(payroll["amount"]) == -GameState.month_expenses(),
 		"%s %d %d" % [str(payroll["label"]), int(payroll["count"]), int(payroll["amount"])])
 	TestFixtures.check(res, "a bill outside the window still names its next date",
 		str(payroll["sub"]) == "Next: %s" % GuiDates.from_now_text(FinanceLedger.next_in(2)),
@@ -573,60 +565,44 @@ static func _case_projection_one_day(res: Dictionary) -> void:
 		% TrynnCalendar.date_text(29 * CampaignClock.MINUTES_PER_DAY), str(proj["when"]))
 
 
-static func _case_projection_loans(res: Dictionary, host: Node) -> void:
+static func _case_projection_loans(res: Dictionary) -> void:
 	_fresh()
 	_at_day(0)
 	_no_promos()
 	FinanceLedger.reset()
-	var root: Node = host.get_tree().root
-	var real: Node = root.get_node_or_null("FinanceManager")
-	if real == null:
-		TestFixtures.check(res, "the FinanceManager autoload is reachable", false, "no node")
-		return
-	real.name = "FinanceManagerHeld"
-	var stub := _LoanStub.new()
-	stub.name = "FinanceManager"
-	root.add_child(stub)
-	var active := _LoanRow.new()
-	active.id = 1
-	active.months = 12
-	active.paid = 0
-	active.bill_day = 2
-	var done := _LoanRow.new()
-	done.id = 2
-	done.months = 3
+	var active: LoanData = TestFixtures.add_loan("Stub Lender", 1200, 0.1, 12, 2)
+	active.first_due = 0
+	var done: LoanData = TestFixtures.add_loan("Stub Lender", 1200, 0.1, 3, 2)
 	done.paid = 3
-	stub.loans = [active, done]
+	var payment: int = FinanceManager.loan_payment(active)
 	TestFixtures.check(res, "the loans total counts an active loan and skips a finished one",
-		FinanceLedger.loans_total() == _LoanStub.PAYMENT,
-		"%d against %d" % [FinanceLedger.loans_total(), _LoanStub.PAYMENT])
+		FinanceLedger.loans_total() == payment,
+		"%d against %d" % [FinanceLedger.loans_total(), payment])
 	var proj: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
 	var loans: Dictionary = _row_of(proj["rows"], "loans")
 	TestFixtures.check(res, "the loans row counts the one instalment due this month",
 		int(loans["count"]) == 1, "%d" % int(loans["count"]))
 	TestFixtures.check(res, "an active loan pays once and a finished loan pays nothing",
-		int(loans["amount"]) == -_LoanStub.PAYMENT,
-		"%d against %d" % [int(loans["amount"]), -_LoanStub.PAYMENT])
+		int(loans["amount"]) == -payment,
+		"%d against %d" % [int(loans["amount"]), -payment])
 	TestFixtures.check(res, "the loans row names the soonest instalment",
-		str(loans["sub"]) == "Next: %s" % GuiDates.from_now_text(_LoanStub.DUE_DAY),
+		str(loans["sub"]) == "Next: %s" % GuiDates.from_now_text(1),
 		str(loans["sub"]))
 	var quarter: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_QUARTER)
 	var over: Dictionary = _row_of(quarter["rows"], "loans")
 	TestFixtures.check(res, "a longer horizon still shows one instalment, not one per month",
-		int(over["amount"]) == -_LoanStub.PAYMENT,
+		int(over["amount"]) == -payment,
 		"%d over %d days" % [int(over["amount"]), int(quarter["days"])])
 	var lines: Array[Dictionary] = FinanceLedger.loan_lines()
 	TestFixtures.check(res, "the loans tooltip lists only the active loan with its bill day",
 		lines.size() == 1 and str(lines[0]["label"]) == "Stub Lender (2nd)", str(lines))
-	stub.loans = []
+	FinanceManager.loans.clear()
 	var bare: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
 	TestFixtures.check(res, "with no loans the loans row is empty",
 		int(_row_of(bare["rows"], "loans")["amount"]) == 0
 		and str(_row_of(bare["rows"], "loans")["sub"]) == "No active loans",
 		"%d" % int(_row_of(bare["rows"], "loans")["amount"]))
-	root.remove_child(stub)
-	stub.free()
-	real.name = "FinanceManager"
+	FinanceManager.reset()
 
 
 static func _case_projection_ads(res: Dictionary) -> void:
@@ -669,10 +645,10 @@ static func _case_breakdown(res: Dictionary) -> void:
 	_no_promos()
 	FinanceLedger.reset()
 	var rows: Array[Dictionary] = FinanceLedger.expense_breakdown()
-	TestFixtures.check(res, "the breakdown holds the five prototype rows",
-		_keys_of(rows) == ["payroll", "loans", "guild", "travel", "ads"],
-		"got %s" % str(_keys_of(rows)))
-	TestFixtures.check(res, "the breakdown rows are labelled as the prototype does",
+	TestFixtures.check(res, "the breakdown holds the five design rows",
+		GuiFixtures.keys_of(rows) == ["payroll", "loans", "guild", "travel", "ads"],
+		"got %s" % str(GuiFixtures.keys_of(rows)))
+	TestFixtures.check(res, "the breakdown rows are labelled as the design does",
 		_labels_of(rows) == ["Payroll", "Loans", "Guild Expenses", "Travel", "Ads"],
 		"got %s" % str(_labels_of(rows)))
 	TestFixtures.check(res, "the payroll row names its billing day and the wait",
@@ -692,7 +668,7 @@ static func _case_breakdown(res: Dictionary) -> void:
 		str(_row_of(rows, "ads")["sub"]) == "No ongoing promos",
 		str(_row_of(rows, "ads")["sub"]))
 	TestFixtures.check(res, "the breakdown reads the same figures as the month",
-		int(_row_of(rows, "payroll")["amount"]) == FinanceLedger.payroll()
+		int(_row_of(rows, "payroll")["amount"]) == GameState.month_expenses()
 		and int(_row_of(rows, "loans")["amount"]) == FinanceLedger.loans_total()
 		and int(_row_of(rows, "guild")["amount"]) == FinanceLedger.guild_bill()
 		and int(_row_of(rows, "travel")["amount"]) == FinanceLedger.travel_rate()
@@ -755,8 +731,8 @@ static func _case_stat_cards(res: Dictionary) -> void:
 	FinanceLedger.reset()
 	var cards: Array[Dictionary] = FinanceLedger.stat_cards()
 	TestFixtures.check(res, "the overview shows four cards",
-		_keys_of(cards) == ["notes", "income", "expenses", "net"], "got %s" % str(_keys_of(cards)))
-	TestFixtures.check(res, "the cards are labelled as the prototype does",
+		GuiFixtures.keys_of(cards) == ["notes", "income", "expenses", "net"], "got %s" % str(GuiFixtures.keys_of(cards)))
+	TestFixtures.check(res, "the cards are labelled as the design does",
 		_labels_of(cards) == ["Current Notes", "Monthly Income", "Monthly Expenses",
 		"Net / Month"], "got %s" % str(_labels_of(cards)))
 	var notes: Dictionary = _row_of(cards, "notes")
@@ -767,7 +743,7 @@ static func _case_stat_cards(res: Dictionary) -> void:
 	TestFixtures.check(res, "the income card reads the ledger income",
 		str(_row_of(cards, "income")["value"])
 		== TransactionData.grouped(FinanceLedger.monthly_income())
-		and str(_row_of(cards, "income")["sub"]) == "Contract rewards, last 30 days",
+		and str(_row_of(cards, "income")["sub"]) == "All income but loans, last 30 days",
 		str(_row_of(cards, "income")["value"]))
 	TestFixtures.check(res, "the expenses card adds the five monthly lines",
 		str(_row_of(cards, "expenses")["value"])
@@ -783,7 +759,7 @@ static func _case_stat_cards(res: Dictionary) -> void:
 		and (card["color"] as Color) == (GuiColors.GREEN if net >= 0 else GuiColors.RED),
 		"net %d reads %s" % [net, str(card["sub"])])
 	TestFixtures.check(res, "the monthly expenses add up to the five lines",
-		FinanceLedger.monthly_expenses() == FinanceLedger.payroll()
+		FinanceLedger.monthly_expenses() == GameState.month_expenses()
 		+ FinanceLedger.loans_total() + FinanceLedger.GUILD_RATE + SubscriptionManager.monthly_cost()
 		+ FinanceLedger.travel_rate() + FinanceLedger.ads(),
 		"%d" % FinanceLedger.monthly_expenses())
@@ -809,7 +785,6 @@ static func _case_tick_subscription(res: Dictionary) -> void:
 	_no_promos()
 	GameState.refund(20000)
 	FinanceLedger.reset()
-	FinanceLedger.transactions.clear()
 	var cost: int = SubscriptionManager.monthly_cost()
 	TestFixtures.check(res, "a bare Enterprise plan bills the roster fee",
 		cost == ENTERPRISE_PER_MERC * GameState.mercs.size(), "%d" % cost)
@@ -824,7 +799,7 @@ static func _case_tick_subscription(res: Dictionary) -> void:
 	var row: TransactionData = FinanceLedger.transactions[0]
 	TestFixtures.check(res, "the subscription bill files under Subscription",
 		row.category == "Subscription" and row.reason == "subscription", row.category)
-	TestFixtures.check(res, "the subscription bill carries the prototype label",
+	TestFixtures.check(res, "the subscription bill carries the design label",
 		row.label == FinanceLedger.SUBSCRIPTION_LABEL, row.label)
 	TestFixtures.check(res, "the subscription bill debits the monthly cost", row.amount == -cost,
 		"%d against %d" % [row.amount, -cost])
@@ -841,7 +816,6 @@ static func _case_tick_guild(res: Dictionary) -> void:
 	_no_promos()
 	GameState.refund(20000)
 	FinanceLedger.reset()
-	FinanceLedger.transactions.clear()
 	FinanceLedger.tick(CampaignClock.now())
 	CampaignClock.advance_to(_minute_of(31))
 	var before: int = GameState.bank_notes
@@ -850,7 +824,7 @@ static func _case_tick_guild(res: Dictionary) -> void:
 	TestFixtures.check(res, "the 2nd of the next month bills the guild expenses once",
 		_categories().count("Guild") == 1, str(_categories()))
 	var row: TransactionData = FinanceLedger.transactions[_categories().find("Guild")]
-	TestFixtures.check(res, "the guild bill files under Guild with the prototype label",
+	TestFixtures.check(res, "the guild bill files under Guild with the design label",
 		row.category == "Guild" and row.label == FinanceLedger.GUILD_LABEL,
 		"%s %s" % [row.category, row.label])
 	TestFixtures.check(res, "the guild bill debits the monthly rate",
@@ -864,7 +838,6 @@ static func _case_tick_jump(res: Dictionary) -> void:
 	_no_promos()
 	GameState.refund(20000)
 	FinanceLedger.reset()
-	FinanceLedger.transactions.clear()
 	var cost: int = SubscriptionManager.monthly_cost()
 	FinanceLedger.tick(CampaignClock.now())
 	var before: int = GameState.bank_notes
@@ -893,7 +866,6 @@ static func _case_tick_free_plan(res: Dictionary) -> void:
 	GameState.refund(20000)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.FREE, {})
 	FinanceLedger.reset()
-	FinanceLedger.transactions.clear()
 	TestFixtures.check(res, "the free plan costs nothing a month",
 		SubscriptionManager.monthly_cost() == 0, "%d" % SubscriptionManager.monthly_cost())
 	FinanceLedger.tick(CampaignClock.now())
@@ -921,35 +893,3 @@ static func _categories() -> Array[String]:
 	for held: TransactionData in FinanceLedger.transactions:
 		out.append(held.category)
 	return out
-
-
-#One loan of the stub below: the months it runs, the months already paid and the day it bills.
-class _LoanRow extends RefCounted:
-	var id: int = 0
-	var lender: String = "Stub Lender"
-	var months: int = 0
-	var paid: int = 0
-	var bill_day: int = 2
-
-
-#Stands in for FinanceManager with one flat payment per loan that still has months to pay.
-class _LoanStub extends Node:
-	const PAYMENT: int = 100
-	const DUE_DAY: int = 1
-
-	var loans: Array = []
-
-	func monthly_loans() -> int:
-		var total: int = 0
-		for loan: Variant in loans:
-			var row: _LoanRow = loan as _LoanRow
-			if row != null and row.paid < row.months:
-				total += PAYMENT
-		return total
-
-	func loan_payment(_loan: Object) -> int:
-		return PAYMENT
-
-	#Every loan of the stub is next due DUE_DAY days from the case's day 0.
-	func next_due_minute(_loan_id: int) -> int:
-		return CampaignClock.now() + DUE_DAY * CampaignClock.MINUTES_PER_DAY

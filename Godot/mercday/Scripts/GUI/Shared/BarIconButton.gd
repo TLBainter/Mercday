@@ -18,8 +18,6 @@ func _init() -> void:
 	hover_shade = ButtonFx.HoverShade.LIGHTEN
 	stay_move = ButtonFx.StayMove.NONE
 	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
 
 
 func _ready() -> void:

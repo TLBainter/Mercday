@@ -34,7 +34,7 @@
    "w": 4,
    "h": 8,
    "tile": true,
-   "light": false
+   "light": true
   },
   {
    "id": "bridge_end",

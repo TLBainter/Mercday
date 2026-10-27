@@ -1,10 +1,10 @@
 @tool
 class_name SettlementGrid extends RefCounted
 
-#Shared half-res settlement grid (C2, MC:532-545): one cell per 2 px block, rect tests, fairness and snapshots.
+#Shared half-res settlement grid: one cell per 2 px block, rect tests, fairness and snapshots.
 
-const RW: int = 2848
-const RH: int = 1480
+const RW: int = MapConst.BLOCKS_X
+const RH: int = MapConst.BLOCKS_Y
 const OCC_FREE := 0
 const OCC_BLD := 1
 const OCC_STREET := 2
@@ -21,7 +21,7 @@ var paint: PackedByteArray = PackedByteArray()
 var owner: PackedByteArray = PackedByteArray()
 var rail: PackedByteArray = PackedByteArray()
 var bridge: PackedByteArray = PackedByteArray()
-#MC:496 EL.railGap: cells within 8 px of a rail_aligned point; JS dry = dry0 and not gap.
+#EL.railGap: cells within 8 px of a rail_aligned point; JS dry = dry0 and not gap.
 var gap: PackedByteArray = PackedByteArray()
 #x, z, ux, uz per point from rail_aligned
 var track: PackedFloat32Array = PackedFloat32Array()
@@ -41,8 +41,9 @@ static func from_ctx(ctx: MapBakeContext, with_forts: bool) -> SettlementGrid:
 	var g: SettlementGrid = from_images(level, nation, river, rails, ctx.get_image("mound_level"), fort)
 	var lines: Variant = ctx.get_value("rail_aligned")
 	if lines is Array:
-		g.track = track_of(lines as Array)
-		g.gap = rail_gap(lines as Array)
+		var tr: Array = RailJunction.trunks(lines as Array)
+		g.track = track_of(tr)
+		g.gap = rail_gap(tr)
 	var bo: Image = ctx.get_image("bridge_occ")
 	if bo != null:
 		g.bridge = bytes_of(bo)
@@ -102,7 +103,7 @@ static func rail_gap(lines: Array) -> PackedByteArray:
 					out[z * RW + x] = 1
 	return out
 
-#Direction from the points two before and two after, as MC:540.
+#Direction from the points two before and two after.
 static func track_of(lines: Array) -> PackedFloat32Array:
 	var out: PackedFloat32Array = PackedFloat32Array()
 	for line: Variant in lines:
@@ -139,7 +140,7 @@ func dry_land(j: int) -> bool:
 func land(j: int, nation: int) -> bool:
 	return j >= 0 and dry(j) and nat[j] == nation
 
-#Cells floor(x0 / 2) - margin .. ceil(x1 / 2) - 1 + margin (MS:161-165). Inner cells: dry, free, one nation, off
+#Cells floor(x0 / 2) - margin .. ceil(x1 / 2) - 1 + margin. Inner cells: dry, free, one nation, off
 #rail_hard; margin cells only must not hold a building. nation < 0 takes the first inner cell's nation.
 func rect_ok(x0: int, z0: int, x1: int, z1: int, nation: int, max_lv: int, margin: int) -> bool:
 	var a: int = (x0 >> 1) - margin
@@ -178,7 +179,7 @@ func _fill(arr: PackedByteArray, x0: int, z0: int, x1: int, z1: int, code: int) 
 		for cx: int in range(maxi(0, x0 >> 1), mini(RW - 1, ((x1 + 1) >> 1) - 1) + 1):
 			arr[cz * RW + cx] = code
 
-#1-based; one code per (style, kind); the colour falls back to the buern pair as MC:542.
+#1-based; one code per (style, kind); the colour falls back to the buern pair.
 func paint_code(style: StringName, kind: StringName) -> int:
 	for i: int in paint_codes.size():
 		if paint_codes[i]["style"] == String(style) and paint_codes[i]["kind"] == String(kind):
@@ -194,7 +195,7 @@ func rail_hard(j: int) -> bool:
 func rail_near(j: int) -> bool:
 	return rail[j] >= 1
 
-#MS:184: the point must be at least gap px nearer the own centre than every neighbour.
+#The point must be at least gap px nearer the own centre than every neighbour.
 static func fair(x: float, z: float, ox: float, oz: float, nb: PackedVector2Array, gp: float) -> bool:
 	var d0: float = Vector2(x - ox, z - oz).length()
 	for n: Vector2 in nb:
@@ -209,7 +210,7 @@ func restore(s: Dictionary) -> void:
 	occ = (s["occ"] as PackedByteArray).duplicate()
 	paint = (s["paint"] as PackedByteArray).duplicate()
 
-#MC:576: unowned, non keep_out cells inside box whose occ or paint is now nonzero and differs from before.
+#Unowned, non keep_out cells inside box whose occ or paint is now nonzero and differs from before.
 func claim_diff(before: Dictionary, box: Rect2i, owner_id: int, keep_out: PackedByteArray) -> int:
 	var b_occ: PackedByteArray = before["occ"]
 	var b_paint: PackedByteArray = before["paint"]

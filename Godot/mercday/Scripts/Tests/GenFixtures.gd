@@ -8,15 +8,30 @@ const YIELD_EVERY := 5
 
 #Writes the wireframe page and the level dump of one field to encounter_logs/<sub_dir>/<stem_name>.
 static func dump(field: BattlefieldArea, sub_dir: String, stem_name: String) -> void:
-	var stem: String = "%s/%s/%s" % [EncounterLogger.LOG_DIR, sub_dir, stem_name]
+	var stem := _stem(sub_dir, stem_name)
 	HtmlWireframeGenerator.save(field, stem)
 	LevelDumpWriter.save(field, stem)
+
+
+static func _stem(sub_dir: String, stem_name: String) -> String:
+	return "%s/%s/%s" % [EncounterLogger.LOG_DIR, sub_dir, stem_name]
 
 
 #Yields one frame after every YIELD_EVERY finished maps so a long batch keeps the window alive.
 static func pace(host: Node, done: int) -> void:
 	if done % YIELD_EVERY == 0:
 		await host.get_tree().process_frame
+
+
+#Prints each violation and, for an unclean field, its generation log under tag; true when the field is clean.
+static func report_roll(tag: String, field: BattlefieldArea, violations: Array[String]) -> bool:
+	for v: String in violations:
+		print("%s VIOLATION: %s" % [tag, v])
+	if violations.is_empty():
+		return true
+	for line: String in field.generation_log:
+		print("%s LOG: %s" % [tag, line])
+	return false
 
 
 #How many of the given cells are walkable with open doors yet missing from a flood that starts at start.
@@ -48,7 +63,7 @@ static func building_field(area_name: String, front: String, seed_i: int = -1) -
 		seed(seed_i)
 	var ctx := GenerationContext.new()
 	ctx.building_front = front
-	return BattlefieldArea.generate_random(null, ctx, "Interior", DataManager.get_area_by_name(area_name))
+	return MapFactory.generate_random(null, ctx, "Interior", DataManager.get_area_by_name(area_name))
 
 
 #An "unreached <name> f<n>" validator line for a Patio or a Balcony; those rooms sit outside the floor mask.
@@ -73,10 +88,26 @@ static func rival_teams(tag_a: String, tag_b: String, count: int, maker: Callabl
 	return [team_a, team_b]
 
 
+#One line per placed merc of state that stands on a cell an earlier merc already holds.
+static func shared_cells(state: BattleState) -> Array[String]:
+	var out: Array[String] = []
+	var taken: Dictionary = {}
+	for team: Array in state.teams:
+		for merc: MercenaryData in team:
+			if not state.positions.has(merc):
+				continue
+			var pos: Vector2i = state.get_position(merc)
+			var key := Vector3i(pos.x, pos.y, state.get_floor(merc))
+			if taken.has(key):
+				out.append("%s shares cell %d,%d floor %d" % [merc.merc_name, pos.x, pos.y, key.z])
+			taken[key] = true
+	return out
+
+
 #Saves the level dump of field as encounter_logs/<sub_dir>/<stem_name>_level.txt and returns its lines.
 static func dump_lines(field: BattlefieldArea, sub_dir: String, stem_name: String) -> PackedStringArray:
 	TestFixtures.ensure_gen_dir(sub_dir)
-	var stem: String = "%s/%s/%s" % [EncounterLogger.LOG_DIR, sub_dir, stem_name]
+	var stem := _stem(sub_dir, stem_name)
 	LevelDumpWriter.save(field, stem)
 	return FileAccess.get_file_as_string(stem + "_level.txt").split("\n")
 
@@ -95,3 +126,31 @@ static func grid_rows(lines: PackedStringArray, heading: String, field: Battlefi
 			rows += 1
 	return rows
 
+
+#Floor numbers of one field, F0 first and the deepest last.
+static func floor_nums(field: BattlefieldArea) -> Array[int]:
+	var out: Array[int] = []
+	for k: Variant in field.interior_floor_elevations.keys():
+		out.append(k as int)
+	out.sort()
+	out.reverse()
+	return out
+
+
+#The footprint cells of floor f as a set of Vector2i keys.
+static func mask_of(field: BattlefieldArea, f: int) -> Dictionary:
+	var out: Dictionary = {}
+	for key: Variant in field.footprint_cells.keys():
+		var c: Vector3i = key as Vector3i
+		if c.z == f:
+			out[Vector2i(c.x, c.y)] = true
+	return out
+
+
+static func masks_equal(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for key: Variant in a.keys():
+		if not b.has(key):
+			return false
+	return true

@@ -9,8 +9,6 @@ signal go_to_plans_pressed
 signal pressed
 signal sfx_hovered
 
-const CANVAS_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/TreeCanvas.tscn")
-const TIP_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/TreeTooltip.tscn")
 const DIALOG_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/UpgradeTierDialog.tscn")
 const DEFAULT_VIEW: Vector2 = Vector2(1200.0, 540.0)
 const DIALOG_GAP: float = 10.0
@@ -30,12 +28,12 @@ var _moved: bool = false
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	_canvas = CANVAS_SCENE.instantiate() as TreeCanvas
+	_canvas = TreeCanvas.new()
 	_canvas.name = "Canvas"
 	add_child(_canvas)
 	_canvas.block_pressed.connect(_on_block_pressed)
 	_canvas.hover_changed.connect(_on_hover)
-	_tip = TIP_SCENE.instantiate() as TreeTooltip
+	_tip = TreeTooltip.new()
 	_tip.name = "Tip"
 	add_child(_tip)
 	_dialog = DIALOG_SCENE.instantiate() as UpgradeTierDialog
@@ -151,14 +149,14 @@ func hover_blocked() -> bool:
 
 
 #No hover card behind an open popover, and none while the world is being dragged.
-func _on_hover(kind: String, key: String, at: Rect2) -> void:
+func _on_hover(kind: String, key: String) -> void:
 	if kind == "" or hover_blocked():
 		_tip.hide_tip()
 		return
 	var mod: CustomizeBlock = _canvas.block(key) if kind == "block" else null
 	if mod != null and mod.is_usable():
 		sfx_hovered.emit()
-	_tip.show_for(kind, key, Rect2(at.position + _pan, at.size), view())
+	_tip.show_for(kind, key, view())
 	_tip.follow(get_local_mouse_position())
 
 

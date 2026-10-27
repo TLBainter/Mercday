@@ -3,7 +3,7 @@ class_name MapWorldSceneTests extends RefCounted
 #Run: godot --headless --path . -- --map-world-tests
 
 const CHILDREN: Array[String] = ["Env", "Camera", "Terrain", "Foliage", "Ground", "Settlements", "Forts", "Routes",
-		"Rail", "Water", "Placements"]
+		"Rail", "Structures", "Water", "Placements"]
 const START_TARGET: Vector2 = Vector2(2848, 1580)
 const VIEW_SCENE: String = "res://Scenes/Map/MapView.tscn"
 const DEAD_STEPS: Array[StringName] = [&"MapSourceImport", &"BakeWorldScene"]
@@ -44,7 +44,7 @@ static func _case_instance(res: Dictionary, host: Node, baked: bool) -> void:
 	var names: Array[String] = []
 	for child: Node in root.get_children():
 		names.append(String(child.name))
-	TestFixtures.check(res, "world children are the eleven nodes in order", names == CHILDREN, str(names))
+	TestFixtures.check(res, "world children are the twelve nodes in order", names == CHILDREN, str(names))
 	var terrain: MapLayer = root.get_node_or_null("Terrain") as MapLayer
 	var t_ok: bool = terrain != null and terrain.index_path == MapData.TERRAIN_INDEX
 	TestFixtures.check(res, "Terrain is a MapLayer on the terrain index", t_ok, terrain.index_path if terrain else "")

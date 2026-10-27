@@ -1,7 +1,8 @@
 class_name GuiCalendarCases
 extends RefCounted
 
-#Cases 6-7, 12-14 and 16 of --gui-calendar-tests; GuiCalendarTests runs them.
+#Cell icons, week bars, the filter, day moves, the layout and requested rows of --gui-calendar-tests;
+#GuiCalendarTests runs them.
 
 
 static func cell_icons(res: Dictionary) -> void:
@@ -105,7 +106,7 @@ static func layout(res: Dictionary, host: Node, dialog: CalendarDialog) -> void:
 	var box_rect: Rect2 = dialog.box.get_global_rect()
 	TestFixtures.check(res, "the dialog sits inside the band", view == Vector2(1280, 720) and band.encloses(box_rect),
 		"%s in %s" % [box_rect, band])
-	var spill: String = GuiFrameTests._outside(dialog.box, dialog.box, box_rect)
+	var spill: String = GuiFrameTests.outside(dialog.box, dialog.box, box_rect)
 	TestFixtures.check(res, "no child overflows the dialog box", spill == "", spill)
 	var pad: MarginContainer = dialog.box.get_node(^"Pad") as MarginContainer
 	var margins: Array = ["left", "top", "right", "bottom"].map(

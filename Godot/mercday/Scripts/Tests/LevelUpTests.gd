@@ -182,10 +182,10 @@ static func _case_apply(res: Dictionary) -> void:
 	LevelUpSystem._apply(pts, _row("Test", [10], "class_skill_tree"))
 	TestFixtures.check(res, "the three point counters each rise by one",
 		pts.skill_points == 1 and pts.tradition_skill_points == 1 and pts.class_skill_trees == 1,
-		LevelUpSystem.counters(pts))
+		TestFixtures.level_up_counters(pts))
 	LevelUpSystem._apply(pts, _row("Test", [0], "bank"))
 	TestFixtures.check(res, "a bank pick banks the point", pts.banked_experience_points == 1,
-		LevelUpSystem.counters(pts))
+		TestFixtures.level_up_counters(pts))
 
 
 static func _case_gear_perk(res: Dictionary) -> void:
@@ -353,9 +353,7 @@ static func _case_resolve(res: Dictionary) -> void:
 
 
 static func _case_generation(res: Dictionary) -> void:
-	MercGenerator.forced_level = 9
-	var merc: MercenaryData = MercGenerator.generate()
-	MercGenerator.forced_level = -1
+	var merc: MercenaryData = HarnessPlays.make_team(1, 9)[0]
 	if merc == null:
 		TestFixtures.check(res, "merc generation returns a merc", false, "null merc")
 		return
@@ -460,12 +458,12 @@ static func _case_records(res: Dictionary) -> void:
 	var one := TestFixtures.sheet_merc("Record One")
 	one.xp = ExperienceSystem.xp_for_level(6)
 	var lines: Array[String] = ExperienceSystem.resolve_level_ups(one)
-	var first: Dictionary = one.gain_records[0] if not one.gain_records.is_empty() else {}
+	var first: Dictionary = TestFixtures.first_gain(one)
 	TestFixtures.check(res, "one level gained leaves one fanfare record",
 		one.gain_records.size() == 1 and bool(first.get("fanfare", false))
 			and int(first.get("level", 0)) == 6,
 		"%d records, level %s" % [one.gain_records.size(), str(first.get("level", 0))])
-	TestFixtures.check(res, "the level up line is unchanged",
+	TestFixtures.check(res, "a level up logs the LEVEL UP line with the new level and xp",
 		TestFixtures.has_line(lines, "LEVEL UP: Record One is now level 6 (600 xp)"),
 		" | ".join(lines))
 	var two := TestFixtures.sheet_merc("Record Two")
@@ -479,19 +477,17 @@ static func _case_records(res: Dictionary) -> void:
 	var att := TestFixtures.sheet_merc("Record Attribute", 5.0, {"max_dexterity": 4})
 	GainRecord.open(att, 2, true)
 	var att_detail: String = _apply_detail(att, _row("Test", [2], "attribute:2:3"))
-	var att_rows: Array = (GainRecord.current(att) as Dictionary).get("changes", [])
-	var att_row: Dictionary = att_rows[0] if not att_rows.is_empty() else {}
+	var att_row: Dictionary = _first_row(att)
 	TestFixtures.check(res, "an attribute pick writes the row its log line names",
-		att_rows.size() == 1 and int(att_row.get("after", 0)) - int(att_row.get("before", 0)) == 1
+		_row_keys(att).size() == 1 and int(att_row.get("after", 0)) - int(att_row.get("before", 0)) == 1
 			and att_detail.begins_with(str(att_row.get("key", ""))),
 		"%s against '%s'" % [str(att_row), att_detail])
 	var pool := TestFixtures.sheet_merc("Record Pool")
 	GainRecord.open(pool, 2, true)
 	var pool_detail: String = _apply_detail(pool, _row("Test", [0], "max_hp"))
-	var pool_rows: Array = (GainRecord.current(pool) as Dictionary).get("changes", [])
-	var pool_row: Dictionary = pool_rows[0] if not pool_rows.is_empty() else {}
+	var pool_row: Dictionary = _first_row(pool)
 	TestFixtures.check(res, "a pool pick writes one row under its whitelist label",
-		pool_rows.size() == 1 and str(pool_row.get("key", "")) == "maximum_hit_points"
+		_row_keys(pool).size() == 1 and str(pool_row.get("key", "")) == "maximum_hit_points"
 			and str(pool_row.get("label", "")) == "HP"
 			and int(pool_row.get("after", 0)) - int(pool_row.get("before", 0)) == 1,
 		"%s" % str(pool_row))
@@ -520,9 +516,7 @@ static func _case_records(res: Dictionary) -> void:
 	TestFixtures.check(res, "catch_up opens no record",
 		ladder.gain_records.is_empty() and ladder.level_ups_resolved == 9,
 		"%d records over %d levels" % [ladder.gain_records.size(), ladder.level_ups_resolved])
-	MercGenerator.forced_level = 9
-	var made: MercenaryData = MercGenerator.generate()
-	MercGenerator.forced_level = -1
+	var made: MercenaryData = HarnessPlays.make_team(1, 9)[0]
 	TestFixtures.check(res, "a generated merc arrives with no records",
 		made != null and made.gain_records.is_empty(),
 		"%d records" % (made.gain_records.size() if made != null else -1))

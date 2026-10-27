@@ -8,8 +8,8 @@ class_name XPTooltip extends TooltipPanel
 const CELLS: int = 10
 const CELL_GAP: float = 2.0
 const TRACK_COLOR := GuiColors.BLUE_HI
-#XP gold; the two shades are FILL_COLOR lightened and darkened by 0.30.
-const FILL_COLOR := Color("#f2d43d")
+#XP gold; the two shades are FILL_COLOR lightened and darkened by 0.30, rounded to 8 bits.
+const FILL_COLOR := Color("#f2d33d")
 const FILL_HI_COLOR := Color("#f6e177")
 const FILL_LO_COLOR := Color("#a9942b")
 
@@ -27,13 +27,9 @@ const FILL_LO_COLOR := Color("#a9942b")
 
 func _ready() -> void:
 	super._ready()
-	pass_mouse_through()
+	GuiNodes.ignore_mouse(self)
 	bar.draw.connect(_draw_bar)
 	_refresh()
-
-
-func pass_mouse_through() -> void:
-	GuiNodes.ignore_mouse(self)
 
 
 #Test probe: true when nothing in the tip can take the pointer.
@@ -54,7 +50,6 @@ func _all_ignore(node: Node) -> bool:
 func set_xp(current: int, next: int) -> void:
 	current_xp = current
 	next_level_xp = next
-	_refresh()
 
 
 static func fraction(current: int, next: int) -> float:

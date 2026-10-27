@@ -1,8 +1,7 @@
 class_name FilterButton extends PopupButton
 
-#Roster filter dropdown: nine status check rows over a reset. The status rows filter nothing yet; the
-#popup holds the state and reports it. A site can add its own rows under them with add_option.
-#The rows can be grouped into sections under caption headings.
+#Roster filter dropdown: nine status check rows over a reset. The popup holds the state and reports it; each
+#site filters its own list. A site can add its own rows under them with add_option.
 
 signal changed(states: Dictionary)
 
@@ -75,15 +74,6 @@ func add_option(text_value: String, on: bool) -> FilterCheckRow:
 func _build() -> void:
 	for i: int in LABELS.size():
 		_add_row(LABELS[i], DEFAULTS[i])
-
-
-#Opens a section of the popup: a caption line over the check rows added after it.
-func _add_heading(text_value: String) -> Label:
-	var head := Label.new()
-	head.text = text_value
-	head.theme_type_variation = &"CaptionLabel"
-	rows.add_child(head)
-	return head
 
 
 func _add_row(text_value: String, on: bool) -> FilterCheckRow:

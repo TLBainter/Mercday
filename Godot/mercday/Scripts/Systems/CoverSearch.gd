@@ -23,15 +23,7 @@ static func clear_scan_cache() -> void:
 
 #How many ranged enemies lose sight of a unit of p_size standing on cell.
 static func cover_score(cell: Vector3i, p_size: int, ranged: Array, state: BattleState) -> Dictionary:
-	var full := 0
-	var partial := 0
-	for e: MercenaryData in ranged:
-		var kind := _los_cover_kind(state, cell, p_size, e)
-		if kind == COVER_FULL:
-			full += 1
-		elif kind == COVER_PARTIAL:
-			partial += 1
-	return {"full": full, "partial": partial}
+	return _cover_score_bounded(cell, p_size, ranged, state, 0, 0, true)
 
 
 #COVER_FULL when enemy cannot see a unit of p_size on cell, COVER_PARTIAL when it sees one in partial cover.
@@ -130,9 +122,9 @@ static func _scan_gate(merc: MercenaryData, state: BattleState, ranged: Array) -
 	if not exposed:
 		return false
 	#Seek Cover charges a Move plus its own cost and needs a cell with more cover than here.
-	var _seek_total: int = state.get_cost(merc, "seek_cover", 2) \
+	var seek_total: int = state.get_cost(merc, "seek_cover", SEEK_COVER_AP) \
 		+ state.get_cost(merc, "Move Close", AutoBattle.MOVE_BASE_AP)
-	if not state.can_afford(merc, _seek_total):
+	if not state.can_afford(merc, seek_total):
 		return false
 	return find_cover_cell(merc, state.get_enemies(merc), state) != PathTargeter.NO_CELL
 
@@ -206,7 +198,8 @@ static func cover_scan_score(merc: MercenaryData, ctx: Dictionary) -> float:
 	if total_threat <= 0.0:
 		return 0.0
 
-	var pace: int = maxi(1, int(PaceBudget.turn_paces(merc, state, 0)["paces"]))
+	#Seek Cover moves one Move at stats pace on the merc's own floor, so the scan scores no farther.
+	var pace: int = maxi(1, int(merc.stats.get("pace", 1)))
 	var ap_available: int = merc.current_ap + merc.excess_ap
 	var ap_after_move: int = ap_available - MOVE_AP
 	var ap_after_two_moves: int = ap_available - 2 * MOVE_AP
@@ -228,45 +221,31 @@ static func cover_scan_score(merc: MercenaryData, ctx: Dictionary) -> float:
 		pos.x, pos.y, state.battlefield.los_version]
 	if _scan_cache.has(cache_key):
 		var _cached: float = _scan_cache[cache_key]
-		return minf(_cached + 0.05, 1.0) if (has_moved and _cached > 0.0) else _cached
+		return _moved_bonus(_cached, has_moved)
 	var scan_candidates: Array = []
 
 	var reach: Dictionary = ReachCache.reachable_for(merc, state)
 	var best_score := _scan_cells(merc, state, pos, reach, ranged_foes, enemy_weights, total_threat, pace,
-		search_range, ap_available, ap_after_move, ap_after_two_moves, is_retreating, scan_candidates)
-
-	if best_score <= 0.0:
-		EncounterLogger.log_cover_scan(merc.merc_name, search_range, scan_candidates, 0.0)
-		_scan_cache[cache_key] = 0.0
-		return 0.0
-
-	var move_budget: int = floori(float(merc.current_ap) / float(MOVE_AP))
-	var any_chebyshev_reachable := false
-	for c: Dictionary in scan_candidates:
-		if not c.has("score"):
-			continue
-		var cpos: Vector2i = c["pos"] as Vector2i
-		if maxi(absi(cpos.x - pos.x), absi(cpos.y - pos.y)) <= move_budget:
-			any_chebyshev_reachable = true
-			break
-	if not any_chebyshev_reachable:
-		EncounterLogger.log_cover_scan(merc.merc_name, search_range, scan_candidates, 0.0)
-		_scan_cache[cache_key] = 0.0
-		return 0.0
+		search_range, ap_available, ap_after_move, is_retreating, scan_candidates)
 
 	EncounterLogger.log_cover_scan(merc.merc_name, search_range, scan_candidates, best_score)
 	var final_score: float = clampf(best_score, 0.0, 1.0)
 	_scan_cache[cache_key] = final_score
-	#Bonus for a merc that already spent AP moving this turn, because stopping for cover is cheaper.
-	return minf(final_score + 0.05, 1.0) if (has_moved and final_score > 0.0) else final_score
+	return _moved_bonus(final_score, has_moved)
 
 
-#Scores every reachable cell within search_range into scan_candidates and returns the best score.
+#Bonus for a merc that already spent AP moving this turn, because stopping for cover is cheaper.
+static func _moved_bonus(score: float, has_moved: bool) -> float:
+	return minf(score + 0.05, 1.0) if (has_moved and score > 0.0) else score
+
+
+#Scores every cell within search_range and one Move of pace on the merc's floor into scan_candidates.
+#Returns the best score.
 static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, reach: Dictionary,
 		ranged_foes: Array, enemy_weights: Dictionary, total_threat: float, pace: int, search_range: int,
-		ap_available: int, ap_after_move: int, ap_after_two_moves: int, is_retreating: bool,
-		scan_candidates: Array) -> float:
+		ap_available: int, ap_after_move: int, is_retreating: bool, scan_candidates: Array) -> float:
 	var merc_size: int = merc.unit_size()
+	var here_floor := state.get_floor(merc)
 	#Movement direction toward the nearest ranged enemy; the alignment bonus reads it.
 	var nearest_enemy_dir := Vector2.ZERO
 	var move_dir := Vector2.ZERO
@@ -287,15 +266,13 @@ static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, 
 		var cost: int = reach[cell] as int
 		var cpos := Vector2i(cell.x, cell.y)
 		var dist: int = maxi(absi(cell.x - pos.x), absi(cell.y - pos.y))
-		if cost <= 0 or cost >= PathTargeter.JUMP_COST_OFFSET or dist > search_range:
+		if cost <= 0 or cost > pace or dist > search_range or cell.z != here_floor:
 			continue
 		var can_reach: bool
 		if cost <= 1:
 			can_reach = ap_available >= SEEK_COVER_AP
-		elif cost <= pace:
-			can_reach = ap_after_move >= SEEK_COVER_AP
 		else:
-			can_reach = ap_after_two_moves >= SEEK_COVER_AP
+			can_reach = ap_after_move >= SEEK_COVER_AP
 		if not can_reach:
 			scan_candidates.append({"pos": cpos, "dist": dist, "skip": "no-ap"})
 			continue
@@ -326,9 +303,7 @@ static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, 
 		if move_dir != Vector2.ZERO and to_cover.length_squared() > 0.0:
 			alignment_bonus = clampf(to_cover.normalized().dot(move_dir), 0.0, 1.0) * 0.1
 		var ap_cost_penalty := 0.0
-		if cost > pace:
-			ap_cost_penalty = 0.3
-		elif cost > 1:
+		if cost > 1:
 			ap_cost_penalty = 0.15
 		var candidate_score: float = (base + alignment_bonus) * (1.0 - ap_cost_penalty)
 		scan_candidates.append({"pos": cpos, "dist": dist, "score": candidate_score})

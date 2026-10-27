@@ -1,7 +1,7 @@
 class_name DecisionButtons extends HBoxContainer
 
 #The posting's action row: take it, turn it down, or call back a team that has not left yet.
-#README A2 pins the three faces, their bevels and the hover and pressed shades in PALETTES.
+#PALETTES holds the three faces, their bevels and the hover and pressed shades.
 #Accept, Reject and CancelDispatch are the shared BevelButton scene; each carries a DecisionFace
 #(Glyph and Text) that overlays it unchanged, painted after its own bevel body.
 #The row reads Reject, Accept, then CancelDispatch, with the positive verb on the right.
@@ -19,23 +19,22 @@ const CANCEL_FILL: Color = GuiColors.MUTED
 const GLYPH_FILL: Color = Color.WHITE
 const LABEL_COLOR: Color = GuiColors.CREAM
 const SHADOW_COLOR: Color = GuiColors.INK
-const SHADOW_PX: int = 2
 const EDGE_PX: int = 3
 const GLYPH_SCALE: int = 3
-#The gap between the glyph and the text on the face (PROTO gap 14).
+#The gap between the glyph and the text on the face.
 const FACE_GAP: int = 14
 const FACE_NODE: String = "Face"
 const GLYPH_NODE: String = "Face/Glyph"
 const TEXT_NODE: String = "Face/Text"
-#One row per verb: the face, its bevel pair and the hover and pressed faces. The Cancel row keeps
-#the shades the muted fill carried before the design named the Accept and Reject ones.
+#One row per verb: the face, its bevel pair and the hover and pressed faces. The Cancel row carries
+#muted blue-grey shades.
 const PALETTES: Array[Dictionary] = [
 	{"fill": ACCEPT_FILL, "hi": GuiColors.GREEN, "lo": GuiColors.GO_LO,
 		"hover": Color("#4fb05a"), "pressed": GuiColors.GO_LO},
 	{"fill": REJECT_FILL, "hi": GuiColors.RED, "lo": GuiColors.DANGER_LO,
 		"hover": Color("#cc4a36"), "pressed": GuiColors.DANGER_LO},
 	{"fill": CANCEL_FILL, "hi": Color("#8e9fb8"), "lo": Color("#3d4c63"),
-		"hover": Color("#768aa8"), "pressed": Color("#4b5e7a")},
+		"hover": Color("#768aa8"), "pressed": Color("#4a5a78")},
 ]
 
 @onready var accept_button: BevelButton = $Accept
@@ -72,7 +71,7 @@ func label_of(button: Button) -> Label:
 
 
 #The palette row drives the BevelButton colours and the face labels, so each button reads as
-#its own verb. The bevel band is BevelButton's own edge paint, at the same 3 px width as before.
+#its own verb. The bevel band is BevelButton's own edge paint, 3 px wide.
 func _style(button: BevelButton, palette: Dictionary) -> void:
 	button.set_colors(palette["fill"] as Color, palette["hi"] as Color, palette["lo"] as Color,
 		LABEL_COLOR)

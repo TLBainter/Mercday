@@ -20,7 +20,7 @@ static func new_table(categories: PackedStringArray) -> Dictionary:
 	return t
 
 
-#The merc store and batch counts; restore() puts them back so a probe leaves no trace on later rolls.
+#The merc and NPC stores and batch counts; restore() puts them back so a probe leaves no trace on later rolls.
 static func snapshot() -> Dictionary:
 	return {
 		"counts": tradition_batch_counts.duplicate(true),
@@ -28,6 +28,8 @@ static func snapshot() -> Dictionary:
 		"age": rolling_penalty_age.duplicate(true),
 		"stat": rolling_stat_penalties.duplicate(true),
 		"stat_age": rolling_stat_penalty_age.duplicate(true),
+		"npc": npc_penalties.duplicate(true),
+		"npc_age": npc_penalty_age.duplicate(true),
 	}
 
 
@@ -37,6 +39,8 @@ static func restore(snap: Dictionary) -> void:
 	rolling_penalty_age = snap["age"]
 	rolling_stat_penalties = snap["stat"]
 	rolling_stat_penalty_age = snap["stat_age"]
+	npc_penalties = snap["npc"]
+	npc_penalty_age = snap["npc_age"]
 
 
 static func clear_all() -> void:
@@ -143,11 +147,7 @@ static func update_rolling_penalties(merc: MercenaryData, npc: bool = false) -> 
 	var dom_rec_bloodline := dominant_physical_stat(merc.recessive_bloodline) if merc.recessive_bloodline else ""
 	var dom_heritage := dominant_mental_stat(merc.heritage) if merc.heritage else ""
 
-	var stat_triggered: Dictionary = {
-		"ancestry": {},
-		"bloodline": {},
-		"heritage": {},
-	}
+	var stat_triggered: Dictionary = new_table(STAT_CATEGORIES)
 	if dom_ancestry != "":
 		stat_triggered["ancestry"][dom_ancestry] = true
 	if dom_rec_ancestry != "" and dom_rec_ancestry != dom_ancestry:

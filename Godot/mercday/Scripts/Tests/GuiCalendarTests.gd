@@ -1,8 +1,9 @@
 class_name GuiCalendarTests
 extends RefCounted
 
-#The calendar dialog over a live TimeMenu; cases 6-7, 12-14 and 16 sit in GuiCalendarCases, 8-10, 17 and 18 in
-#GuiCalendarDetailCases, 11 and 15 in GuiCalendarMailCases, case 1 and the help tags in GuiCalendarHelpCases.
+#The calendar dialog over a live TimeMenu; the grid cases sit in GuiCalendarCases, the day detail and order
+#cases in GuiCalendarDetailCases, the mail cases in GuiCalendarMailCases, the button and help tags in
+#GuiCalendarHelpCases.
 #Run with --gui-calendar-tests after the separator.
 
 const MENU_SCENE: String = "res://Scenes/GUI/HUD/TimeMenu.tscn"
@@ -11,10 +12,7 @@ const RESERVE: float = 76.0
 
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	NotificationCenter.reset()
 	StockMarket.reset()
 	var reserve: float = GuiFrameStack.bottom_reserve
@@ -69,11 +67,7 @@ static func _case_open_close(res: Dictionary, host: Node, button: CalendarButton
 	var by_backdrop: bool = not dialog.is_open() and not button.button_pressed
 	button.button_pressed = true
 	await host.get_tree().process_frame
-	var key := InputEventKey.new()
-	key.keycode = KEY_ESCAPE
-	key.pressed = true
-	host.get_viewport().push_input(key)
-	await host.get_tree().process_frame
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_ESCAPE))
 	TestFixtures.check(res, "backdrop and Esc close the dialog and unpress the button",
 		by_backdrop and not dialog.is_open() and not button.button_pressed,
 		"backdrop %s open %s pressed %s" % [by_backdrop, dialog.is_open(), button.button_pressed])

@@ -47,7 +47,7 @@ func press_request() -> void:
 
 
 func is_home() -> bool:
-	return location != null and location.id == LegalManager.HOME_LOCATION
+	return location != null and location.id == LegalManager.home_location
 
 
 func name_text() -> String:
@@ -221,8 +221,7 @@ func _fill_permissions() -> void:
 
 func _permission_row(kind: StringName, title: String, desc: String) -> Control:
 	var state: int = LegalManager.permit_state(location.id, kind)
-	var home: bool = is_home() and kind == LegalManager.PERMIT_OPS
-	var short: bool = not home and LegalManager.permit_tier(kind) < location.scope
+	var short: bool = PermitRow.permit_short(location.id, kind, location.scope)
 	_states.append(state)
 	return _mark_row(state, title, desc, short, kind)
 
@@ -259,18 +258,12 @@ func _mark_row(state: int, title: String, desc: String, short: bool,
 
 
 func _row_lock(kind: StringName) -> FeatureLock:
-	var tele: bool = kind == LegalManager.PERMIT_TELE
 	var lock: FeatureLock = LOCK_SCENE.instantiate() as FeatureLock
 	lock.name = "Lock"
 	lock.height = MARK_SPAN.y
 	lock.verb = "hold"
 	lock.tiers = SCOPE_TIERS
-	lock.tier = location.scope
-	lock.upgrade_id = LegalStyle.permit_upgrade(kind)
-	lock.entitlement = PermitRow.TELE_KEY if tele else PermitRow.OPS_KEY
-	lock.upgrade = UpgradeDefs.name_of(LegalStyle.permit_upgrade(kind))
-	lock.feature = "%ss in %s" % [LegalStyle.permit_name(kind),
-		PermitRow.scope_text(location.scope)]
+	PermitRow.fill_lock(lock, kind, location.scope)
 	lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return lock
 

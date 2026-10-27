@@ -5,5 +5,4 @@
 [resource]
 script = ExtResource("1_AIWeightsConfig")
 danger_hp_ratio = 0.25
-safe_distance = 10
 defense_damage_threshold = 0.33

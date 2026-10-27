@@ -356,7 +356,7 @@ if(IS_INT){
     const grp=fGrps[h.floor]||base;
     const ey=fY(h.floor,h.x,h.y);
     const pl=addPlane(grp,h.x+h.w*.5,ey+.03,h.y+h.h*.5,h.w,h.h,M.hall);
-    if(pl){pl.userData.tag=h.name+' ('+h.x+','+h.y+') F'+h.floor+' '+h.w+'x'+h.h;hoverMeshes.push(pl);}
+    pl.userData.tag=h.name+' ('+h.x+','+h.y+') F'+h.floor+' '+h.w+'x'+h.h;hoverMeshes.push(pl);
   }
 }
 
@@ -621,7 +621,7 @@ function drawSpawn(cells,mat){
       allSpawnMeshes.push(cm);cm.userData.isSpawn=true;
     } else if(IS_INT){
       // spawn floor is the lowest key in D.floors
-      const fn=Object.keys(D.floors||{}).map(Number).sort((a,b)=>a-b)[0]||0;
+      const fn=fNums[0]||0;
       const sm=addPlane(fGrps[fn]||base,gx+.5,fY(fn,gx,gy)+.05,gy+.5,1,1,mat);
       allSpawnMeshes.push(sm);sm.userData.isSpawn=true;
     } else addPlane(spawnGrp,gx+.5,tY(gx,gy)+.05,gy+.5,1,1,mat);
@@ -681,7 +681,6 @@ for(const obs of (D.obstacles||[])){
   const cFH=fH(gx,gy);
   const sz=obs.size_z||1.0;
   const roomH=IS_INT?cFH:sz;
-  const wH=IS_INT?cFH:roomH;
   const oh=Math.max(0.3,sz);
   const furnH=Math.min(oh,IS_INT?cFH-0.2:1.5);
   const rawX=obs.pw||obs.size_x||1.0,rawY=obs.ph||obs.size_y||1.0;
@@ -694,17 +693,17 @@ for(const obs of (D.obstacles||[])){
   const fud=isFurn?{isFurn:true}:undefined;
   if(ct==='wall'){
     if(IS_INT&&stairwellXSet.has(gx+','+ofn+','+(CITY?bOwn(gx,gy):-1))&&inStairBand(gx,gy)) continue;
-    const wallH=wH-0.05;
+    const wallH=roomH-0.05;
     addBox(grp,bx+.01,by,bz+.01,.98,wallH,.98,M.wall,M.wallE);
   } else if(ct==='window'){
     const brk=!!obs.broken;
     const gM=brk?M.glassB:M.glass, gE=brk?M.glassBE:M.glassE;
     const gud=brk?{tag:'window ('+gx+','+gy+') F'+ofn+' broken'}:null;
-    addBox(grp,bx,by,bz,1,wH*.25,1,M.wall,M.wallE);
-    addBox(grp,bx,by+wH*.75,bz,1,wH*.25-0.05,1,M.wall,M.wallE);
+    addBox(grp,bx,by,bz,1,roomH*.25,1,M.wall,M.wallE);
+    addBox(grp,bx,by+roomH*.75,bz,1,roomH*.25-0.05,1,M.wall,M.wallE);
     const gmesh=(ori==='v')
-      ?addBox(grp,bx+.44,by+wH*.25,bz+.05,.12,wH*.5,.9,gM,gE,gud)
-      :addBox(grp,bx+.05,by+wH*.25,bz+.44,.9,wH*.5,.12,gM,gE,gud);
+      ?addBox(grp,bx+.44,by+roomH*.25,bz+.05,.12,roomH*.5,.9,gM,gE,gud)
+      :addBox(grp,bx+.05,by+roomH*.25,bz+.44,.9,roomH*.5,.12,gM,gE,gud);
     if(brk) hoverMeshes.push(gmesh);
   } else if(ct==='door'){
     const isBar=!!obs.bars;
@@ -727,7 +726,7 @@ for(const obs of (D.obstacles||[])){
       lk.userData.tag='locked bars ('+gx+','+gy+') F'+ofn+' lock '+obs.lock_d;
       hoverMeshes.push(lk);
     }
-    addBox(grp,bx+.01,by+DH+.15,bz+.01,.98,wH-DH-0.2,.98,M.wall,M.wallE);
+    addBox(grp,bx+.01,by+DH+.15,bz+.01,.98,roomH-DH-0.2,.98,M.wall,M.wallE);
   } else if(cityTag==='nature'&&!cityBlk){
     addPlane(grp,bx+.5,by+.05,bz+.5,1,1,M.grass);
   } else if(cityTag==='lamp'){
@@ -767,12 +766,11 @@ for(const obs of (D.obstacles||[])){
     else if(IS_CAV) addBox(base,bx+.1,by,bz+.1,.8,Math.max(.3,(obs.height||oh)),.8,M.terr,M.terrE);
     else addBox(IS_INT?grp:extG(oh),bx+.1,by,bz+.1,.8,oh,.8,M.terr,M.terrE);
   } else {
-    addBox(grp,bx+fox,by,bz+foy,fsx,isFurn?furnH:oh,fsy,M.furn,M.furnE,isFurn?{isFurn:true}:undefined);
+    addBox(grp,bx+fox,by,bz+foy,fsx,isFurn?furnH:oh,fsy,M.furn,M.furnE,fud);
   }
   if(on && ct!=='wall' && ct!=='door' && ct!=='fence' && cityTag!=='nature'){
     addLabel(grp,bx+rawX*0.5,by+Math.max(oh,0.4)+0.06,bz+rawY*0.5,Math.max(rawX,1)*0.85,0.3,
-      on.replace(/\\b\\w/g,c=>c.toUpperCase()),'rgba(255,255,200,0.95)','bold 13px monospace',256,28,
-      isFurn?{isFurn:true}:undefined);
+      on.replace(/\\b\\w/g,c=>c.toUpperCase()),'rgba(255,255,200,0.95)','bold 13px monospace',256,28,fud);
   }
 }
 if(IS_INT){for(const fn of fNums)mergeGroup(fGrps[fn]);}

@@ -1,14 +1,13 @@
 @tool
 class_name SettlementGenerator extends RefCounted
-
-#MS generate() and build() (C5; MS:126-151, 152-322). The site copy handed to C6-C9 adds x, z (layout centre), nat,
-#lv, grow, counts, ox, oz, cut; field also holds "streets" and "code".
+#MS generate() and build(). The site copy handed to the later layout passes adds x, z (layout centre), nat,
+#lv, grow, counts, ox, oz, cut; field also holds "streets", "code" and "dock_doors" (unjoined docks: door, ld, ax, az).
 
 const MIN_BUILD := 9
 const GROW: Array[float] = [1.0, 1.5, 2.2]
 const MULT := 7919.0
 const K: float = MapConst.TEXEL_K
-#ME.kit rng draws per kit id (map-elements.js); ids not listed draw none. C7 and C8 use kit_draws for oracle parity.
+#ME.kit rng draws per kit id; ids not listed draw none. The draw counts keep the rng in step with the JS oracle.
 const KIT_DRAWS: Dictionary = {"dar": 1, "riad": 1, "dock": 1, "kt_adobe": 1, "kt_falsefront": 1, "kt_saloon": 1,
 	"al_stuga": 1, "su_casa": 1, "ml_rondavel": 1, "ml_mudhouse": 1, "ae_pub": 1, "co_shack": 1, "co_tenement": 1,
 	"co_victorian": 1, "al_block": 2, "zk_shop": 2, "ml_compound": 2, "ae_terrace": 3}
@@ -30,15 +29,12 @@ var rules: Dictionary
 var ss: Dictionary
 #[{"name", "x", "z"}] named rail stations for SITE.stationName; set by BakeSettlementLayout.
 var stations: Array = []
-
 func _init(g: SettlementGrid, sr: Dictionary, sites_src: Dictionary) -> void:
 	grid = g
 	rules = sr
 	ss = sites_src
-
 static func rng_for(seed_id: String, grow: float) -> MapRng:
-	return MapRng.mulberry32((MapRng.fnv1a(seed_id) + int(MapRng.jround(grow * MULT))) & 0xFFFFFFFF)
-
+	return MapRng.mulberry32((MapRng.hstr(seed_id) + int(MapRng.jround(grow * MULT))) & 0xFFFFFFFF)
 static func grown_tier(tier: Dictionary, g: float) -> Dictionary:
 	var t: Dictionary = tier.duplicate(true)
 	if g == 1.0:
@@ -51,20 +47,16 @@ static func grown_tier(tier: Dictionary, g: float) -> Dictionary:
 	t["buildings"] = [maxf(float(tier["buildings"][0]), 12.0), maxf(float(tier["buildings"][1]), 12.0)]
 	t["infill"] = MapRng.jround(float(tier["infill"]) * g)
 	return t
-
 static func kit_draws(kit: String) -> int:
 	return int(KIT_DRAWS.get(kit, 0))
-
 static func advance(r: MapRng, n: int) -> void:
 	for i: int in n: r.next_u32()
-
 #One ME.kit(id, style, r) call: consumes the kit's draws; the variant is the first draw halved (0 for drawless kits).
 static func kit_variant(r: MapRng, kit: String) -> int:
 	var n: int = kit_draws(kit)
 	if n == 0: return 0
 	var v: int = int(r.next() * 2.0); advance(r, n - 1)
 	return v
-
 #ME.core(style, r) rng use: the two front courts of the walled core.
 static func core_draws(style: String, r: MapRng) -> void:
 	var ids: Array = CORE_FILL.get(style, DAR_FILL)
@@ -80,7 +72,6 @@ static func core_draws(style: String, r: MapRng) -> void:
 			if at.y + wd.y > zmax:
 				break
 			at = Vector3i(at.x + wd.x + 1, at.y, maxi(at.z, wd.y))
-
 func generate(site: Dictionary, nbrs: PackedVector2Array) -> Dictionary:
 	var so: Dictionary = SettlementStation.overrides(site)
 	var s: Dictionary = site.duplicate()
@@ -116,21 +107,19 @@ func generate(site: Dictionary, nbrs: PackedVector2Array) -> Dictionary:
 	var out: Dictionary = {"owner": 0, "ruin": bool(so.get("ruin", false)), "label_x": site["x"], "label_z": site["z"]}
 	for k: String in ["id", "seed_id", "name", "kind", "style", "nation", "x", "z", "parent"]:
 		out[k] = site[k]
-	for k: String in ["grow", "attempt", "station", "plazas", "core", "streets", "buildings", "station_name"]:
-		out[k] = last[k]
+	for k: String in ["grow", "attempt", "station", "plazas", "core", "streets", "buildings", "station_name", "dock_pockets"]:
+		out[k] = last.get(k, [])
 	return out
-
 func _attempt(s: Dictionary, tier0: Dictionary, gk: float, stn: Dictionary, a: int) -> Dictionary:
 	var tier: Dictionary = grown_tier(tier0, gk)
 	tier["grow"] = gk
 	var rec: Dictionary = build(s, tier, rng_for(String(s["seed_id"]), gk), stn)
 	rec.merge({"grow": gk, "attempt": a}, true)
 	return rec
-
+#Port deviation: a cell is cut when its 2 px quad overlaps the polygon; the JS reference tests the centre.
 func _mark_cut(poly: Array) -> Dictionary:
 	var pv: PackedVector2Array = PackedVector2Array()
-	for p: Array in poly:
-		pv.append(Vector2(float(p[0]), float(p[1])))
+	for p: Array in poly: pv.append(Vector2(float(p[0]), float(p[1])))
 	var bb: Rect2i = Rect2i(Vector2i(pv[0]), Vector2i.ZERO)
 	for p: Vector2 in pv:
 		bb = bb.expand(Vector2i(p))
@@ -138,12 +127,13 @@ func _mark_cut(poly: Array) -> Dictionary:
 	for z: int in range(maxi(0, bb.position.y >> 1), mini(SettlementGrid.RH - 1, bb.end.y >> 1) + 1):
 		for x: int in range(maxi(0, bb.position.x >> 1), mini(SettlementGrid.RW - 1, bb.end.x >> 1) + 1):
 			var j: int = z * SettlementGrid.RW + x
-			if grid.occ[j] == SettlementGrid.OCC_FREE and Geometry2D.is_point_in_polygon(Vector2(x * 2 + 1, z * 2 + 1), pv):
+			var q: Vector2 = Vector2(x, z) * 2.0
+			var cell: PackedVector2Array = PackedVector2Array([q, q + Vector2(2, 0), q + Vector2(2, 2), q + Vector2(0, 2)])
+			if grid.occ[j] == SettlementGrid.OCC_FREE and not Geometry2D.intersect_polygons(cell, pv).is_empty():
 				grid.occ[j] = SettlementGrid.OCC_RES
 				cut[j] = true
 	return cut
-
-#MS:136-145; SITE.station false, stationAt and station true are handled inside SettlementStation.find.
+#SITE.station false, stationAt and station true are handled inside SettlementStation.find.
 func _find_stn(s: Dictionary, so: Dictionary, last: Dictionary, s0: Dictionary, box: int) -> Dictionary:
 	if not last.has("cx") or (so.get("station") is bool and not bool(so["station"])):
 		return {}
@@ -163,7 +153,6 @@ func _find_stn(s: Dictionary, so: Dictionary, last: Dictionary, s0: Dictionary, 
 	var q: Dictionary = s.duplicate()
 	q.merge({"ox": last["cx"], "oz": last["cz"]}, true)
 	return SettlementStation.find(grid, q, cells)
-
 func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Dictionary:
 	var blds: Array[Dictionary] = []
 	var kept: Array[Dictionary] = []
@@ -185,8 +174,9 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 	var field: Dictionary = {"ax": an.x, "az": an.y, "dir": an, "as": minf(1.0, av.length()), "rlim": radius, "nbrs": nb,
 		"ox": SettlementStreets.ev(sp.x), "oz": SettlementStreets.ev(sp.y), "nat": nat, "cut": site["cut"], "grow": tier["grow"]}
 	var counts: Dictionary = {}
+	var so: Dictionary = SettlementStation.overrides(site)
 	var q: Dictionary = site.duplicate()
-	q.merge({"nat": nat, "lv": int(SettlementStation.overrides(site).get("lv", 1)), "grow": tier["grow"], "counts": counts}, true)
+	q.merge({"nat": nat, "lv": int(so.get("lv", 1)), "grow": tier["grow"], "counts": counts}, true)
 	var style: StringName = StringName(site["style"])
 	var code: int = grid.paint_code(style, &"street")
 	var roads: Array[Dictionary] = []
@@ -211,7 +201,7 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 			starts = [[x0 + float(cs["gate_x"]) * K - 2.0, e[3] + 2, 0], [e[0] - 2, p.y, 3], [e[2] + 2, p.y, 1], [p.x, e[1] - 2, 2]]
 			break
 	if starts.is_empty():
-		var pz: Array[Vector2i] = SettlementStreets.plaza(grid, q, tier, grid.paint_code(style, &"plaza"), r)
+		var pz: Array[Vector2i] = SettlementStreets.plaza(grid, q, tier, grid.paint_code(style, &"plaza"))
 		if pz.is_empty():
 			return rec
 		field.merge({"ox": pz[0].x, "oz": pz[0].y}, true)
@@ -225,16 +215,16 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 		for i: int in mini(SettlementStreets.ri(r, tier["roads"]), cand.size()):
 			starts.append(cand[i][0])
 	q.merge({"ox": field["ox"], "oz": field["oz"]}, true)
-	var st_bld: Dictionary = SettlementStation.town(grid, q, stn, r) if not stn.is_empty() else {}
+	var st_bld: Dictionary = SettlementStation.town(grid, q, stn) if not stn.is_empty() else {}
 	if not st_bld.is_empty():
 		blds.append(st_bld)
 		rec.merge({"station": true, "station_name": String(stn.get("name", ""))}, true)
-	roads.append_array(SettlementStreets.mains(grid, q, tier, starts, field, code, r))
-	roads.append_array(SettlementStreets.alleys(grid, q, tier, roads, field, code, r))
+	roads.append_array(SettlementStreets.mains(grid, tier, starts, field, code, r))
+	roads.append_array(SettlementStreets.alleys(grid, tier, roads, field, code, r))
 	if not st_bld.is_empty():
 		var dp: Vector2 = SettlementStation.door(st_bld)
 		var cn: Dictionary = SettlementStreets.connect_street(grid, Vector2i(SettlementStreets.ev(dp.x), SettlementStreets.ev(dp.y)),
-			roads, SettlementStation.FORCE_PX, code)
+			SettlementStation.FORCE_PX, code)
 		if not cn.is_empty():
 			roads.append(cn)
 	field.merge({"streets": roads, "code": code}, true)
@@ -247,6 +237,19 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 	for rd: Dictionary in roads:
 		used.append(int(rd.get("used", -1)))
 	SettlementStreets.prune(roads, used)
+	_clear_streets(roads, code)
+	for j: int in site["cut"]:
+		if grid.occ[j] == SettlementGrid.OCC_FREE:
+			grid.occ[j] = SettlementGrid.OCC_RES
+	if not (so.get("pack") is bool and not bool(so["pack"])):
+		blds.append_array(SettlementPack.pack(grid, q, field, counts, rules, ss, r))
+	var pockets: Array[int] = _join_docks(field, roads, code)
+	blds.append_array(SettlementLots.gates(grid, q, roads, rules))
+	_keep_streets(roads, kept)
+	rec.merge({"cx": field["ox"], "cz": field["oz"], "dock_pockets": pockets}, true)
+	return rec
+#Two passes over the pruned streets: free the dropped cells, then stamp the kept ones.
+func _clear_streets(roads: Array[Dictionary], code: int) -> void:
 	for pass_keep: bool in [false, true]:
 		for rd: Dictionary in roads:
 			var cells: Array = rd.get("cells", [])
@@ -256,9 +259,32 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 				if pass_keep == keep and (keep or grid.occ[j] == SettlementGrid.OCC_STREET):
 					grid.occ[j] = SettlementGrid.OCC_STREET if keep else SettlementGrid.OCC_FREE
 					grid.paint[j] = code if keep else 0
-	if not (SettlementStation.overrides(site).get("pack") is bool and not bool(SettlementStation.overrides(site)["pack"])):
-		blds.append_array(SettlementPack.pack(grid, q, field, roads, counts, rules, ss, r))
-	blds.append_array(SettlementLots.gates(grid, q, roads, rules))
+#Joins each dock door, or else a cell around its land rect, to a street; returns the [ax, az] pairs left unjoined.
+func _join_docks(field: Dictionary, roads: Array[Dictionary], code: int) -> Array[int]:
+	var pockets: Array[int] = []
+	for dd: Dictionary in field.get("dock_doors", []):
+		var lr: PackedFloat64Array = dd["ld"]
+		var sv: Array[Vector2i] = [dd["door"]]
+		var cn: Dictionary = {}
+		var dj: int = grid.idx(sv[0].x, sv[0].y)
+		if dj >= 0 and grid.occ[dj] == SettlementGrid.OCC_STREET:
+			continue
+		var e: Array[int] = [floori(lr[0]) >> 1, floori(lr[1]) >> 1, (ceili(lr[2]) + 1) >> 1, (ceili(lr[3]) + 1) >> 1]
+		for z: int in [e[1] - 1, e[3]]:
+			sv.append_array(range(e[0], e[2]).map(func(x: int) -> Vector2i: return Vector2i(x, z) * 2))
+		for x: int in [e[0] - 1, e[2]]:
+			sv.append_array(range(e[1], e[3]).map(func(z: int) -> Vector2i: return Vector2i(x, z) * 2))
+		for st: Vector2i in sv:
+			cn = SettlementStreets.connect_street(grid, st, SettlementLots.DOCK_JOIN_PX, code)
+			if not cn.is_empty():
+				break
+		if cn.is_empty():
+			pockets.append_array([int(dd["ax"]), int(dd["az"])])
+		else:
+			roads.append(cn.merged({"keep": SettlementStreets.KEEP_RING}, true))
+	return pockets
+#Appends each street's kept prefix to kept as {w, ring, pts}.
+func _keep_streets(roads: Array[Dictionary], kept: Array[Dictionary]) -> void:
 	for rd: Dictionary in roads:
 		var pts: Array = rd["pts"]
 		var flat: Array[int] = []
@@ -266,5 +292,3 @@ func build(site: Dictionary, tier: Dictionary, r: MapRng, stn: Dictionary) -> Di
 			flat.append_array([int(pts[i * 2]), int(pts[i * 2 + 1])])
 		if int(rd["keep"]) >= 0:
 			kept.append({"w": rd["w"], "ring": rd["ring"], "pts": flat})
-	rec.merge({"cx": field["ox"], "cz": field["oz"]}, true)
-	return rec

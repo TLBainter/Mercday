@@ -288,23 +288,18 @@ func _style_notice() -> void:
 	notice.offset_top = NOTICE_TOP
 	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GuiStyle.paint(notice_label, FONT_BODY, NOTICE_SIZE, NOTICE_GREEN)
-	notice.add_theme_stylebox_override(&"panel", _notice_box(NOTICE_GREEN))
+	notice.add_theme_stylebox_override(&"panel", _notice_box())
 
 
-func _notice_box(tint: Color) -> StyleBoxFlat:
-	var box: StyleBoxFlat = GuiStyle.flat(NOTICE_BG, NOTICE_RING_PX, tint)
-	box.content_margin_left = NOTICE_PAD_X
-	box.content_margin_right = NOTICE_PAD_X
-	box.content_margin_top = NOTICE_PAD_Y
-	box.content_margin_bottom = NOTICE_PAD_Y
-	return box
+func _notice_box() -> StyleBoxFlat:
+	return GuiStyle.pad(GuiStyle.flat(NOTICE_BG, NOTICE_RING_PX, NOTICE_GREEN), NOTICE_PAD_X, NOTICE_PAD_Y)
 
 
 #The one line the screen flashes after a launch or an end, gone again a few seconds later.
-func _flash(line: String, tint: Color) -> void:
+func _flash(line: String) -> void:
 	notice_label.text = line
-	notice_label.add_theme_color_override(&"font_color", tint)
-	notice.add_theme_stylebox_override(&"panel", _notice_box(tint))
+	notice_label.add_theme_color_override(&"font_color", NOTICE_GREEN)
+	notice.add_theme_stylebox_override(&"panel", _notice_box())
 	notice.visible = true
 	if is_inside_tree():
 		notice_timer.start(NOTICE_SECONDS)
@@ -338,7 +333,7 @@ func _on_direction_changed(up: bool) -> void:
 func _on_launched(campaign: CampaignData) -> void:
 	if campaign == null:
 		return
-	_flash(LAUNCH_NOTICE % campaign.name, NOTICE_GREEN)
+	_flash(LAUNCH_NOTICE % campaign.name)
 	campaign_launched.emit(campaign)
 	refresh()
 
@@ -355,7 +350,7 @@ func _on_end_confirmed() -> void:
 	if not PromotionsManager.end(campaign_id):
 		return
 	if refund > 0:
-		_flash(ENDED_NOTICE % [label, TransactionData.grouped(refund)], NOTICE_GREEN)
+		_flash(ENDED_NOTICE % [label, TransactionData.grouped(refund)])
 	campaign_ended.emit(campaign_id)
 	refresh()
 

@@ -54,20 +54,13 @@ static func _foes() -> Array[MercenaryData]:
 	return out
 
 
-#One pre-battle pass on an unmarked contract against one bandit; returns run, state and switched.
-static func _pass(team: Array[MercenaryData], rolls: Array) -> Dictionary:
-	var cr := ContractFixtures.bare_run(team)
+#One pre-battle pass against one bandit on a contract with this unsavory percent; returns run, state and switched.
+static func _pass(team: Array[MercenaryData], rolls: Array, unsavory: int = 0) -> Dictionary:
+	var cr := ContractFixtures.bare_run(team, 0.0, unsavory)
 	var st := TestFixtures.battle_state(_copy(team), _foes())
 	BetrayalSystem.forced_rolls.assign(rolls)
 	var switched: Array[MercenaryData] = BetrayalSystem.run_pre_battle(cr, st, team)
 	return {"run": cr, "state": st, "switched": switched}
-
-
-static func _first(lines: Array[String], prefix: String) -> String:
-	for line: String in lines:
-		if line.begins_with(prefix):
-			return line
-	return ""
 
 
 static func _only(list: Array, merc: MercenaryData) -> bool:
@@ -130,7 +123,7 @@ static func _case_threshold(res: Dictionary) -> void:
 	var p: Dictionary = _pass(team, [1])
 	var st: BattleState = p["state"]
 	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 minus Contract 0.0 = -20.0 -> betrays" % TRAITOR
-	var got: String = _first(st.pre_battle_lines, "BETRAYAL ROLL: ")
+	var got: String = ContractFixtures.first_with_prefix(st.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "threshold_fires", _only(p["switched"], t) and (st.teams[1] as Array).has(t),
 		"d100 1 against -20")
 	TestFixtures.check(res, "threshold_line", got == want, got)
@@ -141,7 +134,7 @@ static func _case_threshold(res: Dictionary) -> void:
 	var p2: Dictionary = _pass(team2, [20])
 	var st2: BattleState = p2["state"]
 	TestFixtures.check(res, "threshold_holds", (p2["switched"] as Array).is_empty() and (st2.teams[0] as Array).has(h),
-		_first(st2.pre_battle_lines, "BETRAYAL ROLL: "))
+		ContractFixtures.first_with_prefix(st2.pre_battle_lines, "BETRAYAL ROLL: "))
 	_drained(res, "threshold_hold_drained")
 
 
@@ -152,12 +145,8 @@ static func _case_contract_percent(res: Dictionary) -> void:
 		BetrayalSystem.reset()
 		var t := _merc(TRAITOR, 40.0, 60.0)
 		var team: Array[MercenaryData] = [_merc("Ada", 40.0, 0.0), _merc("Bo", 40.0, 0.0), t]
-		var cr := ContractFixtures.bare_run(team)
-		cr.contract.unsavory = pct
-		var st := TestFixtures.battle_state(_copy(team), _foes())
-		BetrayalSystem.forced_rolls.assign([1, 1, 1])
-		BetrayalSystem.run_pre_battle(cr, st, team)
-		var line: String = _first(st.pre_battle_lines, "BETRAYAL ROLL: %s " % TRAITOR)
+		var st: BattleState = _pass(team, [1, 1, 1], pct)["state"]
+		var line: String = ContractFixtures.first_with_prefix(st.pre_battle_lines, "BETRAYAL ROLL: %s " % TRAITOR)
 		var tail: String = line.get_slice(" = ", 1).get_slice(" ", 0)
 		cuts.append(float(tail))
 		var want: String = "minus Contract %.1f = " % (float(pct) * 0.5)
@@ -200,7 +189,7 @@ static func _case_first_time(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = [_merc("Ada", 40.0, 0.0), t]
 	var p: Dictionary = _pass(team, [100])
 	var st: BattleState = p["state"]
-	var roll: String = _first(st.pre_battle_lines, "BETRAYAL ROLL: ")
+	var roll: String = ContractFixtures.first_with_prefix(st.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "first_time_no_gate", _only(p["switched"], t) and roll.contains(" d100 100 ")
 		and TestFixtures.count_lines(st.pre_battle_lines, "BETRAYAL GATE: ", true) == 0, " | ".join(st.pre_battle_lines))
 	_drained(res, "first_time_one_roll")
@@ -216,7 +205,8 @@ static func _case_gate(res: Dictionary) -> void:
 	var shut: Dictionary = _pass(shut_team, [2])
 	var shut_st: BattleState = shut["state"]
 	TestFixtures.check(res, "gate_shut", (shut["switched"] as Array).is_empty()
-		and _first(shut_st.pre_battle_lines, "BETRAYAL GATE: ") == "BETRAYAL GATE: d100 2 vs 1% -> shut"
+		and ContractFixtures.first_with_prefix(shut_st.pre_battle_lines, "BETRAYAL GATE: ")
+		== "BETRAYAL GATE: d100 2 vs 1% -> shut"
 		and TestFixtures.count_lines(shut_st.pre_battle_lines, "BETRAYAL ROLL: ", true) == 0,
 		" | ".join(shut_st.pre_battle_lines))
 	TestFixtures.check(res, "gate_shut_unchanged", is_equal_approx(BetrayalSystem.gate_percent, 1.0)
@@ -270,7 +260,8 @@ static func _case_several(res: Dictionary) -> void:
 		and TestFixtures.count_lines(st2.pre_battle_lines, "BETRAYAL ROLL: ", true) == 1
 		and BetrayalSystem.forced_rolls.is_empty(),
 		" | ".join(st2.pre_battle_lines))
-	TestFixtures.check(res, "several_second_skipped", _first(st2.pre_battle_lines, "BETRAYAL SKIPPED: ")
+	TestFixtures.check(res, "several_second_skipped",
+		ContractFixtures.first_with_prefix(st2.pre_battle_lines, "BETRAYAL SKIPPED: ")
 		== "BETRAYAL SKIPPED: %s (no loyal merc would remain)" % stayed.merc_name, " | ".join(st2.pre_battle_lines))
 	BetrayalSystem.reset()
 	var lone := _merc(TRAITOR, 40.0, 60.0)
@@ -487,14 +478,14 @@ static func _case_review(res: Dictionary) -> void:
 	var p: Dictionary = _pass(uneven, [1])
 	var st2: BattleState = p["state"]
 	var want: String = "BETRAYAL ROLL: %s d100 1 vs Luck 40.0 minus Unsavory 60.0 minus Contract 0.0 = -20.0 -> betrays" % TRAITOR
-	var got: String = _first(st2.pre_battle_lines, "BETRAYAL ROLL: ")
+	var got: String = ContractFixtures.first_with_prefix(st2.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "review_party_luck", got == want, got)
 	_drained(res, "review_party_luck_drained")
 	BetrayalSystem.reset()
 	var tie_team: Array[MercenaryData] = [_merc("Di", 100.0, 0.0), _merc(TRAITOR, 100.0, 50.0)]
 	var tie: Dictionary = _pass(tie_team, [50])
 	var tie_st: BattleState = tie["state"]
-	var tie_line: String = _first(tie_st.pre_battle_lines, "BETRAYAL ROLL: ")
+	var tie_line: String = ContractFixtures.first_with_prefix(tie_st.pre_battle_lines, "BETRAYAL ROLL: ")
 	TestFixtures.check(res, "review_threshold_tie", (tie["switched"] as Array).is_empty()
 		and tie_line.ends_with("= 50.0 -> holds"), tie_line)
 	_drained(res, "review_threshold_tie_drained")
@@ -525,7 +516,8 @@ static func _case_review(res: Dictionary) -> void:
 	var opened: Dictionary = _pass(lone, [1])
 	var open_st: BattleState = opened["state"]
 	TestFixtures.check(res, "review_gate_no_attempt", is_equal_approx(BetrayalSystem.gate_percent, 50.0)
-		and _first(open_st.pre_battle_lines, "BETRAYAL GATE: ") == "BETRAYAL GATE: d100 1 vs 50% -> open"
+		and ContractFixtures.first_with_prefix(open_st.pre_battle_lines, "BETRAYAL GATE: ")
+		== "BETRAYAL GATE: d100 1 vs 50% -> open"
 		and TestFixtures.count_lines(open_st.pre_battle_lines, "BETRAYAL SKIPPED: ", true) == 1
 		and TestFixtures.count_lines(open_st.pre_battle_lines, "BETRAYAL ROLL: ", true) == 0, _gate_detail())
 	_drained(res, "review_gate_no_attempt_drained")

@@ -86,7 +86,7 @@ func box_size() -> Vector2:
 
 func _on_box_draw() -> void:
 	var rect := Rect2(Vector2.ZERO, box.size)
-	#Four straight bands outside the box, the way the prototype stacks four offset shadows.
+	#A 6 px ink band on each side outside the box; the corners stay unpainted.
 	BevelButton.paint_ring(box, rect, RING_COLOR, RING_PX)
 	BevelButton.paint_edges(box, rect, _color, _color, INSET_COLOR_PX)
 	BevelButton.paint_edges(box, rect.grow(-INSET_COLOR_PX), _dark, _dark,

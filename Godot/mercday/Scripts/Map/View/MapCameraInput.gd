@@ -273,13 +273,10 @@ func _plane_hit(cam: MapCamera, band_px: Vector2) -> Vector2:
 	var f: Vector2 = (band_px - rect.position) / rect.size
 	var ty: float = tan(deg_to_rad(MapConst.CAM_FOV) * 0.5)
 	var tx: float = ty * rect.size.x / rect.size.y
-	var fw: Vector3 = Vector3(0.0, -sin(p), -cos(p))
-	var up: Vector3 = Vector3(0.0, cos(p), -sin(p))
-	var d: Vector3 = fw + Vector3((f.x * 2.0 - 1.0) * tx, 0.0, 0.0) + up * ((1.0 - f.y * 2.0) * ty)
+	var d: Vector3 = MapCamera.frustum_ray(p, (f.x * 2.0 - 1.0) * tx, (1.0 - f.y * 2.0) * ty)
 	if d.y >= -0.0001:
 		return Vector2(INF, INF)
-	var eye: Vector3 = cam.transform.origin
-	return MapSpace.world_to_img(eye + d * ((_grab_y - eye.y) / d.y))
+	return MapSpace.plane_hit(cam.transform.origin, d, _grab_y)
 
 
 #Ground height under the cursor from the picker; the camera look height when no picker is present.

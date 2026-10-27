@@ -12,10 +12,10 @@ const LORE_PCT := 20.0
 const CHECK_CONTRACT := "Cat Stuck in Tree!"
 const BANDIT_EVENT := "Fight Bandits"
 const CHASE_EVENT := "Chase"
-const TIMELINE_O1 := "a=check:Get Cat from Tree fail ; b=check:Get Cat from Tree fail"
-const TIMELINE_O2 := "a=check:Get Cat from Tree ; b=check:Get Cat from Tree if a.success fail ; c=check:Get Cat from Tree if a.failure fail ; d=check:Get Cat from Tree fail"
-const TIMELINE_O3 := "a=check:Get Cat from Tree role=Leader fail ; b=check:Get Cat from Tree fail"
-const TIMELINE_O4 := "a=check:Get Cat from Tree role=Driver fail ; b=check:Get Cat from Tree fail"
+const TIMELINE_TWO_FAILS := "a=check:Get Cat from Tree fail ; b=check:Get Cat from Tree fail"
+const TIMELINE_BRANCH := "a=check:Get Cat from Tree ; b=check:Get Cat from Tree if a.success fail ; c=check:Get Cat from Tree if a.failure fail ; d=check:Get Cat from Tree fail"
+const TIMELINE_LEADER := "a=check:Get Cat from Tree role=Leader fail ; b=check:Get Cat from Tree fail"
+const TIMELINE_DRIVER := "a=check:Get Cat from Tree role=Driver fail ; b=check:Get Cat from Tree fail"
 const TIMELINE_BROKEN := "a=event:Fight Bandits"
 const SEED_EXTEND := 7717
 
@@ -26,6 +26,7 @@ static func run() -> bool:
 	_case_formula_primary(res)
 	_case_battle_strength(res)
 	_case_mishap_product(res)
+	_case_mishap_pool(res)
 	_case_clamp(res)
 	_case_for_contract(res)
 	_case_no_mutation(res)
@@ -72,6 +73,8 @@ static func _contract(type_name: String, primary: String, mishaps: Array[String]
 		return null
 	contract.assigned_primary_event = primary
 	contract.rolled_mishaps.assign(mishaps)
+	#These cases price only the rolled mishaps; the unrolled pool has its own case.
+	contract.mishap_pool.clear()
 	contract.contract_level = level
 	contract.difficulty = difficulty
 	contract.max_mercs = max_mercs
@@ -201,6 +204,32 @@ static func _case_mishap_product(res: Dictionary) -> void:
 	var same: int = OddsEstimator.for_contract(quiet, team)
 	TestFixtures.check(res, "mishap_non_battle_ignored", same == base,
 		"with a formula mishap %d, without %d" % [same, base])
+
+
+#Nothing rolled yet: the pool prices as (1 - c) * no mishap + c * one pool mishap, c the team's global chance.
+static func _case_mishap_pool(res: Dictionary) -> void:
+	MishapTally.reset()
+	var team: Array[MercenaryData] = _team(3, 10)
+	for merc: MercenaryData in team:
+		merc.stats["luck"] = 0.0
+	var uids: Array[int] = _uids(team)
+	var none: ContractData = _contract("Military", BATTLE_EVENT, [], 10, 3.0, 3)
+	var p_none: float = OddsEstimator.chance(OddsEstimator.prepare(none, team), uids)
+	var rolled: ContractData = _contract("Military", BATTLE_EVENT, [BATTLE_MISHAP], 10, 3.0, 3)
+	var p_rolled: float = OddsEstimator.chance(OddsEstimator.prepare(rolled, team), uids)
+	var pooled: ContractData = _contract("Military", BATTLE_EVENT, [], 10, 3.0, 3)
+	pooled.mishap_pool.assign([BATTLE_MISHAP])
+	var model: OddsModel = OddsEstimator.prepare(pooled, team)
+	var p_pool: float = OddsEstimator.chance(model, uids)
+	var c: float = MishapTally.chance_of(3, 0.0) / 100.0
+	TestFixtures.check(res, "mishap_pool_between", p_rolled < p_pool and p_pool < p_none
+		and _near(p_pool, (1.0 - c) * p_none + c * p_rolled),
+		"rolled %.6f pool %.6f none %.6f c %.3f" % [p_rolled, p_pool, p_none, c])
+	MishapTally.accrued = 100.0
+	var p_capped: float = OddsEstimator.chance(model, uids)
+	TestFixtures.check(res, "mishap_pool_capped", _near(p_capped, 0.6 * p_none + 0.4 * p_rolled),
+		"capped %.6f want %.6f" % [p_capped, 0.6 * p_none + 0.4 * p_rolled])
+	MishapTally.reset()
 
 
 static func _case_clamp(res: Dictionary) -> void:
@@ -345,15 +374,13 @@ static func _case_competition_stacking(res: Dictionary) -> void:
 			row = loaded.duplicate() as EventData
 			break
 	if contract == null or primary == null or row == null:
-		TestFixtures.check(res, "card897_competition_stacking", false, "Competition rows did not load")
+		TestFixtures.check(res, "competition_stacking", false, "Competition rows did not load")
 		return
 	row.knowledges = CompetitionResolver.merged_knowledges(primary, row)
 	var merc: MercenaryData = team[0]
 	merc.knowledges.clear()
 	for index: int in range(mini(2, row.knowledges.size())):
-		var known := UtilityTraitData.new()
-		known.utility_name = row.knowledges[index]
-		merc.knowledges.append(known)
+		merc.knowledges.append(ContractFixtures.utility(row.knowledges[index]))
 	var model: OddsModel = OddsEstimator.prepare(contract, team)
 	var per_def: Array = []
 	if not model.events.is_empty():
@@ -361,7 +388,7 @@ static func _case_competition_stacking(res: Dictionary) -> void:
 	var odds_value: float = float(per_def[0]) if not per_def.is_empty() else -1.0
 	var resolve_value: float = float(OverallSuccess.for_merc(contract, team, merc, row)["relevance_percent"])
 	var want: float = ContractLibrary.config().mishap_relevance_bonus_percent * 2.0
-	TestFixtures.check(res, "card897_competition_stacking", row.knowledges.size() >= 2
+	TestFixtures.check(res, "competition_stacking", row.knowledges.size() >= 2
 		and is_equal_approx(odds_value, want) and is_equal_approx(resolve_value, odds_value),
 		"odds %.1f resolve %.1f want %.1f names %s" % [odds_value, resolve_value, want, str(row.knowledges)])
 
@@ -396,9 +423,9 @@ static func _lore(contract: ContractData, merc: MercenaryData) -> void:
 
 
 static func _case_majority(res: Dictionary) -> void:
-	var three: float = OddsEstimator.majority(0.5, 3)
-	var four: float = OddsEstimator.majority(0.5, 4)
-	var mean: float = OddsEstimator.rounds_chance(0.5)
+	var three: float = OddsMath.majority(0.5, 3)
+	var four: float = OddsMath.majority(0.5, 4)
+	var mean: float = OddsMath.rounds_chance(0.5)
 	TestFixtures.check(res, "estimate: majority(3) at w 0.5 is 0.5", absf(three - 0.5) < 0.000001, "%.6f" % three)
 	TestFixtures.check(res, "estimate: majority(4) at w 0.5 is 0.3125", absf(four - 0.3125) < 0.000001,
 		"%.6f" % four)
@@ -524,36 +551,42 @@ static func _near(got: float, want: float) -> bool:
 	return absf(got - want) < 0.000001
 
 
-static func _case_check_math(res: Dictionary) -> void:
+static func _reset_checks() -> void:
 	CheckStore.reset()
 	CheckSystem.forced_rolls.clear()
+
+
+static func _last_event(model: OddsModel) -> Dictionary:
+	return model.events.back() if not model.events.is_empty() else {}
+
+
+static func _case_check_math(res: Dictionary) -> void:
+	_reset_checks()
 	var tail: Dictionary = _dist(2, 0.1, [0.25, 0.5, 0.25])
-	var k1: float = OddsEstimator.check_pass(tail, 1)
-	var k2: float = OddsEstimator.check_pass(tail, 2)
-	var k3: float = OddsEstimator.check_pass(tail, 3)
+	var k1: float = OddsMath.check_pass(tail, 1)
+	var k2: float = OddsMath.check_pass(tail, 2)
+	var k3: float = OddsMath.check_pass(tail, 3)
 	TestFixtures.check(res, "check_pass_tail", _near(k1, 0.75) and _near(k2, 0.25) and _near(k3, 0.1),
 		"k1 %.6f, k2 %.6f, k3 %.6f" % [k1, k2, k3])
 	var full: Dictionary = _dist(2, 0.0, [0.75, 0.0, 0.25])
 	var half: Dictionary = _dist(2, 0.0, [0.9, 0.0, 0.1])
 	var unopposed: Array[float] = []
-	var retry: float = OddsEstimator.check_chance(full, half, 1, 1.0, unopposed)
+	var retry: float = OddsMath.check_chance(full, half, 1, 1.0, unopposed)
 	TestFixtures.check(res, "check_chance_retry", _near(retry, 0.325), "chance %.6f, want 0.325" % retry)
 	var rival: Array[float] = [0.5, 0.5]
-	var opposed: float = OddsEstimator.check_chance(full, half, 0, 1.0, rival)
+	var opposed: float = OddsMath.check_chance(full, half, 0, 1.0, rival)
 	TestFixtures.check(res, "check_chance_opposed", _near(opposed, 0.25), "chance %.6f, want 0.25" % opposed)
 	var falling: Dictionary = _dist(2, 0.05, [0.5, 0.4, 0.1])
-	var low: float = OddsEstimator.check_chance(tail, falling, 0, 0.5, unopposed)
-	var mid: float = OddsEstimator.check_chance(tail, falling, 0, 1.0, unopposed)
-	var high: float = OddsEstimator.check_chance(tail, falling, 0, 2.0, unopposed)
+	var low: float = OddsMath.check_chance(tail, falling, 0, 0.5, unopposed)
+	var mid: float = OddsMath.check_chance(tail, falling, 0, 1.0, unopposed)
+	var high: float = OddsMath.check_chance(tail, falling, 0, 2.0, unopposed)
 	TestFixtures.check(res, "check_monotone", _near(low, 0.75) and _near(mid, 0.25) and _near(high, 0.1)
 		and low > mid and mid > high, "x0.5 %.6f, x1 %.6f, x2 %.6f" % [low, mid, high])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
 static func _case_check_contract(res: Dictionary) -> void:
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 	var cat: ContractData = ContractGenerator.generate_named(CHECK_CONTRACT)
 	if cat == null:
 		for label: String in ["check_prepare_kind", "check_in_range", "check_cache"]:
@@ -563,7 +596,7 @@ static func _case_check_contract(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = [TestFixtures.fixed_merc("Odds Check A", {"base_success_chance": 50.0}),
 		TestFixtures.fixed_merc("Odds Check B", {"base_success_chance": 50.0})]
 	var model: OddsModel = OddsEstimator.prepare(cat, team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
+	var entry: Dictionary = _last_event(model)
 	TestFixtures.check(res, "check_prepare_kind", String(entry.get("kind", "")) == OddsModel.KIND_CHECK,
 		"primary %s kind %s" % [cat.assigned_primary_event, String(entry.get("kind", ""))])
 	var uids: Array[int] = _uids(team)
@@ -574,15 +607,13 @@ static func _case_check_contract(res: Dictionary) -> void:
 	var second: float = OddsEstimator.chance(model, uids)
 	TestFixtures.check(res, "check_cache", size >= 1 and cache.size() == size and _near(second, first),
 		"cache %d then %d, chance %.6f then %.6f" % [size, cache.size(), first, second])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
-#The same team on the same Checks.tsv primary gets better odds at fewer stars (#720).
+#The same team on the same Checks.tsv primary gets better odds at fewer stars.
 static func _case_check_difficulty(res: Dictionary) -> void:
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
-	var label: String = "#720 check odds rise as the difficulty falls"
+	_reset_checks()
+	var label: String = "check odds rise as the difficulty falls"
 	var cat: ContractData = ContractGenerator.generate_named(CHECK_CONTRACT)
 	if cat == null:
 		TestFixtures.check(res, label, false, "%s did not generate" % CHECK_CONTRACT)
@@ -596,15 +627,13 @@ static func _case_check_difficulty(res: Dictionary) -> void:
 		chances.append(OddsEstimator.chance(OddsEstimator.prepare(cat, team), _uids(team)))
 	TestFixtures.check(res, label, chances[0] < chances[1] and chances[1] < chances[2],
 		"5.0 / 3.0 / 0.5 stars: %.6f / %.6f / %.6f" % [chances[0], chances[1], chances[2]])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
-#Card 897: a team knowing the location's area Knowledges (none of them on the check row) gets better check odds.
+#A team knowing the location's area Knowledges (none of them on the check row) gets better check odds.
 static func _case_check_area(res: Dictionary) -> void:
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
-	var label: String = "card897_check_odds_area"
+	_reset_checks()
+	var label: String = "check_odds_area"
 	var cat: ContractData = ContractGenerator.generate_named(CHECK_CONTRACT)
 	if cat == null:
 		TestFixtures.check(res, label, false, "%s did not generate" % CHECK_CONTRACT)
@@ -612,7 +641,7 @@ static func _case_check_area(res: Dictionary) -> void:
 	cat.rolled_mishaps.clear()
 	var probe: Array[MercenaryData] = [TestFixtures.fixed_merc("Odds Area Probe", {"base_success_chance": 10.0})]
 	var probe_model: OddsModel = OddsEstimator.prepare(cat, probe)
-	var entry: Dictionary = probe_model.events.back() if not probe_model.events.is_empty() else {}
+	var entry: Dictionary = _last_event(probe_model)
 	var row_names: Array[String] = []
 	for row: Dictionary in (entry.get("parsed", {}) as Dictionary).get("knowledges", []):
 		row_names.append(String(row.get("name", "")))
@@ -634,14 +663,11 @@ static func _case_check_area(res: Dictionary) -> void:
 		if knows:
 			for merc: MercenaryData in team:
 				for knowledge: String in area:
-					var known := UtilityTraitData.new()
-					known.utility_name = knowledge
-					merc.knowledges.append(known)
+					merc.knowledges.append(ContractFixtures.utility(knowledge))
 		chances.append(OddsEstimator.chance(OddsEstimator.prepare(cat, team), _uids(team)))
 	TestFixtures.check(res, label, not area.is_empty() and chances[1] > chances[0],
 		"%s at %s: %.6f without, %.6f with" % [",".join(PackedStringArray(area)), cat.location_a, chances[0], chances[1]])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
 #An event style contract built in code: level 5, difficulty 2.0, so level 5 mercs sit above the band floor.
@@ -708,7 +734,7 @@ static func _case_chase(res: Dictionary) -> void:
 		return
 	var team: Array[MercenaryData] = _fixed_team("Odds Chase", 2, {})
 	var model: OddsModel = OddsEstimator.prepare(_event_contract(CHASE_EVENT, "", 2), team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
+	var entry: Dictionary = _last_event(model)
 	var samples: int = (entry.get("target_speeds", []) as Array).size()
 	TestFixtures.check(res, labels[0], String(entry.get("kind", "")) == OddsModel.KIND_CHASE
 		and samples == OddsEstimator.CHASE_SAMPLES, "kind %s, samples %d" % [String(entry.get("kind", "")), samples])
@@ -729,26 +755,12 @@ static func _case_chase(res: Dictionary) -> void:
 		"keys %s" % str(entry.keys()))
 
 
-#A Style timeline contract built in code: level 5, difficulty 2.0, the cell as its Completion.
-static func _timeline_contract(cell: String) -> ContractData:
-	var contract := ContractData.new()
-	contract.contract_name = "OT timeline"
-	contract.style = "timeline"
-	contract.completion = cell
-	contract.assigned_primary_event = "timeline:OT timeline"
-	contract.contract_level = 5
-	contract.difficulty = 2.0
-	contract.status = "Draft"
-	return contract
-
-
 static func _case_timeline(res: Dictionary) -> void:
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 	var team: Array[MercenaryData] = _team(3, 5)
 	var uids: Array[int] = _uids(team)
-	var model: OddsModel = OddsEstimator.prepare(_timeline_contract(TIMELINE_O1), team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
+	var model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(TIMELINE_TWO_FAILS), team)
+	var entry: Dictionary = _last_event(model)
 	var size: int = clampi(uids.size(), 1, model.max_team)
 	var subs: Array = entry.get("steps", []) as Array
 	var p0: float = OddsEstimator._chance(model, subs[0], uids, size, -1) if subs.size() == 2 else -1.0
@@ -761,8 +773,8 @@ static func _case_timeline(res: Dictionary) -> void:
 	var cached: int = (entry.get("timeline_cache", {}) as Dictionary).size()
 	TestFixtures.check(res, "odds_timeline_cache", again == tl and cached == 1,
 		"chance %.6f then %.6f, cache %d" % [tl, again, cached])
-	var branch: OddsModel = OddsEstimator.prepare(_timeline_contract(TIMELINE_O2), team)
-	var top: Dictionary = branch.events.back() if not branch.events.is_empty() else {}
+	var branch: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(TIMELINE_BRANCH), team)
+	var top: Dictionary = _last_event(branch)
 	var steps: Array = top.get("steps", []) as Array
 	var p: Array[float] = []
 	for sub: Dictionary in steps:
@@ -772,25 +784,25 @@ static func _case_timeline(res: Dictionary) -> void:
 	TestFixtures.check(res, "odds_timeline_branch", p.size() == 4 and p[0] > 0.0 and p[0] < 1.0
 		and _near(whole, want), "steps %d, timeline %.6f, want %.6f" % [p.size(), whole, want])
 	var probs: Array[float] = [0.9, 0.5, 0.3, 0.7]
-	var walked: float = OddsEstimator._walk(TimelineGrammar.parse(TIMELINE_O2), probs, 0, {})
+	var walked: float = OddsEstimator._walk(TimelineGrammar.parse(TIMELINE_BRANCH), probs, 0, {})
 	TestFixtures.check(res, "odds_timeline_walk_branch", _near(walked, 0.336), "walk %.6f, want 0.336" % walked)
 	var pair: Array[float] = [0.6, 0.8]
-	var stopped: float = OddsEstimator._walk(TimelineGrammar.parse(TIMELINE_O1), pair, 0, {})
+	var stopped: float = OddsEstimator._walk(TimelineGrammar.parse(TIMELINE_TWO_FAILS), pair, 0, {})
 	TestFixtures.check(res, "odds_timeline_walk_stop", _near(stopped, 0.48), "walk %.6f, want 0.48" % stopped)
 	_case_timeline_leader(res)
 	_case_timeline_role(res)
+	_case_timeline_mishap(res)
 	_case_timeline_reward(res)
-	var broken: OddsModel = OddsEstimator.prepare(_timeline_contract(TIMELINE_BROKEN), team)
-	var bad: Dictionary = broken.events.back() if not broken.events.is_empty() else {}
+	var broken: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(TIMELINE_BROKEN), team)
+	var bad: Dictionary = _last_event(broken)
 	var zero: float = OddsEstimator.chance(broken, uids)
 	TestFixtures.check(res, "odds_timeline_broken", String(bad.get("kind", "")) == OddsModel.KIND_MISSING
 		and zero == 0.0, "kind %s, chance %.6f" % [String(bad.get("kind", "")), zero])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
 static func _timeline_odds(cell: String, team: Array[MercenaryData]) -> float:
-	return OddsEstimator.chance(OddsEstimator.prepare(_timeline_contract(cell), team), _uids(team))
+	return OddsEstimator.chance(OddsEstimator.prepare(ContractFixtures.timeline_contract(cell), team), _uids(team))
 
 
 #A passed check step's reward raises the later check steps' odds; an event step's reward is never priced.
@@ -809,8 +821,8 @@ static func _case_timeline_reward(res: Dictionary) -> void:
 	var fwd3: float = _timeline_odds(three % [cat, " reward=forward", cat, cat], team)
 	TestFixtures.check(res, "odds_timeline_reward_order", fwd3 >= next3 and next3 >= none3 and fwd3 > none3,
 		"none %.6f next %.6f forward %.6f" % [none3, next3, fwd3])
-	var model: OddsModel = OddsEstimator.prepare(_timeline_contract("a=event:Chase ; b=check:%s fail" % cat), team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
+	var model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract("a=event:Chase ; b=check:%s fail" % cat), team)
+	var entry: Dictionary = _last_event(model)
 	var uids: Array[int] = _uids(team)
 	var plain: float = OddsEstimator.chance(model, uids)
 	var timeline: Array = entry.get("timeline", []) as Array
@@ -822,21 +834,73 @@ static func _case_timeline_reward(res: Dictionary) -> void:
 		"plain %.6f rewarded %.6f" % [plain, rewarded])
 
 
-#A Driver step rolls on the Driver's holder when on the team; with no holder there it rolls on the leader, else best suited.
-static func _case_timeline_role(res: Dictionary) -> void:
+#A mishap step prices as (1 - c) + c * the event chance; chance 100 prices as the plain event step.
+static func _case_timeline_mishap(res: Dictionary) -> void:
+	var team: Array[MercenaryData] = _team(3, 5)
+	var uids: Array[int] = _uids(team)
+	var cat: String = "Get Cat from Tree"
+	var cell: String = "a=check:%s fail ; b=%s:%s%s fail"
+	var plain_cell: String = cell % [cat, "event", BATTLE_MISHAP, ""]
+	var half_cell: String = cell % [cat, "mishap", BATTLE_MISHAP, " chance=50"]
+	var full_cell: String = cell % [cat, "mishap", BATTLE_MISHAP, " chance=100"]
+	var model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(half_cell), team)
+	var entry: Dictionary = _last_event(model)
+	var subs: Array = entry.get("steps", []) as Array
+	if subs.size() != 2:
+		TestFixtures.check(res, "odds_timeline_mishap_blend", false, "steps %d, kind %s"
+			% [subs.size(), String(entry.get("kind", ""))])
+		return
+	var size: int = clampi(uids.size(), 1, model.max_team)
+	var p_a: float = OddsEstimator._chance(model, subs[0], uids, size, -1)
+	var p_event: float = OddsEstimator._chance(model, subs[1], uids, size, -1)
+	var blend: float = 0.5 + 0.5 * p_event
+	var whole: float = OddsEstimator._chance(model, entry, uids, size, -1)
+	TestFixtures.check(res, "odds_timeline_mishap_blend", int(subs[1].get("chance", 0)) == 50
+		and p_event > 0.0 and p_event < 1.0 and _near(whole, p_a * blend),
+		"chance %d, step b %.6f, step a %.6f, timeline %.6f" % [int(subs[1].get("chance", 0)), p_event, p_a, whole])
+	var plain: float = _timeline_odds(plain_cell, team)
+	var half: float = _timeline_odds(half_cell, team)
+	var full: float = _timeline_odds(full_cell, team)
+	var p_plain_b: float = 0.0
+	var plain_model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(plain_cell), team)
+	var plain_entry: Dictionary = _last_event(plain_model)
+	var plain_subs: Array = plain_entry.get("steps", []) as Array
+	if plain_subs.size() == 2:
+		p_plain_b = OddsEstimator._chance(plain_model, plain_subs[1], uids, size, -1)
+	var p_a_plain: float = OddsEstimator._chance(plain_model, plain_subs[0], uids, size, -1) if plain_subs.size() == 2 else 0.0
+	var want_half: float = p_a_plain * (0.5 + 0.5 * p_plain_b)
+	TestFixtures.check(res, "odds_timeline_mishap_full_is_event", p_plain_b > 0.0 and p_plain_b < 1.0 and _near(full, plain),
+		"event step %.6f, plain %.6f, chance 100 %.6f" % [p_plain_b, plain, full])
+	TestFixtures.check(res, "odds_timeline_mishap_half", _near(half, want_half) and half > plain,
+		"half %.6f, want %.6f, plain %.6f" % [half, want_half, plain])
+
+
+#The OT 1-3 team on a two-step timeline; {} after failing the label when the timeline does not give two steps.
+static func _timeline_team(res: Dictionary, timeline: String, label: String) -> Dictionary:
 	var team: Array[MercenaryData] = [
 		TestFixtures.fixed_merc("OT 1", {"dexterity": 6, "wile": 6, "base_success_chance": 50.0}),
 		TestFixtures.fixed_merc("OT 2", {"dexterity": 4, "wile": 4, "base_success_chance": 50.0}),
 		TestFixtures.fixed_merc("OT 3", {"base_success_chance": 50.0})]
 	GuildRoster.set_roster(team)
-	var uids: Array[int] = _uids(team)
-	var model: OddsModel = OddsEstimator.prepare(_timeline_contract(TIMELINE_O4), team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
+	var model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract(timeline), team)
+	var entry: Dictionary = _last_event(model)
 	var subs: Array = entry.get("steps", []) as Array
 	if subs.size() != 2:
-		TestFixtures.check(res, "odds_timeline_role", false, "steps %d, kind %s"
-			% [subs.size(), String(entry.get("kind", ""))])
+		TestFixtures.check(res, label, false, "steps %d, kind %s" % [subs.size(), String(entry.get("kind", ""))])
+		return {}
+	return {"team": team, "uids": _uids(team), "model": model, "entry": entry, "subs": subs}
+
+
+#A Driver step rolls on the Driver's holder when on the team; with no holder there it rolls on the leader, else best suited.
+static func _case_timeline_role(res: Dictionary) -> void:
+	var setup: Dictionary = _timeline_team(res, TIMELINE_DRIVER, "odds_timeline_role")
+	if setup.is_empty():
 		return
+	var team: Array[MercenaryData] = setup.team
+	var uids: Array[int] = setup.uids
+	var model: OddsModel = setup.model
+	var entry: Dictionary = setup.entry
+	var subs: Array = setup.subs
 	var size: int = clampi(uids.size(), 1, model.max_team)
 	var holder: int = team[2].merc_uid
 	var plain: float = OddsEstimator.chance(model, uids)
@@ -868,19 +932,14 @@ static func _case_timeline_role(res: Dictionary) -> void:
 
 #A Leader step rolls on the leader even when a better suited member stands beside them.
 static func _case_timeline_leader(res: Dictionary) -> void:
-	var team: Array[MercenaryData] = [
-		TestFixtures.fixed_merc("OT 1", {"dexterity": 6, "wile": 6, "base_success_chance": 50.0}),
-		TestFixtures.fixed_merc("OT 2", {"dexterity": 4, "wile": 4, "base_success_chance": 50.0}),
-		TestFixtures.fixed_merc("OT 3", {"base_success_chance": 50.0})]
-	GuildRoster.set_roster(team)
-	var uids: Array[int] = _uids(team)
-	var model: OddsModel = OddsEstimator.prepare(_timeline_contract(TIMELINE_O3), team)
-	var entry: Dictionary = model.events.back() if not model.events.is_empty() else {}
-	var subs: Array = entry.get("steps", []) as Array
-	if subs.size() != 2:
-		TestFixtures.check(res, "odds_timeline_leader", false, "steps %d, kind %s"
-			% [subs.size(), String(entry.get("kind", ""))])
+	var setup: Dictionary = _timeline_team(res, TIMELINE_LEADER, "odds_timeline_leader")
+	if setup.is_empty():
 		return
+	var team: Array[MercenaryData] = setup.team
+	var uids: Array[int] = setup.uids
+	var model: OddsModel = setup.model
+	var entry: Dictionary = setup.entry
+	var subs: Array = setup.subs
 	var size: int = clampi(uids.size(), 1, model.max_team)
 	var expected: Dictionary = (subs[0] as Dictionary).get("expected", {}) as Dictionary
 	var low: int = uids[0]
@@ -900,14 +959,13 @@ static func _case_timeline_leader(res: Dictionary) -> void:
 #extend(prepare(A), m) prices every team like prepare(A + [m]) when the rolled field repeats: one level, one seed,
 #a forced rival and a cap at the size of A.
 static func _case_extend(res: Dictionary) -> void:
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
-	CheckStore.forced_rival = TestFixtures.fixed_merc("Odds Extend Rival", {"dexterity": 3, "wile": 3})
+	_reset_checks()
+	CheckMath.forced_rival = TestFixtures.fixed_merc("Odds Extend Rival", {"dexterity": 3, "wile": 3})
 	var field: Array[MercenaryData] = _team(3, 5)
 	var added: MercenaryData = TestFixtures.generated_team(1, 5)[0]
 	var cat: ContractData = ContractGenerator.generate_named(CHECK_CONTRACT)
 	var battle: ContractData = _contract("Military", BATTLE_EVENT, [], 5, 2.0, 3)
-	var timeline: ContractData = _timeline_contract(TIMELINE_O3)
+	var timeline: ContractData = ContractFixtures.timeline_contract(TIMELINE_LEADER)
 	timeline.max_mercs = 3
 	if cat == null or battle == null:
 		TestFixtures.check(res, "odds_extend_fixtures", false, "check %s battle %s" % [cat != null, battle != null])
@@ -958,8 +1016,7 @@ static func _case_extend(res: Dictionary) -> void:
 	var held: float = OddsEstimator.chance(model, solo)
 	TestFixtures.check(res, "odds_extend_null_noop", model.uids.size() == 4 and held == after,
 		"uids %d, chance %.6f then %.6f" % [model.uids.size(), after, held])
-	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
+	_reset_checks()
 
 
 static func _case_rng(res: Dictionary) -> void:
@@ -1041,11 +1098,11 @@ static func _case_enemy_unit(res: Dictionary) -> void:
 		"%d samples, levels %d to %d" % [levels.size(), low, high])
 	var crew_event: EventData = ContractLibrary.event(BANDIT_EVENT)
 	if crew_event == null or not crew_event.enemy.contains(","):
-		TestFixtures.check(res, "enemy_unit_crew_skipped_no_crew_event", true, "")
+		TestFixtures.check(res, "enemy_unit_prices_a_crew", false, "%s missing or has a single enemy" % BANDIT_EVENT)
 		return
 	var req: OpponentRequest = EnemyTeamBuilder.request_for(crew_event, team, contract, contract.difficulty,
 		model.event_config(), 0)
-	var per_call: int = OpponentGenerator.eval_count(req.count_formula, OpponentGenerator.context(req), "Odds")
+	var per_call: int = OpponentFormula.eval_count(req.count_formula, OpponentGenerator.context(req), "Odds")
 	var crew: Array[MercenaryData] = OddsEstimator.enemy_unit_samples(model, team, crew_event, rng)
 	var calls: int = ceili(float(OddsEstimator.ENEMY_SAMPLES) / float(maxi(1, per_call)))
 	TestFixtures.check(res, "enemy_unit_prices_a_crew", per_call > 1 and crew.size() == calls * per_call,

@@ -73,7 +73,7 @@ static func _compute(
 	var attack_ap := state.get_cost(merc, "Attack", attack_base_cost)
 	if state.battlefield == null:
 		return _now_plan(start, enemies[0] as MercenaryData, attack_ap)
-	var flying := PathTargeter.is_flying(merc)
+	var flying := merc.is_flying()
 	var height := state.get_height(merc) if flying else 0
 	var size := merc.unit_size()
 	var now_enemy := _visible_enemy_from(state, start, height, size, weapon, enemies)

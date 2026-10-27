@@ -27,10 +27,6 @@ static func team() -> Array[MercenaryData]:
 	return _team
 
 
-static func clear() -> void:
-	_team.clear()
-
-
 static func begin_contract(run: ContractRun) -> void:
 	_team.clear()
 	if run == null:
@@ -43,8 +39,7 @@ static func end_contract(run: ContractRun) -> Array[String]:
 	var lines: Array[String] = []
 	if run == null:
 		return lines
-	_team.clear()
-	_team.assign(run.team)
+	begin_contract(run)
 	for merc: MercenaryData in run.team:
 		lines.append_array(refresh_pool(merc, run))
 	for merc: MercenaryData in run.team:
@@ -87,14 +82,16 @@ static func has_payoff(lp: LifepathData) -> bool:
 	for trait_name: String in trait_names(lp):
 		if trait_name.contains("["):
 			for variant: String in TraitDSL.placeholder_variants(trait_name):
-				var vt: TraitData = DataManager.traits.get(variant, null) as TraitData
-				if vt != null and vt.effect_dsl != "" and not vt.effect_dsl.begins_with("SPECIAL:"):
+				if _pays(DataManager.traits.get(variant, null) as TraitData):
 					return true
 			continue
-		var td: TraitData = TraitDSL.lookup_trait(trait_name)
-		if td != null and td.effect_dsl != "" and not td.effect_dsl.begins_with("SPECIAL:"):
+		if _pays(TraitDSL.lookup_trait(trait_name)):
 			return true
 	return false
+
+
+static func _pays(td: TraitData) -> bool:
+	return td != null and td.effect_dsl != "" and not td.effect_dsl.begins_with("SPECIAL:")
 
 
 static func has_event(merc: MercenaryData, event_name: String) -> bool:

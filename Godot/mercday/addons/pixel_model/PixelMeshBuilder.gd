@@ -1,8 +1,8 @@
 @tool
 class_name PixelMeshBuilder extends RefCounted
 
-#Collects prim quads into one foliage-format ArrayMesh (contracts C5 F1); kit meshes stay uncompressed.
-#build() sets the nation and sway tags; kind and index stay as the last set_tag left them.
+#Collects prim quads into one foliage-format ArrayMesh; kit meshes stay uncompressed.
+#build() sets the nation and sway tags; each vertex keeps the kind and index set_tag held when it was emitted.
 
 const FORMAT: int = (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 	| (Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
@@ -13,7 +13,7 @@ var atlas: PixelAtlas
 var _pos: PackedVector3Array = PackedVector3Array()
 var _uv: PackedVector2Array = PackedVector2Array()
 var _col: PackedColorArray = PackedColorArray()
-var _face: PackedByteArray = PackedByteArray()
+var _vtag: PackedByteArray = PackedByteArray()
 var _rect: PackedByteArray = PackedByteArray()
 var _nation: int = 0
 var _kind: int = 0
@@ -25,6 +25,12 @@ var _piv: Vector3 = Vector3.ZERO
 var _prims: Dictionary = {}
 #The scale build() applies to the parts; a prim reads it to keep fixed model-unit insets.
 var part_scale: float = 1.0
+#Vehicle mode: back and bottom faces, ARRAY_NORMAL, part tint in COLOR, no lit swap, no sway, lit flag in bit 3.
+var vehicle: bool = false
+var _nrm: PackedVector3Array = PackedVector3Array()
+var _vc: Vector3 = Vector3.ZERO
+var _vtint: Color = Color.WHITE
+var _lit: bool = false
 
 
 func begin(a: PixelAtlas) -> void:
@@ -50,13 +56,18 @@ func build(model: PixelModel, scale: float = 1.0, nation: int = 0) -> ArrayMesh:
 	_clear()
 	_nation = nation
 	part_scale = scale
-	_sway = int(model.get("sway")) if "sway" in model else 0
+	_sway = int(model.get("sway")) if "sway" in model and not vehicle else 0
 	for p0: PixelPart in model.parts:
 		var prim: PixelPrim = prim_of(p0.kind)
 		if prim == null:
 			push_error("PixelMeshBuilder: unknown part kind %s in %s" % [p0.kind, model.id])
 			continue
-		prim.emit(_scaled(p0, scale), model.W * scale, self)
+		var q: PixelPart = _scaled(p0 if vehicle else PixelLitSwap.apply(p0, String(model.id)), scale)
+		if vehicle:
+			_vc = Vector3((q.x - model.W * scale / 2.0) * PixelPrim.K, (q.y + q.h / 2.0) * PixelPrim.KY, -q.z * PixelPrim.K)
+			_vtint = Color.html(q.tint_color) if Color.html_is_valid(q.tint_color) else Color.WHITE
+			set_tag(_nation, int(q.extra.get("vk", 0)), int(q.extra.get("vi", 0)), 0)
+		prim.emit(q, model.W * scale, self)
 	set_rot(0.0, 0.0, Vector3.ZERO)
 	return commit()
 
@@ -70,12 +81,19 @@ func quad(P: Array[Vector3], face: int, tex: Dictionary, tint: Color, tiled: boo
 		hq = maxf(PixelPrim.l3(P[0], P[1]), PixelPrim.l3(P[2], P[3]))
 		if wq < 0.01 or hq < 0.01:
 			return
-		var tw: float = float(rect.size.x); var th: float = float(rect.size.y)
-		var nu: int = maxi(1, ceili(wq / tw - 0.02)); var nv: int = maxi(1, ceili(hq / th - 0.02))
-		var ub: float = minf(1.0, nu * tw / wq); var va: float = maxf(0.0, 1.0 - nv * th / hq); wq *= ub; hq *= 1.0 - va
+		var tw: float = float(rect.size.x)
+		var th: float = float(rect.size.y)
+		var ub: float = minf(1.0, PixelPrim.tile_count(wq, tw) * tw / wq)
+		var va: float = maxf(0.0, 1.0 - PixelPrim.tile_count(hq, th) * th / hq)
+		wq *= ub
+		hq *= 1.0 - va
 		if ub < 1.0 or va > 0.0:
 			P = PixelPrim.quad4(PixelPrim.bilerp(P, 0.0, va), P[1], PixelPrim.bilerp(P, ub, va), PixelPrim.bilerp(P, ub, 1.0))
+	if vehicle and atlas != null:
+		var e: PixelAtlasEntry = atlas.entries.get(StringName(tex.get("id", "")))
+		_lit = e != null and e.light
 	emit_quad(P, face, rect, tint, wq, hq, Vector2(u0, 0.0))
+	_lit = false
 
 
 func emit_quad(P: Array[Vector3], face: int, rect: Rect2i, tint: Color, wq: float, hq: float,
@@ -88,9 +106,16 @@ func emit_quad(P: Array[Vector3], face: int, rect: Rect2i, tint: Color, wq: floa
 	for i: int in 4:
 		_pos.append(_rotp(P[i]))
 		_uv.append(uvs[i])
-		_col.append(tint)
-		_face.append(face & 7)
+		_col.append(_vtint if vehicle else tint)
+		_vtag.append_array(PackedByteArray([_kind & 0xff, _index & 0xff, (face & 7) | (8 if _lit else 0)]))
 		_rect.append_array(half)
+	if vehicle:
+		var n: int = _pos.size()
+		var nm: Vector3 = (_pos[n - 1] - _pos[n - 4]).cross(_pos[n - 3] - _pos[n - 2]).normalized()
+		var dd: float = nm.dot((_pos[n - 4] + _pos[n - 1]) / 2.0 - _rotp(_vc))
+		if dd < -1e-4 or (absf(dd) <= 1e-4 and nm.z < 0.0):
+			nm = -nm
+		_nrm.append_array(PackedVector3Array([nm, nm, nm, nm]))
 
 
 func commit() -> ArrayMesh:
@@ -108,7 +133,8 @@ func commit() -> ArrayMesh:
 	var tags: PackedByteArray = PackedByteArray()
 	for i: int in n:
 		uv2.append(Vector2((_pos[i].y - lo) / span, 0.0))
-		tags.append_array(PackedByteArray([_nation & 0xff, _kind & 0xff, _index & 0xff, ((_sway & 15) << 4) | _face[i]]))
+		var t: int = i * 3
+		tags.append_array(PackedByteArray([_nation & 0xff, _vtag[t], _vtag[t + 1], ((_sway & 15) << 4) | _vtag[t + 2]]))
 	var index: PackedInt32Array = PackedInt32Array()
 	for base: int in range(0, n, 4):
 		index.append_array(PackedInt32Array([base, base + 1, base + 2, base + 2, base + 1, base + 3]))
@@ -121,6 +147,8 @@ func commit() -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM0] = tags
 	arrays[Mesh.ARRAY_CUSTOM1] = _rect
 	arrays[Mesh.ARRAY_INDEX] = index
+	if vehicle:
+		arrays[Mesh.ARRAY_NORMAL] = _nrm
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, FORMAT)
 	return mesh
 
@@ -153,6 +181,8 @@ func rect_for(tex: Dictionary) -> Rect2i:
 
 
 func prim_of(kind: StringName) -> PixelPrim:
+	if vehicle and kind == &"box":
+		return VBox.new()
 	if _prims.is_empty():
 		_prims = {&"box": PixelPrimBox.new(), &"gable": PixelPrimGable.new(), &"pyr": PixelPrimPyramid.new(),
 			&"card": PixelPrimCard.new(), &"decal": PixelPrimDecal.new(), &"lathe": PixelPrimLathe.new()}
@@ -191,8 +221,9 @@ func _clear() -> void:
 	_pos = PackedVector3Array()
 	_uv = PackedVector2Array()
 	_col = PackedColorArray()
-	_face = PackedByteArray()
+	_vtag = PackedByteArray()
 	_rect = PackedByteArray()
+	_nrm = PackedVector3Array()
 
 
 func _rotp(q: Vector3) -> Vector3:
@@ -213,3 +244,10 @@ func _scaled(p0: PixelPart, scale: float) -> PixelPart:
 	if p.has_pivot:
 		p.pivot = p.pivot * scale
 	return p
+
+
+class VBox extends PixelPrimBox:
+	func emit(p: PixelPart, model_w: float, b: PixelMeshBuilder) -> void:
+		super(p, model_w, b)
+		face(b, p, "back", 6, quad4(Vector3(x1, y1, zn), Vector3(x1, y0, zn), Vector3(x0, y1, zn), Vector3(x0, y0, zn)), false)
+		face(b, p, "bottom", 7, quad4(Vector3(x0, y0, zs), Vector3(x0, y0, zn), Vector3(x1, y0, zs), Vector3(x1, y0, zn)), false)

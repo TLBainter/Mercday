@@ -64,9 +64,7 @@ func action_data(action_name: String) -> ActionData:
 
 func _rows_of(list: VBoxContainer) -> Array[ActionRow]:
 	var out: Array[ActionRow] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(list, ActionRow))
+	GuiNodes.children_into(out, list, ActionRow)
 	return out
 
 
@@ -84,7 +82,6 @@ func _rebuild() -> void:
 		var on_reaction: bool = data != null and data.is_reactive
 		var entry: Dictionary = row.duplicate()
 		entry["cost"] = _cost_of(data, on_reaction)
-		entry["used"] = int(row.get("times_used", 0))
 		if on_reaction:
 			reactive.append(entry)
 		else:
@@ -114,8 +111,8 @@ func _sort(entries: Array[Dictionary], mode: int) -> void:
 
 
 static func _before(a: Dictionary, b: Dictionary, mode: int) -> bool:
-	if mode == SORT_USED and int(a.get("used", 0)) != int(b.get("used", 0)):
-		return int(a.get("used", 0)) > int(b.get("used", 0))
+	if mode == SORT_USED and int(a.get("times_used", 0)) != int(b.get("times_used", 0)):
+		return int(a.get("times_used", 0)) > int(b.get("times_used", 0))
 	if mode == SORT_HIGH_COST and int(a.get("cost", 0)) != int(b.get("cost", 0)):
 		return int(a.get("cost", 0)) > int(b.get("cost", 0))
 	if mode == SORT_LOW_COST and int(a.get("cost", 0)) != int(b.get("cost", 0)):

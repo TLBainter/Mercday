@@ -1,7 +1,7 @@
 class_name WeaponFitnessFacet extends DecisionFacet
 
-#invert = false: returns high score when weapon is a POOR fit (use for MoveClose / AttackMelee)
-#invert = true: returns high score when weapon is a GOOD fit (use for MoveFar / AttackRangeAimed)
+#invert = false: high score when the weapon is a poor fit; invert = true: high score when it is a good fit.
+#AttackMelee.tres uses it with invert = true.
 #Applies invert inside evaluate, where the flip is not 1.0 - raw.
 func score(merc: MercenaryData, ctx: Dictionary) -> float:
 	return evaluate(merc, ctx)

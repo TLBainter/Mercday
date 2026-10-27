@@ -10,8 +10,6 @@ const NEAR_R: int = 7
 
 
 func _init() -> void:
-	step_name = &"BakeRailMask"
-	stage = STAGE
 	inputs = PackedStringArray(["rail_aligned", "block_level"])
 	outputs = PackedStringArray(["rail_mask"])
 

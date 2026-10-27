@@ -2,10 +2,9 @@ class_name GuiTests
 
 #Match scoring, travel planning, the dispatch optimizer and the metrics record.
 #Run headless with the gui-tests suite flag; see HarnessEntry.gd for the exact arguments.
-#The expected metrics numbers come from metrics_history_generator.js.
 
 const HISTORY_PATH := "res://Scripts/GUI/Autoloads/MetricsHistory.gd"
-#Guild opinion totals of metrics_history_generator.js over a 120 day preview.
+#Guild opinion totals of the 120 day MetricsPreviewSeeder history.
 const PREVIEW_DAYS := 120
 const OPINION_SUMS: Array[int] = [307, -284, 118, -507]
 const OPINION_LAST: Array[int] = [5, -2, 3, -3]
@@ -93,12 +92,12 @@ static func _case_travel(res: Dictionary) -> void:
 	for mode: Dictionary in modes:
 		costs.append(DispatchLogic.travel_cost(mode, 3, 2, 100))
 	TestFixtures.check(res, "one leg of travel bills per mode",
-		costs == [12, 28, 60, 300, 420, 1500], "got %s" % str(costs))
+		costs == [12, 7, 15, 75, 105, 300], "got %s" % str(costs)) #100 km legs, teleport 40 km
 	TestFixtures.check(res, "a per merc mode bills at least the contract minimum",
 		DispatchLogic.travel_cost(modes[0], 1, 2, 100) == 8,
 		"got %d" % DispatchLogic.travel_cost(modes[0], 1, 2, 100))
 	TestFixtures.check(res, "a caravan bills once whatever the team size",
-		DispatchLogic.travel_cost(modes[1], 5, 2, 100) == 28,
+		DispatchLogic.travel_cost(modes[1], 5, 2, 100) == 7, #one 100 km leg at rate 7
 		"got %d" % DispatchLogic.travel_cost(modes[1], 5, 2, 100))
 	TestFixtures.check(res, "a short trip still bills one leg",
 		DispatchLogic.travel_cost(modes[1], 3, 2, 10) == 7
@@ -125,14 +124,14 @@ static func _case_plan(res: Dictionary) -> void:
 		keys.append(str(mode["key"]))
 	var rich: Dictionary = DispatchLogic.plan_travel(modes, 1000, 3, 2, 100, keys, keys)
 	TestFixtures.check(res, "with no reward cap the cheapest venture and return win",
-		str((rich["venture"] as Dictionary).get("key", "")) == "foot"
-		and str((rich["ret"] as Dictionary).get("key", "")) == "foot",
+		str((rich["venture"] as Dictionary).get("key", "")) == "caravan" #caravan 7 < foot 12
+		and str((rich["ret"] as Dictionary).get("key", "")) == "caravan",
 		"got %s then %s" % [str((rich["venture"] as Dictionary).get("key", "")),
 			str((rich["ret"] as Dictionary).get("key", ""))])
 	var gated: Dictionary = DispatchLogic.plan_travel(modes, 1000, 3, 2, 100, ["horse", "train"], keys)
 	TestFixtures.check(res, "the venture comes only from the keys that reach in time",
 		str((gated["venture"] as Dictionary).get("key", "")) == "horse"
-		and str((gated["ret"] as Dictionary).get("key", "")) == "foot",
+		and str((gated["ret"] as Dictionary).get("key", "")) == "caravan", #caravan 7 < foot 12
 		"got %s then %s" % [str((gated["venture"] as Dictionary).get("key", "")),
 			str((gated["ret"] as Dictionary).get("key", ""))])
 	var broke: Dictionary = DispatchLogic.plan_travel(modes, 5, 3, 2, 100, keys, keys)
@@ -433,7 +432,7 @@ static func _case_event_series(res: Dictionary) -> void:
 
 static func _case_preview(res: Dictionary) -> void:
 	var history: Variant = _history()
-	history.seed_preview(PREVIEW_DAYS)
+	MetricsPreviewSeeder.fill(history, PREVIEW_DAYS)
 	TestFixtures.check(res, "the sample history fills every day it was asked for",
 		int(history.days()) == PREVIEW_DAYS and int(history.first_day()) == 0,
 		"got %d days from day %d" % [int(history.days()), int(history.first_day())])

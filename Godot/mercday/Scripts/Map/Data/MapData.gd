@@ -33,18 +33,30 @@ static func cell_index_texture() -> Texture2D:
 	var img: Image = _image(&"cell_color")
 	if img == null:
 		img = _level_to_palette(block_level())
-	var tex: Texture2D = ImageTexture.create_from_image(img) if img != null else null
-	_cache[&"cell_tex"] = tex
-	return tex
+	return _texture(&"cell_tex", img)
 
 
 #Editor layer view only: the merged block levels as one R8 texture; null without a bake.
 static func block_level_texture() -> Texture2D:
 	if _cache.has(&"level_tex"):
 		return _cache[&"level_tex"]
-	var img: Image = block_level()
+	return _texture(&"level_tex", block_level())
+
+
+#Light pool bytes per block (BakeLightMap); 1x1 black without a bake so the global is always bound.
+static func light_map_texture() -> Texture2D:
+	if _cache.has(&"light_tex"):
+		return _cache[&"light_tex"]
+	var img: Image = _image(&"light_map")
+	if img == null:
+		img = Image.create_empty(1, 1, false, Image.FORMAT_R8)
+	return _texture(&"light_tex", img)
+
+
+#Texture of img (null for a null img), cached under key.
+static func _texture(key: StringName, img: Image) -> Texture2D:
 	var tex: Texture2D = ImageTexture.create_from_image(img) if img != null else null
-	_cache[&"level_tex"] = tex
+	_cache[key] = tex
 	return tex
 
 
@@ -61,6 +73,11 @@ static func chunk_index() -> MapChunkIndex:
 #Nation id 0..11 under image px p; islet blocks report their nation (bit 7 cleared).
 static func nation_at_img(p: Vector2) -> int:
 	return _byte_at(block_nation(), p) & NATION_MASK
+
+
+#Raw block_nation byte under image px p: nation id in bits 0-6, islet bit 7 (the map shaders' lift_offset).
+static func nation_byte_at_img(p: Vector2) -> int:
+	return _byte_at(block_nation(), p)
 
 
 static func level_at_img(p: Vector2) -> int:
@@ -81,6 +98,9 @@ static func has_bake() -> bool:
 #Drops every cached load so the next call reads the files again (after a bake).
 static func reset() -> void:
 	_cache.clear()
+	RouteMeasure.reset()
+	MapVehicleGround.reset()
+	MapVehicleTimetable.reset()
 
 
 static func merge_levels(level: PackedByteArray, over: PackedByteArray) -> PackedByteArray:
@@ -90,6 +110,11 @@ static func merge_levels(level: PackedByteArray, over: PackedByteArray) -> Packe
 	for j: int in out.size():
 		out[j] = over[j] - 1 if over[j] > 0 else level[j]
 	return out
+
+
+#The parsed JSON of a file, or null when the file is missing.
+static func read_json(path: String) -> Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 
 
 static func _image(key: StringName) -> Image:

@@ -6,7 +6,6 @@ class_name SenderCard extends TooltipPanel
 #else the upgrade that unlocks it. The card is a hover tooltip and holds no button.
 
 const LEVEL_TEXT: String = "Level %d"
-const LEFT_TEXT: String = "Vacation days left: %d"
 const GUILD_TEXT: String = "Guild Opinion %+d"
 const GUILD_NEUTRAL_TEXT: String = "Guild Opinion: Neutral"
 const LOCK_TEXT: String = "%s: requires %s"
@@ -76,7 +75,7 @@ func _show_client(client: ClientData) -> void:
 func _show_merc(merc: MercenaryData) -> void:
 	var status: int = int(GameState.merc_status(merc)["status"])
 	set_text(merc.merc_name, "\n".join(PackedStringArray([LEVEL_TEXT % ExperienceSystem.current_level(merc),
-		GuiTypes.merc_status_text(status), LEFT_TEXT % BenefitsManager.vacation_days_left(merc.merc_uid)])))
+		GuiTypes.merc_status_text(status), VacationRequestBlock.LEFT_TEXT % BenefitsManager.vacation_days_left(merc.merc_uid)])))
 	var key: String = MercLocks.K_GUILD_OPINION
 	var open: bool = MercLocks.entitled(key, SubscriptionManager.entitlements())
 	var value: int = clampi(merc.guild_opinion, ClientOverview.REL_MIN, ClientOverview.REL_MAX)

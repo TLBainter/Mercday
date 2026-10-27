@@ -1,11 +1,10 @@
 class_name PopupButton extends BevelButton
 
 #A button that drops its DropPanel child Menu under itself when pressed. The popup is as wide as
-#the widest of popup_width, the button and the rows; popup_align_right lines up the right edges.
+#the widest of popup_width, the button and the rows.
 #The button counts as active while its menu is open.
 
 @export var popup_width: int = 0
-@export var popup_align_right: bool = false
 
 @onready var menu: DropPanel = $Menu
 
@@ -18,7 +17,7 @@ func _ready() -> void:
 
 func open_popup() -> void:
 	_fill_popup()
-	menu.popup(place_below(self, _popup_size(), popup_align_right), self)
+	menu.popup(place_below(self, _popup_size(), false), self)
 
 
 func close_popup() -> void:
@@ -65,3 +64,13 @@ func _fill_popup() -> void:
 func _popup_size() -> Vector2:
 	var wanted: Vector2 = menu.get_combined_minimum_size()
 	return Vector2(maxi(popup_width, maxi(int(get_global_rect().size.x), int(wanted.x))), wanted.y)
+
+
+#The margin around a popup row list, top and bottom together.
+const LIST_POPUP_PAD := 16
+
+
+#A popup sized to a row list: at least the button's width, the list's height plus the pad.
+func _list_popup_size(list: Control) -> Vector2:
+	return Vector2(maxi(popup_width, int(get_global_rect().size.x)),
+		int(list.get_combined_minimum_size().y) + LIST_POPUP_PAD)

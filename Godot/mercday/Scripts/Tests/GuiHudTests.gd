@@ -47,6 +47,9 @@ static func run(host: Node) -> bool:
 	await _case_tiles_wired(res, host)
 	await _case_menu_hide(res, host)
 	await _case_hud_tips(res, host)
+	await _case_coords(res, host)
+	await _case_module_hover(res, host)
+	_case_retext(res, host)
 	_case_tile_ids(res)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	CampaignClock.reset()
@@ -55,10 +58,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 
 
@@ -68,14 +68,30 @@ static func spawn_hud(host: Node) -> GameHUD:
 	var hud: GameHUD = scene.instantiate()
 	hud.autostart = false
 	host.add_child(hud)
-	hud.wire_for_test()
+	hud.wire()
+	return hud
+
+
+#A fresh game and a test HUD one frame in.
+static func _hud_case(host: Node) -> GameHUD:
+	_fresh()
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
 	return hud
 
 
 static func _case_layout(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
+	var hud := await _hud_case(host)
+	_layout_tiles(res, hud)
+	_layout_bar(res, hud)
 	await host.get_tree().process_frame
+	_layout_clock(res, hud)
+	await _layout_icons(res, host, hud)
+	_layout_window(res, host, hud)
+	hud.queue_free()
+
+
+static func _layout_tiles(res: Dictionary, hud: GameHUD) -> void:
 	var all_present := true
 	for i in 9:
 		if hud.button(i) == null:
@@ -98,6 +114,9 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "hud layout settings button", hud.settings_button != null, "settings button")
 	TestFixtures.check(res, "hud layout bottom bar height", hud.bottom_bar.custom_minimum_size.y == 76.0,
 		str(hud.bottom_bar.custom_minimum_size.y))
+
+
+static func _layout_bar(res: Dictionary, hud: GameHUD) -> void:
 	var root_children: Array[Node] = hud.root.get_children()
 	var overlay: ScanlineOverlay = null
 	for child: Node in root_children:
@@ -137,7 +156,11 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 			lines_ok = false
 	TestFixtures.check(res, "hud bottom bar carries two 4x24 dividers", lines_ok,
 		"%d dividers" % lines.size())
-	await host.get_tree().process_frame
+
+
+static func _layout_clock(res: Dictionary, hud: GameHUD) -> void:
+	var bar: BottomBar = hud.bottom_bar
+	var inset: PanelContainer = bar.inset()
 	var tm: TimeMenu = bar.time_menu()
 	var clock_div: ColorRect = tm.clock_divider()
 	TestFixtures.check(res, "hud clock divider is a 4x24 #2b4f8a line",
@@ -184,6 +207,9 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 		cal_rect.size.is_equal_approx(Vector2(40, 40)) and art.x <= cal_rect.size.x - 2.0 * cal.edge
 			and art.y <= cal_rect.size.y - 2.0 * cal.edge and inset_rect.encloses(cal_rect),
 		"button %s art %s edge %.1f inset %s" % [cal_rect, art, cal.edge, inset_rect])
+
+
+static func _layout_icons(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var grid_btn: GridMenuButton = hud.button(0)
 	var grid_icon: IconRect = grid_btn.icon_rect
 	var grid_icon_rect: Rect2 = grid_icon.get_global_rect()
@@ -206,14 +232,18 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 			gear_icon.pixel_scale, gear_icon.custom_minimum_size])
 	hud.settings_button.button_pressed = true
 	await host.get_tree().process_frame
-	var lit: bool = gear_icon.tint.is_equal_approx(SettingsButton.GLYPH_ON)
-	lit = lit and gear_icon.modulate.is_equal_approx(SettingsButton.GLYPH_ON)
+	var lit: bool = gear_icon.tint.is_equal_approx(SettingsButton.GLYPH_OPEN)
+	lit = lit and gear_icon.modulate.is_equal_approx(SettingsButton.GLYPH_OPEN)
 	hud.settings_button.button_pressed = false
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud settings gear tints ink when toggled on and cream when off",
 		lit and gear_icon.tint.is_equal_approx(SettingsButton.GLYPH_IDLE)
 			and gear_icon.modulate.is_equal_approx(SettingsButton.GLYPH_IDLE),
 		"on %s off tint %s" % [lit, gear_icon.tint])
+
+
+static func _layout_window(res: Dictionary, host: Node, hud: GameHUD) -> void:
+	var bar: BottomBar = hud.bottom_bar
 	var win: Window = host.get_window()
 	var scale_mode: int = win.content_scale_mode
 	var scale_aspect: int = win.content_scale_aspect
@@ -226,7 +256,6 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "hud bottom bar menus stay reachable",
 		bar.money_menu() != null and bar.time_menu() != null,
 		"money %s time %s" % [bar.money_menu(), bar.time_menu()])
-	hud.queue_free()
 
 
 static func _case_settings(res: Dictionary, host: Node) -> void:
@@ -262,9 +291,7 @@ static func _case_settings(res: Dictionary, host: Node) -> void:
 
 
 static func _case_money(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var money := hud.bottom_bar.money_menu()
 	TestFixtures.check(res, "hud money start text", money.text().contains("100"), money.text())
 	GameState.bank_notes = 90
@@ -277,9 +304,7 @@ static func _case_money(res: Dictionary, host: Node) -> void:
 
 
 static func _case_time(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var time_menu := hud.bottom_bar.time_menu()
 	var expected_date := TrynnCalendar.date_text(CampaignClock.now())
 	TestFixtures.check(res, "hud time date label", time_menu.date_label().text == expected_date, time_menu.date_label().text)
@@ -302,10 +327,7 @@ static func _case_time(res: Dictionary, host: Node) -> void:
 	fast_btn.button_pressed = true
 	fast_btn.pressed.emit()
 	await host.get_tree().process_frame
-	var fast_pressed_count := 0
-	for m in range(5):
-		if time_menu.speed_button(m).button_pressed:
-			fast_pressed_count += 1
+	var fast_pressed_count := _pressed_speeds(time_menu).size()
 	TestFixtures.check(res, "hud fast click presses only fast in the shared group",
 		GameState.clock.speed == ClockRunner.Speed.FAST and fast_btn.button_pressed
 			and not play_btn.button_pressed and not pause_btn.button_pressed
@@ -313,51 +335,41 @@ static func _case_time(res: Dictionary, host: Node) -> void:
 		"speed %s pressed_count %d" % [str(GameState.clock.speed), fast_pressed_count])
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	await host.get_tree().process_frame
-	var pause_pressed_count := 0
-	for m in range(5):
-		if time_menu.speed_button(m).button_pressed:
-			pause_pressed_count += 1
+	var pause_pressed_count := _pressed_speeds(time_menu).size()
 	TestFixtures.check(res, "hud pause resync presses only pause in the shared group",
 		pause_pressed_count == 1 and pause_btn.button_pressed, "pause_pressed_count %d" % pause_pressed_count)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	hud.queue_free()
 
 
-#The speed buttons that are pressed, by speed mode.
-static func _pressed_speeds(time_menu: TimeMenu) -> Array[int]:
+#The speed modes whose button passes test.
+static func _speeds_where(time_menu: TimeMenu, test: Callable) -> Array[int]:
 	var out: Array[int] = []
 	for m in range(5):
-		if time_menu.speed_button(m).button_pressed:
+		if test.call(time_menu.speed_button(m)):
 			out.append(m)
 	return out
+
+
+#The speed buttons that are pressed, by speed mode.
+static func _pressed_speeds(time_menu: TimeMenu) -> Array[int]:
+	return _speeds_where(time_menu, func(b: SpeedButton) -> bool: return b.button_pressed)
 
 
 #The speed buttons that are disabled, by speed mode.
 static func _locked_speeds(time_menu: TimeMenu) -> Array[int]:
-	var out: Array[int] = []
-	for m in range(5):
-		if time_menu.speed_button(m).disabled:
-			out.append(m)
-	return out
+	return _speeds_where(time_menu, func(b: SpeedButton) -> bool: return b.disabled)
 
 
 static func _greyed_speeds(time_menu: TimeMenu) -> Array[int]:
-	var out: Array[int] = []
-	for m in range(5):
-		if time_menu.speed_button(m).material is ShaderMaterial:
-			out.append(m)
-	return out
+	return _speeds_where(time_menu, func(b: SpeedButton) -> bool: return b.material is ShaderMaterial)
 
 
 #A time hold locks all five speed buttons on Pause; the release unlocks them on the speed from before.
 static func _case_time_lock(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var time_menu := hud.bottom_bar.time_menu()
-	var ticking: bool = GameState.clock.is_processing()
-	GameState.clock.set_process(false)
-	GameState.set_speed(ClockRunner.Speed.PLAY)
+	var ticking: bool = TestFixtures.hold_clock()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud speed buttons start unlocked",
 		not GameState.is_time_held() and _locked_speeds(time_menu).is_empty(),
@@ -387,16 +399,13 @@ static func _case_time_lock(res: Dictionary, host: Node) -> void:
 		_locked_speeds(time_menu).is_empty() and _pressed_speeds(time_menu) == [ClockRunner.Speed.PLAY]
 		and GameState.clock.speed == ClockRunner.Speed.PLAY,
 		"locked %s pressed %s" % [str(_locked_speeds(time_menu)), str(_pressed_speeds(time_menu))])
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.clock.set_process(ticking)
+	TestFixtures.release_clock(ticking)
 	hud.queue_free()
 	await host.get_tree().process_frame
 
 
 static func _case_menus(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	hud.open_menu(0)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud menu opens the mercs viewer", hud.popup().is_open()
@@ -414,24 +423,20 @@ static func _case_menus(res: Dictionary, host: Node) -> void:
 
 static func _case_harness(res: Dictionary, host: Node) -> void:
 	_fresh()
-	var roster_events: Array[int] = [0]
-	var counter := func() -> void: roster_events[0] += 1
-	GameState.roster_changed.connect(counter)
+	var roster_events := TestFixtures.count_signal(GameState.roster_changed)
 	var started_before := GameState.started
 	var hud := spawn_hud(host)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "hud harness no restart", GameState.started == started_before and roster_events[0] == 0,
-		"started=%s events=%d" % [str(GameState.started), roster_events[0]])
-	TestFixtures.check(res, "hud harness wants_harness", HarnessEntry.wants_harness(), "wants_harness true in suite run")
-	GameState.roster_changed.disconnect(counter)
+	TestFixtures.check(res, "hud harness no restart", GameState.started == started_before and roster_events.count == 0,
+		"started=%s events=%d" % [str(GameState.started), roster_events.count])
+	TestFixtures.check(res, "hud harness wants_harness", HarnessHook.wants_harness(), "wants_harness true in suite run")
+	roster_events.stop()
 	hud.queue_free()
 
 
 #A blank grid (no caption, no icon) means GameHUD._wire never ran; every tile must carry both.
 static func _case_tiles_wired(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var blank: Array[int] = []
 	for i: int in GameHUD.GRID_ENTRIES.size():
 		var tile: GridMenuButton = hud.button(i)
@@ -443,9 +448,7 @@ static func _case_tiles_wired(res: Dictionary, host: Node) -> void:
 
 
 static func _case_menu_hide(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var toggle: MainMenuToggle = hud.get_node_or_null(^"Root/MainMenuToggle") as MainMenuToggle
 	var shown_before: bool = hud.menu_grid.visible
 	if toggle != null:
@@ -457,9 +460,7 @@ static func _case_menu_hide(res: Dictionary, host: Node) -> void:
 
 
 static func _case_entries(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var order_ok := true
 	var tips_ok := true
 	var live_ok := true
@@ -552,13 +553,11 @@ static func lock_lines(hud: GameHUD) -> Array[String]:
 	var dialog: FeatureLockDialog = hud.lock_dialog()
 	if dialog == null:
 		return ["", ""]
-	return [dialog.line1_label.text, dialog.line2_label.text]
+	return [dialog.lock_panel.line1_label.text, dialog.lock_panel.line2_label.text]
 
 
 static func _case_locks(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var bazaar: GridMenuButton = hud.button_of(&"bazaar")
 	var promotions: GridMenuButton = hud.button_of(&"promotions")
 	SubscriptionManager.set_state(SubscriptionManager.Plan.PRO, {})
@@ -642,16 +641,14 @@ static func _case_locks(res: Dictionary, host: Node) -> void:
 
 #The lock table holds ids only: UpgradeDefs owns every upgrade name and tier count.
 static func _case_lock_tables(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var repeated: Array[String] = []
 	var mismatch: Array[String] = []
 	for key: StringName in GameHUD.LOCK_DEFS:
 		var row: Dictionary = GameHUD.LOCK_DEFS[key]
 		if row.has("upgrade") or row.has("tiers"):
 			repeated.append(String(key))
-		var id: String = String(row["upgrade_id"])
+		var id: String = String(key)
 		var props: Dictionary = hud.lock_props(key)
 		if String(props.get("upgrade", "")) != UpgradeDefs.name_of(id):
 			mismatch.append("%s name %s" % [key, props.get("upgrade", "")])
@@ -689,9 +686,7 @@ static func _only_dot(hud: GameHUD, key: StringName) -> bool:
 
 
 static func _case_dots(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	_quiet_managers()
 	hud.refresh_dots()
 	await host.get_tree().process_frame
@@ -725,7 +720,7 @@ static func _case_dots(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "hud legal dot clears on the manager signal once the captures are seen",
 		_dots_on(hud).is_empty(), "on %s" % [_dots_on(hud)])
 	FinanceManager.reset()
-	GuiLoanTests._seed_fixture()
+	LoanFixtures.seed_fixture()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud finance dot follows an unread loan offer",
 		_only_dot(hud, &"finance"), "on %s" % [_dots_on(hud)])
@@ -734,7 +729,7 @@ static func _case_dots(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "hud finance dot clears once the offers are seen",
 		_dots_on(hud).is_empty(), "on %s" % [_dots_on(hud)])
 	PromotionsManager.reset()
-	GuiHiringTests._lay_board()
+	GuiHiringTests.lay_board()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud finance dot also reads unseen applicants",
 		PromotionsManager.has_unseen() and _only_dot(hud, &"finance"),
@@ -814,8 +809,8 @@ static func _placeholder_text(hud: GameHUD) -> String:
 	return line.text
 
 
-#True when the popup holds what this key routes to: the real viewer scene once a later wave has
-#built it, or the placeholder named after the tile until then.
+#True when the popup holds what this key routes to: the real viewer scene when one exists, or the
+#placeholder named after the tile otherwise.
 static func _shows(hud: GameHUD, key: StringName) -> bool:
 	var content: Node = hud.popup().current()
 	if content == null:
@@ -827,9 +822,7 @@ static func _shows(hud: GameHUD, key: StringName) -> bool:
 
 
 static func _case_routing(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var made: Node = hud.open_viewer(&"nowhere")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud open_viewer shows a placeholder for a viewer it cannot load",
@@ -877,16 +870,8 @@ static func _case_routing(res: Dictionary, host: Node) -> void:
 	var entry_id: int = -1
 	if not GameState.contracts.is_empty():
 		entry_id = GameState.contracts[0].entry_id
-	var row: NotificationData = NotificationCenter.push(NotificationData.TYPE_CONTRACT_COMPLETED,
-		entry_id)
-	var view: Node = hud.open_notification(row)
-	await host.get_tree().process_frame
-	TestFixtures.check(res, "hud contract notice opens the contract viewer on its own posting",
-		view is ContractViewer and (view as ContractViewer).selected_id == entry_id and row.read,
-		"view %s selected %d entry %d read %s" % [view,
-			(view as ContractViewer).selected_id if view is ContractViewer else -2, entry_id,
-			row.read])
-	hud.popup().close()
+	await _route_once(res, host, hud, NotificationData.TYPE_CONTRACT_COMPLETED, entry_id,
+		"hud contract notice opens the contract viewer on its own posting")
 	var offer_row: NotificationData = NotificationCenter.push(NotificationData.TYPE_LOAN_OFFER, 1)
 	var offer_view: Node = hud.open_notification(offer_row)
 	await host.get_tree().process_frame
@@ -894,24 +879,10 @@ static func _case_routing(res: Dictionary, host: Node) -> void:
 		offer_view != null and _shows(hud, &"finance") and offer_row.read,
 		"content %s read %s" % [hud.popup().current(), offer_row.read])
 	hud.popup().close()
-	var warn_row: NotificationData = NotificationCenter.push(NotificationData.TYPE_EXPIRY_WARNING, entry_id)
-	var warn_view: Node = hud.open_notification(warn_row)
-	await host.get_tree().process_frame
-	TestFixtures.check(res, "hud expiry warning opens the contract viewer on its posting",
-		warn_view is ContractViewer and (warn_view as ContractViewer).selected_id == entry_id and warn_row.read,
-		"view %s selected %d entry %d read %s" % [warn_view,
-			(warn_view as ContractViewer).selected_id if warn_view is ContractViewer else -2, entry_id,
-			warn_row.read])
-	hud.popup().close()
-	var gone_row: NotificationData = NotificationCenter.push(NotificationData.TYPE_EXPIRED, entry_id)
-	var gone_view: Node = hud.open_notification(gone_row)
-	await host.get_tree().process_frame
-	TestFixtures.check(res, "hud expired notice opens the contract viewer on its posting",
-		gone_view is ContractViewer and (gone_view as ContractViewer).selected_id == entry_id and gone_row.read,
-		"view %s selected %d entry %d read %s" % [gone_view,
-			(gone_view as ContractViewer).selected_id if gone_view is ContractViewer else -2, entry_id,
-			gone_row.read])
-	hud.popup().close()
+	await _route_once(res, host, hud, NotificationData.TYPE_EXPIRY_WARNING, entry_id,
+		"hud expiry warning opens the contract viewer on its posting")
+	await _route_once(res, host, hud, NotificationData.TYPE_EXPIRED, entry_id,
+		"hud expired notice opens the contract viewer on its posting")
 	var odd_row: NotificationData = NotificationCenter.push(&"somethingElse", 1)
 	var odd_view: Node = hud.open_notification(odd_row)
 	await host.get_tree().process_frame
@@ -924,12 +895,36 @@ static func _case_routing(res: Dictionary, host: Node) -> void:
 	hud.queue_free()
 
 
-static func _case_fly(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
+#Opens a contract notice of that type and checks it lands on its posting, read, then closes the popup.
+static func _route_once(res: Dictionary, host: Node, hud: GameHUD, type: StringName, entry_id: int,
+		label: String) -> void:
+	var row: NotificationData = NotificationCenter.push(type, entry_id)
+	var view: Node = hud.open_notification(row)
 	await host.get_tree().process_frame
+	TestFixtures.check(res, label,
+		view is ContractViewer and (view as ContractViewer).selected_id == entry_id and row.read,
+		"view %s selected %d entry %d read %s" % [view,
+			(view as ContractViewer).selected_id if view is ContractViewer else -2, entry_id, row.read])
+	hud.popup().close()
+
+
+static func _case_fly(res: Dictionary, host: Node) -> void:
+	var hud := await _hud_case(host)
 	var fly: MoneyFly = hud.money_fly()
 	var money: MoneyMenu = hud.bottom_bar.money_menu()
+	var launch: Array[int] = await _fly_income(res, host, fly, money)
+	_fly_arcs(res, fly)
+	_fly_split_cap(res)
+	_fly_strips(res, fly, money, launch[0], launch[1])
+	var done: Array[int] = await _fly_restart(res, host, fly, money)
+	await _fly_spend(res, host, fly, money, done)
+	_fly_big(res, fly, money)
+	fly.finish_now()
+	hud.queue_free()
+
+
+#Returns the bank before the income fly and the balance the counter showed at launch.
+static func _fly_income(res: Dictionary, host: Node, fly: MoneyFly, money: MoneyMenu) -> Array[int]:
 	TestFixtures.check(res, "hud money fly waits idle over the HUD and aims at the counter",
 		fly != null and not fly.is_flying() and not fly.visible and fly.counter() == money
 			and fly.z_index == 200 and fly.mouse_filter == Control.MOUSE_FILTER_IGNORE,
@@ -955,7 +950,6 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		if land_times[i] <= land_clock:
 			expected_shown += fly.note_value(i)
 	var landed_shown: int = money.shown()
-	await host.get_tree().process_frame
 	TestFixtures.check(res, "the counter holds the old balance until the first sprite lands",
 		launch_shown == before - 500 and first_frame_shown == before - 500 and landed_shown == expected_shown
 			and landed_shown != launch_shown,
@@ -966,6 +960,10 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 			and money.tint().is_equal_approx(MoneyMenu.GAIN_COLOR)
 			and GameState.bank_notes == before,
 		"amount %d tint %s notes %d" % [fly.amount(), money.tint(), GameState.bank_notes])
+	return [before, launch_shown]
+
+
+static func _fly_arcs(res: Dictionary, fly: MoneyFly) -> void:
 	fly.set_time(fly.note_launch(0))
 	var start_pos: Vector2 = fly.note_position(0)
 	fly.set_time(fly.note_launch(0) + fly.note_span(0) * 0.5)
@@ -996,16 +994,23 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 			floorf(float(i) / float(MoneyFly.START_COLUMNS)) * MoneyFly.START_STEP.y)
 		var offset: Vector2 = fly.note_start(i) - grid
 		starts_seen[fly.note_start(i)] = true
-		starts_ok = starts_ok and absf(offset.x) <= MoneyFly.START_JITTER + 1.0 			and absf(offset.y) <= MoneyFly.START_JITTER + 1.0
+		starts_ok = starts_ok and absf(offset.x) <= MoneyFly.START_JITTER + 1.0 \
+			and absf(offset.y) <= MoneyFly.START_JITTER + 1.0
 		arc_varies = arc_varies or not is_equal_approx(fly.note_height(i), fly.note_height(0))
 		bow_varies = bow_varies or not is_equal_approx(fly.note_bow(i), fly.note_bow(0))
 		span_varies = span_varies or not is_equal_approx(fly.note_span(i), fly.note_span(0))
-		ranges_ok = ranges_ok and fly.note_span(i) >= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MIN - 0.0001 			and fly.note_span(i) <= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MAX + 0.0001 			and absf(fly.note_height(i)) >= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MIN - 0.001 			and absf(fly.note_height(i)) <= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MAX + 0.001 			and fly.note_ease(i) >= MoneyFly.EASE_MIN and fly.note_ease(i) <= MoneyFly.EASE_MAX 			and fly.note_launch(i) + fly.note_span(i) <= fly.duration() + 0.0001
+		ranges_ok = ranges_ok and fly.note_span(i) >= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MIN - 0.0001 \
+			and fly.note_span(i) <= MoneyFly.NOTE_SPAN * MoneyFly.SPAN_MAX + 0.0001 \
+			and absf(fly.note_height(i)) >= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MIN - 0.001 \
+			and absf(fly.note_height(i)) <= MoneyFly.ARC_HEIGHT * MoneyFly.ARC_MAX + 0.001 \
+			and fly.note_ease(i) >= MoneyFly.EASE_MIN and fly.note_ease(i) <= MoneyFly.EASE_MAX \
+			and fly.note_launch(i) + fly.note_span(i) <= fly.duration() + 0.0001
 		fly.set_time(fly.note_launch(i) + fly.note_span(i))
 		var landed: Vector2 = fly.note_position(i)
 		fly.set_time(fly.note_launch(i))
 		var launched: Vector2 = fly.note_position(i)
-		lands_ok = lands_ok and landed.distance_to(fly.counter_point()) <= 0.5 			and launched.distance_to(fly.note_start(i)) <= 0.5
+		lands_ok = lands_ok and landed.distance_to(fly.counter_point()) <= 0.5 \
+			and launched.distance_to(fly.note_start(i)) <= 0.5
 	fly.set_time(MoneyFly.NOTE_SPAN)
 	TestFixtures.check(res, "money fly notes spread their starts", starts_seen.size() >= fly.count() / 2 and starts_ok,
 		"distinct %d within jitter %s" % [starts_seen.size(), starts_ok])
@@ -1023,6 +1028,9 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 			and fresh.count() == 0 and fresh.note_value(5) == 0,
 		"start %s span %.3f launch %.3f" % [fresh.note_start(5), fresh.note_span(5), fresh.note_launch(5)])
 	fresh.free()
+
+
+static func _fly_split_cap(res: Dictionary) -> void:
 	TestFixtures.check(res, "money fly splits the amount into its five tiers",
 		MoneyFly.split(137) == PackedInt32Array([2, 1, 1, 0, 2]) and MoneyFly.split(125) == PackedInt32Array([2, 1, 0, 0, 0])
 			and MoneyFly.split(30) == PackedInt32Array([0, 0, 3, 0, 0]) and MoneyFly.split(26) == PackedInt32Array([0, 0, 2, 1, 1])
@@ -1051,6 +1059,9 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 			and MoneyFly.fly_duration(16) > 0.5 and MoneyFly.fly_duration(16) < 2.0
 			and MoneyFly.fly_duration(48) <= MoneyFly.DURATION,
 		"1 %.3f 16 %.3f 48 %.3f" % [MoneyFly.fly_duration(1), MoneyFly.fly_duration(16), MoneyFly.fly_duration(48)])
+
+
+static func _fly_strips(res: Dictionary, fly: MoneyFly, money: MoneyMenu, before: int, launch_shown: int) -> void:
 	TestFixtures.check(res, "hud counter starts the fly back at the old balance and ticks toward the bank",
 		money.is_ticking() and launch_shown == before - 500, "launch %d before %d" % [launch_shown, before])
 	var gems_ok: bool = fly.count() == 10
@@ -1065,9 +1076,12 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the gem sprite strip loads",
 		MoneyFly.GEM_SPRITES != null and MoneyFly.GEM_SPRITES.get_size() == Vector2(416.0, 32.0),
 		"size %s" % [MoneyFly.GEM_SPRITES.get_size() if MoneyFly.GEM_SPRITES != null else Vector2.ZERO])
+
+
+#Returns the amounts the fly reported through finished, filled as later flies end.
+static func _fly_restart(res: Dictionary, host: Node, fly: MoneyFly, money: MoneyMenu) -> Array[int]:
 	GameState.bank_notes = 777
 	GameState.money_changed.emit(777)
-	await host.get_tree().process_frame
 	var mid_run: bool = money.is_ticking() and money.shown() < 777
 	money.finish_ticks()
 	TestFixtures.check(res, "hud counter restarts its run on money_changed mid fly and lands on the bank",
@@ -1080,8 +1094,11 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		not fly.is_flying() and not fly.visible and done.size() == 1 and done[0] == 500
 			and money.tint().is_equal_approx(MoneyMenu.IDLE_COLOR),
 		"done %s tint %s" % [done, money.tint()])
+	return done
+
+
+static func _fly_spend(res: Dictionary, host: Node, fly: MoneyFly, money: MoneyMenu, done: Array[int]) -> void:
 	GameState.fly_money(-250)
-	await host.get_tree().process_frame
 	fly.set_time(fly.note_launch(0))
 	var loss_start: Vector2 = fly.note_position(0)
 	fly.set_time(fly.note_launch(0) + fly.note_span(0))
@@ -1112,32 +1129,33 @@ static func _case_fly(res: Dictionary, host: Node) -> void:
 		not money.is_ticking() and money.shown() == GameState.bank_notes,
 		"ticking %s shown %d bank %d" % [money.is_ticking(), money.shown(), GameState.bank_notes])
 	fly.set_time(fly.duration() - 0.001)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 3)
 	TestFixtures.check(res, "hud money fly stops itself at the end of its run and drops the tint",
 		not fly.is_flying() and not fly.visible and done.size() == 2 and done[1] == -250
 			and money.tint().is_equal_approx(MoneyMenu.IDLE_COLOR),
 		"flying %s done %s tint %s" % [fly.is_flying(), done, money.tint()])
+
+
+static func _fly_big(res: Dictionary, fly: MoneyFly, money: MoneyMenu) -> void:
 	GameState.fly_money(2609)
 	var big_sum: int = 0
 	for v: int in fly.note_values():
 		big_sum += v
+	#Tick times are stored as 32-bit floats, so the last can sit a hair past the 64-bit duration.
+	var big_end: float = fly.duration() + 0.0001
 	var big_times: PackedFloat32Array = fly.tick_times()
 	var big_times_ok: bool = big_times.size() == fly.count()
 	for t: float in big_times:
-		big_times_ok = big_times_ok and t <= fly.duration() + 0.0001
+		big_times_ok = big_times_ok and t <= big_end
 	var mixed: bool = false
 	for i in fly.count():
 		mixed = mixed or fly.note_tier(i) != fly.note_tier(0)
-	money._process(fly.duration())
+	money._process(big_end)
 	TestFixtures.check(res, "a big fly keeps its sprites capped, its values whole and its tiers shuffled",
 		fly.count() == MoneyFly.sprite_count(2609) and fly.count() <= MoneyFly.MAX_SPRITES and big_sum == 2609
 			and _sprites_valid(fly) and big_times_ok and mixed and money.shown() == GameState.bank_notes,
 		"count %d sum %d times %s mixed %s shown %d bank %d" % [fly.count(), big_sum, big_times_ok, mixed,
 			money.shown(), GameState.bank_notes])
-	fly.finish_now()
-	hud.queue_free()
 
 
 static func _tier_sum(counts: PackedInt32Array) -> int:
@@ -1171,9 +1189,7 @@ static func _sprites_valid(fly: MoneyFly) -> bool:
 
 #A cued fly of N notes plays exactly N money sounds, one per counter step, and no launch cue.
 static func _case_tick_sounds(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	await host.get_tree().process_frame
 	var money: MoneyMenu = hud.bottom_bar.money_menu()
 	var sounds: Array[AudioStream] = GameSfx.config.money.sounds
@@ -1182,30 +1198,28 @@ static func _case_tick_sounds(res: Dictionary, host: Node) -> void:
 		if sounds.has(stream):
 			plays[0] += 1
 	AudioManager.played.connect(on_play)
-	GameState.fly_money(10)
-	money._process(MoneyFly.DURATION)
-	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
-		if node != money:
-			(node as MoneyMenu).finish_ticks()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await _fly_and_finish(host, money, 10)
 	TestFixtures.check(res, "a cued fly of ten coins plays ten money sounds, one per sprite",
 		plays[0] == 10 and money.shown() == GameState.bank_notes, "%d plays" % plays[0])
 	hud.money_fly().finish_now()
 	plays[0] = 0
-	GameState.fly_money(137)
-	money._process(MoneyFly.DURATION)
-	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
-		if node != money:
-			(node as MoneyMenu).finish_ticks()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await _fly_and_finish(host, money, 137)
 	AudioManager.played.disconnect(on_play)
 	TestFixtures.check(res, "a cued fly of 137 plays six money sounds, one per sprite",
 		plays[0] == 6 and money.shown() == GameState.bank_notes, "%d plays" % plays[0])
 	hud.money_fly().finish_now()
 	hud.queue_free()
 	await host.get_tree().process_frame
+
+
+#Flies amount, runs this counter to the end, finishes every other counter and waits two frames.
+static func _fly_and_finish(host: Node, money: MoneyMenu, amount: int) -> void:
+	GameState.fly_money(amount)
+	money._process(MoneyFly.DURATION)
+	for node: Node in host.get_tree().get_nodes_in_group(MoneyMenu.GROUP):
+		if node != money:
+			(node as MoneyMenu).finish_ticks()
+	await TestFixtures.frames(host)
 
 
 static func _case_tick_values(res: Dictionary) -> void:
@@ -1223,16 +1237,14 @@ static func _case_tick_values(res: Dictionary) -> void:
 
 #The HUD tip widgets in GameHUD wiring order, each with the text its tip must read.
 static func _tip_widgets(hud: GameHUD) -> Array[Array]:
-	return [[hud.bottom_bar.time_menu().calendar_button_node, CalendarButton.TOOLTIP],
+	return [[hud.bottom_bar.time_menu().calendar_button(), CalendarButton.TOOLTIP],
 		[hud.mail_button, MailButton.MAIL_TIP], [hud.settings_button, SettingsButton.TOOLTIP],
 		[hud.bell_slot, NotificationBell.BELL_TIP],
 		[hud.bottom_bar.money_menu().expenses_label, MoneyMenu.EXPENSES_TIP]]
 
 
 static func _case_hud_tips(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var tip: HudTooltip = hud.hud_tip
 	var opened: Array[String] = []
 	var bad: int = 0
@@ -1246,9 +1258,9 @@ static func _case_hud_tips(res: Dictionary, host: Node) -> void:
 		opened.append("%s %s" % [w.name, ok])
 		w.mouse_exited.emit()
 		closed = closed and not tip.visible
-	TestFixtures.check(res, "H-new 1 each HUD tip widget has no engine tooltip and opens the HUD tip with its text",
+	TestFixtures.check(res, "each HUD tip widget has no engine tooltip and opens the HUD tip with its text",
 		bad == 0, ", ".join(opened))
-	TestFixtures.check(res, "H-new 2 leaving a HUD tip widget hides the tip", closed, "all hidden %s" % closed)
+	TestFixtures.check(res, "leaving a HUD tip widget hides the tip", closed, "all hidden %s" % closed)
 	var gear: Control = hud.settings_button
 	var anchor: Rect2 = gear.get_global_rect()
 	tip.show_tip(anchor, SettingsButton.TOOLTIP)
@@ -1258,7 +1270,7 @@ static func _case_hud_tips(res: Dictionary, host: Node) -> void:
 	tip.avoid_source = func() -> Array[Rect2]: return crowd
 	gear.mouse_entered.emit()
 	var box: Rect2 = tip.get_global_rect()
-	TestFixtures.check(res, "H-new 3 a crowd on the first side moves the box clear of it and of the anchor",
+	TestFixtures.check(res, "a crowd on the first side moves the box clear of it and of the anchor",
 		tip.visible and not box.intersects(crowd[0]) and not box.intersects(anchor),
 		"first %s box %s side %s" % [free_box, box, tip.side])
 	gear.mouse_exited.emit()
@@ -1274,7 +1286,7 @@ static func _case_hud_tips(res: Dictionary, host: Node) -> void:
 		bad += 0 if inside else 1
 		corners.append("%s %s" % [corner, inside])
 	tip.hide_tip()
-	TestFixtures.check(res, "H-new 4 the HUD tip box stays inside the viewport at the four window corners",
+	TestFixtures.check(res, "the HUD tip box stays inside the viewport at the four window corners",
 		bad == 0, ", ".join(corners))
 	var labels: MapLabels = hud.map_labels
 	var old_visible: PackedInt32Array = labels._visible.duplicate()
@@ -1295,7 +1307,7 @@ static func _case_hud_tips(res: Dictionary, host: Node) -> void:
 		labels._visible = old_visible
 		labels._rects = old_rects
 		labels.set_cover(Rect2())
-	TestFixtures.check(res, "H-new 5 set_cover fades the label under the rect only and Rect2() clears it",
+	TestFixtures.check(res, "set_cover fades the label under the rect only and Rect2() clears it",
 		apart and dim and clear, "record %d stub %s apart %s faded %s cleared %s" % [first, stubbed, apart, dim, clear])
 	hud.queue_free()
 
@@ -1337,9 +1349,7 @@ static func _case_tile_ids(res: Dictionary) -> void:
 #A plans trip taken from a result: closing My Mercday reopens that result on the contract board, and
 #only once. A swap to another viewer, an empty hold and a claimed entry all reopen nothing.
 static func _case_plan_return(res: Dictionary, host: Node) -> void:
-	_fresh()
-	var hud := spawn_hud(host)
-	await host.get_tree().process_frame
+	var hud := await _hud_case(host)
 	var seeded: Array[int] = ResultsPreview.seed_results()
 	await host.get_tree().process_frame
 	if seeded.is_empty():
@@ -1354,8 +1364,7 @@ static func _case_plan_return(res: Dictionary, host: Node) -> void:
 		_shows(hud, &"mercday") and GameState.result_return_id == entry_id,
 		"content %s held %d" % [hud.popup().current(), GameState.result_return_id])
 	hud.open_viewer(&"mercs")
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "leaving My Mercday for another viewer drops the held result",
 		_shows(hud, &"mercs") and GameState.result_return_id == -1,
 		"content %s held %d" % [hud.popup().current(), GameState.result_return_id])
@@ -1364,8 +1373,7 @@ static func _case_plan_return(res: Dictionary, host: Node) -> void:
 	GameState.go_to_plans({"tab": "plans"})
 	await host.get_tree().process_frame
 	hud.popup().close()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	var board: ContractViewer = hud.popup().current() as ContractViewer
 	var replay: ContractResults = null
 	if board != null:
@@ -1383,8 +1391,7 @@ static func _case_plan_return(res: Dictionary, host: Node) -> void:
 	GameState.go_to_plans({"tab": "plans"})
 	await host.get_tree().process_frame
 	hud.popup().close()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a second My Mercday close with nothing held reopens nothing",
 		not hud.popup().is_open() and hud.popup().current() == null,
 		"open %s content %s" % [hud.popup().is_open(), hud.popup().current()])
@@ -1392,8 +1399,7 @@ static func _case_plan_return(res: Dictionary, host: Node) -> void:
 	GameState.go_to_plans({"tab": "plans"})
 	await host.get_tree().process_frame
 	hud.popup().close()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a claimed entry held for the return reopens nothing",
 		not hud.popup().is_open() and GameState.result_return_id == -1,
 		"open %s held %d" % [hud.popup().is_open(), GameState.result_return_id])
@@ -1402,3 +1408,78 @@ static func _case_plan_return(res: Dictionary, host: Node) -> void:
 	hud.queue_free()
 	await host.get_tree().process_frame
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
+
+
+static func widgets_rig(host: Node) -> Node:
+	await host.get_tree().process_frame
+	GuiFrameStack.clear()
+	var rig: Node = Node.new()
+	var toggle: MainMenuToggle = MainMenuToggle.new()
+	toggle.name = "Toggle"
+	rig.add_child(toggle)
+	var tip: HudTooltip = (load("res://Scenes/GUI/HUD/HudTooltip.tscn") as PackedScene).instantiate()
+	tip.name = "Tip"
+	rig.add_child(tip)
+	var widgets: MapWidgets = (load("res://Scenes/GUI/HUD/MapWidgets.tscn") as PackedScene).instantiate()
+	widgets.name = "Widgets"
+	widgets.menu_toggle_path = NodePath("../Toggle")
+	rig.add_child(widgets)
+	host.add_child(rig)
+	return rig
+
+
+static func _case_coords(res: Dictionary, host: Node) -> void:
+	if not (MapTestFixtures.require_baked(res, "block_nation") and MapTestFixtures.require_baked(res, "region_id")):
+		return
+	var rig: Node = await widgets_rig(host)
+	var coords: MapCoords = (rig.get_node("Widgets") as MapWidgets).coords()
+	var home: Vector2 = LocationPoint.home().img_px
+	var regions: MapRegion = MapRegion.load_default()
+	var nation: String = MapNations.short_name_of(MapData.nation_at_img(home))
+	var rid: int = regions.id_at(home) if regions != null else -1
+	var region: String = regions.name_of(rid) if rid >= 0 else ""
+	var head: String = "%s (%s), " % [nation, region] if region != "" else nation + ", "
+	var tail: RegEx = RegEx.create_from_string("^\\d+%s\\d\\d'[NS] \\d+%s\\d\\d'[EW], 0km$" % [char(176), char(176)])
+	coords.update_for(home)
+	var t: String = coords.text()
+	TestFixtures.check(res, "MapCoords reads 'Kathaya[ (Region)], lat lon, 0km' at home", nation == "Kathaya"
+		and t.begins_with(head) and tail.search(t.trim_prefix(head)) != null, "%s | home region %d '%s'" % [t, rid, region])
+	rig.queue_free()
+	GuiFrameStack.clear()
+
+
+static func _case_module_hover(res: Dictionary, host: Node) -> void:
+	var rig: Node = await widgets_rig(host)
+	var contracts: ActiveContracts = (rig.get_node("Widgets") as MapWidgets).contracts()
+	var run: ActiveRun = ActiveRun.new()
+	run.entry_id = 987001
+	GameState.active_contracts[run.entry_id] = run
+	contracts.sync()
+	var module: HudContractModule = contracts.module_for(run.entry_id)
+	TestFixtures.check(res, "an active run gets one contract module", module != null, "module %s" % module)
+	if module != null:
+		(rig.get_node("Toggle") as MainMenuToggle).set_menu_visible(false)
+		module.mouse_entered.emit()
+		TestFixtures.check(res, "a module expands on hover", module.is_expanded(), "expanded false")
+		(rig.get_node("Toggle") as MainMenuToggle).set_menu_visible(true)
+		TestFixtures.check(res, "the menu toggle collapses it", not module.is_expanded(), "expanded true")
+	GameState.active_contracts.erase(run.entry_id)
+	contracts.sync()
+	TestFixtures.check(res, "a settled run frees its module", contracts.module_for(run.entry_id) == null,
+		"count %d" % contracts.module_count())
+	rig.queue_free()
+
+
+static func _case_retext(res: Dictionary, host: Node) -> void:
+	var tip: HudTooltip = (load("res://Scenes/GUI/HUD/HudTooltip.tscn") as PackedScene).instantiate()
+	var widget: Control = Control.new()
+	host.add_child(tip)
+	host.add_child(widget)
+	tip.attach(widget, "a")
+	tip.retext(widget, "b")
+	tip.retext(widget, "c")
+	TestFixtures.check(res, "retext swaps the text and connects nothing more",
+		tip.text_for(widget) == "c" and widget.mouse_entered.get_connections().size() == 1,
+		"text %s links %d" % [tip.text_for(widget), widget.mouse_entered.get_connections().size()])
+	tip.queue_free()
+	widget.queue_free()

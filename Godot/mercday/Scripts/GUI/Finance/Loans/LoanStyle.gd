@@ -4,6 +4,10 @@ class_name LoanStyle
 #cell. The palette, the fonts and the common builders come from GuiColors and GuiStyle.
 
 const ODDS_CAPTION: String = "Approval Odds"
+#The six term cells of a loan request, shared by the request preview and the confirm dialog.
+const TERM_CAPTIONS: Array[String] = ["Amount", "Term", "Monthly", "First Payment Due", "Interest",
+	"Total Repaid"]
+const TERM_NOTES: Array[bool] = [true, false, true, false, true, true]
 
 
 static func padded(bg: Color, left: int, top: int, right: int, bottom: int) -> StyleBoxFlat:
@@ -63,6 +67,24 @@ static func set_value(node: Control, text: String, amount: int) -> void:
 		(node as NotesLabel).amount = amount
 	else:
 		(node as Label).text = text
+
+
+#Writes the term cells in TERM_CAPTIONS order and returns the texts they show.
+static func write_terms(nodes: Array[Control], amount: int, months: int, monthly: int, first_due: int,
+		interest: int) -> Array[String]:
+	var texts: Array[String] = [TransactionData.grouped(amount), LoanLogic.term_label(months),
+		TransactionData.grouped(monthly), LoanLogic.months_label(first_due), TransactionData.grouped(interest),
+		TransactionData.grouped(amount + interest)]
+	var amounts: Array[int] = [amount, 0, monthly, 0, interest, amount + interest]
+	for i: int in mini(nodes.size(), texts.size()):
+		set_value(nodes[i], texts[i], amounts[i])
+	return texts
+
+
+#The rate label: the percent in its rate colour.
+static func set_rate(label: Label, rate: float, suffix: String = "") -> void:
+	label.text = LoanLogic.percent_text(rate) + suffix
+	label.add_theme_color_override("font_color", LoanLogic.rate_color(rate))
 
 
 #One envoy module: the portrait, the name, the tradition when large, and the fit stars.

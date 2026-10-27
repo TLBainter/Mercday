@@ -4,7 +4,7 @@
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="2"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/stepper_value_box.tres" id="3"]
 [ext_resource type="Script" path="res://Scripts/GUI/Shared/GlyphBevelButton.gd" id="4"]
-[ext_resource type="Script" path="res://Scripts/GUI/Shared/IconRect.gd" id="5"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/GlyphRect.tscn" id="5"]
 
 [node name="QuantityStepper" type="HBoxContainer"]
 theme_override_constants/separation = 8
@@ -14,19 +14,9 @@ script = ExtResource("1")
 custom_minimum_size = Vector2(28, 28)
 script = ExtResource("4")
 
-[node name="Glyph" type="TextureRect" parent="Minus"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("5")
+[node name="Glyph" parent="Minus" instance=ExtResource("5")]
 icon_id = "minus"
 pixel_scale = 2
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)
 
 [node name="ValueBox" type="PanelContainer" parent="."]
 custom_minimum_size = Vector2(56, 28)
@@ -45,16 +35,6 @@ text = "0"
 custom_minimum_size = Vector2(28, 28)
 script = ExtResource("4")
 
-[node name="Glyph" type="TextureRect" parent="Plus"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("5")
+[node name="Glyph" parent="Plus" instance=ExtResource("5")]
 icon_id = "plus"
 pixel_scale = 2
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)

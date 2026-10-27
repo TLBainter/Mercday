@@ -2,21 +2,14 @@
 class_name CompletionPage extends BuilderPage
 
 #Page 4: the Completion cell by Style. Check picks a Checks.tsv check or builds a new one in the CheckBuilder modal;
-#event picks an Events.tsv event with its Event Config, Time and Consequence; timeline edits steps (TimelineEditor).
+#event is EventCompletionPanel; timeline is TimelineCompletionPanel, whose check steps build in the same CheckBuilder.
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
-const CAPTION_WIDTH: float = 150.0
-const ROW_HEIGHT: float = 30.0
-const ROW_GAP: int = 10
-const ITEM_GAP: int = 8
-const TEXT_WIDTH: float = 260.0
 const BUTTON_SIZE: Vector2 = Vector2(150.0, 30.0)
 const CHECK_STYLE: String = ContractRowWriter.CHECK_STYLE
 const CHECK_PREFIX: String = ContractRowWriter.CHECK_PREFIX
 const EVENT_STYLE: String = ContractRowWriter.EVENT_STYLE
 const EVENT_PREFIX: String = ContractRowWriter.EVENT_PREFIX
-const TIMELINE_STYLE: String = "timeline"
+const TIMELINE_STYLE: String = ContractRowWriter.TIMELINE_STYLE
 const NONE_KEY: StringName = &"none"
 const SHEET_PREFIX: String = "sheet:"
 const NEW_PREFIX: String = "new:"
@@ -37,19 +30,13 @@ const DROPPED_TEXT: String = "New check %s dropped"
 const UNKNOWN_TEXT: String = "Check %s is not in Checks.tsv"
 const CASE_TEXT: String = "Check %s is not in Checks.tsv; the sheet has %s, which differs only in letter case"
 const PENDING_TEXT: String = "New check %s will be added to Checks.tsv on Confirm."
-const PLANNED_LABEL: String = "%s (planned)"
-const EVENT_UNKNOWN_TEXT: String = "Event %s is not in Events.tsv"
-const PLANNED_TEXT: String = "Event %s is planned for stage 6; its Events.tsv row does not exist yet"
-const CONFIG_TEXT: String = "Event Config for %s: %s"
 const CONFIG_CLEARED_TEXT: String = "Event Config, Time and Consequence cleared: Style is %s"
-const TIME_TEXT: String = "Time %d minutes cannot be shown in the Time row; it is kept until the row changes"
-const CONSEQUENCE_TEXT: String = "Consequence: bad token %s; the cell is kept until a stepper changes"
 const TIME_DEFAULT: int = CheckSheet.TIME_DEFAULT
 const TIMELINE_EMPTY_TEXT: String = "Add steps: a timeline needs at least 2 steps."
 const TIMELINE_BAD_TEXT: String = "Completion %s cannot be read: %s. It is kept until you press Start over."
 const TIMELINE_ERROR_TEXT: String = "Timeline: %s"
 const STEP_EVENT_UNKNOWN_TEXT: String = "Step %s: event %s is not in Events.tsv"
-const STEP_PLANNED_TEXT: String = "Step %s: event %s is planned for stage 6; its Events.tsv row does not exist yet"
+const STEP_PLANNED_TEXT: String = "Step %s: the Events.tsv row for event %s does not exist yet"
 const STEP_CHECK_UNKNOWN_TEXT: String = "Step %s: check %s is not in Checks.tsv"
 const STALE_ROLE_TEXT: String = "Step %s: role %s is not a contract role on page 1; pick another role."
 const STEP_TIME_TEXT: String = "Step %s: Time %d minutes cannot be shown in the Time row; it is kept until the row changes"
@@ -73,8 +60,8 @@ const TIMELINE_CLEARED_TEXT: String = "Timeline cleared: Style is %s"
 const ROW_CLEARED_TEXT: String = "Time and Consequence cleared: Style is timeline (each step carries its own)"
 
 var check_panel: VBoxContainer = null
-var event_panel: VBoxContainer = null
-var timeline_panel: VBoxContainer = null
+var event_panel: EventCompletionPanel = null
+var timeline_panel: TimelineCompletionPanel = null
 var check_dropdown: ToolOptionDropdown = null
 var build_button: BevelButton = null
 var pending_label: Label = null
@@ -87,26 +74,12 @@ var _pending: Array[String] = []
 var _existing: Array[String] = []
 var _note: String = ""
 var _loading: bool = false
-var _event_dropdown: ToolOptionDropdown = null
-var _config_panel: EventConfigPanel = null
-var _duration: ToolDuration = null
-var _steppers: ConsequenceSteppers = null
-var _event: String = ""
-var _config: String = ""
-var _time: int = 0
-var _consequence: String = ""
-var _event_names: Array[String] = []
 var _timeline: TimelineEditor = null
-#Checks.tsv rows (CheckSheet.WIDTH cells) the timeline's check steps build, one per distinct name (D137).
-var _timeline_checks: Array = []
-var _roles: Array[String] = []
-var _build_index: int = -1
-var _build_old: String = ""
 #Sheet checks this draft edits: the Checks.tsv name -> the edited cells; picks keep them, Confirm writes them all.
 var _edited: Dictionary = {}
 #The Checks.tsv name of the sheet check the open builder edits; "" while no sheet edit is open.
 var _edit_original: String = ""
-#Checks.tsv rows the builder's New... made for Different check (card 896); Confirm adds those a written row names.
+#Checks.tsv rows the builder's New... made for Different check; Confirm adds those a written row names.
 var _opposed_checks: Array = []
 
 
@@ -119,48 +92,36 @@ func _build() -> void:
 	_status = _wrapped("")
 	_status.visible = false
 	body.add_child(_status)
-	check_panel = _panel("CheckPanel")
+	check_panel = _panel(body, "CheckPanel")
 	var row: HBoxContainer = _row(check_panel, "Check")
-	check_dropdown = _dropdown(row)
+	check_dropdown = _dropdown(row, TEXT_WIDTH, true)
 	check_dropdown.option_selected.connect(_on_check_picked)
-	build_button = _button(BUILD_TEXT, &"blue", BUTTON_SIZE)
+	build_button = ToolBevelButton.make_tool(BUILD_TEXT, &"blue", BUTTON_SIZE)
 	build_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	build_button.pressed.connect(_on_build_pressed)
 	row.add_child(build_button)
 	pending_label = _wrapped("")
 	pending_label.visible = false
 	check_panel.add_child(pending_label)
-	event_panel = _panel("EventPanel")
-	var event_row: HBoxContainer = _row(event_panel, "Event")
-	_event_dropdown = _dropdown(event_row)
-	_event_dropdown.option_selected.connect(_on_event_picked)
-	_config_panel = EventConfigPanel.new()
-	_config_panel.visible = false
-	_config_panel.changed.connect(_on_config_changed)
-	event_panel.add_child(_config_panel)
-	var time_row: HBoxContainer = _row(event_panel, "Time")
-	_duration = ToolDuration.new()
-	_duration.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_duration.changed.connect(_on_duration_changed)
-	time_row.add_child(_duration)
-	var consequence_row: HBoxContainer = _row(event_panel, "Consequence")
-	_steppers = ConsequenceSteppers.new()
-	_steppers.changed.connect(_on_steppers_changed)
-	consequence_row.add_child(_steppers)
-	timeline_panel = _panel("TimelinePanel")
-	timeline_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_timeline = TimelineEditor.new()
+	event_panel = EventCompletionPanel.new()
+	event_panel.picked.connect(_on_event_picked)
+	event_panel.edited.connect(_on_event_edited)
+	body.add_child(event_panel)
+	timeline_panel = TimelineCompletionPanel.new()
+	timeline_panel.row_built.connect(_on_timeline_row_built)
+	body.add_child(timeline_panel)
+	_timeline = timeline_panel.editor()
 	_timeline.edited.connect(_on_timeline_edited)
 	_timeline.noted.connect(_on_timeline_noted)
 	_timeline.build_requested.connect(_on_timeline_build)
-	timeline_panel.add_child(_timeline)
-	#GuiModal._ready makes the builder top_level and hides it, so the body does not lay it out.
+	#GuiModal._ready makes the builders top_level and hides them, so the body does not lay them out.
 	#Loaded here, not preloaded: a preload compiles CheckBuilder inside this script's load and crashes the exit.
 	_builder = (load(CheckBuilder.SCENE_PATH) as PackedScene).instantiate() as CheckBuilder
 	_builder.check_built.connect(_on_check_built)
 	_builder.opposed_check_built.connect(_on_opposed_check_built)
 	_builder.cancelled.connect(_on_builder_cancelled)
 	body.add_child(_builder)
+	body.add_child(timeline_panel.mishap_builder())
 	load_draft(ContractDraft.new())
 
 
@@ -169,13 +130,13 @@ func is_complete() -> bool:
 	if _style == CHECK_STYLE:
 		return _pick_key() != NONE_KEY
 	if _style == EVENT_STYLE:
-		return _event != "" and EventConfig.validate(_event, _config) == "" and _bad_token() == ""
+		return event_panel.is_complete()
 	if _style == TIMELINE_STYLE:
-		return _timeline_complete()
+		return timeline_panel.is_complete(_completion)
 	return true
 
 
-#The clear under another Style reaches the draft at the next store_draft; load_draft never notifies (D42).
+#The clear under another Style reaches the draft at the next store_draft; load_draft never notifies.
 func load_draft(draft: ContractDraft) -> void:
 	if body == null:
 		return
@@ -183,61 +144,49 @@ func load_draft(draft: ContractDraft) -> void:
 	_note = ""
 	_style = draft.style.strip_edges()
 	_completion = draft.completion.strip_edges()
-	_config = draft.event_config.strip_edges()
-	_time = draft.time
-	_consequence = draft.consequence.strip_edges()
+	var config: String = draft.event_config.strip_edges()
+	var time: int = draft.time
+	var consequence: String = draft.consequence.strip_edges()
 	_pending.clear()
 	if draft.check_row.size() == CheckSheet.WIDTH:
 		_pending.assign(draft.check_row)
-	_timeline_checks = draft.timeline_checks.duplicate(true)
+	timeline_panel.load_rows(draft.timeline_checks, draft.timeline_mishaps, draft.roles)
 	_opposed_checks = draft.opposed_checks.duplicate(true)
 	_edited = draft.edited_checks.duplicate(true)
 	_edit_original = ""
 	var shown_style: String = _style if _style != "" else "blank"
 	if _style != TIMELINE_STYLE and _timeline_shaped(_completion):
 		_completion = ""
-		_timeline_checks.clear()
+		timeline_panel.clear_rows()
 		_note = TIMELINE_CLEARED_TEXT % shown_style
 	if _style != CHECK_STYLE and (_completion.begins_with(CHECK_PREFIX) or not _pending.is_empty()):
 		_completion = ""
 		_pending.clear()
 		_note = CLEARED_TEXT % shown_style
 	#A stray Event Config under another Style goes with Time and Consequence, and a check pick stays.
-	if _style != EVENT_STYLE and (_completion.begins_with(EVENT_PREFIX) or _config != ""):
+	if _style != EVENT_STYLE and (_completion.begins_with(EVENT_PREFIX) or config != ""):
 		if _completion.begins_with(EVENT_PREFIX):
 			_completion = ""
 			_note = CLEARED_TEXT % shown_style
 		elif _note == "":
 			_note = CONFIG_CLEARED_TEXT % shown_style
-		_config = ""
-		_time = 0
-		_consequence = ""
-	#D139: under timeline each step carries its own Time and Consequence; the check clause above clears neither.
-	if _style == TIMELINE_STYLE and (_time > 0 or _consequence != ""):
-		_time = 0
-		_consequence = ""
+		config = ""
+		time = 0
+		consequence = ""
+	#Under timeline each step carries its own Time and Consequence; the check clause above clears neither.
+	if _style == TIMELINE_STYLE and (time > 0 or consequence != ""):
+		time = 0
+		consequence = ""
 		if _note == "":
 			_note = ROW_CLEARED_TEXT
-	_event = ""
-	if _style == EVENT_STYLE and _completion.begins_with(EVENT_PREFIX):
-		_event = _completion.substr(EVENT_PREFIX.length()).strip_edges()
-		if _event != "":
-			_completion = EVENT_PREFIX + _event
-	#The duration cannot show 0, so an event row with no time takes the default the row then shows.
-	if _event != "" and _time <= 0:
-		_time = TIME_DEFAULT
+	event_panel.load(_completion if _style == EVENT_STYLE else "", config, time, consequence)
+	if _style == EVENT_STYLE:
+		_completion = event_panel.cell()
 	_existing = ContractBuilderData.check_names()
-	_event_names = ContractBuilderData.event_names()
-	_roles = _offered_roles(draft.roles)
 	_sync_timeline()
 	_timeline.load(_completion if _style == TIMELINE_STYLE else "")
-	#The widgets are set before the status, which compares the minutes the duration shows with _time.
-	_duration.set_minutes(_time)
-	_steppers.set_values(CheckSheet.parse_consequence(_consequence))
-	_steppers.set_scopes(CheckSheet.parse_consequence_scopes(_consequence))
 	_show_style()
 	_refresh_check_panel()
-	_refresh_event_panel()
 	_loading = false
 
 
@@ -246,10 +195,12 @@ func store_draft(draft: ContractDraft) -> void:
 		return
 	draft.completion = _completion
 	draft.check_row = _pending.duplicate()
-	draft.event_config = _config
-	draft.time = _time
-	draft.consequence = _consequence
-	draft.timeline_checks = _kept_timeline_checks()
+	draft.event_config = event_panel.config_text()
+	draft.time = event_panel.time_minutes()
+	draft.consequence = event_panel.consequence_text()
+	var cell: String = _completion if _style == TIMELINE_STYLE else ""
+	draft.timeline_checks = timeline_panel.kept_rows("check", cell)
+	draft.timeline_mishaps = timeline_panel.kept_rows("mishap", cell)
 	draft.opposed_checks = _opposed_checks.duplicate(true)
 	draft.edited_checks = _edited.duplicate(true)
 
@@ -260,6 +211,17 @@ func pick(key: StringName) -> void:
 
 func press_build() -> void:
 	build_button.pressed.emit()
+
+
+#Selects the first mishap step and opens its builder as the step's button does; false when no step is a mishap.
+func open_first_mishap_builder() -> bool:
+	var steps: Array = _timeline.steps()
+	for i: int in range(steps.size()):
+		if (steps[i] as TimelineGrammar.Step).kind == "mishap":
+			_timeline.select_step(i)
+			_on_timeline_build(i)
+			return timeline_panel.mishap_builder().is_open()
+	return false
 
 
 func builder() -> CheckBuilder:
@@ -278,52 +240,8 @@ func status_text() -> String:
 	return _status.text if _status != null else ""
 
 
-func event_dropdown() -> ToolOptionDropdown:
-	return _event_dropdown
-
-
-func config_panel() -> EventConfigPanel:
-	return _config_panel
-
-
-func duration() -> ToolDuration:
-	return _duration
-
-
-func steppers() -> ConsequenceSteppers:
-	return _steppers
-
-
-func event_text() -> String:
-	return _event
-
-
-func config_text() -> String:
-	return _config
-
-
-func time_minutes() -> int:
-	return _time
-
-
-func consequence_text() -> String:
-	return _consequence
-
-
-func timeline() -> TimelineEditor:
-	return _timeline
-
-
-func timeline_checks() -> Array:
-	return _timeline_checks.duplicate(true)
-
-
 func edited_checks() -> Dictionary:
 	return _edited.duplicate(true)
-
-
-func pick_event(key: StringName) -> void:
-	_event_dropdown.select(key, true)
 
 
 func _show_style() -> void:
@@ -379,7 +297,7 @@ func _show_status() -> void:
 		if String(_pick_key()).begins_with(UNKNOWN_PREFIX):
 			lines.append(_unknown_text(_check_name()))
 	elif _style == EVENT_STYLE:
-		lines.append_array(_event_lines())
+		lines.append_array(event_panel.lines())
 	elif _style == TIMELINE_STYLE:
 		lines.append_array(_timeline.lines())
 		if lines.is_empty():
@@ -445,8 +363,7 @@ func _sync_timeline() -> void:
 			sheet.append(new_name)
 		touched.append(original)
 		touched.append(new_name)
-	_timeline.set_edited_names(touched)
-	_timeline.set_sources(_event_options(), sheet, _timeline_names(), _roles)
+	timeline_panel.set_sources(event_panel.event_options(), sheet, touched)
 
 
 #The names a sheet edit of original may not take: every sheet name but its own, the other edits' new names and extra.
@@ -469,71 +386,6 @@ func _edit_row(original: String) -> Array[String]:
 	else:
 		row = ContractBuilderData.check_row(original)
 	return row
-
-
-#Sheet and planned events are keyed by the plain name, so an Events.tsv row named none shares the key of the (none) option.
-func _refresh_event_panel() -> void:
-	var opts: Array[Dictionary] = _event_options()
-	var key: StringName = _event_key()
-	if _is_unknown_event():
-		opts.append({"key": key, "label": MISSING_LABEL % _event})
-	_event_dropdown.set_options(opts)
-	_event_dropdown.select(key, false)
-	_config_panel.show_event(_event, _config)
-	_config_panel.visible = _event != ""
-	_show_status()
-
-
-#NONE, the sheet events and the planned events (D160); each caller appends its own loaded unknown name.
-func _event_options() -> Array[Dictionary]:
-	var opts: Array[Dictionary] = [{"key": NONE_KEY, "label": NONE_LABEL}]
-	for sheet_name: String in _event_names:
-		opts.append({"key": StringName(sheet_name), "label": sheet_name})
-	for planned: String in EventConfig.PLANNED:
-		if not _event_names.has(planned):
-			opts.append({"key": StringName(planned), "label": PLANNED_LABEL % planned})
-	return opts
-
-
-func _event_key() -> StringName:
-	if _event == "":
-		return NONE_KEY
-	if _is_unknown_event():
-		return StringName(UNKNOWN_PREFIX + _event)
-	return StringName(_event)
-
-
-#Decided by the name lists, so an Events.tsv row named unknown:X keeps its plain key and shows no status line.
-func _is_unknown_event() -> bool:
-	return _event != "" and not _event_names.has(_event) and not EventConfig.PLANNED.has(_event)
-
-
-#Unknown and planned events count as complete; a loaded Event Config the event cannot take or a bad Consequence does not.
-func _event_lines() -> Array[String]:
-	var lines: Array[String] = []
-	if _event == "" and _completion != "":
-		lines.append(ContractRowWriter.EVENT_COMPLETION_EXPECTED % _completion)
-	elif _is_unknown_event():
-		lines.append(EVENT_UNKNOWN_TEXT % _event)
-	elif _event != "" and not _event_names.has(_event):
-		lines.append(PLANNED_TEXT % _event)
-	var reason: String = EventConfig.validate(_event, _config) if _event != "" else ""
-	if reason != "":
-		lines.append(CONFIG_TEXT % [_event, reason])
-	if _time > 0 and _duration.minutes() != _time:
-		lines.append(TIME_TEXT % _time)
-	var token: String = _bad_token()
-	if token != "":
-		lines.append(CONSEQUENCE_TEXT % token)
-	return lines
-
-
-#The first Consequence token ContractRowWriter refuses, else ""; the steppers cannot show such a token.
-func _bad_token() -> String:
-	for token: String in TsvReader.split_field(_consequence):
-		if not ContractDataValidator.consequence_token_ok(token):
-			return token
-	return ""
 
 
 func _check_name() -> String:
@@ -577,49 +429,18 @@ func _on_check_picked(key: StringName) -> void:
 	notify_changed()
 
 
-#Time and Consequence stay as they are on every pick; a new event starts from its default Event Config.
-func _on_event_picked(key: StringName) -> void:
-	if _loading or key == _event_key():
-		return
-	var picked: String = String(key)
-	if key == NONE_KEY:
-		_event = ""
-		_config = ""
-		_completion = ""
-	elif _event_names.has(picked) or EventConfig.PLANNED.has(picked):
-		_event = picked
-		_completion = EVENT_PREFIX + picked
-		_config = EventConfig.default_cell(picked)
-		if _time <= 0:
-			_time = _duration.minutes()
-	else:
-		return
-	_note = ""
-	_refresh_event_panel()
-	notify_changed()
-
-
-func _on_config_changed() -> void:
-	if _loading:
-		return
-	_config = _config_panel.config()
+func _on_event_picked(cell: String) -> void:
+	_completion = cell
 	_note = ""
 	_show_status()
 	notify_changed()
 
 
-func _on_duration_changed() -> void:
+func _on_event_edited(clears_note: bool) -> void:
 	if _loading:
 		return
-	_time = _duration.minutes()
-	_show_status()
-	notify_changed()
-
-
-func _on_steppers_changed() -> void:
-	if _loading:
-		return
-	_consequence = CheckSheet.format_consequence(_steppers.values(), _steppers.scopes())
+	if clears_note:
+		_note = ""
 	_show_status()
 	notify_changed()
 
@@ -637,37 +458,31 @@ func _on_build_pressed() -> void:
 	build_button.release_focus()
 
 
-#A step's Build new or Edit new (D162): taken names are the sheet names and every other pending timeline check.
+#A step's Build new or Edit new: taken names are the sheet names and every other pending timeline check.
 func _on_timeline_build(index: int) -> void:
-	if _builder.is_open() or index < 0 or index >= _timeline.steps().size():
+	if _builder.is_open() or timeline_panel.mishap_builder().is_open() or index < 0 or index >= _timeline.steps().size():
 		return
-	var step_name: String = (_timeline.steps()[index] as TimelineGrammar.Step).name
-	_build_index = index
-	_build_old = step_name if _timeline_names().has(step_name) else ""
-	_edit_original = _edit_source(step_name) if _build_old == "" and step_name != "" else ""
+	var step: TimelineGrammar.Step = _timeline.steps()[index]
+	var step_name: String = step.name
+	if step.kind == "mishap":
+		_edit_original = ""
+		timeline_panel.open_mishap_builder(index, step_name)
+		return
+	var build_old: String = step_name if timeline_panel.check_names().has(step_name) else ""
+	_edit_original = _edit_source(step_name) if build_old == "" and step_name != "" else ""
 	if _edit_original != "":
-		_build_old = step_name
-		_present_builder(_edit_taken(_edit_original, _timeline_names()), _edit_row(_edit_original), true)
+		timeline_panel.begin_build(index, step_name)
+		_present_builder(_edit_taken(_edit_original, timeline_panel.check_names()), _edit_row(_edit_original), true)
 		return
+	timeline_panel.begin_build(index, build_old)
 	var taken: Array[String] = _edit_taken("", [])
-	var row: Array[String] = []
-	for pending_row: Variant in _timeline_checks:
-		var cells: Array = pending_row
-		var check_name: String = String(cells[CheckSheet.NAME]).strip_edges()
-		if _build_old != "" and check_name == _build_old and row.is_empty():
-			row.assign(cells)
-		else:
-			taken.append(check_name)
-	_present_builder(taken, row, true)
+	_present_builder(taken, timeline_panel.own_check_row(taken), true)
 
 
 func _present_builder(taken: Array[String], row: Array[String], step_rule: bool) -> void:
 	_builder.set_taken_names(taken)
 	_builder.set_extra_name_rule(step_rule)
-	_builder.set_attributes(ContractBuilderData.attribute_names())
-	_builder.set_circumstances(ContractBuilderData.circumstance_rows())
-	_builder.set_knowledges(ContractBuilderData.knowledge_rows())
-	_builder.set_tools(ContractBuilderData.tool_rows())
+	_feed_sources(_builder)
 	_builder.set_traditions(ContractBuilderData.tradition_names())
 	var own: Array[String] = [_edit_original]
 	if row.size() == CheckSheet.WIDTH:
@@ -680,6 +495,14 @@ func _present_builder(taken: Array[String], row: Array[String], step_rule: bool)
 	_builder.present()
 
 
+#CheckBuilder and MishapBuilder both take these sheet sources.
+static func _feed_sources(builder: Variant) -> void:
+	builder.set_attributes(ContractBuilderData.attribute_names())
+	builder.set_circumstances(ContractBuilderData.circumstance_rows())
+	builder.set_knowledges(ContractBuilderData.knowledge_rows())
+	builder.set_tools(ContractBuilderData.tool_rows())
+
+
 #Different check offers the sheet checks, edited names, the pending, timeline and opposed rows, minus own names.
 func _offered_checks(own: Array[String]) -> Array[String]:
 	var names: Array[String] = []
@@ -687,7 +510,7 @@ func _offered_checks(own: Array[String]) -> Array[String]:
 	for original: String in _edited:
 		names.append(_edited_name(original))
 	names.append(_pending_name())
-	names.append_array(_timeline_names())
+	names.append_array(timeline_panel.check_names())
 	for row: Variant in _opposed_checks:
 		names.append(String((row as Array)[CheckSheet.NAME]).strip_edges())
 	var out: Array[String] = []
@@ -740,9 +563,7 @@ func _on_sheet_check_built(cells: Array[String]) -> void:
 	var new_name: String = cells[CheckSheet.NAME].strip_edges()
 	if _style == TIMELINE_STYLE:
 		_sync_timeline()
-		if new_name != _build_old:
-			_timeline.apply_built(_build_index, new_name, _build_old)
-		else:
+		if not timeline_panel.rename_built(new_name):
 			notify_changed()
 		_show_status()
 		return
@@ -753,17 +574,10 @@ func _on_sheet_check_built(cells: Array[String]) -> void:
 
 
 func _on_timeline_check_built(cells: Array[String]) -> void:
-	var check_name: String = cells[CheckSheet.NAME].strip_edges()
-	var replaced: bool = false
-	for i: int in range(_timeline_checks.size()):
-		var row: Array = _timeline_checks[i]
-		if _build_old != "" and String(row[CheckSheet.NAME]).strip_edges() == _build_old:
-			_timeline_checks[i] = cells.duplicate()
-			replaced = true
-			break
-	if not replaced:
-		_timeline_checks.append(cells.duplicate())
-	_timeline.apply_built(_build_index, check_name, _build_old)
+	timeline_panel.add_check(cells)
+
+
+func _on_timeline_row_built() -> void:
 	_sync_timeline()
 	_show_status()
 
@@ -784,105 +598,16 @@ func _on_timeline_noted(note: String) -> void:
 	_show_status()
 
 
-#A blank cell is incomplete; unknown event and check names pass (D157); a role off the offered list does not (D144).
-func _timeline_complete() -> bool:
-	if _completion == "" or TimelineGrammar.error(_completion) != "":
-		return false
-	for step: TimelineGrammar.Step in TimelineGrammar.parse(_completion):
-		if step.role != "" and not _roles.has(step.role):
-			return false
-	return true
-
-
-#Not blank, holds "=" and ":", and starts with neither check: nor event: (D153).
+#Not blank, holds "=" and ":", and starts with neither check: nor event:.
 static func _timeline_shaped(cell: String) -> bool:
 	if cell == "" or cell.begins_with(CHECK_PREFIX) or cell.begins_with(EVENT_PREFIX):
 		return false
 	return cell.contains("=") and cell.contains(":")
 
 
-#Leader and Support, then the draft roles CDV knows, in draft order (D144, OP:428-435).
-static func _offered_roles(draft_roles: Array[String]) -> Array[String]:
-	var out: Array[String] = []
-	out.assign(OverviewPage.FIXED_ROLES)
-	for role: String in draft_roles:
-		if ContractDataValidator.ROLES.has(role) and not out.has(role):
-			out.append(role)
-	return out
-
-
-func _timeline_names() -> Array[String]:
-	var out: Array[String] = []
-	for row: Variant in _timeline_checks:
-		var cells: Array = row
-		var check_name: String = String(cells[CheckSheet.NAME]).strip_edges()
-		if check_name != "" and not out.has(check_name):
-			out.append(check_name)
-	return out
-
-
-#Rows no check step names are dropped, except while an unreadable timeline cell is kept (D148).
-func _kept_timeline_checks() -> Array:
-	if _style == TIMELINE_STYLE and _completion != "" and TimelineGrammar.syntax_error(_completion) != "":
-		return _timeline_checks.duplicate(true)
-	var named: Array[String] = []
-	if _style == TIMELINE_STYLE:
-		for step: TimelineGrammar.Step in TimelineGrammar.parse(_completion):
-			if step.kind == "check" and step.name != "":
-				named.append(step.name)
-	var out: Array = []
-	for row: Variant in _timeline_checks:
-		var cells: Array = row
-		if named.has(String(cells[CheckSheet.NAME]).strip_edges()):
-			out.append(cells.duplicate())
-	return out
-
-
-#Cancel, the close button and Esc keep the completion and the pending check; nothing notifies (D54).
+#Cancel, the close button and Esc keep the completion and the pending check; nothing notifies.
 func _on_builder_cancelled() -> void:
 	_edit_original = ""
-
-
-func _panel(title: String) -> VBoxContainer:
-	var panel: VBoxContainer = VBoxContainer.new()
-	panel.name = title
-	panel.add_theme_constant_override(&"separation", ROW_GAP)
-	panel.visible = false
-	body.add_child(panel)
-	return panel
-
-
-func _row(parent: VBoxContainer, caption: String) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", ITEM_GAP)
-	parent.add_child(row)
-	var label: Label = _label(caption, &"CaptionLabel")
-	label.custom_minimum_size = Vector2(CAPTION_WIDTH, ROW_HEIGHT)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(label)
-	return row
-
-
-func _button(text: String, look: StringName, wanted: Vector2) -> BevelButton:
-	var button: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	button.text = text
-	button.kind = look
-	button.min_size = wanted
-	button.custom_minimum_size = wanted
-	return button
-
-
-#The toggle is widened before the dropdown enters the tree; its scene minimum is 92 px with clipped text.
-func _dropdown(row: HBoxContainer) -> ToolOptionDropdown:
-	var dropdown: ToolOptionDropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
-	var toggle: Control = dropdown.get_node(^"Toggle") as Control
-	toggle.custom_minimum_size = Vector2(TEXT_WIDTH, ROW_HEIGHT)
-	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dropdown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(dropdown)
-	return dropdown
 
 
 func _wrapped(text: String) -> Label:

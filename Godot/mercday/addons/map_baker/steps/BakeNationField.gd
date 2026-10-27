@@ -16,8 +16,6 @@ var _id: PackedByteArray = PackedByteArray()
 
 
 func _init() -> void:
-	step_name = &"BakeNationField"
-	stage = STAGE
 	inputs = PackedStringArray(["block_nation"])
 	outputs = PackedStringArray(["nation_field"])
 

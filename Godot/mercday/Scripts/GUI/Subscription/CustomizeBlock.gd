@@ -214,10 +214,14 @@ func alpha_value() -> float:
 	return 1.0 if _usable else DIM_ALPHA
 
 
-#The fill of one tier chunk: its own rank colour when owned, else the empty tube colour.
 func pip_color(i: int) -> Color:
-	if i < _tier:
-		return GuiColors.tier_color(i, _max)
+	return chunk_color(i, _tier, _max)
+
+
+#The fill of tier chunk i of top with tier owned: its own rank colour when owned, else the empty tube colour.
+static func chunk_color(i: int, tier: int, top: int) -> Color:
+	if i < tier:
+		return GuiColors.tier_color(i, top)
 	return CHUNK_BG
 
 
@@ -237,23 +241,17 @@ func pip_glow(i: int) -> float:
 #The click a headless run makes; a drag on the canvas suppresses the real one. A dimmed module plays the Bad Click cue.
 func press() -> void:
 	if not _usable:
-		if not is_base() and not _tree_panning():
+		if not is_base() and not _ask_tree(&"is_dragging"):
 			UiSfx.play_disabled_press(self)
 		return
 	pressed_block.emit(upgrade_id)
 
 
-#The SkillTree two parents up reports a pan; read by method name, since a SkillTree type here would close a
-#preload loop through TreeCanvas.tscn and CustomizeBlock.tscn.
-func _tree_panning() -> bool:
+#Asks the SkillTree two parents up, is_dragging for a pan or hover_blocked for a popover or drag; read by
+#method name, so the block holds no SkillTree type.
+func _ask_tree(method: StringName) -> bool:
 	var tree: Node = null if get_parent() == null else get_parent().get_parent()
-	return tree != null and tree.has_method(&"is_dragging") and bool(tree.call(&"is_dragging"))
-
-
-#True while the tree has a popover open or a drag under way; read by method name for the same reason.
-func _tree_hover_blocked() -> bool:
-	var tree: Node = null if get_parent() == null else get_parent().get_parent()
-	return tree != null and tree.has_method(&"hover_blocked") and bool(tree.call(&"hover_blocked"))
+	return tree != null and tree.has_method(method) and bool(tree.call(method))
 
 
 func _apply_cursor() -> void:
@@ -270,7 +268,7 @@ func _on_hover(on: bool) -> void:
 	_hovered = on
 	if not on:
 		_down = false
-	elif not _usable and not is_base() and not _tree_panning() and not _tree_hover_blocked():
+	elif not _usable and not is_base() and not _ask_tree(&"is_dragging") and not _ask_tree(&"hover_blocked"):
 		UiSfx.play_disabled_hover(self)
 	queue_redraw()
 
@@ -333,7 +331,7 @@ func _draw_icon(side: float, a: float) -> void:
 	var at: Vector2 = Vector2((side - span) / 2.0,
 		(side - span) / 2.0 if is_base() else ICON_TOP)
 	if is_base():
-		Icons.draw_texture(self, Icons.baked("mercday", ICON_SCALE, Icons.MODE_GRAY), at, 1,
+		Icons.draw_texture(self, Icons.baked(TreeIcons.id_of(BASE_ID), ICON_SCALE, Icons.MODE_GRAY), at, 1,
 			Color(tint.r, tint.g, tint.b, a))
 		return
 	var icon_id: String = TreeIcons.id_of(upgrade_id)

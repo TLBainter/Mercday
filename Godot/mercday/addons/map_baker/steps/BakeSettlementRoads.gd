@@ -8,8 +8,6 @@ const SS_KEY := "src/settlement-sites.json"
 const K: float = MapConst.TEXEL_K
 
 func _init() -> void:
-	step_name = &"BakeSettlementRoads"
-	stage = STAGE
 	inputs = PackedStringArray(["settle_layout", SS_KEY])
 	outputs = PackedStringArray(["paint", "settle_paint"])
 
@@ -50,7 +48,7 @@ func run(ctx: MapBakeContext) -> bool:
 	ctx.log("BakeSettlementRoads: streets %d codes %d" % [n_st, g.paint_codes.size()])
 	return not ctx.failed
 
-#Every cell the polyline touches; a width 4 street also takes the cell 2 px across its heading (MS:188 main road).
+#Every cell the polyline touches; a width 4 street also takes the cell 2 px across its heading.
 static func paint_street(g: SettlementGrid, pts: Array, w: int, code: int) -> void:
 	var n: int = pts.size() >> 1
 	var across: Vector2i = Vector2i(0, 2)

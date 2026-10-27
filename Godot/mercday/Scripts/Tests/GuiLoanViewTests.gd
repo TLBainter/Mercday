@@ -5,14 +5,14 @@ class_name GuiLoanViewTests
 #goes through the public helper the button of that control calls.
 
 const RICH: int = 9000
-const OFFER_1: int = 101
-const OFFER_2: int = 102
-const OFFER_3: int = 103
-const OFFER_4: int = 104
-const LOAN_1: int = GuiLoanTests.LOAN_1
-const LOAN_2: int = GuiLoanTests.LOAN_2
-const CLOSED_1: int = GuiLoanTests.CLOSED_1
-const CLOSED_2: int = GuiLoanTests.CLOSED_2
+const OFFER_1: int = LoanFixtures.OFFER_1
+const OFFER_2: int = LoanFixtures.OFFER_2
+const OFFER_3: int = LoanFixtures.OFFER_3
+const OFFER_4: int = LoanFixtures.OFFER_4
+const LOAN_1: int = LoanFixtures.LOAN_1
+const LOAN_2: int = LoanFixtures.LOAN_2
+const CLOSED_1: int = LoanFixtures.CLOSED_1
+const CLOSED_2: int = LoanFixtures.CLOSED_2
 const CENTRE_TOLERANCE: float = 1.0
 
 
@@ -65,7 +65,7 @@ static func run(host: Node) -> bool:
 
 #Moves the clock to one minute past the deadline of the offer and ticks the manager.
 static func _expire_offer(offer_id: int) -> void:
-	GuiLoanTests._tick_at(int(FinanceManager.offer(offer_id)["expires_minute"]) + 1)
+	LoanFixtures.tick_at(int(FinanceManager.offer(offer_id)["expires_minute"]) + 1)
 
 
 static func _spawn(host: Node, path: String) -> Node:
@@ -93,6 +93,14 @@ static func _row_for(view: StringName, id: int) -> Dictionary:
 	return {}
 
 
+#The one request row of the pending view.
+static func _request_row() -> Dictionary:
+	for row: Dictionary in _rows_of(LoanRows.VIEW_PENDING, true):
+		if StringName(row["kind"]) == LoanRows.KIND_REQUEST:
+			return row
+	return {}
+
+
 static func _ids(rows: Array[Dictionary]) -> Array[int]:
 	var out: Array[int] = []
 	for row: Dictionary in rows:
@@ -106,7 +114,7 @@ static func _snap() -> Dictionary:
 		"away_hours": 124, "away": "Offer expected in 5 Days, 4 Hours"}
 
 
-#Case 1: the shared style of the page and the glyphs it draws itself.
+#The shared style of the page and the glyphs it draws itself.
 static func _case_style(res: Dictionary) -> void:
 	var button: Button = LoanStyle.button("Pay Off", GuiColors.GREEN, GuiColors.INK, 38.0)
 	TestFixtures.check(res, "a page button takes the height it is asked for",
@@ -145,9 +153,9 @@ static func _case_style(res: Dictionary) -> void:
 		"%s" % [portrait.custom_minimum_size if portrait != null else Vector2.ZERO])
 
 
-#Case 2: one offer as the list reads it.
+#One offer as the list reads it.
 static func _case_rows_offer(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var pending: Array[Dictionary] = _rows_of(LoanRows.VIEW_PENDING, true)
 	TestFixtures.check(res, "the pending view holds one row per open offer",
 		pending.size() == 4, "%d rows" % pending.size())
@@ -176,11 +184,11 @@ static func _case_rows_offer(res: Dictionary) -> void:
 		and int(metrics["duration"]) == 6, "%s" % [metrics])
 
 
-#Case 3: a request an envoy is still carrying.
+#A request an envoy is still carrying.
 static func _case_rows_request(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
-	var team: Array[int] = GuiLoanTests._uids(1)
-	var request: Dictionary = GuiLoanTests._request("Lender 5", team, 25)
+	LoanFixtures.fresh_seeded()
+	var team: Array[int] = LoanFixtures.uids(1)
+	var request: Dictionary = LoanFixtures.request("Lender 5", team, 25)
 	var sent: bool = FinanceManager.request_loan(request)
 	TestFixtures.check(res, "a request the envoys carry joins the pending view",
 		sent and _rows_of(LoanRows.VIEW_PENDING, true).size() == 5,
@@ -188,11 +196,7 @@ static func _case_rows_request(res: Dictionary) -> void:
 	TestFixtures.check(res, "hiding the requests leaves the offers alone",
 		_rows_of(LoanRows.VIEW_PENDING, false).size() == 4,
 		"%d rows" % _rows_of(LoanRows.VIEW_PENDING, false).size())
-	var row: Dictionary = {}
-	for item: Dictionary in _rows_of(LoanRows.VIEW_PENDING, true):
-		if StringName(item["kind"]) == LoanRows.KIND_REQUEST:
-			row = item
-			break
+	var row: Dictionary = _request_row()
 	var text: Dictionary = row["text"] as Dictionary
 	TestFixtures.check(res, "a request row prints the approval odds it was sent with",
 		String(text["odds"]) == "%d%%" % int(request["odds"]), String(text["odds"]))
@@ -208,9 +212,9 @@ static func _case_rows_request(res: Dictionary) -> void:
 		as Dictionary)["team"]) == LoanRows.NO_TEAM_TEXT, "no envoy")
 
 
-#Case 4: a loan the guild is paying off.
+#A loan the guild is paying off.
 static func _case_rows_active(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var rows: Array[Dictionary] = _rows_of(LoanRows.VIEW_ACTIVE, true)
 	TestFixtures.check(res, "the active view holds one row per running loan",
 		rows.size() == 2, "%d rows" % rows.size())
@@ -239,9 +243,9 @@ static func _case_rows_active(res: Dictionary) -> void:
 		"%d to close" % int(second["payoff"]))
 
 
-#Case 5: a loan that is over.
+#A loan that is over.
 static func _case_rows_closed(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var rows: Array[Dictionary] = _rows_of(LoanRows.VIEW_CLOSED, true)
 	TestFixtures.check(res, "the closed view holds one row per loan that ended",
 		rows.size() == 2, "%d rows" % rows.size())
@@ -261,9 +265,9 @@ static func _case_rows_closed(res: Dictionary) -> void:
 		String((early["text"] as Dictionary)["progress"]))
 
 
-#Case 5b: an offer that has expired, as the row and the two-pass sort read it.
+#An offer that has expired, as the row and the two-pass sort read it.
 static func _case_rows_expired(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	_expire_offer(OFFER_3)
 	var row: Dictionary = _row_for(LoanRows.VIEW_PENDING, OFFER_3)
 	TestFixtures.check(res, "an expired offer row is marked expired",
@@ -288,9 +292,9 @@ static func _case_rows_expired(res: Dictionary) -> void:
 		"%s" % [_ids(up)])
 
 
-#Case 6: the caps the filters take from the view they are shown over.
+#The caps the filters take from the view they are shown over.
 static func _case_caps(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var caps: Dictionary = LoanRows.caps(_rows_of(LoanRows.VIEW_PENDING, true))
 	TestFixtures.check(res, "a cap is the highest value of the view rounded up to the step",
 		is_equal_approx(float(caps["monthly"]), 310.0)
@@ -313,9 +317,9 @@ static func _case_caps(res: Dictionary) -> void:
 		is_equal_approx(clamped.x, 50.0) and is_equal_approx(clamped.y, 180.0), "%s" % [clamped])
 
 
-#Case 7: what the filters keep and what the sort does with it.
+#What the filters keep and what the sort does with it.
 static func _case_filters(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var base: Array[Dictionary] = _rows_of(LoanRows.VIEW_PENDING, true)
 	var caps: Dictionary = LoanRows.caps(base)
 	var narrow: Dictionary = {"monthly": Vector2(0.0, 200.0)}
@@ -356,9 +360,9 @@ static func _case_filters(res: Dictionary) -> void:
 		== LoanRows.VIEW_ACTIVE, "active")
 
 
-#Case 8: the three ways the list sorts.
+#The three ways the list sorts.
 static func _case_sort(res: Dictionary) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var base: Array[Dictionary] = _rows_of(LoanRows.VIEW_PENDING, true)
 	var caps: Dictionary = LoanRows.caps(base)
 	var down: Array[Dictionary] = LoanRows.apply(base, {}, caps, "monthly", true)
@@ -386,7 +390,7 @@ static func _case_sort(res: Dictionary) -> void:
 		"%d labels" % LoanRows.SORT_LABELS.size())
 
 
-#Case 9: the change cell of the offer table.
+#The change cell of the offer table.
 static func _case_change(res: Dictionary) -> void:
 	var better: Dictionary = LoanLogic.change_row(1000.0, 1200.0, 1)
 	TestFixtures.check(res, "more notes than asked for is good news with a full arrow",
@@ -426,16 +430,16 @@ static func _case_change(res: Dictionary) -> void:
 		"%s" % [LoanLogic.deadline_color(8.0)])
 
 
-#Case 10: the card of an offer.
+#The card of an offer.
 static func _case_card_offer(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(_row_for(LoanRows.VIEW_PENDING, OFFER_1))
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "an offer card knows the offer it draws",
 		card.kind() == LoanRows.KIND_OFFER and card.row_id() == OFFER_1,
 		"%s %d" % [card.kind(), card.row_id()])
-	TestFixtures.check(res, "an offer card carries four cells in the prototype order",
+	TestFixtures.check(res, "an offer card carries four cells, Offered first and Offer Expires In last",
 		card.cell_count() == 4 and card.cell_caption(0) == "Offered"
 		and card.cell_caption(3) == "Offer Expires In", "%d cells" % card.cell_count())
 	TestFixtures.check(res, "the offered amount is green",
@@ -470,9 +474,9 @@ static func _case_card_offer(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 10b: the card of an offer that has expired.
+#The card of an offer that has expired.
 static func _case_card_expired(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	_expire_offer(OFFER_3)
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(_row_for(LoanRows.VIEW_PENDING, OFFER_3))
@@ -499,15 +503,12 @@ static func _case_card_expired(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 11: the card of a request.
+#The card of a request.
 static func _case_card_request(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
-	var team: Array[int] = GuiLoanTests._uids(2)
-	FinanceManager.request_loan(GuiLoanTests._request("Lender 5", team, 25))
-	var row: Dictionary = {}
-	for item: Dictionary in _rows_of(LoanRows.VIEW_PENDING, true):
-		if StringName(item["kind"]) == LoanRows.KIND_REQUEST:
-			row = item
+	LoanFixtures.fresh_seeded()
+	var team: Array[int] = LoanFixtures.uids(2)
+	FinanceManager.request_loan(LoanFixtures.request("Lender 5", team, 25))
+	var row: Dictionary = _request_row()
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(row)
 	await TestFixtures.frames(host, 1)
@@ -536,9 +537,9 @@ static func _case_card_request(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 12: the card of a running loan.
+#The card of a running loan.
 static func _case_card_active(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(_row_for(LoanRows.VIEW_ACTIVE, LOAN_1))
 	await TestFixtures.frames(host, 1)
@@ -572,9 +573,9 @@ static func _case_card_active(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 13: the card of a loan that ended.
+#The card of a loan that ended.
 static func _case_card_closed(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(_row_for(LoanRows.VIEW_CLOSED, CLOSED_1))
 	await TestFixtures.frames(host, 1)
@@ -593,9 +594,9 @@ static func _case_card_closed(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 13b: the button column of a card centres on the content of the card.
+#The button column of a card centres on the content of the card.
 static func _case_card_column(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var card: LoanCard = _spawn(host, LoanCard.SCENE_PATH) as LoanCard
 	card.set_row(_row_for(LoanRows.VIEW_ACTIVE, LOAN_1))
 	await TestFixtures.frames(host, 2)
@@ -623,9 +624,9 @@ static func _case_card_column(res: Dictionary, host: Node) -> void:
 	await _drop(host, card)
 
 
-#Case 14: the payment strip and the panel it opens under the pointer.
+#The payment strip and the panel it opens under the pointer.
 static func _case_strip(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var strip := LoanPaymentCells.new()
 	host.add_child(strip)
 	await TestFixtures.frames(host, 1)
@@ -664,9 +665,9 @@ static func _case_strip(res: Dictionary, host: Node) -> void:
 	await _drop(host, strip)
 
 
-#Case 15: the filter popup.
+#The filter popup.
 static func _case_popup(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var popup: LoanFilterPopup = _spawn(host, LoanFilterPopup.SCENE_PATH) as LoanFilterPopup
 	await TestFixtures.frames(host, 1)
 	var caps: Dictionary = LoanRows.caps(_rows_of(LoanRows.VIEW_ACTIVE, true))
@@ -674,7 +675,7 @@ static func _case_popup(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the popup holds one block per filter",
 		popup.filter_count() == LoanRows.FILTER_DEFS.size()
 		and popup.row_label("monthly") == "Monthly Payment", "%d blocks" % popup.filter_count())
-	TestFixtures.check(res, "the popup is as wide as the prototype popup",
+	TestFixtures.check(res, "the popup is LoanFilterPopup.WIDTH wide",
 		is_equal_approx(popup.custom_minimum_size.x, LoanFilterPopup.WIDTH),
 		"%f wide" % popup.custom_minimum_size.x)
 	TestFixtures.check(res, "each block reads its whole span before it is touched",
@@ -710,9 +711,9 @@ static func _case_popup(res: Dictionary, host: Node) -> void:
 	await _drop(host, popup)
 
 
-#Case 16: the shared window shell, through the confirm of a request.
+#The shared window shell, through the confirm of a request.
 static func _case_shell(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var window: LoanRequestConfirm = _spawn(host,
 		LoanRequestConfirm.SCENE_PATH) as LoanRequestConfirm
 	await TestFixtures.frames(host, 1)
@@ -724,7 +725,7 @@ static func _case_shell(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the close button of the confirm cancels",
 		window.close_button.tooltip_text == LoanRequestConfirm.CANCEL_TEXT,
 		window.close_button.tooltip_text)
-	TestFixtures.check(res, "the confirm is as wide as the prototype window",
+	TestFixtures.check(res, "the confirm is 600 px wide",
 		is_equal_approx(window.box.custom_minimum_size.x, 600.0),
 		"%f wide" % window.box.custom_minimum_size.x)
 	window.open_for(_snap())
@@ -784,7 +785,7 @@ static func _case_shell(res: Dictionary, host: Node) -> void:
 		not window.is_open() and not window.visible and closes.size() == 1, "%s" % [closes])
 	TestFixtures.check(res, "a closed window is off the frame stack",
 		GuiFrameStack.top() != window, "top %s" % GuiFrameStack.top())
-	var team: Array[int] = GuiLoanTests._uids(2)
+	var team: Array[int] = LoanFixtures.uids(2)
 	var snap: Dictionary = _snap()
 	snap["team"] = team
 	window.open_for(snap)
@@ -801,9 +802,9 @@ static func _case_shell(res: Dictionary, host: Node) -> void:
 	await _drop(host, window)
 
 
-#Case 17: the offer dialog.
+#The offer dialog.
 static func _case_offer_dialog(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var dialog: LoanOfferDialog = _spawn(host, LoanOfferDialog.SCENE_PATH) as LoanOfferDialog
 	await TestFixtures.frames(host, 1)
 	dialog.open_for(OFFER_2)
@@ -816,7 +817,7 @@ static func _case_offer_dialog(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the deadline takes the colour of its urgency",
 		dialog.deadline_color() == LoanLogic.deadline_color(30.0),
 		"%s" % [dialog.deadline_color()])
-	TestFixtures.check(res, "the table holds the six terms in the prototype order",
+	TestFixtures.check(res, "the table holds the six terms, Amount first",
 		dialog.row_count() == 6 and dialog.row_label(0) == "Amount"
 		and dialog.row_label(4) == "First Payment Due", "%d rows" % dialog.row_count())
 	TestFixtures.check(res, "the amount row reads the ask beside the offer",
@@ -880,9 +881,9 @@ static func _case_offer_dialog(res: Dictionary, host: Node) -> void:
 	await _drop(host, dialog)
 
 
-#Case 18: the confirm over the offer dialog.
+#The confirm over the offer dialog.
 static func _case_accept_confirm(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var confirm: LoanAcceptConfirm = _spawn(host,
 		LoanAcceptConfirm.SCENE_PATH) as LoanAcceptConfirm
 	await TestFixtures.frames(host, 1)
@@ -910,7 +911,7 @@ static func _case_accept_confirm(res: Dictionary, host: Node) -> void:
 		confirm.cell_value(0, 0) == TransactionData.grouped(1200)
 		and confirm.cell_value(0, 3) == TransactionData.grouped(220), confirm.cell_value(0, 0))
 	TestFixtures.check(res, "a short cell counts months and percent",
-		confirm.cell_value(0, 1) == "10%" and confirm.cell_value(0, 2) == "6 mo",
+		confirm.cell_value(0, 1) == "10%" and confirm.cell_value(0, 2) == "6 Months",
 		"%s %s" % [confirm.cell_value(0, 1), confirm.cell_value(0, 2)])
 	TestFixtures.check(res, "a smaller alternate amount reads as the worse news",
 		confirm.cell_change(0, 0) == "-20%"
@@ -951,9 +952,9 @@ static func _case_accept_confirm(res: Dictionary, host: Node) -> void:
 	await _drop(host, confirm)
 
 
-#Case 19: the three views of the page.
+#The three views of the page.
 static func _case_tab_views(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the page opens on the active loans",
@@ -999,15 +1000,15 @@ static func _case_tab_views(res: Dictionary, host: Node) -> void:
 		tab.view_enabled(LoanRows.VIEW_ACTIVE)
 		and not tab.view_button(LoanRows.VIEW_ACTIVE).disabled, "active open")
 	tab.hide()
-	GuiLoanTests._set_money(2000)
+	LoanFixtures.set_money(2000)
 	TestFixtures.check(res, "a hidden page only marks itself dirty",
 		tab.is_dirty(), "dirty")
 	tab.show()
 	TestFixtures.check(res, "showing the page again reads the finances over",
 		not tab.is_dirty(), "clean")
 	tab.hide()
-	GuiLoanTests._set_money(1500)
-	tab.visibility_changed.disconnect(Callable(tab, "_on_visibility_changed"))
+	LoanFixtures.set_money(1500)
+	tab.visibility_changed.disconnect(tab._on_visibility_changed)
 	tab.show()
 	TestFixtures.check(res, "a page shown without its own signal stays dirty",
 		tab.is_dirty(), "dirty")
@@ -1017,22 +1018,22 @@ static func _case_tab_views(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 20: the sort button, its popup and the direction toggle.
+#The sort button, its popup and the direction toggle.
 static func _case_tab_sort(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.press_view(LoanRows.VIEW_PENDING)
 	var drop: OptionDropdown = tab.sort_dropdown()
 	TestFixtures.check(res, "the sort control is the shared dropdown atom",
 		drop != null and tab.sort_button() == drop.toggle, "%s" % [drop])
-	TestFixtures.check(res, "the dropdown takes the size of the prototype button",
+	TestFixtures.check(res, "the dropdown takes the toolbar sort button size",
 		is_equal_approx(drop.custom_minimum_size.x, LoansTab.SORT_BUTTON_WIDTH)
 		and is_equal_approx(drop.custom_minimum_size.y, LoansTab.TOOL_HEIGHT),
 		"%s" % [drop.custom_minimum_size])
 	TestFixtures.check(res, "the dropdown holds the three sort keys in order",
-		GuiFinanceDataTests._keys_of(drop.options) == ["monthly", "payoff", "duration"]
-		and drop.selected == &"monthly", "%s" % [GuiFinanceDataTests._keys_of(drop.options)])
+		GuiFixtures.keys_of(drop.options) == ["monthly", "payoff", "duration"]
+		and drop.selected == &"monthly", "%s" % [GuiFixtures.keys_of(drop.options)])
 	TestFixtures.check(res, "the page sorts by the monthly payment first",
 		tab.sort_key() == "monthly" and tab.sort_label() == "Monthly Payment"
 		and tab.descending(), tab.sort_label())
@@ -1083,9 +1084,9 @@ static func _case_tab_sort(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 21: the filters of the page.
+#The filters of the page.
 static func _case_tab_filter(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.press_view(LoanRows.VIEW_PENDING)
@@ -1126,9 +1127,9 @@ static func _case_tab_filter(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 22: the request window from the page, and the confirm in front of it.
+#The request window from the page, and the confirm in front of it.
 static func _case_tab_request(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the page offers the request button",
@@ -1174,30 +1175,20 @@ static func _case_tab_request(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#The request window holds campaign time while it is open: paused on open, the old speed back on close and on free.
+#The request window holds campaign time while it is open: paused on open, the prior speed back on close and on free.
 static func _case_request_time_hold(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
-	var ticking: bool = GameState.clock.is_processing()
-	GameState.clock.set_process(false)
-	GameState.set_speed(ClockRunner.Speed.PLAY)
-	TestFixtures.check(res, "the closed request window holds no time",
-		not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	var ticking: bool = TestFixtures.hold_clock()
+	TestFixtures.check_time_held(res, "the closed request window holds no time", false)
 	tab.press_request()
 	await TestFixtures.frames(host, 1)
 	var window: LoanRequestWindow = tab.request_window()
-	TestFixtures.check(res, "the open request window pauses time",
-		window != null and window.is_open() and GameState.is_time_held()
-		and GameState.clock.speed == ClockRunner.Speed.PAUSE,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "the open request window pauses time", true, window != null and window.is_open())
 	window.press_close()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "closing the request window brings back the old speed",
-		not window.is_open() and not GameState.is_time_held()
-		and GameState.clock.speed == ClockRunner.Speed.PLAY,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "closing the request window brings back the old speed", false, not window.is_open())
 	tab.press_request()
 	await TestFixtures.frames(host, 1)
 	var reopened: bool = GameState.is_time_held()
@@ -1205,13 +1196,12 @@ static func _case_request_time_hold(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "freeing the page with the window open brings back the old speed",
 		reopened and not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
 		"reopened %s held %s speed %d" % [reopened, GameState.is_time_held(), GameState.clock.speed])
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.clock.set_process(ticking)
+	TestFixtures.release_clock(ticking)
 
 
-#Case 23: reviewing an offer from the page and taking it.
+#Reviewing an offer from the page and taking it.
 static func _case_tab_offer(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.open_offer(OFFER_1)
@@ -1255,9 +1245,9 @@ static func _opens(tab: LoansTab, offer_id: int) -> bool:
 	return tab.offer_dialog().offer_id() == offer_id
 
 
-#Case 23b: an expired offer on the page: hidden by the filter, dismissed by its own button.
+#An expired offer on the page: hidden by the filter, dismissed by its own button.
 static func _case_tab_expired(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	_expire_offer(OFFER_3)
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
@@ -1289,10 +1279,10 @@ static func _case_tab_expired(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 24: paying a loan off from the page.
+#Paying a loan off from the page.
 static func _case_tab_payoff(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
-	GuiLoanTests._set_money(RICH)
+	LoanFixtures.fresh_seeded()
+	LoanFixtures.set_money(RICH)
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "a payoff the bank covers can be pressed",
@@ -1344,9 +1334,9 @@ static func _slider_at(tab: LoansTab, key: String, top: bool, value: float) -> b
 	return node != null and is_equal_approx(node.high if top else node.low, value)
 
 
-#Case 25: an offer the bank no longer holds. The view still turns, the dialog stays shut.
+#An offer the bank does not hold. The view still turns, the dialog stays shut.
 static func _case_tab_unknown_offer(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the page opens on the active view",
@@ -1379,14 +1369,12 @@ static func _case_tab_unknown_offer(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 26: the modals hang off a host above the page, so the page takes them with it.
+#The modals hang off a host above the page, so the page takes them with it.
 static func _case_tab_modal_exit(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var shell: Control = Control.new()
 	host.add_child(shell)
-	var layer: Control = Control.new()
-	layer.name = String(FinanceViewer.MODAL_LAYER)
-	layer.add_to_group(FinanceViewer.MODAL_GROUP)
+	var layer: Control = _modal_layer()
 	shell.add_child(layer)
 	var pages: Control = Control.new()
 	shell.add_child(pages)
@@ -1427,9 +1415,9 @@ static func _case_tab_modal_exit(res: Dictionary, host: Node) -> void:
 	await _drop(host, shell)
 
 
-#Case 27: a bound dragged past the other one. The side that moved keeps its value.
+#A bound dragged past the other one. The side that moved keeps its value.
 static func _case_tab_push(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.press_view(LoanRows.VIEW_PENDING)
@@ -1461,9 +1449,9 @@ static func _case_tab_push(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 28: the envoy crew of the request window: its texts, its lock and its link.
+#The envoy crew of the request window: its texts, its lock and its link.
 static func _case_tab_crew(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.press_request()
@@ -1472,7 +1460,7 @@ static func _case_tab_crew(res: Dictionary, host: Node) -> void:
 	var crew: OddJobCrew = window.crew()
 	TestFixtures.check(res, "the crew names the odd job it sends",
 		crew != null and crew.tip_kind == "Loan Envoy", crew.tip_kind)
-	TestFixtures.check(res, "the crew tip is the line of the prototype",
+	TestFixtures.check(res, "the crew tip reads the persuade line",
 		crew.tip_text == "Send a merc to \"persuade\" the lenders to give you a good rate.",
 		crew.tip_text)
 	var pick: String = "Sorted by best fit. Performer and Warrior traditions, "
@@ -1578,6 +1566,13 @@ class _FreedLogger extends Logger:
 			hits += 1
 
 
+static func _modal_layer() -> Control:
+	var layer: Control = Control.new()
+	layer.name = String(FinanceViewer.MODAL_LAYER)
+	layer.add_to_group(FinanceViewer.MODAL_GROUP)
+	return layer
+
+
 #Builds root -> [page, ModalLayer] off the tree first, so the layer exists when the page's _ready()
 #runs on add_child and finds it; a layer added later would leave the page as its own host.
 static func _stub_host(host: Node) -> Array:
@@ -1585,18 +1580,16 @@ static func _stub_host(host: Node) -> Array:
 	var scene: PackedScene = load(LoansTab.SCENE_PATH) as PackedScene
 	var tab: LoansTab = scene.instantiate() as LoansTab
 	root.add_child(tab)
-	var layer: Control = Control.new()
-	layer.name = String(FinanceViewer.MODAL_LAYER)
-	layer.add_to_group(FinanceViewer.MODAL_GROUP)
+	var layer: Control = _modal_layer()
 	root.add_child(layer)
 	host.add_child(root)
 	return [root, tab, layer]
 
 
-#Case 29: the modal host is freed before the page gets NOTIFICATION_PREDELETE, so the five
+#The modal host is freed before the page gets NOTIFICATION_PREDELETE, so the five
 #members hold freed objects when _modals() runs; reading them must print no engine error line.
 static func _case_tab_freed_host(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var freed_log: _FreedLogger = _FreedLogger.new()
 	var built_a: Array = _stub_host(host)
 	var root_a: Control = built_a[0] as Control
@@ -1626,9 +1619,9 @@ static func _case_tab_freed_host(res: Dictionary, host: Node) -> void:
 	await _drop(host, root_b)
 
 
-#Case 30: an odd job pay total the guild cannot afford blocks the request.
+#An odd job pay total the guild cannot afford blocks the request.
 static func _case_tab_pay_cap(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var tab: LoansTab = _spawn(host, LoansTab.SCENE_PATH) as LoansTab
 	await TestFixtures.frames(host, 1)
 	tab.press_request()
@@ -1638,8 +1631,8 @@ static func _case_tab_pay_cap(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a request with no envoy to pay for can be sent",
 		window.can_send() and not window.confirm_button.disabled,
 		"disabled %s" % [window.confirm_button.disabled])
-	crew.per = GuiLoanTests.MONEY + 500
-	crew.team = GuiLoanTests._uids(1)
+	crew.per = LoanFixtures.MONEY + 500
+	crew.team = LoanFixtures.uids(1)
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "a pay total over the bank notes blocks the request",
 		not window.can_send() and window.confirm_button.disabled
@@ -1664,9 +1657,9 @@ static func _case_tab_pay_cap(res: Dictionary, host: Node) -> void:
 	await _drop(host, tab)
 
 
-#Case 31: the odd job window commits and dismisses through the core action button.
+#The odd job window commits and dismisses through the core action button.
 static func _case_odd_job_buttons(res: Dictionary, host: Node) -> void:
-	GuiLoanTests._fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var window: OddJobWindow = _spawn(host,
 		"res://Scenes/GUI/Shared/OddJobWindow.tscn") as OddJobWindow
 	await TestFixtures.frames(host, 1)
@@ -1679,7 +1672,7 @@ static func _case_odd_job_buttons(res: Dictionary, host: Node) -> void:
 		cancel != null and cancel.kind == &"blue"
 		and cancel.fill.is_equal_approx(OddJobWindow.CANCEL_BG),
 		"%s" % [&"" if cancel == null else cancel.kind])
-	TestFixtures.check(res, "both keep the 42 px height of the prototype",
+	TestFixtures.check(res, "both keep a 42 px height",
 		send != null and cancel != null and is_equal_approx(send.custom_minimum_size.y, 42.0)
 		and is_equal_approx(cancel.custom_minimum_size.y, 42.0),
 		"%s" % [Vector2.ZERO if send == null else send.custom_minimum_size])

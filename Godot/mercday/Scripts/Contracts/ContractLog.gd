@@ -104,11 +104,9 @@ static func write(run: ContractRun) -> String:
 		return ""
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(LOG_DIR)):
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(LOG_DIR))
-	var dt := Time.get_datetime_dict_from_system()
 	var session := "%06x" % randi()
-	var date_str := "%04d-%02d-%02d" % [dt["year"], dt["month"], dt["day"]]
-	var time_str := "%02d-%02d-%02d" % [dt["hour"], dt["minute"], dt["second"]]
-	var filename := "contract_log_%s_%s_%s.txt" % [session, date_str, time_str]
+	var when: PackedStringArray = EncounterLogger.stamp()
+	var filename := "contract_log_%s_%s_%s.txt" % [session, when[0], when[1]]
 	var file: FileAccess = FileAccess.open(LOG_DIR + "/" + filename, FileAccess.WRITE)
 	if file == null:
 		push_warning("ContractLog: could not open %s" % filename)

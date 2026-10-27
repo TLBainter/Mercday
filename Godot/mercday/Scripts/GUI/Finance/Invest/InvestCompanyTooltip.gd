@@ -10,6 +10,7 @@ const STAT_STYLE: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/inves
 const STAT_LABEL_SIZE: int = 7
 const STAT_VALUE_SIZE: int = 16
 const FACE_SCALE: int = 4
+const FACE_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/MoodFace.tscn")
 const REL_LIMIT: int = 5
 const RING_WIDTH: float = 3.0
 const SHADOW_STEP: float = 6.0
@@ -181,11 +182,7 @@ func _fill_tile(tile: StatTile, caption: String, amount: int, tint: Color) -> vo
 
 
 func _build_face() -> MoodFace:
-	var path: String = "res://Scenes/GUI/Shared/MoodFace.tscn"
-	if not ResourceLoader.exists(path):
-		return null
-	var scene: PackedScene = load(path) as PackedScene
-	var node: MoodFace = scene.instantiate() as MoodFace
+	var node: MoodFace = FACE_SCENE.instantiate() as MoodFace
 	node.guild = true
 	node.pixel_scale = FACE_SCALE
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -217,4 +214,22 @@ func _draw() -> void:
 		return
 	var box := Rect2(empty_box.global_position - global_position, empty_box.size)
 	draw_rect(box, InvestText.NAVY, true)
-	InvestText.draw_dashed_border(self, box, InvestText.BLUE3)
+	draw_dashed_border(self, box, InvestText.BLUE3)
+
+
+#The dashed ring of the empty tooltip box.
+static func draw_dashed_border(target: CanvasItem, box: Rect2, color: Color,
+		width: float = 2.0, dash: float = 6.0) -> void:
+	var step: float = dash * 2.0
+	var x: float = box.position.x
+	while x < box.end.x:
+		var run: float = minf(dash, box.end.x - x)
+		target.draw_rect(Rect2(x, box.position.y, run, width), color, true)
+		target.draw_rect(Rect2(x, box.end.y - width, run, width), color, true)
+		x += step
+	var y: float = box.position.y
+	while y < box.end.y:
+		var run_y: float = minf(dash, box.end.y - y)
+		target.draw_rect(Rect2(box.position.x, y, width, run_y), color, true)
+		target.draw_rect(Rect2(box.end.x - width, y, width, run_y), color, true)
+		y += step

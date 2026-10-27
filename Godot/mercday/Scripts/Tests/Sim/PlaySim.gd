@@ -1,5 +1,5 @@
 class_name PlaySim
-#Playability sim: a new game on the designer's start, run day by day through the clock under SimPolicy.
+#Playability sim: a new game from GameState.start_new_game, run day by day through the clock under SimPolicy.
 
 #Summary lines printed since launch; SimTests reads it instead of stdout.
 static var summaries: int = 0
@@ -21,7 +21,7 @@ static func run(host: Node, days: int, seed_value: int) -> bool:
 	var c: Dictionary = SimCounters.new_state(first_day)
 	c["wins_base"] = GuildRecord.guild.successes
 	c["losses_base"] = GuildRecord.guild.failures
-	c["dead_last"] = int(GameState.get("_dead_counted"))
+	c["dead_last"] = SimCounters.dead_count()
 	SimCounters.end_of_day(c)
 	var on_posted: Callable = func(count: int) -> void: c["posted"] = int(c["posted"]) + count
 	var on_rejected: Callable = func(_entry_id: int) -> void: c["rejected"] = int(c["rejected"]) + 1
@@ -41,13 +41,8 @@ static func run(host: Node, days: int, seed_value: int) -> bool:
 		SimCounters.end_of_day(c)
 		if posmod(last_day, _week_days()) == SimThresholds.VERDICT_WEEKDAY:
 			var key: int = int(last_day / float(_week_days())) - 1
-			while reported < key:
-				reported += 1
-				_week_row(c, reported, last_day, first_day, last_day)
-	var end_key: int = int(last_day / float(_week_days()))
-	while reported < end_key:
-		reported += 1
-		_week_row(c, reported, last_day, first_day, last_day)
+			reported = _report_to(c, reported, key, first_day, last_day)
+	_report_to(c, reported, int(last_day / float(_week_days())), first_day, last_day)
 	GameState.contracts_posted.disconnect(on_posted)
 	GameState.contract_rejected.disconnect(on_rejected)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
@@ -63,14 +58,22 @@ static func _week_days() -> int:
 	return TrynnCalendar.WEEKDAYS.size()
 
 
+#Prints the week rows after reported up to key and returns the last key printed.
+static func _report_to(c: Dictionary, reported: int, key: int, first_day: int, last_day: int) -> int:
+	while reported < key:
+		reported += 1
+		_week_row(c, reported, first_day, last_day)
+	return reported
+
+
 #A week is full when the run saw every one of its rounds (the start day has none).
-static func _week_row(c: Dictionary, key: int, day_index: int, first_day: int, last_day: int) -> void:
+static func _week_row(c: Dictionary, key: int, first_day: int, last_day: int) -> void:
 	var start: int = key * _week_days()
 	var partial: bool = start <= first_day or start + _week_days() - 1 > last_day
 	var gen: int = SimCounters.week_generated(c, key)
 	(c["weeks"] as Array).append({"key": key, "gen": gen, "partial": partial})
 	var verdict: String = "partial" if partial else ("ok" if gen >= SimThresholds.GEN_MIN_PER_WEEK else "LOW")
-	print(SimReport.row(c, key, day_index - int(c["first_day"]), verdict))
+	print(SimReport.row(c, key, last_day - int(c["first_day"]), verdict))
 
 
 #Ticks the GameState clock to 8:00 of the next day so the day and month signals fire as in play.

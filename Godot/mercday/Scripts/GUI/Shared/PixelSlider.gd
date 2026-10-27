@@ -52,10 +52,10 @@ const MARKER_WIDTH: float = 2.0
 	set(v):
 		markers = v
 		_redraw_safe()
-#With a curve set, the track ratio, the snap grid and the arrow-key step all come from it instead.
-var curve: SliderCurve = null:
+#The track ratio, the snap grid and the arrow-key step all come from the curve; null sets the linear base.
+var curve: SliderCurve = SliderCurve.new():
 	set(v):
-		curve = v
+		curve = v if v != null else SliderCurve.new()
 		_reclamp()
 		_redraw_safe()
 
@@ -82,22 +82,11 @@ func ratio() -> float:
 
 #Where v sits along the track: 0 at min_value, 1 at max_value, clamped between the two.
 func ratio_of(v: float) -> float:
-	if curve != null:
-		return curve.ratio_of(v, min_value, max_value)
-	var span: float = max_value - min_value
-	if span <= 0.0:
-		return 0.0
-	return clampf((v - min_value) / span, 0.0, 1.0)
+	return curve.ratio_of(v, min_value, max_value)
 
 
 func _snap(v: float) -> float:
-	if curve != null:
-		return curve.snap(v, min_value, max_value, step)
-	var clamped: float = clampf(v, min_value, max_value)
-	if step <= 0.0:
-		return clamped
-	var steps: float = roundf((clamped - min_value) / step)
-	return clampf(min_value + steps * step, min_value, max_value)
+	return curve.snap(v, min_value, max_value, step)
 
 
 #Pulls the value back inside the bounds after min_value or max_value moves.
@@ -192,15 +181,12 @@ func _set_from_x(x: float) -> void:
 	if w <= 0.0:
 		return
 	var r: float = clampf(x / w, 0.0, 1.0)
-	if curve != null:
-		_apply(curve.value_of(r, min_value, max_value))
-		return
-	_apply(min_value + r * (max_value - min_value))
+	_apply(curve.value_of(r, min_value, max_value))
 
 
 func _step_by(direction: float) -> void:
 	var held: float = _held_value()
-	var stride: float = step if curve == null else curve.step_at(held, direction > 0.0, step)
+	var stride: float = curve.step_at(held, direction > 0.0, step)
 	_apply(held + direction * stride)
 
 
@@ -215,7 +201,8 @@ func _apply(v: float) -> void:
 	value = v
 	if value != before:
 		value_changed.emit(value)
-		UiSfx.play_slider(ratio_of(value))
+		if _sounds_on():
+			UiSfx.play_slider(ratio_of(value))
 
 
 #Thumb positions as track ratios, left to right. The fill runs from the first thumb to the last,
@@ -249,3 +236,8 @@ func _draw() -> void:
 
 func _thumb_color() -> Color:
 	return THUMB_COLOR
+
+
+#Tool subclasses turn the sounds off in the editor, which has no UiSfx or GameSfx autoload.
+func _sounds_on() -> bool:
+	return true

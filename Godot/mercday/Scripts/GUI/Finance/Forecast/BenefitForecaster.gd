@@ -5,14 +5,7 @@ extends ExpenseForecaster
 
 
 func reasons() -> Array[String]:
-	var out: Array[String] = [GameState.REASON_BONUS]
-	out.append_array(backpay_reasons())
-	return out
-
-
-#Hook for backpay: the ledger reasons it will be charged under once it is paid out.
-func backpay_reasons() -> Array[String]:
-	return []
+	return [GameState.REASON_BONUS]
 
 
 func group_of(row: TransactionData) -> String:

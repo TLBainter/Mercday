@@ -33,9 +33,7 @@ static func _place_from_pool(area: BattlefieldArea, target_count: int, terrain_o
 		if placed >= target_count:
 			break
 		var pos := Vector2i(randi() % area.width, randi() % area.length)
-		if area._in_spawn_zone(pos) or area.is_obstacle(pos):
-			continue
-		if area.reserved_corridor_cells.has(pos) or area.building_interiors.has(pos):
+		if not _cell_free(area, pos):
 			continue
 		var template: ObstacleData
 		if terrain_only:
@@ -69,9 +67,7 @@ static func _expand_obstacle(area: BattlefieldArea, template: ObstacleData, orig
 			var np: Vector2i = parent + d
 			if not area.in_bounds(np):
 				continue
-			if area._in_spawn_zone(np) or area.is_obstacle(np):
-				continue
-			if area.reserved_corridor_cells.has(np) or area.building_interiors.has(np):
+			if not _cell_free(area, np):
 				continue
 			if _near_corridor(area, np, expansion_safety_radius):
 				continue
@@ -87,6 +83,12 @@ static func _expand_obstacle(area: BattlefieldArea, template: ObstacleData, orig
 			break
 		odds = int(odds * 0.75)
 	return added
+
+
+#True when scatter may use the cell: outside the spawn zones, corridors and buildings, with no obstacle on it.
+static func _cell_free(area: BattlefieldArea, pos: Vector2i) -> bool:
+	return not (area._in_spawn_zone(pos) or area.is_obstacle(pos)
+		or area.reserved_corridor_cells.has(pos) or area.building_interiors.has(pos))
 
 
 #True when a reserved corridor cell lies within radius cells of pos, counting diagonals as one step.

@@ -30,19 +30,10 @@ const PLAN_FLAG := "--plan"
 #2nd. MONTH_DAYS is only the pro-rating base; a game month holds 30 or 40 days.
 const BILL_DAY: int = 2
 const MONTH_DAYS: int = 30
-#What budget_available() answers while FinanceManager is not in the tree.
-const BUDGET_FALLBACK: int = 1350
 #The refusal raise_reason gives for a short budget; the tier dialog pulses its income number on it.
 const INCOME_REASON: String = "Not enough monthly income."
 #Tier numerals for the upgrade lines of the plan and tier dialogs.
 const ROMAN: Array[String] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
-#The metrics keys _derived() publishes in two spellings, each spelling to the other. An override
-#handed one of them is laid under the other too, so a reader of either spelling sees it.
-const _KEY_TWINS: Dictionary = {"contractMetrics": "contract_metrics",
-	"contract_metrics": "contractMetrics", "mercMetrics": "merc_metrics",
-	"merc_metrics": "mercMetrics", "guildOpinion": "guild_opinion",
-	"guild_opinion": "guildOpinion", "clientOpinion": "client_opinion",
-	"client_opinion": "clientOpinion"}
 
 var _plan: int = Plan.ENTERPRISE
 var _tiers: Dictionary = {}
@@ -91,7 +82,7 @@ func max_tier(id: String) -> int:
 
 
 #True when the guild could hold this tier right now: Enterprise, a real id, a tier in range, and
-#a met requirement. Lowering a tier never cascades into what was bought on top of it.
+#a met requirement.
 func can_buy(id: String, tier: int) -> bool:
 	if not UpgradeDefs.has_id(id) or _plan != Plan.ENTERPRISE:
 		return false
@@ -136,15 +127,10 @@ func entitlements() -> Dictionary:
 	return out
 
 
-#Lays keys over the derived table; they win until reset() clears them. A key with a twin spelling
-#lays the same value under the twin as well, unless the caller gave that spelling its own value.
+#Lays keys over the derived table; they win until reset() clears them.
 func set_entitlements(d: Dictionary) -> void:
 	for key: Variant in d:
 		_overrides[key] = d[key]
-	for key: Variant in d:
-		var twin: String = String(_KEY_TWINS.get(key, ""))
-		if twin != "" and not d.has(twin):
-			_overrides[twin] = d[key]
 	changed.emit()
 
 
@@ -202,7 +188,7 @@ func apply_plan_spec(spec: String) -> void:
 
 #How many mercs may be plotted at once; two or more opens the comparison picker.
 func merc_slots() -> int:
-	return int(entitlements().get("merc_metrics", 0))
+	return int(entitlements().get("mercMetrics", 0))
 
 
 #An upgrade tier only counts while the plan is Enterprise.
@@ -210,7 +196,7 @@ func _paid_tier(id: String) -> int:
 	return tier_of(id) if _plan == Plan.ENTERPRISE else 0
 
 
-#The flat key table every screen reads. Names are fixed by the design prototype; nothing else derives them.
+#The flat key table every screen reads; nothing else derives these names.
 func _derived() -> Dictionary:
 	var combat: int = _paid_tier("combatpip")
 	var skill: int = _paid_tier("skillpip")
@@ -238,11 +224,6 @@ func _derived() -> Dictionary:
 	return {
 		"plan": plan_key(),
 		"metrics": paid,
-		"contract_metrics": contract_metrics,
-		"merc_metrics": merc_metrics,
-		"guild_opinion": survey,
-		"client_opinion": client,
-		"peer": peer,
 		"fastmetrics": fast,
 		"pip": _paid_tier("pip") >= 1,
 		"lvSupport": combat >= 1,
@@ -271,13 +252,6 @@ func _derived() -> Dictionary:
 		"hiringDiscrim": discrim >= 4,
 		"discrim": discrim,
 		"background": background,
-		"criminal": criminal,
-		"education": education,
-		"skilltest": skilltest,
-		"aptitude": _paid_tier("aptitude") >= 1,
-		"brawn": _paid_tier("brawn") >= 1,
-		"readiness": _paid_tier("readiness") >= 1,
-		"personality": _paid_tier("personality") >= 1,
 		"seats": _paid_tier("seats"),
 		"contracts": _paid_tier("contracts"),
 		"adDirect": methods >= 1,
@@ -383,11 +357,8 @@ func switch_plan(p: int) -> bool:
 
 #Monthly income a new add-on may be billed against: income less the other fixed expenses.
 func budget_available() -> int:
-	var finance: Node = get_node_or_null("/root/FinanceManager")
-	if finance == null or not finance.has_method("budget"):
-		return BUDGET_FALLBACK
-	var budget: Dictionary = finance.call("budget") as Dictionary
-	return int(budget.get("income", 0)) - int(budget.get("other_expenses", 0))
+	var budget: Dictionary = FinanceManager.budget()
+	return int(budget["income"]) - int(budget["other_expenses"])
 
 
 #What the owned tiers cost every month: one upgrade when id is given, every upgrade otherwise.
@@ -435,10 +406,9 @@ func can_raise(id: String) -> bool:
 
 #Why one more tier is refused; "" when it can be bought.
 func raise_reason(id: String) -> String:
-	if not UpgradeDefs.has_id(id):
-		return "Already at the highest tier."
-	if _plan != Plan.ENTERPRISE:
-		return "Requires %s." % PLAN_NAMES[Plan.ENTERPRISE]
+	var why: String = _step_refusal(id, "Already at the highest tier.")
+	if why != "":
+		return why
 	var tier: int = tier_of(id)
 	if tier >= max_tier(id):
 		return "Already at the highest tier."
@@ -476,10 +446,9 @@ func can_lower(id: String) -> bool:
 
 #Why one tier down is refused; "" when it can be dropped.
 func lower_reason(id: String) -> String:
-	if not UpgradeDefs.has_id(id):
-		return "Already at the lowest tier."
-	if _plan != Plan.ENTERPRISE:
-		return "Requires %s." % PLAN_NAMES[Plan.ENTERPRISE]
+	var why: String = _step_refusal(id, "Already at the lowest tier.")
+	if why != "":
+		return why
 	var tier: int = tier_of(id)
 	if tier <= 0:
 		return "Already at the lowest tier."
@@ -492,6 +461,15 @@ func lower_reason(id: String) -> String:
 			return "Can't go below Tier %d: %d contracts are on your board." % [floor_tier,
 				board_count()]
 		return "Already at the lowest tier."
+	return ""
+
+
+#The refusal both tier steps share: an id nobody sells reads as missing, and only Enterprise moves tiers.
+func _step_refusal(id: String, missing: String) -> String:
+	if not UpgradeDefs.has_id(id):
+		return missing
+	if _plan != Plan.ENTERPRISE:
+		return "Requires %s." % PLAN_NAMES[Plan.ENTERPRISE]
 	return ""
 
 

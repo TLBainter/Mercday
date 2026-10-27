@@ -11,9 +11,6 @@ const EMPLOYED_TEXT: String = "Employed For"
 const BODY_TEXT: String = "This merc will leave the guild and be removed from your roster. " \
 	+ "Their opinion of the guild will drop sharply."
 const BOX_WIDTH: float = 500.0
-#A wrapping label reports its height at its narrowest, so the box asks for a column of single
-#characters unless the label carries the width it wraps at.
-const WRAP_PAD: float = 60.0
 const PLATE: int = 70
 const SQUARE: float = 6.0
 
@@ -143,8 +140,7 @@ func _note_row(body: String, tint: Color) -> PanelContainer:
 
 
 func _style() -> void:
-	GuiStyle.paint(kicker_label, GuiStyle.SILK, 11, GuiColors.SKY)
-	GuiStyle.paint(title_label, GuiStyle.SILK_BOLD, 18, GuiColors.RED)
+	paint_head(GuiColors.RED)
 	sigil_box.custom_minimum_size = Vector2(PLATE, PLATE)
 	sigil.pixel_scale = 4
 	badge.plate_size = Vector2(PLATE, PLATE)
@@ -158,7 +154,4 @@ func _style() -> void:
 	body_label.text = BODY_TEXT
 	body_label.custom_minimum_size = Vector2(BOX_WIDTH - WRAP_PAD, 0.0)
 	GuiStyle.paint(body_label, GuiStyle.BODY, 14, GuiColors.DIM_TEXT)
-	for button: BevelButton in [cancel_button, confirm_button]:
-		button.add_theme_font_override("font", GuiStyle.SILK)
-		button.add_theme_font_size_override("font_size", 12)
 	cancel_button.text_color = GuiColors.INK

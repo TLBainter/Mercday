@@ -6,7 +6,6 @@ class_name ToolDuration extends HBoxContainer
 
 signal changed
 
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
 const COUNT_MIN: int = 1
 const COUNT_MAX: int = 999
 const UNITS: Array[StringName] = [&"minutes", &"hours", &"days"]
@@ -27,9 +26,7 @@ func _init() -> void:
 	stepper.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	stepper.value_changed.connect(_on_count_changed)
 	add_child(stepper)
-	dropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
-	(dropdown.get_node(^"Toggle") as Control).custom_minimum_size = TOGGLE_SIZE
-	dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dropdown = ToolOptionDropdown.make_tool(TOGGLE_SIZE)
 	var opts: Array[Dictionary] = []
 	for i: int in range(UNITS.size()):
 		opts.append({"key": UNITS[i], "label": UNIT_LABELS[i]})
@@ -56,11 +53,24 @@ func set_minutes(m: int) -> void:
 	if m <= 0:
 		_show(1, DEFAULT_UNIT)
 		return
+	var unit: int = _unit_for(m)
+	if unit < 0:
+		_show(COUNT_MAX, 0)
+		return
+	_show(floori(float(m) / float(FACTORS[unit])), unit)
+
+
+#Whether set_minutes shows m exactly.
+static func can_show(m: int) -> bool:
+	return m > 0 and _unit_for(m) >= 0
+
+
+#The largest unit that holds m as a whole count up to COUNT_MAX, or -1.
+static func _unit_for(m: int) -> int:
 	for i: int in range(UNITS.size() - 1, -1, -1):
 		if m % FACTORS[i] == 0 and floori(float(m) / float(FACTORS[i])) <= COUNT_MAX:
-			_show(floori(float(m) / float(FACTORS[i])), i)
-			return
-	_show(COUNT_MAX, 0)
+			return i
+	return -1
 
 
 func _show(count: int, unit_index: int) -> void:

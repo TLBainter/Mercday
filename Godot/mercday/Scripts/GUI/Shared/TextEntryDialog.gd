@@ -1,8 +1,7 @@
 class_name TextEntryDialog extends ModalDialog
 
 #Modal on-screen keyboard text entry on the shared dialog chrome, so Esc reaches the topmost open
-#dialog. Shift is sticky here: it stays on or off until pressed again, rather than the prototype's
-#auto-reset after every typed key.
+#dialog. Shift is sticky: it stays on or off until pressed again and never resets after a typed key.
 
 signal done(text: String)
 
@@ -18,8 +17,6 @@ const ROW_GAP: float = 6.0
 const KEY_ON_STYLE: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/PopupRowSelected.tres")
 const KEY_DIM_STYLE: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/ButtonBluePressed.tres")
 
-@export var placeholder: String = ""
-@export var value: String = ""
 @export var max_length: int = 64
 
 @onready var count_label: Label = $Box/Pad/Rows/Head/TitleRow/Count
@@ -27,7 +24,6 @@ const KEY_DIM_STYLE: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/Bu
 @onready var placeholder_label: Label = $Box/Pad/Rows/Field/FieldRow/Placeholder
 @onready var keyboard: VBoxContainer = $Box/Pad/Rows/Keyboard
 
-var done_button: BevelButton = null
 var _text: String = ""
 var _shift: bool = true
 var _shift_button: Button = null
@@ -37,14 +33,12 @@ var _letter_chars: Array[String] = []
 
 func _ready() -> void:
 	super()
-	done_button = confirm_button
 	confirmed.connect(func() -> void: done.emit(_text))
 	_build_keyboard()
 
 
 func open(new_title: String, start_value: String = "", length_limit: int = 64) -> void:
 	title = new_title
-	value = start_value
 	max_length = length_limit
 	_text = start_value
 	_shift = true
@@ -72,10 +66,6 @@ func press_key(k: String) -> void:
 				_append(k.to_upper() if _shift else k.to_lower())
 			else:
 				_append(k)
-
-
-func press_done() -> void:
-	press_confirm()
 
 
 func _on_confirm() -> bool:
@@ -111,8 +101,7 @@ func _row_from_chars(chars: String) -> Array[Dictionary]:
 
 func _middle_row() -> Array[Dictionary]:
 	var row: Array[Dictionary] = [{"char": "Shift", "kind": "dim", "width": WIDE_KEY_WIDTH}]
-	for i: int in "ZXCVBNM".length():
-		row.append({"char": "ZXCVBNM".substr(i, 1), "kind": "normal", "width": KEY_WIDTH})
+	row.append_array(_row_from_chars("ZXCVBNM"))
 	row.append({"char": "Del", "kind": "dim", "width": WIDE_KEY_WIDTH})
 	return row
 
@@ -168,6 +157,8 @@ func _style_key(b: Button, kind: String) -> void:
 		b.add_theme_color_override("font_pressed_color", ON_FG)
 	else:
 		b.add_theme_stylebox_override("normal", KEY_DIM_STYLE)
+		b.remove_theme_stylebox_override("hover")
+		b.remove_theme_stylebox_override("pressed")
 		b.remove_theme_color_override("font_color")
 		b.remove_theme_color_override("font_hover_color")
 		b.remove_theme_color_override("font_pressed_color")
@@ -177,12 +168,11 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	text_label.text = _text
-	placeholder_label.text = placeholder
 	placeholder_label.visible = _text.is_empty()
 	var at_max: bool = _text.length() >= max_length
 	count_label.text = "%d / %d" % [_text.length(), max_length]
 	count_label.add_theme_color_override("font_color", RED if at_max else COUNT_COLOR)
-	done_button.disabled = _text.strip_edges().is_empty()
+	confirm_button.disabled = _text.strip_edges().is_empty()
 	for i: int in _letter_buttons.size():
 		_letter_buttons[i].text = _letter_chars[i].to_upper() if _shift else _letter_chars[i].to_lower()
 	if _shift_button != null:
@@ -201,7 +191,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.keycode == KEY_ESCAPE:
 		return
 	if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
-		press_done()
+		press_confirm()
 		get_viewport().set_input_as_handled()
 		return
 	if key.keycode == KEY_BACKSPACE:

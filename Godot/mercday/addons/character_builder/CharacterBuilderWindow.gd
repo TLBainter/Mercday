@@ -48,42 +48,42 @@ func _character_tab() -> Control:
 	page.name = "Character"
 	var bar := HBoxContainer.new()
 	page.add_child(bar)
-	bar.add_child(_label("Seed"))
+	bar.add_child(PoolPage.label("Seed"))
 	_seed_box = SpinBox.new()
 	_seed_box.min_value = 0
 	_seed_box.max_value = CharacterAppearance.SEED_MAX
 	_seed_box.value = 1
 	_seed_box.custom_minimum_size.x = 140
 	bar.add_child(_seed_box)
-	bar.add_child(_button("Roll", _roll))
-	bar.add_child(_button("Bake", _bake))
-	bar.add_child(_button("Save Sheet PNG", _ask_save))
+	bar.add_child(PoolPage.button("Roll", _roll))
+	bar.add_child(PoolPage.button("Bake", _bake))
+	bar.add_child(PoolPage.button("Save Sheet PNG", _ask_save))
 	bar.add_child(VSeparator.new())
-	bar.add_child(_button("Rebuild Parts Library", _rebuild))
+	bar.add_child(PoolPage.button("Rebuild Parts Library", _rebuild))
 	bar.add_child(VSeparator.new())
-	bar.add_child(_label("NPCs"))
+	bar.add_child(PoolPage.label("NPCs"))
 	_count_box = SpinBox.new()
 	_count_box.min_value = 1
 	_count_box.max_value = 1000
 	_count_box.value = 100
 	bar.add_child(_count_box)
-	bar.add_child(_button("Bake NPC Preview", _bake_preview))
+	bar.add_child(PoolPage.button("Bake NPC Preview", _bake_preview))
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(body)
 	var left := VBoxContainer.new()
 	body.add_child(left)
-	_idle_rect = _image_rect(Vector2(CharacterBaker.FRAME_SIZE, CharacterBaker.FRAME_SIZE) * IDLE_SCALE)
+	_idle_rect = _image_rect(Vector2(CharacterBaker.FRAME_SIZE) * IDLE_SCALE)
 	left.add_child(_idle_rect)
-	_parts_label = _label("")
-	_parts_label.custom_minimum_size.x = CharacterBaker.FRAME_SIZE * IDLE_SCALE
+	_parts_label = PoolPage.label("")
+	_parts_label.custom_minimum_size.x = CharacterBaker.FRAME_SIZE.x * IDLE_SCALE
 	_parts_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	left.add_child(_parts_label)
 	_sheet_rect = _image_rect(Vector2(CharacterBaker.SHEET_SIZE))
 	_sheet_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sheet_rect.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	body.add_child(_sheet_rect)
-	_status = _label("")
+	_status = PoolPage.label("")
 	page.add_child(_status)
 	return page
 
@@ -91,7 +91,7 @@ func _character_tab() -> Control:
 func _gear_tab() -> Control:
 	var page := VBoxContainer.new()
 	page.name = "Gear"
-	page.add_child(_button("Reroll", _reroll_gear))
+	page.add_child(PoolPage.button("Reroll", _reroll_gear))
 	_gear_grid = GridContainer.new()
 	_gear_grid.columns = 10
 	page.add_child(_gear_grid)
@@ -184,19 +184,6 @@ func _reroll_gear() -> void:
 func _set_status(text: String) -> void:
 	if _status != null:
 		_status.text = text
-
-
-static func _label(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	return label
-
-
-static func _button(text: String, on_press: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.pressed.connect(on_press)
-	return button
 
 
 static func _image_rect(min_size_px: Vector2) -> TextureRect:

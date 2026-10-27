@@ -11,7 +11,7 @@ const VIEWER: PackedScene = preload("res://Scenes/GUI/Legal/LegalViewer.tscn")
 const RICH: int = 40000
 const SHORT_NOTES: int = 10
 const CARDS: int = 13
-#The legal books the cases read, which _lay_legal files: one fine with time left, one overdue, one far off,
+#The legal books the cases read, which GuiFixtures.lay_legal files: one fine with time left, one overdue, one far off,
 #one paid, and two mercs in custody. Days are written against LAY_TODAY and keep their age around today.
 const LAY_TODAY: int = 540
 const LAY_FINES: Array[Dictionary] = [
@@ -40,7 +40,9 @@ const HELD_A_UID: int = 4
 const HELD_B_UID: int = 9
 #The books name mercs by uid up to nine, so the cases run on a roster of ten that holds every one of them.
 const LEGAL_ROSTER: int = 10
-const HOME_LOC: int = 0
+#The guild home is Kahfald (loc 11); FINE_LOC 0 (Buern) holds the lay fines.
+const HOME_LOC: int = 11
+const FINE_LOC: int = 0
 const NEAR_LOC: int = 1
 const SOON_LOC: int = 2
 const HELD_LOC: int = 3
@@ -48,7 +50,6 @@ const FAR_LOC: int = 7
 const SHORT_LOC: int = 5
 const OPS_COST: int = 400
 const TELE_COST: int = 250
-const FAR_OPS_COST: int = 2600
 const SOON_DAYS: int = 8
 const AMBER_DAYS: int = 7
 const LATE_DAYS: int = 5
@@ -60,7 +61,6 @@ const DONE_AMOUNT: int = 60
 const LATE_FEE: int = 45
 const LATE_TOTAL: int = 495
 const SERVED_A: int = 4
-const SERVED_B: int = 10
 const LEFT_A: int = 26
 const SENTENCE_A: int = 30
 const BAIL_A: int = 350
@@ -138,59 +138,23 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 
 
 #Every case starts from the laid legal state, a full plan and a bank that can pay for anything.
 static func _reseed(viewer: LegalViewer) -> void:
-	if viewer.confirm().visible:
-		viewer.confirm().press(0)
-	if viewer.odd_job_window().visible:
-		viewer.odd_job_window().press_cancel()
-	viewer.review_dialog().close()
-	viewer.request_dialog().close()
+	if viewer.confirm_dialog.visible:
+		viewer.confirm_dialog.press(0)
+	if viewer.odd_job.visible:
+		viewer.odd_job.press_cancel()
+	viewer.review.close()
+	viewer.request.close()
 	GuiFrameStack.clear()
 	SubscriptionManager.max_out()
 	GameState.bank_notes = RICH
 	LegalManager.reset()
-	_lay_legal()
-
-
-#Files the LAY rows through add_fine and add_capture, then sets each to its row on the public fields, since
-#the builders file today, unread and after the whoKnows cut. Both SOON_LOC permits go straight into permits.
-static func _lay_legal() -> void:
-	var today: int = GameState.day()
-	for row: Dictionary in LAY_FINES:
-		var mercs: Array[int] = []
-		mercs.assign(row["mercs"] as Array)
-		var span: int = int(row["due"]) - int(row["issued"])
-		var made: FineData = LegalManager.add_fine(int(row["loc"]), str(row["crime"]), mercs,
-			int(row["contract"]), int(row["amount"]), span)
-		made.day_issued = today - (LAY_TODAY - int(row["issued"]))
-		made.day_due = made.day_issued + span
-		made.amount = int(row["amount"])
-		made.previous_amount = 0
-		made.note = ""
-		made.paid = int(row.get("paid", 0))
-		made.day_paid = today - (LAY_TODAY - int(row["paid_day"])) if row.has("paid_day") else -1
-		made.unread = bool(row["unread"])
-	for row: Dictionary in LAY_CAPTURES:
-		var held: CaptureData = LegalManager.add_capture(int(row["merc"]), int(row["loc"]),
-			str(row["crime"]), int(row["contract"]), int(row["sentence"]), int(row["bail"]))
-		held.day_captured = today - (LAY_TODAY - int(row["since"]))
-		held.sentence_days = int(row["sentence"])
-		held.bail = int(row["bail"])
-		held.previous_bail = 0
-		held.note = ""
-		held.unread = bool(row["unread"])
-	LegalManager.permits[SOON_LOC] = {"ops": true, "tele": true}
-	LegalManager.permits_changed.emit()
-	LegalManager.fines_changed.emit()
-	LegalManager.captures_changed.emit()
+	GuiFixtures.lay_legal()
 
 
 #whoKnows at its top tier waives every fine fee, so the fee cases drop that upgrade first.
@@ -232,8 +196,7 @@ static func _fact_count(config: Dictionary) -> int:
 
 
 static func _fact_color(config: Dictionary, i: int) -> Color:
-	var tint: Color = _fact(config, i).get("color", Color.BLACK)
-	return tint
+	return _fact(config, i).get("color", Color.BLACK)
 
 
 static func _newest_row() -> TransactionData:
@@ -262,12 +225,12 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 	var on_tab := func(index: int) -> void:
 		seen.append(index)
 	viewer.tab_changed.connect(on_tab)
-	TestFixtures.check(res, "the Legal window opens the three tabs the prototype names",
+	TestFixtures.check(res, "the Legal window opens the three tabs the design names",
 		viewer.tabs().size() == 3 and LegalViewer.TAB_KEYS.size() == 3
 		and LegalViewer.TAB_KEYS[0] == &"permits" and LegalViewer.TAB_KEYS[1] == &"fines"
 		and LegalViewer.TAB_KEYS[2] == &"bail",
 		"%d tabs, keys %s" % [viewer.tabs().size(), LegalViewer.TAB_KEYS])
-	TestFixtures.check(res, "each tab carries its prototype label and description",
+	TestFixtures.check(res, "each tab carries its design label and description",
 		viewer.tab_at(0).label == "Permits" and viewer.tab_at(1).label == "Fines"
 		and viewer.tab_at(2).label == "Bailout"
 		and viewer.tab_at(1).description == LegalViewer.TAB_DESCS[1],
@@ -278,21 +241,21 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 		and viewer.current_tab() == &"permits",
 		"tab %d key %s" % [viewer.current_index(), viewer.current_tab()])
 	TestFixtures.check(res, "only the Permits page shows on the first tab",
-		viewer.permits_page().visible and not viewer.fines_page().visible
-		and not viewer.bailout_page().visible and viewer.tab_at(0).active,
-		"%s %s %s" % [viewer.permits_page().visible, viewer.fines_page().visible,
-		viewer.bailout_page().visible])
+		viewer.permits.visible and not viewer.fines.visible
+		and not viewer.bailout.visible and viewer.tab_at(0).active,
+		"%s %s %s" % [viewer.permits.visible, viewer.fines.visible,
+		viewer.bailout.visible])
 	viewer.press_tab(&"fines")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "pressing Fines swaps the page and the active mark",
 		viewer.current_index() == 1 and viewer.current_tab() == &"fines"
-		and viewer.fines_page().visible and not viewer.permits_page().visible
+		and viewer.fines.visible and not viewer.permits.visible
 		and viewer.tab_at(1).active and not viewer.tab_at(0).active,
-		"tab %d fines %s" % [viewer.current_index(), viewer.fines_page().visible])
+		"tab %d fines %s" % [viewer.current_index(), viewer.fines.visible])
 	viewer.press_tab(&"bail")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "pressing Bailout reports each tab change once",
-		viewer.current_tab() == &"bail" and viewer.bailout_page().visible
+		viewer.current_tab() == &"bail" and viewer.bailout.visible
 		and seen.size() == 2 and seen[0] == 1 and seen[1] == 2,
 		"key %s changes %s" % [viewer.current_tab(), seen])
 	viewer.open_tab(&"nothing")
@@ -303,7 +266,7 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 	await host.get_tree().process_frame
 	viewer.tab_changed.disconnect(on_tab)
 	TestFixtures.check(res, "opening a tab by key returns to Permits",
-		viewer.current_tab() == &"permits" and viewer.permits_page().visible
+		viewer.current_tab() == &"permits" and viewer.permits.visible
 		and seen.size() == 3 and seen[2] == 0,
 		"key %s changes %s" % [viewer.current_tab(), seen])
 	TestFixtures.check(res, "each Legal tab carries its atlas id",
@@ -311,7 +274,7 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 		and viewer.tab_at(2).icon_id == "bail_bars" and viewer.tab_at(0).icon_scale == 2,
 		"got %s" % [viewer.tab_at(0).icon_id])
 	TestFixtures.check(res, "the window frame never scrolls; the page list does",
-		not _frame_scrolls(viewer) and viewer.permits_page().scroll_node() != null,
+		not _frame_scrolls(viewer) and viewer.permits.scroll_node() != null,
 		"frame scrolls %s" % _frame_scrolls(viewer))
 
 
@@ -330,7 +293,7 @@ static func _case_permit_frame(res: Dictionary, host: Node, viewer: LegalViewer)
 		and pad.get_index() < panel.get_index()
 	TestFixtures.check(res, "the tab row is a sibling above the page panel, not inside it",
 		related and pad.is_ancestor_of(strip) and not panel.is_ancestor_of(strip)
-		and panel.is_ancestor_of(viewer.permits_page()),
+		and panel.is_ancestor_of(viewer.permits),
 		"pad %s panel %s" % [pad, panel])
 	TestFixtures.check(res, "the page panel wears the PageContent look and takes the free height",
 		panel != null and panel.theme_type_variation == &"PageContent"
@@ -357,7 +320,7 @@ static func _case_permit_frame(res: Dictionary, host: Node, viewer: LegalViewer)
 		+ LAYOUT_SLACK,
 		"strip ends %.1f window ends %.1f" % [strip.get_global_rect().end.x,
 		viewer.get_global_rect().end.x])
-	var page: PermitsPage = viewer.permits_page()
+	var page: PermitsPage = viewer.permits
 	var scroll: ScrollContainer = page.scroll_node()
 	var frame: PanelContainer = scroll.get_parent() as PanelContainer
 	TestFixtures.check(res, "the permits scroll sits in its own inset frame under the head",
@@ -395,7 +358,7 @@ static func _case_dots(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a Review clears its own row only",
 		not LegalManager.fine(FINE_SOON).unread and LegalManager.has_unread_fine()
-		and viewer.tab_at(1).dot and viewer.review_dialog().visible,
+		and viewer.tab_at(1).dot and viewer.review.visible,
 		"unread %s dot %s" % [LegalManager.has_unread_fine(), viewer.tab_at(1).dot])
 	viewer.open_review(LegalManager.TARGET_FINE, FINE_FAR)
 	await host.get_tree().process_frame
@@ -407,13 +370,13 @@ static func _case_dots(res: Dictionary, host: Node, viewer: LegalViewer) -> void
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the capture Review clears the Bailout dot",
 		not LegalManager.capture(HELD_A).unread and not LegalManager.has_unread_capture()
-		and not viewer.tab_at(2).dot and not viewer.review_dialog().is_fine(),
+		and not viewer.tab_at(2).dot and not viewer.review.is_fine(),
 		"unread %s dot %s" % [LegalManager.has_unread_capture(), viewer.tab_at(2).dot])
-	viewer.review_dialog().press_close()
+	viewer.review.press_close()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "closing the Review leaves the modal stack empty",
-		not viewer.review_dialog().visible and GuiFrameStack.top() == null,
-		"visible %s top %s" % [viewer.review_dialog().visible, GuiFrameStack.top()])
+		not viewer.review.visible and GuiFrameStack.top() == null,
+		"visible %s top %s" % [viewer.review.visible, GuiFrameStack.top()])
 	_reseed(viewer)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "reseeding brings the unread rows and both dots back",
@@ -425,7 +388,7 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	_reseed(viewer)
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
-	var page: PermitsPage = viewer.permits_page()
+	var page: PermitsPage = viewer.permits
 	TestFixtures.check(res, "the Permits strip holds the thirteen locations",
 		page.card_count() == CARDS, "%d cards" % page.card_count())
 	var ordered: bool = true
@@ -433,19 +396,20 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		if page.card(i).name_text() != LegalStyle.location_name(i):
 			ordered = false
 	TestFixtures.check(res, "the cards stand in location order",
-		ordered and page.card(0).name_text() == LegalStyle.location_name(HOME_LOC),
+		ordered and page.card(0).name_text() == LegalStyle.location_name(0),
 		"first card %s" % page.card(0).name_text())
 	TestFixtures.check(res, "only the guild's own location wears the Home tag",
 		page.card(HOME_LOC).is_home() and page.card(HOME_LOC).home_tag_visible()
-		and not page.card(NEAR_LOC).is_home() and not page.card(NEAR_LOC).home_tag_visible(),
+		and not page.card(NEAR_LOC).is_home() and not page.card(NEAR_LOC).home_tag_visible()
+		and not page.card(0).is_home() and not page.card(0).home_tag_visible(),
 		"home %s near %s" % [page.card(HOME_LOC).home_tag_visible(),
 		page.card(NEAR_LOC).home_tag_visible()])
 	TestFixtures.check(res, "a card prints its nation and its average difficulty stars",
 		page.card(SHORT_LOC).nation_text() == "Nation 4, Restricted"
-		and is_equal_approx(page.card(HOME_LOC).stars.value, 1.5)
+		and is_equal_approx(page.card(FINE_LOC).stars.value, 1.5)
 		and is_equal_approx(page.card(8).stars.value, 5.0)
 		and page.card(8).stars.star_px == 2,
-		"%s, %.1f" % [page.card(SHORT_LOC).nation_text(), page.card(HOME_LOC).stars.value])
+		"%s, %.1f" % [page.card(SHORT_LOC).nation_text(), page.card(FINE_LOC).stars.value])
 	var mark: TextureRect = page.card(HOME_LOC).find_child("Mark", true, false) as TextureRect
 	var mark_tex: Texture2D = null if mark == null else mark.texture
 	var mark_art: Vector2 = Vector2.ZERO if mark_tex == null else mark_tex.get_size()
@@ -459,7 +423,7 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	TestFixtures.check(res, "every card lists both permits and the standing row",
 		page.card(HOME_LOC).permission_count() == 3 and page.card(FAR_LOC).permission_count() == 3,
 		"%d rows" % page.card(HOME_LOC).permission_count())
-	TestFixtures.check(res, "the head prints the prototype wording",
+	TestFixtures.check(res, "the head prints the design wording",
 		page.head_text() == PermitsPage.HEAD_TEXT and page.sub_text() == PermitsPage.SUB_TEXT,
 		"%s / %s" % [page.head_text(), page.sub_text()])
 	TestFixtures.check(res, "the strip scrolls sideways only",
@@ -476,9 +440,9 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		and page.card(NEAR_LOC).ring_color() == GuiColors.BLUE_LO,
 		"%s / %s" % [page.card(HOME_LOC).ring_color(), page.card(NEAR_LOC).ring_color()])
 	TestFixtures.check(res, "a clean location and a location with cases differ on the card",
-		page.card(HOME_LOC).permission_state(2) == LegalManager.STATE_NONE
+		page.card(FINE_LOC).permission_state(2) == LegalManager.STATE_NONE
 		and page.card(NEAR_LOC).permission_state(2) == LegalManager.STATE_ACTIVE,
-		"home %d near %d" % [page.card(HOME_LOC).permission_state(2),
+		"home %d near %d" % [page.card(FINE_LOC).permission_state(2),
 		page.card(NEAR_LOC).permission_state(2)])
 
 
@@ -486,7 +450,7 @@ static func _case_states(res: Dictionary, host: Node, viewer: LegalViewer) -> vo
 	_reseed(viewer)
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
-	var page: PermitsPage = viewer.permits_page()
+	var page: PermitsPage = viewer.permits
 	TestFixtures.check(res, "a permit nobody holds reads as none",
 		LegalManager.permit_state(NEAR_LOC, LegalManager.PERMIT_OPS) == LegalManager.STATE_NONE
 		and page.card_for(NEAR_LOC).permission_state(0) == LegalManager.STATE_NONE,
@@ -539,9 +503,9 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	_reseed(viewer)
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
-	viewer.permits_page().press_request(NEAR_LOC)
+	viewer.permits.press_request(NEAR_LOC)
 	await host.get_tree().process_frame
-	var dialog: PermitRequestDialog = viewer.request_dialog()
+	var dialog: PermitRequestDialog = viewer.request
 	TestFixtures.check(res, "the Request button opens the dialog on that location",
 		dialog.visible and dialog.title_text() == LegalStyle.location_name(NEAR_LOC)
 		and dialog.kicker_text() == "Request" + LegalManager.LABEL_JOIN + "Nation 1",
@@ -564,13 +528,13 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	var before: int = GameState.bank_notes
 	dialog.press_permit(LegalManager.PERMIT_OPS)
 	await host.get_tree().process_frame
-	var labels: Array[String] = viewer.confirm().button_labels()
+	var labels: Array[String] = viewer.confirm_dialog.button_labels()
 	TestFixtures.check(res, "the dialog asks the shared confirm before it spends",
-		viewer.confirm().visible and viewer.confirm().button_count() == 2
+		viewer.confirm_dialog.visible and viewer.confirm_dialog.button_count() == 2
 		and labels[0] == "Cancel" and labels[1] == PermitRequestDialog.CONFIRM_CTA
 		and not dialog.close_visible(),
 		"labels %s close %s" % [labels, dialog.close_visible()])
-	viewer.confirm().press(0)
+	viewer.confirm_dialog.press(0)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "cancelling the confirm spends nothing",
 		GameState.bank_notes == before
@@ -580,7 +544,7 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 		LegalManager.has_permit(NEAR_LOC, LegalManager.PERMIT_OPS)])
 	dialog.press_permit(LegalManager.PERMIT_OPS)
 	await host.get_tree().process_frame
-	viewer.confirm().press(1)
+	viewer.confirm_dialog.press(1)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "confirming buys the permit and drops the notes",
 		LegalManager.has_permit(NEAR_LOC, LegalManager.PERMIT_OPS)
@@ -602,11 +566,13 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	TestFixtures.check(res, "the guild's own permit reads as Home",
 		dialog.permit_row(LegalManager.PERMIT_OPS).owned_text() == "Home",
 		"owned %s" % dialog.permit_row(LegalManager.PERMIT_OPS).owned_text())
+	dialog.open(FINE_LOC)
+	await host.get_tree().process_frame
 	TestFixtures.check(res, "the dialog lists the open cases of that location",
 		dialog.violation_count() == 1 and not dialog.is_clean()
 		and dialog.standing_text() == "1 open case in this location."
 		and dialog.violation_row(0).row_id() == FINE_LATE
-		and dialog.violation_row(0).is_fine()
+		and dialog.violation_row(0).is_fine() and dialog.permit_row(LegalManager.PERMIT_OPS).owned_text() != "Home"
 		and dialog.violation_row(0).kind_text() == "Fine",
 		"cases %d standing %s" % [dialog.violation_count(), dialog.standing_text()])
 	TestFixtures.check(res, "an overdue case row prints how late it is",
@@ -616,11 +582,11 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	dialog.press_review(0)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a case row hands the Review the fine and closes the dialog",
-		not dialog.visible and viewer.review_dialog().visible
-		and viewer.review_dialog().is_fine()
-		and viewer.review_dialog().fine_entry().id == FINE_LATE,
-		"dialog %s review %s" % [dialog.visible, viewer.review_dialog().visible])
-	viewer.review_dialog().press_close()
+		not dialog.visible and viewer.review.visible
+		and viewer.review.is_fine()
+		and viewer.review.fine_entry().id == FINE_LATE,
+		"dialog %s review %s" % [dialog.visible, viewer.review.visible])
+	viewer.review.press_close()
 	dialog.open(FAR_LOC)
 	await host.get_tree().process_frame
 	dialog.press_close()
@@ -630,7 +596,7 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 		"visible %s top %s" % [dialog.visible, GuiFrameStack.top()])
 
 
-#Designer rule 2026-10-04: the picks reset once the My Legal window is fully closed.
+#The picks reset once the My Legal window is fully closed.
 static func _case_reopen_legal(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
@@ -641,20 +607,20 @@ static func _case_reopen_legal(res: Dictionary, host: Node, viewer: LegalViewer)
 	TestFixtures.check(res, "the HUD opens My Legal over the laid fines", legal != null,
 		"opened %s" % str(legal != null))
 	if legal == null:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		return
 	var first_tab: StringName = legal.current_tab()
-	var first_filter: StringName = legal.fines_page().current_filter()
-	var first_rows: int = legal.fines_page().row_count()
+	var first_filter: StringName = legal.fines.current_filter()
+	var first_rows: int = legal.fines.row_count()
 	legal.open_tab(&"fines")
 	await host.get_tree().process_frame
-	legal.fines_page().paid_button.pressed.emit()
+	legal.fines.paid_button.pressed.emit()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the My Legal picks under test moved",
-		legal.current_tab() != first_tab and legal.fines_page().current_filter() != first_filter
-		and legal.fines_page().row_count() != first_rows,
-		"tab %s filter %s rows %d of %d" % [legal.current_tab(), legal.fines_page().current_filter(),
-		legal.fines_page().row_count(), first_rows])
+		legal.current_tab() != first_tab and legal.fines.current_filter() != first_filter
+		and legal.fines.row_count() != first_rows,
+		"tab %s filter %s rows %d of %d" % [legal.current_tab(), legal.fines.current_filter(),
+		legal.fines.row_count(), first_rows])
 	hud.popup().close()
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
@@ -665,12 +631,12 @@ static func _case_reopen_legal(res: Dictionary, host: Node, viewer: LegalViewer)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a fully closed My Legal opens again on its first page and the Outstanding fines",
 		again != null and again.current_tab() == first_tab and first_tab == &"permits"
-		and again.fines_page().current_filter() == first_filter
-		and first_filter == FinesPage.FILTER_OUTSTANDING and again.fines_page().row_count() == first_rows,
+		and again.fines.current_filter() == first_filter
+		and first_filter == FinesPage.FILTER_OUTSTANDING and again.fines.row_count() == first_rows,
 		"tab %s filter %s rows %d of %d" % [again.current_tab() if again != null else &"",
-		again.fines_page().current_filter() if again != null else &"",
-		again.fines_page().row_count() if again != null else -1, first_rows])
-	await GuiClickJBTests._close(host, hud)
+		again.fines.current_filter() if again != null else &"",
+		again.fines.row_count() if again != null else -1, first_rows])
+	await GuiFixtures.close(host, hud)
 
 
 static func _case_fines(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
@@ -678,7 +644,7 @@ static func _case_fines(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	var plain: bool = _no_favours()
 	viewer.open_tab(&"fines")
 	await host.get_tree().process_frame
-	var page: FinesPage = viewer.fines_page()
+	var page: FinesPage = viewer.fines
 	page.pick_filter(FinesPage.FILTER_OUTSTANDING)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Fines tab opens on the outstanding filter",
@@ -738,10 +704,10 @@ static func _case_fines(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	page.press_review(FINE_LATE)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Review button on a row opens that fine",
-		viewer.review_dialog().visible and viewer.review_dialog().is_fine()
-		and viewer.review_dialog().fine_entry().id == FINE_LATE,
-		"open %s" % viewer.review_dialog().visible)
-	viewer.review_dialog().press_close()
+		viewer.review.visible and viewer.review.is_fine()
+		and viewer.review.fine_entry().id == FINE_LATE,
+		"open %s" % viewer.review.visible)
+	viewer.review.press_close()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an unknown filter key is ignored",
 		page.current_filter() == FinesPage.FILTER_OUTSTANDING,
@@ -752,7 +718,7 @@ static func _case_bailout(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	_reseed(viewer)
 	viewer.open_tab(&"bail")
 	await host.get_tree().process_frame
-	var page: BailoutPage = viewer.bailout_page()
+	var page: BailoutPage = viewer.bailout
 	TestFixtures.check(res, "the Bailout tab lists both mercs in custody",
 		page.head_text() == BailoutPage.HEAD_TEXT and page.row_count() == 2
 		and page.row(0).row_id() == HELD_A and page.row(1).row_id() == HELD_B
@@ -802,14 +768,14 @@ static func _case_bailout(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	page.press_review(HELD_B)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Review button on a custody row opens that capture",
-		viewer.review_dialog().visible and not viewer.review_dialog().is_fine()
-		and viewer.review_dialog().capture_entry().id == HELD_B,
-		"open %s" % viewer.review_dialog().visible)
+		viewer.review.visible and not viewer.review.is_fine()
+		and viewer.review.capture_entry().id == HELD_B,
+		"open %s" % viewer.review.visible)
 
 
 static func _case_review(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	review.open_fine(FINE_LATE)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "whoKnows at its top tier waives the late fee",
@@ -923,7 +889,7 @@ static func _case_review(res: Dictionary, host: Node, viewer: LegalViewer) -> vo
 
 static func _case_locks(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	review.open_fine(FINE_SOON)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a full plan locks neither the relationship nor the Odd Job",
@@ -946,8 +912,8 @@ static func _case_locks(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	review.press_odd_job()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a locked action cannot open the Odd Job window",
-		not viewer.odd_job_window().visible,
-		"window %s" % viewer.odd_job_window().visible)
+		not viewer.odd_job.visible,
+		"window %s" % viewer.odd_job.visible)
 	var one: Array[int] = [1]
 	var gate: Dictionary = LegalManager.can_start_odd_job(LegalManager.TARGET_FINE, FINE_SOON,
 		one, 0)
@@ -965,7 +931,7 @@ static func _case_locks(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
 	var plain: bool = _no_favours()
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	viewer.open_tab(&"fines")
 	await host.get_tree().process_frame
 	review.open_fine(FINE_LATE)
@@ -973,21 +939,21 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	review.press_pay()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the Pay button asks a rich confirm that repeats the case",
-		plain and viewer.confirm().visible and viewer.confirm().money_row_count() == 3
-		and viewer.confirm().rich_kicker_text() == "Fine" + LegalManager.LABEL_JOIN + "Crime 2"
-		+ LegalManager.LABEL_JOIN + LegalStyle.location_name(HOME_LOC)
-		and review.crew_module().member_count() == 1 and viewer.confirm().has_outcome_box(),
-		"kicker %s crew %d" % [viewer.confirm().rich_kicker_text(),
+		plain and viewer.confirm_dialog.visible and viewer.confirm_dialog.money_row_count() == 3
+		and viewer.confirm_dialog.rich_kicker_text() == "Fine" + LegalManager.LABEL_JOIN + "Crime 2"
+		+ LegalManager.LABEL_JOIN + LegalStyle.location_name(FINE_LOC)
+		and review.crew_module().member_count() == 1 and viewer.confirm_dialog.has_outcome_box(),
+		"kicker %s crew %d" % [viewer.confirm_dialog.rich_kicker_text(),
 		review.crew_module().member_count()])
 	TestFixtures.check(res, "the pay confirm asks by name and carries the amount on its button",
-		viewer.confirm().title == "Pay this fine?"
-		and viewer.confirm().button_labels()[1] == "Pay " + TransactionData.grouped(LATE_TOTAL),
-		"title %s buttons %s" % [viewer.confirm().title, viewer.confirm().button_labels()])
+		viewer.confirm_dialog.title == "Pay this fine?"
+		and viewer.confirm_dialog.button_labels()[1] == "Pay " + TransactionData.grouped(LATE_TOTAL),
+		"title %s buttons %s" % [viewer.confirm_dialog.title, viewer.confirm_dialog.button_labels()])
 	TestFixtures.check(res, "the confirm says the fine is paid and the place comes clear",
-		viewer.confirm().outcome_text() == "The fine is marked paid. This clears your last open "
-		+ "issue in " + LegalStyle.location_name(HOME_LOC) + ", restoring Good Standing there.",
-		"outcome %s" % viewer.confirm().outcome_text())
-	viewer.confirm().press(0)
+		viewer.confirm_dialog.outcome_text() == "The fine is marked paid. This clears your last open "
+		+ "issue in " + LegalStyle.location_name(FINE_LOC) + ", restoring Good Standing there.",
+		"outcome %s" % viewer.confirm_dialog.outcome_text())
+	viewer.confirm_dialog.press(0)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "cancelling the pay confirm moves no notes",
 		GameState.bank_notes == RICH and not LegalManager.fine(FINE_LATE).is_paid()
@@ -995,7 +961,7 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 		LegalManager.fine(FINE_LATE).is_paid()])
 	review.press_pay()
 	await host.get_tree().process_frame
-	viewer.confirm().press(1)
+	viewer.confirm_dialog.press(1)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "confirming pays the fine with its late fees and closes the Review",
 		LegalManager.fine(FINE_LATE).is_paid()
@@ -1005,10 +971,10 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	var row: TransactionData = _newest_row()
 	TestFixtures.check(res, "a paid fine files one ledger row with the reason fine",
 		row != null and row.reason == "fine" and row.amount == -LATE_TOTAL
-		and row.category == LEGAL_CATEGORY and row.label == LegalStyle.location_name(HOME_LOC)
+		and row.category == LEGAL_CATEGORY and row.label == LegalStyle.location_name(FINE_LOC)
 		+ LegalManager.LABEL_JOIN + "Fine",
 		"row %s %d %s" % [row.reason, row.amount, row.label])
-	var page: FinesPage = viewer.fines_page()
+	var page: FinesPage = viewer.fines
 	page.pick_filter(FinesPage.FILTER_OUTSTANDING)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a paid fine leaves the outstanding list",
@@ -1035,7 +1001,7 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	await host.get_tree().process_frame
 	review.press_pay()
 	await host.get_tree().process_frame
-	viewer.confirm().press(1)
+	viewer.confirm_dialog.press(1)
 	await host.get_tree().process_frame
 	var bail_row: TransactionData = _newest_row()
 	TestFixtures.check(res, "paying bail frees the merc and files the reason bail",
@@ -1050,7 +1016,7 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 		"status %d" % _status_of(HELD_B_UID))
 	var freed: bool = LegalManager.pay_bail(HELD_A)
 	await host.get_tree().process_frame
-	var bail_page: BailoutPage = viewer.bailout_page()
+	var bail_page: BailoutPage = viewer.bailout
 	TestFixtures.check(res, "with nobody held the Bailout tab reads empty",
 		freed and bail_page.row_count() == 0 and bail_page.empty_visible()
 		and bail_page.summary_text() == BailoutPage.FREE_TEXT and bail_page.total_bail() == 0,
@@ -1060,8 +1026,8 @@ static func _case_pay(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 #The outcome box of the pay confirm: what the payment does and what stays open at that place.
 static func _case_outcomes(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
-	var review: ReviewDialog = viewer.review_dialog()
-	var box: ConfirmDialog = viewer.confirm()
+	var review: ReviewDialog = viewer.review
+	var box: ConfirmDialog = viewer.confirm_dialog
 	review.open_fine(FINE_SOON)
 	await host.get_tree().process_frame
 	review.press_pay()
@@ -1118,11 +1084,11 @@ static func _case_outcomes(res: Dictionary, host: Node, viewer: LegalViewer) -> 
 static func _case_job_window(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
 	await host.get_tree().process_frame
-	var fine_config: Dictionary = viewer.odd_job_config(LegalManager.TARGET_FINE, FINE_SOON)
+	var fine_config: Dictionary = LegalOddJob.config(LegalManager.TARGET_FINE, FINE_SOON)
 	TestFixtures.check(res, "a fine opens the window as a renegotiation",
-		str(fine_config["title"]) == LegalViewer.RENEGOTIATE_TITLE
-		and str(fine_config["send_label"]) == LegalViewer.RENEGOTIATE_SEND
-		and str(fine_config["outcome_text"]) == LegalViewer.FINE_OUTCOME
+		str(fine_config["title"]) == LegalOddJob.RENEGOTIATE_TITLE
+		and str(fine_config["send_label"]) == LegalOddJob.RENEGOTIATE_SEND
+		and str(fine_config["outcome_text"]) == LegalOddJob.FINE_OUTCOME
 		and int(fine_config["max_mercs"]) == LegalManager.odd_job_slots()
 		and int(fine_config["money"]) == GameState.bank_notes,
 		"title %s send %s" % [fine_config["title"], fine_config["send_label"]])
@@ -1139,25 +1105,25 @@ static func _case_job_window(res: Dictionary, host: Node, viewer: LegalViewer) -
 		"facts %s" % [fine_config["facts"]])
 	TestFixtures.check(res, "Advisory Counsel prints its boost on a renegotiation",
 		LegalManager.counsel_pct() == COUNSEL_TOP
-		and str(fine_config["boost_text"]) == LegalViewer.BOOST_TEXT % COUNSEL_TOP,
+		and str(fine_config["boost_text"]) == LegalOddJob.BOOST_TEXT % COUNSEL_TOP,
 		"pct %d text %s" % [LegalManager.counsel_pct(), fine_config["boost_text"]])
 	TestFixtures.check(res, "the window borrows the shared pay default and pick wording",
-		int(fine_config["default_pay"]) == BenefitsManager.benefit(LegalViewer.ODD_BENEFIT)
-		and str(fine_config["tip_kind"]) == LegalViewer.TIP_KIND
-		and str(fine_config["tip_text"]) == LegalViewer.FINE_TIP
-		and str(fine_config["pick_desc"]) == LegalViewer.PICK_DESC,
+		int(fine_config["default_pay"]) == BenefitsManager.benefit(LegalOddJob.ODD_BENEFIT)
+		and str(fine_config["tip_kind"]) == LegalOddJob.TIP_KIND
+		and str(fine_config["tip_text"]) == LegalOddJob.FINE_TIP
+		and str(fine_config["pick_desc"]) == LegalOddJob.PICK_DESC,
 		"pay %s tip %s" % [fine_config["default_pay"], fine_config["tip_text"]])
 	var ids: Array[int] = _candidate_ids(fine_config)
 	TestFixtures.check(res, "the crew picker leaves out the mercs the law holds",
 		not ids.has(HELD_A_UID) and not ids.has(HELD_B_UID) and not ids.is_empty(),
 		"%d candidates" % ids.size())
-	var bail_config: Dictionary = viewer.odd_job_config(LegalManager.TARGET_CAPTURE, HELD_A)
+	var bail_config: Dictionary = LegalOddJob.config(LegalManager.TARGET_CAPTURE, HELD_A)
 	TestFixtures.check(res, "a capture opens the window as a break out",
-		str(bail_config["title"]) == LegalViewer.BREAKOUT_TITLE + LegalManager.LABEL_JOIN
+		str(bail_config["title"]) == LegalOddJob.BREAKOUT_TITLE + LegalManager.LABEL_JOIN
 		+ LegalStyle.merc_name(HELD_A_UID)
-		and str(bail_config["send_label"]) == LegalViewer.BREAKOUT_SEND
-		and str(bail_config["outcome_text"]) == LegalViewer.CAPTURE_OUTCOME
-		and str(bail_config["tip_text"]) == LegalViewer.CAPTURE_TIP,
+		and str(bail_config["send_label"]) == LegalOddJob.BREAKOUT_SEND
+		and str(bail_config["outcome_text"]) == LegalOddJob.CAPTURE_OUTCOME
+		and str(bail_config["tip_text"]) == LegalOddJob.CAPTURE_TIP,
 		"title %s send %s" % [bail_config["title"], bail_config["send_label"]])
 	TestFixtures.check(res, "the capture facts name the place, the crime, the time left and days",
 		_fact_count(bail_config) == 4 and _fact_label(bail_config, 0) == "Held At"
@@ -1172,12 +1138,12 @@ static func _case_job_window(res: Dictionary, host: Node, viewer: LegalViewer) -
 		"facts %s" % [bail_config["facts"]])
 	TestFixtures.check(res, "counsel never boosts a break out",
 		str(bail_config["boost_text"]) == "", "boost %s" % bail_config["boost_text"])
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	review.open_fine(FINE_SOON)
 	await host.get_tree().process_frame
 	review.press_odd_job()
 	await host.get_tree().process_frame
-	var window: OddJobWindow = viewer.odd_job_window()
+	var window: OddJobWindow = viewer.odd_job
 	var uid: int = GuiManagerTests.free_uid()
 	TestFixtures.check(res, "the window opens with no odds until a merc is on the crew",
 		window.visible and window.odds_percent() == 0 and uid > 0,
@@ -1209,7 +1175,7 @@ static func _case_job_window(res: Dictionary, host: Node, viewer: LegalViewer) -
 
 static func _case_job_run(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
 	_reseed(viewer)
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	var started: Array[OddJobData] = []
 	var on_start := func(new_job: OddJobData) -> void:
 		started.append(new_job)
@@ -1218,13 +1184,13 @@ static func _case_job_run(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	await host.get_tree().process_frame
 	review.press_odd_job()
 	await host.get_tree().process_frame
-	var window: OddJobWindow = viewer.odd_job_window()
+	var window: OddJobWindow = viewer.odd_job
 	var uid: int = GuiManagerTests.free_uid()
 	window.crew().add_merc(uid)
-	window.crew().set_pay(PAY_EACH)
+	window.crew().per = PAY_EACH
 	await host.get_tree().process_frame
 	var before: int = GameState.bank_notes
-	window.press_send()
+	window.press_confirm()
 	await host.get_tree().process_frame
 	viewer.odd_job_started.disconnect(on_start)
 	var job: OddJobData = LegalManager.active_odd_job(LegalManager.TARGET_FINE, FINE_SOON)
@@ -1268,7 +1234,7 @@ static func _case_job_run(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	TestFixtures.check(res, "while the job runs neither action can be pressed",
 		not window.visible and not review.pay_enabled(),
 		"window %s pay %s" % [window.visible, review.pay_enabled()])
-	var busy_config: Dictionary = viewer.odd_job_config(LegalManager.TARGET_FINE, FINE_FAR)
+	var busy_config: Dictionary = LegalOddJob.config(LegalManager.TARGET_FINE, FINE_FAR)
 	TestFixtures.check(res, "a merc on a job is no candidate for another",
 		not _candidate_ids(busy_config).has(uid),
 		"candidates %d" % _candidate_ids(busy_config).size())
@@ -1325,9 +1291,9 @@ static func _case_job_outcomes(res: Dictionary, host: Node, viewer: LegalViewer)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a won break out releases the merc with no bail paid",
 		out != null and LegalManager.capture(HELD_A) == null and not GameState.is_away(HELD_A_UID)
-		and viewer.bailout_page().row_count() == 1,
+		and viewer.bailout.row_count() == 1,
 		"capture %s rows %d" % [LegalManager.capture(HELD_A),
-		viewer.bailout_page().row_count()])
+		viewer.bailout.row_count()])
 	var caught: OddJobData = LegalManager.start_odd_job(LegalManager.TARGET_CAPTURE, HELD_B,
 		LegalManager.JOB_BREAKOUT, team, 0)
 	if caught != null:
@@ -1359,7 +1325,7 @@ static func _case_holds(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		held and _none_held(),
 		"held %s captures %d uids %d and %d read %d and %d" % [held, LegalManager.captured.size(),
 		HELD_A_UID, HELD_B_UID, GameState.away_status(HELD_A_UID), GameState.away_status(HELD_B_UID)])
-	_lay_legal()
+	GuiFixtures.lay_legal()
 	held = _all_held(GuiTypes.MercStatus.CAPTURED)
 	GameState.start_new_game()
 	await host.get_tree().process_frame
@@ -1369,7 +1335,7 @@ static func _case_holds(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		HELD_A_UID, HELD_B_UID, GameState.away_status(HELD_A_UID), GameState.away_status(HELD_B_UID)])
 	SubscriptionManager.max_out()
 	GameState.bank_notes = RICH
-	_lay_legal()
+	GuiFixtures.lay_legal()
 	var uid: int = GuiManagerTests.free_uid()
 	var team: Array[int] = [uid]
 	var job: OddJobData = LegalManager.start_odd_job(LegalManager.TARGET_FINE, FINE_SOON,
@@ -1381,7 +1347,7 @@ static func _case_holds(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		running and uid > 0 and not LegalManager.odd_jobs.has(job)
 		and GameState.away_status(uid) == -1 and not GameState.busy_uids().has(uid),
 		"uid %d status %d jobs %d" % [uid, GameState.away_status(uid), LegalManager.odd_jobs.size()])
-	_lay_legal()
+	GuiFixtures.lay_legal()
 	var seen: Array[int] = []
 	var watch := func(away_uid: int) -> void:
 		seen.append(away_uid)
@@ -1426,51 +1392,51 @@ static func _case_bevel_sweep(res: Dictionary, host: Node, viewer: LegalViewer) 
 	_reseed(viewer)
 	viewer.open_tab(&"fines")
 	await host.get_tree().process_frame
-	var fines: FinesPage = viewer.fines_page()
+	var fines: FinesPage = viewer.fines
 	fines.pick_filter(FinesPage.FILTER_OUTSTANDING)
 	await host.get_tree().process_frame
 	var outstanding_bevel: BevelButton = fines.outstanding_button as BevelButton
 	var paid_bevel: BevelButton = fines.paid_button as BevelButton
 	TestFixtures.check(res, "the outstanding fines filter is an orange BevelButton when picked",
-		GuiKitTests.is_bevel(outstanding_bevel, &"orange")
-		and GuiKitTests.is_bevel(paid_bevel, &"neutral"),
+		GuiFixtures.is_bevel(outstanding_bevel, &"orange")
+		and GuiFixtures.is_bevel(paid_bevel, &"neutral"),
 		"outstanding %s paid %s" % [outstanding_bevel, paid_bevel])
 	fines.pick_filter(FinesPage.FILTER_PAID)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "picking Paid swaps the shading to the paid filter",
-		GuiKitTests.is_bevel(outstanding_bevel, &"neutral") and GuiKitTests.is_bevel(paid_bevel, &"orange"),
+		GuiFixtures.is_bevel(outstanding_bevel, &"neutral") and GuiFixtures.is_bevel(paid_bevel, &"orange"),
 		"outstanding %s paid %s" % [outstanding_bevel.kind, paid_bevel.kind])
 	fines.pick_filter(FinesPage.FILTER_OUTSTANDING)
 	await host.get_tree().process_frame
 	var review_bevel: BevelButton = fines.row_for(FINE_SOON).review_button as BevelButton
 	TestFixtures.check(res, "a fine row's Review button is a neutral BevelButton",
-		GuiKitTests.is_bevel(review_bevel, &"neutral", FineRow.REVIEW_TEXT),
+		GuiFixtures.is_bevel(review_bevel, &"neutral", FineRow.REVIEW_TEXT),
 		"review %s" % review_bevel)
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
-	var permits: PermitsPage = viewer.permits_page()
+	var permits: PermitsPage = viewer.permits
 	var card_bevel: BevelButton = permits.card_for(NEAR_LOC).request_button as BevelButton
 	TestFixtures.check(res, "a location card's Request button is an orange BevelButton",
-		GuiKitTests.is_bevel(card_bevel, &"orange", "Request"),
+		GuiFixtures.is_bevel(card_bevel, &"orange", "Request"),
 		"card %s" % card_bevel)
 	permits.press_request(NEAR_LOC)
 	await host.get_tree().process_frame
-	var dialog: PermitRequestDialog = viewer.request_dialog()
+	var dialog: PermitRequestDialog = viewer.request
 	var permit_bevel: BevelButton = dialog.permit_row(LegalManager.PERMIT_OPS).request_button \
 		as BevelButton
 	TestFixtures.check(res, "the permit dialog's Request button is a go BevelButton",
-		GuiKitTests.is_bevel(permit_bevel, &"go", "Request"),
+		GuiFixtures.is_bevel(permit_bevel, &"go", "Request"),
 		"permit %s" % permit_bevel)
 	dialog.press_close()
 	await host.get_tree().process_frame
-	var review: ReviewDialog = viewer.review_dialog()
+	var review: ReviewDialog = viewer.review
 	review.open_fine(FINE_LATE)
 	await host.get_tree().process_frame
 	var odd_bevel: BevelButton = review.odd_button as BevelButton
 	var pay_bevel: BevelButton = review.pay_button as BevelButton
 	TestFixtures.check(res, "the Review dialog's renegotiate and pay buttons shade orange and go",
-		GuiKitTests.is_bevel(odd_bevel, &"orange")
-		and GuiKitTests.is_bevel(pay_bevel, &"go"),
+		GuiFixtures.is_bevel(odd_bevel, &"orange")
+		and GuiFixtures.is_bevel(pay_bevel, &"go"),
 		"odd %s pay %s" % [odd_bevel, pay_bevel])
 	review.press_close()
 
@@ -1481,18 +1447,18 @@ static func _case_dot_frames(res: Dictionary, host: Node, viewer: LegalViewer) -
 	_reseed(viewer)
 	viewer.open_tab(&"bail")
 	await host.get_tree().process_frame
-	var captured: CapturedRow = viewer.bailout_page().row_for(HELD_A)
+	var captured: CapturedRow = viewer.bailout.row_for(HELD_A)
 	_check_dot_frame(res, "a Bailout row's dot", captured.dot)
 	viewer.open_tab(&"fines")
 	await host.get_tree().process_frame
-	var fine: FineRow = viewer.fines_page().row_for(FINE_SOON)
+	var fine: FineRow = viewer.fines.row_for(FINE_SOON)
 	_check_dot_frame(res, "a Fines row's dot", fine.dot)
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
-	viewer.permits_page().press_request(NEAR_LOC)
+	viewer.permits.press_request(NEAR_LOC)
 	await host.get_tree().process_frame
-	var dialog: PermitRequestDialog = viewer.request_dialog()
-	dialog.open(HOME_LOC)
+	var dialog: PermitRequestDialog = viewer.request
+	dialog.open(FINE_LOC)
 	await host.get_tree().process_frame
 	_check_dot_frame(res, "a permit dialog's violation row dot", dialog.violation_row(0).dot)
 	dialog.press_close()
@@ -1517,7 +1483,7 @@ static func _case_fit(res: Dictionary, host: Node) -> void:
 	host.add_child(viewer)
 	_reseed(viewer)
 	var row: Control = viewer.get_node(TAB_PAD_PATH) as Control
-	var pages: Array[Control] = [viewer.permits_page(), viewer.fines_page(), viewer.bailout_page()]
+	var pages: Array[Control] = [viewer.permits, viewer.fines, viewer.bailout]
 	for i: int in range(LegalViewer.TAB_KEYS.size()):
 		viewer.open_tab(LegalViewer.TAB_KEYS[i])
 		await host.get_tree().process_frame

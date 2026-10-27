@@ -1,8 +1,8 @@
 @tool
 class_name PixelKitStylesA extends RefCounted
 
-#Nation style kits of ME:192-237 (kathaya, aldurstein, zukei, suorr) as one static func per id in ME part order, plus
-#the part makers of ME:62-70, 96-102 and 132 that PixelKitStylesB shares. Palette is fixed by the id prefix.
+#Nation style kits (kathaya, aldurstein, zukei, suorr) as one static func per id in ME part order, plus
+#the part makers that PixelKitStylesB shares. Palette is fixed by the id prefix.
 
 const IDS: PackedStringArray = ["kt_shack", "kt_adobe", "kt_falsefront", "kt_saloon", "kt_mission", "kt_watertower",
 	"kt_hacienda", "al_stuga", "al_longhouse", "al_stave", "al_ottoman", "al_mosque", "al_block", "al_warehouse",
@@ -10,7 +10,7 @@ const IDS: PackedStringArray = ["kt_shack", "kt_adobe", "kt_falsefront", "kt_sal
 	"su_cottage", "su_terrace", "su_casa", "su_factory", "su_gasholder", "su_cathedral", "su_clocktower", "su_bastion"]
 const PRE: Dictionary = {"kt": &"kathaya", "al": &"aldurstein", "zk": &"zukei", "su": &"suorr", "ml": &"miliim",
 	"ae": &"aerdis", "co": &"copari"}
-#Sub-rect textures (ME:39 sw, ME:62 stonePlain); lathes cannot take them and use plain_white (ME:99 lt).
+#Sub-rect textures (sw, stonePlain); lathes cannot take them and use plain_white (lt).
 const SUBS: Dictionary = {"swatch_house_top": ["swatches", Rect2i(0, 0, 1, 1)],
 	"swatch_chimney_cap": ["swatches", Rect2i(1, 0, 1, 1)], "swatch_fence_top": ["swatches", Rect2i(2, 0, 1, 1)],
 	"swatch_fence_end": ["swatches", Rect2i(3, 0, 1, 1)], "stone_wall_plain": ["stone_wall", Rect2i(0, 13, 8, 5)]}
@@ -108,7 +108,7 @@ static func post(x: float, z: float, y: float, h: float, tint: String) -> PixelP
 	return tb(x, z, y, 0.6, 0.6, h, "clapboard", tint)
 
 
-#ME:124 merlon ring on four sides; bk = brick swallowtail with a JS null tint (key kept, no colour).
+#Merlon ring on four sides; bk = brick swallowtail with a JS null tint (key kept, no colour).
 static func par(x: float, z: float, y: float, w: float, d: float, bk: bool = false) -> Array:
 	var side: String = "merlon_swallowtail" if bk else "merlon_step"
 	var top: String = CAP if bk else ""
@@ -122,7 +122,7 @@ static func par(x: float, z: float, y: float, w: float, d: float, bk: bool = fal
 	return out
 
 
-#ME:67 card: zf is the front, the part sits 0.12 in front of it; sub-rect ids resolve here.
+#card: zf is the front, the part sits 0.12 in front of it; sub-rect ids resolve here.
 static func card(x: float, zf: float, y: float, w: float, h: float, tex: String, tint: String = "") -> PixelPart:
 	var p: PixelPart = PixelKitBuildingHelpers.card(x, zf, y, w, h, tint, tex)
 	p.tex = {"front": tx(tex)}
@@ -141,7 +141,7 @@ static func door(x: float, zf: float) -> PixelPart:
 	return card(x, zf, 0, 3, 4, "door_horseshoe")
 
 
-#ME:99 lt: a pise_plain or other sub-rect texture becomes plain_white on a lathe.
+#lt: a pise_plain or other sub-rect texture becomes plain_white on a lathe.
 static func lathe(x: float, z: float, y: float, w: float, h: float, prof: PackedVector2Array, tex: String,
 		tint: String = "") -> PixelPart:
 	var id: String = "plain_white" if tex.is_empty() or SUBS.has(tex) else tex
@@ -305,7 +305,7 @@ static func zk_yagura() -> Array:
 		tb(1.5, 1.5, 2.5, 2.4, 2.4, 2.4, "wall_window", t("plaster")), py(1.5, 1.5, 4.9, 3.4, 3.4, 1.6, "roof_tile_s", t("roof"))]]
 
 
-#ME:226 torii; along x = crossbar along x (road runs N-S), along z swaps x/z and w/d.
+#torii; along x = crossbar along x (road runs N-S), along z swaps x/z and w/d.
 static func torii(along_x: bool) -> Array:
 	var o: Array = []
 	for b: Array in [[0.4, 0.5, 0, 0.6, 0.6, 5, t("red")], [4.6, 0.5, 0, 0.6, 0.6, 5, t("red")],

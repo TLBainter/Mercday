@@ -7,6 +7,7 @@
 [ext_resource type="Script" uid="uid://p4gvsxhnuurg" path="res://Scripts/Map/View/MapPicker.gd" id="8"]
 [ext_resource type="Script" uid="uid://bc7v32t0ryq4c" path="res://Scripts/Map/View/MapHighlight.gd" id="9"]
 [ext_resource type="Script" uid="uid://dcci38q2nscts" path="res://Scripts/Map/View/MapLift.gd" id="10"]
+[ext_resource type="Script" path="res://Scripts/Map/View/MapInstanceLayer.gd" id="11"]
 
 [node name="MapView" type="Control" unique_id=1932535414]
 layout_mode = 3
@@ -38,6 +39,9 @@ size = Vector2i(640, 322)
 render_target_update_mode = 0
 
 [node name="World" parent="Container/Viewport" unique_id=550012285 instance=ExtResource("4")]
+
+[node name="Sprites" type="Node3D" parent="Container/Viewport" unique_id=930534167]
+script = ExtResource("11")
 
 [node name="Gate" type="Node" parent="." unique_id=1804260879]
 script = ExtResource("6")

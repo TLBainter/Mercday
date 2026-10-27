@@ -14,10 +14,9 @@ const NO_SLOTS: String = "No free merc slots"
 const NO_APPLICANTS: String = "No applicants to hire"
 const SUB_ONE: String = "1 available applicant"
 const SUB_MANY: String = "%d available applicants"
-const BLOCKED_MODULATE: Color = Color(0.65, 0.65, 0.65, 1.0)
+const BLOCKED_MODULATE: Color = GuiColors.DIM_MODULATE
 
 @onready var row: HBoxContainer = $Row
-@onready var glyph_frame: Panel = $Row/GlyphHolder/Frame
 @onready var glyph: TextureRect = $Row/GlyphHolder/Glyph
 @onready var title_label: Label = $Row/Names/Title
 @onready var sub_label: Label = $Row/Names/Sub
@@ -25,14 +24,7 @@ const BLOCKED_MODULATE: Color = Color(0.65, 0.65, 0.65, 1.0)
 
 func _init() -> void:
 	kind = &"go"
-	click_move = ButtonFx.ClickMove.NONE
-	click_shade = ButtonFx.ClickShade.FLASH
-	hover_move = ButtonFx.HoverMove.NONE
-	hover_shade = ButtonFx.HoverShade.LIGHTEN
-	stay_move = ButtonFx.StayMove.NONE
-	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.NONE
+	use_row_fx(false)
 
 
 func _ready() -> void:

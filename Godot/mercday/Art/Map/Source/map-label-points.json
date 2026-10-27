@@ -1,5 +1,5 @@
 {
- "description": "Label Points layer. One opaque pixel per interest point; color gives the type. Coordinates are canvas pixels (x right, y down). Source: elzveirMapv1a.png icons; city = filled circle, capital = filled square, poi = empty circle. name = the label printed on the source map. type \"water\" + sub (lake, bay, …) = a water name label (no pin; shown like region water labels, e.g. Petalshore water:lake).",
+ "description": "Label Points layer. One opaque pixel per interest point; color gives the type. Coordinates are canvas pixels (x right, y down). Source: elzveirMapv1a.png icons; city = filled circle, capital = filled square, poi = empty circle. name = the label printed on the source map. type \"water\" + sub (lake, bay, ...) = a water name label (no pin; shown like region water labels, e.g. Petalshore water:lake).",
  "layer": "Label Points",
  "colors": {
   "city": "#ff0000",

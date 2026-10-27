@@ -87,7 +87,7 @@ static func after_round(c: Dictionary) -> void:
 	add_round(c, diff(c, board.pool.entries, board.entries), TrynnCalendar.day_index(now), centre)
 	c["succeeded"] = GuildRecord.guild.successes - int(c["wins_base"])
 	c["failed"] = GuildRecord.guild.failures - int(c["losses_base"])
-	var dead: int = int(GameState.get("_dead_counted"))
+	var dead: int = dead_count()
 	if dead > int(c["dead_last"]):
 		c["deaths"] = int(c["deaths"]) + dead - int(c["dead_last"])
 	c["dead_last"] = dead
@@ -121,6 +121,15 @@ static func living_mercs() -> Array[MercenaryData]:
 		if merc != null and not merc.is_dead:
 			out.append(merc)
 	return out
+
+
+#Dead mercs the guild metrics count, so a hidden death stays out of the tally.
+static func dead_count() -> int:
+	var dead: int = 0
+	for merc: MercenaryData in GameState.mercs:
+		if merc != null and merc.is_dead and not GameState.hides_death(merc):
+			dead += 1
+	return dead
 
 
 static func mean_level() -> float:

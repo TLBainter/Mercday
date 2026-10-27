@@ -1,6 +1,6 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/FlushModalDialog.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Bazaar/OrderPlacedDialog.gd" id="2"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/confirm_box.tres" id="3"]
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres" id="4"]
@@ -19,12 +19,6 @@ cancel_text = "Keep Shopping"
 confirm_text = "View Orders"
 cancel_kind = &"neutral"
 confirm_kind = &"go"
-
-[node name="Pad" parent="Box"]
-theme_override_constants/margin_left = 0
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 0
-theme_override_constants/margin_bottom = 0
 
 [node name="Rows" parent="Box/Pad"]
 theme_override_constants/separation = 16

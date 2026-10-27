@@ -57,7 +57,7 @@ func lane_top(lane: int) -> float:
 
 
 func column_width() -> float:
-	return (size.x - cell_gap * 9.0) / 10.0
+	return (size.x - cell_gap * (MonthGrid.COLUMNS - 1)) / float(MonthGrid.COLUMNS)
 
 
 func _relayout() -> void:
@@ -122,6 +122,7 @@ func _has_point(point: Vector2) -> bool:
 
 func _draw() -> void:
 	var font: Font = GuiStyle.SILK_BOLD
+	var text_drop: float = (LANE_H + font.get_ascent(TEXT_SIZE)) / 2.0 - 1.0
 	for bar: Dictionary in bars:
 		var rect: Rect2 = bar["rect"]
 		var tone: Color = bar["color"]
@@ -132,12 +133,12 @@ func _draw() -> void:
 			_dash_ring(rect.grow(-0.5), tone)
 		else:
 			draw_rect(rect, tone)
-		var baseline: float = rect.position.y + (LANE_H + font.get_ascent(TEXT_SIZE)) / 2.0 - 1.0
+		var baseline: float = rect.position.y + text_drop
 		draw_string(font, Vector2(rect.position.x + TEXT_PAD, baseline), str(bar["name"]), HORIZONTAL_ALIGNMENT_LEFT,
 			rect.size.x - TEXT_PAD * 2.0, TEXT_SIZE, Color(BAR_TEXT, tone.a))
 	if more > 0:
 		draw_rect(chip_rect, CHIP_FILL)
-		var chip_base: float = chip_rect.position.y + (LANE_H + font.get_ascent(TEXT_SIZE)) / 2.0 - 1.0
+		var chip_base: float = chip_rect.position.y + text_drop
 		draw_string(font, Vector2(chip_rect.position.x + TEXT_PAD, chip_base), more_text(), HORIZONTAL_ALIGNMENT_LEFT,
 			-1.0, TEXT_SIZE, BAR_TEXT)
 

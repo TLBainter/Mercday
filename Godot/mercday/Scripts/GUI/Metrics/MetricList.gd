@@ -6,7 +6,7 @@ class_name MetricList extends VBoxContainer
 #bought cannot be switched on, sinks to the bottom of its source and shows the lock on its row.
 
 const TOGGLE_SCENE := preload("res://Scenes/GUI/Metrics/MetricToggle.tscn")
-#README metric line palette; the def index within the source picks the colour.
+#The metric line palette; the def index within the source picks the colour.
 const PALETTE: Array[Color] = [GuiColors.ORANGE, GuiColors.LIGHT_BLUE, GuiColors.GREEN, GuiColors.RED,
 	GuiColors.RAMP_YELLOW, Color("#a36ce8"), Color("#3fc9c0"), Color("#f07ab8"), GuiColors.GRAY, GuiColors.ORANGE_HI,
 	GuiColors.SKY, GuiColors.DEEP_GREEN, Color("#c85a8a")]
@@ -115,10 +115,7 @@ static func defs_for(source_name: String) -> Array[MetricDef]:
 
 #One def of one source by key; null when the source does not carry it.
 static func def_for(source_name: String, key: String) -> MetricDef:
-	for def: MetricDef in defs_for(source_name):
-		if def.key == key:
-			return def
-	return null
+	return _def_in(defs_for(source_name), key)
 
 
 static func locked_key(source_name: String, key: String) -> bool:
@@ -175,8 +172,9 @@ func _prune(source_name: String) -> bool:
 	_ensure(source_name)
 	var keys: Array[String] = _active[source_name]
 	var kept: Array[String] = []
+	var defs: Array[MetricDef] = defs_for(source_name)
 	for key: String in keys:
-		if not locked_key(source_name, key):
+		if not MetricsLocks.metric_locked(_def_in(defs, key)):
 			kept.append(key)
 	if kept.size() == keys.size():
 		return false
@@ -243,6 +241,11 @@ static func _index_of(defs: Array[MetricDef], key: String) -> int:
 		if defs[i].key == key:
 			return i
 	return -1
+
+
+static func _def_in(defs: Array[MetricDef], key: String) -> MetricDef:
+	var i: int = _index_of(defs, key)
+	return defs[i] if i >= 0 else null
 
 
 func _on_row_toggled(on: bool, key: String) -> void:

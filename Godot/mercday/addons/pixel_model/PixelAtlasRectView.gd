@@ -6,12 +6,14 @@ class_name PixelAtlasRectView extends Control
 signal rect_requested(id: StringName, r: Rect2i)
 signal split_requested(id: StringName, at: int, vertical: bool)
 
+enum Mode { IDLE, MOVE, RESIZE }
+
 const HANDLE: float = 5.0
 
 var _atlas: PixelAtlas
 var _zoom: int = 1
 var _sel: StringName = &""
-var _mode: int = 0
+var _mode: Mode = Mode.IDLE
 var _anchor: Vector2i
 var _start: Vector2i
 var _base: Rect2i
@@ -21,9 +23,8 @@ var _live: Rect2i
 func show_atlas(atlas: PixelAtlas, zoom: int) -> void:
 	_atlas = atlas
 	_zoom = clampi(zoom, 1, 8)
-	_mode = 0
-	var sz: Vector2 = Vector2(_atlas.texture.get_size()) if _atlas != null and _atlas.texture != null else Vector2.ZERO
-	custom_minimum_size = sz * _zoom
+	_mode = Mode.IDLE
+	custom_minimum_size = Vector2(_img() * _zoom)
 	queue_redraw()
 
 
@@ -43,7 +44,7 @@ func _draw() -> void:
 		return
 	draw_texture_rect(_atlas.texture, Rect2(Vector2.ZERO, Vector2(_img() * _zoom)), false)
 	for id: StringName in _atlas.entries:
-		var r: Rect2i = _live if _mode != 0 and id == _sel else _atlas.rect_of(id)
+		var r: Rect2i = _live if _mode != Mode.IDLE and id == _sel else _atlas.rect_of(id)
 		var on: bool = id == _sel
 		draw_rect(Rect2(Vector2(r.position * _zoom), Vector2(r.size * _zoom)), Color.YELLOW if on else Color(0, 1, 1, 0.5), false)
 		if on:
@@ -62,9 +63,9 @@ func _gui_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event
 		if mb.pressed:
 			_press(mb)
-		elif _mode != 0:
+		elif _mode != Mode.IDLE:
 			_release()
-	elif event is InputEventMouseMotion and _mode != 0:
+	elif event is InputEventMouseMotion and _mode != Mode.IDLE:
 		_drag((event as InputEventMouseMotion).position)
 
 
@@ -90,7 +91,7 @@ func _press(mb: InputEventMouseButton) -> void:
 		var reach: float = minf(HANDLE * 1.5, mini(r.size.x, r.size.y) * _zoom / 3.0)
 		for i: int in 4:
 			if (Vector2(cs[i] * _zoom) - mb.position).length() <= reach:
-				_mode = 2
+				_mode = Mode.RESIZE
 				_anchor = cs[3 - i]
 				_base = r
 				_live = r
@@ -106,14 +107,14 @@ func _press(mb: InputEventMouseButton) -> void:
 		split_requested.emit(id, (t.x - _base.position.x) if vertical else (t.y - _base.position.y), vertical)
 		queue_redraw()
 		return
-	_mode = 1
+	_mode = Mode.MOVE
 	_start = t
 	queue_redraw()
 
 
 func _drag(pos: Vector2) -> void:
 	var img: Vector2i = _img()
-	if _mode == 1:
+	if _mode == Mode.MOVE:
 		var p: Vector2i = _base.position + _texel(pos) - _start
 		_live = Rect2i(p.clamp(Vector2i.ZERO, img - _base.size), _base.size)
 	else:
@@ -128,7 +129,7 @@ func _drag(pos: Vector2) -> void:
 
 
 func _release() -> void:
-	_mode = 0
+	_mode = Mode.IDLE
 	if _live != _base:
 		rect_requested.emit(_sel, _live)
 	queue_redraw()

@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimBox extends PixelPrim
 
-#Box (MC:1175-1176): top, front, left and right; no back and no bottom.
+#Box: top, front, left and right; no back and no bottom.
 
 
 func emit(p: PixelPart, model_w: float, b: PixelMeshBuilder) -> void:

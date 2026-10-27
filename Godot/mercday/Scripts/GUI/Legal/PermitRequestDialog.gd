@@ -1,4 +1,4 @@
-class_name PermitRequestDialog extends ModalDialog
+class_name PermitRequestDialog extends LegalConfirmDialog
 
 #The modal behind a Request button on the Permits tab: the two permits of one location and the
 #standing the guild holds there. It asks the shared confirm before it spends and reports the
@@ -25,8 +25,6 @@ var list_scroll: ScrollContainer = null
 var ops_row: PermitRow = null
 var tele_row: PermitRow = null
 
-var confirm: ConfirmDialog = null
-
 var _pending: StringName = &""
 
 
@@ -34,21 +32,6 @@ func _ready() -> void:
 	super()
 	_build()
 	LegalManager.permits_changed.connect(_on_permits_changed)
-
-
-#The viewer lends its one confirm so a dialog never owns a second copy.
-func set_confirm(dialog: ConfirmDialog) -> void:
-	confirm = dialog
-	if confirm == null:
-		return
-	if not confirm.shown.is_connected(_on_confirm_shown):
-		confirm.shown.connect(_on_confirm_shown)
-	if not confirm.dialog_hidden.is_connected(_on_confirm_hidden):
-		confirm.dialog_hidden.connect(_on_confirm_hidden)
-	if not confirm.confirmed.is_connected(_on_confirmed):
-		confirm.confirmed.connect(_on_confirmed)
-	if not confirm.cancelled.is_connected(_on_cancelled):
-		confirm.cancelled.connect(_on_cancelled)
 
 
 func open(new_loc_id: int) -> void:
@@ -142,7 +125,7 @@ func _fill_violations() -> void:
 		var case_row: ViolationRow = made as ViolationRow
 		case_row.name = "Case%d" % case_row.get_index()
 		case_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		case_row.review_pressed.connect(_on_review)
+		case_row.case_review_pressed.connect(review_pressed.emit)
 	for i: int in range(cases.size()):
 		var row: ViolationRow = list.get_child(i) as ViolationRow
 		if row != null:
@@ -184,11 +167,6 @@ func _on_permits_changed() -> void:
 		_refresh()
 
 
-#A case row inside this dialog hands the case up; the viewer swaps this dialog for the Review.
-func _on_review(kind: StringName, id: int) -> void:
-	review_pressed.emit(kind, id)
-
-
 func _on_confirmed() -> void:
 	if _pending == &"":
 		return
@@ -199,12 +177,3 @@ func _on_confirmed() -> void:
 
 func _on_cancelled() -> void:
 	_pending = &""
-
-
-#The X hides while a confirm sits over this dialog, as the design asks.
-func _on_confirm_shown() -> void:
-	close_button.visible = false
-
-
-func _on_confirm_hidden() -> void:
-	close_button.visible = true

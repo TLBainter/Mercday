@@ -99,19 +99,13 @@ static func parse_npc_immunities(raw: String, title: String) -> Array[String]:
 		if token == "":
 			continue
 		var pieces: PackedStringArray = token.split(":")
-		if pieces.size() < 2:
-			push_warning("%s: unknown immunity token %s" % [where, token])
-			continue
 		var verb: String = StateTokens.normalize_token(pieces[0])
-		var target: String = StateTokens.normalize_token(pieces[1])
-		if not (verb in IMMUNITY_VERBS) or target == "":
-			push_warning("%s: unknown immunity token %s" % [where, token])
-			continue
-		if not _target_known(target):
+		var target: String = StateTokens.normalize_token(pieces[1]) if pieces.size() >= 2 else ""
+		if not (verb in IMMUNITY_VERBS) or target == "" or not _target_known(target):
 			push_warning("%s: unknown immunity token %s" % [where, token])
 			continue
 		var normalized: String = verb + ":" + target
-		if not ConstStates.immune_token_allowed(normalized, where):
+		if not StateEffects.immune_token_allowed(normalized, where):
 			continue
 		out.append(normalized)
 	return out

@@ -112,7 +112,7 @@ size_flags_horizontal = 3
 text = "ATTACK CHECK"
 
 [node name="DamageCheck" type="Button" parent="ButtonBar" unique_id=111222333]
-self_modulate = Color(1, 0.2, 0.2, 1)
+self_modulate = Color(1, 0.231373, 0.184314, 1)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "DAMAGE CHECK"

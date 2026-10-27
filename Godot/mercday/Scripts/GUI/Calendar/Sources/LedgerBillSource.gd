@@ -35,11 +35,11 @@ func events_between(d0: int, d1: int) -> Array[CalendarEvent]:
 static func monthly_amount(key: String) -> int:
 	match key:
 		"payroll":
-			return FinanceLedger.payroll()
+			return GameState.month_expenses()
 		"subscription":
 			return SubscriptionManager.monthly_cost()
 		"guild":
-			return FinanceLedger.guild_rate()
+			return FinanceLedger.GUILD_RATE
 	return 0
 
 

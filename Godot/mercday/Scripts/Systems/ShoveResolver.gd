@@ -121,7 +121,7 @@ static func shove_obstacle(
 	lines.append("  %s shoves %s! [%d successes, need >%d]" % [
 		BattleState.colored_name(shover, state), obs_data.obstacle_name, successes, target_number])
 	if successes <= target_number:
-		lines.append("  Shove failed  -  insufficient successes.")
+		lines.append("  Shove failed: insufficient successes.")
 		return
 	var shove_distance: int = successes - target_number
 	var _raw_shv = obs_dict["pos"]
@@ -264,7 +264,7 @@ static func _should_accept_shove(
 	if melee_near_dest >= 1:
 		return false
 
-	if ranged_total > 0 and melee_near_dest == 0 and shoved_size >= shover_size - 1:
+	if ranged_total > 0 and shoved_size >= shover_size - 1:
 		return true
 
 	return false

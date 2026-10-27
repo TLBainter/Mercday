@@ -95,7 +95,7 @@ static func _case_pooled_status(res: Dictionary) -> void:
 	pool.add(entry, NOW)
 	TestFixtures.check(res, "pool:pooled_not_open_active", not entry.is_open() and not entry.is_active()
 		and entry.status == BoardEntry.STATUS_POOLED, "status %s" % entry.status)
-	TestFixtures.check(res, "pool:issuer_ids_types", pool.issuer_ids() == [4] and pool.types().size() == 1,
+	TestFixtures.check(res, "pool:issuer_ids_count", pool.issuer_ids() == [4] and pool.entries.size() == 1,
 		"ids %s" % str(pool.issuer_ids()))
 	pool.remove(entry)
 	TestFixtures.check(res, "pool:remove", pool.entries.is_empty(), "left %d" % pool.entries.size())
@@ -185,7 +185,7 @@ static func _case_story_stub(res: Dictionary) -> void:
 
 static func _case_promo_chance(res: Dictionary) -> void:
 	TestFixtures.check(res, "pool:promo_chance_effect", is_equal_approx(GenPromo.chance_of(12.0), 0.12)
-		and is_equal_approx(GenPromo.chance({"effect": 9.0}), 0.09), "%.3f" % GenPromo.chance_of(12.0))
+		and is_equal_approx(GenPromo.chance_of(9.0), 0.09), "%.3f" % GenPromo.chance_of(12.0))
 	TestFixtures.check(res, "pool:promo_chance_cap", is_equal_approx(GenPromo.chance_of(400.0), 0.95),
 		"%.3f" % GenPromo.chance_of(400.0))
 

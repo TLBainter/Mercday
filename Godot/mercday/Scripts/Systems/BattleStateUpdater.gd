@@ -24,6 +24,8 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 	var has_west := false
 	var has_east := false
 	for enemy: MercenaryData in state.get_enemies(merc):
+		if state.get_floor(enemy) != state.get_floor(merc):
+			continue
 		var flanker_size := int(enemy.stats.get("size", 1))
 		if flanker_size < merc_size - 1:
 			continue
@@ -72,8 +74,6 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 #Saber Flank: an unflanked saber holder flanks every enemy standing within 1 pace of it.
 static func _saber_flanked(merc: MercenaryData, state: BattleState) -> bool:
 	for enemy: MercenaryData in state.get_enemies(merc):
-		if not BattleState._is_alive(enemy) or enemy.off_field:
-			continue
 		if ConstStates.has_state(enemy, ConstStates.FLANKED):
 			continue
 		if state.get_floor(enemy) != state.get_floor(merc) or state.distance_to(merc, enemy) > 1:
@@ -87,7 +87,7 @@ static func _saber_flanked(merc: MercenaryData, state: BattleState) -> bool:
 #Applies or removes an automatic state on the rising or falling edge, logging label on the rise.
 static func _set_auto_state(merc: MercenaryData, state_name: String, wanted: bool, label: String,
 		state: BattleState, lines: Array[String]) -> void:
-	var want := wanted and not ConstStates.is_immune(merc, state_name)
+	var want := wanted and not StateEffects.is_immune(merc, state_name)
 	var had := ConstStates.has_state(merc, state_name)
 	if want and not had:
 		StateCascade.apply_state(merc, state_name, null, "", "engine:" + StateTokens.normalize_token(state_name))
@@ -165,6 +165,8 @@ static func kill(merc: MercenaryData, killer: MercenaryData, state: BattleState,
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose(verbose)
 	state.dying_source.erase(merc)
+	if killer != null and state.are_opponents(killer, merc):
+		LifepathTally.record_kill(killer)
 	if kill_perks:
 		lines.append_array(CombatApplicator.handle_on_kill_perks(killer, merc, state))
 	TraitRuntime.on_death(merc, killer, state, lines)

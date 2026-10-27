@@ -26,29 +26,21 @@ static func partial_reason(goal: Vector3i, reach: Dictionary) -> String:
 #Diagnostic: the first three steps a refused Move faced, with their pace cost and endability.
 static func refused_steps(ctx: MovementExecutor.WalkContext, path: Array[Vector3i], path_start_idx: int,
 		cur_alt: int) -> String:
-	var merc := ctx.merc
-	var state := ctx.state
-	var field := ctx.field
-	var ally_passable := ctx.ally_passable
-	var fall_tolerance := ctx.fall_tolerance
-	var flying := ctx.flying
-	var can_climb := ctx.can_climb
-	var merc_size := ctx.merc_size
 	var parts: Array[String] = []
 	var alt := cur_alt
 	for i: int in range(path_start_idx + 1, mini(path.size(), path_start_idx + 4)):
 		var from_cell: Vector3i = path[i - 1]
 		var cell: Vector3i = path[i]
-		var cost := PathCost.cell_pace_cost(from_cell, cell, field, ally_passable, fall_tolerance, flying, can_climb,
-			merc_size, alt)
-		if flying:
-			alt = PathCost.fly_arrival_altitude(from_cell, cell, field, alt, merc_size)
+		var cost := PathCost.cell_pace_cost(from_cell, cell, ctx.field, ctx.ally_passable, ctx.fall_tolerance,
+			ctx.flying, ctx.can_climb, ctx.merc_size, alt)
+		if ctx.flying:
+			alt = PathCost.fly_arrival_altitude(from_cell, cell, ctx.field, alt, ctx.merc_size)
 		var end := "n"
-		if PathCost.is_shut_door(field, cell):
+		if PathCost.is_shut_door(ctx.field, cell):
 			end = "door"
-		elif state.is_position_occupied(Vector2i(cell.x, cell.y), merc, cell.z):
+		elif ctx.state.is_position_occupied(Vector2i(cell.x, cell.y), ctx.merc, cell.z):
 			end = "occ"
-		elif MovementExecutor.can_end_on(cell, field, merc_size, flying):
+		elif MoveWalk.can_end_on(cell, ctx.field, ctx.merc_size, ctx.flying):
 			end = "y"
 		parts.append("(%d,%d,%d) cost=%d end=%s" % [cell.x, cell.y, cell.z, cost, end])
 	return "; ".join(parts)

@@ -32,7 +32,7 @@ static func run(host: Node, count: int, tier: String, base_seed: int) -> void:
 		var ctx := GenerationContext.new()
 		ctx.city_tier = map_tier
 		var t0 := Time.get_ticks_msec()
-		var field := BattlefieldArea.generate_random(null, ctx, "City",
+		var field := MapFactory.generate_random(null, ctx, "City",
 			DataManager.get_area_by_name("City Block"))
 		var city: Dictionary = field.city
 		var stats: Dictionary = city.get("stats", {})
@@ -46,13 +46,7 @@ static func run(host: Node, count: int, tier: String, base_seed: int) -> void:
 		var alleys: int = int(stats.get("alleys", 0))
 		var lots: int = int(stats.get("lots", 0))
 		var built: int = int(stats.get("buildings", 0))
-		var rec: Dictionary = totals.get(map_tier, {"n": 0, "ms": 0, "max": 0, "tries": 0})
-		var tier_index: int = int(rec["n"])
-		rec["n"] = tier_index + 1
-		rec["ms"] = int(rec["ms"]) + ms
-		rec["max"] = maxi(int(rec["max"]), ms)
-		rec["tries"] = int(rec["tries"]) + tries
-		totals[map_tier] = rec
+		var tier_index: int = _tally(totals, map_tier, ms, tries)
 		print(ROW_FMT % [i, map_tier, map_seed, field.width, field.length, mains, sides, alleys,
 			int(stats.get("dead_ends", 0)), int(stats.get("plots_large", 0)),
 			int(stats.get("plots_medium", 0)), int(stats.get("plots_small", 0)), lots, nature, ms,
@@ -72,6 +66,25 @@ static func run(host: Node, count: int, tier: String, base_seed: int) -> void:
 				field.length, mains, sides, alleys, lots, nature, issues.size(), built, objs])
 		await GenFixtures.pace(host, i + 1)
 	TestFixtures.write_gen_index(SUB_DIR, "CityBatch", index_lines)
+	_print_totals(totals)
+	print("CITY GEN SUMMARY: %d/%d clean" % [clean, count])
+	_dump_fixture()
+	host.get_tree().quit(0 if clean == count else 1)
+
+
+#Adds one map's time and tries to the totals of its tier; returns how many maps of that tier came before.
+static func _tally(totals: Dictionary, map_tier: String, ms: int, tries: int) -> int:
+	var rec: Dictionary = totals.get(map_tier, {"n": 0, "ms": 0, "max": 0, "tries": 0})
+	var tier_index: int = int(rec["n"])
+	rec["n"] = tier_index + 1
+	rec["ms"] = int(rec["ms"]) + ms
+	rec["max"] = maxi(int(rec["max"]), ms)
+	rec["tries"] = int(rec["tries"]) + tries
+	totals[map_tier] = rec
+	return tier_index
+
+
+static func _print_totals(totals: Dictionary) -> void:
 	for tier_name: String in CityGenerator.TIERS:
 		if not totals.has(tier_name):
 			continue
@@ -79,9 +92,6 @@ static func run(host: Node, count: int, tier: String, base_seed: int) -> void:
 		var n: int = maxi(1, int(done["n"]))
 		print(TIME_FMT % [tier_name, int(done["n"]), int(round(float(done["ms"]) / float(n))),
 			int(done["max"]), float(done["tries"]) / float(n)])
-	print("CITY GEN SUMMARY: %d/%d clean" % [clean, count])
-	_dump_fixture()
-	host.get_tree().quit(0 if clean == count else 1)
 
 
 #The three-building map, so the viewer keeps a per-building floor plane case in the batch output.

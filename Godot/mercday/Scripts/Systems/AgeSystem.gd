@@ -44,7 +44,7 @@ static func age_third(lo: int, hi: int, third: int) -> Array[int]:
 	return [a, maxi(a, b)]
 
 
-#Rolls the designer's band table and returns a uniform age inside the third it picked.
+#Rolls the age band table and returns a uniform age inside the third it picked.
 static func roll_age(le: int) -> int:
 	var bands: Dictionary = age_bands(le)
 	var r: float = Rng.rand_float() * 100.0

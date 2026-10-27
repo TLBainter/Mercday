@@ -23,6 +23,7 @@ const HALL_WIDE := "Dungeon Hall (Wide)"
 const STORAGE_ROW := "Dungeon Storage"
 const ARMORY_ROW := "Dungeon Armory"
 
+#Not PathCost.DIRS4: seeded dungeons depend on this order through random picks and search tie-breaks.
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 const FLOOR_LO: Array[int] = [1, 1, 2, 2, 3]
@@ -99,7 +100,7 @@ static func _log_generation(area: BattlefieldArea, total_ms: int) -> void:
 	area.generation_log.append("[GEN] dungeon rooms: %d  cells: %d  halls: %d  loops: %d  dead ends: %d" % [
 		int(st.get("chambers", 0)), int(st.get("cells", 0)), int(st.get("halls", 0)),
 		int(st.get("loops", 0)), int(st.get("dead_ends", 0))])
-	area.log_total(total_ms)
+	MapFactory.log_total(area, total_ms)
 
 
 #One full layout pass; the returned texts name what the pass could not satisfy.
@@ -396,17 +397,19 @@ static func _flush_rect(g: DungeonGeom, side: int, w: int, h: int) -> Rect2i:
 	var iy1: int = g.iy1
 	if w > ix1 - ix0 + 1 or h > iy1 - iy0 + 1:
 		return Rect2i()
+	var o: Vector4i = _origin_range(g, w, h)
 	if side <= 1:
-		var ylo: int = iy0 + 1
-		var yhi: int = iy1 - h
-		if yhi < ylo:
+		if o.w < o.y:
 			return Rect2i()
-		return Rect2i(ix0 if side == 0 else ix1 - w + 1, randi_range(ylo, yhi), w, h)
-	var xlo: int = ix0 + 1
-	var xhi: int = ix1 - w
-	if xhi < xlo:
+		return Rect2i(ix0 if side == 0 else ix1 - w + 1, randi_range(o.y, o.w), w, h)
+	if o.z < o.x:
 		return Rect2i()
-	return Rect2i(randi_range(xlo, xhi), iy0 if side == 2 else iy1 - h + 1, w, h)
+	return Rect2i(randi_range(o.x, o.z), iy0 if side == 2 else iy1 - h + 1, w, h)
+
+
+#Origin range (x lo, y lo, x hi, y hi) for a w x h rect with one interior cell clear on every side.
+static func _origin_range(g: DungeonGeom, w: int, h: int) -> Vector4i:
+	return Vector4i(g.ix0 + 1, g.iy0 + 1, g.ix1 - w, g.iy1 - h)
 
 
 static func _place_chamber(g: DungeonGeom, f: int) -> bool:
@@ -484,13 +487,10 @@ static func _grown_rect(g: DungeonGeom, f: int, w: int, h: int) -> Rect2i:
 
 
 static func _clamp_rect(g: DungeonGeom, r: Rect2i) -> Rect2i:
-	var xlo: int = g.ix0 + 1
-	var xhi: int = g.ix1 - r.size.x
-	var ylo: int = g.iy0 + 1
-	var yhi: int = g.iy1 - r.size.y
-	if xhi < xlo or yhi < ylo:
+	var o: Vector4i = _origin_range(g, r.size.x, r.size.y)
+	if o.z < o.x or o.w < o.y:
 		return Rect2i()
-	return Rect2i(clampi(r.position.x, xlo, xhi), clampi(r.position.y, ylo, yhi), r.size.x, r.size.y)
+	return Rect2i(clampi(r.position.x, o.x, o.z), clampi(r.position.y, o.y, o.w), r.size.x, r.size.y)
 
 
 #One cell block: a straight hall with 2x2 cells on one or both sides, each gated onto that hall.
@@ -623,14 +623,11 @@ static func _shrink_fit(g: DungeonGeom, f: int, w: int, h: int) -> Rect2i:
 
 
 static func _random_rect(g: DungeonGeom, f: int, w: int, h: int) -> Rect2i:
-	var xlo: int = g.ix0 + 1
-	var xhi: int = g.ix1 - w
-	var ylo: int = g.iy0 + 1
-	var yhi: int = g.iy1 - h
-	if xhi < xlo or yhi < ylo:
+	var o: Vector4i = _origin_range(g, w, h)
+	if o.z < o.x or o.w < o.y:
 		return Rect2i()
 	for _t: int in range(PLACE_TRIES):
-		var r := Rect2i(randi_range(xlo, xhi), randi_range(ylo, yhi), w, h)
+		var r := Rect2i(randi_range(o.x, o.z), randi_range(o.y, o.w), w, h)
 		if _rect_free(g, f, r):
 			return r
 	return Rect2i()
@@ -1160,7 +1157,7 @@ static func _finish(area: BattlefieldArea, g: DungeonGeom) -> void:
 		furn.append({"room": entry["room"], "rect": entry["rect"], "floor": entry["floor"]})
 		area.interior_rooms.append({"rect": entry["rect"], "floor": entry["floor"],
 			"name": (entry["room"] as ObstacleData).obstacle_name})
-	InteriorGenerator.place_furniture_in_rooms(area, furn)
+	FurniturePlacer.place_furniture_in_rooms(area, furn)
 	_record_halls(area, g)
 	_assign_spawns(area, g)
 	NavLinkBuilder.build_stair_links(area)
@@ -1647,7 +1644,7 @@ static func _check_doors(area: BattlefieldArea) -> Array[String]:
 				if n != STORAGE_ROW and n != ARMORY_ROW:
 					out.append("chamber (%d,%d) F%d locked but not Storage or Armory" % [
 						r.position.x, r.position.y, f])
-		if not InteriorGenerator.room_accessible_from_doors(area, r, f):
+		if not FurniturePlacer.room_accessible_from_doors(area, r, f):
 			out.append("room (%d,%d) F%d is cut off inside" % [r.position.x, r.position.y, f])
 	return out
 

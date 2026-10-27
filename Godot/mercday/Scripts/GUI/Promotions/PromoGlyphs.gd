@@ -12,7 +12,7 @@ const TAB_GUILD_ID: String = "guild_ads"
 const FALLBACK_KEY: StringName = &"flyers"
 #One sheet cell is this many pixels on a side; a scale of N draws it N times as wide.
 const ICON_SIDE: int = 16
-#The prototype dims a concluded card's icon with grayscale(1) brightness(0.6).
+#A concluded card's icon dims to grayscale at 60 percent brightness.
 const DIM_BRIGHTNESS: float = 0.6
 
 

@@ -1,6 +1,6 @@
 class_name MailHelpTests
 
-#Mail M6: the seven Mail HelpTarget tags on each scene alone, hud_mail in the HUD scope and the Mail ids in the
+#The seven Mail HelpTarget tags on each scene alone, hud_mail in the HUD scope and the Mail ids in the
 #MailViewer frame scope, including a rebuilt block, a two-block thread and a bill. Run under gui-mail-tests.
 
 const VIEWER_SCENE: PackedScene = preload("res://Scenes/GUI/Mail/MailViewer.tscn")
@@ -12,16 +12,15 @@ const VIEW_IDS: Array[StringName] = [&"mail_tabs", &"mail_list", &"mail_sender",
 
 
 static func run(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_with([])
-	MailCenter._due.clear()
+	MailFixtures.boot_quiet([])
 	if GameState.mercs.is_empty():
-		TestFixtures.check(res, "M6 Mail help tags", false, "no merc")
+		TestFixtures.check(res, "Mail help tags", false, "no merc")
 		return
 	await _case_live(res, host)
 	var hud: GameHUD = await MercdaveScopeCases.spawn(host)
 	_case_hud(res, hud)
 	await _case_viewer(res, host, hud)
-	await MailViewTests._close(host, hud)
+	await MailFixtures.close_view(host, hud)
 	await TestFixtures.frames(host, 2)
 
 
@@ -35,10 +34,10 @@ static func _tags(root: Node, id: StringName) -> Array[HelpTarget]:
 	return out
 
 
-#Item 4: each tagged scene instanced on its own; after one frame its tag is in the tree with a hint and a control.
+#Each tagged scene instanced on its own; after one frame its tag is in the tree with a hint and a control.
 static func _case_live(res: Dictionary, host: Node) -> void:
 	var bill: MailInstance = MailCenter.deliver(&"B1")
-	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", MailBlockTests._request())
+	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", MailFixtures.request())
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	var viewer: MailViewer = VIEWER_SCENE.instantiate() as MailViewer
 	var list: MailList = LIST_SCENE.instantiate() as MailList
@@ -67,7 +66,7 @@ static func _case_live(res: Dictionary, host: Node) -> void:
 			String(box.name) if box != null else "null", ok])
 		if not ok:
 			fails.append(String(id))
-	TestFixtures.check(res, "M6 each tagged Mail scene alone: one HelpTarget in the tree with its hint on its control",
+	TestFixtures.check(res, "each tagged Mail scene alone: one HelpTarget in the tree with its hint on its control",
 		fails.is_empty(), "fails %s" % [fails])
 	for scene: Node in alone:
 		scene.queue_free()
@@ -75,13 +74,13 @@ static func _case_live(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 
 
-#Item 2a: with no frame open hud_mail is present and on screen on the Mail button, as hud_bell is on its slot.
+#With no frame open hud_mail is present and on screen on the Mail button, as hud_bell is on its slot.
 static func _case_hud(res: Dictionary, hud: GameHUD) -> void:
 	var scope: Dictionary = HintScope.collect(hud)
 	var present: Array = scope["present"] as Array
 	var shown: Array = scope["visible"] as Array
 	var controls: Dictionary = scope["controls"] as Dictionary
-	TestFixtures.check(res, "M6 hud_mail is in the HUD scope as hud_bell is: present, on screen and on its own slot",
+	TestFixtures.check(res, "hud_mail is in the HUD scope as hud_bell is: present, on screen and on its own slot",
 		GuiFrameStack.top() == null and present.has(&"hud_mail") and present.has(&"hud_bell") and shown.has(&"hud_mail")
 		and shown.has(&"hud_bell") and controls.get(&"hud_mail") == hud.mail_button
 		and controls.get(&"hud_bell") == hud.bell_slot, "present %s visible %s top %s bell shown %s" % [present, shown,
@@ -90,12 +89,12 @@ static func _case_hud(res: Dictionary, hud: GameHUD) -> void:
 
 #Items 2b-2e: the Inbox opened through hud.open_mail on a vacation mail, then a rebuild, a thread and a bill.
 static func _case_viewer(res: Dictionary, host: Node, hud: GameHUD) -> void:
-	var req: VacationRequest = MailBlockTests._request()
+	var req: VacationRequest = MailFixtures.request()
 	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", req)
 	var view: MailViewer = hud.open_mail(ask.id) as MailViewer
 	await MercdaveScopeCases.settle(host)
 	if view == null:
-		TestFixtures.check(res, "M6 hud.open_mail opens the MailViewer", false, "no viewer")
+		TestFixtures.check(res, "hud.open_mail opens the MailViewer", false, "no viewer")
 		return
 	var scope: Dictionary = HintScope.collect(hud)
 	var present: Array = scope["present"] as Array
@@ -104,17 +103,17 @@ static func _case_viewer(res: Dictionary, host: Node, hud: GameHUD) -> void:
 		var box: Control = (scope["controls"] as Dictionary).get(id, null) as Control
 		if not present.has(id) or box == null or not box.is_inside_tree():
 			misses.append(String(id))
-	TestFixtures.check(res, "M6 the MailViewer frame scope holds the tabs, list, sender, options and vacation block tags",
+	TestFixtures.check(res, "the MailViewer frame scope holds the tabs, list, sender, options and vacation block tags",
 		scope["root"] == GuiFrameStack.top() and misses.is_empty() and not present.has(&"hud_mail")
 		and not present.has(&"mail_bill"), "present %s misses %s" % [present, misses])
-	var before: Array[MailBlock] = MailBlockTests._blocks_of(view.reader)
+	var before: Array[MailBlock] = MailFixtures.blocks_of(view.reader)
 	var old_id: int = before[0].get_instance_id() if before.size() == 1 else 0
 	before.clear()
 	view.reader.show_mail(ask.id)
 	await host.get_tree().process_frame
-	var fresh: Array[MailBlock] = MailBlockTests._blocks_of(view.reader)
+	var fresh: Array[MailBlock] = MailFixtures.blocks_of(view.reader)
 	var vac_box: Control = (HintScope.collect(hud)["controls"] as Dictionary).get(&"mail_vac", null) as Control
-	TestFixtures.check(res, "M6 after a second show_mail of the same mail mail_vac points at the new block",
+	TestFixtures.check(res, "after a second show_mail of the same mail mail_vac points at the new block",
 		old_id != 0 and fresh.size() == 1 and fresh[0].get_instance_id() != old_id and vac_box == fresh[0],
 		"old %d new %d tag on new %s" % [old_id, fresh[0].get_instance_id() if fresh.size() == 1 else 0,
 		vac_box == fresh[0] if fresh.size() == 1 else false])
@@ -122,7 +121,7 @@ static func _case_viewer(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	await _check_bill(res, host, hud, view)
 
 
-#Item 2d: two vacation blocks in one thread scan without error and give mail_vac once.
+#Two vacation blocks in one thread scan without error and give mail_vac once.
 static func _check_thread(res: Dictionary, host: Node, hud: GameHUD, view: MailViewer, ask: MailInstance,
 		req: VacationRequest) -> void:
 	var nudge: MailInstance = MailCenter.deliver(MailCatalog.VAC_REMIND, ask.id, req)
@@ -132,7 +131,7 @@ static func _check_thread(res: Dictionary, host: Node, hud: GameHUD, view: MailV
 	await MercdaveScopeCases.settle(host)
 	var scope: Dictionary = HintScope.collect(hud)
 	OS.remove_logger(sink)
-	var thread: Array[MailBlock] = MailBlockTests._blocks_of(view.reader)
+	var thread: Array[MailBlock] = MailFixtures.blocks_of(view.reader)
 	var count: int = (scope["present"] as Array).count(&"mail_vac")
 	var box: Control = (scope["controls"] as Dictionary).get(&"mail_vac", null) as Control
 	var at: int = thread.find(box) if box is MailBlock else -1
@@ -140,20 +139,20 @@ static func _check_thread(res: Dictionary, host: Node, hud: GameHUD, view: MailV
 	if at >= 0:
 		which = "request mail" if thread[at].mail == ask else "reminder mail"
 	print("MAIL HELP thread: mail_vac points at block %d of %d (%s)" % [at + 1, thread.size(), which])
-	TestFixtures.check(res, "M6 a thread of two vacation mails scans with no error and holds mail_vac exactly once",
+	TestFixtures.check(res, "a thread of two vacation mails scans with no error and holds mail_vac exactly once",
 		sink.errors == 0 and thread.size() == 2 and count == 1 and at >= 0,
 		"errors %d blocks %d count %d at %d (%s)" % [sink.errors, thread.size(), count, at, which])
 
 
-#Item 2e: a bill mail gives mail_bill on its BillBlock.
+#A bill mail gives mail_bill on its BillBlock.
 static func _check_bill(res: Dictionary, host: Node, hud: GameHUD, view: MailViewer) -> void:
 	var bill: MailInstance = MailCenter.deliver(&"B1")
 	view.select_mail(bill.id)
 	await MercdaveScopeCases.settle(host)
 	var scope: Dictionary = HintScope.collect(hud)
 	var present: Array = scope["present"] as Array
-	var blocks: Array[MailBlock] = MailBlockTests._blocks_of(view.reader)
+	var blocks: Array[MailBlock] = MailFixtures.blocks_of(view.reader)
 	var box: Control = (scope["controls"] as Dictionary).get(&"mail_bill", null) as Control
-	TestFixtures.check(res, "M6 a bill mail gives mail_bill on its BillBlock and no mail_vac",
+	TestFixtures.check(res, "a bill mail gives mail_bill on its BillBlock and no mail_vac",
 		blocks.size() == 1 and blocks[0] is BillBlock and box == blocks[0] and present.has(&"mail_bill")
 		and not present.has(&"mail_vac"), "blocks %d present %s" % [blocks.size(), present])

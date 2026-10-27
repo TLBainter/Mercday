@@ -2,7 +2,7 @@
 class_name ContractDraft extends RefCounted
 
 #One Contracts.tsv row while the builder fills it: one field per column, the boost cells keyed by
-#header, plus the Descriptions.tsv lines, a new Checks.tsv row and the page the builder shows. Stage 2 writes row_cells().
+#header, plus the Descriptions.tsv lines, a new Checks.tsv row and the page the builder shows.
 
 const BOOST_HEADERS: Array[String] = ["15% Stat", "10% Stat", "5% Stat", "15% Circumstances",
 	"10% Circumstances", "5% Circumstances", "15% Tool", "10% Tool", "5% Tool", "15% Knowledge",
@@ -10,8 +10,13 @@ const BOOST_HEADERS: Array[String] = ["15% Stat", "10% Stat", "5% Stat", "15% Ci
 	"10% Penalty", "5% Penalty"]
 const LIST_SEP: String = ", "
 const NAME_MAX: int = 24
-#Tags the game fills in a name; the builder cannot know the fill, so a tag counts 0 characters (answer 6).
+#Tags the game fills in a name; the builder cannot know the fill, so a tag counts 0 characters.
 const NAME_TAGS: Array[String] = ["%target%", "%location%", "%requestor%", "%guildname%"]
+const FIRST_CHAR: int = 32
+const LAST_CHAR: int = 126
+const QUOTE_CHAR: int = 34
+const DIGIT_FIRST: int = 48
+const DIGIT_LAST: int = 57
 
 var contract_name: String = ""
 var contract_type: String = ""
@@ -48,7 +53,9 @@ var unsavory: int = 0
 var check_row: Array[String] = []
 #Under Style timeline, the Checks.tsv rows built from steps, each CheckSheet.WIDTH cells; Confirm adds those a step names.
 var timeline_checks: Array = []
-#Rows the check builder's New... made for Different check; Confirm adds those an added or edited row names (card 896).
+#Under Style timeline, the Events.tsv Mishap rows built from steps, each EventSheet.WIDTH cells, one per distinct name.
+var timeline_mishaps: Array = []
+#Rows the check builder's New... made for Different check; Confirm adds those an added or edited row names.
 var opposed_checks: Array = []
 #Sheet checks opened for an edit: the Checks.tsv name -> the edited CheckSheet.WIDTH cells; Confirm replaces those rows.
 var edited_checks: Dictionary = {}
@@ -89,6 +96,7 @@ func to_dict() -> Dictionary:
 		"unsavory": unsavory,
 		"check_row": check_row.duplicate(),
 		"timeline_checks": timeline_checks.duplicate(true),
+		"timeline_mishaps": timeline_mishaps.duplicate(true),
 		"opposed_checks": opposed_checks.duplicate(true),
 		"edited_checks": edited_checks.duplicate(true),
 		"descriptions": descriptions.duplicate(),
@@ -101,13 +109,8 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	contract_name = _text(d, "contract_name")
 	contract_type = _text(d, "contract_type")
-	boosts = {}
 	var raw: Variant = d.get("boosts", {})
-	if raw is Dictionary:
-		for key: String in BOOST_HEADERS:
-			var value: String = _text(raw as Dictionary, key)
-			if value != "":
-				boosts[key] = value
+	boosts = _read_boosts(raw as Dictionary if raw is Dictionary else {})
 	description_template = _text(d, "description_template")
 	target_category = _text(d, "target_category")
 	possible_traits = _strings(d, "possible_traits")
@@ -133,20 +136,9 @@ func from_dict(d: Dictionary) -> void:
 	local = _bool(d, "local")
 	unsavory = clampi(_int(d, "unsavory"), 0, 100)
 	check_row = _cells(d, "check_row", CheckSheet.WIDTH)
-	timeline_checks = []
-	var pending: Variant = d.get("timeline_checks", [])
-	if pending is Array:
-		for entry: Variant in (pending as Array):
-			var row: Array[String] = _row(entry, CheckSheet.WIDTH)
-			if not row.is_empty():
-				timeline_checks.append(row)
-	opposed_checks = []
-	var opposed: Variant = d.get("opposed_checks", [])
-	if opposed is Array:
-		for entry: Variant in (opposed as Array):
-			var row: Array[String] = _row(entry, CheckSheet.WIDTH)
-			if not row.is_empty():
-				opposed_checks.append(row)
+	timeline_checks = _rows(d, "timeline_checks", CheckSheet.WIDTH)
+	timeline_mishaps = _rows(d, "timeline_mishaps", EventSheet.WIDTH)
+	opposed_checks = _rows(d, "opposed_checks", CheckSheet.WIDTH)
 	edited_checks = {}
 	var edited: Variant = d.get("edited_checks", {})
 	if edited is Dictionary:
@@ -186,6 +178,29 @@ static func issuer_cell(names: Array[String]) -> String:
 	return LIST_SEP.join(PackedStringArray(names))
 
 
+#Printable ASCII without the double quote: the rule for a contract name, a type and an organization name.
+static func clean_text(text: String) -> String:
+	return keep_chars(text, false)
+
+
+#An organization name also refuses a comma, the separator of the Issuer cell list.
+static func org_name_valid(text: String) -> bool:
+	return text != "" and clean_text(text) == text and not text.contains(",")
+
+
+#The characters of text that clean_text keeps, or its ASCII digits only.
+static func keep_chars(text: String, digits_only: bool) -> String:
+	var out: String = ""
+	for i: int in range(text.length()):
+		var code: int = text.unicode_at(i)
+		var ok: bool = code >= DIGIT_FIRST and code <= DIGIT_LAST
+		if not digits_only:
+			ok = code >= FIRST_CHAR and code <= LAST_CHAR and code != QUOTE_CHAR
+		if ok:
+			out += text[i]
+	return out
+
+
 #Every field from a header-keyed row as ContractBuilderData.contract_rows() returns it; a missing cell reads "".
 #The page stays; a Story or Local cell is set when it reads TRUE in any case, as ContractResourceBuilder reads it.
 func from_row(row: Dictionary) -> void:
@@ -214,17 +229,14 @@ func from_row(row: Dictionary) -> void:
 	unsavory = maxi(0, ContractResourceBuilder.unsavory_percent(_text(row, "Unsavory")))
 	check_row = []
 	timeline_checks = []
+	timeline_mishaps = []
 	descriptions = ContractBuilderData.descriptions_for(contract_name)
 	source_name = contract_name
 
 
 #The cells a type's template row carries over to a new contract of that type; an empty row clears them.
 func apply_template(row: Dictionary) -> void:
-	boosts = {}
-	for key: String in BOOST_HEADERS:
-		var value: String = _text(row, key)
-		if value != "":
-			boosts[key] = value
+	boosts = _read_boosts(row)
 	description_template = _text(row, "Description Template")
 	target_category = _text(row, "Target Category")
 	possible_traits = TsvReader.split_field(_text(row, "Possible Traits"))
@@ -354,6 +366,28 @@ static func _strings(d: Dictionary, key: String) -> Array[String]:
 
 static func _cells(d: Dictionary, key: String, width: int) -> Array[String]:
 	return _row(d.get(key, []), width)
+
+
+#The entries of d[key] that _row accepts at width, in order; [] when d[key] is not an Array.
+static func _rows(d: Dictionary, key: String, width: int) -> Array:
+	var out: Array = []
+	var value: Variant = d.get(key, [])
+	if value is Array:
+		for entry: Variant in (value as Array):
+			var row: Array[String] = _row(entry, width)
+			if not row.is_empty():
+				out.append(row)
+	return out
+
+
+#The non-blank BOOST_HEADERS cells of src.
+static func _read_boosts(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in BOOST_HEADERS:
+		var value: String = _text(src, key)
+		if value != "":
+			out[key] = value
+	return out
 
 
 #An Array of exactly width Strings, blanks kept; anything else gives an empty array. A check row saved before the

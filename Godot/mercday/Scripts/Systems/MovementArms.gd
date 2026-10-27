@@ -31,7 +31,7 @@ static func run_move_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 	var _pool_before := state.get_pace_pool(merc)
 	var move_lines := MovementExecutor.execute_move(merc, decision["action_name"], decision["target"], state,
 		decision.get("flank_ally"), enhancements, decision.get("move_stop_dist", -1), _is_seeking,
-		[], decision.get("goal_cell", PathTargeter.NO_CELL) as Vector3i)
+		state.get_enemies(merc), decision.get("goal_cell", PathTargeter.NO_CELL) as Vector3i)
 	state.move_plan.erase(merc)
 	if move_lines.is_empty():
 		if _pool_before > 0:

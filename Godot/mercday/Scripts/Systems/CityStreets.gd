@@ -36,17 +36,11 @@ const OP_COUNT := 3
 const PARAM_ROLLS := 4
 const JUNCTION_ROWS := 3
 const MOUTH_CUT := 2
-#The mouth roll walks these in order, so the order is part of the roll contract.
-const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
 #Lays the side streets of one block, then its alleys. Appends to area.city["streets"] and paints through CityGrid.
 static func build(area: BattlefieldArea, block: Dictionary) -> void:
-	if block.is_empty():
-		return
 	var rect: Rect2i = block.get("rect", Rect2i())
-	if rect.size.x <= 0 or rect.size.y <= 0:
-		return
 	var mains: Array = block.get("main_sides", [])
 	var m: int = mini(rect.size.x, rect.size.y)
 	var cells: int = rect.size.x * rect.size.y
@@ -422,8 +416,8 @@ static func _roll_mouth_alley(area: BattlefieldArea, block: Dictionary, taken: D
 		for x: int in range(rect.position.x, rect.end.x):
 			if CityGrid.surf(area, x, y) != BattlefieldArea.SURF_NONE:
 				continue
-			for d: int in range(DIRS.size()):
-				var back: Vector2i = Vector2i(x, y) - DIRS[d]
+			for d: int in range(CityGrid.DIRS_XFIRST.size()):
+				var back: Vector2i = Vector2i(x, y) - CityGrid.DIRS_XFIRST[d]
 				if CityGrid.surf(area, back.x, back.y) == BattlefieldArea.SURF_SIDEWALK:
 					spots.append(Vector3i(x, y, d))
 	if spots.is_empty():
@@ -433,7 +427,7 @@ static func _roll_mouth_alley(area: BattlefieldArea, block: Dictionary, taken: D
 	for u: Vector2i in taken.get("alley", []):
 		if maxi(absi(u.x - cell.x), absi(u.y - cell.y)) < ALLEY_MOUTH_GAP:
 			return {}
-	var h: Vector2i = DIRS[pick.z]
+	var h: Vector2i = CityGrid.DIRS_XFIRST[pick.z]
 	var along: int = _along_of(h, cell)
 	var lat: int = _lat_of(h, cell)
 	var w: int = randi_range(ALLEY_W.x, ALLEY_W.y)
@@ -574,7 +568,7 @@ static func _meets_dead_end(area: BattlefieldArea, cfg: Dictionary, recs: Array[
 static func _dead_zone_clear(area: BattlefieldArea, recs: Array[Dictionary]) -> bool:
 	var zone: Rect2i = ((recs[recs.size() - 1]["rect"]) as Rect2i).grow(CityValidator.DEAD_GROW)
 	var mouth: Rect2i = ((recs[0]["rect"]) as Rect2i).grow(CityValidator.MOUTH_GROW)
-	zone = zone.intersection(Rect2i(0, 0, area.width, area.length))
+	zone = CityGrid.clip(area, zone)
 	for y: int in range(zone.position.y, zone.end.y):
 		for x: int in range(zone.position.x, zone.end.x):
 			if mouth.has_point(Vector2i(x, y)):
@@ -589,7 +583,7 @@ static func _commit(area: BattlefieldArea, block: Dictionary, cfg: Dictionary, s
 	var kind: String = String(cfg["kind"])
 	var streets: Array = area.city["streets"]
 	var id: int = streets.size()
-	var surf: int = BattlefieldArea.SURF_SIDE if kind == "side" else BattlefieldArea.SURF_ALLEY
+	var surf: int = CityGrid.KIND_SURF[kind]
 	for r: Dictionary in recs:
 		CityGrid.paint_rect(area, r["rect"], surf, id)
 	if kind == "side":

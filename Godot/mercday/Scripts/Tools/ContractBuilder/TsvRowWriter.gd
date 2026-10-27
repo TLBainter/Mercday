@@ -99,7 +99,7 @@ static func replace_rows(path: String, key_column: int, keys: Array[String],
 		rows: Array[PackedStringArray]) -> Dictionary:
 	var table: Dictionary = read_table(path)
 	if not bool(table["ok"]):
-		return _rows_result(_result(false, String(table["error"]), -1), 0)
+		return _rows_result("removed", _result(false, String(table["error"]), -1), 0)
 	var added: PackedStringArray = PackedStringArray()
 	for r: int in range(rows.size()):
 		var cells: Array[String] = []
@@ -107,7 +107,7 @@ static func replace_rows(path: String, key_column: int, keys: Array[String],
 			cells.append(value)
 		var reason: String = check_cells(cells, int(table["width"]))
 		if reason != "":
-			return _rows_result(_result(false, "row %d: %s" % [r, reason], -1), 0)
+			return _rows_result("removed", _result(false, "row %d: %s" % [r, reason], -1), 0)
 		added.append(TAB.join(rows[r]))
 	var wanted: Array[String] = []
 	for key: String in keys:
@@ -123,14 +123,14 @@ static func replace_rows(path: String, key_column: int, keys: Array[String],
 			slot = kept.size()
 	var removed: int = lines.size() - kept.size()
 	if removed == 0 and added.is_empty():
-		return _rows_result(_result(true, "", -1), 0)
+		return _rows_result("removed", _result(true, "", -1), 0)
 	if slot < 0:
 		slot = kept.size()
 	var out: PackedStringArray = kept.slice(0, slot)
 	out.append_array(added)
 	out.append_array(kept.slice(slot))
 	var written: Dictionary = _write(path, String(table["eol"]), out, slot if not added.is_empty() else -1)
-	return _rows_result(written, removed if bool(written["ok"]) else 0)
+	return _rows_result("removed", written, removed if bool(written["ok"]) else 0)
 
 
 #Puts the trimmed value in the first blank cell under column_title, padding a short line to width; with no blank
@@ -174,7 +174,7 @@ static func set_column_cell(path: String, column_title: String, value: String) -
 static func map_column(path: String, column: int, mapper: Callable) -> Dictionary:
 	var table: Dictionary = read_table(path)
 	if not bool(table["ok"]):
-		return _rows_changed(_result(false, String(table["error"]), -1), 0)
+		return _rows_result("changed", _result(false, String(table["error"]), -1), 0)
 	var lines: PackedStringArray = table["lines"]
 	var changed: int = 0
 	for i: int in range(1, lines.size()):
@@ -186,19 +186,14 @@ static func map_column(path: String, column: int, mapper: Callable) -> Dictionar
 			continue
 		var bad: String = _bad_character(now)
 		if bad != "":
-			return _rows_changed(_result(false, "line %d column %d holds %s" % [i, column, bad], -1), 0)
+			return _rows_result("changed", _result(false, "line %d column %d holds %s" % [i, column, bad], -1), 0)
 		cells[column] = now
 		lines[i] = TAB.join(cells)
 		changed += 1
 	if changed == 0:
-		return _rows_changed(_result(true, "", -1), 0)
+		return _rows_result("changed", _result(true, "", -1), 0)
 	var written: Dictionary = _write(path, String(table["eol"]), lines, -1)
-	return _rows_changed(written, changed if bool(written["ok"]) else 0)
-
-
-static func _rows_changed(result: Dictionary, changed: int) -> Dictionary:
-	result["changed"] = changed
-	return result
+	return _rows_result("changed", written, changed if bool(written["ok"]) else 0)
 
 
 static func _find(lines: PackedStringArray, key_column: int, key: String, source: String) -> int:
@@ -261,6 +256,6 @@ static func _result(ok: bool, error: String, line: int) -> Dictionary:
 	return {"ok": ok, "error": error, "line": line}
 
 
-static func _rows_result(result: Dictionary, removed: int) -> Dictionary:
-	result["removed"] = removed
+static func _rows_result(key: String, result: Dictionary, count: int) -> Dictionary:
+	result[key] = count
 	return result

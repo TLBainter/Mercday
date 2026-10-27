@@ -12,7 +12,7 @@ func _init() -> void:
 	var raw: Dictionary = {}
 	for id: String in PixelKitBuilder.ids():
 		for v: int in range(-1, PixelKitBuilder.variant_count(StringName(id))):
-			var m: PixelModel = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v)
+			var m: PixelModel = KitProbe.build(id, v)
 			if m == null:
 				continue
 			var row: Dictionary = {"W": m.W, "D": m.D, "parts": _dicts(m.parts), "rCalls": PixelKitBuilder.last_r_calls}

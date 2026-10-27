@@ -2,7 +2,7 @@ class_name BoardEntry
 extends RefCounted
 
 #One posting on the contract board: the contract plus everything the board and the views show beside it.
-#The Q29 fields are placeholders rolled once at posting and never rerolled.
+#expires_minute and distance_km are set once at posting: ContractBoard.post, or GenPosting and post_pooled for a pooled entry.
 
 const STATUS_DRAFT := "Draft"
 const STATUS_ACTIVE := "Active"
@@ -12,11 +12,6 @@ const STATUS_EXPIRED := "Expired"
 const STATUS_REJECTED := "Rejected"
 #Held in the contract pool off the board; a pooled entry has id 0.
 const STATUS_POOLED := "Pooled"
-
-const URGENCY_LOW := 0
-const URGENCY_MEDIUM := 1
-const URGENCY_HIGH := 2
-const URGENCY_EXTREME := 3
 
 #Slack hours below which a posting reads Extreme, High or Medium; at or above MEDIUM_HOURS it reads Low.
 const URGENCY_EXTREME_HOURS := 12.0
@@ -28,6 +23,8 @@ var contract: ContractData = null
 var posted_minute: int = 0
 var expires_minute: int = 0
 var distance_km: int = 0
+var resolved_location: ResolvedLocation = null
+var mode_minutes: Dictionary = {}  #Reachability.MODES key -> one-way route minutes, -1 not offered; empty = fallback
 var completion_hours: int = 0
 var issuer: String = ""
 #person, place or org: the row's Issuer Type, else the seat kind.
@@ -72,8 +69,8 @@ func hours_left(now: int) -> float:
 func travel_hours() -> float:
 	if distance_km <= 0:
 		return 0.0
-	var mode: String = GenExpense.mode_for(GuildRoster.average_level(), distance_km)
-	return float(Reachability.base_minutes(mode, distance_km)) / float(CampaignClock.MINUTES_PER_HOUR)
+	var mode: String = GenExpense.mode_for(GuildRoster.average_level(), distance_km, self)
+	return float(Reachability.entry_minutes(self, mode)) / float(CampaignClock.MINUTES_PER_HOUR)
 
 
 #Hours of leeway: time left on the posting minus the work and one way of travel; negative when it cannot be met.
@@ -85,12 +82,12 @@ func slack_hours(now: int) -> float:
 func urgency(now: int) -> int:
 	var slack: float = slack_hours(now)
 	if slack < URGENCY_EXTREME_HOURS:
-		return URGENCY_EXTREME
+		return GuiTypes.Urgency.EXTREME
 	if slack < URGENCY_HIGH_HOURS:
-		return URGENCY_HIGH
+		return GuiTypes.Urgency.HIGH
 	if slack < URGENCY_MEDIUM_HOURS:
-		return URGENCY_MEDIUM
-	return URGENCY_LOW
+		return GuiTypes.Urgency.MEDIUM
+	return GuiTypes.Urgency.LOW
 
 
 func is_open() -> bool:

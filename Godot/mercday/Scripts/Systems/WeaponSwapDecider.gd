@@ -25,13 +25,10 @@ static func decide_action(
 			WeaponActionExecutor.log_draw_refusal(merc, draw_target, "ap_short", draw_cost)
 			return no_action
 		if draw_target.is_ranged:
-			var first_plan := RangedDrawPlanner.plan(merc, draw_target, enemies, state, attack_base_cost)
-			var first_move := _plan_move_decision(first_plan, movement_blocked)
-			if not first_move.is_empty():
-				return first_move
-			if str(first_plan.get("mode", "none")) != "now":
-				WeaponActionExecutor.log_draw_refusal(merc, draw_target, "no_los_plan", draw_cost, false)
-				return no_action
+			var first_gate := _ranged_plan_gate(merc, draw_target, enemies, state, attack_base_cost,
+				movement_blocked, draw_cost)
+			if not first_gate.is_empty():
+				return first_gate
 		if _should_draw_now_vs_move(merc, enemies, draw_target, draw_cost, state, attack_base_cost):
 			return {"type": "draw", "action_name": "Draw", "target": null, "weapon": draw_target}
 		return no_action
@@ -54,19 +51,15 @@ static func decide_action(
 	for enemy: MercenaryData in enemies:
 		if best_can_reach:
 			break
-		if state.distance_to(merc, enemy) <= best.melee_range:
+		if state.distance_to(merc, enemy) <= WeaponEvaluator.melee_reach_for(merc, best):
 			best_can_reach = true
 	if not best_can_reach:
 		return no_action
 
 	if best.is_ranged:
-		var best_plan := RangedDrawPlanner.plan(merc, best, enemies, state, attack_base_cost)
-		var best_move := _plan_move_decision(best_plan, movement_blocked)
-		if not best_move.is_empty():
-			return best_move
-		if str(best_plan.get("mode", "none")) != "now":
-			WeaponActionExecutor.log_draw_refusal(merc, best, "no_los_plan", 0, false)
-			return no_action
+		var best_gate := _ranged_plan_gate(merc, best, enemies, state, attack_base_cost, movement_blocked, 0)
+		if not best_gate.is_empty():
+			return best_gate
 
 	#The off-hand weapon is already in hand, so taking it up costs nothing and stows nothing.
 	if best == merc.offhand_weapon:
@@ -167,6 +160,19 @@ static func prefer_two_hands(
 	return not hold
 
 
+#The move toward a firing cell, a refusal when no plan can fire now, or {} when the weapon can fire from here.
+static func _ranged_plan_gate(merc: MercenaryData, weapon: WeaponData, enemies: Array, state: BattleState,
+		attack_base_cost: int, movement_blocked: bool, refusal_cost: int) -> Dictionary:
+	var plan := RangedDrawPlanner.plan(merc, weapon, enemies, state, attack_base_cost)
+	var move := _plan_move_decision(plan, movement_blocked)
+	if not move.is_empty():
+		return move
+	if str(plan.get("mode", "none")) != "now":
+		WeaponActionExecutor.log_draw_refusal(merc, weapon, "no_los_plan", refusal_cost, false)
+		return {"type": "none", "action_name": "", "target": null, "weapon": null}
+	return {}
+
+
 static func _should_draw_now_vs_move(
 		merc: MercenaryData,
 		enemies: Array,
@@ -174,16 +180,13 @@ static func _should_draw_now_vs_move(
 		draw_cost: int,
 		state: BattleState,
 		attack_base_cost: int) -> bool:
-	if weapon.is_ranged:
-		var rp := RangedDrawPlanner.plan(merc, weapon, enemies, state, attack_base_cost)
-		return str(rp.get("mode", "none")) == "now"
-	if state.can_afford(merc, draw_cost + attack_base_cost):
+	if weapon.is_ranged or state.can_afford(merc, draw_cost + attack_base_cost):
 		return true
 	if state.battlefield == null:
 		return true
 	for enemy: MercenaryData in enemies:
 		var d := state.distance_to(merc, enemy)
-		var in_range := d <= weapon.melee_range
+		var in_range := d <= WeaponEvaluator.melee_reach_for(merc, weapon)
 		if not in_range:
 			return false
 	return true
@@ -288,7 +291,7 @@ static func _thrown_complement(merc: MercenaryData, candidate: WeaponData, enemi
 static func _has_reserve_for(merc: MercenaryData, weapon: WeaponData) -> bool:
 	if not weapon.is_ranged:
 		return false
-	if merc.ammo_loaded_type != "" and int(merc.ammo_inventory.get(merc.ammo_loaded_type, 0)) > 0:
+	if MercenaryData.has_loaded_type_reserve(merc):
 		return true
 	return WeaponEvaluator.has_compatible_ammo(merc, weapon)
 

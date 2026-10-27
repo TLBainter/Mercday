@@ -10,6 +10,8 @@ const REWARD_CAP: int = 5
 
 #Test hook only: step id to a forced success; a held step is not executed.
 static var forced_results: Dictionary = {}
+#Test hook only: step id to a forced d100 for a mishap step's occurrence roll.
+static var forced_mishap_rolls: Dictionary = {}
 
 
 #A fresh Primary EventData standing in for a timeline contract's primary; never null.
@@ -69,16 +71,26 @@ static func run(contract_run: ContractRun, event: EventData) -> Dictionary:
 	return out
 
 
-#One step forced, missing or resolved, then its consequence, minutes, outcome entry and clock.
+#One step forced, missing or resolved, then its consequence, minutes, outcome entry and clock. A mishap step that does
+#not occur counts as a success and leaves no outcome, minutes or clock.
 static func _run_step(contract_run: ContractRun, step: TimelineGrammar.Step, label: String) -> Dictionary:
 	var lib: String = CheckStore.PREFIX + step.name if step.kind == "check" else step.name
-	if step.kind == "event":
+	var forced: bool = forced_results.has(step.id)
+	var event_type: String = "Mishap" if step.kind == "mishap" else "Primary"
+	if step.kind == "mishap":
+		var d100: int = int(forced_mishap_rolls[step.id]) if forced_mishap_rolls.has(step.id) else randi() % 100 + 1
+		var occurs: bool = d100 <= step.chance or forced
+		contract_run.emit("MISHAP ROLL: step %s d100 %d vs %d%% (%s)" % [step.id, d100, step.chance,
+			"occurs" if occurs else "skipped"])
+		if not occurs:
+			return {"event": step.name, "event_type": event_type, "success": true, "minutes": 0, "skipped": true}
+		contract_run.mishap_fired = true
+	if step.kind != "check":
 		contract_run.step_config = step.cfg
 	contract_run.step_unsavory = step.unsavory
 	var step_out: Dictionary = {}
-	var forced: bool = forced_results.has(step.id)
 	if forced:
-		step_out = {"event": lib, "event_type": "Primary", "success": bool(forced_results[step.id]),
+		step_out = {"event": lib, "event_type": event_type, "success": bool(forced_results[step.id]),
 			"minutes": step.time}
 		if forced_results[step.id] is int:
 			step_out["successes"] = int(forced_results[step.id])
@@ -87,12 +99,12 @@ static func _run_step(contract_run: ContractRun, step: TimelineGrammar.Step, lab
 			if step.kind == "check" or ContractLibrary.has_event(step.name) else null
 		if event == null:
 			contract_run.emit("EVENT MISSING: %s" % lib)
-			step_out = {"event": lib, "event_type": "Primary", "success": false, "minutes": 0}
+			step_out = {"event": lib, "event_type": event_type, "success": false, "minutes": 0}
 		else:
 			step_out = await EventRunner.run(event, contract_run, {"role": step.role})
 	contract_run.step_config = ""
 	contract_run.step_unsavory = 0
-	if step.kind == "event":
+	if step.kind != "check":
 		ContractManager.event_consequence(contract_run, step_out, step.cons, _cons_roller(contract_run, step.role),
 			STEP_PREFIX)
 	elif step.reward != "" and bool(step_out.get("success", false)) \

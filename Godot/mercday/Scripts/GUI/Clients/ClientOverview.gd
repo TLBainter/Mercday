@@ -37,11 +37,11 @@ const OTHER_TITLE: String = "Details"
 const REL_MIN: int = -5
 const REL_MAX: int = 5
 const STATS: Array[Dictionary] = [
-	{"key": &"offered", "label": "Offered"},
-	{"key": &"accepted", "label": "Accepted"},
-	{"key": &"succeeded", "label": "Successful"},
-	{"key": &"failed", "label": "Failed"},
-	{"key": &"paid", "label": "Notes Earned"},
+	{"key": &"offered", "label": "Offered", "color": CREAM},
+	{"key": &"accepted", "label": "Accepted", "color": CREAM},
+	{"key": &"succeeded", "label": "Successful", "color": GREEN},
+	{"key": &"failed", "label": "Failed", "color": RED},
+	{"key": &"paid", "label": "Notes Earned", "color": YELLOW},
 ]
 
 var client: ClientData = null
@@ -303,7 +303,7 @@ func _render_relationship() -> void:
 func _render_stats() -> void:
 	for i: int in _tiles.size():
 		var key: StringName = StringName(STATS[i].get("key", &""))
-		_tiles[i].set_stat({"amount": _stat_value(key), "color": _stat_color(key),
+		_tiles[i].set_stat({"amount": int(client.get(key)) if client != null else 0, "color": STATS[i]["color"],
 			"glyph": key == &"paid"})
 	var shown: bool = client != null and client.accepted > 0
 	if _stars != null:
@@ -333,30 +333,6 @@ func _render_chart() -> void:
 	var is_org: bool = client != null and client.kind == &"orgs"
 	chart.set_prices(_company, _prices)
 	chart.visible = is_org and _prices.size() >= ClientStockChart.MIN_PRICES
-
-
-func _stat_value(key: StringName) -> int:
-	if client == null:
-		return 0
-	if key == &"accepted":
-		return client.accepted
-	if key == &"succeeded":
-		return client.succeeded
-	if key == &"failed":
-		return client.failed
-	if key == &"paid":
-		return client.paid
-	return client.offered
-
-
-func _stat_color(key: StringName) -> Color:
-	if key == &"succeeded":
-		return GREEN
-	if key == &"failed":
-		return RED
-	if key == &"paid":
-		return YELLOW
-	return CREAM
 
 
 func _on_row_pressed(entry_id: int) -> void:

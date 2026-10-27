@@ -9,18 +9,13 @@ signal sort_changed(sort: StringName)
 signal filter_changed(filter: String)
 
 const PANEL_SIZE: Vector2 = Vector2(440, 520)
-const PAD: float = 14.0
 const TAB_UNREAD: String = "unread"
 const TAB_READ: String = "read"
 const ITEM_SCENE: PackedScene = preload("res://Scenes/GUI/Notifications/NotificationItem.tscn")
 
 const BG_COLOR: Color = GuiColors.BOX_BG
-const RING_COLOR: Color = GuiColors.ORANGE
 const BEVEL_WIDTH: float = 4.0
-const RING_WIDTH: float = 4.0
 const SHADOW_OFFSET: float = 10.0
-const SHADOW_SPREAD: float = 4.0
-const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
 
 const LIST_BG: Color = GuiColors.INK
 const TAB_HOVER_GAIN: float = 1.12
@@ -30,7 +25,6 @@ const POPUP_WIDTH: float = 200.0
 const EMPTY_UNREAD: String = "No unread notifications."
 const EMPTY_READ: String = "No read notifications."
 
-@export var title_path: NodePath = ^"Pad/Col/Title"
 @export var unread_tab_path: NodePath = ^"Pad/Col/TabRow/UnreadTab"
 @export var read_tab_path: NodePath = ^"Pad/Col/TabRow/ReadTab"
 @export var tool_row_path: NodePath = ^"Pad/Col/ToolWrap/ToolRow"
@@ -62,39 +56,32 @@ var _cards: Array[NotificationItem] = []
 func _ready() -> void:
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
-	_unread_tab = get_node_or_null(unread_tab_path) as BevelButton
-	_read_tab = get_node_or_null(read_tab_path) as BevelButton
-	_tool_row = get_node_or_null(tool_row_path) as Control
-	_sort_btn = get_node_or_null(sort_button_path) as BevelButton
-	_filter_btn = get_node_or_null(filter_button_path) as BevelButton
-	_list_frame = get_node_or_null(list_frame_path) as PanelContainer
-	_items = get_node_or_null(items_path) as VBoxContainer
-	_empty = get_node_or_null(empty_label_path) as Label
-	_sort_popup = get_node_or_null(sort_popup_path) as NotificationSortPanel
-	_filter_popup = get_node_or_null(filter_popup_path) as NotificationFilterPanel
+	_unread_tab = get_node(unread_tab_path) as BevelButton
+	_read_tab = get_node(read_tab_path) as BevelButton
+	_tool_row = get_node(tool_row_path) as Control
+	_sort_btn = get_node(sort_button_path) as BevelButton
+	_filter_btn = get_node(filter_button_path) as BevelButton
+	_list_frame = get_node(list_frame_path) as PanelContainer
+	_items = get_node(items_path) as VBoxContainer
+	_empty = get_node(empty_label_path) as Label
+	_sort_popup = get_node(sort_popup_path) as NotificationSortPanel
+	_filter_popup = get_node(filter_popup_path) as NotificationFilterPanel
 	_wire()
 	refresh()
 
 
 func _wire() -> void:
-	if _unread_tab != null:
-		_unread_tab.pressed.connect(set_tab.bind(TAB_UNREAD))
-	if _read_tab != null:
-		_read_tab.pressed.connect(set_tab.bind(TAB_READ))
-	if _sort_btn != null:
-		_sort_btn.pressed.connect(toggle_sort_popup)
-	if _filter_btn != null:
-		_filter_btn.pressed.connect(toggle_filter_popup)
-	if _list_frame != null:
-		_list_frame.add_theme_stylebox_override("panel", _list_box())
-	if _sort_popup != null:
-		_sort_popup.set_options(NotificationSortPanel.SORT_LABELS, _sort_label())
-		_sort_popup.picked.connect(_on_sort_picked)
-		_sort_popup.visible = false
-	if _filter_popup != null:
-		_filter_popup.set_options(_filter_options(), filter)
-		_filter_popup.picked.connect(_on_filter_picked)
-		_filter_popup.visible = false
+	_unread_tab.pressed.connect(set_tab.bind(TAB_UNREAD))
+	_read_tab.pressed.connect(set_tab.bind(TAB_READ))
+	_sort_btn.pressed.connect(toggle_sort_popup)
+	_filter_btn.pressed.connect(toggle_filter_popup)
+	_list_frame.add_theme_stylebox_override("panel", _list_box())
+	_sort_popup.set_options(NotificationSortPanel.SORT_LABELS, _sort_label())
+	_sort_popup.picked.connect(_on_sort_picked)
+	_sort_popup.visible = false
+	_filter_popup.set_options(_filter_options(), filter)
+	_filter_popup.picked.connect(_on_filter_picked)
+	_filter_popup.visible = false
 	if not NotificationCenter.changed.is_connected(refresh):
 		NotificationCenter.changed.connect(refresh)
 
@@ -113,8 +100,7 @@ func set_sort(value: StringName) -> void:
 	if sort == value:
 		return
 	sort = value
-	if _sort_popup != null:
-		_sort_popup.set_selected(_sort_label())
+	_sort_popup.set_selected(_sort_label())
 	sort_changed.emit(sort)
 	refresh()
 
@@ -123,8 +109,7 @@ func set_filter(value: String) -> void:
 	if filter == value:
 		return
 	filter = value
-	if _filter_popup != null:
-		_filter_popup.set_selected(filter)
+	_filter_popup.set_selected(filter)
 	filter_changed.emit(filter)
 	refresh()
 
@@ -157,8 +142,6 @@ func tool_row() -> Control:
 
 #The list scroller; only this box scrolls and it scrolls up and down alone.
 func scroll() -> ScrollContainer:
-	if _items == null:
-		return null
 	return _items.get_parent().get_parent() as ScrollContainer
 
 
@@ -209,17 +192,17 @@ func filter_label() -> String:
 
 
 func sort_popup_open() -> bool:
-	return _sort_popup != null and _sort_popup.visible
+	return _sort_popup.visible
 
 
 func filter_popup_open() -> bool:
-	return _filter_popup != null and _filter_popup.visible
+	return _filter_popup.visible
 
 
 func toggle_sort_popup() -> void:
 	var want: bool = not sort_popup_open()
 	close_popups()
-	if want and _sort_popup != null:
+	if want:
 		_sort_popup.visible = true
 		_place_popups()
 
@@ -227,16 +210,14 @@ func toggle_sort_popup() -> void:
 func toggle_filter_popup() -> void:
 	var want: bool = not filter_popup_open()
 	close_popups()
-	if want and _filter_popup != null:
+	if want:
 		_filter_popup.visible = true
 		_place_popups()
 
 
 func close_popups() -> void:
-	if _sort_popup != null:
-		_sort_popup.visible = false
-	if _filter_popup != null:
-		_filter_popup.visible = false
+	_sort_popup.visible = false
+	_filter_popup.visible = false
 
 
 func sort_popup() -> NotificationSortPanel:
@@ -278,8 +259,6 @@ func _filter_options() -> Array[String]:
 
 
 func _rebuild_list() -> void:
-	if _items == null:
-		return
 	for card: NotificationItem in _cards:
 		_items.remove_child(card)
 		card.queue_free()
@@ -290,10 +269,9 @@ func _rebuild_list() -> void:
 		card.apply(row)
 		card.item_pressed.connect(_on_card_pressed)
 		_cards.append(card)
-	if _empty != null:
-		_empty.text = empty_text()
-		_empty.visible = empty_visible()
-		_items.move_child(_empty, _items.get_child_count() - 1)
+	_empty.text = empty_text()
+	_empty.visible = empty_visible()
+	_items.move_child(_empty, _items.get_child_count() - 1)
 
 
 func _on_card_pressed(data: NotificationData) -> void:
@@ -306,77 +284,48 @@ func _style_tabs() -> void:
 
 
 func _paint_tab(btn: BevelButton, active: bool, label: String) -> void:
-	if btn == null:
-		return
 	btn.text = label
-	var bg: Color = GuiColors.ORANGE if active else GuiColors.BLUE
-	var fg: Color = GuiColors.INK if active else GuiColors.CREAM
-	var hi: Color = GuiColors.ORANGE_HI if active else GuiColors.BLUE_HI
-	var lo: Color = GuiColors.ORANGE_LO if active else GuiColors.BLUE_LO
-	_dress(btn, bg, fg, hi, lo, TAB_HOVER_GAIN)
+	_dress(btn, BevelButton.palette(&"orange" if active else &"blue"), TAB_HOVER_GAIN)
 
 
 func _style_tools() -> void:
-	if _sort_btn != null:
-		_sort_btn.text = _sort_label()
-		_sort_btn.icon = GuiGlyphs.lines(GuiColors.CREAM)
-		_dress(_sort_btn, GuiColors.BLUE, GuiColors.CREAM, GuiColors.BLUE_HI, GuiColors.BLUE_LO,
-			1.0, GuiColors.BLUE_HI)
-	if _filter_btn == null:
-		return
-	var on: bool = filter != NotificationCenter.FILTER_ALL
-	var bg: Color = GuiColors.ORANGE if on else GuiColors.BLUE
-	var fg: Color = GuiColors.INK if on else GuiColors.CREAM
-	var hi: Color = GuiColors.ORANGE_HI if on else GuiColors.BLUE_HI
-	var lo: Color = GuiColors.ORANGE_LO if on else GuiColors.BLUE_LO
-	_filter_btn.icon = GuiGlyphs.funnel(fg)
-	_dress(_filter_btn, bg, fg, hi, lo, BELL_HOVER_GAIN)
+	_sort_btn.text = _sort_label()
+	_sort_btn.icon = GuiGlyphs.lines(GuiColors.CREAM)
+	_dress(_sort_btn, BevelButton.palette(&"blue"), 1.0, GuiColors.BLUE_HI)
+	var pal: Dictionary = BevelButton.palette(&"blue" if filter == NotificationCenter.FILTER_ALL else &"orange")
+	_filter_btn.icon = GuiGlyphs.funnel(pal["text"])
+	_dress(_filter_btn, pal, BELL_HOVER_GAIN)
 
 
-#Colours one bevel button: the face, the text, the hover and press fill and its hi and lo bars.
-func _dress(btn: BevelButton, bg: Color, fg: Color, hi: Color, lo: Color, gain: float,
-		hover_bg: Color = GuiColors.CLEAR) -> void:
-	var hover: Color = hover_bg if hover_bg.a > 0.0 else GuiColors.brighter(bg, gain)
-	btn.set_colors(bg, hi, lo, fg)
+#Colours one bevel button from a BevelButton palette: the face, the text, the hover and press fill
+#and its hi and lo bars.
+func _dress(btn: BevelButton, pal: Dictionary, gain: float, hover_bg: Color = GuiColors.CLEAR) -> void:
+	var hover: Color = hover_bg if hover_bg.a > 0.0 else GuiColors.brighter(pal["fill"], gain)
+	btn.set_colors(pal["fill"], pal["hi"], pal["lo"], pal["text"])
 	btn.hover_fill = hover
 	btn.pressed_fill = hover
 	var edges: BevelEdges = btn.get_node_or_null(^"Edges") as BevelEdges
 	if edges != null:
-		edges.hi = hi
-		edges.lo = lo
+		edges.hi = pal["hi"]
+		edges.lo = pal["lo"]
 
 
 func _list_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = LIST_BG
-	box.set_corner_radius_all(0)
-	box.content_margin_left = 4.0
-	box.content_margin_top = 4.0
+	var box: StyleBoxFlat = GuiStyle.flat(LIST_BG, 0, GuiColors.CLEAR, 4.0)
 	box.content_margin_right = 6.0
-	box.content_margin_bottom = 4.0
 	return box
 
 
 #The sort popup hangs from the left of the tool row, the filter popup from its right.
 func _place_popups() -> void:
-	if _tool_row == null:
-		return
 	var origin: Vector2 = _tool_row.global_position - global_position
 	var drop: float = origin.y + POPUP_DROP
-	if _sort_popup != null:
-		_sort_popup.position = Vector2(origin.x, drop)
-	if _filter_popup != null:
-		_filter_popup.position = Vector2(origin.x + _tool_row.size.x - POPUP_WIDTH, drop)
+	_sort_popup.position = Vector2(origin.x, drop)
+	_filter_popup.position = Vector2(origin.x + _tool_row.size.x - POPUP_WIDTH, drop)
 
 
 #The frame: a hard shadow, the orange ring outside, the panel fill and the inset bevel.
 func _draw() -> void:
-	var w: float = size.x
-	var h: float = size.y
-	draw_rect(Rect2(SHADOW_OFFSET - SHADOW_SPREAD, SHADOW_OFFSET - SHADOW_SPREAD,
-		w + SHADOW_SPREAD * 2.0, h + SHADOW_SPREAD * 2.0), SHADOW_COLOR)
-	draw_rect(Rect2(-RING_WIDTH, -RING_WIDTH, w + RING_WIDTH * 2.0, h + RING_WIDTH * 2.0),
-		RING_COLOR)
-	draw_rect(Rect2(0.0, 0.0, w, h), BG_COLOR)
-	BevelButton.paint_edges(self, Rect2(0.0, 0.0, w, h), GuiColors.EDGE_HI, GuiColors.EDGE_LO,
+	NotificationFilterPanel.paint_frame(self, SHADOW_OFFSET, BG_COLOR)
+	BevelButton.paint_edges(self, Rect2(Vector2.ZERO, size), GuiColors.EDGE_HI, GuiColors.EDGE_LO,
 		BEVEL_WIDTH)

@@ -74,13 +74,6 @@ static func _child_of(parent: LocationData, type_name: String) -> LocationData:
 	return loc
 
 
-static func _event_row(name: String) -> Dictionary:
-	for row: Dictionary in DataManager.event_rows:
-		if String(row.get("Event Name", "")).strip_edges() == name:
-			return row
-	return {}
-
-
 static func _ammo_total(merc: MercenaryData) -> int:
 	var total: int = merc.ammo_loaded
 	for key: String in merc.ammo_inventory.keys():
@@ -133,7 +126,7 @@ static func _has_placeholder(lp: LifepathData) -> bool:
 
 
 static func _case_trigger_column(res: Dictionary) -> void:
-	var row: Dictionary = _event_row(AMBUSH)
+	var row: Dictionary = ContractFixtures.event_row(AMBUSH)
 	TestFixtures.check(res, "Events.tsv holds an Ambush row", not row.is_empty(),
 		"%d event rows loaded" % DataManager.event_rows.size())
 	if row.is_empty():
@@ -302,7 +295,7 @@ static func _typed_run(contract_type: String, local: bool) -> ContractRun:
 	return contract_run
 
 
-#Cards 467 and 736: a trigger row answers only the contract types it lists (blank lists all); a Local run never rolls.
+#A trigger row answers only the contract types it lists (blank lists all); a Local run never rolls.
 static func _case_contract_type(res: Dictionary) -> void:
 	_reset_statics()
 	var kind: String = RestSystem.KIND_RESPITE
@@ -369,9 +362,9 @@ static func _candidate_names(contract_run: ContractRun) -> Array[String]:
 
 
 static func _case_crew_size(res: Dictionary) -> void:
-	var d1: float = OpponentGenerator.difficulty_factor(1.0)
-	var d3: float = OpponentGenerator.difficulty_factor(3.0)
-	var d5: float = OpponentGenerator.difficulty_factor(5.0)
+	var d1: float = OpponentFormula.difficulty_factor(1.0)
+	var d3: float = OpponentFormula.difficulty_factor(3.0)
+	var d5: float = OpponentFormula.difficulty_factor(5.0)
 	TestFixtures.check(res, "difficulty_factor spans 0.5 to 2.0",
 		is_equal_approx(d1, 0.5) and is_equal_approx(d3, 1.25) and is_equal_approx(d5, 2.0),
 		"D1 %.4f D3 %.4f D5 %.4f" % [d1, d3, d5])
@@ -380,12 +373,12 @@ static func _case_crew_size(res: Dictionary) -> void:
 		TestFixtures.check(res, "crew size at difficulty 1, 3 and 5", false, "Ambush event did not load")
 		return
 	var expr: String = ambush.enemy_counter
-	var n1: int = OpponentGenerator.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 1.0})
-	var n3: int = OpponentGenerator.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 3.0})
-	var n5: int = OpponentGenerator.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 5.0})
+	var n1: int = OpponentFormula.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 1.0})
+	var n3: int = OpponentFormula.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 3.0})
+	var n5: int = OpponentFormula.eval_count(expr, {"merc_count": 4, "average_level": 6.0, "difficulty": 5.0})
 	TestFixtures.check(res, "crew size at difficulty 1, 3 and 5", n1 == 2 and n3 == 5 and n5 == 8,
 		"a party of 4 faces %d, %d and %d" % [n1, n3, n5])
-	var small: int = OpponentGenerator.eval_count(expr,
+	var small: int = OpponentFormula.eval_count(expr,
 		{"merc_count": 2, "average_level": 6.0, "difficulty": 1.0})
 	TestFixtures.check(res, "the crew never drops below two", small == 2,
 		"a party of 2 at difficulty 1 faces %d" % small)
@@ -439,15 +432,22 @@ static func _case_crew(res: Dictionary) -> void:
 static func _level_span(formula: String, ctx: Dictionary, rolls: int) -> Vector2i:
 	var span := Vector2i(9999, 0)
 	for _i: int in range(rolls):
-		var lvl: int = OpponentGenerator.eval_level(formula, ctx)
+		var lvl: int = OpponentFormula.eval_level(formula, ctx)
 		span = Vector2i(mini(span.x, lvl), maxi(span.y, lvl))
 	return span
 
 
-static func _case_level_bounds(res: Dictionary) -> void:
-	var template: NPCTemplate = DataManager.npc_templates.get("Bandit Melee", null) as NPCTemplate
+#The loaded NPC template of that name; a failed check under label when it is missing.
+static func _template(res: Dictionary, template_name: String, label: String) -> NPCTemplate:
+	var template: NPCTemplate = DataManager.npc_templates.get(template_name, null) as NPCTemplate
 	if template == null:
-		TestFixtures.check(res, "bandit level bounds", false, "Bandit Melee template did not load")
+		TestFixtures.check(res, label, false, "%s template did not load" % template_name)
+	return template
+
+
+static func _case_level_bounds(res: Dictionary) -> void:
+	var template: NPCTemplate = _template(res, "Bandit Melee", "bandit level bounds")
+	if template == null:
 		return
 	var ctx: Dictionary = {"average_level": 6.0, "merc_count": 4, "difficulty": 3.0}
 	var span: Vector2i = _level_span(template.level_formula, ctx, 200)
@@ -465,9 +465,8 @@ static func _case_level_bounds(res: Dictionary) -> void:
 
 
 static func _case_ammo_cap(res: Dictionary) -> void:
-	var template: NPCTemplate = DataManager.npc_templates.get("Bandit Ranged", null) as NPCTemplate
+	var template: NPCTemplate = _template(res, "Bandit Ranged", "bandit ammo cap")
 	if template == null:
-		TestFixtures.check(res, "bandit ammo cap", false, "Bandit Ranged template did not load")
 		return
 	TestFixtures.check(res, "the Bandit Ranged template caps at 10 rounds", template.max_ammo == 10,
 		"max_ammo %d" % template.max_ammo)
@@ -487,16 +486,21 @@ static func _case_ammo_cap(res: Dictionary) -> void:
 		"%d rounds under a cap of 3" % trimmed)
 
 
+#Leader at (5, 5) and grunt at grunt_cell against one far watcher of that name.
+static func _aura_state(leader: MercenaryData, grunt: MercenaryData, grunt_cell: Vector2i, watcher_name: String) -> BattleState:
+	var crew: Array[MercenaryData] = [leader, grunt]
+	var foes: Array[MercenaryData] = [_merc(watcher_name, 40.0)]
+	var st: BattleState = TestFixtures.battle_state(crew, foes)
+	TestFixtures.place(st, leader, Vector2i(5, 5))
+	TestFixtures.place(st, grunt, grunt_cell)
+	TestFixtures.place(st, foes[0], Vector2i(20, 20))
+	return st
+
+
 static func _case_aura_range(res: Dictionary) -> void:
 	var leader: MercenaryData = _leader("Bandit Leader Reach")
 	var grunt: MercenaryData = _merc("Bandit Melee Reach", 40.0)
-	var watcher: MercenaryData = _merc("Merc Watcher", 40.0)
-	var crew: Array[MercenaryData] = [leader, grunt]
-	var foes: Array[MercenaryData] = [watcher]
-	var st: BattleState = TestFixtures.battle_state(crew, foes)
-	TestFixtures.place(st, leader, Vector2i(5, 5))
-	TestFixtures.place(st, grunt, Vector2i(5, 9))
-	TestFixtures.place(st, watcher, Vector2i(20, 20))
+	var st: BattleState = _aura_state(leader, grunt, Vector2i(5, 9), "Merc Watcher")
 	BattleStateUpdater.update_auto_states(grunt, st)
 	TestFixtures.check(res, "an ally inside 5 Paces is Emboldened",
 		ConstStates.has_state(grunt, ConstStates.EMBOLDENED),
@@ -515,14 +519,8 @@ static func _case_aura_range(res: Dictionary) -> void:
 static func _case_aura_senses(res: Dictionary) -> void:
 	var leader: MercenaryData = _leader("Bandit Leader Sense")
 	var grunt: MercenaryData = _merc("Bandit Melee Sense", 40.0)
-	var watcher: MercenaryData = _merc("Merc Listener", 40.0)
-	var crew: Array[MercenaryData] = [leader, grunt]
-	var foes: Array[MercenaryData] = [watcher]
-	var st: BattleState = TestFixtures.battle_state(crew, foes)
 	#Orthogonally adjacent, so the sight half of the gate needs no obstacle-free ray to be argued.
-	TestFixtures.place(st, leader, Vector2i(5, 5))
-	TestFixtures.place(st, grunt, Vector2i(5, 6))
-	TestFixtures.place(st, watcher, Vector2i(20, 20))
+	var st: BattleState = _aura_state(leader, grunt, Vector2i(5, 6), "Merc Listener")
 	StateCascade.apply_state(grunt, ConstStates.BLINDED)
 	BattleStateUpdater.update_auto_states(grunt, st)
 	TestFixtures.check(res, "a blinded ally still hears the leader",
@@ -546,13 +544,7 @@ static func _case_aura_senses(res: Dictionary) -> void:
 static func _case_aura_source_lost(res: Dictionary) -> void:
 	var leader: MercenaryData = _leader("Bandit Leader Fallen")
 	var grunt: MercenaryData = _merc("Bandit Melee Fallen", 40.0)
-	var watcher: MercenaryData = _merc("Merc Killer", 40.0)
-	var crew: Array[MercenaryData] = [leader, grunt]
-	var foes: Array[MercenaryData] = [watcher]
-	var st: BattleState = TestFixtures.battle_state(crew, foes)
-	TestFixtures.place(st, leader, Vector2i(5, 5))
-	TestFixtures.place(st, grunt, Vector2i(5, 8))
-	TestFixtures.place(st, watcher, Vector2i(20, 20))
+	var st: BattleState = _aura_state(leader, grunt, Vector2i(5, 8), "Merc Killer")
 	BattleStateUpdater.update_auto_states(grunt, st)
 	TestFixtures.check(res, "the aura holds while the leader stands",
 		ConstStates.has_state(grunt, ConstStates.EMBOLDENED), "leader at full health")
@@ -606,26 +598,20 @@ static func _case_target_preference(res: Dictionary) -> void:
 
 
 static func _case_le_count_formula(res: Dictionary) -> void:
-	var steps: Dictionary = {4: 1, 5: 2, 9: 2, 14: 3}
-	var step_got: Array[String] = []
-	var step_ok: bool = true
-	for level: int in steps:
-		var got: int = _le_count(level)
-		step_got.append("L%d->%d" % [level, got])
-		if got != int(steps[level]):
-			step_ok = false
-	TestFixtures.check(res, "the LE# formula opens a slot every fifth level", step_ok,
-		"wanted L4->1 L5->2 L9->2 L14->3, got %s" % ", ".join(step_got))
-	var caps: Dictionary = {39: 8, 40: 8, 99: 8}
-	var cap_got: Array[String] = []
-	var cap_ok: bool = true
-	for capped_level: int in caps:
-		var capped: int = _le_count(capped_level)
-		cap_got.append("L%d->%d" % [capped_level, capped])
-		if capped != int(caps[capped_level]):
-			cap_ok = false
-	TestFixtures.check(res, "the LE# formula caps at eight slots", cap_ok,
-		"wanted L39->8 L40->8 L99->8, got %s" % ", ".join(cap_got))
+	var cases: Array = [["the LE# formula opens a slot every fifth level", {4: 1, 5: 2, 9: 2, 14: 3}],
+		["the LE# formula caps at eight slots", {39: 8, 40: 8, 99: 8}]]
+	for pair: Array in cases:
+		var want: Dictionary = pair[1]
+		var wanted: Array[String] = []
+		var got: Array[String] = []
+		var ok: bool = true
+		for level: int in want:
+			var count: int = _le_count(level)
+			wanted.append("L%d->%d" % [level, int(want[level])])
+			got.append("L%d->%d" % [level, count])
+			if count != int(want[level]):
+				ok = false
+		TestFixtures.check(res, String(pair[0]), ok, "wanted %s, got %s" % [" ".join(wanted), ", ".join(got)])
 
 
 static func _case_randf_arithmetic(res: Dictionary) -> void:
@@ -635,7 +621,7 @@ static func _case_randf_arithmetic(res: Dictionary) -> void:
 	var high: int = 0
 	var under: int = 0
 	for _i: int in range(300):
-		var lvl: int = OpponentGenerator.eval_level(formula, ctx)
+		var lvl: int = OpponentFormula.eval_level(formula, ctx)
 		low = mini(low, lvl)
 		high = maxi(high, lvl)
 		if lvl < 10:
@@ -653,7 +639,7 @@ static func _case_randf_independence(res: Dictionary) -> void:
 	var apart: int = 0
 	var strayed: int = 0
 	for _i: int in range(200):
-		var packed: int = OpponentGenerator.eval_level(formula, {})
+		var packed: int = OpponentFormula.eval_level(formula, {})
 		var first: int = int(packed / 1000.0)
 		var second: int = packed % 1000
 		if first != second:
@@ -691,9 +677,8 @@ static func _case_lifepath_slot_count(res: Dictionary) -> void:
 
 
 static func _case_ele_any_pool(res: Dictionary) -> void:
-	var template: NPCTemplate = DataManager.npc_templates.get("Bandit Melee", null) as NPCTemplate
+	var template: NPCTemplate = _template(res, "Bandit Melee", "the eLE Any pool")
 	if template == null:
-		TestFixtures.check(res, "the eLE Any pool", false, "Bandit Melee template did not load")
 		return
 	var curses: Array = DataManager.lifepaths_by_category.get("Curse", []) as Array
 	var forced: Array = DataManager.lifepaths_by_category.get("Forced", []) as Array
@@ -726,9 +711,8 @@ static func _case_ele_any_pool(res: Dictionary) -> void:
 
 
 static func _case_leader_lifepaths(res: Dictionary) -> void:
-	var template: NPCTemplate = DataManager.npc_templates.get("Bandit Leader", null) as NPCTemplate
+	var template: NPCTemplate = _template(res, "Bandit Leader", "leader lifepaths")
 	if template == null:
-		TestFixtures.check(res, "leader lifepaths", false, "Bandit Leader template did not load")
 		return
 	var ctx: Dictionary = {"average_level": 6.0, "merc_count": 4, "difficulty_factor": 1.25}
 	var start_ok: bool = true

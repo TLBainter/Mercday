@@ -173,9 +173,7 @@ static func _case_input(res: Dictionary, cam: MapCamera, input: MapCameraInput, 
 	var z: float = cam.zoom_target()
 	var out: bool = input.handle(wheel) and cam.zoom_target() == z - MapConst.ZOOM_STEP
 	TestFixtures.check(res, "wheel down zooms out one step", out, str(cam.zoom_target()))
-	var press: InputEventMouseButton = InputEventMouseButton.new()
-	press.button_index = MapCameraInput.DRAG_BUTTON
-	press.pressed = true
+	var press: InputEventMouseButton = _drag_ev(true)
 	input.handle(press)
 	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
 	motion.relative = Vector2(10.0, 0.0)
@@ -213,6 +211,10 @@ static func _case_update_mode(res: Dictionary, host: Node) -> void:
 	if not live:
 		view.queue_free()
 		return
+	var anim_on: bool = false
+	for n: Node in view.get_children():
+		anim_on = anim_on or (n is MapAnimClock and (n as MapAnimClock).is_running())
+	TestFixtures.check(res, "fire clock idle in daylight", not anim_on, "clock token held at %d" % CampaignClock.minutes)
 	await _watch(host, vp, 1.0)
 	var busy: int = await _watch(host, vp, 0.5)
 	var why: String = "%d frames ALWAYS, mode %d" % [busy, vp.render_target_update_mode]

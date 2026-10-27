@@ -15,12 +15,10 @@ static func begin(encounter_type: String, state: BattleState) -> void:
 	if suppressed:
 		return
 	ensure_dir()
-	var dt := Time.get_datetime_dict_from_system()
 	var session := "%06x" % randi()
-	var date_str := "%04d-%02d-%02d" % [dt["year"], dt["month"], dt["day"]]
-	var time_str := "%02d-%02d-%02d" % [dt["hour"], dt["minute"], dt["second"]]
 	var safe_type := encounter_type.replace(" ", "-").to_lower()
-	var filename := "%s_log_%s_%s_%s.txt" % [safe_type, session, date_str, time_str]
+	var when: PackedStringArray = stamp()
+	var filename := "%s_log_%s_%s_%s.txt" % [safe_type, session, when[0], when[1]]
 	_current_stem = LOG_DIR + "/" + filename.get_basename()
 	_file = FileAccess.open(LOG_DIR + "/" + filename, FileAccess.WRITE)
 	if _file == null:
@@ -32,7 +30,7 @@ static func begin(encounter_type: String, state: BattleState) -> void:
 	_buffer.clear()
 	_buffer.append("=== MercManager Encounter Log ===")
 	_buffer.append("Type: %s   Session: %s   Date: %s %s" % [
-		encounter_type, session, date_str, time_str.replace("-", ":")])
+		encounter_type, session, when[0], when[1].replace("-", ":")])
 	if state != null:
 		for i in state.teams.size():
 			var names: Array[String] = []
@@ -54,12 +52,8 @@ static func _gear_notes(team: Array) -> Array[String]:
 			parts.append("fly")
 		if m.equipped_weapon != null and not m.equipped_weapon.is_virtual:
 			parts.append(m.equipped_weapon.item_name)
-		for entry: Dictionary in m.inventory:
-			if entry.get("type") != "weapon":
-				continue
-			var w: WeaponData = entry.get("data") as WeaponData
-			if w != null:
-				parts.append(w.item_name)
+		for w: WeaponData in m.inventory_weapons():
+			parts.append(w.item_name)
 		notes.append("%s [%s] %s" % [m.merc_name, " / ".join(parts), Encumbrance.short_text(m)])
 	return notes
 
@@ -155,6 +149,13 @@ static func log_generation(field: BattlefieldArea) -> void:
 	_buffer.append_array(BattlefieldSummary.lines(field))
 	for entry: String in field.generation_log:
 		log_verbose(entry)
+
+
+#The system clock now as [YYYY-MM-DD, HH-MM-SS], the date and time every log file name carries.
+static func stamp() -> PackedStringArray:
+	var dt := Time.get_datetime_dict_from_system()
+	return PackedStringArray(["%04d-%02d-%02d" % [dt["year"], dt["month"], dt["day"]],
+		"%02d-%02d-%02d" % [dt["hour"], dt["minute"], dt["second"]]])
 
 
 static func ensure_dir() -> void:

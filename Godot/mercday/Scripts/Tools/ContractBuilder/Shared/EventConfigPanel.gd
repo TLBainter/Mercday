@@ -1,12 +1,11 @@
 @tool
 class_name EventConfigPanel extends VBoxContainer
 
-#Page 4's Event Config rows for one event from EventConfig.FIELDS: a slider per multiplier, a radio row per choice (D76).
+#The Event Config rows for one event from EventConfig.FIELDS: a slider per multiplier, a radio row per choice.
 #show_event stays silent; a slider move or a choice button press emits changed once. Choice buttons keep the options order.
 
 signal changed
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
 const CAPTION_WIDTH: float = 150.0
 const ROW_HEIGHT: float = 30.0
 const ROW_GAP: int = 10
@@ -88,13 +87,7 @@ func _add_multiplier(field: Dictionary, cell: String) -> void:
 	var marks: Array[float] = []
 	for s: int in range(roundi((high - low) / stride) + 1):
 		marks.append(low + stride * s)
-	var made: ToolPixelSlider = ToolPixelSlider.make()
-	made.step = stride
-	made.min_value = low
-	made.max_value = high
-	made.markers = marks
-	made.custom_minimum_size = SLIDER_SIZE
-	made.size_flags_horizontal = Control.SIZE_FILL
+	var made: ToolPixelSlider = ToolPixelSlider.make(low, high, stride, SLIDER_SIZE, Control.SIZE_FILL, marks)
 	made.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	made.set_value_silent(EventConfig.multiplier_value(_event, key, cell))
 	made.value_changed.connect(_on_slider_moved.bind(key))
@@ -114,15 +107,7 @@ func _add_choice(field: Dictionary, cell: String) -> void:
 	var picked: String = EventConfig.choice_value(_event, key, cell)
 	var made: Dictionary = {}
 	for option: String in field["options"]:
-		var radio: ToolBevelButton = BUTTON_SCENE.instantiate() as ToolBevelButton
-		radio.text = option.left(1).to_upper() + option.substr(1)
-		radio.kind = &"blue"
-		radio.active_kind = &"orange"
-		radio.min_size = CHOICE_SIZE
-		radio.custom_minimum_size = CHOICE_SIZE
-		radio.toggle_mode = true
-		radio.button_group = group
-		radio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var radio: ToolBevelButton = ToolBevelButton.make_radio(option.left(1).to_upper() + option.substr(1), group, CHOICE_SIZE)
 		radio.button_pressed = option == picked
 		radio.toggled.connect(_on_choice_toggled.bind(key, option))
 		row.add_child(radio)
@@ -155,7 +140,7 @@ func _on_slider_moved(new_value: float, key: String) -> void:
 	changed.emit()
 
 
-#A click on the pressed button toggles it on again and counts as a press too, so it rewrites a bad loaded value (D76).
+#A click on the pressed button toggles it on again and counts as a press too, so it rewrites a bad loaded value.
 func _on_choice_toggled(now_on: bool, key: String, option: String) -> void:
 	if not now_on:
 		return

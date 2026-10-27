@@ -64,10 +64,6 @@ func row_at(index: int) -> DispatchRosterItem:
 	return rows[index] if index >= 0 and index < rows.size() else null
 
 
-func resting_count() -> int:
-	return _rows(true).size() if is_node_ready() else 0
-
-
 func resting_row_at(index: int) -> DispatchRosterItem:
 	var rows: Array[DispatchRosterItem] = _rows(true) if is_node_ready() else []
 	return rows[index] if index >= 0 and index < rows.size() else null

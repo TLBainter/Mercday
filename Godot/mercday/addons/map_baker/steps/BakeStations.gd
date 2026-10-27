@@ -2,7 +2,8 @@
 class_name BakeStations extends MapBakeStep
 
 #One record per railroad station: node position, nearest track point, plot rect, lines and nation.
-#station_list: {version, stations: [{id, name, key, source, x, z, track, track_gap, lines, rect, nation}]}.
+#station_list: {version, stations: [{id, name, key, source, x, z, track, track_gap, lines, rect, nation}],
+#stops: [{key, name, source std|town|label, x, z, nation}]}, one stop per station building, kit centre.
 #id is the RJ station name that rail_aligned from and to carry. Marida has no settlements row and uses its label.
 
 const STAGE := 6
@@ -12,8 +13,6 @@ const RECT_MAX: float = 12.0
 
 
 func _init() -> void:
-	step_name = &"BakeStations"
-	stage = STAGE
 	inputs = PackedStringArray([RailAlign.SRC_KEY, "settle_layout", "settlements", "labels", "rail_aligned", "block_nation"])
 	outputs = PackedStringArray(["station_list"])
 
@@ -62,24 +61,28 @@ func run(ctx: MapBakeContext) -> bool:
 			rec["source"] = "label"
 		if rect.is_empty():
 			rect = [node.x, node.y, node.x, node.y]
-		var near: Dictionary = _near(aligned as Array, String(rec["id"]), node, rect)
+		var near: Dictionary = _near(RailJunction.trunks(aligned as Array), String(rec["id"]), node, rect)
 		rec["x"] = node.x
 		rec["z"] = node.y
 		rec["track"] = near["track"]
 		rec["track_gap"] = near["gap"]
 		rec["lines"] = near["lines"]
 		rec["rect"] = rect
-		rec["nation"] = nation.get_pixel(clampi(int(MapRng.jround(node.x)) >> 1, 0, nation.get_width() - 1),
-			clampi(int(MapRng.jround(node.y)) >> 1, 0, nation.get_height() - 1)).r8
+		rec["nation"] = _nation(nation, node)
 		max_gap = maxf(max_gap, float(near["gap"]))
 		if float(near["gap"]) > TRACK_MAX or float(near["rect_gap"]) > RECT_MAX:
 			ctx.log("BakeStations: review %s node gap %.1f px rect gap %.1f px" % [rec["id"], near["gap"], near["rect_gap"]])
+		var jgap: float = RailJunction.rect_gap(aligned as Array, rect)
+		if jgap < RailJunction.RECT_CLEAR:
+			ctx.log("BakeStations: review %s junction curve %.1f px from the plot rect" % [rec["id"], jgap])
 		out.append(rec)
-	if out.size() != 15 or from_rows != 14:
-		return ctx.fail("BakeStations: %d stations, %d rows, %d labels (expected 15, 14, 1)" % [
+	if out.size() != 16 or from_rows != 15:
+		return ctx.fail("BakeStations: %d stations, %d rows, %d labels (expected 16, 15, 1)" % [
 			out.size(), from_rows, out.size() - from_rows])
-	ctx.put_json("station_list", {"version": 1, "stations": out})
-	ctx.log("stations %d rows %d labels %d max_gap %.1f px" % [out.size(), from_rows, out.size() - from_rows, max_gap])
+	var stops: Array = stop_list(layout as Dictionary, out, nation)
+	ctx.put_json("station_list", {"version": 1, "stations": out, "stops": stops})
+	ctx.log("stations %d rows %d labels %d max_gap %.1f px stops %d" % [out.size(), from_rows, out.size() - from_rows,
+		max_gap, stops.size()])
 	return not ctx.failed
 
 
@@ -125,3 +128,31 @@ static func _near(aligned: Array, id: String, node: Vector2, rect: Array) -> Dic
 			rect_gap = minf(rect_gap, Vector2(dx, dz).length())
 	return {"lines": ids, "track": [track.x, track.y], "gap": 0.0 if ids.is_empty() else gap,
 		"rect_gap": 0.0 if ids.is_empty() else rect_gap}
+
+
+#One stop per station building: standalone kits, town kits, then the Marida label; x, z kit centre, image px.
+static func stop_list(layout: Dictionary, out: Array, nation: Image) -> Array:
+	var names: Dictionary = {}
+	for rec: Dictionary in out:
+		names[rec["key"]] = rec["name"]
+	var stops: Array = []
+	for b: Dictionary in layout.get("stations", []):
+		var c: Vector2 = Vector2(float(b["x"]), float(b["z"]) - float(b["d"]) / 2.0)
+		stops.append({"key": String(b["id"]), "name": String(names.get(String(b["id"]), b["id"])), "source": "std",
+			"x": c.x, "z": c.y, "nation": _nation(nation, c)})
+	for site: Dictionary in layout.get("sites", []):
+		for b: Dictionary in site.get("buildings", []):
+			if String(b.get("gen", "")) == "station":
+				stops.append({"key": String(site["id"]), "name": String(site["name"]), "source": "town",
+					"x": float(b["x"]), "z": float(b["z"]) - float(b["d"]) / 2.0, "nation": int(site["nation"])})
+	for rec: Dictionary in out:
+		if rec["source"] == "label":
+			stops.append({"key": rec["key"], "name": rec["name"], "source": "label", "x": rec["x"], "z": rec["z"],
+				"nation": rec["nation"]})
+	return stops
+
+
+#block_nation byte under an image px point (the mask is half resolution).
+static func _nation(img: Image, p: Vector2) -> int:
+	return img.get_pixel(clampi(int(MapRng.jround(p.x)) >> 1, 0, img.get_width() - 1),
+		clampi(int(MapRng.jround(p.y)) >> 1, 0, img.get_height() - 1)).r8

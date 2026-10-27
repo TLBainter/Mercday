@@ -36,7 +36,7 @@ func _render() -> void:
 	var row: Dictionary = MailCatalog.row(mail.def_id)
 	avatar.set_id(avatar_id(mail))
 	sender_label.text = MailText.fill("{sender}", mail)
-	time_label.text = "%s %s" % [GuiDates.short_text(mail.received_day), TrynnCalendar.time_text(mail.received_minute)]
+	time_label.text = GuiDates.day_time_text(mail.received_day, mail.received_minute)
 	subject_label.text = MailText.fill(String(row.get("subject", "")), mail)
 	preview_label.text = preview(MailText.fill(String(row.get("body", "")), mail))
 	unread_dot.on = not mail.read

@@ -9,7 +9,6 @@ const SRC_KEY := "src/map-height.png"
 
 
 func _init() -> void:
-	step_name = &"BakeHeightFlood"
 	inputs = PackedStringArray([SRC_KEY])
 	outputs = PackedStringArray(["sea_frac"])
 
@@ -69,6 +68,6 @@ static func _visit(rgba: PackedByteArray, sea: PackedByteArray, stack: PackedInt
 	if sea[p] != 0:
 		return
 	var o: int = p * 4
-	if rgba[o + 3] < 128 or rgba[o] == MapConst.SEA_GRAY:
+	if rgba[o + 3] < BakeCellColor.OPAQUE or rgba[o] == MapConst.SEA_GRAY:
 		sea[p] = 1
 		stack.append(p)

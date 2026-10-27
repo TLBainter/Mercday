@@ -13,8 +13,8 @@ const DATE_COLOR: Color = GuiColors.MUTED
 const TOP_EDGE_COLOR: Color = GuiColors.BLUE_HI
 const TOP_EDGE_PX: float = 4.0
 const BODY_MARGIN: float = 20.0
-#The line under the name once a posting has settled, by the status it is drawn as (README I5).
-#An expired posting keeps its deadline line, as the PROTO dateLine does (Contract Viewer 871).
+#The line under the name once a posting has settled, by the status it is drawn as.
+#An expired posting keeps its deadline line.
 const CLOSED_LINES: Dictionary = {
 	GuiTypes.ContractStatus.COMPLETED: "Completed on %s",
 	GuiTypes.ContractStatus.FAILED: "Failed on %s",
@@ -26,7 +26,6 @@ const DETAIL_MARK_SCALE: int = 5
 const CARD_COMPLETION: int = 0
 const CARD_DISTANCE: int = 1
 const CARD_URGENCY: int = 2
-const STORY_ICON: String = "scroll"
 const STORY_TEXT: String = "Story"
 const LOCAL_TEXT: String = "Local"
 
@@ -87,14 +86,7 @@ func _build_story_chip() -> void:
 	story_chip.add_theme_constant_override("separation", 4)
 	story_chip.mouse_filter = MOUSE_FILTER_IGNORE
 	story_chip.visible = false
-	var icon := IconRect.new()
-	icon.name = "Icon"
-	icon.icon_id = STORY_ICON
-	icon.trimmed = true
-	icon.pixel_scale = 1
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	story_chip.add_child(icon)
+	story_chip.add_child(ContractListItem.make_story_icon("Icon"))
 	var text := Label.new()
 	text.name = "Text"
 	text.text = STORY_TEXT
@@ -308,7 +300,7 @@ func _fill_meta() -> void:
 
 
 func _fill_issuer() -> void:
-	issuer_box.value = view.issuer if view.issuer != "" else "Unknown"
+	issuer_box.value = view.issuer_text()
 	issuer_type_box.value = issuer_kind_text(view)
 
 
@@ -332,8 +324,8 @@ func _fill_cards() -> void:
 		StatCard.hours_text(view.completion_hours), "")
 	var distance: String = LOCAL_TEXT if view.local else "%d km" % view.distance_km
 	card(CARD_DISTANCE).set_card("Distance", distance, view.location)
-	var urgency: String = str(GuiTypes.URGENCY_NAMES.get(view.urgency, "Low"))
-	card(CARD_URGENCY).set_card("Urgency", urgency, "", GuiTypes.urgency_color(view.urgency))
+	card(CARD_URGENCY).set_card("Urgency", view.urgency_text(), "", GuiTypes.urgency_color(view.urgency),
+		true)
 
 
 func _fill_recommended() -> void:
@@ -374,7 +366,7 @@ func _on_cancel() -> void:
 
 
 #A settled posting shows what it finally paid, but never before the player has opened the
-#results: the tooltip would give the outcome away (README I5).
+#results: the tooltip would give the outcome away.
 func _show_results_tip() -> void:
 	var result: ContractResultData = settled_result()
 	if result == null:

@@ -6,6 +6,7 @@ class_name CityValidator
 const MAX_ISSUES := 12
 const DEAD_GROW := 2
 const MOUTH_GROW := 3
+const HITS_PER_RULE := 3
 const STAT_KEYS: Array[String] = ["mains", "sides", "alleys", "dead_ends", "back_lanes",
 	"plots_large", "plots_medium", "plots_small", "lots", "buildings", "failed_lots",
 	"nature_objects", "street_objects", "alley_ring_cells", "alley_connector_cells",
@@ -79,7 +80,7 @@ static func _note(out: Array[String], text: String) -> void:
 
 #Records one hit of a rule while the rule and the list have room; returns the new hit count.
 static func _hit(out: Array[String], hits: int, text: String) -> int:
-	if hits < CityAccess.HITS_PER_RULE:
+	if hits < HITS_PER_RULE:
 		_note(out, text)
 	return hits + 1
 
@@ -129,8 +130,8 @@ static func _flood(mask: PackedByteArray, w: int, h: int, sx: int, sy: int) -> i
 		qy.remove_at(last)
 		seen += 1
 		for d: int in range(4):
-			var nx: int = cx + CityGrid.DX_XFIRST[d]
-			var ny: int = cy + CityGrid.DY_XFIRST[d]
+			var nx: int = cx + CityGrid.DIRS_XFIRST[d].x
+			var ny: int = cy + CityGrid.DIRS_XFIRST[d].y
 			if nx < 0 or ny < 0 or nx >= w or ny >= h:
 				continue
 			var i: int = ny * w + nx
@@ -184,7 +185,7 @@ static func _grids(area: BattlefieldArea, out: Array[String]) -> bool:
 			if area.surface_grid[row + x] != BattlefieldArea.SURF_NONE:
 				continue
 			hits = _hit(out, hits, "cell %d,%d carries no surface" % [x, y])
-			if hits >= CityAccess.HITS_PER_RULE:
+			if hits >= HITS_PER_RULE:
 				return true
 	return true
 
@@ -216,7 +217,7 @@ static func _mains(area: BattlefieldArea, out: Array[String]) -> void:
 			nx += 1
 		else:
 			ny += 1
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			continue
 		var segs: Array = st.get("segments", [])
 		if segs.size() != 1:
@@ -279,7 +280,7 @@ static func _segments(area: BattlefieldArea, out: Array[String]) -> void:
 		if kind != "side" and kind != "alley":
 			continue
 		var id: int = int(st.get("id", -1))
-		var want: int = BattlefieldArea.SURF_SIDE if kind == "side" else BattlefieldArea.SURF_ALLEY
+		var want: int = CityGrid.KIND_SURF[kind]
 		var span: Vector2i = CityStreets.SIDE_W if kind == "side" else CityStreets.ALLEY_W
 		var segs: Array = st.get("segments", [])
 		if segs.is_empty():
@@ -290,7 +291,7 @@ static func _segments(area: BattlefieldArea, out: Array[String]) -> void:
 			var seg: Dictionary = sv as Dictionary
 			var r: Rect2i = seg.get("rect", Rect2i())
 			rects.append(r)
-			if hits >= CityAccess.HITS_PER_RULE:
+			if hits >= HITS_PER_RULE:
 				continue
 			var axis: String = String(seg.get("axis", ""))
 			if axis != "x" and axis != "y":
@@ -338,7 +339,7 @@ static func _wrapped(area: BattlefieldArea, out: Array[String]) -> void:
 						continue
 					hits = _hit(out, hits, "carriageway %d,%d touches surface %d at %d,%d"
 						% [x, y, s, nx, ny])
-					if hits >= CityAccess.HITS_PER_RULE:
+					if hits >= HITS_PER_RULE:
 						return
 
 
@@ -361,7 +362,7 @@ static func _curbs(area: BattlefieldArea, out: Array[String]) -> void:
 			elif not is_equal_approx(float(area.terrain_heights[key]), CityGenerator.CURB):
 				hits = _hit(out, hits, "curb %d,%d stands at %.2f, not %.2f"
 					% [c.x, c.y, float(area.terrain_heights[key]), CityGenerator.CURB])
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 	if area.terrain_heights.size() != want:
 		_note(out, "%d curb(s) for %d sidewalk and alley cell(s)"
@@ -421,7 +422,7 @@ static func _plots(area: BattlefieldArea, out: Array[String]) -> void:
 		var r: Rect2i = p.get("rect", Rect2i())
 		if r.position.x < 0 or r.position.y < 0 or r.end.x > area.width or r.end.y > area.length:
 			hits = _hit(out, hits, "plot %d %s leaves the map" % [pi, str(r)])
-			if hits >= CityAccess.HITS_PER_RULE:
+			if hits >= HITS_PER_RULE:
 				return
 			continue
 		var bi: int = int(p.get("block", -1))
@@ -451,7 +452,7 @@ static func _plots(area: BattlefieldArea, out: Array[String]) -> void:
 				owner[row + x] = pi
 			if clash:
 				break
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 
@@ -469,16 +470,16 @@ static func _lots(area: BattlefieldArea, out: Array[String]) -> void:
 	var hits: int = 0
 	for li: int in range(lots.size()):
 		var lot: Dictionary = lots[li]
-		var r: Rect2i = lot.get("rect", Rect2i())
+		var r: Rect2i = CityGrid.clip(area, lot.get("rect", Rect2i()))
 		var pi: int = int(lot.get("plot", -1))
 		if pi >= 0 and pi < plots.size():
 			listed[pi].append(li)
-		if hits < CityAccess.HITS_PER_RULE:
+		if hits < HITS_PER_RULE:
 			hits = _lot_record(area, lot, li, pi, plots, th, out, hits)
 		var clash: bool = false
-		for y: int in range(maxi(r.position.y, 0), mini(r.end.y, area.length)):
+		for y: int in range(r.position.y, r.end.y):
 			var row: int = y * area.width
-			for x: int in range(maxi(r.position.x, 0), mini(r.end.x, area.width)):
+			for x: int in range(r.position.x, r.end.x):
 				if owner[row + x] >= 0:
 					hits = _hit(out, hits, "lot %d overlaps lot %d at %d,%d" % [li, owner[row + x], x, y])
 					clash = true
@@ -492,7 +493,7 @@ static func _lots(area: BattlefieldArea, out: Array[String]) -> void:
 		if not _same_ids(got, listed[pi2]):
 			short = _hit(out, short, "plot %d lists %d lot(s), %d name it"
 				% [pi2, got.size(), listed[pi2].size()])
-			if short >= CityAccess.HITS_PER_RULE:
+			if short >= HITS_PER_RULE:
 				break
 	var stray: int = 0
 	for y2: int in range(area.length):
@@ -501,7 +502,7 @@ static func _lots(area: BattlefieldArea, out: Array[String]) -> void:
 			if area.surface_grid[row2 + x2] != BattlefieldArea.SURF_LOT or owner[row2 + x2] >= 0:
 				continue
 			stray = _hit(out, stray, "lot cell %d,%d lies outside every lot" % [x2, y2])
-			if stray >= CityAccess.HITS_PER_RULE:
+			if stray >= HITS_PER_RULE:
 				return
 
 
@@ -547,12 +548,12 @@ static func _lot_record(area: BattlefieldArea, lot: Dictionary, li: int, pi: int
 #SURF_NATURE after it. A back lane, a building ring and a connector may cross a lot.
 static func _lot_surface(area: BattlefieldArea, lot: Dictionary, li: int, out: Array[String],
 		hits: int) -> int:
-	var r: Rect2i = lot.get("rect", Rect2i())
+	var r: Rect2i = CityGrid.clip(area, lot.get("rect", Rect2i()))
 	var open: bool = int(lot.get("building", -1)) < 0 and not lot.has("failed")
 	var want: int = BattlefieldArea.SURF_LOT if open else BattlefieldArea.SURF_NATURE
-	for y: int in range(maxi(r.position.y, 0), mini(r.end.y, area.length)):
+	for y: int in range(r.position.y, r.end.y):
 		var row: int = y * area.width
-		for x: int in range(maxi(r.position.x, 0), mini(r.end.x, area.width)):
+		for x: int in range(r.position.x, r.end.x):
 			var s: int = area.surface_grid[row + x]
 			var owned: bool = area.building_id_at.has(Vector2i(x, y))
 			if s == (BattlefieldArea.SURF_LOT if owned else want):
@@ -560,7 +561,7 @@ static func _lot_surface(area: BattlefieldArea, lot: Dictionary, li: int, out: A
 			if not owned and s == BattlefieldArea.SURF_ALLEY and _is_lane(area, row + x):
 				continue
 			hits = _hit(out, hits, "lot %d cell %d,%d holds surface %d" % [li, x, y, s])
-			if hits >= CityAccess.HITS_PER_RULE:
+			if hits >= HITS_PER_RULE:
 				return hits
 	return hits
 
@@ -615,17 +616,17 @@ static func _dead_ends(area: BattlefieldArea, out: Array[String]) -> void:
 		var first: Rect2i = (segs[0] as Dictionary).get("rect", Rect2i())
 		var last: Rect2i = (segs[segs.size() - 1] as Dictionary).get("rect", Rect2i())
 		var mouth: Rect2i = first.grow(MOUTH_GROW)
-		var zone: Rect2i = last.grow(DEAD_GROW)
-		for y: int in range(maxi(zone.position.y, 0), mini(zone.end.y, area.length)):
+		var zone: Rect2i = CityGrid.clip(area, last.grow(DEAD_GROW))
+		for y: int in range(zone.position.y, zone.end.y):
 			var row: int = y * area.width
-			for x: int in range(maxi(zone.position.x, 0), mini(zone.end.x, area.width)):
+			for x: int in range(zone.position.x, zone.end.x):
 				if mouth.has_point(Vector2i(x, y)):
 					continue
 				var sid: int = area.street_grid[row + x]
 				if sid < 0 or sid == id or lanes.has(sid):
 					continue
 				hits = _hit(out, hits, "dead end %d meets street %d at %d,%d" % [id, sid, x, y])
-				if hits >= CityAccess.HITS_PER_RULE:
+				if hits >= HITS_PER_RULE:
 					return
 
 
@@ -671,7 +672,7 @@ static func _stats(area: BattlefieldArea, out: Array[String]) -> void:
 			continue
 		hits = _hit(out, hits, "stats %s says %s, the map holds %d"
 			% [key2, str(stats.get(key2, "-")), int(counted[key2])])
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 
@@ -713,7 +714,7 @@ static func _building_issues(area: BattlefieldArea, out: Array[String]) -> void:
 			continue
 		hits = _hit(out, hits, "building %d (%s) carries %d issue(s): %s"
 			% [bi, String(rec.get("name", "")), issues.size(), String(issues[0])])
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 
@@ -730,7 +731,7 @@ static func _lot_fill(area: BattlefieldArea, out: Array[String]) -> void:
 				hits = _hit(out, hits, "lot %d holds no building and did not fail" % li)
 			elif _holds_building(area, lot.get("rect", Rect2i())):
 				hits = _hit(out, hits, "failed lot %d holds a building cell" % li)
-			if hits >= CityAccess.HITS_PER_RULE:
+			if hits >= HITS_PER_RULE:
 				return
 			continue
 		if bid >= area.buildings.size():
@@ -740,19 +741,20 @@ static func _lot_fill(area: BattlefieldArea, out: Array[String]) -> void:
 		else:
 			owner[bid] = li
 			hits = _setback(area, lot, li, bid, out, hits)
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 	for bi: int in range(area.buildings.size()):
 		if owner.has(bi):
 			continue
 		hits = _hit(out, hits, "building %d lies in no lot" % bi)
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 
 static func _holds_building(area: BattlefieldArea, r: Rect2i) -> bool:
-	for y: int in range(maxi(r.position.y, 0), mini(r.end.y, area.length)):
-		for x: int in range(maxi(r.position.x, 0), mini(r.end.x, area.width)):
+	var c: Rect2i = CityGrid.clip(area, r)
+	for y: int in range(c.position.y, c.end.y):
+		for x: int in range(c.position.x, c.end.x):
 			if area.building_id_at.has(Vector2i(x, y)):
 				return true
 	return false
@@ -776,7 +778,7 @@ static func _setback(area: BattlefieldArea, lot: Dictionary, li: int, bid: int, 
 			continue
 		hits = _hit(out, hits, "building %d leaves %d cell(s) on side %s of lot %d"
 			% [bid, gaps[i], String(CityGrid.SIDES[i]), li])
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return hits
 	return hits
 
@@ -799,7 +801,7 @@ static func _spacing(area: BattlefieldArea, out: Array[String]) -> void:
 				seen[pair] = true
 				hits = _hit(out, hits, "building %d stands within %d cells of building %d at %d,%d"
 					% [id, CityLots.GAP, other, cell.x, cell.y])
-				if hits >= CityAccess.HITS_PER_RULE:
+				if hits >= HITS_PER_RULE:
 					return
 
 
@@ -835,7 +837,7 @@ static func _floors(area: BattlefieldArea, out: Array[String]) -> void:
 			continue
 		hits = _hit(out, hits, "building %d holds %d floor(s) and %d without a stair"
 			% [bi, floors.size(), missing.size()])
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 
@@ -904,7 +906,7 @@ static func _lanes(area: BattlefieldArea, out: Array[String]) -> void:
 					hits = _hit(out, hits, "lane %d ends away from the door of building %d at %d,%d"
 						% [id, bid, outside.x, outside.y])
 		hits = _lane_mouth(area, st, id, out, hits)
-		if hits >= CityAccess.HITS_PER_RULE:
+		if hits >= HITS_PER_RULE:
 			return
 
 

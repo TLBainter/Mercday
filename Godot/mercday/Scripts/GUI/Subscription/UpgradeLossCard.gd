@@ -3,7 +3,6 @@ class_name UpgradeLossCard extends PanelContainer
 #One upgrade the guild loses on a downgrade, read the way its Customize Plan tile reads it: the tile icon tinted by the owned
 #tier, the name and category, what that tier gives, the tier pips and the monthly fee. Nothing on it is clickable.
 
-const SIDES: Array[StringName] = [&"margin_left", &"margin_top", &"margin_right", &"margin_bottom"]
 const FILL: Color = GuiColors.ROW_FILL
 const KIND_COLOR: Color = GuiColors.SKY
 const GIVE_COLOR: Color = GuiColors.CREAM
@@ -50,8 +49,7 @@ func setup(id: String, owned: int) -> void:
 	add_theme_stylebox_override(&"panel", GuiStyle.flat(FILL, RING_PX, _tint))
 	var pad: MarginContainer = MarginContainer.new()
 	pad.name = "Pad"
-	for side: StringName in SIDES:
-		pad.add_theme_constant_override(side, PAD)
+	GuiStyle.margins(pad, PAD)
 	add_child(pad)
 	var line: HBoxContainer = GuiStyle.hbox(GAP)
 	line.name = "Line"
@@ -185,7 +183,7 @@ func _build_tiers() -> HBoxContainer:
 	for i: int in range(_max):
 		var pip: ColorRect = ColorRect.new()
 		pip.custom_minimum_size = Vector2(CustomizeBlock.PIP_W, CustomizeBlock.PIP_H)
-		pip.color = _chunk_color(i)
+		pip.color = CustomizeBlock.chunk_color(i, _tier, _max)
 		_chunks.add_child(pip)
 	row.add_child(_chunks)
 	_roman = GuiStyle.label(SubscriptionManager.roman(_tier), TIER_FONT, SMALL_SIZE, _tint)
@@ -201,10 +199,3 @@ func _build_fee() -> NotesLabel:
 	_cost.suffix_size = SMALL_SIZE
 	_cost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return _cost
-
-
-#The fill of one tier chunk: its own rank colour when owned, else the empty tube colour.
-func _chunk_color(i: int) -> Color:
-	if i < _tier:
-		return GuiColors.tier_color(i, _max)
-	return CustomizeBlock.CHUNK_BG

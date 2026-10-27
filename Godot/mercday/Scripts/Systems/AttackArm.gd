@@ -39,11 +39,11 @@ static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: Bat
 	var _throw_dmg: int = int(atk["damage"])
 	merc.aim_active = false
 	lines.append_array(atk.get("window_lines", [] as Array[String]) as Array[String])
-	if atk.get("no_los", false):
-		turn["stop"] = true
-		return lines
-	if atk.get("no_ammo", false):
-		lines.append("  %s has no ammo loaded!" % BattleState.colored_name(merc, state))
+	if atk.get("no_los", false) or atk.get("no_ammo", false):
+		if str(pre["makeshift"]) != "":
+			merc.active_states.erase("makeshift_perk_active")
+		if atk.get("no_ammo", false):
+			lines.append("  %s has no ammo loaded!" % BattleState.colored_name(merc, state))
 		turn["stop"] = true
 		return lines
 	if not atk.get("misfired", false):
@@ -90,12 +90,12 @@ static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: Bat
 		#spend:rep:1:reload_free (Blowgun Quick Reload); also triggers on miss
 		_rep_reload_free(merc, state, lines)
 		lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_miss", current_target, atk, state,
-				int(atk.get("enhancements", 0))))
+				enhancements))
 		lines.append_array(WeaponReactiveSystem.after_attack_resolved(merc, current_target, atk, state))
 	if atk.get("misfired", false) and bool(pre["overcharged"]):
 		lines.append_array(_overcharge_misfire(merc, state))
 	lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "after_attack", current_target, atk, state,
-			int(atk.get("enhancements", 0))))
+			enhancements))
 	if str(pre["makeshift"]) != "":
 		merc.active_states.erase("makeshift_perk_active")
 	lines.append_array(CombatApplicator.resolve_suppress(merc, _throw_tgt, str(atk.get("damage_type", "Strike")), state))
@@ -123,8 +123,8 @@ static func _pay_pre_roll(merc: MercenaryData, current_target: MercenaryData, st
 	if _sl_w != null and _sl_w.is_throwable and not _sl_w.is_ranged:
 		for _sl_perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 			if "weapon_stat:thrown_extended_range:+10" in _sl_perk.effect_dsl:
-				var _sl_cost := CombatApplicator.state_ep_cost(merc, 1, "reaction", 0)
-				if _sl_cost > 0 and ExcessPool.available_ep(merc) >= _sl_cost:
+				var _sl_cost := CombatApplicator.payable_ep_cost(merc, 1, "reaction")
+				if _sl_cost > 0:
 					ExcessPool.pay_ep(merc, _sl_cost)
 					merc.active_states["thrown_extended_range_bonus"] = 10
 					lines.append("  %s extends throw range (%d EP)." % [BattleState.colored_name(merc, state), _sl_cost])
@@ -170,9 +170,10 @@ static func _resolve_attack_hit(merc: MercenaryData, current_target: MercenaryDa
 	lines.append_array(resolve_hit(merc, current_target, atk, final_damage, used_perk_effect, hp_before, state, enhancements))
 	if is_crit and BattleState._is_alive(current_target):
 		lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_crit", current_target, atk, state,
-				int(atk.get("enhancements", 0))))
+				enhancements))
 	if called != "":
-		lines.append_array(CalledShotSystem.after_hit(merc, current_target, called, atk, hp_before, state))
+		lines.append_array(CalledShotSystem.after_hit(merc, current_target, called, atk, hp_before, state,
+				enhancements))
 	#spend:rep:1:reload_free (Blowgun Quick Reload); after hit
 	_rep_reload_free(merc, state, lines)
 
@@ -195,10 +196,7 @@ static func _apply_thrown_bonus(merc: MercenaryData, target: MercenaryData, stat
 		return 0
 	if state.battlefield == null or state.distance_to(merc, target) <= weapon.thrown_intended_range:
 		return 0
-	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
-		if perk.effect_dsl.begins_with("weapon_passive:thrown_extended_bonus_damage:"):
-			return int(perk.effect_dsl.get_slice(":", 2).lstrip("+"))
-	return 0
+	return ThrownWeaponRules.thrown_extended_bonus_damage(merc)
 
 
 #The on_hit weapon perk dispatch; true when a perk arm replaced the normal damage.
@@ -228,47 +226,38 @@ static func _run_on_hit_dsl(merc: MercenaryData, current_target: MercenaryData, 
 			if parts.size() < 4:
 				continue
 			var choices := parts[3].split(",")
-			var alt: String = choices[0] if choices.size() >= 1 else ""
-			var prefer_alt := false
+			var alt: String = choices[0]
 			match alt:
 				"grapple":
 					var tgt_w: WeaponData = current_target.equipped_weapon
-					prefer_alt = not ConstStates.has_state(current_target, ConstStates.GRAPPLED) \
-						and not CombatApplicator.known_immune(merc, current_target, ConstStates.GRAPPLED, alt) \
-						and (final_damage <= 2 or (tgt_w != null and tgt_w.is_ranged))
-				"shove_1":
-					prefer_alt = _prefer_shove(merc, current_target, final_damage, state)
-				"disarm":
-					prefer_alt = true
-				"trip_deposed":
-					prefer_alt = int(current_target.stats.get("size", 1)) <= 5 \
-						and not ConstStates.has_state(current_target, ConstStates.DEPOSED) \
-						and not CombatApplicator.known_immune(merc, current_target, ConstStates.DEPOSED, alt)
-				"direct_1_strike_slowed_until_turn_end":
-					prefer_alt = not ConstStates.has_state(current_target, ConstStates.SLOWED) \
-						and not CombatApplicator.known_immune(merc, current_target, ConstStates.SLOWED, alt)
-			if prefer_alt:
-				match alt:
-					"grapple":
+					if not ConstStates.has_state(current_target, ConstStates.GRAPPLED) \
+							and not CombatApplicator.known_immune(merc, current_target, ConstStates.GRAPPLED, alt) \
+							and (final_damage <= 2 or (tgt_w != null and tgt_w.is_ranged)):
 						lines.append("  %s tries to grapple %s instead of dealing damage!" % [
 							BattleState.colored_name(merc, state), BattleState.colored_name(current_target, state)])
 						lines.append_array(StateInfliction.inflict_default(current_target, ConstStates.GRAPPLED, merc, state))
 						used_perk_effect = true
-					"shove_1":
+				"shove_1":
+					if _prefer_shove(merc, current_target, final_damage, state):
 						var shove_paces: int = 2 if int(merc.stats.get("level", 0)) >= 20 else 1
 						lines.append("  %s shoves %s instead of dealing damage!" % [
 							BattleState.colored_name(merc, state), BattleState.colored_name(current_target, state)])
 						lines.append_array(ShoveResolver.forcible_move(merc, current_target, shove_paces, state))
 						used_perk_effect = true
-					"disarm":
-						_on_hit_disarm(merc, current_target, state, lines)
-						used_perk_effect = true
-					"trip_deposed":
+				"disarm":
+					_on_hit_disarm(merc, current_target, state, lines)
+					used_perk_effect = true
+				"trip_deposed":
+					if int(current_target.stats.get("size", 1)) <= 5 \
+							and not ConstStates.has_state(current_target, ConstStates.DEPOSED) \
+							and not CombatApplicator.known_immune(merc, current_target, ConstStates.DEPOSED, alt):
 						lines.append("  %s tries to trip %s instead of dealing damage!" % [
 							BattleState.colored_name(merc, state), BattleState.colored_name(current_target, state)])
 						lines.append_array(StateInfliction.inflict_default(current_target, ConstStates.DEPOSED, merc, state))
 						used_perk_effect = true
-					"direct_1_strike_slowed_until_turn_end":
+				"direct_1_strike_slowed_until_turn_end":
+					if not ConstStates.has_state(current_target, ConstStates.SLOWED) \
+							and not CombatApplicator.known_immune(merc, current_target, ConstStates.SLOWED, alt):
 						_on_hit_strike_slow(merc, current_target, state, lines)
 						used_perk_effect = true
 		elif verb == "spend_3_successes":
@@ -325,8 +314,8 @@ static func _pay_auto_pistol_spray(merc: MercenaryData, is_throw: bool, state: B
 	var extra := PerkValuation.spray_bullets(merc)
 	if extra < 2:
 		return 0
-	var cost := CombatApplicator.state_ep_cost(merc, 1, "reaction", 0)
-	if cost <= 0 or ExcessPool.available_ep(merc) < cost:
+	var cost := CombatApplicator.payable_ep_cost(merc, 1, "reaction")
+	if cost <= 0:
 		return 0
 	ExcessPool.pay_ep(merc, cost)
 	merc.ammo_loaded -= extra
@@ -369,8 +358,8 @@ static func _pay_reach_extension(merc: MercenaryData, target: MercenaryData,
 	var reach := WeaponArmorPerkLibrary.get_effective_melee_range(merc)
 	if state.distance_to(merc, target) != reach + 1:
 		return
-	var cost := CombatApplicator.state_ep_cost(merc, 1, "reaction", 0)
-	if cost <= 0 or ExcessPool.available_ep(merc) < cost:
+	var cost := CombatApplicator.payable_ep_cost(merc, 1, "reaction")
+	if cost <= 0:
 		return
 	ExcessPool.pay_ep(merc, cost)
 	merc.active_states["weapon_stat_melee_range_bonus"] = \
@@ -386,7 +375,7 @@ static func _attack_perk_enhancements(merc: MercenaryData, target: MercenaryData
 	var bonus := 0
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.contains("weapon_passive:flying_target:+1_enhanced") \
-				and PathTargeter.is_flying(target):
+				and target.is_flying():
 			bonus += 1
 	if merc.active_states.get("oppress_target") == target \
 			and state.round_number <= int(merc.active_states.get("oppress_until_round", -1)):
@@ -465,20 +454,20 @@ static func _rep_reload_free(merc: MercenaryData, state: BattleState, lines: Arr
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl != "spend:rep:1:reload_free":
 			continue
-		if merc.current_rep >= 1 and merc.equipped_weapon != null:
-			var w := merc.equipped_weapon
-			if w.is_ranged and merc.ammo_loaded < w.chamber:
-				var ammo := merc.ammo_loaded_type
-				var avail: int = merc.ammo_inventory.get(ammo, 0)
-				var count := mini(w.chamber - merc.ammo_loaded, avail)
-				if count > 0:
-					merc.current_rep -= 1
-					merc.ammo_loaded += count
-					merc.ammo_inventory[ammo] -= count
-					var remaining: int = merc.ammo_inventory.get(ammo, 0)
-					lines.append("  %s reloads for free (1 ReP)! [%dc+%dr]" % [BattleState.colored_name(merc, state),
-						merc.ammo_loaded, remaining])
-		break
+		var w := merc.equipped_weapon
+		if merc.current_rep < 1 or w == null or not w.is_ranged or merc.ammo_loaded >= w.chamber:
+			return
+		var ammo := merc.ammo_loaded_type
+		var count := mini(w.chamber - merc.ammo_loaded, int(merc.ammo_inventory.get(ammo, 0)))
+		if count <= 0:
+			return
+		merc.current_rep -= 1
+		merc.ammo_loaded += count
+		merc.ammo_inventory[ammo] -= count
+		var remaining: int = merc.ammo_inventory.get(ammo, 0)
+		lines.append("  %s reloads for free (1 ReP)! [%dc+%dr]" % [BattleState.colored_name(merc, state),
+			merc.ammo_loaded, remaining])
+		return
 
 
 #A weak hit is worth trading for a shove when the shove buys enough position.
@@ -512,7 +501,7 @@ static func resolve_hit(merc: MercenaryData, target: MercenaryData, atk: Diction
 		lines.append_array(WeaponReactiveSystem.apply_on_hit(merc, target, atk, state))
 	if dealt_raw > 0 and BattleState._is_alive(target):
 		lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_damage", target, atk, state,
-				int(atk.get("enhancements", 0))))
+				enhancements))
 		if dealt_raw >= 2:
 			lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_damage_2_plus", target, atk, state, enhancements))
 	return lines

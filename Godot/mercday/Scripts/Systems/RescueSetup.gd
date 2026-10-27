@@ -44,7 +44,39 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 	if not field.entrance_cells.is_empty():
 		var door: Vector2i = field.entrance_cells[0] as Vector2i
 		exit_cell = Vector3i(door.x, door.y, 0)
-	state.rescue = {
+	state.rescue = _new_rescue(mode, captive, cell_rect, cell_floor, gate_cell, gate_obs, chest_cell, chest_obs,
+		exit_cell)
+	if exit_cell != PathTargeter.NO_CELL:
+		state.rescue["exit_dist"] = DungeonGenerator._walk_dist(field, exit_cell, true)
+	if gate_cell != PathTargeter.NO_CELL:
+		state.rescue["gate_dist"] = DungeonGenerator._walk_dist(field, gate_cell, true)
+	var roles: Array[String] = []
+	if stealth:
+		roles = _assign_roles(state)
+		RescueStealth.start_hidden(state)
+	state.rescue["picker"] = RescueSystem.best_picker(state)
+	RescueSystem.credit_role(state, "picker", state.rescue["picker"] as MercenaryData)
+	lines.append("RESCUE: mode %s, difficulty %.1f, captive %s in the cell at (%d,%d) F%d" % [
+		mode, difficulty, captive.merc_name, captive_cell.x, captive_cell.y, captive_cell.z])
+	lines.append("CAPTIVE: %s stripped of %d item(s) into the chest at (%d,%d) F%d" % [
+		captive.merc_name, taken.size(), chest_cell.x, chest_cell.y, chest_cell.z])
+	if gate_obs.is_empty():
+		lines.append("GATE: none, the cell is open")
+	else:
+		lines.append("GATE: (%d,%d) F%d locked difficulty %d" % [
+			gate_cell.x, gate_cell.y, gate_cell.z, DungeonLocks.lock_difficulty(gate_obs)])
+	lines.append("EXIT: (%d,%d) F0" % [exit_cell.x, exit_cell.y])
+	if not roles.is_empty():
+		lines.append("ROLES: %s" % ", ".join(roles))
+	state.pre_battle_lines.append_array(lines)
+	return lines
+
+
+#The rescue state every rescue script reads; attach fills the walk maps, the roles and the picker after it.
+static func _new_rescue(mode: String, captive: MercenaryData, cell_rect: Rect2i, cell_floor: int,
+		gate_cell: Vector3i, gate_obs: Dictionary, chest_cell: Vector3i, chest_obs: Dictionary,
+		exit_cell: Vector3i) -> Dictionary:
+	return {
 		"mode": mode,
 		"captive": captive,
 		"cell_rect": cell_rect,
@@ -67,7 +99,6 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 		"exit_round": 0,
 		"resolved": false,
 		"result": "",
-		"loot_taken": 0,
 		"loot_restored": 0,
 		"picks": 0,
 		"pick_fails": 0,
@@ -77,6 +108,7 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 		"gate_eval_round": 0,
 		"gate_hopeless": false,
 		"escort": null,
+		"role_credit": {},
 		"hide_goal": PathTargeter.NO_CELL,
 		"abandoned": false,
 		"postures": {},
@@ -103,29 +135,6 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 		"captive_acted": false,
 		"reason": "",
 	}
-	if exit_cell != PathTargeter.NO_CELL:
-		state.rescue["exit_dist"] = DungeonGenerator._walk_dist(field, exit_cell, true)
-	if gate_cell != PathTargeter.NO_CELL:
-		state.rescue["gate_dist"] = DungeonGenerator._walk_dist(field, gate_cell, true)
-	var roles: Array[String] = []
-	if stealth:
-		roles = _assign_roles(state)
-		RescueStealth.start_hidden(state)
-	state.rescue["picker"] = RescueSystem.best_picker(state)
-	lines.append("RESCUE: mode %s, difficulty %.1f, captive %s in the cell at (%d,%d) F%d" % [
-		mode, difficulty, captive.merc_name, captive_cell.x, captive_cell.y, captive_cell.z])
-	lines.append("CAPTIVE: %s stripped of %d item(s) into the chest at (%d,%d) F%d" % [
-		captive.merc_name, taken.size(), chest_cell.x, chest_cell.y, chest_cell.z])
-	if gate_obs.is_empty():
-		lines.append("GATE: none, the cell is open")
-	else:
-		lines.append("GATE: (%d,%d) F%d locked difficulty %d" % [
-			gate_cell.x, gate_cell.y, gate_cell.z, DungeonLocks.lock_difficulty(gate_obs)])
-	lines.append("EXIT: (%d,%d) F0" % [exit_cell.x, exit_cell.y])
-	if not roles.is_empty():
-		lines.append("ROLES: %s" % ", ".join(roles))
-	state.pre_battle_lines.append_array(lines)
-	return lines
 
 
 static func _pick_room(field: BattlefieldArea, room_name: String) -> Dictionary:

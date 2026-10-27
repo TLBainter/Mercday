@@ -12,6 +12,7 @@ const FOLLOW_UPS: String = "Follow-ups:"
 const TYPE_FOLLOW_UPS: Array[String] = ["Stats.tsv derived stat for %s", "Events.tsv event pool for %s"]
 const ORG_FOLLOW_UP: String = "New organization %s: fill Type and Home in Organizations.tsv"
 const NEW_CHECK: String = "New check: %s"
+const NEW_MISHAP: String = "New mishap: %s"
 
 var _fields: Label = null
 
@@ -40,8 +41,8 @@ func load_draft(draft: ContractDraft) -> void:
 
 
 #The write line (ContractRowWriter.replaces decides), a Rename line when a loaded row changes its name, a blank
-#line, the cells, the description lines and each pending check's lines (Style check, then the timeline rows), then
-#the follow-ups after a blank line.
+#line, the cells, the description lines, each pending check's lines (Style check, then the timeline rows) and each
+#pending mishap's lines, then the follow-ups after a blank line.
 static func review_text(draft: ContractDraft) -> String:
 	var lines: PackedStringArray = PackedStringArray()
 	var title: String = draft.contract_name.strip_edges()
@@ -66,6 +67,10 @@ static func review_text(draft: ContractDraft) -> String:
 		var timeline_row: Array[String] = []
 		timeline_row.assign(row)
 		lines.append_array(_check_lines(timeline_row))
+	for row: Variant in ContractRowWriter.pending_timeline_mishaps(draft):
+		var mishap_row: Array[String] = []
+		mishap_row.assign(row)
+		lines.append_array(_mishap_lines(mishap_row))
 	if lines.size() == shown:
 		lines.append(EMPTY_TEXT)
 	var follow_ups: PackedStringArray = PackedStringArray()
@@ -85,5 +90,13 @@ static func review_text(draft: ContractDraft) -> String:
 static func _check_lines(row: Array[String]) -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray([NEW_CHECK % row[CheckSheet.NAME].strip_edges()])
 	for line: String in CheckSheet.summary(row).split("\n", false):
+		out.append("  " + line)
+	return out
+
+
+#The NEW_MISHAP line and the row's EventSheet.summary lines indented by two spaces.
+static func _mishap_lines(row: Array[String]) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray([NEW_MISHAP % row[EventSheet.NAME].strip_edges()])
+	for line: String in EventSheet.summary(row):
 		out.append("  " + line)
 	return out

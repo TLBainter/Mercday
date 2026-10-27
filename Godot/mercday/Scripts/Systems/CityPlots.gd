@@ -8,6 +8,8 @@ const PLOT_MAX := 28
 const MAX_PASSES := 64
 const GROW_MAX := 4
 const CLASSES: Array[String] = ["Large", "Medium", "Small"]
+#Class thresholds used when a table gives none.
+const FALLBACK_TH: Dictionary = {"Large": 20, "Medium": 13}
 
 static var _rows_by_class: Dictionary = {}
 static var _thresholds: Dictionary = {}
@@ -15,11 +17,7 @@ static var _thresholds: Dictionary = {}
 
 #Plots, lots and ground surfaces of one block; appends to area.city["plots"] and area.city["lots"].
 static func build(area: BattlefieldArea, block: Dictionary) -> void:
-	if block.is_empty():
-		return
 	var rect: Rect2i = block.get("rect", Rect2i())
-	if rect.size.x < 1 or rect.size.y < 1:
-		return
 	var bw: int = rect.size.x
 	var found: Dictionary = _regions(area, rect)
 	var region: PackedInt32Array = found["ids"]
@@ -149,8 +147,8 @@ static func _regions(area: BattlefieldArea, rect: Rect2i) -> Dictionary:
 				hi.x = maxi(hi.x, cx)
 				hi.y = maxi(hi.y, cy)
 				for d: int in range(4):
-					var nx: int = cx + CityGrid.DX_XFIRST[d]
-					var ny: int = cy + CityGrid.DY_XFIRST[d]
+					var nx: int = cx + CityGrid.DIRS_XFIRST[d].x
+					var ny: int = cy + CityGrid.DIRS_XFIRST[d].y
 					if nx < 0 or ny < 0 or nx >= bw or ny >= bh:
 						continue
 					var ni: int = ny * bw + nx
@@ -215,10 +213,13 @@ static func _split_parts(rect: Rect2i) -> Array[Rect2i]:
 	return out
 
 
-#large_in pins the Large threshold for the suite; both production callers pass two arguments.
-static func _cuts(start: int, size: int, large_in: int = -1) -> Array[int]:
-	var large: int = large_in if large_in > 0 \
-		else clampi(int(class_thresholds().get("Large", 20)), PLOT_MIN, PLOT_MAX)
+static func _cuts(start: int, size: int) -> Array[int]:
+	var large: int = int(class_thresholds().get("Large", FALLBACK_TH["Large"]))
+	return _cuts_with(start, size, clampi(large, PLOT_MIN, PLOT_MAX))
+
+
+#Cut points with the Large threshold given, so the suite can pin it.
+static func _cuts_with(start: int, size: int, large: int) -> Array[int]:
 	var pieces: Array[int] = []
 	var left: int = size
 	while left > PLOT_MAX:
@@ -244,7 +245,7 @@ static func _grow_to_access(area: BattlefieldArea, region: PackedInt32Array, use
 	for side: String in CityGrid.SIDES:
 		var cur: Rect2i = part
 		for _g: int in range(GROW_MAX):
-			var strip: Rect2i = _strip(cur, side)
+			var strip: Rect2i = CityGrid.side_rect(cur, side)
 			if not Rect2i(Vector2i.ZERO, block.size).encloses(strip):
 				break
 			if not _all_free(region, used, bw, rid, strip):
@@ -262,18 +263,6 @@ static func _grow_to_access(area: BattlefieldArea, region: PackedInt32Array, use
 	return Rect2i()
 
 
-#The one cell wide row or column just outside a side of a rectangle.
-static func _strip(r: Rect2i, side: String) -> Rect2i:
-	match side:
-		"N":
-			return Rect2i(r.position.x, r.position.y - 1, r.size.x, 1)
-		"S":
-			return Rect2i(r.position.x, r.end.y, r.size.x, 1)
-		"W":
-			return Rect2i(r.position.x - 1, r.position.y, 1, r.size.y)
-	return Rect2i(r.end.x, r.position.y, 1, r.size.y)
-
-
 static func _all_free(region: PackedInt32Array, used: PackedByteArray, bw: int, rid: int, r: Rect2i) -> bool:
 	for y: int in range(r.position.y, r.end.y):
 		for x: int in range(r.position.x, r.end.x):
@@ -285,9 +274,9 @@ static func _all_free(region: PackedInt32Array, used: PackedByteArray, bw: int, 
 
 #Plot class of a shortest side m against the thresholds th; the one owner of the class rule.
 static func class_of(m: int, th: Dictionary) -> String:
-	if m >= int(th.get("Large", 20)):
+	if m >= int(th.get("Large", FALLBACK_TH["Large"])):
 		return "Large"
-	if m >= int(th.get("Medium", 13)):
+	if m >= int(th.get("Medium", FALLBACK_TH["Medium"])):
 		return "Medium"
 	return "Small"
 
@@ -382,9 +371,9 @@ static func _front_of(area: BattlefieldArea, rect: Rect2i, cls: String) -> Dicti
 		return {}
 	var open: Array = []
 	for side: String in CityGrid.SIDES:
-		if not CityGrid.side_has_access(area, rect, side):
-			continue
 		var touch: Dictionary = CityGrid.side_touch(area, rect, side)
+		if not CityGrid.touch_enough(rect, side, int(touch["count"])):
+			continue
 		open.append({"side": side, "kind": String(touch["kind"]), "count": int(touch["count"])})
 	while open.size() > 0:
 		var at: int = _best_side(open)

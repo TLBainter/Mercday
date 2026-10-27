@@ -10,8 +10,7 @@ static var _cache: Dictionary = {}
 
 
 static func bake(id: String, width: int, scale: int, color: Color) -> ImageTexture:
-	if not Icons.has(id):
-		Icons._unknown(id)
+	if not Icons._known(id):
 		return null
 	var steps: int = maxi(1, scale)
 	var key: String = "%s|%d|%d|%s" % [id, width, steps, color.to_html(true)]

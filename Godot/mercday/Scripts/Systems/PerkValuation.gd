@@ -90,30 +90,14 @@ static func expected_defense(target: MercenaryData) -> float:
 
 #The Defend check DefenseSystem.resolve rolls for this target, armor dice included.
 static func defend_check_def(target: MercenaryData, flaws: int = 0, enhancements: int = 0) -> Dictionary:
-	return {
-		"stat_keys": ["defend_reduction"],
-		"circumstances": [],
-		"knowledges": [],
-		"tools": [],
-		"formula": "defend",
-		"enhancements": enhancements,
-		"flaws": flaws,
-		"dice_bonus": WeaponArmorPerkLibrary.effective_armor_bonus(target),
-		"flat_threshold_bonus": 0.0,
-	}
+	var d := CheckSystem.check_def(["defend_reduction"], [], "defend", enhancements, flaws)
+	d["dice_bonus"] = WeaponArmorPerkLibrary.effective_armor_bonus(target)
+	return d
 
 
 #The Dodge check DefenseSystem.resolve rolls beside the Defend check.
-static func dodge_check_def(_target: MercenaryData, flaws: int = 0, enhancements: int = 0) -> Dictionary:
-	return {
-		"stat_keys": ["dodge_reduction"],
-		"circumstances": [],
-		"knowledges": [],
-		"tools": [],
-		"formula": "dodge",
-		"enhancements": enhancements,
-		"flaws": flaws,
-	}
+static func dodge_check_def(flaws: int = 0, enhancements: int = 0) -> Dictionary:
+	return CheckSystem.check_def(["dodge_reduction"], [], "dodge", enhancements, flaws)
 
 
 #Successes the weapon dice add beside the core roll, at the attack check's threshold, and the flat bonus.
@@ -331,7 +315,7 @@ static func effect_value(merc: MercenaryData, perk: TraitData, info: Dictionary,
 			return _attack_value(merc, target, weapon, 1, 0, state) \
 				+ 2.0 * hit_chance(merc, target, weapon, 1, 0, state)
 		"called_shot":
-			return CalledShotSystem.perk_value(merc, target, info, state)
+			return CalledShotOdds.perk_value(merc, target, info, state)
 		"attack":
 			return _attack_value(merc, target, weapon, 0, 0, state) + PUSH_VALUE
 		"dex_check":
@@ -395,16 +379,7 @@ static func _reach_worth(merc: MercenaryData, state: BattleState) -> float:
 
 
 static func dex_check_def() -> Dictionary:
-	return {
-		"stat_keys": ["dexterity"],
-		"circumstances": [],
-		"knowledges": [],
-		"tools": [],
-		"formula": "luck",
-		"enhancements": 0,
-		"flaws": 0,
-		"flat_threshold_bonus": 0.0,
-	}
+	return CheckSystem.luck_def("dexterity", [])
 
 
 #Colossal Sword Arc: 2 or 3 enemies in reach that stand in one adjacent chain.

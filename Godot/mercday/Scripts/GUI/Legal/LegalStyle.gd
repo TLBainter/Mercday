@@ -6,6 +6,10 @@ class_name LegalStyle
 
 const PORTRAIT_HATCH: Color = GuiColors.SLATE
 const STYLE_DIR: String = "res://Resources/GUI/Theme/Styles/"
+const DEFAULT_FIT: float = 2.5
+#The placeholder hatch: 4 px bands at 45 degrees inside an 8 px tile.
+const HATCH_TILE: int = 8
+const HATCH_BAND: int = 4
 
 
 #The orange section head over a block of rows.
@@ -13,7 +17,7 @@ static func head(body: String, size: int = 9) -> Label:
 	return GuiStyle.label(body, GuiStyle.SILK, size, GuiColors.ORANGE)
 
 
-static func button(body: String, kind: StringName, height: int, font_size: int = 11) -> Button:
+static func button(body: String, kind: StringName, height: int, font_size: int = 11) -> BevelButton:
 	var out: BevelButton = GuiStyle.button(body, kind, float(height))
 	out.add_theme_font_size_override(&"font_size", font_size)
 	return out
@@ -65,7 +69,13 @@ static func hatch_box(span: Vector2, ring: Color, fill: Color = PORTRAIT_HATCH,
 	out.custom_minimum_size = span
 	out.add_theme_stylebox_override(&"panel", GuiStyle.flat(back, 2, ring, 0.0))
 	out.clip_contents = true
-	out.add_child(LegalGlyphs.hatch_rect(fill, back))
+	var hatch := TextureRect.new()
+	hatch.name = "Hatch"
+	hatch.texture = GuiGlyphs.hatch(fill, back, HATCH_BAND, Vector2i(HATCH_TILE, HATCH_TILE))
+	hatch.stretch_mode = TextureRect.STRETCH_TILE
+	hatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hatch.set_anchors_preset(Control.PRESET_FULL_RECT)
+	out.add_child(hatch)
 	return out
 
 
@@ -84,6 +94,13 @@ static func icon(tex: Texture2D, span: Vector2) -> TextureRect:
 static func merc_name(uid: int) -> String:
 	var view: MercView = BenefitsManager.view_of(uid)
 	return view.name if view != null else "Merc %d" % uid
+
+
+#A legal case has no match source, so the finance fit stands in for the stars.
+static func fit_of(uid: int) -> float:
+	if GameState.merc_by_uid(uid) == null:
+		return DEFAULT_FIT
+	return FinanceManager.merc_fit(uid)
 
 
 #The printed name of a permit kind.

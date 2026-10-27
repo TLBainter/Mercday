@@ -3,6 +3,7 @@ class_name OrderCard extends PanelContainer
 #One order: the head strip, the status line, the twenty cell progress bar and one chip per line of
 #the order. Delivery, elapsed days and progress are read from BazaarManager; the card only draws.
 
+const CELL_BAR_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/CellBar.tscn")
 const HEAD_LABELS: Array[String] = ["Order Placed", "Total", "Items", "Order #"]
 const DELIVERED_SUB: String = "Delivered to Guild Storage"
 const ORDERED_PREFIX: String = "Ordered "
@@ -115,7 +116,10 @@ func _build() -> void:
 	_rows.add_child(_title)
 	_sub = GuiStyle.label("", GuiStyle.BODY, SUB_SIZE, GuiColors.MUTED)
 	_rows.add_child(_sub)
-	_bar = BazaarUi.cell_bar(PROGRESS_CELLS, CELL_HEIGHT, CELL_GAP)
+	_bar = CELL_BAR_SCENE.instantiate() as CellBar
+	_bar.cells = PROGRESS_CELLS
+	_bar.cell_height = CELL_HEIGHT
+	_bar.gap = CELL_GAP
 	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_child(_bar)
 	var foot: HBoxContainer = GuiStyle.hbox(10)

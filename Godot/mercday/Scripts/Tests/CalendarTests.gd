@@ -228,27 +228,21 @@ static func _case_speed_grid(res: Dictionary) -> void:
 	TestFixtures.check(res, "set_speed reports the new speed",
 		seen == [ClockRunner.Speed.PLAY] and runner.speed == ClockRunner.Speed.PLAY,
 		"got %s with speed %d" % [str(seen), runner.speed])
-	CampaignClock.reset()
-	CampaignClock.advance_to(541)
+	_at(541)
 	var play_one: int = runner.next_target()
 	CampaignClock.advance_to(play_one)
 	var play_two: int = runner.next_target()
 	TestFixtures.check(res, "9:01 on Play snaps to 9:05 then 9:10",
 		play_one == 545 and play_two == 550, "got %d then %d" % [play_one, play_two])
-	CampaignClock.reset()
-	CampaignClock.advance_to(555)
+	_at(555)
 	runner.set_speed(ClockRunner.Speed.FAST)
 	var fast_one: int = runner.next_target()
 	CampaignClock.advance_to(fast_one)
 	var fast_two: int = runner.next_target()
 	TestFixtures.check(res, "9:15 on Fast steps to 9:30 then 9:45",
 		fast_one == 570 and fast_two == 585, "got %d then %d" % [fast_one, fast_two])
-	CampaignClock.reset()
-	CampaignClock.advance_to(556)
-	TestFixtures.check(res, "9:16 on Fast snaps onto the quarter hour at 9:30",
-		runner.next_target() == 570, "got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(540)
+	_check_next(res, runner, 556, 570, "9:16 on Fast snaps onto the quarter hour at 9:30")
+	_at(540)
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	var very_one: int = runner.next_target()
 	CampaignClock.advance_to(very_one)
@@ -258,10 +252,7 @@ static func _case_speed_grid(res: Dictionary) -> void:
 	TestFixtures.check(res, "9:00 on Very Fast steps to 10:00, 11:00 then 12:00",
 		very_one == 600 and very_two == 660 and very_three == 720,
 		"got %d, %d then %d" % [very_one, very_two, very_three])
-	CampaignClock.reset()
-	CampaignClock.advance_to(1050)
-	TestFixtures.check(res, "17:30 on Very Fast snaps onto the full hour at 18:00",
-		runner.next_target() == 1080, "got %d" % runner.next_target())
+	_check_next(res, runner, 1050, 1080, "17:30 on Very Fast snaps onto the full hour at 18:00")
 	runner.set_speed(ClockRunner.Speed.PAUSE)
 	TestFixtures.check(res, "a paused runner never moves the clock",
 		runner.next_target() == CampaignClock.now(),
@@ -276,8 +267,7 @@ static func _case_after_hours(res: Dictionary) -> void:
 		and ClockRunner.is_after_hours(1080) and ClockRunner.is_after_hours(0)
 		and ClockRunner.is_after_hours(479) and ClockRunner.is_after_hours(1439),
 		"boundary minutes misclassified")
-	CampaignClock.reset()
-	CampaignClock.advance_to(1080)
+	_at(1080)
 	runner.set_speed(ClockRunner.Speed.SLOW)
 	TestFixtures.check(res, "Slow after hours is unchanged at 1 minute",
 		runner.next_target() == 1081, "got %d" % runner.next_target())
@@ -287,62 +277,44 @@ static func _case_after_hours(res: Dictionary) -> void:
 	var play_two: int = runner.next_target()
 	TestFixtures.check(res, "6:00 PM on Play steps 30 minutes to 6:30 then 7:00",
 		play_one == 1110 and play_two == 1140, "got %d then %d" % [play_one, play_two])
-	CampaignClock.reset()
-	CampaignClock.advance_to(1085)
-	TestFixtures.check(res, "6:05 PM on Play snaps onto the half hour at 6:30",
-		runner.next_target() == 1110, "got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(1075)
-	TestFixtures.check(res, "5:55 PM on Play still steps 5 minutes to 6:00",
-		runner.next_target() == 1080, "got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(450)
-	TestFixtures.check(res, "7:30 AM on Play steps 30 minutes to 8:00",
-		runner.next_target() == 480, "got %d" % runner.next_target())
+	_check_next(res, runner, 1085, 1110, "6:05 PM on Play snaps onto the half hour at 6:30")
+	_check_next(res, runner, 1075, 1080, "5:55 PM on Play still steps 5 minutes to 6:00")
+	_check_next(res, runner, 450, 480, "7:30 AM on Play steps 30 minutes to 8:00")
 	CampaignClock.advance_to(480)
 	TestFixtures.check(res, "8:00 AM on Play is back to 5 minutes",
 		runner.next_target() == 485, "got %d" % runner.next_target())
 	runner.set_speed(ClockRunner.Speed.FAST)
-	CampaignClock.reset()
-	CampaignClock.advance_to(1080)
+	_at(1080)
 	var fast_one: int = runner.next_target()
 	CampaignClock.advance_to(fast_one)
 	TestFixtures.check(res, "6:00 PM on Fast steps 1 hour to 7:00 then 8:00",
 		fast_one == 1140 and runner.next_target() == 1200,
 		"got %d then %d" % [fast_one, runner.next_target()])
-	CampaignClock.reset()
-	CampaignClock.advance_to(1065)
-	TestFixtures.check(res, "5:45 PM on Fast steps 15 minutes to 6:00",
-		runner.next_target() == 1080, "got %d" % runner.next_target())
+	_check_next(res, runner, 1065, 1080, "5:45 PM on Fast steps 15 minutes to 6:00")
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	var day_zero: int = TrynnCalendar.day_index(TrynnCalendar.START_MINUTE) * CampaignClock.MINUTES_PER_DAY
-	CampaignClock.reset()
-	CampaignClock.advance_to(day_zero + 1080)
-	TestFixtures.check(res, "6:00 PM on Fastest jumps to 8:00 AM the next day",
-		runner.next_target() == day_zero + CampaignClock.MINUTES_PER_DAY + 480,
-		"got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(day_zero + 1300)
-	TestFixtures.check(res, "9:40 PM on Fastest jumps to 8:00 AM the next day",
-		runner.next_target() == day_zero + CampaignClock.MINUTES_PER_DAY + 480,
-		"got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(day_zero + 100)
-	TestFixtures.check(res, "1:40 AM on Fastest jumps to 8:00 AM the same day",
-		runner.next_target() == day_zero + 480, "got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(day_zero + 480)
-	TestFixtures.check(res, "8:00 AM on Fastest steps 1 hour to 9:00",
-		runner.next_target() == day_zero + 540, "got %d" % runner.next_target())
-	CampaignClock.reset()
-	CampaignClock.advance_to(day_zero + 1020)
+	var next_day: int = day_zero + CampaignClock.MINUTES_PER_DAY + 480
+	_check_next(res, runner, day_zero + 1080, next_day, "6:00 PM on Fastest jumps to 8:00 AM the next day")
+	_check_next(res, runner, day_zero + 1300, next_day, "9:40 PM on Fastest jumps to 8:00 AM the next day")
+	_check_next(res, runner, day_zero + 100, day_zero + 480, "1:40 AM on Fastest jumps to 8:00 AM the same day")
+	_check_next(res, runner, day_zero + 480, day_zero + 540, "8:00 AM on Fastest steps 1 hour to 9:00")
+	_at(day_zero + 1020)
 	var very_one: int = runner.next_target()
 	CampaignClock.advance_to(very_one)
 	TestFixtures.check(res, "5:00 PM on Fastest steps to 6:00 PM, then the next tick jumps",
-		very_one == day_zero + 1080
-		and runner.next_target() == day_zero + CampaignClock.MINUTES_PER_DAY + 480,
+		very_one == day_zero + 1080 and runner.next_target() == next_day,
 		"got %d then %d" % [very_one, runner.next_target()])
 	runner.free()
+
+
+static func _at(minute: int) -> void:
+	CampaignClock.reset()
+	CampaignClock.advance_to(minute)
+
+
+static func _check_next(res: Dictionary, runner: ClockRunner, minute: int, want: int, label: String) -> void:
+	_at(minute)
+	TestFixtures.check(res, label, runner.next_target() == want, "got %d" % runner.next_target())
 
 
 static func _case_tick(res: Dictionary) -> void:
@@ -350,8 +322,7 @@ static func _case_tick(res: Dictionary) -> void:
 	var ticks: Array[Array] = []
 	runner.ticked.connect(func(from_minute: int, to_minute: int) -> void:
 		ticks.append([from_minute, to_minute]))
-	CampaignClock.reset()
-	CampaignClock.advance_to(TrynnCalendar.START_MINUTE)
+	_at(TrynnCalendar.START_MINUTE)
 	runner.set_speed(ClockRunner.Speed.PAUSE)
 	runner.tick()
 	TestFixtures.check(res, "a paused tick does nothing",
@@ -373,8 +344,7 @@ static func _case_boundaries(res: Dictionary) -> void:
 	var months: Array[Array] = []
 	runner.day_changed.connect(func(day: int) -> void: days.append(day))
 	runner.month_changed.connect(func(year: int, month: int) -> void: months.append([year, month]))
-	CampaignClock.reset()
-	CampaignClock.advance_to(43140)
+	_at(43140)
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	runner.tick()
 	TestFixtures.check(res, "jumping from 23:00 to 8:00 reports the new day",
@@ -409,8 +379,7 @@ static func _case_hold(res: Dictionary) -> void:
 		runner.is_held() and runner.speed == ClockRunner.Speed.PAUSE
 		and speeds == [ClockRunner.Speed.PAUSE] and holds == [true],
 		"speed %d, speeds %s, holds %s" % [runner.speed, str(speeds), str(holds)])
-	CampaignClock.reset()
-	CampaignClock.advance_to(TrynnCalendar.START_MINUTE)
+	_at(TrynnCalendar.START_MINUTE)
 	runner.tick()
 	runner._process(5.0)
 	TestFixtures.check(res, "a held clock does not tick",

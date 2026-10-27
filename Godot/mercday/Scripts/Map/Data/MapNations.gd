@@ -8,17 +8,13 @@ const COUNT := 11
 const JSON_PATH := "res://Art/Map/Source/map-nations.json"
 const TEX_SIZE := 256
 const RIM_DEFAULT := Color("#f2d33d")
-const RIM_BY_SHORT: Dictionary = {
+const COLOR_BY_SHORT: Dictionary = {
 	"Vaernebo": Color("#4fd35a"), "Rossade": Color("#4fd35a"), "Buern": Color("#4fd35a"),
 	"Cyfrolaef": Color("#0a0a0a"), "Aerdis": Color("#2fe0cf"), "Aldurstein": Color("#f2b51d"),
 	"Copari": Color("#9b4dff"), "Zukei": Color("#ff2fd6"), "Kathaya": Color("#ff3b30"),
 	"Miliim": Color("#ff8a1f"), "Suorr": Color("#a7adb8"),
 }
-const LABEL_COLORS: Dictionary = {
-	"Vaernebo": "#4fd35a", "Rossade": "#4fd35a", "Buern": "#4fd35a", "Aerdis": "#2fe0cf", "Aldurstein": "#f2b51d",
-	"Copari": "#9b4dff", "Zukei": "#ff2fd6", "Kathaya": "#ff3b30", "Miliim": "#ff8a1f", "Suorr": "#6e7480",
-	"Cyfrolaef": "#3a1458",
-}
+const LABEL_OVERRIDES: Dictionary = {"Suorr": Color("#6e7480"), "Cyfrolaef": Color("#3a1458")}
 const WHITE_OUTLINE: PackedStringArray = ["Kathaya", "Aldurstein", "Copari", "Zukei", "Suorr", "Cyfrolaef"]
 const GLOW_YELLOW := Color("#ffd95a")
 const GLOW_WHITE := Color("#fff6e6")
@@ -28,6 +24,10 @@ const GLOW_BY_SHORT: Dictionary = {
 	"Copari": GLOW_YELLOW, "Miliim": GLOW_YELLOW, "Suorr": GLOW_WHITE,
 	"Vaernebo": GLOW_ORANGE, "Rossade": GLOW_ORANGE, "Buern": GLOW_ORANGE,
 }
+#Nation colour in the prop palette band: hue kept, S clamped to kit p25-p75, V x 0.6 clamped to p25-p50.
+const TINT_S := Vector2(0.42, 0.59)
+const TINT_V := Vector2(0.43, 0.60)
+const TINT_V_MUL := 0.6
 
 static var _names: Dictionary = {}
 static var _glow_tex: ImageTexture = null
@@ -45,12 +45,16 @@ static func short_name_of(id: int) -> String:
 
 
 static func rim_color(id: int) -> Color:
-	return RIM_BY_SHORT.get(short_name_of(id), RIM_DEFAULT)
+	return COLOR_BY_SHORT.get(short_name_of(id), RIM_DEFAULT)
 
 
 static func label_color(id: int) -> Color:
-	var hex: String = LABEL_COLORS.get(short_name_of(id), "")
-	return Color(hex) if not hex.is_empty() else MapConst.SETTLEMENT_TINT
+	var short: String = short_name_of(id)
+	return LABEL_OVERRIDES.get(short, COLOR_BY_SHORT.get(short, MapConst.SETTLEMENT_TINT))
+
+
+static func prop_tint(c: Color) -> Color:
+	return Color.from_hsv(c.h, clampf(c.s, TINT_S.x, TINT_S.y), clampf(c.v * TINT_V_MUL, TINT_V.x, TINT_V.y), c.a)
 
 
 static func outline_white(id: int) -> bool:
@@ -64,6 +68,9 @@ static func glow_color(id: int) -> Color:
 static func glow_texture() -> ImageTexture:
 	if _glow_tex == null:
 		_glow_tex = _row_texture(glow_color)
+		var img: Image = _glow_tex.get_image()
+		img.set_pixel(0, 0, GLOW_YELLOW)
+		_glow_tex.update(img)
 	return _glow_tex
 
 
@@ -88,9 +95,9 @@ static func _row_texture(color_of: Callable) -> ImageTexture:
 
 
 static func _load_names() -> void:
-	if not _names.is_empty() or not FileAccess.file_exists(JSON_PATH):
+	if not _names.is_empty():
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(JSON_PATH))
+	var parsed: Variant = MapData.read_json(JSON_PATH)
 	if not (parsed is Dictionary):
 		return
 	for row: Variant in (parsed as Dictionary).get("nations", []):

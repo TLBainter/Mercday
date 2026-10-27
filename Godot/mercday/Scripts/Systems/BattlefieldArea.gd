@@ -42,13 +42,13 @@ var area_name: String = ""
 var jagged_cells: Dictionary = {}
 var fly_only_cells: Dictionary = {}
 var obstacles: Array[Dictionary] = []   #[{pos, size, data, ?cell_type, ?is_open}]
-var building_interiors: Dictionary = {} # Vector3i(x,y,floor_num) -> true (interior); Vector2i(x,y) -> true (exterior)
-var building_data: Array[Dictionary] = []  # [{rect, door_facing, door_positions, name}]
-var terrain_heights: Dictionary = {}    # Vector2i -> float; absent key = 0.0
+var building_interiors: Dictionary = {} #Vector3i(x,y,floor_num) -> true (interior); Vector2i(x,y) -> true (exterior)
+var building_data: Array[Dictionary] = []  #[{rect, door_facing, door_positions, name}]
+var terrain_heights: Dictionary = {}    #Vector2i -> float; absent key = 0.0
 #Generation log lines collected during generation; flushed by EncounterLogger.log_generation().
 var generation_log: Array[String] = []
 var _obs_map: Dictionary = {}               #Vector2i key on exterior maps, Vector3i(x,y,floor) on interior maps
-var cover_obstacles: Array[Dictionary] = [] # pre-filtered to provides_cover==true; rebuilt after generation
+var cover_obstacles: Array[Dictionary] = [] #pre-filtered to provides_cover==true; rebuilt after generation
 var droppable_obs_map: Dictionary = {}      #Vector3i (x, y, floor) -> true; destroyable obstacles that have drops
 var is_interior_map: bool = false
 var los_version: int = 0                     #bumped whenever sight through a cell changes; invalidates LOS caches
@@ -60,14 +60,14 @@ var jump_static: Dictionary = {}             #[merc_size, jump_range] -> Diction
 var jump_geom: Dictionary = {}               #Vector3i origin -> [built_range: int, rows: Array]; size independent landings
 var jump_kind_static: Dictionary = {}        #Vector3i -> int; size independent landing kind of the cell
 var roof_jump_cache: Dictionary = {}         #[merc_size, jump_range, fall_tolerance] -> Dictionary Vector3i -> Array; roof to roof leaps
-var ceiling_cells: Dictionary = {}          # Vector3i(x,y,floor_num) -> true
-var stairwell_cells: Dictionary = {}        # Vector3i(x,y,floor_num) -> true
-var interior_floor_height: int = 4          # interior cell rows per floor strip
+var ceiling_cells: Dictionary = {}          #Vector3i(x,y,floor_num) -> true
+var stairwell_cells: Dictionary = {}        #Vector3i(x,y,floor_num) -> true
+var interior_floor_height: int = 4          #interior cell rows per floor strip
 var interior_floor_depth: int = 0
 var interior_top_y: int = 0
-var interior_floor_elevations: Dictionary = {} # int floor_num -> int base elevation in cells above ground
-var stairwell_connections: Dictionary = {}  # Vector3i -> Vector3i; maps stair entry cell to connected cell on adjacent floor
-var interior_rooms: Array[Dictionary] = []   # interior only: [{rect, name, floor}] for wireframe labels
+var interior_floor_elevations: Dictionary = {} #int floor_num -> int base elevation in cells above ground
+var stairwell_connections: Dictionary = {}  #Vector3i -> Vector3i; maps stair entry cell to connected cell on adjacent floor
+var interior_rooms: Array[Dictionary] = []   #interior only: [{rect, name, floor}] for wireframe labels
 var building_footprint: Rect2i = Rect2i()    #interior only: bounding rect of footprint_union; empty on exterior maps
 var footprint_cells: Dictionary = {}         #Vector3i(x,y,floor_num) -> true; building cells of that floor, walls inclusive
 var footprint_union: Dictionary = {}         #Vector2i -> true; union of every floor mask
@@ -121,7 +121,7 @@ var outdoor_planes: Dictionary = {}           #city maps: {0: ground elevation};
 #Roofs (RoofBuilder): one roof level above the top floor of every footprint cell. Keys are Vector3i(x, y, level).
 var roof_cells: Dictionary = {}               #Vector3i -> int RoofBuilder.FLAT, SLOPE, PEAK or SOLID
 var roof_rise: Dictionary = {}                #Vector3i -> float top of the roof at that cell, over its roof plane
-var rugged_cells: Dictionary = {}             #Vector3i -> bool; every SLOPE cell. Movement reads it from stage R2 on
+var rugged_cells: Dictionary = {}             #Vector3i -> bool; every SLOPE cell; path_cost reads it
 var roof_parts: Array[Dictionary] = []        #one record per roof part, see RoofBuilder
 var roof_elevations: Dictionary = {}          #Vector2i -> int roof plane over that footprint cell
 var roof_span: Dictionary = {}                #Vector2i -> Vector2(lo, hi): absolute solid span that stops a sight ray
@@ -154,84 +154,6 @@ static func floor_of(raw: Variant, fallback: int = 0) -> int:
 	if typeof(raw) == TYPE_VECTOR3I:
 		return (raw as Vector3i).z
 	return fallback
-
-
-#An empty area_data rolls one of area_type; a caller that already picked an area passes it in.
-static func generate_random(config: BuildingConfig = null, context: GenerationContext = null, area_type: String = "Exterior", area_data: Dictionary = {}) -> BattlefieldArea:
-	var f := BattlefieldArea.new()
-	f.width  = randi_range(MIN_DIM, MAX_DIM)
-	f.length = randi_range(MIN_DIM, MAX_DIM)
-	f.height = randi_range(MIN_DIM, MAX_DIM)
-	f.cover_amount = randi() % 5
-	if area_data.is_empty():
-		area_data = DataManager.get_random_area(area_type)
-	f.area_name = area_data.get("name", "Unknown")
-	var weights: Array = area_data.get("weights", [])
-	var total_w: int = 0
-	for w: int in weights:
-		total_w += w
-	var ctx: GenerationContext = context if context != null else GenerationContext.new()
-	if _area_is(area_type, area_data, "City"):
-		CityGenerator.generate(f, area_data, ctx)
-		return f
-	if _area_is(area_type, area_data, "Cavern"):
-		var min_sz: int = int(area_data.get("min_size", 30))
-		var max_sz: int = maxi(int(area_data.get("max_size", 45)), min_sz)
-		f.is_cavern = true
-		f.width = randi_range(min_sz, max_sz)
-		f.length = randi_range(min_sz, max_sz)
-		f.height = 20
-		f.unevenness = 0
-		CavernGenerator.generate(f, area_data, ctx)
-		return _finish(f)
-	if _area_is(area_type, area_data, "Dungeon"):
-		f.unevenness = 6
-		f.is_interior_map = true
-		f.is_dungeon = true
-		DungeonGenerator.generate(f, area_data, ctx)
-		return _finish(f)
-	if total_w == 0:
-		f.unevenness = 6
-		f.is_interior_map = true
-		InteriorGenerator.generate_interior(f, area_data, ctx)
-		return _finish(f)
-	var roll: int = randi() % total_w
-	var cum: int = 0
-	f.unevenness = 0
-	for i: int in range(weights.size()):
-		cum += (weights[i] as int)
-		if roll < cum:
-			f.unevenness = i
-			break
-	f._pick_spawn_centers(ctx)
-	for _attempt: int in range(4):
-		ExteriorGenerator.generate_cover(f, config)
-		if ConnectivityVerifier.spawns_connected(f) and ExteriorGenerator.approach_zone_ok(f):
-			break
-	return _finish(f)
-
-
-static func _area_is(area_type: String, area_data: Dictionary, kind: String) -> bool:
-	return area_type == kind or str(area_data.get("type", "")) == kind
-
-
-#Builds the stair and drop links of a generated map and hands the map back.
-static func _finish(f: BattlefieldArea) -> BattlefieldArea:
-	NavLinkBuilder.build_stair_links(f)
-	NavLinkBuilder.build_drop_links(f)
-	return f
-
-
-func _pick_spawn_centers(ctx: GenerationContext) -> void:
-	var max_team: int = maxi(ctx.team_size_a, ctx.team_size_b)
-	spawn_radius = maxf(3.0, float(max_team))
-	spawn_radius = maxf(spawn_radius, sqrt(float(width * length)) / 12.0)
-	var side_a: int = randi() % 4
-	var side_b: int = side_a ^ 1
-	spawn_center_a = pick_side_center(side_a)
-	spawn_center_b = pick_side_center(side_b)
-	spawn_zone_a = build_spawn_zone(spawn_center_a)
-	spawn_zone_b = build_spawn_zone(spawn_center_b)
 
 
 func pick_side_center(side: int) -> Vector2i:
@@ -281,6 +203,12 @@ func sorted_floors() -> Array[int]:
 	for k: Variant in keys:
 		out.append(k as int)
 	return out
+
+
+#Highest floor number; 0 when the map has no floors.
+func top_floor() -> int:
+	var floors: Array[int] = sorted_floors()
+	return 0 if floors.is_empty() else floors[-1]
 
 
 #Row a run starts from; "up" +1 climbs from "ly" to "uy", -1 climbs from "uy" to "ly".
@@ -505,6 +433,14 @@ func add_obstacle(obs: Dictionary, key: Variant, pw: int = 1, ph: int = 1) -> vo
 	for ox: int in range(pw):
 		for oy: int in range(ph):
 			_obs_map[Vector3i(k.x + ox, k.y + oy, k.z)] = obs
+
+
+#Drops the obstacle index entry at key and every obstacle list entry placed there.
+func clear_cell(key: Variant) -> void:
+	_obs_map.erase(key)
+	for i: int in range(obstacles.size() - 1, -1, -1):
+		if obstacles[i].get("pos") == key:
+			obstacles.remove_at(i)
 
 
 #Drops one obstacle cell from the obstacle list and from the obstacle index.
@@ -743,17 +679,7 @@ func stage(label: String, fn: Callable) -> void:
 	var text := "[GEN] %s: %dms" % [label, Time.get_ticks_msec() - t]
 	if detail is String and str(detail) != "":
 		text += " " + str(detail)
-	log_gen(text)
-
-
-#Appends a generation line to the log and prints the same text.
-func log_gen(text: String) -> void:
-	generation_log.append(text)
-	print(text)
-
-
-func log_total(total_ms: int) -> void:
-	log_gen("[GEN] TOTAL: %dms  -  %s" % [total_ms, BattlefieldRender.to_header_string(self)])
+	MapFactory.log_gen(self, text)
 
 
 func _in_spawn_zone(pos: Vector2i) -> bool:

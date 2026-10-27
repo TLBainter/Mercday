@@ -1,13 +1,13 @@
 @tool
 class_name PixelKitCivic extends RefCounted
 
-#Train station (ME:280-292) and dock, harbor, shipyard per nation suite (ME:293-345). Docks are built in a shore frame
+#Train station and dock, harbor, shipyard per nation suite. Docks are built in a shore frame
 #(x = u along the shore, z = v out over the water) with the JS key order, then turned by orient to face the water side.
 
 const U: String = PixelKitBuildingHelpers.UNSET
 const DIRS: PackedStringArray = ["s", "n", "e", "w"]
 const DOCKS: PackedStringArray = ["dock", "harbor", "shipyard"]
-#Dock "_l<level>" copies for plot levels DOCK_LEVEL_MIN..DOCK_LEVEL_MAX; ME:1170 wl parts start WL_LIFT over the water.
+#Dock "_l<level>" copies for plot levels DOCK_LEVEL_MIN..DOCK_LEVEL_MAX; wl parts start WL_LIFT over the water.
 const DOCK_LEVEL_MIN := 4
 const DOCK_LEVEL_MAX := 7
 const WL_LIFT: float = 0.04
@@ -88,7 +88,7 @@ static func build(id: String, style: StringName, rng: MapRng, _v: int) -> PixelM
 	return PixelKitHelpers.model(wd.x if ns else wd.y, wd.y if ns else wd.x, p, false)
 
 
-#ME:1171 part units from the plot level top down to the dock water line WL.
+#Part units from the plot level top down to the dock water line WL.
 static func deck_rise(level: int) -> float:
 	return (MapSpace.level_to_y(level) - MapSpace.height_to_y(MapConst.WATER_H) - WL_LIFT) / PixelPrim.KY
 
@@ -143,7 +143,7 @@ static func shipyard(s: Array, t: String, p: Array[PixelPart]) -> Vector2:
 	return Vector2(12, 14)
 
 
-#ME:333 dTint: "" (null) stays null, a "#" colour is itself, else the palette key or null
+#dTint: "" (null) stays null, a "#" colour is itself, else the palette key or null
 static func dt(t: String, k: String) -> String:
 	if k.is_empty() or k.begins_with("#"):
 		return k
@@ -165,7 +165,7 @@ static func shed(p: Array[PixelPart], u: float, v: float, wu: float, wv: float, 
 					PixelKitBuildingHelpers.pal(t, "dome")))
 
 
-#ME:340 boat; along_u lays it along the shore
+#boat; along_u lays it along the shore
 static func boat(p: Array[PixelPart], u: float, v: float, n: float, s: Array, along_u: bool) -> void:
 	var bw: float = 1.8
 	var o: Array[PixelPart] = [ubx(u, v, 0, n if along_u else bw, bw if along_u else n, 1, "deck_plank", s[HULL]),
@@ -210,7 +210,7 @@ static func tower(p: Array[PixelPart], u: float, v: float, s: Array, t: String) 
 			ubx(u, v + 1.4, 5.4, 1, 1, 1, "plain_white", "#3a3e44"), ubx(u, v - 3.6, 3, 0.15, 0.15, 3, "plain_white", "#2a2a2a")])
 
 
-#ME:331 ubx in the shore frame: x z w d hold u v wu wv until orient
+#ubx in the shore frame: x z w d hold u v wu wv until orient
 static func ubx(u: float, v: float, y: float, wu: float, wv: float, h: float, side: String, tint: String,
 		top: String = "-") -> PixelPart:
 	return PixelKitBuildingHelpers.part(&"box", UBX, [y, h, u, v, wu, wv], tint,
@@ -237,7 +237,7 @@ static func deck(q: PixelPart) -> PixelPart:
 	return PixelKitBuildingHelpers.flag(PixelKitBuildingHelpers.flag(q, "wl", "tex"), "toDeck", "tex")
 
 
-#ME:334 orient: the water side faces dir
+#orient: the water side faces dir
 static func orient(wu: float, dv: float, dr: String, p: Array[PixelPart]) -> void:
 	for q: PixelPart in p:
 		var u: float = q.x
@@ -263,9 +263,10 @@ static func station(dr: String) -> PixelModel:
 			PixelKitBuildingHelpers.box(6, a, 3.2, 12.4, 2.2, 0.3, "corrugated", STN_CANOPY, "corrugated")])
 		for x: float in [0.8, 4.0, 8.0, 11.2]:
 			p.append(PixelKitBuildingHelpers.box(x, a + 0.6 * f, 0.6, 0.4, 0.4, 2.6, "", STN_POST))
-		p.append_array([bbox(6, c, 0, 10, 4, 4),
+		p.append_array([PixelKitBuildingHelpers.bbox(6, c, 0, 10, 4, 4),
 			PixelKitBuildingHelpers.roofp(&"gable", 6, c, 4, 10.4, 4.4, 2, "roof_tile_s", STN_ROOF),
-			bbox(6, c, 4, 2.4, 2.4, 4.2), PixelKitBuildingHelpers.roofp(&"pyr", 6, c, 8.2, 3, 3, 2.2, "roof_tile_s", STN_ROOF),
+			PixelKitBuildingHelpers.bbox(6, c, 4, 2.4, 2.4, 4.2),
+			PixelKitBuildingHelpers.roofp(&"pyr", 6, c, 8.2, 3, 3, 2.2, "roof_tile_s", STN_ROOF),
 			PixelKitBuildingHelpers.card(6, c - 1.2, 6.2, 1.4, 1.4, U, "clock_face"),
 				PixelKitBuildingHelpers.card(3.5, c - 2, 3.2, 3, 1, U, "sign_board"),
 			PixelKitBuildingHelpers.card(2, c - 2, 0, 2, 3, U, "door_plain"),
@@ -275,14 +276,11 @@ static func station(dr: String) -> PixelModel:
 		PixelKitBuildingHelpers.box(a, 6, 3.2, 2.2, 12.4, 0.3, "corrugated", STN_CANOPY, "corrugated")])
 	for z: float in [0.8, 4.0, 8.0, 11.2]:
 		p.append(PixelKitBuildingHelpers.box(a + 0.6 * f, z, 0.6, 0.4, 0.4, 2.6, "", STN_POST))
-	p.append_array([bbox(c, 6, 0, 4, 10, 4),
+	p.append_array([PixelKitBuildingHelpers.bbox(c, 6, 0, 4, 10, 4),
 		PixelKitBuildingHelpers.roofp(&"pyr", c, 3.5, 4, 4.4, 5.2, 2, "roof_tile_s", STN_ROOF),
-		PixelKitBuildingHelpers.roofp(&"pyr", c, 8.5, 4, 4.4, 5.2, 2, "roof_tile_s", STN_ROOF), bbox(c, 6, 4, 2.4, 2.4, 4.2),
+		PixelKitBuildingHelpers.roofp(&"pyr", c, 8.5, 4, 4.4, 5.2, 2, "roof_tile_s", STN_ROOF),
+		PixelKitBuildingHelpers.bbox(c, 6, 4, 2.4, 2.4, 4.2),
 		PixelKitBuildingHelpers.roofp(&"pyr", c, 6, 8.2, 3, 3, 2.2, "roof_tile_s", STN_ROOF),
 			PixelKitBuildingHelpers.card(c, 4.8, 6.2, 1.4, 1.4, U, "clock_face"),
 		PixelKitBuildingHelpers.card(c, 1, 0, 2, 3, U, "door_plain"), PixelKitBuildingHelpers.card(c, 1, 3.2, 3, 1, U, "sign_board")])
 	return PixelKitHelpers.model(6, 12, p, false)
-
-
-static func bbox(x: float, z: float, y: float, w: float, d: float, h: float) -> PixelPart:
-	return PixelKitBuildingHelpers.box(x, z, y, w, d, h, "brick_red", U, "sw1")

@@ -2,7 +2,7 @@ extends Node
 
 #Campaigns and applicants for My Promotions and Finance > Hiring: the one place both screens read.
 #The tables live in CampaignTypeDefs and TraitFilterDefs, so nothing here branches per campaign
-#type or per trait. Everything the design prototype marks PLACEHOLDER sits in the block below. Every applicant
+#type or per trait. The untuned figures sit in the block below. Every applicant
 #is a full merc rolled the moment they appear; reset() rolls fresh draws each game unless a test pins fixed_seed.
 #Arrival timing and the campaign quality bias are open items.
 
@@ -16,16 +16,12 @@ signal counter_resolved(applicant_id: int, accepted: bool)
 signal campaign_billed(id: int, amount: int)
 signal campaign_bill_failed(id: int, name: String)
 
-#PLACEHOLDER
-#The arrival and counter delays, the Odd Job pay and the fit a roster merc brings to a counter-offer.
-#Every number here waits on a real system.
-#The ledger reason every campaign charge and refund carries; Odd Job pay rides the one
-#GameState already keeps.
-const REASON_ADS: String = GameState.REASON_ADS
 #The separator GuildTargeting joins several picked companies with.
 const TARGET_JOIN: String = ", "
+#The arrival and counter delays, the Odd Job pay and the fit a roster merc brings to a counter-offer.
+#Every number here waits on a real system.
 const ARRIVAL_DAYS: int = 3
-#Word of Mouth daily chance in percent (answer 55): per crew Wile point, the Speech and Knowledge bonuses, the cap.
+#Word of Mouth daily chance in percent: per crew Wile point, the Speech and Knowledge bonuses, the cap.
 const WOM_PER_WILE: float = 2.0
 const WOM_BONUS: float = 5.0
 const WOM_CAP: float = 95.0
@@ -97,14 +93,11 @@ var fixed_seed: int = -1
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 #The merc behind each open applicant, by applicant id.
 var _applicant_mercs: Dictionary = {}
+var _generator: ApplicantGenerator = ApplicantGenerator.new(_rng, _applicant_mercs)
+var _holds: OddJobHolds = OddJobHolds.new()
 var _seeded: bool = false
-#True while reset() runs and while this manager writes away rows itself: set_away
-#and clear_away both emit roster_changed, which calls this manager again. A crew coming home must
-#not be sent straight back out by the restore that signal runs.
+#True while reset() runs: the away rows it clears emit roster_changed, which calls this manager again.
 var _resetting: bool = false
-var _restoring: bool = false
-#The away rows this manager put in GameState, by merc uid. reset() clears these and no other.
-var _away_uids: Dictionary = {}
 #The last day this manager settled. A roster signal can arrive while the clock still reads an
 #earlier day, and a campaign this manager has already closed must not be held open again.
 var _last_day: int = -1
@@ -131,7 +124,7 @@ func reset() -> void:
 	else:
 		_rng.randomize()
 	_last_day = -1
-	_clear_away_rows()
+	_holds.clear_away_rows()
 	last_hired_uid = 0
 	campaigns.clear()
 	applicants.clear()
@@ -388,7 +381,7 @@ func can_launch(campaign: CampaignData) -> Dictionary:
 			return _refuse("Odd Jobs holds %d mercs." % seats)
 	if not GameState.can_afford(launch_cost(campaign)):
 		return _refuse("Not enough notes.")
-	if _holds_busy_merc(campaign.crew):
+	if OddJobHolds.holds_busy_merc(campaign.crew):
 		return _refuse(CREW_BUSY_TEXT)
 	return _allow()
 
@@ -425,9 +418,9 @@ func launch(campaign: CampaignData) -> bool:
 		GameState.spend(campaign.total_cost, GameState.REASON_ODD_JOB,
 			"%s - Word of Mouth" % campaign.name)
 	else:
-		GameState.spend(campaign.total_cost, REASON_ADS, "%s - %s" % [campaign.name, String(row["name"])])
+		GameState.spend(campaign.total_cost, GameState.REASON_ADS, "%s - %s" % [campaign.name, String(row["name"])])
 	campaigns.append(campaign)
-	_crew_away(campaign)
+	_holds.crew_away(campaign)
 	campaigns_changed.emit()
 	return true
 
@@ -454,8 +447,8 @@ func end(id: int) -> bool:
 		return false
 	var refund: int = campaign.budget_remaining(today)
 	if refund > 0:
-		GameState.refund(refund, REASON_ADS, "%s - Refund" % campaign.name)
-	_bring_home(campaign.crew)
+		GameState.refund(refund, GameState.REASON_ADS, "%s - Refund" % campaign.name)
+	_holds.bring_home(campaign.crew)
 	campaigns.erase(campaign)
 	campaigns_changed.emit()
 	return true
@@ -537,7 +530,7 @@ func applicants_filtered(filters: Dictionary = {}, via: Array[int] = [],
 	for applicant: ApplicantData in applicants:
 		if not via.is_empty() and not via.has(applicant.campaign_id):
 			continue
-		if _matches(applicant, filters, defs, ent):
+		if ApplicantGenerator.matches(applicant, filters, defs, ent):
 			out.append(applicant)
 	out.sort_custom(_by_value(_sort_value.bind(sort), descending, false, false))
 	return out
@@ -570,17 +563,11 @@ func opinion_delta(ask: int, salary: int) -> int:
 
 
 func can_hire(id: int, salary: int) -> Dictionary:
-	var applicant: ApplicantData = applicant_of(id)
-	if applicant == null:
-		return _refuse("No such applicant.")
-	if applicant.status == ApplicantData.STATUS_COUNTERED:
-		return _refuse("Waiting for their answer.")
-	if not applicant.is_open():
-		return _refuse("This applicant is gone.")
-	if free_slots() <= 0:
-		return _refuse("No free merc slots.")
-	if GameState.is_in_red():
-		return _refuse(RED_TEXT)
+	var why: String = _applicant_refusal(applicant_of(id))
+	if why == "":
+		why = _guild_refusal()
+	if why != "":
+		return _refuse(why)
 	if not GameState.can_afford(hire_charge_for(salary)):
 		return _refuse("Not enough notes for their first month.")
 	return _allow()
@@ -637,44 +624,6 @@ func merc_of(applicant: ApplicantData) -> MercenaryData:
 	return _applicant_mercs.get(applicant.id, null) as MercenaryData
 
 
-#Rolls the merc behind an applicant; the name, level, tradition, ancestry, stats and asking rate read off it. The ask
-#is stamped on the merc against the roster of this moment and stays frozen from then on.
-func _give_merc(applicant: ApplicantData, level: int) -> void:
-	applicant.level = level
-	var merc: MercenaryData = _generate_merc(level, applicant.tradition)
-	applicant.ancestry = _ancestry_of(merc, applicant.id)
-	if merc == null:
-		return
-	_applicant_mercs[applicant.id] = merc
-	applicant.name = merc.merc_name
-	applicant.level = ExperienceSystem.current_level(merc)
-	if merc.tradition != null:
-		applicant.tradition = merc.tradition.tradition_name
-	for key: String in ApplicantData.STAT_KEYS:
-		applicant.stats[key] = roundi(float(merc.stats.get(key, 0.0)))
-	merc.salary_ask = SalarySystem.asking_salary(merc, GameState.mercs)
-	applicant.ask = merc.salary_ask
-
-
-#The dominant ancestry name of a rolled merc; with none rolled, a real name picked by id so no draw is spent.
-func _ancestry_of(merc: MercenaryData, id: int) -> String:
-	if merc != null and merc.ancestry != null:
-		return merc.ancestry.ancestry_name
-	var known: Array[String] = TraitFilterDefs.ancestry_names()
-	return known[id % known.size()] if not known.is_empty() else ""
-
-
-func _generate_merc(level: int, tradition: String) -> MercenaryData:
-	var held_level: int = MercGenerator.forced_level
-	var held_tradition: String = MercGenerator.forced_tradition
-	MercGenerator.forced_level = maxi(1, level)
-	MercGenerator.forced_tradition = tradition
-	var merc: MercenaryData = MercGenerator.generate(GameState.mercs.size())
-	MercGenerator.forced_level = held_level
-	MercGenerator.forced_tradition = held_tradition
-	return merc
-
-
 func reject(id: int) -> bool:
 	var applicant: ApplicantData = applicant_of(id)
 	if applicant == null or applicant.status == ApplicantData.STATUS_COUNTERED:
@@ -708,24 +657,20 @@ func counter_odds(id: int, offer: int, team: Array[int] = []) -> int:
 
 func can_counter(id: int, offer: int, team: Array[int] = [], pay_per: int = 0) -> Dictionary:
 	var applicant: ApplicantData = applicant_of(id)
-	if applicant == null:
-		return _refuse("No such applicant.")
-	if applicant.status == ApplicantData.STATUS_COUNTERED:
-		return _refuse("Waiting for their answer.")
-	if not applicant.is_open():
-		return _refuse("This applicant is gone.")
+	var why: String = _applicant_refusal(applicant)
+	if why != "":
+		return _refuse(why)
 	if offer >= applicant.ask:
 		return _refuse("That is their asking rate or better.")
-	if free_slots() <= 0:
-		return _refuse("No free merc slots.")
-	if GameState.is_in_red():
-		return _refuse(RED_TEXT)
+	why = _guild_refusal()
+	if why != "":
+		return _refuse(why)
 	var seats: int = TraitFilterDefs.tier_of(SubscriptionManager.entitlements(), "oddJobs")
 	if team.size() > seats:
 		return _refuse("Odd Jobs holds %d mercs." % seats)
 	if not GameState.can_afford(team.size() * maxi(0, pay_per)):
 		return _refuse("Not enough notes for Odd Job pay.")
-	if _holds_busy_merc(team):
+	if OddJobHolds.holds_busy_merc(team):
 		return _refuse(CREW_BUSY_TEXT)
 	return _allow()
 
@@ -746,7 +691,7 @@ func counter(id: int, offer: int, team: Array[int] = [], pay_per: int = 0) -> bo
 	applicant.counter_team.assign(team)
 	GameState.spend(team.size() * maxi(0, pay_per), GameState.REASON_ODD_JOB,
 		"%s - Counter-offer" % applicant.name)
-	_send_away(team, applicant.counter_day + COUNTER_DAYS)
+	_holds.send_away(team, applicant.counter_day + COUNTER_DAYS)
 	applicants_changed.emit()
 	return true
 
@@ -769,116 +714,12 @@ func _keep_result(applicant: ApplicantData) -> void:
 		campaign.results += 1
 
 
-#The crew of a Word of Mouth campaign is out spreading the word until the campaign ends.
-func _crew_away(campaign: CampaignData) -> void:
-	if campaign == null or campaign.crew.is_empty():
-		return
-	if not CampaignTypeDefs.is_crew_paid(campaign.type_key):
-		return
-	_send_away(campaign.crew, _until_day(campaign))
-
-
-#The last day a crew-paid campaign holds its crew, or -1 when an Infinite one holds it for good.
-func _until_day(campaign: CampaignData) -> int:
-	return -1 if campaign.infinite else campaign.end_day()
-
-
-#Marks a crew away on the Odd Job status until a day; a day under zero has no end. A uid the
-#roster does not hold is left alone, so no phantom row reaches the registry.
-func _send_away(team: Array[int], until_day: int) -> void:
-	var until: int = -1
-	if until_day >= 0:
-		until = until_day * CampaignClock.MINUTES_PER_DAY
-	for uid: int in team:
-		if GameState.merc_by_uid(uid) == null:
-			continue
-		if not _free_for_hold(uid):
-			continue
-		if GameState.set_away(uid, GuiTypes.MercStatus.ODD_JOB, until):
-			_away_uids[uid] = true
-
-
-#A hold another manager wrote is never overwritten: only a merc the guild still has, or one of
-#this manager's own Odd Job rows, takes a new end day.
-func _free_for_hold(uid: int) -> bool:
-	var status: int = GameState.away_status(uid)
-	if status == -1:
-		return true
-	return _away_uids.has(uid) and status == GuiTypes.MercStatus.ODD_JOB
-
-
-#True when one uid of a crew the roster knows cannot be sent anywhere right now.
-func _holds_busy_merc(team: Array[int]) -> bool:
-	if team.is_empty():
-		return false
-	var busy: Array[int] = GameState.busy_uids()
-	for uid: int in team:
-		if GameState.merc_by_uid(uid) == null:
-			continue
-		if busy.has(uid):
-			return true
-	return false
-
-
-#Brings back only the mercs this manager sent away.
-func _bring_home(team: Array[int]) -> void:
-	var was_writing: bool = _restoring
-	_restoring = true
-	for uid: int in team:
-		if not _away_uids.has(uid):
-			continue
-		if GameState.away_status(uid) != GuiTypes.MercStatus.ODD_JOB:
-			continue
-		_away_uids.erase(uid)
-		GameState.clear_away(uid)
-	_restoring = was_writing
-
-
-func _clear_away_rows() -> void:
-	for uid: int in _away_uids.keys():
-		if GameState.away_status(int(uid)) == GuiTypes.MercStatus.ODD_JOB:
-			GameState.clear_away(int(uid))
-	_away_uids.clear()
-
-
-#Puts back the Odd Job rows this manager owns. The away registry is emptied by a new game, so the
-#cards would name crew mercs the roster shows as free. on_day under zero reads the later of the clock
-#and the last day this manager settled.
+#Puts back the Odd Job rows the holds own. on_day under zero reads the later of the clock and the last
+#day this manager settled.
 func _restore_holds(on_day: int = -1) -> void:
-	if _resetting or _restoring or not _seeded:
+	if _resetting or not _seeded:
 		return
-	_restoring = true
-	var today: int = on_day if on_day >= 0 else maxi(GameState.day(), _last_day)
-	for uid: int in _away_uids.keys():
-		if GameState.away_status(int(uid)) != GuiTypes.MercStatus.ODD_JOB:
-			_away_uids.erase(uid)
-	for campaign: CampaignData in campaigns:
-		if campaign.crew.is_empty() or not CampaignTypeDefs.is_crew_paid(campaign.type_key):
-			continue
-		if campaign.is_concluded(today):
-			continue
-		var until_day: int = _until_day(campaign)
-		for uid: int in campaign.crew:
-			_restore_one(uid, until_day)
-	for applicant: ApplicantData in applicants:
-		if applicant.status != ApplicantData.STATUS_COUNTERED:
-			continue
-		for uid: int in applicant.counter_team:
-			_restore_one(uid, applicant.counter_day + COUNTER_DAYS)
-	_restoring = false
-
-
-#One hold, written only for a merc the roster holds and the guild is not already missing.
-func _restore_one(uid: int, until_day: int) -> void:
-	if GameState.merc_by_uid(uid) == null:
-		return
-	if GameState.away_status(uid) != -1:
-		return
-	var until: int = -1
-	if until_day >= 0:
-		until = until_day * CampaignClock.MINUTES_PER_DAY
-	if GameState.set_away(uid, GuiTypes.MercStatus.ODD_JOB, until):
-		_away_uids[uid] = true
+	_holds.restore(campaigns, applicants, on_day if on_day >= 0 else maxi(GameState.day(), _last_day))
 
 
 #A place the permit book has never heard of cannot want a permit.
@@ -903,7 +744,7 @@ func _on_day_changed(day_index: int) -> void:
 			continue
 		_land_arrivals(campaign, day_index)
 		if campaign.is_concluded(day_index):
-			_bring_home(campaign.crew)
+			_holds.bring_home(campaign.crew)
 	for applicant: ApplicantData in applicants.duplicate():
 		if applicant.status != ApplicantData.STATUS_COUNTERED:
 			continue
@@ -923,10 +764,10 @@ func _on_day_changed(day_index: int) -> void:
 func _bill_campaign(campaign: CampaignData, day_index: int) -> bool:
 	while campaign.next_bill_day >= 0 and campaign.next_bill_day <= day_index:
 		var amount: int = campaign.period_cost(campaign.next_bill_day)
-		if not GameState.spend(amount, REASON_ADS, "%s - Monthly bill" % campaign.name):
+		if not GameState.spend(amount, GameState.REASON_ADS, "%s - Monthly bill" % campaign.name):
 			billing_failures.append({"id": campaign.id, "name": campaign.name, "day": day_index,
 				"amount": amount})
-			_bring_home(campaign.crew)
+			_holds.bring_home(campaign.crew)
 			campaigns.erase(campaign)
 			campaign_bill_failed.emit(campaign.id, campaign.name)
 			return false
@@ -953,7 +794,7 @@ func _resolve_counter(applicant: ApplicantData) -> void:
 	applicant.status = ApplicantData.STATUS_OPEN
 	applicant.accepted_counter = accepted
 	applicant.refused_counter = not accepted
-	_bring_home(applicant.counter_team)
+	_holds.bring_home(applicant.counter_team)
 	applicant.counter_team.clear()
 	if accepted:
 		applicant.ask = applicant.counter_offer
@@ -1031,54 +872,6 @@ func _at_default(value: Variant, want: Variant) -> bool:
 	return is_equal_approx(float(value), float(want))
 
 
-func _matches(applicant: ApplicantData, filters: Dictionary, defs: Array[Dictionary],
-		ent: Dictionary) -> bool:
-	for def: Dictionary in defs:
-		if TraitFilterDefs.locked(def, ent):
-			continue
-		var want: Variant = _filter_value(filters, StringName(def["key"]))
-		if not TraitFilterDefs.active(def, want):
-			continue
-		var have: Variant = _value_of(applicant, String(def["field"]))
-		var kind: String = String(def["kind"])
-		if kind == TraitFilterDefs.KIND_SLIDER2 or kind == TraitFilterDefs.KIND_RANGE:
-			var pair: Array = want
-			if float(have) < float(pair[0]) or float(have) > float(pair[1]):
-				return false
-		elif kind == TraitFilterDefs.KIND_MIN:
-			if float(have) < float(want):
-				return false
-		elif not _any_match(have, want):
-			return false
-	return true
-
-
-#A chip row passes when the applicant carries any one of the picked values.
-func _any_match(have: Variant, want: Variant) -> bool:
-	var picks: Array = want if want is Array else [want]
-	var mine: Array = have if have is Array else [have]
-	for pick: Variant in picks:
-		if mine.has(pick):
-			return true
-	return false
-
-
-#A filter set written with plain string keys reads the same as one written with StringNames.
-func _filter_value(filters: Dictionary, key: StringName) -> Variant:
-	if filters.has(key):
-		return filters[key]
-	var text: String = String(key)
-	return filters[text] if filters.has(text) else null
-
-
-func _value_of(applicant: ApplicantData, field: String) -> Variant:
-	if field == "":
-		return null
-	if field.begins_with(TraitFilterDefs.STAT_PREFIX):
-		return applicant.stat(field.substr(TraitFilterDefs.STAT_PREFIX.length()))
-	return applicant.get(field)
-
-
 func _sort_value(applicant: ApplicantData, key: StringName) -> float:
 	match key:
 		&"uniqueness":
@@ -1090,18 +883,16 @@ func _sort_value(applicant: ApplicantData, key: StringName) -> float:
 	return applicant.fit
 
 
-func _spawn_applicant(campaign: CampaignData) -> ApplicantData:
-	return land_applicant(campaign)
-
-
 #One arrival through a campaign. hit is one GenPromo.roll entry: its criteria are the filter keys that bind the card
 #and its match_pct lifts the draw count. No cap, no results write and no arrival day are touched here.
 func land_applicant(campaign: CampaignData, hit: Dictionary = {}) -> ApplicantData:
 	var applied: Array[String] = []
 	applied.assign(hit.get("criteria", []))
-	var quality: float = HirePool.job_quality(hire_opinion(), float(hit.get("match_pct", 0.0)))
+	var quality: float = GenQuality.promo_lift(ApplicantGenerator.hire_opinion(), float(hit.get("match_pct", 0.0)))
 	var filters: Dictionary = campaign.filters if campaign != null else {}
-	var applicant: ApplicantData = _draw_card(HirePool.quality_draws(quality), filters, applied, _fit_standing())
+	var applicant: ApplicantData = _generator.draw_card(next_applicant_id, HirePool.quality_draws(quality), filters,
+		applied, ApplicantGenerator.fit_standing())
+	next_applicant_id += 1
 	applicant.campaign_id = campaign.id if campaign != null else ApplicantData.WALK_IN
 	_post_card(applicant)
 	return applicant
@@ -1121,8 +912,8 @@ func hire_round(now: int) -> void:
 #The POOL_START applicants a new game opens with.
 func fill_start_pool() -> void:
 	_ensure()
-	var standing: Array[Dictionary] = _fit_standing()
-	var draws: int = HirePool.quality_draws(hire_opinion())
+	var standing: Array[Dictionary] = ApplicantGenerator.fit_standing()
+	var draws: int = HirePool.quality_draws(ApplicantGenerator.hire_opinion())
 	for _i: int in HirePool.POOL_START:
 		_post_card(_pool_card(draws, standing))
 	applicants_changed.emit()
@@ -1131,51 +922,16 @@ func fill_start_pool() -> void:
 #Every running, billed job posting as {id, effect, active}: active holds the filter keys off their default.
 func job_campaigns() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var today: int = maxi(GameState.day(), _last_day)
 	var ent: Dictionary = SubscriptionManager.entitlements()
 	var defs: Array[Dictionary] = TraitFilterDefs.merc_defs(false)
-	for campaign: CampaignData in campaigns:
-		if campaign.mode != CampaignData.MODE_JOB or not campaign.is_launched() or campaign.is_concluded(today):
-			continue
-		var effect: float = CampaignTypeDefs.effect_value(campaign.type_key, ent)
-		if effect < 0.0:
-			effect = word_of_mouth_effect(campaign.crew)
+	for campaign: CampaignData in _live_campaigns(CampaignData.MODE_JOB):
+		var effect: float = _campaign_effect(campaign, ent)
 		var active: Array[String] = []
 		for def: Dictionary in defs:
-			if TraitFilterDefs.active(def, _filter_value(campaign.filters, StringName(def["key"]))):
+			if TraitFilterDefs.active(def, ApplicantGenerator.filter_value(campaign.filters, StringName(def["key"]))):
 				active.append(String(def["key"]))
 		out.append({"id": campaign.id, "effect": effect, "active": active})
 	return out
-
-
-#Guild Opinion for the pool: the roster's opinions of the guild beside the clients' satisfaction, 0..1.
-func hire_opinion() -> float:
-	var opinions: Array[int] = []
-	for merc: MercenaryData in GameState.mercs:
-		if merc != null and int(GameState.merc_status(merc)["status"]) != GuiTypes.MercStatus.DEAD:
-			opinions.append(merc.guild_opinion)
-	var satisfactions: Array[int] = []
-	for id: int in IssuerOpinion.ids():
-		satisfactions.append(IssuerOpinion.satisfaction(id))
-	return HirePool.overall_opinion(opinions, satisfactions)
-
-
-#The level centre of the live roster, weighted as the contract round weighs it.
-func hire_level_centre() -> float:
-	var living: Array[MercenaryData] = []
-	var available: Array[MercenaryData] = []
-	var resting: Array[MercenaryData] = []
-	for merc: MercenaryData in GameState.mercs:
-		if merc == null:
-			continue
-		var status: int = int(GameState.merc_status(merc)["status"])
-		if status != GuiTypes.MercStatus.DEAD:
-			living.append(merc)
-		if status == GuiTypes.MercStatus.AVAILABLE:
-			available.append(merc)
-		elif status == GuiTypes.MercStatus.RESTING:
-			resting.append(merc)
-	return GenLevel.centre(living, available, resting)
 
 
 func _roll_job_postings() -> bool:
@@ -1206,9 +962,9 @@ func _refresh_pool() -> bool:
 			_applicant_mercs.erase(applicant.id)
 			applicants.erase(applicant)
 			changed = true
-	var opinion: float = hire_opinion()
+	var opinion: float = ApplicantGenerator.hire_opinion()
 	var count: int = HirePool.pool_size(opinion, HirePool.pool_cap(free_slots(), max_mercs()))
-	var standing: Array[Dictionary] = _fit_standing()
+	var standing: Array[Dictionary] = ApplicantGenerator.fit_standing()
 	var draws: int = HirePool.quality_draws(opinion)
 	for _i: int in count:
 		_post_card(_pool_card(draws, standing))
@@ -1217,7 +973,8 @@ func _refresh_pool() -> bool:
 
 
 func _pool_card(draws: int, standing: Array[Dictionary]) -> ApplicantData:
-	var applicant: ApplicantData = _draw_card(draws, {}, [], standing)
+	var applicant: ApplicantData = _generator.draw_card(next_applicant_id, draws, {}, [], standing)
+	next_applicant_id += 1
 	applicant.campaign_id = ApplicantData.WALK_IN
 	applicant.pool = true
 	return applicant
@@ -1229,28 +986,6 @@ func _post_card(applicant: ApplicantData) -> void:
 	applicant_arrived.emit(applicant)
 
 
-#The available roster's odds on every open contract, built once per pool pass for HirePool.fit_against.
-func _fit_standing() -> Array[Dictionary]:
-	return HirePool.standing(_fit_targets(), _fit_available())
-
-
-#Every open contract on the board: a new merc is scored against each.
-func _fit_targets() -> Array[ContractData]:
-	var open: Array[ContractData] = []
-	if GameState.board != null:
-		for entry: BoardEntry in GameState.board.available():
-			if entry != null and entry.contract != null:
-				open.append(entry.contract)
-	return open
-
-
-#The fit standing of one contract alone, for a page that rates applicants against it; empty for no contract.
-func standing_for(contract: ContractData) -> Array[Dictionary]:
-	if contract == null:
-		return []
-	return HirePool.standing([contract], _fit_available())
-
-
 func fit_for(applicant: ApplicantData, rows: Array[Dictionary]) -> float:
 	var merc: MercenaryData = merc_of(applicant)
 	if merc == null or rows.is_empty():
@@ -1258,91 +993,12 @@ func fit_for(applicant: ApplicantData, rows: Array[Dictionary]) -> float:
 	return HirePool.fit_against(merc, rows)
 
 
-#The roster mercs free to take a contract now: status Available and on no running contract.
-func _fit_available() -> Array[MercenaryData]:
-	var busy: Array[int] = GameState.busy_uids()
-	var out: Array[MercenaryData] = []
-	for view: MercView in GameState.roster:
-		if view.merc != null and view.status == GuiTypes.MercStatus.AVAILABLE and not busy.has(view.uid):
-			out.append(view.merc)
-	return out
-
-
-#Draws draws candidates under one new id and keeps the best fit; the first candidate wins a tie.
-func _draw_card(draws: int, filters: Dictionary, applied: Array[String],
-		standing: Array[Dictionary]) -> ApplicantData:
-	var id: int = next_applicant_id
-	next_applicant_id += 1
-	var level: int = HirePool.level_for(hire_level_centre(), _rng)
-	var best: ApplicantData = null
-	var best_merc: MercenaryData = null
-	for _i: int in maxi(1, draws):
-		var card: ApplicantData = _candidate(id, level, filters, applied, standing)
-		if best == null or card.fit > best.fit:
-			best = card
-			best_merc = merc_of(card)
-	if best_merc != null:
-		_applicant_mercs[id] = best_merc
-	else:
-		_applicant_mercs.erase(id)
-	return best
-
-
-#One candidate card: tradition forced from an applied filter, the merc re-drawn up to FILTER_TRIES times until the
-#applied filters pass, the merc-read fields from the merc and the placeholder fields as _rng picks.
-func _candidate(id: int, level: int, filters: Dictionary, applied: Array[String],
-		standing: Array[Dictionary]) -> ApplicantData:
-	var bound: Dictionary = {}
-	for key: String in applied:
-		var want: Variant = _filter_value(filters, StringName(key))
-		if want != null:
-			bound[StringName(key)] = want
-	var defs: Array[Dictionary] = TraitFilterDefs.merc_defs(false)
-	var ent: Dictionary = SubscriptionManager.entitlements()
-	var card: ApplicantData = null
-	for _try: int in HirePool.FILTER_TRIES:
-		card = ApplicantData.new()
-		card.id = id
-		card.tradition = _pick_tradition(bound.get(&"tradition", null))
-		_give_merc(card, level)
-		if bound.is_empty() or _matches(card, bound, defs, ent):
-			break
-	var merc: MercenaryData = merc_of(card)
-	if merc != null:
-		card.rarity = ApplicantData.RARITIES[clampi(SalarySystem.rarity_score(merc), 0, ApplicantData.RARITIES.size() - 1)]
-		card.uniq = float(SalarySystem.need_score(merc, GameState.mercs))
-		card.fit = HirePool.fit_against(merc, standing)
-	card.bloodline = _pick_name("Bloodline", TraitFilterDefs.BLOODLINE_COUNT)
-	card.heritage = _pick_name("Heritage", TraitFilterDefs.HERITAGE_COUNT)
-	card.criminality = _pick_name("Criminality", TraitFilterDefs.CRIMINALITY_COUNT)
-	card.age = _rng.randi_range(int(TraitFilterDefs.AGE_MIN), int(TraitFilterDefs.AGE_MAX))
-	card.tools = _one(_pick_name("Tool", TraitFilterDefs.TOOL_COUNT))
-	card.knowledges = _one(_pick_name("Knowledge", TraitFilterDefs.KNOWLEDGE_COUNT))
-	return card
-
-
-#A tradition from the applied filter's allowed set, else from every tradition.
-func _pick_tradition(allowed: Variant) -> String:
-	var pool: Array[String] = []
-	if allowed is Array:
-		for entry: Variant in allowed:
-			pool.append(String(entry))
-	elif allowed != null and String(allowed) != "":
-		pool.append(String(allowed))
-	if pool.is_empty():
-		pool = TraitFilterDefs.traditions()
-	return pool[_rng.randi_range(0, pool.size() - 1)]
-
-
 #Every running Guild Promo campaign in the GenPromo shape; an unset criterion is an empty list or a 0..0 band.
 func contract_campaigns() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var today: int = maxi(GameState.day(), _last_day)
 	var known: Array[String] = ContractLibrary.contract_type_names()
 	var ent: Dictionary = SubscriptionManager.entitlements()
-	for campaign: CampaignData in campaigns:
-		if campaign.mode != CampaignData.MODE_PROMO or not campaign.is_launched() or campaign.is_concluded(today):
-			continue
+	for campaign: CampaignData in _live_campaigns(CampaignData.MODE_PROMO):
 		var types: Array[String] = []
 		for type_name: String in campaign.contract_types:
 			if known.has(type_name) and not types.has(type_name):
@@ -1357,12 +1013,27 @@ func contract_campaigns() -> Array[Dictionary]:
 		if lo <= GenConstants.DIFF_MIN and hi >= GenConstants.DIFF_MAX:
 			lo = 0.0
 			hi = 0.0
-		var effect: float = CampaignTypeDefs.effect_value(campaign.type_key, ent)
-		if effect < 0.0:
-			effect = word_of_mouth_effect(campaign.crew)
-		out.append({"id": campaign.id, "effect": effect, "types": types, "places": places,
-			"diff_lo": lo, "diff_hi": hi, "issuers": _issuer_seats(campaign)})
+		out.append({"id": campaign.id, "effect": _campaign_effect(campaign, ent), "types": types,
+			"places": places, "diff_lo": lo, "diff_hi": hi, "issuers": _issuer_seats(campaign)})
 	return out
+
+
+#The launched campaigns of one mode still running today.
+func _live_campaigns(mode: String) -> Array[CampaignData]:
+	var out: Array[CampaignData] = []
+	var today: int = maxi(GameState.day(), _last_day)
+	for campaign: CampaignData in campaigns:
+		if campaign.mode == mode and campaign.is_launched() and not campaign.is_concluded(today):
+			out.append(campaign)
+	return out
+
+
+#The type's effect, or the crew's Word of Mouth chance for a type that has none of its own.
+func _campaign_effect(campaign: CampaignData, ent: Dictionary) -> float:
+	var effect: float = CampaignTypeDefs.effect_value(campaign.type_key, ent)
+	if effect < 0.0:
+		effect = word_of_mouth_effect(campaign.crew)
+	return effect
 
 
 #One contract the round generated for this campaign.
@@ -1404,19 +1075,29 @@ func _issuer_seats(campaign: CampaignData) -> Array[int]:
 	return out
 
 
-func _pick_name(prefix: String, count: int) -> String:
-	return TraitFilterDefs.name_at(prefix, _rng.randi_range(0, maxi(1, count) - 1))
-
-
-#One option as the single entry list a trait field holds.
-func _one(value: String) -> Array[String]:
-	var out: Array[String] = [value]
-	return out
-
-
 func _allow() -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
 func _refuse(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+#Why an applicant cannot take an offer of any kind; empty when it still can.
+static func _applicant_refusal(applicant: ApplicantData) -> String:
+	if applicant == null:
+		return "No such applicant."
+	if applicant.status == ApplicantData.STATUS_COUNTERED:
+		return "Waiting for their answer."
+	if not applicant.is_open():
+		return "This applicant is gone."
+	return ""
+
+
+#Why the guild cannot take anyone on right now; empty when it can.
+func _guild_refusal() -> String:
+	if free_slots() <= 0:
+		return "No free merc slots."
+	if GameState.is_in_red():
+		return RED_TEXT
+	return ""

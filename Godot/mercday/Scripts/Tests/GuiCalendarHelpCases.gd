@@ -1,7 +1,7 @@
 class_name GuiCalendarHelpCases
 extends RefCounted
 
-#Case 1 of --gui-calendar-tests (the CalendarButton in TimeMenu) and the calendar help tags; GuiCalendarTests runs them.
+#The CalendarButton in TimeMenu and the calendar help tags of --gui-calendar-tests; GuiCalendarTests runs them.
 
 const CAL_IDS: Array[StringName] = [&"cal_nav", &"cal_grid", &"cal_detail", &"cal_filter"]
 const HUD_ID: StringName = &"hud_calendar"

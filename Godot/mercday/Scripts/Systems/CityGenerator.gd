@@ -25,8 +25,6 @@ const DEF_MAX_SIZE := 200
 
 #Builds one city block map into area; area.city holds the whole model when this returns.
 static func generate(area: BattlefieldArea, area_data: Dictionary, ctx: GenerationContext, tier: String = "") -> void:
-	if area == null:
-		return
 	var t0: int = Time.get_ticks_msec()
 	var pick: String = _pick_tier(ctx, tier)
 	var kept: Array[String] = []
@@ -263,12 +261,12 @@ static func _stamp_mains(area: BattlefieldArea, g: Dictionary, streets: Array[Di
 	for y0: int in rows:
 		bands.append(Rect2i(0, y0, area.width, mt))
 		CityGrid.add_street(streets, "main", "x",
-			_main_segments("x", Rect2i(0, y0 + MAIN_SIDEWALK, area.width, main_w), main_w),
+			[{"rect": Rect2i(0, y0 + MAIN_SIDEWALK, area.width, main_w), "axis": "x", "width": main_w}],
 			false, -1, Vector2i(-1, -1))
 	for x0: int in cols:
 		bands.append(Rect2i(x0, 0, mt, area.length))
 		CityGrid.add_street(streets, "main", "y",
-			_main_segments("y", Rect2i(x0 + MAIN_SIDEWALK, 0, main_w, area.length), main_w),
+			[{"rect": Rect2i(x0 + MAIN_SIDEWALK, 0, main_w, area.length), "axis": "y", "width": main_w}],
 			false, -1, Vector2i(-1, -1))
 	for i: int in range(bands.size()):
 		CityGrid.paint_rect(area, bands[i], BattlefieldArea.SURF_SIDEWALK, i)
@@ -276,10 +274,6 @@ static func _stamp_mains(area: BattlefieldArea, g: Dictionary, streets: Array[Di
 		var segs: Array = streets[j]["segments"]
 		var carriage: Rect2i = (segs[0] as Dictionary)["rect"]
 		CityGrid.paint_rect(area, carriage, BattlefieldArea.SURF_MAIN, j)
-
-
-static func _main_segments(axis: String, carriage: Rect2i, w: int) -> Array[Dictionary]:
-	return [{"rect": carriage, "axis": axis, "width": w}]
 
 
 #One block per pair of free intervals, ids row-major over the y intervals then the x intervals.

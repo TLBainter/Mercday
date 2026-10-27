@@ -37,22 +37,10 @@ static func hidden_moves(merc: MercenaryData, state: BattleState, goal: Vector3i
 		var limit: int = mini(pace, path.size() - 1)
 		var steps: int = limit
 		if hide:
-			var safe: int = 0
-			for cand: int in range(1, limit + 1):
-				if not _exposure(state, path, cand, merc).is_empty():
-					break
-				if not state.is_position_occupied(Vector2i(path[cand].x, path[cand].y), merc, path[cand].z):
-					safe = cand
-			if safe > 0:
-				steps = safe
-			else:
-				var used: int = int(waits.get(merc, 0))
-				if used < RescueSystem.MAX_WAITS and _exposure(state, path, 0, merc).is_empty():
-					waits[merc] = used + 1
-					out["waited"] = true
-					lines.append("  %s waits in cover (%d/%d)." % [
-						BattleState.colored_name(merc, state), used + 1, RescueSystem.MAX_WAITS])
-					break
+			steps = _hide_steps(merc, state, path, limit, waits, lines)
+			if steps < 0:
+				out["waited"] = true
+				break
 		var stepped: Array[Vector3i] = walk(merc, state, path, steps, lines)
 		if stepped.is_empty():
 			if EncounterLogger.is_active():
@@ -66,9 +54,28 @@ static func hidden_moves(merc: MercenaryData, state: BattleState, goal: Vector3i
 				if seers.is_empty():
 					out["unseen"] = int(out["unseen"]) + 1
 				else:
-					for key: Variant in seers.keys():
-						(out["seen_by"] as Dictionary)[key] = true
+					(out["seen_by"] as Dictionary).merge(seers)
 	return out
+
+
+#Steps short of the first cell an enemy can see, or the whole limit; -1 when the merc waits in cover instead.
+static func _hide_steps(merc: MercenaryData, state: BattleState, path: Array[Vector3i], limit: int,
+		waits: Dictionary, lines: Array[String]) -> int:
+	var safe: int = 0
+	for cand: int in range(1, limit + 1):
+		if not _exposure(state, path, cand, merc).is_empty():
+			break
+		if not state.is_position_occupied(Vector2i(path[cand].x, path[cand].y), merc, path[cand].z):
+			safe = cand
+	if safe > 0:
+		return safe
+	var used: int = int(waits.get(merc, 0))
+	if used < RescueSystem.MAX_WAITS and _exposure(state, path, 0, merc).is_empty():
+		waits[merc] = used + 1
+		lines.append("  %s waits in cover (%d/%d)." % [
+			BattleState.colored_name(merc, state), used + 1, RescueSystem.MAX_WAITS])
+		return -1
+	return limit
 
 
 #Steps the merc along a path one cell at a time, opening a shut door in the way.
@@ -86,7 +93,7 @@ static func walk(merc: MercenaryData, state: BattleState, path: Array[Vector3i],
 		var cell: Vector3i = path[i]
 		var flat := Vector2i(cell.x, cell.y)
 		if state.is_position_occupied(flat, merc, cell.z):
-			if MovementExecutor._get_standing_ally_at(cell, merc, state) == null:
+			if MoveWalk._get_standing_ally_at(cell, merc, state) == null:
 				break
 			crossing += 1
 			left -= 1
@@ -134,9 +141,9 @@ static func detour_path(merc: MercenaryData, state: BattleState, goal: Vector3i)
 		blocked[key] = true
 	if blocked.has(goal):
 		return empty
-	PathCost.set_mover_doors(merc, state)
+	MoverRouting.set_mover_doors(merc, state)
 	var path: Array[Vector3i] = Pathfinder.find_path(state.pos3(merc), goal, field,
-		state.ally_passable_3d(merc), PathTargeter.fall_tolerance(merc), PathTargeter.is_flying(merc),
+		state.ally_passable_3d(merc), merc.fall_tolerance(), merc.is_flying(),
 		true, int(merc.stats.get("size", 1)), state.get_height(merc), blocked)
 	return path if path.size() >= 2 else empty
 
@@ -146,8 +153,7 @@ static func _exposure(state: BattleState, path: Array[Vector3i], upto: int,
 		merc: MercenaryData) -> Dictionary:
 	var out: Dictionary = {}
 	for i: int in range(0, mini(upto, path.size() - 1) + 1):
-		for key: Variant in RescueGrid.cell_seers(state, path[i], merc).keys():
-			out[key] = true
+		out.merge(RescueGrid.cell_seers(state, path[i], merc))
 	return out
 
 
@@ -200,14 +206,14 @@ static func blocked_call(merc: MercenaryData, state: BattleState, goal: Vector3i
 		return RescueSystem.CALL_GO
 	if used < RescueSystem.BLOCK_WAITS and RescueGrid.cell_seers(state, own, merc).is_empty():
 		counts[merc] = used + 1
-		rescue["block_wait_turns"] = int(rescue.get("block_wait_turns", 0)) + 1
+		rescue["block_wait_turns"] = int(rescue["block_wait_turns"]) + 1
 		lines.append("  %s waits for the way to clear (%d/%d)." % [
 			BattleState.colored_name(merc, state), used + 1, RescueSystem.BLOCK_WAITS])
 		return RescueSystem.CALL_WAIT
 	var captive: MercenaryData = rescue["captive"] as MercenaryData
 	var role: String = str((rescue["roles"] as Dictionary).get(blocker, ""))
 	var fixed: bool = role != RescueSystem.ROLE_WANDER and role != RescueSystem.ROLE_PATROL
-	var may_abort: bool = not bool(rescue["freed"]) and not bool(rescue.get("aborted", false)) \
+	var may_abort: bool = not bool(rescue["freed"]) and not bool(rescue["aborted"]) \
 		and goal != (rescue["exit_cell"] as Vector3i)
 	var o: float = RescueTactics.odds(state)
 	var favored: bool = o >= RescueTune.tuned("ambush_odds")
@@ -218,9 +224,9 @@ static func blocked_call(merc: MercenaryData, state: BattleState, goal: Vector3i
 			merc.merc_name, blocker.merc_name, call_name, str(has_detour),
 			roundi(o * 100.0), str(fixed)])
 	if call_name == RescueSystem.CALL_DETOUR:
-		rescue["detours"] = int(rescue.get("detours", 0)) + 1
+		rescue["detours"] = int(rescue["detours"]) + 1
 	elif call_name == RescueSystem.CALL_WAIT:
-		rescue["block_wait_turns"] = int(rescue.get("block_wait_turns", 0)) + 1
+		rescue["block_wait_turns"] = int(rescue["block_wait_turns"]) + 1
 		lines.append("  %s waits for the way to clear." % BattleState.colored_name(merc, state))
 	elif call_name == RescueSystem.CALL_AMBUSH:
 		RescueStealth.spring_ambush(state, merc, blocker, lines)
@@ -230,7 +236,7 @@ static func blocked_call(merc: MercenaryData, state: BattleState, goal: Vector3i
 #The party gives the captive up while still unseen and heads for the exit.
 static func abort(state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
-	if bool(rescue.get("aborted", false)):
+	if bool(rescue["aborted"]):
 		return
 	rescue["aborted"] = true
 	lines.append("RESCUE: the way is shut and the odds are poor; the party pulls out.")

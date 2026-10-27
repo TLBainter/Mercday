@@ -7,8 +7,6 @@ const MAX_STAT_ALIASES: Dictionary = {
 	"max_mp": "maximum_magic_points",
 }
 
-#Tokens already reported this run; keeps one dead token from warning once per merc
-static var _warned_tokens: Dictionary = {}
 
 #Prefixes owned by combat, contract or perk code; generation skips them without a warning
 const RUNTIME_PREFIXES: PackedStringArray = [
@@ -74,7 +72,7 @@ static func apply_dsl_to_merc(merc: MercenaryData, dsl: String, source_name: Str
 		elif t.begins_with("aura:"):
 			_apply_aura_token(merc, t, source_name)
 		elif t.begins_with("immune:") or t.begins_with("protected:") or t.begins_with("susceptible:"):
-			if ConstStates.immune_token_allowed(t, "Traits.tsv") and not merc.passive_effects.has(t):
+			if StateEffects.immune_token_allowed(t, "Traits.tsv") and not merc.passive_effects.has(t):
 				merc.passive_effects.append(t)
 		elif t.begins_with("cost:"):
 			_tok_cost(merc, t)
@@ -110,7 +108,7 @@ static func route_stat_key(key: String) -> Dictionary:
 static func _tok_stat_max(merc: MercenaryData, t: String) -> void:
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 3:
-		var amount: int = _signed_int(parts[2])
+		var amount: int = signed_int(parts[2])
 		var route: Dictionary = route_stat_key(parts[1])
 		var stat_key: String = str(route["key"])
 		if str(route["store"]) == "flat":
@@ -130,6 +128,24 @@ static func _tok_stat_min(merc: MercenaryData, t: String) -> void:
 		merc.min_stats[floor_key] = maxi(merc.min_stats.get(floor_key, 0) as int, val)
 
 
+#Reapplies granted and removed movement and sight stats, which no Stats.tsv formula can reproduce.
+static func reapply_ability_grants(merc: MercenaryData) -> void:
+	if merc == null:
+		return
+	var all_traits: Array[TraitData] = []
+	all_traits.append_array(merc.perks)
+	all_traits.append_array(merc.drawbacks)
+	for trait_data: TraitData in all_traits:
+		if trait_data == null or trait_data.effect_dsl == "" or trait_data.effect_dsl.begins_with("SPECIAL:"):
+			continue
+		for token: String in trait_data.effect_dsl.split("|"):
+			var t: String = token.strip_edges()
+			if t.begins_with("grant:ability:"):
+				_tok_grant_ability(merc, t)
+			elif t.begins_with("remove:ability:"):
+				_tok_remove_ability(merc, t)
+
+
 static func _tok_grant_ability(merc: MercenaryData, t: String) -> void:
 	var ability: String = t.substr("grant:ability:".length())
 	match ability:
@@ -141,6 +157,18 @@ static func _tok_grant_ability(merc: MercenaryData, t: String) -> void:
 			merc.stats["climb"] = 1.0
 		"darksight":
 			merc.stats["darksight"] = 1.0
+
+
+static func _tok_remove_ability(merc: MercenaryData, t: String) -> void:
+	match t.substr("remove:ability:".length()):
+		"walking_pace":
+			merc.stats["walk"] = 0.0
+		"flying_pace":
+			merc.stats["fly"] = 0.0
+		"swimming_pace":
+			merc.stats["swim"] = 0.0
+		"climbing_pace":
+			merc.stats["climb"] = 0.0
 
 
 static func _tok_block_random_circumstance(merc: MercenaryData, t: String) -> void:
@@ -223,7 +251,7 @@ static func _tok_grant_random_circumstance(merc: MercenaryData, t: String) -> vo
 	var pool: Array[String] = []
 	var count: int = 1
 	if parts.size() == 4 and parts[3].is_valid_int():
-		#grant:random:circumstance:<n>  (legacy, no filter)
+		#grant:random:circumstance:<n> (no filter)
 		count = int(parts[3])
 		pool = ConstCircumstances.ALL.duplicate()
 	elif parts.size() == 6 and parts[3] == "from":
@@ -303,13 +331,7 @@ static func _tok_grant_random_knowledge(merc: MercenaryData, t: String) -> void:
 			var k: UtilityTraitData = DataManager.knowledges[k_key] as UtilityTraitData
 			if k.utility_rarity.to_lower() == rarity_filter:
 				candidates.append(k)
-	var available_k: Array[UtilityTraitData] = []
-	for k: UtilityTraitData in candidates:
-		if not _holds_utility(merc.knowledges, k):
-			available_k.append(k)
-	Rng.shuffle(available_k)
-	for i: int in range(mini(count, available_k.size())):
-		merc.knowledges.append(available_k[i])
+	_grant_random_utility(merc.knowledges, candidates, count)
 
 
 static func _tok_grant_random_tool(merc: MercenaryData, t: String) -> void:
@@ -328,13 +350,18 @@ static func _tok_grant_random_tool(merc: MercenaryData, t: String) -> void:
 				if stored.to_lower().begins_with(search):
 					candidates.append(DataManager.tools[stored] as UtilityTraitData)
 					break
-	var available_t: Array[UtilityTraitData] = []
-	for tool_data: UtilityTraitData in candidates:
-		if not _holds_utility(merc.tools, tool_data):
-			available_t.append(tool_data)
-	Rng.shuffle(available_t)
-	for i: int in range(mini(count, available_t.size())):
-		merc.tools.append(available_t[i])
+	_grant_random_utility(merc.tools, candidates, count)
+
+
+#Appends count shuffled candidates the merc does not already hold.
+static func _grant_random_utility(held: Array[UtilityTraitData], candidates: Array[UtilityTraitData], count: int) -> void:
+	var available: Array[UtilityTraitData] = []
+	for entry: UtilityTraitData in candidates:
+		if not _holds_utility(held, entry):
+			available.append(entry)
+	Rng.shuffle(available)
+	for i: int in range(mini(count, available.size())):
+		held.append(available[i])
 
 
 #grant:random:environ_stat or creature_stat:<n>:<value>; n shuffled pool entries each gain the value as a flat stat.
@@ -342,7 +369,7 @@ static func _grant_random_pool_stat(merc: MercenaryData, t: String, pool: Array)
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 5:
 		var count: int = int(parts[3])
-		var amount: float = _signed_float(parts[4])
+		var amount: float = signed_float(parts[4])
 		var picks: Array = pool.duplicate()
 		Rng.shuffle(picks)
 		for i: int in range(mini(count, picks.size())):
@@ -354,7 +381,7 @@ static func _tok_stat_circumstance_boost(merc: MercenaryData, t: String) -> void
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 4:
 		var targets: Array[String] = _resolve_circumstance_key(parts[2])
-		var amount: float = _signed_float(parts[3])
+		var amount: float = signed_float(parts[3])
 		for display: String in targets:
 			merc.circumstance_additional_bonus[display] = \
 					(merc.circumstance_additional_bonus.get(display, 0.0) as float) + amount
@@ -363,7 +390,7 @@ static func _tok_stat_circumstance_boost(merc: MercenaryData, t: String) -> void
 static func _tok_stat_random_core_stat_max(merc: MercenaryData, t: String) -> void:
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() == 4:
-		var amount: int = _signed_int(parts[3])
+		var amount: int = signed_int(parts[3])
 		var chosen: String = "max_" + TraitRuntime.CORE_STATS[Rng.rand_int() % TraitRuntime.CORE_STATS.size()]
 		merc.max_stats[chosen] = (merc.max_stats.get(chosen, 0) as int) + amount
 
@@ -372,7 +399,7 @@ static func _tok_stat_random(merc: MercenaryData, t: String) -> void:
 	#stat:random:<key1>:<key2>:...:<val>; pick one random key from the list
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() >= 4:
-		var amount: int = _signed_int(parts[parts.size() - 1])
+		var amount: int = signed_int(parts[parts.size() - 1])
 		var keys: Array[String] = []
 		for i: int in range(2, parts.size() - 1):
 			keys.append(parts[i])
@@ -516,9 +543,9 @@ static func _tok_stat(merc: MercenaryData, t: String) -> void:
 		var key: String = parts[1]
 		var val_str: String = parts[2]
 		if val_str.ends_with("%"):
-			StatCalculator.add_percent(merc, key, _signed_float(val_str.trim_suffix("%")) / 100.0)
+			StatCalculator.add_percent(merc, key, signed_float(val_str.trim_suffix("%")) / 100.0)
 		else:
-			StatCalculator.add_flat(merc, key, _signed_float(val_str))
+			StatCalculator.add_flat(merc, key, signed_float(val_str))
 	else:
 		warn_token_once(t, "is an unparsed stat token")
 
@@ -564,13 +591,13 @@ static func available_circumstances(merc: MercenaryData, pool: Array) -> Array[S
 	return available
 
 
-#A leading + adds the rest of the cell and any other first character subtracts it; int and float read 1e3 differently.
-static func _signed_int(val_str: String) -> int:
-	return int(val_str.substr(1)) * (1 if val_str.begins_with("+") else -1)
+#A leading - subtracts the rest of the cell and a leading + or no sign adds it; int and float read 1e3 differently.
+static func signed_int(val_str: String) -> int:
+	return int(val_str.trim_prefix("+").trim_prefix("-")) * (-1 if val_str.begins_with("-") else 1)
 
 
-static func _signed_float(val_str: String) -> float:
-	return float(val_str.substr(1)) * (1.0 if val_str.begins_with("+") else -1.0)
+static func signed_float(val_str: String) -> float:
+	return float(val_str.trim_prefix("+").trim_prefix("-")) * (-1.0 if val_str.begins_with("-") else 1.0)
 
 
 static func _resolve_circumstance_key(key: String) -> Array[String]:
@@ -595,10 +622,7 @@ static func _resolve_circumstance_key(key: String) -> Array[String]:
 
 #One warning per spelling per run, so a dead sheet cell stays visible without spamming the log.
 static func warn_token_once(key: String, reason: String) -> void:
-	if _warned_tokens.has(key):
-		return
-	_warned_tokens[key] = true
-	push_warning("TraitDSL: '%s' %s" % [key, reason])
+	WarnOnce.warn("TraitDSL:" + key, "TraitDSL: '%s' %s" % [key, reason])
 
 
 #Substitutes every [COLUMN] placeholder with a random value from that Types.tsv column.

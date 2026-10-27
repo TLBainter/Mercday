@@ -1,9 +1,9 @@
 @tool
 class_name ScatterGrid extends RefCounted
 
-#Scatter cell layers (one cell = 2 image px) and the prop footprint test (C12, MC:594-616); K is EL.K, MC:460.
+#Scatter cell layers (one cell = 2 image px) and the prop footprint test; K is EL.K.
 
-const K: float = 1.4
+const K: float = MapConst.TEXEL_K
 const SCAT_S: float = 1.5
 
 var rw: int = 0
@@ -95,7 +95,7 @@ func free_at(j: int) -> bool:
 func near_at(j: int) -> bool:
 	return rail[j] != 0
 
-#Footprint cells (x0, z0, x1, z1 inclusive) of a kit centred on (x, z), as MC:606.
+#Footprint cells (x0, z0, x1, z1 inclusive) of a kit centred on (x, z).
 static func span(k: Dictionary, x: float, z: float) -> Vector4i:
 	var fw: float = float(k["W"]) * K
 	var fd: float = float(k["D"]) * K

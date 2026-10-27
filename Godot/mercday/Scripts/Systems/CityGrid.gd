@@ -2,15 +2,17 @@ class_name CityGrid
 
 #Cell access for the two city grids of a BattlefieldArea (surface_grid, street_grid). Shared by the city
 #generator classes, the validator, the level dump and the tests so that all of them read cells one way.
+#It also holds the neighbour tables and the ground floods the generator passes share.
 
 const SIDES: Array[String] = ["N", "S", "W", "E"]
 #Street kind to the surface that kind paints, so rank() stays the one precedence table.
 const KIND_SURF: Dictionary = {"main": BattlefieldArea.SURF_MAIN, "side": BattlefieldArea.SURF_SIDE,
 	"alley": BattlefieldArea.SURF_ALLEY, "": BattlefieldArea.SURF_NONE}
 const TOUCH_MIN := 3
-#Neighbour offsets in x-first order; the region walks of CityPlots and CityValidator share this order.
-const DX_XFIRST: Array[int] = [1, -1, 0, 0]
-const DY_XFIRST: Array[int] = [0, 0, 1, -1]
+#Neighbour steps north first; the access walks and window posts depend on this order.
+const DIRS4: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+#Neighbour steps in x-first order; the region walks and the street mouth roll depend on this order.
+const DIRS_XFIRST: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
 #Sizes both grids to width * length: every surface SURF_NONE, every street id -1.
@@ -86,8 +88,6 @@ static func paint(area: BattlefieldArea, x: int, y: int, s: int, sid: int) -> bo
 
 #Writes a street surface over whatever the cell holds; the override the alley ring pass needs.
 static func paint_force(area: BattlefieldArea, x: int, y: int, s: int, sid: int) -> void:
-	if paint(area, x, y, s, sid):
-		return
 	if not area.in_bounds_xy(x, y):
 		return
 	var i: int = y * area.width + x
@@ -133,8 +133,9 @@ static func paint_rect(area: BattlefieldArea, rect: Rect2i, s: int, sid: int) ->
 
 #SURF_LOT or SURF_NATURE on the cells of rect that still hold SURF_NONE; street cells are never touched.
 static func fill_ground(area: BattlefieldArea, rect: Rect2i, s: int) -> void:
-	for y: int in range(maxi(rect.position.y, 0), mini(rect.end.y, area.length)):
-		for x: int in range(maxi(rect.position.x, 0), mini(rect.end.x, area.width)):
+	var r: Rect2i = clip(area, rect)
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
 			var i: int = y * area.width + x
 			if area.surface_grid[i] == BattlefieldArea.SURF_NONE:
 				area.surface_grid[i] = s
@@ -149,22 +150,32 @@ static func kind_at(area: BattlefieldArea, x: int, y: int) -> String:
 	return String((streets[sid] as Dictionary).get("kind", ""))
 
 
-#The cells just outside one side of rect. N is the y-min side, S the y-max side, W x-min, E x-max.
-static func side_cells(rect: Rect2i, side: String) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
+#The part of rect inside the map; an empty rect when none of it is.
+static func clip(area: BattlefieldArea, rect: Rect2i) -> Rect2i:
+	return rect.intersection(Rect2i(0, 0, area.width, area.length))
+
+
+#The one cell wide row or column just outside one side of rect. N is the y-min side, S the y-max side, W x-min, E x-max.
+static func side_rect(rect: Rect2i, side: String) -> Rect2i:
 	match side:
 		"N":
-			for x: int in range(rect.position.x, rect.end.x):
-				out.append(Vector2i(x, rect.position.y - 1))
+			return Rect2i(rect.position.x, rect.position.y - 1, rect.size.x, 1)
 		"S":
-			for x: int in range(rect.position.x, rect.end.x):
-				out.append(Vector2i(x, rect.end.y))
+			return Rect2i(rect.position.x, rect.end.y, rect.size.x, 1)
 		"W":
-			for y: int in range(rect.position.y, rect.end.y):
-				out.append(Vector2i(rect.position.x - 1, y))
+			return Rect2i(rect.position.x - 1, rect.position.y, 1, rect.size.y)
 		"E":
-			for y: int in range(rect.position.y, rect.end.y):
-				out.append(Vector2i(rect.end.x, y))
+			return Rect2i(rect.end.x, rect.position.y, 1, rect.size.y)
+	return Rect2i()
+
+
+#The cells of side_rect in order along the side.
+static func side_cells(rect: Rect2i, side: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var r: Rect2i = side_rect(rect, side)
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			out.append(Vector2i(x, y))
 	return out
 
 
@@ -184,8 +195,13 @@ static func side_touch(area: BattlefieldArea, rect: Rect2i, side: String) -> Dic
 
 #A side gives street access when at least TOUCH_MIN of its outside cells (or all of a shorter side) are street cells.
 static func side_has_access(area: BattlefieldArea, rect: Rect2i, side: String) -> bool:
+	return touch_enough(rect, side, int(side_touch(area, rect, side)["count"]))
+
+
+#The side_has_access test on a street cell count side_touch already took.
+static func touch_enough(rect: Rect2i, side: String, count: int) -> bool:
 	var span: int = rect.size.x if (side == "N" or side == "S") else rect.size.y
-	return int(side_touch(area, rect, side)["count"]) >= mini(TOUCH_MIN, span)
+	return count >= mini(TOUCH_MIN, span)
 
 
 #True when any one side of rect has street access.
@@ -194,3 +210,67 @@ static func has_any_access(area: BattlefieldArea, rect: Rect2i) -> bool:
 		if side_has_access(area, rect, side):
 			return true
 	return false
+
+
+static func main_start(area: BattlefieldArea) -> Vector2i:
+	for y: int in range(area.length):
+		var row: int = y * area.width
+		for x: int in range(area.width):
+			if area.surface_grid[row + x] == BattlefieldArea.SURF_MAIN:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+static func flood(area: BattlefieldArea, start: Vector2i, with_objects: bool) -> PackedByteArray:
+	return spread(area, start, pass_mask(area, with_objects))
+
+
+#1 on every cell a flood may cross: ground, and free of obstacles when with_objects.
+static func pass_mask(area: BattlefieldArea, with_objects: bool) -> PackedByteArray:
+	var mask := PackedByteArray()
+	mask.resize(area.width * area.length)
+	mask.fill(0)
+	var c := Vector2i.ZERO
+	for y: int in range(area.length):
+		c.y = y
+		var row: int = y * area.width
+		for x: int in range(area.width):
+			c.x = x
+			if area.building_id_at.has(c):
+				continue
+			if with_objects and area.is_obstacle(c, 0):
+				continue
+			mask[row + x] = 1
+	return mask
+
+
+static func spread(area: BattlefieldArea, start: Vector2i, mask: PackedByteArray) -> PackedByteArray:
+	var w: int = area.width
+	var n: int = w * area.length
+	var out := PackedByteArray()
+	out.resize(n)
+	out.fill(0)
+	if not area.in_bounds_xy(start.x, start.y) or mask.size() != n:
+		return out
+	var si: int = start.y * w + start.x
+	out[si] = 1
+	var queue := PackedInt32Array()
+	queue.append(si)
+	var head: int = 0
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		var x: int = i % w
+		if x > 0 and out[i - 1] == 0 and mask[i - 1] == 1:
+			out[i - 1] = 1
+			queue.append(i - 1)
+		if x < w - 1 and out[i + 1] == 0 and mask[i + 1] == 1:
+			out[i + 1] = 1
+			queue.append(i + 1)
+		if i >= w and out[i - w] == 0 and mask[i - w] == 1:
+			out[i - w] = 1
+			queue.append(i - w)
+		if i + w < n and out[i + w] == 0 and mask[i + w] == 1:
+			out[i + w] = 1
+			queue.append(i + w)
+	return out

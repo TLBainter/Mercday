@@ -24,22 +24,14 @@ static func pick(excluded: Array[int], now: int, rng: RandomNumberGenerator, onl
 	var pool: Array[int] = only_ids if not only_ids.is_empty() else IssuerOpinion.ids()
 	var ids: Array[int] = []
 	var weights: Array[float] = []
-	var total: float = 0.0
 	for id: int in pool:
 		if excluded.has(id) or not IssuerOpinion.has_seat(id) or ids.has(id):
 			continue
-		var w: float = weight(id, now)
 		ids.append(id)
-		weights.append(w)
-		total += w
+		weights.append(weight(id, now))
 	if ids.is_empty():
 		return -1
-	var roll: float = rng.randf() * total
-	for i: int in range(ids.size()):
-		roll -= weights[i]
-		if roll < 0.0:
-			return ids[i]
-	return ids[ids.size() - 1]
+	return ids[GenType.pick_index(weights, rng)]
 
 
 #The seat a row's posting takes: issuer unless the row names another group, then a free seat of that group (-1: none).

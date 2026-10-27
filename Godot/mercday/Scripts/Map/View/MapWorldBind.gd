@@ -1,6 +1,6 @@
 @tool
 class_name MapWorldBind extends RefCounted
-#Binds the map global samplers for MapView and MapWorld; holds the editor save guards.
+#Binds the map global samplers shared by MapWorld, the baker plugin, MapShot and the map tests; holds the editor save guards.
 
 const NATION_FIELD: String = "nation_field.res"
 const PROP_ATLAS: String = "res://Art/Map/Atlases/atlas_map_elements.png"
@@ -17,8 +17,11 @@ static func bind_globals() -> void:
 	MapNations.bind_all()
 	MapUniforms.bind_texture(&"map_cell_index", MapData.cell_index_texture())
 	MapUniforms.bind_texture(&"map_palette", MapPalette.texture())
+	MapUniforms.bind_texture(&"map_light_map", MapData.light_map_texture())
 	_bind_png(&"map_prop_atlas", PROP_ATLAS)
 	_bind_png(&"map_prop_light", PROP_LIGHT)
+	if MapUniforms.last(&"map_glow_level") == null:
+		MapUniforms.set_glow_level(MapConst.GLOW_MINIMAL)
 	if Engine.is_editor_hint() and MapData.block_level_texture() != null:
 		MapUniforms.bind_texture(&"map_block_level", MapData.block_level_texture())
 	if _nation_field == null:

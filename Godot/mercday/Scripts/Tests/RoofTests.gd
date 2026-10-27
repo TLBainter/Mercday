@@ -41,6 +41,19 @@ const FLEE_FAR := Vector3i(20, 20, 0)
 const FLEE_STREET := Vector3i(14, 14, 0)
 
 
+#A climber and its perched foe seated by _climb_setup, with the climb link the climber found.
+class ClimbFx extends RefCounted:
+	var mover: MercenaryData
+	var mate: MercenaryData
+	var foe: MercenaryData
+	var state: BattleState
+	var found: Dictionary
+	var link: Dictionary
+
+	func dec(down: bool) -> Dictionary:
+		return RoofTests._climb_dec(found, down)
+
+
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	_case_gable_house(res)
@@ -91,7 +104,7 @@ static func run() -> bool:
 	return TestFixtures.summarize(res, "ROOF")
 
 
-#The shape name and the kind of a roof part.
+#Field reads of a roof part.
 static func _shape(part: Dictionary) -> String:
 	return String(part.get("shape", ""))
 
@@ -100,14 +113,26 @@ static func _kind(part: Dictionary) -> String:
 	return String(part.get("kind", ""))
 
 
+static func _cells(part: Dictionary) -> Array:
+	return part.get("cells", []) as Array
+
+
+static func _rect(part: Dictionary) -> Rect2i:
+	return part.get("rect", Rect2i()) as Rect2i
+
+
+static func _level(part: Dictionary) -> int:
+	return int(part.get("level", 0))
+
+
 static func _case_gable_house(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Small House", "S", SEED_BASE)
 	var levels: Array[String] = _level_errors(f)
 	TestFixtures.check(res, "roof_gable every footprint cell carries one roof cell", levels.is_empty(),
 		TestFixtures.detail(levels, f.footprint_union.size(), "cell(s)"))
 	var part: Dictionary = _first_part(f)
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var cells: Array = part.get("cells", []) as Array
+	var rect: Rect2i = _rect(part)
+	var cells: Array = _cells(part)
 	var axis: String = _axis_of(rect, "S")
 	TestFixtures.check(res, "roof_gable the small house roofs as one rectangular gable",
 		f.roof_parts.size() == 1 and _shape(part) == "Gable"
@@ -137,9 +162,9 @@ static func _case_gable_house(res: Dictionary) -> void:
 static func _case_hip_shop(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Apothecary", "S", SEED_BASE + 1)
 	var part: Dictionary = _first_part(f)
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var cells: Array = part.get("cells", []) as Array
-	var level: int = int(part.get("level", 0))
+	var rect: Rect2i = _rect(part)
+	var cells: Array = _cells(part)
+	var level: int = _level(part)
 	TestFixtures.check(res, "roof_hip the apothecary roofs as one rectangular hip",
 		f.roof_parts.size() == 1 and _shape(part) == "Hip"
 		and _kind(part) == "hip" and String(part.get("axis", "")) == ""
@@ -174,7 +199,7 @@ static func _case_hip_shop(res: Dictionary) -> void:
 static func _case_flat_store(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("General Store", "S", SEED_BASE + 2)
 	var part: Dictionary = _first_part(f)
-	var cells: Array = part.get("cells", []) as Array
+	var cells: Array = _cells(part)
 	var errs: Array[String] = _flat_errors(f, part)
 	TestFixtures.check(res, "roof_flat the general store lies flat at its roof plane",
 		_shape(part) == "Flat" and _kind(part) == "flat"
@@ -221,8 +246,8 @@ static func _case_lean_shed(res: Dictionary) -> void:
 static func _case_awning_stall(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Market Stall", "S", SEED_BASE + 4)
 	var part: Dictionary = _first_part(f)
-	var cells: Array = part.get("cells", []) as Array
-	var level: int = int(part.get("level", 0))
+	var cells: Array = _cells(part)
+	var level: int = _level(part)
 	var fh: float = float(f.interior_floor_height)
 	var want_rise: float = RoofBuilder.AWNING_HI - fh
 	var bad: Array[String] = []
@@ -262,8 +287,8 @@ static func _case_awning_stall(res: Dictionary) -> void:
 static func _case_steeple_chapel(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Chapel", "S", SEED_BASE + 5)
 	var part: Dictionary = _first_part(f)
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var cells: Array = part.get("cells", []) as Array
+	var rect: Rect2i = _rect(part)
+	var cells: Array = _cells(part)
 	var axis: String = _axis_of(rect, "S")
 	TestFixtures.check(res, "roof_steeple the chapel keeps a gable under its steeple",
 		_shape(part) == "Steeple" and _kind(part) == "gable"
@@ -282,7 +307,7 @@ static func _case_steeple_chapel(res: Dictionary) -> void:
 static func _case_clock_town_hall(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Town Hall", "S", SEED_BASE + 6)
 	var part: Dictionary = _main_part(f)
-	var cells: Array = part.get("cells", []) as Array
+	var cells: Array = _cells(part)
 	TestFixtures.check(res, "roof_clock the town hall hips under its clock tower",
 		_shape(part) == "Clock Tower" and _kind(part) == "hip",
 		"%s/%s" % [_shape(part), _kind(part)])
@@ -298,8 +323,8 @@ static func _case_clock_town_hall(res: Dictionary) -> void:
 static func _case_dome_temple(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Temple", "S", SEED_BASE + 7)
 	var part: Dictionary = _main_part(f)
-	var level: int = int(part.get("level", 0))
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var cells: Array = _cells(part)
 	var dome: Dictionary = part.get("dome", {}) as Dictionary
 	var shapes: Array[String] = []
 	for p: Dictionary in f.roof_parts:
@@ -367,8 +392,8 @@ static func _case_dome_temple(res: Dictionary) -> void:
 static func _dome_climb_check(res: Dictionary, f: BattlefieldArea, part: Dictionary,
 		crowns: Array[Vector2i]) -> void:
 	NavLinkBuilder.build_drop_links(f)
-	var level: int = int(part.get("level", 0))
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
+	var level: int = _level(part)
+	var rect: Rect2i = _rect(part)
 	var held: Dictionary = {}
 	for c: Vector2i in crowns:
 		held[c] = true
@@ -402,7 +427,7 @@ static func _dome_climb_check(res: Dictionary, f: BattlefieldArea, part: Diction
 static func _case_battlement_tower(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Watchtower", "W", SEED_BASE + 8)
 	var part: Dictionary = _first_part(f)
-	var cells: Array = part.get("cells", []) as Array
+	var cells: Array = _cells(part)
 	var errs: Array[String] = _flat_errors(f, part)
 	TestFixtures.check(res, "roof_battlement the watchtower top lies flat", errs.is_empty(),
 		TestFixtures.detail(errs, cells.size(), "cell(s)"))
@@ -415,11 +440,11 @@ static func _case_battlement_tower(res: Dictionary) -> void:
 	var bad: Array[String] = []
 	for c: Vector2i in cells:
 		var want: int = roundi(f.floor_elevation_at(c, fp)) + f.interior_floor_height
-		if int(part.get("level", 0)) != fp + 1 or int(f.roof_elevations.get(c, -1)) != want:
+		if _level(part) != fp + 1 or int(f.roof_elevations.get(c, -1)) != want:
 			bad.append("%s plane %d want %d" % [str(c), int(f.roof_elevations.get(c, -1)), want])
 	TestFixtures.check(res, "roof_battlement the roof plane sits one floor over the top floor",
-		bad.is_empty() and int(part.get("level", 0)) == fp + 1,
-		"level %d for fp %d; %s" % [int(part.get("level", 0)), fp,
+		bad.is_empty() and _level(part) == fp + 1,
+		"level %d for fp %d; %s" % [_level(part), fp,
 			TestFixtures.detail(bad, cells.size(), "cell(s)")])
 
 
@@ -500,10 +525,10 @@ static func _case_l_hip(res: Dictionary) -> void:
 	var f: BattlefieldArea = _synth([[Rect2i(2, 2, 10, 6), [0]], [Rect2i(2, 8, 5, 5), [0]]])
 	RoofBuilder.build(f, "Hip", "S")
 	var part: Dictionary = _first_part(f)
-	var cells: Array = part.get("cells", []) as Array
+	var cells: Array = _cells(part)
 	TestFixtures.check(res, "roof_valley an L outline roofs as one hip part",
 		f.roof_parts.size() == 1 and cells.size() == 85
-		and (part.get("rect", Rect2i()) as Rect2i) == Rect2i(2, 2, 10, 11),
+		and _rect(part) == Rect2i(2, 2, 10, 11),
 		"%d part(s), %d cell(s), rect %s" % [f.roof_parts.size(), cells.size(),
 			str(part.get("rect", Rect2i()))])
 	var bad_valley: Array[String] = []
@@ -529,7 +554,7 @@ static func _case_l_gable(res: Dictionary) -> void:
 	var f: BattlefieldArea = _synth([[Rect2i(2, 2, 10, 6), [0]], [Rect2i(2, 8, 5, 5), [0]]])
 	RoofBuilder.build(f, "Gable", "S")
 	var part: Dictionary = _first_part(f)
-	var cells: Array = part.get("cells", []) as Array
+	var cells: Array = _cells(part)
 	TestFixtures.check(res, "roof_fallback a gable on a ragged outline fills as a hip",
 		_shape(part) == "Gable" and _kind(part) == "hip"
 		and String(part.get("axis", "")) == "",
@@ -591,7 +616,7 @@ static func _case_vertex_heights(res: Dictionary) -> void:
 static func _case_readers(res: Dictionary) -> void:
 	var f: BattlefieldArea = GenFixtures.building_field("Small House", "S", SEED_BASE + 10)
 	var part: Dictionary = _first_part(f)
-	var level: int = int(part.get("level", 0))
+	var level: int = _level(part)
 	var cell: Vector2i = _slope_cell(f, part)
 	var plane: float = float(int(f.roof_elevations.get(cell, 0)))
 	var rise: float = float(f.roof_rise.get(Vector3i(cell.x, cell.y, level), 0.0))
@@ -869,26 +894,6 @@ static func _check_edge_fly_table(res: Dictionary, house: BattlefieldArea) -> vo
 		"%d before, %d after" % [fly_had, fly_left])
 
 
-#Two-team state on this field; the caller places every unit itself.
-static func _climb_state(field: BattlefieldArea, a: Array, b: Array) -> BattleState:
-	var st := BattleState.new()
-	st.battlefield = field
-	st.teams = [a, b]
-	for ti: int in range(st.teams.size()):
-		for m: MercenaryData in (st.teams[ti] as Array):
-			st._merc_team_index[m] = ti
-	return st
-
-
-#One unit a side on this field, each seated at its own cell.
-static func _seat(field: BattlefieldArea, a: MercenaryData, a_pos: Vector3i, b: MercenaryData,
-		b_pos: Vector3i) -> BattleState:
-	var st: BattleState = _climb_state(field, [a], [b])
-	st.set_pos3(a, a_pos)
-	st.set_pos3(b, b_pos)
-	return st
-
-
 #Melee fixture with the climb skill, so one pace of height costs one pace.
 static func _climber(merc_name: String, size: int = 1) -> MercenaryData:
 	var m: MercenaryData = TestFixtures.city_melee(merc_name)
@@ -908,7 +913,7 @@ static func _window_map(broken: bool) -> BattlefieldArea:
 	return f
 
 
-#The movement decision MovementExecutor.execute_climb reads, built from a found climb link.
+#The movement decision ClimbExecutor.execute_climb reads, built from a found climb link.
 static func _climb_dec(found: Dictionary, down: bool) -> Dictionary:
 	return {"climb_target_pos": found.get("pos", Vector2i(-1, -1)),
 		"climb_link": found.get("link", {}) as Dictionary, "climb_down": down}
@@ -916,7 +921,7 @@ static func _climb_dec(found: Dictionary, down: bool) -> Dictionary:
 
 #Seats a climber and one perched foe on the same house, with an optional roof mate in the party.
 static func _climb_setup(field: BattlefieldArea, climber_name: String, foe_name: String,
-	base: Vector3i, mate_name: String = "", foe_pos: Vector3i = ROOF_FOE) -> Dictionary:
+	base: Vector3i, mate_name: String = "", foe_pos: Vector3i = ROOF_FOE) -> ClimbFx:
 	var mover: MercenaryData = _climber(climber_name)
 	var foe: MercenaryData = _climber(foe_name)
 	var party: Array = [mover]
@@ -924,12 +929,16 @@ static func _climb_setup(field: BattlefieldArea, climber_name: String, foe_name:
 	if mate_name != "":
 		mate = _climber(mate_name)
 		party.append(mate)
-	var st: BattleState = _climb_state(field, party, [foe])
-	st.set_pos3(mover, base)
-	st.set_pos3(foe, foe_pos)
-	var found: Dictionary = ClimbAction.find_target(mover, st)
-	return {"mover": mover, "mate": mate, "foe": foe, "state": st, "found": found,
-		"link": found.get("link", {}) as Dictionary}
+	var fx := ClimbFx.new()
+	fx.mover = mover
+	fx.mate = mate
+	fx.foe = foe
+	fx.state = TestFixtures.bare_state(field, party, [foe])
+	fx.state.set_pos3(mover, base)
+	fx.state.set_pos3(foe, foe_pos)
+	fx.found = ClimbAction.find_target(mover, fx.state)
+	fx.link = fx.found.get("link", {}) as Dictionary
+	return fx
 
 
 #The drop and climb tables agree, and a street unit only climbs when its enemy is above it.
@@ -953,24 +962,19 @@ static func _check_climb_links(res: Dictionary, house: BattlefieldArea, base: Ve
 	TestFixtures.check(res, "roof_climb the climb table reverses every drop link",
 		pairs > 0 and ups == pairs and bad.is_empty(), TestFixtures.detail(bad, pairs, "link(s)"))
 
-	var fx: Dictionary = _climb_setup(house, "Roof Climber", "Roof Foe", base)
-	var climber: MercenaryData = fx["mover"]
-	var perch: MercenaryData = fx["foe"]
-	var st: BattleState = fx["state"]
-	var found: Dictionary = fx["found"]
-	var link: Dictionary = fx["link"]
+	var fx: ClimbFx = _climb_setup(house, "Roof Climber", "Roof Foe", base)
 	var facet := CanStartClimbFacet.new()
-	var score: float = facet.evaluate(climber, {"state": st})
-	var top3: Vector3i = link.get("top", Vector3i(-1, -1, -1)) as Vector3i
+	var score: float = facet.evaluate(fx.mover, {"state": fx.state})
+	var top3: Vector3i = fx.link.get("top", Vector3i(-1, -1, -1)) as Vector3i
 	TestFixtures.check(res, "roof_climb a street unit takes the roof link to an enemy above",
-		house.climb_links_at(base).size() == 1 and not link.is_empty()
-		and String(link["kind"]) == "roof" and not bool(found.get("down", false))
+		house.climb_links_at(base).size() == 1 and not fx.link.is_empty()
+		and String(fx.link["kind"]) == "roof" and not bool(fx.found.get("down", false))
 		and house.is_roof_footing(Vector2i(top3.x, top3.y), top3.z) and score == 1.0,
-		"top %s, %d pace(s), score %.1f" % [str(top3), int(link.get("paces", 0)), score])
+		"top %s, %d pace(s), score %.1f" % [str(top3), int(fx.link.get("paces", 0)), score])
 
-	st.set_pos3(perch, Vector3i(3, 20, 0))
-	var ground: Dictionary = ClimbAction.find_target(climber, st)
-	var ground_score: float = facet.evaluate(climber, {"state": st})
+	fx.state.set_pos3(fx.foe, Vector3i(3, 20, 0))
+	var ground: Dictionary = ClimbAction.find_target(fx.mover, fx.state)
+	var ground_score: float = facet.evaluate(fx.mover, {"state": fx.state})
 	TestFixtures.check(res, "roof_climb a melee unit stays down while its enemy is on the street",
 		ground.is_empty() and ground_score == 0.0,
 		"%d key(s), score %.1f" % [ground.size(), ground_score])
@@ -986,7 +990,7 @@ static func _check_climb_target(res: Dictionary, base: Vector3i) -> void:
 	var shooter: MercenaryData = TestFixtures.city_ranged("Roof Shooter")
 	var far_foe: MercenaryData = _climber("Far Foe")
 	var far_two: MercenaryData = _climber("Far Foe Two")
-	var post_st: BattleState = _climb_state(post_map, [shooter], [far_foe, far_two])
+	var post_st: BattleState = TestFixtures.bare_state(post_map, [shooter], [far_foe, far_two])
 	post_st.set_pos3(shooter, base)
 	post_st.set_pos3(far_foe, Vector3i(screen_x - 2, base.y, 0))
 	post_st.set_pos3(far_two, Vector3i(screen_x - 2, base.y + 1, 0))
@@ -1007,13 +1011,13 @@ static func _check_climb_target(res: Dictionary, base: Vector3i) -> void:
 		and String((close.get("link", {}) as Dictionary).get("kind", "")) != "roof",
 		"blind %s, top %s, near %d post key(s)" % [str(blind), str(post3), close_post.size()])
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 
 	var walls: BattlefieldArea = _edge_map([[Rect2i(4, 4, 8, 8), [0]]])
 	TestFixtures.put(walls, Vector3i(4, 6, 0), {"cell_type": "wall"})
 	TestFixtures.put(walls, Vector3i(2, 6, 0), {"cell_type": "wall"})
 	var hopper: MercenaryData = _climber("Wall Hopper")
-	var wall_st: BattleState = _climb_state(walls, [hopper], [])
+	var wall_st: BattleState = TestFixtures.bare_state(walls, [hopper], [])
 	wall_st.set_pos3(hopper, base)
 	var hop: Vector2i = ClimbAction.find_climb_target(hopper, wall_st)
 	TestFixtures.check(res, "roof_climb a building wall is climbed by link and never hopped",
@@ -1023,150 +1027,123 @@ static func _check_climb_target(res: Dictionary, base: Vector3i) -> void:
 
 #An up link ends on the roof cell it named, and a short pace pool leaves the climber on the wall.
 static func _check_climb_up(res: Dictionary, house: BattlefieldArea, base: Vector3i) -> void:
-	var up_fx: Dictionary = _climb_setup(house, "Roof Mover", "Perch Foe", base)
-	var mover: MercenaryData = up_fx["mover"] as MercenaryData
-	var up_st: BattleState = up_fx["state"] as BattleState
-	var up: Dictionary = up_fx["found"] as Dictionary
-	var up_link: Dictionary = up_fx["link"] as Dictionary
-	var up_dec: Dictionary = _climb_dec(up, false)
-	up_st.set_pace_pool(mover, 50)
-	MovementExecutor.execute_climb(mover, up_dec, "Climb", up_st)
-	MovementExecutor.execute_climb(mover, up_dec, "Climb", up_st)
-	var up_top: Vector3i = up_link.get("top", Vector3i(-1, -1, -1)) as Vector3i
+	var up_fx: ClimbFx = _climb_setup(house, "Roof Mover", "Perch Foe", base)
+	var up_dec: Dictionary = up_fx.dec(false)
+	up_fx.state.set_pace_pool(up_fx.mover, 50)
+	ClimbExecutor.execute_climb(up_fx.mover, up_dec, "Climb", up_fx.state)
+	ClimbExecutor.execute_climb(up_fx.mover, up_dec, "Climb", up_fx.state)
+	var up_top: Vector3i = up_fx.link.get("top", Vector3i(-1, -1, -1)) as Vector3i
 	TestFixtures.check(res, "roof_climb an up link ends on the roof cell it named",
-		up_st.pos3(mover) == up_top and up_st.get_height(mover) == 0
-		and not ConstStates.has_state(mover, ConstStates.CLIMBING),
-		"at %s want %s h %d" % [str(up_st.pos3(mover)), str(up_top), up_st.get_height(mover)])
+		up_fx.state.pos3(up_fx.mover) == up_top and up_fx.state.get_height(up_fx.mover) == 0
+		and not ConstStates.has_state(up_fx.mover, ConstStates.CLIMBING),
+		"at %s want %s h %d" % [str(up_fx.state.pos3(up_fx.mover)), str(up_top), up_fx.state.get_height(up_fx.mover)])
 
-	var slow_fx: Dictionary = _climb_setup(house, "Slow Climber", "Slow Foe", base)
-	var slow: MercenaryData = slow_fx["mover"] as MercenaryData
-	var slow_st: BattleState = slow_fx["state"] as BattleState
-	var slow_up: Dictionary = slow_fx["found"] as Dictionary
-	var slow_link: Dictionary = slow_fx["link"] as Dictionary
-	var slow_dec: Dictionary = _climb_dec(slow_up, false)
-	slow_st.set_pace_pool(slow, 1)
-	MovementExecutor.execute_climb(slow, slow_dec, "Climb", slow_st)
-	var hung: bool = ConstStates.has_state(slow, ConstStates.CLIMBING) \
-		and slow_st.get_height(slow) == 1 and slow_st.pos3(slow) == base
-	slow_st.set_pace_pool(slow, 50)
-	MovementExecutor.execute_climb(slow, slow_dec, "Climb", slow_st)
-	var slow_top: Vector3i = slow_link.get("top", Vector3i(-1, -1, -1)) as Vector3i
+	var slow_fx: ClimbFx = _climb_setup(house, "Slow Climber", "Slow Foe", base)
+	var slow_dec: Dictionary = slow_fx.dec(false)
+	slow_fx.state.set_pace_pool(slow_fx.mover, 1)
+	ClimbExecutor.execute_climb(slow_fx.mover, slow_dec, "Climb", slow_fx.state)
+	var hung: bool = ConstStates.has_state(slow_fx.mover, ConstStates.CLIMBING) \
+		and slow_fx.state.get_height(slow_fx.mover) == 1 and slow_fx.state.pos3(slow_fx.mover) == base
+	slow_fx.state.set_pace_pool(slow_fx.mover, 50)
+	ClimbExecutor.execute_climb(slow_fx.mover, slow_dec, "Climb", slow_fx.state)
+	var slow_top: Vector3i = slow_fx.link.get("top", Vector3i(-1, -1, -1)) as Vector3i
 	TestFixtures.check(res, "roof_climb a short pool holds the climber on the wall",
-		hung and slow_st.pos3(slow) == slow_top
-		and not ConstStates.has_state(slow, ConstStates.CLIMBING),
-		"hung %s, at %s" % [str(hung), str(slow_st.pos3(slow))])
+		hung and slow_fx.state.pos3(slow_fx.mover) == slow_top
+		and not ConstStates.has_state(slow_fx.mover, ConstStates.CLIMBING),
+		"hung %s, at %s" % [str(hung), str(slow_fx.state.pos3(slow_fx.mover))])
 
 
 #A taken landing holds the climber at the top of the wall until it clears or the hold runs out.
 static func _check_climb_hold(res: Dictionary, house: BattlefieldArea, base: Vector3i) -> void:
-	var held_fx: Dictionary = _climb_setup(house, "Held Climber", "Held Foe", base, "Roof Squatter")
-	var held: MercenaryData = held_fx["mover"] as MercenaryData
-	var squatter: MercenaryData = held_fx["mate"] as MercenaryData
-	var held_st: BattleState = held_fx["state"] as BattleState
-	var held_up: Dictionary = held_fx["found"] as Dictionary
-	var held_link: Dictionary = held_fx["link"] as Dictionary
-	var held_top: Vector3i = held_link.get("top", Vector3i(-1, -1, -1)) as Vector3i
-	var held_dec: Dictionary = _climb_dec(held_up, false)
-	held_st.set_pace_pool(held, 50)
-	MovementExecutor.execute_climb(held, held_dec, "Climb", held_st)
-	held_st.set_pos3(squatter, held_top)
-	MovementExecutor.execute_climb(held, held_dec, "Climb", held_st)
-	var held_cd: Dictionary = held_st.get_climbing_data(held)
-	var held_paces: int = int(held_link.get("paces", 0))
+	var held_fx: ClimbFx = _climb_setup(house, "Held Climber", "Held Foe", base, "Roof Squatter")
+	var held_top: Vector3i = held_fx.link.get("top", Vector3i(-1, -1, -1)) as Vector3i
+	var held_dec: Dictionary = held_fx.dec(false)
+	held_fx.state.set_pace_pool(held_fx.mover, 50)
+	ClimbExecutor.execute_climb(held_fx.mover, held_dec, "Climb", held_fx.state)
+	held_fx.state.set_pos3(held_fx.mate, held_top)
+	ClimbExecutor.execute_climb(held_fx.mover, held_dec, "Climb", held_fx.state)
+	var held_cd: Dictionary = held_fx.state.get_climbing_data(held_fx.mover)
+	var held_paces: int = int(held_fx.link.get("paces", 0))
 	TestFixtures.check(res, "roof_climb an occupied top holds the climber at the top of the wall",
-		ConstStates.has_state(held, ConstStates.CLIMBING) and held_st.pos3(held) == base
+		ConstStates.has_state(held_fx.mover, ConstStates.CLIMBING) and held_fx.state.pos3(held_fx.mover) == base
 		and int(held_cd.get("current_h", 0)) == held_paces and int(held_cd.get("hold", 0)) == 1
-		and held_st.get_height(held) == held_paces,
+		and held_fx.state.get_height(held_fx.mover) == held_paces,
 		"h %d of %d, hold %d, at %s" % [int(held_cd.get("current_h", 0)), held_paces,
-			int(held_cd.get("hold", 0)), str(held_st.pos3(held))])
-	var held_pool: int = held_st.get_pace_pool(held)
-	var hold_lines: Array[String] = MovementExecutor.execute_climb(held, held_dec, "Climb", held_st)
-	held_cd = held_st.get_climbing_data(held)
+			int(held_cd.get("hold", 0)), str(held_fx.state.pos3(held_fx.mover))])
+	var held_pool: int = held_fx.state.get_pace_pool(held_fx.mover)
+	var hold_lines: Array[String] = ClimbExecutor.execute_climb(held_fx.mover, held_dec, "Climb", held_fx.state)
+	held_cd = held_fx.state.get_climbing_data(held_fx.mover)
 	TestFixtures.check(res, "roof_climb a second held turn costs no pace and keeps the climb",
-		hold_lines.is_empty() and held_st.get_pace_pool(held) == held_pool
-		and int(held_cd.get("hold", 0)) == 2 and ConstStates.has_state(held, ConstStates.CLIMBING)
-		and held_st.pos3(held) == base,
-		"%d line(s), pool %d -> %d, hold %d" % [hold_lines.size(), held_pool, held_st.get_pace_pool(held),
+		hold_lines.is_empty() and held_fx.state.get_pace_pool(held_fx.mover) == held_pool
+		and int(held_cd.get("hold", 0)) == 2 and ConstStates.has_state(held_fx.mover, ConstStates.CLIMBING)
+		and held_fx.state.pos3(held_fx.mover) == base,
+		"%d line(s), pool %d -> %d, hold %d" % [hold_lines.size(), held_pool, held_fx.state.get_pace_pool(held_fx.mover),
 			int(held_cd.get("hold", 0))])
-	var drop_lines: Array[String] = MovementExecutor.execute_climb(held, held_dec, "Climb", held_st)
+	var drop_lines: Array[String] = ClimbExecutor.execute_climb(held_fx.mover, held_dec, "Climb", held_fx.state)
 	TestFixtures.check(res, "roof_climb a third held turn ends the climb at the base at no cost",
 		drop_lines.size() == 1 and drop_lines[0].contains("drops back")
-		and not ConstStates.has_state(held, ConstStates.CLIMBING) and held_st.pos3(held) == base
-		and held_st.get_height(held) == 0 and held_st.get_climbing_data(held).is_empty()
-		and held_st.get_pace_pool(held) == held_pool and not held_st.move_goals.has(held)
-		and not held_st.move_targets.has(held) and not held_st.roof_posts.has(held),
+		and not ConstStates.has_state(held_fx.mover, ConstStates.CLIMBING) and held_fx.state.pos3(held_fx.mover) == base
+		and held_fx.state.get_height(held_fx.mover) == 0 and held_fx.state.get_climbing_data(held_fx.mover).is_empty()
+		and held_fx.state.get_pace_pool(held_fx.mover) == held_pool and not held_fx.state.move_goals.has(held_fx.mover)
+		and not held_fx.state.move_targets.has(held_fx.mover) and not held_fx.state.roof_posts.has(held_fx.mover),
 		"%d line(s), climbing %s, h %d, at %s, pool %d" % [drop_lines.size(),
-			str(ConstStates.has_state(held, ConstStates.CLIMBING)), held_st.get_height(held),
-			str(held_st.pos3(held)), held_st.get_pace_pool(held)])
+			str(ConstStates.has_state(held_fx.mover, ConstStates.CLIMBING)), held_fx.state.get_height(held_fx.mover),
+			str(held_fx.state.pos3(held_fx.mover)), held_fx.state.get_pace_pool(held_fx.mover)])
 
 
 #A landing that clears while the climber waits is taken on the turn after it opens.
 static func _check_climb_clear(res: Dictionary, house: BattlefieldArea, base: Vector3i) -> void:
-	var pat_fx: Dictionary = _climb_setup(house, "Patient Climber", "Patient Foe", base, "Roof Sitter")
-	var patient: MercenaryData = pat_fx["mover"] as MercenaryData
-	var sitter: MercenaryData = pat_fx["mate"] as MercenaryData
-	var pat_st: BattleState = pat_fx["state"] as BattleState
-	var pat_up: Dictionary = pat_fx["found"] as Dictionary
-	var pat_link: Dictionary = pat_fx["link"] as Dictionary
-	var pat_top: Vector3i = pat_link.get("top", Vector3i(-1, -1, -1)) as Vector3i
-	var pat_dec: Dictionary = _climb_dec(pat_up, false)
-	pat_st.set_pace_pool(patient, 50)
-	MovementExecutor.execute_climb(patient, pat_dec, "Climb", pat_st)
-	pat_st.set_pos3(sitter, pat_top)
-	MovementExecutor.execute_climb(patient, pat_dec, "Climb", pat_st)
-	pat_st.set_pos3(sitter, Vector3i(8, 8, 1))
-	MovementExecutor.execute_climb(patient, pat_dec, "Climb", pat_st)
+	var pat_fx: ClimbFx = _climb_setup(house, "Patient Climber", "Patient Foe", base, "Roof Sitter")
+	var pat_top: Vector3i = pat_fx.link.get("top", Vector3i(-1, -1, -1)) as Vector3i
+	var pat_dec: Dictionary = pat_fx.dec(false)
+	pat_fx.state.set_pace_pool(pat_fx.mover, 50)
+	ClimbExecutor.execute_climb(pat_fx.mover, pat_dec, "Climb", pat_fx.state)
+	pat_fx.state.set_pos3(pat_fx.mate, pat_top)
+	ClimbExecutor.execute_climb(pat_fx.mover, pat_dec, "Climb", pat_fx.state)
+	pat_fx.state.set_pos3(pat_fx.mate, Vector3i(8, 8, 1))
+	ClimbExecutor.execute_climb(pat_fx.mover, pat_dec, "Climb", pat_fx.state)
 	TestFixtures.check(res, "roof_climb a top that clears during a hold is taken on the next turn",
-		pat_st.pos3(patient) == pat_top and pat_st.get_height(patient) == 0
-		and not ConstStates.has_state(patient, ConstStates.CLIMBING),
-		"at %s want %s, climbing %s" % [str(pat_st.pos3(patient)), str(pat_top),
-			str(ConstStates.has_state(patient, ConstStates.CLIMBING))])
+		pat_fx.state.pos3(pat_fx.mover) == pat_top and pat_fx.state.get_height(pat_fx.mover) == 0
+		and not ConstStates.has_state(pat_fx.mover, ConstStates.CLIMBING),
+		"at %s want %s, climbing %s" % [str(pat_fx.state.pos3(pat_fx.mover)), str(pat_top),
+			str(ConstStates.has_state(pat_fx.mover, ConstStates.CLIMBING))])
 
 
 #A down link swings the climber to the street, a survivable drop is left to movement, and a fall hurts.
 static func _check_climb_down(res: Dictionary, house: BattlefieldArea) -> void:
 	var two: BattlefieldArea = _edge_map([[Rect2i(4, 4, 8, 8), [0, 1]]])
 	var ledge := Vector3i(4, 6, 2)
-	var down_fx: Dictionary = _climb_setup(two, "Roof Dropper", "Street Foe", ledge, "", STREET_FOE)
-	var dropper: MercenaryData = down_fx["mover"]
-	var down_st: BattleState = down_fx["state"]
-	var down: Dictionary = down_fx["found"]
-	var down_link: Dictionary = down_fx["link"]
-	var down_to: Vector3i = down_link.get("to", Vector3i(-1, -1, -1)) as Vector3i
-	var down_paces: int = int(down_link.get("paces", 0))
-	var down_dec: Dictionary = _climb_dec(down, true)
-	down_st.set_pace_pool(dropper, 50)
-	MovementExecutor.execute_climb(dropper, down_dec, "Climb", down_st)
-	var swung: bool = down_st.pos3(dropper) == down_to \
-		and down_st.get_height(dropper) == down_paces - 1
-	MovementExecutor.execute_climb(dropper, down_dec, "Climb", down_st)
+	var down_fx: ClimbFx = _climb_setup(two, "Roof Dropper", "Street Foe", ledge, "", STREET_FOE)
+	var down_to: Vector3i = down_fx.link.get("to", Vector3i(-1, -1, -1)) as Vector3i
+	var down_paces: int = int(down_fx.link.get("paces", 0))
+	var down_dec: Dictionary = down_fx.dec(true)
+	down_fx.state.set_pace_pool(down_fx.mover, 50)
+	ClimbExecutor.execute_climb(down_fx.mover, down_dec, "Climb", down_fx.state)
+	var swung: bool = down_fx.state.pos3(down_fx.mover) == down_to \
+		and down_fx.state.get_height(down_fx.mover) == down_paces - 1
+	ClimbExecutor.execute_climb(down_fx.mover, down_dec, "Climb", down_fx.state)
 	TestFixtures.check(res, "roof_climb a down link lands the climber and lowers it",
-		bool(down.get("down", false)) and down_paces >= 4 and swung
-		and down_st.get_height(dropper) == 0
-		and not ConstStates.has_state(dropper, ConstStates.CLIMBING),
-		"%d pace(s), swung %s, h %d" % [down_paces, str(swung), down_st.get_height(dropper)])
+		bool(down_fx.found.get("down", false)) and down_paces >= 4 and swung
+		and down_fx.state.get_height(down_fx.mover) == 0
+		and not ConstStates.has_state(down_fx.mover, ConstStates.CLIMBING),
+		"%d pace(s), swung %s, h %d" % [down_paces, str(swung), down_fx.state.get_height(down_fx.mover)])
 
-	var shallow_fx: Dictionary = _climb_setup(house, "Low Dropper", "Low Foe", Vector3i(4, 6, 1), "",
+	var shallow_fx: ClimbFx = _climb_setup(house, "Low Dropper", "Low Foe", Vector3i(4, 6, 1), "",
 		STREET_FOE)
-	var shallow_found: Dictionary = shallow_fx["found"]
 	TestFixtures.check(res, "roof_climb a drop the walker survives is left to movement",
-		shallow_found.is_empty() and house.drop_links.has(Vector3i(4, 6, 1)),
-		"%d key(s), table %s" % [shallow_found.size(), str(house.drop_links.has(Vector3i(4, 6, 1)))])
+		shallow_fx.found.is_empty() and house.drop_links.has(Vector3i(4, 6, 1)),
+		"%d key(s), table %s" % [shallow_fx.found.size(), str(house.drop_links.has(Vector3i(4, 6, 1)))])
 
-	var fall_fx: Dictionary = _climb_setup(two, "Wall Faller", "Fall Foe", ledge, "", STREET_FOE)
-	var faller: MercenaryData = fall_fx["mover"]
-	var fall_st: BattleState = fall_fx["state"]
-	var fall_found: Dictionary = fall_fx["found"]
-	var fall_link: Dictionary = fall_fx["link"]
-	var fall_dec: Dictionary = _climb_dec(fall_found, true)
-	fall_st.set_pace_pool(faller, 50)
-	MovementExecutor.execute_climb(faller, fall_dec, "Climb", fall_st)
-	var left: int = int(fall_link.get("paces", 0)) - 1
-	var fall_lines: Array[String] = FallResolver.fall_from_wall(faller, fall_st)
+	var fall_fx: ClimbFx = _climb_setup(two, "Wall Faller", "Fall Foe", ledge, "", STREET_FOE)
+	var fall_dec: Dictionary = fall_fx.dec(true)
+	fall_fx.state.set_pace_pool(fall_fx.mover, 50)
+	ClimbExecutor.execute_climb(fall_fx.mover, fall_dec, "Climb", fall_fx.state)
+	var left: int = int(fall_fx.link.get("paces", 0)) - 1
+	var fall_lines: Array[String] = FallResolver.fall_from_wall(fall_fx.mover, fall_fx.state)
 	TestFixtures.check(res, "roof_climb a down climber falls the height still under it",
 		left > 0 and not fall_lines.is_empty() and fall_lines[0].contains("falls %d Pace" % left)
-		and fall_st.get_height(faller) == 0
-		and not ConstStates.has_state(faller, ConstStates.CLIMBING),
+		and fall_fx.state.get_height(fall_fx.mover) == 0
+		and not ConstStates.has_state(fall_fx.mover, ConstStates.CLIMBING),
 		"%d line(s) for %d pace(s)" % [fall_lines.size(), left])
 
 
@@ -1178,12 +1155,12 @@ static func _check_climb_window(res: Dictionary) -> void:
 	var foe_pos := Vector3i(7, 6, 2)
 	var vaulter: MercenaryData = _climber("Window Vaulter", 2)
 	var win_foe: MercenaryData = _climber("Window Foe")
-	var open_st: BattleState = _seat(open_win, vaulter, vault_pos, win_foe, foe_pos)
+	var open_st: BattleState = TestFixtures.seat_pair(open_win, vaulter, vault_pos, win_foe, foe_pos)
 	var through: Dictionary = ClimbAction.find_target(vaulter, open_st)
 	var through_link: Dictionary = through.get("link", {}) as Dictionary
 	var shut_vaulter: MercenaryData = _climber("Window Squeezer", 2)
 	var shut_foe: MercenaryData = _climber("Shut Foe")
-	var shut_st: BattleState = _seat(shut_win, shut_vaulter, vault_pos, shut_foe, foe_pos)
+	var shut_st: BattleState = TestFixtures.seat_pair(shut_win, shut_vaulter, vault_pos, shut_foe, foe_pos)
 	var shut: Dictionary = ClimbAction.find_target(shut_vaulter, shut_st)
 	TestFixtures.check(res, "roof_climb a broken upper window is climbed back up",
 		not through_link.is_empty() and String(through_link.get("kind", "")) == "window"
@@ -1220,7 +1197,7 @@ static func _climb_pair(path: Array[Vector3i], field: BattlefieldArea) -> Array[
 #A climber with climb values plans a route over a wall link; a plain mover and a flyer do not.
 static func _check_route_plan(res: Dictionary, house: BattlefieldArea, rect: Rect2i,
 	climber: MercenaryData, st: BattleState, start: Vector3i, roof: Vector3i) -> Dictionary:
-	PathCost.set_mover_doors(climber, st)
+	MoverRouting.set_mover_doors(climber, st)
 	var up: Array[Vector3i] = Pathfinder.find_path(start, roof, house, {}, 2.0)
 	#Every edge cell owns a climb link, so the foot and top come from the route, never from the map.
 	var pair: Array[Vector3i] = _climb_pair(up, house)
@@ -1232,13 +1209,13 @@ static func _check_route_plan(res: Dictionary, house: BattlefieldArea, rect: Rec
 		and house.is_roof_footing(Vector2i(ledge_top.x, ledge_top.y), ledge_top.z),
 		"%d cell(s), foot %s, top %s" % [up.size(), str(foot), str(ledge_top)])
 
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 	var flat: Array[Vector3i] = Pathfinder.find_path(start, roof, house, {}, 2.0)
 	TestFixtures.check(res, "roof_route a mover that never set its climb values gets no route",
 		flat.is_empty(), "%d cell(s)" % flat.size())
 
 	var fly_plain: Array[Vector3i] = Pathfinder.find_path(start, roof, house, {}, 2.0, true)
-	PathCost.set_mover_doors(climber, st)
+	MoverRouting.set_mover_doors(climber, st)
 	var fly_climb: Array[Vector3i] = Pathfinder.find_path(start, roof, house, {}, 2.0, true)
 	TestFixtures.check(res, "roof_route a flyer takes the same route whatever its climb stat",
 		not fly_plain.is_empty() and fly_plain == fly_climb,
@@ -1255,16 +1232,16 @@ static func _check_route_walk(res: Dictionary, house: BattlefieldArea, climber: 
 	var ledge_top: Vector3i = plan["top"] as Vector3i
 	var traversed: Array[Vector3i] = [start]
 	var cost_at: Array[int] = [0]
-	var harm_at: Array[int] = []
-	var body_at: Array[int] = []
-	var harms: Array[Dictionary] = []
-	var lines: Array[String] = []
-	var empty: Dictionary = {}
-	var buy: Dictionary = {"action_name": "Move Close", "left": 0, "reserve": 0, "bought": 0,
-		"pool_start": 40, "why": ""}
-	var walk: Dictionary = MovementExecutor._walk_path(climber, st, house, up, 0, 40, start, 0,
-		roof, empty, 2.0, false, true, 1, empty, false, traversed, cost_at, harm_at, body_at,
-		harms, lines, buy)
+	var ctx := MovementExecutor.WalkContext.new()
+	ctx.merc = climber
+	ctx.state = st
+	ctx.field = house
+	ctx.goal = roof
+	ctx.fall_tolerance = 2.0
+	ctx.traversed = traversed
+	ctx.cost_at = cost_at
+	ctx.buy = {"action_name": "Move Close", "left": 0, "reserve": 0, "bought": 0, "pool_start": 40, "why": ""}
+	var walk: Dictionary = MoveWalk._walk(ctx, up, 0, 40, start, 0, false)
 	var route: Dictionary = walk["climb_route"] as Dictionary
 	var route_link: Dictionary = route.get("link", {}) as Dictionary
 	var stopped: Vector3i = walk["last"] as Vector3i
@@ -1287,8 +1264,8 @@ static func _check_route_walk(res: Dictionary, house: BattlefieldArea, climber: 
 
 	var dec: Dictionary = _climb_dec(routed, false)
 	st.set_pace_pool(climber, 50)
-	MovementExecutor.execute_climb(climber, dec, "Climb", st)
-	MovementExecutor.execute_climb(climber, dec, "Climb", st)
+	ClimbExecutor.execute_climb(climber, dec, "Climb", st)
+	ClimbExecutor.execute_climb(climber, dec, "Climb", st)
 	TestFixtures.check(res, "roof_route the recorded climb lands the walker on the link top",
 		st.pos3(climber) == ledge_top and st.get_height(climber) == 0
 		and not ConstStates.has_state(climber, ConstStates.CLIMBING),
@@ -1309,12 +1286,12 @@ static func _check_route_drop_cost(res: Dictionary, two: BattlefieldArea,
 	frail.current_hp = 4
 	var hale: MercenaryData = _climber("Hale Dropper")
 	hale.current_hp = 60
-	var down_st: BattleState = _climb_state(two, [frail, hale], [])
+	var down_st: BattleState = TestFixtures.bare_state(two, [frail, hale], [])
 	down_st.set_pos3(frail, ledge)
 	down_st.set_pos3(hale, Vector3i(6, 6, 2))
-	PathCost.set_mover_doors(hale, down_st)
+	MoverRouting.set_mover_doors(hale, down_st)
 	var fall_cost: int = PathCost.cell_pace_cost(ledge, land, two, {}, 2.0)
-	PathCost.set_mover_doors(frail, down_st)
+	MoverRouting.set_mover_doors(frail, down_st)
 	var climb_cost: int = PathCost.cell_pace_cost(ledge, land, two, {}, 2.0)
 	TestFixtures.check(res, "roof_route a drop that would hurt is priced as a down climb",
 		land_paces > 0 and climb_cost == 1 + land_paces
@@ -1328,7 +1305,7 @@ static func _check_route_approach(res: Dictionary, house: BattlefieldArea, start
 	roof: Vector3i) -> void:
 	var seeker: MercenaryData = _climber("Route Seeker")
 	var perch: MercenaryData = _climber("Route Perch")
-	var app_st: BattleState = _seat(house, seeker, start, perch, roof)
+	var app_st: BattleState = TestFixtures.seat_pair(house, seeker, start, perch, roof)
 	var approach: Vector3i = PathTargeter.best_approach_cell(seeker, perch, app_st)
 	TestFixtures.check(res, "roof_route a melee climber approaches an enemy on the roof",
 		approach != PathTargeter.NO_CELL and approach.z == roof.z
@@ -1340,7 +1317,7 @@ static func _check_route_approach(res: Dictionary, house: BattlefieldArea, start
 static func _check_route_pending(res: Dictionary, house: BattlefieldArea,
 	route_link: Dictionary, start: Vector3i, foot: Vector3i) -> void:
 	var kept: MercenaryData = _climber("Route Keeper")
-	var keep_st: BattleState = _climb_state(house, [kept], [])
+	var keep_st: BattleState = TestFixtures.bare_state(house, [kept], [])
 	keep_st.set_pos3(kept, foot)
 	keep_st.set_climb_route(kept, route_link, false, foot)
 	var held_route: bool = not keep_st.climb_route(kept).is_empty()
@@ -1359,8 +1336,8 @@ static func _check_route_no_stat(res: Dictionary, house: BattlefieldArea, start:
 	var plain: MercenaryData = _climber("Route Plain")
 	plain.stats["climb"] = 0
 	var plain_foe: MercenaryData = _climber("Route Plain Foe")
-	var plain_st: BattleState = _seat(house, plain, start, plain_foe, roof)
-	PathCost.set_mover_doors(plain, plain_st)
+	var plain_st: BattleState = TestFixtures.seat_pair(house, plain, start, plain_foe, roof)
+	MoverRouting.set_mover_doors(plain, plain_st)
 	var plain_up: Array[Vector3i] = Pathfinder.find_path(start, roof, house, {}, 2.0)
 	var plain_pair: Array[Vector3i] = _climb_pair(plain_up, house)
 	var plain_link: Dictionary = PathCost.climb_link(plain_pair[0], plain_pair[1], house)
@@ -1368,7 +1345,7 @@ static func _check_route_no_stat(res: Dictionary, house: BattlefieldArea, start:
 	var plain_cost: int = PathCost.cell_pace_cost(plain_pair[0], plain_pair[1], house, {}, 2.0)
 	TestFixtures.check(res, "roof_route a mover with no climb stat climbs at its pace per move",
 		not plain_up.is_empty() and plain_up[plain_up.size() - 1] == roof and pp > 1
-		and not plain_link.is_empty() and PathCost.climb_pace == pp
+		and not plain_link.is_empty() and MoverRouting.climb_pace == pp
 		and plain_cost == 1 + int(plain_link["paces"]) * pp,
 		"%d cell(s), edge %d, pace %d" % [plain_up.size(), plain_cost, pp])
 
@@ -1381,7 +1358,7 @@ static func _check_route_arm(res: Dictionary, house: BattlefieldArea, foot: Vect
 	var footer: MercenaryData = _climber("Route Footer")
 	footer.current_ap = 12
 	var foot_foe: MercenaryData = _climber("Route Foot Foe")
-	var foot_st: BattleState = _seat(house, footer, foot, foot_foe, Vector3i(8, 6, 1))
+	var foot_st: BattleState = TestFixtures.seat_pair(house, footer, foot, foot_foe, Vector3i(8, 6, 1))
 	var foot_lines: Array[String] = MovementExecutor.execute_move(footer, "Move Close", foot_foe,
 		foot_st, null, 0, -1, false, no_mercs, ledge_top)
 	var foot_row: Dictionary = foot_st.climb_route(footer)
@@ -1390,11 +1367,11 @@ static func _check_route_arm(res: Dictionary, house: BattlefieldArea, foot: Vect
 		and (foot_row["foot"] as Vector3i) == foot and not bool(foot_row["down"]),
 		"%d line(s), route %d key(s)" % [foot_lines.size(), foot_row.size()])
 
-	var ready_ap: bool = MovementExecutor.climb_route_ready(footer, foot_st)
+	var ready_ap: bool = ClimbExecutor.climb_route_ready(footer, foot_st)
 	footer.current_ap = 0
 	footer.excess_ap = 0
 	foot_st.set_pace_pool(footer, 0)
-	var ready_dry: bool = MovementExecutor.climb_route_ready(footer, foot_st)
+	var ready_dry: bool = ClimbExecutor.climb_route_ready(footer, foot_st)
 	TestFixtures.check(res, "roof_route the pending route is ready with AP and not without",
 		ready_ap and not ready_dry, "ap %s, dry %s" % [str(ready_ap), str(ready_dry)])
 
@@ -1416,10 +1393,10 @@ static func _check_route_arm(res: Dictionary, house: BattlefieldArea, foot: Vect
 	var foot_turn: Dictionary = AutoBattle.new_turn(footer, foot_st)
 	var foot_dec: Dictionary = {"type": "move", "action_name": "Move Close", "target": foot_foe,
 		"goal_cell": ledge_top}
-	MovementExecutor.run_move_arm(footer, foot_dec, foot_st, 0, foot_turn)
+	MovementArms.run_move_arm(footer, foot_dec, foot_st, 0, foot_turn)
 	var first_seen: bool = bool(foot_turn.get("climb_foot_seen", false))
 	var first_block: bool = bool(foot_turn["movement_blocked"])
-	MovementExecutor.run_move_arm(footer, foot_dec, foot_st, 0, foot_turn)
+	MovementArms.run_move_arm(footer, foot_dec, foot_st, 0, foot_turn)
 	TestFixtures.check(res, "roof_route the move arm yields one slot to the climb and blocks after it",
 		first_seen and not first_block and bool(foot_turn["movement_blocked"]),
 		"seen %s, blocked %s then %s" % [str(first_seen), str(first_block),
@@ -1435,7 +1412,7 @@ static func _check_route_walk_off(res: Dictionary, two: BattlefieldArea, ledge: 
 	dropper.current_hp = 4
 	dropper.current_ap = 12
 	var drop_foe: MercenaryData = _climber("Route Drop Foe")
-	var drop_st: BattleState = _seat(two, dropper, ledge, drop_foe, Vector3i(0, 20, 0))
+	var drop_st: BattleState = TestFixtures.seat_pair(two, dropper, ledge, drop_foe, Vector3i(0, 20, 0))
 	var drop_walk: Array[String] = MovementExecutor.execute_move(dropper, "Move Close", drop_foe,
 		drop_st, null, 0, -1, false, no_mercs, land)
 	var drop_row: Dictionary = drop_st.climb_route(dropper)
@@ -1444,7 +1421,7 @@ static func _check_route_walk_off(res: Dictionary, two: BattlefieldArea, ledge: 
 		and (drop_row["foot"] as Vector3i) == ledge and bool(drop_row["down"]),
 		"%d line(s), route %d key(s)" % [drop_walk.size(), drop_row.size()])
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 
 
 static func _case_routes(res: Dictionary) -> void:
@@ -1454,7 +1431,7 @@ static func _case_routes(res: Dictionary) -> void:
 	var roof := Vector3i(6, 6, 1)
 	var climber: MercenaryData = _climber("Route Climber")
 	var foe: MercenaryData = _climber("Route Foe")
-	var st: BattleState = _seat(house, climber, start, foe, roof)
+	var st: BattleState = TestFixtures.seat_pair(house, climber, start, foe, roof)
 	var plan: Dictionary = _check_route_plan(res, house, rect, climber, st, start, roof)
 	var foot: Vector3i = plan["foot"] as Vector3i
 	var route_link: Dictionary = _check_route_walk(res, house, climber, foe, st, start,
@@ -1481,9 +1458,9 @@ static func _case_roof_jumps(res: Dictionary) -> void:
 	jumper.stats["parkour"] = 100.0
 	jumper.current_ap = 12
 	var foe: MercenaryData = _climber("Roof Jump Foe")
-	var st: BattleState = _seat(map, jumper, start, foe, Vector3i(0, 20, 0))
-	PathCost.set_mover_doors(jumper, st)
-	var tol: float = PathTargeter.fall_tolerance(jumper)
+	var st: BattleState = TestFixtures.seat_pair(map, jumper, start, foe, Vector3i(0, 20, 0))
+	MoverRouting.set_mover_doors(jumper, st)
+	var tol: float = jumper.fall_tolerance()
 	var edge: Dictionary = PathJump.roof_jump_step(take, land, map, false, 1)
 	var over: Array[Vector3i] = Pathfinder.find_path(start, land, map, {}, tol, false, true)
 	var leapt := Vector3i(-1, -1, -1)
@@ -1523,22 +1500,22 @@ static func _case_roof_jumps(res: Dictionary) -> void:
 		picked == land and act._jump_why == "roof",
 		"picked %s, why %s" % [str(picked), act._jump_why])
 
-	PathCost.set_mover_doors(jumper, st)
+	MoverRouting.set_mover_doors(jumper, st)
 	var up_rows: Array = PathJump.roof_jumps(land, map, 1)
 	TestFixtures.check(res, "roof_xjump a leap onto a roof above the jump stat is refused",
 		up_rows.is_empty(), "%d row(s)" % up_rows.size())
 
-	PathCost.set_mover_doors(foe, st)
+	MoverRouting.set_mover_doors(foe, st)
 	var none_rows: Array = PathJump.roof_jumps(take, map, 1)
 	var none_step: Dictionary = PathJump.roof_jump_step(take, land, map, false, 1)
 	TestFixtures.check(res, "roof_xjump a unit with no jump stat gets no leap edge",
-		PathCost.jump_roofs == 0 and none_rows.is_empty() and none_step.is_empty(),
+		MoverRouting.jump_roofs == 0 and none_rows.is_empty() and none_step.is_empty(),
 		"%d row(s), step %d key(s)" % [none_rows.size(), none_step.size()])
 
 	var tall: BattlefieldArea = _edge_map([[high, [0, 1]], [low, [0]]])
 	tall.roof_span[Vector2i(9, 6)] = Vector2(0.0, 99.0)
 	tall.bump_path_version()
-	PathCost.set_mover_doors(jumper, st)
+	MoverRouting.set_mover_doors(jumper, st)
 	var tall_step: Dictionary = PathJump.roof_jump_step(take, land, tall, false, 1)
 	var clear_step: Dictionary = PathJump.roof_jump_step(take, land, map, false, 1)
 	TestFixtures.check(res, "roof_xjump a taller roof on the line refuses the leap",
@@ -1556,7 +1533,7 @@ static func _case_roof_jumps(res: Dictionary) -> void:
 		held and cleared and st.jump_route(jumper).is_empty(),
 		"held %s, cleared %s" % [str(held), str(cleared)])
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 
 
 #Two flat roofs south of a sealed wall line the street cannot see over and the roofs look past, and
@@ -1575,7 +1552,7 @@ static func _post_map() -> BattlefieldArea:
 #This unit alone against the three enemies in the open, on the post map.
 static func _post_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[MercenaryData],
 		at: Vector3i) -> BattleState:
-	var st: BattleState = _climb_state(map, [unit], foes)
+	var st: BattleState = TestFixtures.bare_state(map, [unit], foes)
 	st.set_pos3(unit, at)
 	for i: int in range(foes.size()):
 		st.set_pos3(foes[i], Vector3i(POST_FOE_X + i, 0, 0))
@@ -1671,7 +1648,7 @@ static func _case_post_score(res: Dictionary) -> void:
 		roofs > 0 and stand_top != east_top and taken.is_empty(),
 		"%d roof link(s), top %s, taken %d key(s)" % [roofs, str(stand_top), taken.size()])
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 
 
 #A synthetic flat roof carrying the objects named, links rebuilt over the finished roof.
@@ -1686,9 +1663,9 @@ static func _obj_map(blocks: Array, shape: String, objects: Array) -> Battlefiel
 static func _ring_cells(part: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var owned: Dictionary = {}
-	for c: Vector2i in (part.get("cells", []) as Array):
+	for c: Vector2i in _cells(part):
 		owned[c] = true
-	for c2: Vector2i in (part.get("cells", []) as Array):
+	for c2: Vector2i in _cells(part):
 		for d: Vector2i in RoofBuilder.DIRS4:
 			if not owned.has(c2 + d):
 				out.append(c2)
@@ -1722,12 +1699,12 @@ static func _check_obj_parapet(res: Dictionary, flat: BattlefieldArea, part: Dic
 	var ring_set: Dictionary = {}
 	for rc: Vector2i in ring:
 		ring_set[rc] = true
-	for cell2: Vector2i in (part.get("cells", []) as Array):
+	for cell2: Vector2i in _cells(part):
 		if ring_set.has(cell2) or flat.get_obs(cell2, level).is_empty():
 			continue
 		inner.append(str(cell2))
 	TestFixtures.check(res, "roof_obj no parapet stands off the edge", inner.is_empty(),
-		TestFixtures.detail(inner, (part.get("cells", []) as Array).size(), "cell(s)"))
+		TestFixtures.detail(inner, _cells(part).size(), "cell(s)"))
 
 	var small: BattlefieldArea = _obj_map([[Rect2i(6, 6, 4, 4), [0]]], "Flat", [])
 	TestFixtures.check(res, "roof_obj a roof under %d cells wide carries no parapet" % RoofObjects.PARAPET_MIN,
@@ -1884,7 +1861,7 @@ static func _check_obj_sheet(res: Dictionary) -> void:
 static func _case_objects(res: Dictionary) -> void:
 	var flat: BattlefieldArea = _obj_map([[Rect2i(4, 4, 8, 8), [0]]], "Flat", [])
 	var part: Dictionary = _first_part(flat)
-	var level: int = int(part.get("level", 0))
+	var level: int = _level(part)
 	var ring: Array[Vector2i] = _ring_cells(part)
 	_check_obj_parapet(res, flat, part, level, ring)
 	var batt: BattlefieldArea = _obj_map([[Rect2i(4, 4, 8, 8), [0]]], "Battlement", [])
@@ -2014,13 +1991,13 @@ static func _check_hut_climb(res: Dictionary, f: BattlefieldArea, top: Vector2i,
 	base: Vector3i) -> void:
 	var climber: MercenaryData = _climber("Hut Climber", 2)
 	var perch: MercenaryData = _climber("Hut Foe")
-	var st: BattleState = _seat(f, climber, base, perch, Vector3i(top.x, top.y, 1))
+	var st: BattleState = TestFixtures.seat_pair(f, climber, base, perch, Vector3i(top.x, top.y, 1))
 	var found: Dictionary = ClimbAction.find_target(climber, st)
 	var link: Dictionary = found.get("link", {}) as Dictionary
 	var dec: Dictionary = _climb_dec(found, false)
 	st.set_pace_pool(climber, 50)
-	MovementExecutor.execute_climb(climber, dec, "Climb", st)
-	MovementExecutor.execute_climb(climber, dec, "Climb", st)
+	ClimbExecutor.execute_climb(climber, dec, "Climb", st)
+	ClimbExecutor.execute_climb(climber, dec, "Climb", st)
 	var want_top: Vector3i = link.get("top", Vector3i(-1, -1, -1)) as Vector3i
 	TestFixtures.check(res, "roof_hut a unit beside the hut climbs the wall onto the roof",
 		not link.is_empty() and String(link.get("kind", "")) == "roof"
@@ -2030,7 +2007,8 @@ static func _check_hut_climb(res: Dictionary, f: BattlefieldArea, top: Vector2i,
 
 	var stander: MercenaryData = _climber("Hut Stander")
 	var below: MercenaryData = _climber("Hut Quarry")
-	var down_st: BattleState = _seat(f, stander, Vector3i(top.x, top.y, 1), below, Vector3i(base.x - 2, base.y, 0))
+	var down_st: BattleState = TestFixtures.seat_pair(f, stander, Vector3i(top.x, top.y, 1), below,
+		Vector3i(base.x - 2, base.y, 0))
 	var down: Dictionary = ClimbAction.find_target(stander, down_st)
 	TestFixtures.check(res, "roof_hut a drop the mover survives is taken over a down climb",
 		not bool(down.get("down", false)),
@@ -2144,11 +2122,11 @@ static func _case_sight(res: Dictionary) -> void:
 		over_ridge.begins_with("roof") and ridge_rise > 1.0,
 		"got '%s' over %s at rise %.2f" % [over_ridge, str(ridge), ridge_rise])
 	var crossing: Array[String] = []
-	for c: Vector2i in (part.get("cells", []) as Array):
+	for c: Vector2i in _cells(part):
 		if not LineOfSight._floor_block(f, c, plane + 2.0, plane - 1.0, 0).begins_with("roof"):
 			crossing.append(str(c))
 	TestFixtures.check(res, "roof_sight a ray that crosses the plane is stopped everywhere",
-		crossing.is_empty(), TestFixtures.detail(crossing, (part.get("cells", []) as Array).size(), "cell(s)"))
+		crossing.is_empty(), TestFixtures.detail(crossing, _cells(part).size(), "cell(s)"))
 
 
 static func _case_disabled(res: Dictionary) -> void:
@@ -2273,7 +2251,7 @@ static func _case_city(res: Dictionary) -> void:
 			bad_owner.append("part %d building %d" % [int(part.get("id", -1)), bid])
 			continue
 		var owner: Rect2i = (map.buildings[bid] as Dictionary)["rect"]
-		if not owner.encloses(part.get("rect", Rect2i()) as Rect2i):
+		if not owner.encloses(_rect(part)):
 			bad_owner.append("part %d %s outside %s" % [int(part.get("id", -1)),
 				str(part.get("rect", Rect2i())), str(owner)])
 	TestFixtures.check(res, "roof_city every part names the building it sits on", bad_owner.is_empty(),
@@ -2419,8 +2397,8 @@ static func _main_part_of(map: BattlefieldArea, bid: int) -> Dictionary:
 static func _highest_cell(area: BattlefieldArea, part: Dictionary) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var top: float = -1.0
-	var level: int = int(part.get("level", 0))
-	for c: Vector2i in (part.get("cells", []) as Array):
+	var level: int = _level(part)
+	for c: Vector2i in _cells(part):
 		var rise: float = float(area.roof_rise.get(Vector3i(c.x, c.y, level), 0.0))
 		if best.x < 0 or rise > top:
 			best = c
@@ -2441,9 +2419,9 @@ static func _main_part(area: BattlefieldArea) -> Dictionary:
 		if best.is_empty():
 			best = part
 			continue
-		var pl: int = int(part.get("level", 0))
+		var pl: int = _level(part)
 		var bl: int = int(best.get("level", 0))
-		var pc: int = (part.get("cells", []) as Array).size()
+		var pc: int = _cells(part).size()
 		var bc: int = (best.get("cells", []) as Array).size()
 		if pl > bl or (pl == bl and pc > bc):
 			best = part
@@ -2462,7 +2440,7 @@ static func _type_at(area: BattlefieldArea, level: int, cell: Vector2i) -> int:
 
 
 static func _d_at(part: Dictionary, cell: Vector2i) -> int:
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
+	var rect: Rect2i = _rect(part)
 	if not rect.has_point(cell):
 		return -1
 	var steps: PackedInt32Array = part.get("d", PackedInt32Array())
@@ -2504,9 +2482,9 @@ static func _level_errors(area: BattlefieldArea) -> Array[String]:
 #Invariants every part keeps whatever its shape: sorted cells, the bounding rect, the steps, max_rise.
 static func _part_errors(area: BattlefieldArea, part: Dictionary) -> Array[String]:
 	var bad: Array[String] = []
-	var cells: Array = part.get("cells", []) as Array
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var level: int = int(part.get("level", 0))
+	var cells: Array = _cells(part)
+	var rect: Rect2i = _rect(part)
+	var level: int = _level(part)
 	var steps: PackedInt32Array = part.get("d", PackedInt32Array())
 	if cells.is_empty():
 		bad.append("no cell")
@@ -2542,8 +2520,8 @@ static func _part_errors(area: BattlefieldArea, part: Dictionary) -> Array[Strin
 #Only the sloping cells of the part are rugged.
 static func _rugged_errors(area: BattlefieldArea, part: Dictionary) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var cells: Array = _cells(part)
 	if cells.is_empty():
 		bad.append("no roof part")
 		return bad
@@ -2558,8 +2536,8 @@ static func _rugged_errors(area: BattlefieldArea, part: Dictionary) -> Array[Str
 #Flat fill: every cell flat, one step, no rise and no rugged mark.
 static func _flat_errors(area: BattlefieldArea, part: Dictionary) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var cells: Array = _cells(part)
 	if cells.is_empty():
 		bad.append("no roof part")
 		return bad
@@ -2574,8 +2552,8 @@ static func _flat_errors(area: BattlefieldArea, part: Dictionary) -> Array[Strin
 #Hip fill: one step per ring inward over 8 neighbours, a peak where no 4 neighbour climbs higher.
 static func _hip_errors(area: BattlefieldArea, part: Dictionary) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var cells: Array = _cells(part)
 	if cells.is_empty():
 		bad.append("no roof part")
 		return bad
@@ -2596,9 +2574,9 @@ static func _hip_errors(area: BattlefieldArea, part: Dictionary) -> Array[String
 #Gable fill: the step counts in from the two eave lines of the cross axis.
 static func _gable_errors(area: BattlefieldArea, part: Dictionary, axis: String) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var rect: Rect2i = _rect(part)
+	var cells: Array = _cells(part)
 	if cells.is_empty():
 		bad.append("no roof part")
 		return bad
@@ -2616,9 +2594,9 @@ static func _gable_errors(area: BattlefieldArea, part: Dictionary, axis: String)
 #Lean fill: the step counts from the low edge up to the high side.
 static func _lean_errors(area: BattlefieldArea, part: Dictionary, high: String) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
-	var cells: Array = part.get("cells", []) as Array
+	var level: int = _level(part)
+	var rect: Rect2i = _rect(part)
+	var cells: Array = _cells(part)
 	if cells.is_empty():
 		bad.append("no roof part")
 		return bad
@@ -2659,12 +2637,12 @@ static func _cell_errors(area: BattlefieldArea, part: Dictionary, cell: Vector2i
 
 #Square of part cells the tower rule asks for: from the front edge inward, at most four steps; empty when none fits.
 static func _block_rect(part: Dictionary, front: String) -> Rect2i:
-	var rect: Rect2i = part.get("rect", Rect2i()) as Rect2i
+	var rect: Rect2i = _rect(part)
 	var side: int = RoofBuilder.TOWER_SIDE
 	if rect.size.x < side or rect.size.y < side:
 		return Rect2i()
 	var owned: Dictionary = {}
-	for c: Vector2i in (part.get("cells", []) as Array):
+	for c: Vector2i in _cells(part):
 		owned[c] = true
 	var half: int = int(side / 2.0)
 	var cx: int = rect.position.x + int(rect.size.x / 2.0)
@@ -2696,10 +2674,10 @@ static func _block_rect(part: Dictionary, front: String) -> Rect2i:
 static func _block_errors(area: BattlefieldArea, part: Dictionary, height: float,
 		front: String) -> Array[String]:
 	var bad: Array[String] = []
-	var level: int = int(part.get("level", 0))
+	var level: int = _level(part)
 	var want: Rect2i = _block_rect(part, front)
 	var solids: Array[Vector2i] = []
-	for c: Vector2i in (part.get("cells", []) as Array):
+	for c: Vector2i in _cells(part):
 		if _type_at(area, level, c) == RoofBuilder.SOLID:
 			solids.append(c)
 	if solids.size() != want.size.x * want.size.y:
@@ -2767,7 +2745,7 @@ static func _check_gable(res: Dictionary, area: BattlefieldArea, label: String, 
 	TestFixtures.check(res, label,
 		String(part.get("axis", "")) == axis and peaks == want_peaks and errs.is_empty(),
 		"axis %s want %s, %d of %d peak(s); %s" % [String(part.get("axis", "")), axis, peaks,
-			want_peaks, TestFixtures.detail(errs, (part.get("cells", []) as Array).size(), "cell(s)")])
+			want_peaks, TestFixtures.detail(errs, _cells(part).size(), "cell(s)")])
 
 
 #Every roof cell but a solid block carries footing, and the roof level answers as a floor of the map.
@@ -2802,8 +2780,8 @@ static func _entry_errors(area: BattlefieldArea, cell: Vector2i, level: int, wan
 
 
 static func _kind_cell(area: BattlefieldArea, part: Dictionary, kind: int) -> Vector2i:
-	var level: int = int(part.get("level", 0))
-	for c: Vector2i in (part.get("cells", []) as Array):
+	var level: int = _level(part)
+	for c: Vector2i in _cells(part):
 		if _type_at(area, level, c) != kind or not area.get_obs(c, level).is_empty():
 			continue
 		return c
@@ -2825,8 +2803,8 @@ static func _open_floor_cell(area: BattlefieldArea) -> Vector2i:
 
 #First sloping cell of the part that no stair run shares; (-1, -1) when the part holds none.
 static func _slope_cell(area: BattlefieldArea, part: Dictionary) -> Vector2i:
-	var level: int = int(part.get("level", 0))
-	for c: Vector2i in (part.get("cells", []) as Array):
+	var level: int = _level(part)
+	for c: Vector2i in _cells(part):
 		if _type_at(area, level, c) != RoofBuilder.SLOPE:
 			continue
 		var clear: bool = true
@@ -2862,7 +2840,7 @@ static func _flee_climber(merc_name: String) -> MercenaryData:
 #still runs, so a fleeing unit never stands still on a roof.
 static func _case_flee_roof(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 	FleeSystem.reset()
 	var two: BattlefieldArea = _edge_map([[Rect2i(4, 4, 8, 8), [0, 1]]])
 	var ledge := Vector3i(4, 6, 2)
@@ -2876,7 +2854,7 @@ static func _case_flee_roof(res: Dictionary) -> void:
 	_check_flee_idle(res, two)
 	_check_flee_leap(res)
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 	FleeSystem.reset()
 
 
@@ -2894,8 +2872,8 @@ static func _check_flee_recorded_climb(res: Dictionary, two: BattlefieldArea, le
 	var no_mercs: Array[MercenaryData] = []
 	var runner: MercenaryData = _flee_climber("Flee Dropper")
 	var foe: MercenaryData = _climber("Flee Dropper Foe")
-	var st: BattleState = _seat(two, runner, ledge, foe, FLEE_FOE)
-	FleeSystem.begin_battle(st)
+	var st: BattleState = TestFixtures.seat_pair(two, runner, ledge, foe, FLEE_FOE)
+	FleeSystem.begin_battle()
 	var pre: Array[String] = MovementExecutor.execute_move(runner, "Move Close", foe, st, null, 0,
 		-1, false, no_mercs, _flee_land(link))
 	var recorded: bool = not st.climb_route(runner).is_empty()
@@ -2912,10 +2890,10 @@ static func _check_flee_wall_finish(res: Dictionary, two: BattlefieldArea, ledge
 	MovementExecutor.clear_caches()
 	var cont: MercenaryData = _flee_climber("Flee Wall")
 	var cfoe: MercenaryData = _climber("Flee Wall Foe")
-	var cst: BattleState = _seat(two, cont, ledge, cfoe, FLEE_FOE)
-	FleeSystem.begin_battle(cst)
+	var cst: BattleState = TestFixtures.seat_pair(two, cont, ledge, cfoe, FLEE_FOE)
+	FleeSystem.begin_battle()
 	cst.set_pace_pool(cont, 1)
-	var init_lines: Array[String] = MovementExecutor.execute_climb(cont, _flee_down_dec(link), "Climb", cst)
+	var init_lines: Array[String] = ClimbExecutor.execute_climb(cont, _flee_down_dec(link), "Climb", cst)
 	var started: bool = ConstStates.has_state(cont, ConstStates.CLIMBING)
 	var mid_h: int = cst.get_height(cont)
 	var cont_lines: Array[String] = []
@@ -2932,10 +2910,10 @@ static func _check_flee_wall_hang(res: Dictionary, two: BattlefieldArea, ledge: 
 	MovementExecutor.clear_caches()
 	var stuck: MercenaryData = _flee_climber("Flee Stuck")
 	var sfoe: MercenaryData = _climber("Flee Stuck Foe")
-	var sst: BattleState = _seat(two, stuck, ledge, sfoe, FLEE_FOE)
-	FleeSystem.begin_battle(sst)
+	var sst: BattleState = TestFixtures.seat_pair(two, stuck, ledge, sfoe, FLEE_FOE)
+	FleeSystem.begin_battle()
 	sst.set_pace_pool(stuck, 1)
-	MovementExecutor.execute_climb(stuck, _flee_down_dec(link), "Climb", sst)
+	ClimbExecutor.execute_climb(stuck, _flee_down_dec(link), "Climb", sst)
 	var hung: Vector3i = sst.pos3(stuck)
 	var hung_h: int = sst.get_height(stuck)
 	stuck.current_ap = 0
@@ -2956,10 +2934,10 @@ static func _check_flee_dry(res: Dictionary, two: BattlefieldArea, ledge: Vector
 	dry.current_ap = 0
 	dry.excess_ap = 0
 	var dfoe: MercenaryData = _climber("Flee Dry Foe")
-	var dst: BattleState = _seat(two, dry, ledge, dfoe, FLEE_FOE)
+	var dst: BattleState = TestFixtures.seat_pair(two, dry, ledge, dfoe, FLEE_FOE)
 	dst.set_pace_pool(dry, 0)
 	dst.set_climb_route(dry, link, true, ledge)
-	FleeSystem.begin_battle(dst)
+	FleeSystem.begin_battle()
 	var dry_lines: Array[String] = []
 	FleeMover.run_turn(dry, dst, dry_lines, 0)
 	TestFixtures.check(res, "roof_flee a runner with no AP starts no climb and stays on the ledge",
@@ -2973,8 +2951,8 @@ static func _check_flee_open_ground(res: Dictionary, two: BattlefieldArea) -> vo
 	var walker: MercenaryData = _flee_climber("Flee Walker")
 	walker.current_hp = 20
 	var wfoe: MercenaryData = _climber("Flee Walker Foe")
-	var wst: BattleState = _seat(two, walker, FLEE_STREET, wfoe, FLEE_FAR)
-	FleeSystem.begin_battle(wst)
+	var wst: BattleState = TestFixtures.seat_pair(two, walker, FLEE_STREET, wfoe, FLEE_FAR)
+	FleeSystem.begin_battle()
 	var walk_lines: Array[String] = []
 	FleeMover.run_turn(walker, wst, walk_lines, 0)
 	TestFixtures.check(res, "roof_flee a runner on open ground still walks its turn out",
@@ -2986,7 +2964,7 @@ static func _check_flee_open_ground(res: Dictionary, two: BattlefieldArea) -> vo
 static func _check_flee_idle(res: Dictionary, two: BattlefieldArea) -> void:
 	var idle: MercenaryData = _flee_climber("Flee Idle")
 	var ifoe: MercenaryData = _climber("Flee Idle Foe")
-	var ist: BattleState = _seat(two, idle, FLEE_STREET, ifoe, FLEE_FAR)
+	var ist: BattleState = TestFixtures.seat_pair(two, idle, FLEE_STREET, ifoe, FLEE_FAR)
 	var iturn: Dictionary = AutoBattle.new_turn(idle, ist)
 	var idle_lines: Array[String] = []
 	var idle_climb: bool = FleeMover._continue_climb(idle, ist, idle_lines, iturn)
@@ -2998,7 +2976,7 @@ static func _check_flee_idle(res: Dictionary, two: BattlefieldArea) -> void:
 
 static func _check_flee_leap(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 	var gap: BattlefieldArea = _edge_map([[Rect2i(4, 4, 5, 5), [0, 1]], [Rect2i(10, 4, 5, 5), [0]]])
 	var take := Vector3i(8, 6, 2)
 	var leap_land := Vector3i(10, 6, 1)
@@ -3007,8 +2985,8 @@ static func _check_flee_leap(res: Dictionary) -> void:
 	jumper.stats["jump"] = 2
 	jumper.stats["parkour"] = 100.0
 	var jfoe: MercenaryData = _climber("Flee Jump Foe")
-	var jst: BattleState = _seat(gap, jumper, take, jfoe, FLEE_FOE)
-	FleeSystem.begin_battle(jst)
+	var jst: BattleState = TestFixtures.seat_pair(gap, jumper, take, jfoe, FLEE_FOE)
+	FleeSystem.begin_battle()
 	var bare_landing: Vector3i = JumpAction.routed_landing_for(jumper, jst)
 	jst.set_jump_route(jumper, leap_land, take)
 	var routed_landing: Vector3i = JumpAction.routed_landing_for(jumper, jst)
@@ -3029,15 +3007,15 @@ static func _check_flee_leap(res: Dictionary) -> void:
 #The flood SpawnPlacer._can_leave_roof runs: the caller sets and restores the climb state around it.
 static func _exit_flood(field: BattlefieldArea, passable: Dictionary, roof: Vector3i,
 		merc: MercenaryData) -> ReachSearch:
-	return ReachSearch.create(roof, field, passable, PathTargeter.fall_tolerance(merc),
-		PathTargeter.is_flying(merc), true, int(merc.stats.get("jump", 0)),
+	return ReachSearch.new(roof, field, passable, merc.fall_tolerance(),
+		merc.is_flying(), true, int(merc.stats.get("jump", 0)),
 		int(merc.stats.get("size", 1)), 0)
 
 
 static func _case_spawn_roof(res: Dictionary) -> void:
-	PathCost.set_door_penalty(0)
-	PathCost.set_water_cost(null, null)
-	PathCost.clear_climb()
+	MoverRouting.set_door_penalty(0)
+	MoverRouting.set_water_cost(null, null)
+	MoverRouting.clear_climb()
 	var railed: BattlefieldArea = _obj_map([[Rect2i(4, 4, 8, 8), [0]]], "Flat", [])
 	var bare: BattlefieldArea = _edge_map([[Rect2i(4, 4, 8, 8), [0]]])
 	var level: int = int(_first_part(railed).get("level", 1))
@@ -3062,14 +3040,14 @@ static func _case_spawn_roof(res: Dictionary) -> void:
 	TestFixtures.check(res, "roof_spawn a roof with no rail is open to the same small mover",
 		bare_out, "leaves %s" % str(bare_out))
 
-	var exit_snap: Array = PathCost.climb_snapshot()
-	PathCost.set_climb(small)
+	var exit_snap: Array = MoverRouting.climb_snapshot()
+	MoverRouting.set_climb(small)
 	var off_roof := func(cell: Vector3i) -> bool: return cell.z == 0 and not bare.roof_cells.has(cell)
 	var quick: ReachSearch = _exit_flood(bare, bare_pass, perch, small)
 	var quick_out: bool = quick.ensure_until(SpawnPlacer.ROOF_EXIT_BUDGET, off_roof)
 	var short_exit: ReachSearch = _exit_flood(bare, bare_pass, perch, small)
 	var short_out: bool = short_exit.ensure_until(2, off_roof)
-	PathCost.restore_climb(exit_snap)
+	MoverRouting.restore_climb(exit_snap)
 	TestFixtures.check(res, "roof_spawn the exit flood stops on the first ground cell it settles",
 		quick_out and quick.result.size() < 200 and not short_out,
 		"%d cell(s), under 2 paces %s" % [quick.result.size(), str(short_out)])
@@ -3105,27 +3083,27 @@ static func _case_spawn_roof(res: Dictionary) -> void:
 		para_from.x >= 0 and fly_pace == 1 and walk_pace == -1,
 		"from %s, fly %d, walk %d" % [str(para_from), fly_pace, walk_pace])
 
-	PathCost.link_climbs = true
-	PathCost.climb_pace = 7
-	PathCost.climb_hp = 33
-	PathCost.jump_roofs = 4
-	PathCost.jump_fall = 1.75
-	var snap: Array = PathCost.climb_snapshot()
+	MoverRouting.link_climbs = true
+	MoverRouting.climb_pace = 7
+	MoverRouting.climb_hp = 33
+	MoverRouting.jump_roofs = 4
+	MoverRouting.jump_fall = 1.75
+	var snap: Array = MoverRouting.climb_snapshot()
 	var _probe: bool = SpawnPlacer._can_leave_roof(bare, bare_pass, perch, small)
-	var kept: bool = PathCost.link_climbs == bool(snap[0]) and PathCost.climb_pace == int(snap[1]) \
-		and PathCost.climb_hp == int(snap[2]) and PathCost.jump_roofs == int(snap[3]) \
-		and is_equal_approx(PathCost.jump_fall, float(snap[4]))
-	PathCost.clear_climb()
+	var kept: bool = MoverRouting.link_climbs == bool(snap[0]) and MoverRouting.climb_pace == int(snap[1]) \
+		and MoverRouting.climb_hp == int(snap[2]) and MoverRouting.jump_roofs == int(snap[3]) \
+		and is_equal_approx(MoverRouting.jump_fall, float(snap[4]))
+	MoverRouting.clear_climb()
 	TestFixtures.check(res, "roof_spawn the way down probe hands the climb values back untouched",
-		kept and snap.size() == 5, "pace %d, roofs %d" % [PathCost.climb_pace, PathCost.jump_roofs])
+		kept and snap.size() == 5, "pace %d, roofs %d" % [MoverRouting.climb_pace, MoverRouting.jump_roofs])
 
 	var index: Dictionary = SpawnPlacer.roof_part_index(railed)
 	var missing: Array[String] = []
 	var owned: int = 0
 	for i: int in range(railed.roof_parts.size()):
 		var part: Dictionary = railed.roof_parts[i]
-		var plevel: int = int(part.get("level", 0))
-		for c: Vector2i in (part.get("cells", []) as Array):
+		var plevel: int = _level(part)
+		for c: Vector2i in _cells(part):
 			owned += 1
 			if int(index.get(Vector3i(c.x, c.y, plevel), -1)) != i:
 				missing.append(str(c))
@@ -3137,9 +3115,9 @@ static func _case_spawn_roof(res: Dictionary) -> void:
 #The grown flood: ensure_cells must settle the same costs the whole flood does, stop once the
 #listed cells are in, and leave a repeat call nothing to do.
 static func _case_reach_grow(res: Dictionary) -> void:
-	PathCost.set_door_penalty(0)
-	PathCost.set_water_cost(null, null)
-	PathCost.clear_climb()
+	MoverRouting.set_door_penalty(0)
+	MoverRouting.set_water_cost(null, null)
+	MoverRouting.clear_climb()
 	var map: BattlefieldArea = _edge_map([[Rect2i(4, 4, 8, 8), [0]]])
 	var origin := Vector3i(0, 6, 0)
 	var roof := Vector3i(6, 6, 1)
@@ -3147,9 +3125,9 @@ static func _case_reach_grow(res: Dictionary) -> void:
 	var far_b := Vector3i(SYNTH_DIM - 1, SYNTH_DIM - 1, 0)
 	var listed: Array[Vector3i] = [far_a, far_b, far_a, roof]
 
-	var whole := ReachSearch.create(origin, map, {}, 2.0, false, false, 0, 1, 0)
+	var whole := ReachSearch.new(origin, map, {}, 2.0, false, false, 0, 1, 0)
 	whole.ensure_all()
-	var grown := ReachSearch.create(origin, map, {}, 2.0, false, false, 0, 1, 0)
+	var grown := ReachSearch.new(origin, map, {}, 2.0, false, false, 0, 1, 0)
 	grown.ensure_cells(listed, -1, 6)
 	var off: Array[String] = []
 	for k: Variant in grown.result.keys():
@@ -3161,7 +3139,7 @@ static func _case_reach_grow(res: Dictionary) -> void:
 		and grown.result.size() <= whole.result.size(),
 		TestFixtures.detail(off, grown.result.size(), "cell(s)"))
 
-	var full := ReachSearch.create(origin, map, {}, 2.0, false, false, 0, 1, 0)
+	var full := ReachSearch.new(origin, map, {}, 2.0, false, false, 0, 1, 0)
 	full.ensure_cells(listed, -1, -1)
 	var diff: Array[String] = []
 	for k2: Variant in whole.result.keys():
@@ -3180,7 +3158,7 @@ static func _case_reach_grow(res: Dictionary) -> void:
 		"%d cell(s), sum %d" % [full.result.size(), sum_held])
 
 	var near := Vector3i(0, 10, 0)
-	var stub := ReachSearch.create(origin, map, {}, 2.0, false, false, 0, 1, 0)
+	var stub := ReachSearch.new(origin, map, {}, 2.0, false, false, 0, 1, 0)
 	var dup: Array[Vector3i] = [near, near, near]
 	stub.ensure_cells(dup, -1, 0)
 	TestFixtures.check(res, "roof_reach a listed cell repeated settles once and stops the growth",
@@ -3222,7 +3200,7 @@ static func _budget_map(mode: String) -> BattlefieldArea:
 #The one enemy of the budget map stands north of every wall line it carries.
 static func _budget_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[MercenaryData],
 		at: Vector3i) -> BattleState:
-	var st: BattleState = _climb_state(map, [unit], foes)
+	var st: BattleState = TestFixtures.bare_state(map, [unit], foes)
 	st.set_pos3(unit, at)
 	st.set_pos3(foes[0], BUDGET_FOE)
 	return st
@@ -3238,9 +3216,9 @@ static func _budget_walk(unit: MercenaryData, st: BattleState,
 #The post budget: a climb is taken only when the unit stands on the top in fewer rounds than the
 #walk needs to see a foe, and no candidate costs more than eight Moves of walking and climbing.
 static func _case_post_budget(res: Dictionary) -> void:
-	PathCost.set_door_penalty(0)
-	PathCost.set_water_cost(null, null)
-	PathCost.clear_climb()
+	MoverRouting.set_door_penalty(0)
+	MoverRouting.set_water_cost(null, null)
+	MoverRouting.clear_climb()
 	var walker: MercenaryData = _post_shooter("Budget Walker")
 	var per_move: int = PaceBudget.pace_per_move(walker)
 	_check_budget_open(res, walker, per_move)
@@ -3344,7 +3322,7 @@ static func _check_budget_even(res: Dictionary, per_move: int) -> void:
 		even_row.is_empty() and even_walk == 2 and even_round == 2,
 		"walk round %d, post round %d, %d pace(s)" % [even_walk, even_round, even_total])
 	MovementExecutor.clear_caches()
-	PathCost.clear_climb()
+	MoverRouting.clear_climb()
 
 
 #One Move Close order against the foe; the lines it printed.
@@ -3358,16 +3336,30 @@ static func _marked_blocked(st: BattleState, unit: MercenaryData, foe: Mercenary
 	return (st.movement_blocked.get(unit, {}) as Dictionary).has(foe)
 
 
+#The walker with 6 AP on open ground beside a flyer hovering 4 paces up.
+static func _hover_pair(walker: MercenaryData, flyer: MercenaryData) -> BattleState:
+	walker.current_ap = 6
+	flyer.stats["fly"] = 3
+	var st: BattleState = TestFixtures.seat_pair(TestFixtures.exterior_field(), walker, Vector3i(4, 4, 0), flyer,
+		Vector3i(5, 4, 0))
+	st.set_height(flyer, 4)
+	return st
+
+
+#The walker with 6 AP on open ground beside a unit on a cell raised to the given height.
+static func _perch_pair(walker: MercenaryData, perched: MercenaryData, height: float) -> BattleState:
+	var field: BattlefieldArea = TestFixtures.exterior_field()
+	field.terrain_heights[Vector2i(6, 4)] = height
+	walker.current_ap = 6
+	return TestFixtures.seat_pair(field, walker, Vector3i(5, 4, 0), perched, Vector3i(6, 4, 0))
+
+
 #A walker one cell from a hovering flyer marks it blocked instead of scanning rings every slot.
 static func _case_hover_reach(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
-	var field: BattlefieldArea = TestFixtures.exterior_field()
 	var walker: MercenaryData = _climber("Hover Walker")
-	walker.current_ap = 6
 	var flyer: MercenaryData = _climber("Hover Flyer")
-	flyer.stats["fly"] = 3
-	var st: BattleState = _seat(field, walker, Vector3i(4, 4, 0), flyer, Vector3i(5, 4, 0))
-	st.set_height(flyer, 4)
+	var st: BattleState = _hover_pair(walker, flyer)
 	var hover_lines: Array[String] = _move_close(walker, flyer, st)
 	var marked: bool = _marked_blocked(st, walker, flyer)
 	TestFixtures.check(res, "hover_reach a walker under a hovering flyer marks it blocked and keeps its AP",
@@ -3387,12 +3379,9 @@ static func _case_hover_reach(res: Dictionary) -> void:
 #A walker whose best cell is its own cannot reach a target standing above melee reach.
 static func _case_upper_reach(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
-	var field: BattlefieldArea = TestFixtures.exterior_field()
-	field.terrain_heights[Vector2i(6, 4)] = 4.0
 	var walker: MercenaryData = _climber("Upper Walker")
-	walker.current_ap = 6
 	var perched: MercenaryData = _climber("Upper Perched")
-	var st: BattleState = _seat(field, walker, Vector3i(5, 4, 0), perched, Vector3i(6, 4, 0))
+	var st: BattleState = _perch_pair(walker, perched, 4.0)
 	var up_lines: Array[String] = _move_close(walker, perched, st)
 	var marked: bool = _marked_blocked(st, walker, perched)
 	TestFixtures.check(res, "upper_reach a walker under a perched target marks it blocked and keeps its AP",
@@ -3401,12 +3390,9 @@ static func _case_upper_reach(res: Dictionary) -> void:
 		"%d line(s), marked %s, ap %d, at (%d,%d)" % [up_lines.size(), str(marked), walker.current_ap,
 		st.pos3(walker).x, st.pos3(walker).y])
 	MovementExecutor.clear_caches()
-	var low_field: BattlefieldArea = TestFixtures.exterior_field()
-	low_field.terrain_heights[Vector2i(6, 4)] = 1.0
 	var low_walker: MercenaryData = _climber("Low Walker")
-	low_walker.current_ap = 6
 	var low_perched: MercenaryData = _climber("Low Perched")
-	var low_st: BattleState = _seat(low_field, low_walker, Vector3i(5, 4, 0), low_perched, Vector3i(6, 4, 0))
+	var low_st: BattleState = _perch_pair(low_walker, low_perched, 1.0)
 	_move_close(low_walker, low_perched, low_st)
 	var low_marked: bool = _marked_blocked(low_st, low_walker, low_perched)
 	TestFixtures.check(res, "upper_reach a target one pace up beside the walker is not marked blocked",
@@ -3416,9 +3402,9 @@ static func _case_upper_reach(res: Dictionary) -> void:
 
 #The first shot walk probe leaves no goal, target, far_full or team blocked entry behind.
 static func _case_probe_state(res: Dictionary) -> void:
-	PathCost.set_door_penalty(0)
-	PathCost.set_water_cost(null, null)
-	PathCost.clear_climb()
+	MoverRouting.set_door_penalty(0)
+	MoverRouting.set_water_cost(null, null)
+	MoverRouting.clear_climb()
 	MovementExecutor.clear_caches()
 	var open_map: BattlefieldArea = _budget_map("open")
 	var walker: MercenaryData = _post_shooter("Probe Walker")
@@ -3459,15 +3445,11 @@ static func _case_probe_state(res: Dictionary) -> void:
 #An empty shooter with ammo in hand is held for the round but never marked blocked for good.
 static func _case_reload_reach(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
-	var field: BattlefieldArea = TestFixtures.exterior_field()
 	var archer: MercenaryData = TestFixtures.city_ranged("Empty Archer")
-	archer.current_ap = 6
 	archer.ammo_loaded = 0
 	archer.ammo_inventory = {"Arrow": 3}
 	var flyer: MercenaryData = _climber("Reload Flyer")
-	flyer.stats["fly"] = 3
-	var st: BattleState = _seat(field, archer, Vector3i(4, 4, 0), flyer, Vector3i(5, 4, 0))
-	st.set_height(flyer, 4)
+	var st: BattleState = _hover_pair(archer, flyer)
 	var lines: Array[String] = _move_close(archer, flyer, st)
 	var marked: bool = _marked_blocked(st, archer, flyer)
 	TestFixtures.check(res, "reload_reach an empty archer with arrows under a flyer is held this round only",
@@ -3483,14 +3465,11 @@ static func _case_reload_reach(res: Dictionary) -> void:
 	TestFixtures.check(res, "reload_reach the same archer with no arrows left is marked blocked",
 		dry_marked, "marked %s" % str(dry_marked))
 	MovementExecutor.clear_caches()
-	var up_field: BattlefieldArea = TestFixtures.exterior_field()
-	up_field.terrain_heights[Vector2i(6, 4)] = 4.0
 	var up_archer: MercenaryData = TestFixtures.city_ranged("Empty Perch Archer")
-	up_archer.current_ap = 6
 	up_archer.ammo_loaded = 0
 	up_archer.ammo_inventory = {"Arrow": 2}
 	var perched: MercenaryData = _climber("Reload Perched")
-	var up_st: BattleState = _seat(up_field, up_archer, Vector3i(5, 4, 0), perched, Vector3i(6, 4, 0))
+	var up_st: BattleState = _perch_pair(up_archer, perched, 4.0)
 	var up_lines: Array[String] = _move_close(up_archer, perched, up_st)
 	var up_marked: bool = _marked_blocked(up_st, up_archer, perched)
 	TestFixtures.check(res, "reload_reach an empty archer with arrows under a perched foe is not marked",

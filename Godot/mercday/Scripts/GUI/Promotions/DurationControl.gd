@@ -22,7 +22,7 @@ const CAP_TIP: String = "Long Promos raises this cap"
 const NO_LIMIT: String = "No limit"
 const UP_TO: String = "Up to %d days"
 const INFINITE_TIP: String = "Infinite promos run until you end them"
-#The prototype greys the whole stepper while Infinite stands, not only its glyphs.
+#The whole stepper greys while Infinite stands, not only its glyphs.
 const INFINITE_ALPHA: float = 0.35
 
 @onready var head: HBoxContainer = $Head
@@ -70,7 +70,7 @@ func set_quantity(qty: int) -> void:
 		_apply()
 
 
-#Keeps the quantity inside the cap the new unit allows, the way the prototype does on a pick.
+#Keeps the quantity inside the cap the new unit allows.
 func set_unit(wanted: StringName) -> void:
 	if not is_node_ready():
 		return

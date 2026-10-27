@@ -33,9 +33,7 @@ static func sight_contest(state: BattleState, enemy: MercenaryData, hidden: Merc
 
 #Grace against Notice; a loss raises the alarm.
 static func contest(hidden: MercenaryData, enemy: MercenaryData, unseen_paces: int,
-		state: BattleState, lines: Array[String]) -> bool:
-	if hidden == null or enemy == null:
-		return true
+		state: BattleState, lines: Array[String]) -> void:
 	var a_def: Dictionary = CheckSystem.grace_def(unseen_paces)
 	var b_def: Dictionary = CheckSystem.notice_def()
 	var r: Dictionary = CheckSystem.opposed_check(hidden, enemy, a_def, b_def)
@@ -44,8 +42,7 @@ static func contest(hidden: MercenaryData, enemy: MercenaryData, unseen_paces: i
 		BattleState.colored_name(hidden, state), unseen_paces,
 		BattleState.colored_name(enemy, state), "unseen" if stays else "SPOTTED"])
 	if not stays:
-		_raise_alarm(state, enemy, hidden, lines)
-	return stays
+		_rouse(state, lines, "ALARM: %s spots %s; the dungeon is roused." % [enemy.merc_name, hidden.merc_name])
 
 
 #Raises the alarm and logs the line; false when the alarm was already up.
@@ -63,18 +60,13 @@ static func _rouse(state: BattleState, lines: Array[String], line: String) -> bo
 	return true
 
 
-static func _raise_alarm(state: BattleState, spotter: MercenaryData, spotted: MercenaryData,
-		lines: Array[String]) -> void:
-	_rouse(state, lines, "ALARM: %s spots %s; the dungeon is roused." % [spotter.merc_name, spotted.merc_name])
-
-
 #The hidden merc gives up its cover to strike first; the alarm follows at once.
 static func spring_ambush(state: BattleState, merc: MercenaryData, blocker: MercenaryData,
 		lines: Array[String]) -> void:
 	var line: String = "AMBUSH: %s strikes from hiding at %s; the dungeon is roused." % [
 		merc.merc_name, blocker.merc_name]
 	if _rouse(state, lines, line):
-		state.rescue["ambushes"] = int(state.rescue.get("ambushes", 0)) + 1
+		state.rescue["ambushes"] = int(state.rescue["ambushes"]) + 1
 
 
 static func start_hidden(state: BattleState) -> void:
@@ -99,25 +91,27 @@ static func clear_hidden(state: BattleState) -> void:
 static func enemy_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
 	var role: String = str((rescue["roles"] as Dictionary).get(merc, ""))
+	var moved: bool = false
 	if role == RescueSystem.ROLE_WANDER:
-		_wander(merc, state, lines)
+		moved = _wander(merc, state, lines)
 	elif role == RescueSystem.ROLE_PATROL:
-		_patrol(merc, state, lines)
-	else:
+		moved = _patrol(merc, state, lines)
+	if not moved:
 		lines.append("  %s keeps watch." % BattleState.colored_name(merc, state))
 	RescueStealth.notice_scan(merc, state, lines)
 
 
-static func _wander(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+#False when the merc stays put.
+static func _wander(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
 	var goals: Dictionary = state.rescue["wander_goal"]
 	var goal: Vector3i = goals.get(merc, PathTargeter.NO_CELL) as Vector3i
 	if goal == PathTargeter.NO_CELL or goal == state.pos3(merc):
 		goal = _new_wander_goal(merc, state)
 		goals[merc] = goal
 	if goal == PathTargeter.NO_CELL:
-		lines.append("  %s keeps watch." % BattleState.colored_name(merc, state))
-		return
+		return false
 	RescueWalk.hidden_moves(merc, state, goal, lines, false, 1)
+	return true
 
 
 static func _new_wander_goal(merc: MercenaryData, state: BattleState) -> Vector3i:
@@ -138,18 +132,18 @@ static func _new_wander_goal(merc: MercenaryData, state: BattleState) -> Vector3
 	return options[randi() % options.size()]
 
 
-static func _patrol(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+#False when the merc stays put.
+static func _patrol(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
 	var goals: Dictionary = state.rescue["patrol_goals"]
 	var pair: Array = goals.get(merc, []) as Array
 	if pair.is_empty():
-		lines.append("  %s keeps watch." % BattleState.colored_name(merc, state))
-		return
+		return false
 	var goal: Vector3i = pair[0] as Vector3i
 	if goal == state.pos3(merc) or goal == PathTargeter.NO_CELL:
 		pair.reverse()
 		goals[merc] = pair
 		goal = pair[0] as Vector3i
 	if goal == PathTargeter.NO_CELL or goal == state.pos3(merc):
-		lines.append("  %s keeps watch." % BattleState.colored_name(merc, state))
-		return
+		return false
 	RescueWalk.hidden_moves(merc, state, goal, lines, false, 1)
+	return true

@@ -78,9 +78,10 @@ static func _no_event_schedule(minutes: int) -> ContractScheduler:
 	return ContractScheduler.create(contract_run, minutes, CampaignClock.now())
 
 
-static func _release(team: Array[MercenaryData]) -> void:
+static func _teardown(team: Array[MercenaryData]) -> void:
 	for merc: MercenaryData in team:
 		merc.on_contract = false
+	EventTrigger.missed_respites = 0
 
 
 #Advances the clock in ticks, landing exactly on each due minute, and steps every phase that comes due.
@@ -127,7 +128,7 @@ static func _case_create(res: Dictionary) -> void:
 	TestFixtures.check(res, "create_header", not contract_run.log_lines.is_empty(),
 		"log lines %d" % contract_run.log_lines.size())
 	TestFixtures.check(res, "create_not_done", not scheduler.is_done(), "phase %d" % scheduler.phase)
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 static func _case_phase_order(res: Dictionary) -> void:
@@ -144,13 +145,14 @@ static func _case_phase_order(res: Dictionary) -> void:
 	TestFixtures.check(res, "order_has_event", seen.has(ContractScheduler.Phase.EVENT),
 		"phases %s" % str(seen))
 	var ends_home: bool = not seen.is_empty() and seen[seen.size() - 1] == ContractScheduler.Phase.TRAVEL_BACK
-	TestFixtures.check(res, "order_last_phase", ends_home or scheduler.all_dead,
-		"phases %s all_dead %s" % [str(seen), str(scheduler.all_dead)])
+	var all_dead: bool = contract_run.living_team().is_empty()
+	TestFixtures.check(res, "order_last_phase", ends_home or all_dead,
+		"phases %s all_dead %s" % [str(seen), str(all_dead)])
 	TestFixtures.check(res, "order_verdict",
 		contract_run.verdict != "" and contract_run.contract.status == contract_run.verdict,
 		"verdict %s status %s" % [contract_run.verdict, contract_run.contract.status])
 	var went: bool = TestFixtures.has_line(contract_run.log_lines, "travel out")
-	var came: bool = scheduler.all_dead or TestFixtures.has_line(contract_run.log_lines, "travel back")
+	var came: bool = all_dead or TestFixtures.has_line(contract_run.log_lines, "travel back")
 	TestFixtures.check(res, "order_travel_lines", went and came, "travel lines missing")
 	EventTrigger.missed_respites = 0
 
@@ -167,7 +169,7 @@ static func _case_travel_minutes(res: Dictionary) -> void:
 		"lines %s" % str(contract_run.log_lines.slice(maxi(0, contract_run.log_lines.size() - 3))))
 	TestFixtures.check(res, "travel_next_phase", scheduler.phase == ContractScheduler.Phase.EVENT,
 		"phase %d" % scheduler.phase)
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #A party that signs at 23:00 camps on the spot and only marches once the wake respite has landed.
@@ -177,8 +179,8 @@ static func _case_night(res: Dictionary) -> void:
 	EventTrigger.missed_respites = 0
 	var scheduler: ContractScheduler = _schedule(2, 4, 0)
 	var contract_run: ContractRun = scheduler.run
-	TestFixtures.check(res, "night_suspends", scheduler.phase == ContractScheduler.Phase.NIGHT and scheduler.night_active,
-		"phase %d active %s" % [scheduler.phase, str(scheduler.night_active)])
+	TestFixtures.check(res, "night_suspends", scheduler.phase == ContractScheduler.Phase.NIGHT,
+		"phase %d" % scheduler.phase)
 	TestFixtures.check(res, "night_wakes_at_six", scheduler.next_due() == 30 * HOUR,
 		"due %d" % scheduler.next_due())
 	TestFixtures.check(res, "night_resume_phase", scheduler.resume_phase == ContractScheduler.Phase.TRAVEL_OUT,
@@ -190,8 +192,8 @@ static func _case_night(res: Dictionary) -> void:
 	await scheduler.step()
 	TestFixtures.check(res, "night_line", TestFixtures.has_line(contract_run.log_lines, "night +7 h"),
 		"no night clock line")
-	TestFixtures.check(res, "night_resumes", scheduler.phase == ContractScheduler.Phase.TRAVEL_OUT and not scheduler.night_active,
-		"phase %d active %s" % [scheduler.phase, str(scheduler.night_active)])
+	TestFixtures.check(res, "night_resumes", scheduler.phase == ContractScheduler.Phase.TRAVEL_OUT,
+		"phase %d" % scheduler.phase)
 	TestFixtures.check(res, "night_no_double_wake",
 		scheduler.phase != ContractScheduler.Phase.NIGHT and scheduler.next_due() >= 30 * HOUR,
 		"phase %d due %d" % [scheduler.phase, scheduler.next_due()])
@@ -201,8 +203,7 @@ static func _case_night(res: Dictionary) -> void:
 	TestFixtures.check(res, "night_event_due",
 		scheduler.phase == ContractScheduler.Phase.EVENT and scheduler.next_due() == CampaignClock.now(),
 		"phase %d due %d now %d" % [scheduler.phase, scheduler.next_due(), CampaignClock.now()])
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #Travel that runs into 22:00 stops there and finishes its remaining minutes after the wake.
@@ -236,8 +237,7 @@ static func _case_night_splits_travel(res: Dictionary) -> void:
 		"no full travel delta")
 	TestFixtures.check(res, "split_travel_next_phase", scheduler.phase == ContractScheduler.Phase.EVENT,
 		"phase %d" % scheduler.phase)
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #A gap or closing respite set at start_hour pauses at 22:00, resumes its remaining minutes after the camp and
@@ -275,8 +275,7 @@ static func _night_split(res: Dictionary, tag: String, noun: String, start_hour:
 		"no %s clock line" % noun)
 	TestFixtures.check(res, "split_%s_next_phase" % tag, scheduler.phase == want_next,
 		"phase %d" % scheduler.phase)
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #A 50-hour march camps every night away: 14 h of the first day, then 16 h a day until it lands.
@@ -294,8 +293,7 @@ static func _case_night_every_night(res: Dictionary) -> void:
 	TestFixtures.check(res, "every_night_rolls", EventTrigger.missed_respites == 6,
 		"streak %d" % EventTrigger.missed_respites)
 	TestFixtures.check(res, "every_night_verdict", contract_run.verdict == "Failed", "verdict %s" % contract_run.verdict)
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #One scheduler suspended at the given minute of day 1, inspected without ever being driven.
@@ -303,7 +301,7 @@ static func _camp_at(minute: int) -> ContractScheduler:
 	CampaignClock.reset()
 	CampaignClock.advance(minute)
 	var scheduler: ContractScheduler = _schedule(2, 3, 240)
-	_release(scheduler.run.team)
+	_teardown(scheduler.run.team)
 	return scheduler
 
 
@@ -347,8 +345,7 @@ static func _case_short_night(res: Dictionary) -> void:
 	TestFixtures.check(res, "short_night_arrival", last_arrival == 6 * HOUR + 240 and steps < STEP_CAP,
 		"arrived %d steps %d" % [last_arrival, steps])
 	EventTrigger.forced_d100 = -1
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #A camp pitched at 3:00 rests its whole six hours, so the party only breaks camp at 9:00.
@@ -371,8 +368,7 @@ static func _case_long_night_after_midnight(res: Dictionary) -> void:
 	TestFixtures.check(res, "long_night_rested", _rested_at_night(contract_run), "no rest landed on a full night")
 	TestFixtures.check(res, "long_night_arrival", last_arrival == 9 * HOUR + 240 and steps < STEP_CAP,
 		"arrived %d steps %d" % [last_arrival, steps])
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #Two hours before 6:00 is the exact line between a camp that rests and one that only waits for dawn.
@@ -401,6 +397,7 @@ static func _case_missing_primary(res: Dictionary) -> void:
 	TestFixtures.check(res, "missing_verdict", contract_run.verdict == "Failed", "verdict %s" % contract_run.verdict)
 	TestFixtures.check(res, "missing_travelled_back", TestFixtures.has_line(contract_run.log_lines, "travel back"),
 		"no travel back line")
+	_teardown(contract_run.team)
 
 
 static func _case_all_dead(res: Dictionary) -> void:
@@ -413,18 +410,23 @@ static func _case_all_dead(res: Dictionary) -> void:
 	scheduler.gap_kind = ""
 	scheduler.phase_minutes = CampaignClock.EVENT_GAP_MINUTES
 	scheduler.next_minute = CampaignClock.now() + CampaignClock.EVENT_GAP_MINUTES
+	var death_lines: Array[String] = []
 	for merc: MercenaryData in contract_run.team:
-		merc.is_dead = true
+		BattleStateUpdater.mark_dead(merc, "%s dies" % merc.merc_name, death_lines)
 	CampaignClock.advance_to(scheduler.next_due())
 	await scheduler.step()
 	TestFixtures.check(res, "dead_done", scheduler.is_done(), "phase %d" % scheduler.phase)
-	TestFixtures.check(res, "dead_flag", scheduler.all_dead, "all_dead %s" % str(scheduler.all_dead))
+	var still_out: int = 0
+	for merc: MercenaryData in contract_run.team:
+		if merc.on_contract:
+			still_out += 1
+	TestFixtures.check(res, "dead_flag", still_out == 0, "%d dead mercs still on contract" % still_out)
 	TestFixtures.check(res, "dead_no_travel_back", not TestFixtures.has_line(contract_run.log_lines, "travel back"),
 		"a dead crew marched home")
 	TestFixtures.check(res, "dead_verdict", contract_run.verdict == "Failed", "verdict %s" % contract_run.verdict)
 	for merc: MercenaryData in contract_run.team:
 		merc.is_dead = false
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
 #A stub mishap that always fails, written where ContractLibrary.event finds it; the caller removes the file.
@@ -479,7 +481,7 @@ static func _case_flagged_mishap(res: Dictionary) -> void:
 	TestFixtures.check(res, "sched:flagged_no_primary", flagged.events_run == 1
 		and not TestFixtures.has_line(contract_run.log_lines, "EVENT MISSING")
 		and TestFixtures.has_line(contract_run.log_lines, "travel back"), "events_run %d" % flagged.events_run)
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 	var plain: ContractScheduler = await _mishap_schedule("TEST Plain Slip", "No Such Event")
 	var plain_run: ContractRun = plain.run
 	TestFixtures.check(res, "sched:flagged_unflagged_gap", plain.phase == ContractScheduler.Phase.GAP
@@ -489,7 +491,7 @@ static func _case_flagged_mishap(res: Dictionary) -> void:
 	await plain.step()
 	TestFixtures.check(res, "sched:flagged_unflagged_goes_on", plain.phase == ContractScheduler.Phase.EVENT
 		and plain_run.outcomes.size() == 1, "phase %d outcomes %d" % [plain.phase, plain_run.outcomes.size()])
-	_release(plain_run.team)
+	_teardown(plain_run.team)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(flagged_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(plain_path))
 	EventTrigger.forced_d100 = -1
@@ -514,7 +516,7 @@ static func _travel_lines(lines: Array[String]) -> int:
 	return count
 
 
-#Card 736: a Local run starts at its event, heads home after the primary, never travels and never takes a closing rest.
+#A Local run starts at its event, heads home after the primary, never travels and never takes a closing rest.
 static func _case_local_day(res: Dictionary) -> void:
 	CampaignClock.reset()
 	CampaignClock.advance(10 * HOUR)
@@ -535,10 +537,10 @@ static func _case_local_day(res: Dictionary) -> void:
 	TestFixtures.check(res, "local:day_no_travel_line", _travel_lines(contract_run.log_lines) == 0
 		and TestFixtures.has_line(contract_run.log_lines, ContractManager.LOCAL_LINE),
 		"travel lines %d" % _travel_lines(contract_run.log_lines))
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
-#Card 736: a Local run created at 22:00 camps until 06:00, rests, and never rolls the wilderness trigger.
+#A Local run created at 22:00 camps until 06:00, rests, and never rolls the wilderness trigger.
 static func _case_local_night(res: Dictionary) -> void:
 	CampaignClock.reset()
 	CampaignClock.advance(22 * HOUR)
@@ -561,11 +563,10 @@ static func _case_local_night(res: Dictionary) -> void:
 		and EventTrigger.missed_respites == 3, "streak %d" % EventTrigger.missed_respites)
 	TestFixtures.check(res, "local:night_resumes", scheduler.phase == ContractScheduler.Phase.EVENT
 		and scheduler.next_due() >= 30 * HOUR, "phase %d due %d" % [scheduler.phase, scheduler.next_due()])
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 
 
-#Card 736: a two-event Local run with HP lost takes its gap respite with recovery and no trigger roll.
+#A two-event Local run with HP lost takes its gap respite with recovery and no trigger roll.
 static func _case_local_gap(res: Dictionary) -> void:
 	var path: String = _stub_mishap("TEST Local Slip", false)
 	_morning()
@@ -593,12 +594,11 @@ static func _case_local_gap(res: Dictionary) -> void:
 	TestFixtures.check(res, "local:gap_home", scheduler.is_done() and _travel_lines(contract_run.log_lines) == 0,
 		"done %s phases %s" % [str(scheduler.is_done()), str(seen)])
 	EventTrigger.forced_d100 = -1
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-#Card 736: a Local run made at 21:30 meets 22:00 mid-run, camps with rest and no roll, then resumes its phase.
+#A Local run made at 21:30 meets 22:00 mid-run, camps with rest and no roll, then resumes its phase.
 static func _case_local_midrun_night(res: Dictionary) -> void:
 	var path: String = _stub_mishap("TEST Local Night Slip", false)
 	CampaignClock.reset()
@@ -629,12 +629,11 @@ static func _case_local_midrun_night(res: Dictionary) -> void:
 	TestFixtures.check(res, "local:midrun_resume", scheduler.phase == resume_phase
 		and resume_phase != ContractScheduler.Phase.NIGHT and scheduler.next_due() == 30 * HOUR + resume_minutes,
 		"phase %d resume %d due %d minutes %d" % [scheduler.phase, resume_phase, scheduler.next_due(), resume_minutes])
-	EventTrigger.missed_respites = 0
-	_release(contract_run.team)
+	_teardown(contract_run.team)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-#Card 736: a Local run made past its deadline fails late and goes home at once; one on time starts at its event.
+#A Local run made past its deadline fails late and goes home at once; one on time starts at its event.
 static func _case_local_late(res: Dictionary) -> void:
 	CampaignClock.reset()
 	CampaignClock.advance(10 * HOUR)
@@ -645,7 +644,7 @@ static func _case_local_late(res: Dictionary) -> void:
 	TestFixtures.check(res, "local:late_fails", late.is_done() and late_run.failed_event == ContractManager.LATE_EVENT
 		and _travel_lines(late_run.log_lines) == 0, "done %s failed %s travel lines %d"
 		% [str(late.is_done()), late_run.failed_event, _travel_lines(late_run.log_lines)])
-	_release(late_run.team)
+	_teardown(late_run.team)
 	var on_time_run: ContractRun = _military(_team(2, 5))
 	on_time_run.contract.local = true
 	on_time_run.deadline_minute = CampaignClock.now() + 100 * HOUR
@@ -653,7 +652,7 @@ static func _case_local_late(res: Dictionary) -> void:
 		CampaignClock.now())
 	TestFixtures.check(res, "local:on_time_runs", on_time.phase == ContractScheduler.Phase.EVENT
 		and on_time_run.failed_event == "", "phase %d failed %s" % [on_time.phase, on_time_run.failed_event])
-	_release(on_time_run.team)
+	_teardown(on_time_run.team)
 
 
 #The same contract lands the same phases at the same minutes, tick by the minute or by the shift.
@@ -662,12 +661,7 @@ static func _case_tick_sizes(res: Dictionary) -> void:
 	var coarse: Array[String] = await _seeded_schedule(TICK_SHIFT)
 	TestFixtures.check(res, "tick_step_count", fine.size() == coarse.size() and not fine.is_empty(),
 		"minute %d shift %d" % [fine.size(), coarse.size()])
-	var first_diff: int = -1
-	for i: int in range(mini(fine.size(), coarse.size())):
-		if fine[i] != coarse[i]:
-			first_diff = i
-			break
-	TestFixtures.check(res, "tick_schedule_identical", first_diff < 0,
+	TestFixtures.check(res, "tick_schedule_identical", fine == coarse,
 		"minute %s shift %s" % [str(fine), str(coarse)])
 
 
@@ -676,7 +670,6 @@ static func _seeded_schedule(tick: int) -> Array[String]:
 	var scheduler: ContractScheduler = _no_event_schedule(CampaignClock.TRAVEL_MINUTES)
 	var out: Array[String] = []
 	var seen: Array[int] = []
-	var _steps: int = await _drive(scheduler, tick, seen, 100, out)
-	EventTrigger.missed_respites = 0
-	_release(scheduler.run.team)
+	await _drive(scheduler, tick, seen, 100, out)
+	_teardown(scheduler.run.team)
 	return out

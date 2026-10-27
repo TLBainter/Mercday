@@ -10,7 +10,7 @@ static func find_target(merc: MercenaryData, state: BattleState) -> Vector3i:
 	var field := state.battlefield
 	if field == null:
 		return PathTargeter.NO_CELL
-	PathCost.set_mover_doors(merc, state)
+	MoverRouting.set_mover_doors(merc, state)
 	var pos := state.pos3(merc)
 	var pending: Vector3i = state.pending_interact.get(merc, PathTargeter.NO_CELL) as Vector3i
 	if pending != PathTargeter.NO_CELL and _adjacent(pos, pending) and PathCost.is_shut_door(field, pending):
@@ -19,7 +19,7 @@ static func find_target(merc: MercenaryData, state: BattleState) -> Vector3i:
 	if gate != PathTargeter.NO_CELL:
 		return gate
 	var on_path: Dictionary = {}
-	for cell: Vector3i in MovementExecutor.turn_path(merc):
+	for cell: Vector3i in MovePathSelect.turn_path(merc):
 		on_path[cell] = true
 	if on_path.is_empty():
 		return PathTargeter.NO_CELL

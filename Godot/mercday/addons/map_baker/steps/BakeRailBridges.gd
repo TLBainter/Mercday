@@ -1,11 +1,13 @@
 @tool
 class_name BakeRailBridges extends MapBakeStep
 
-#One truss span per bridge run of rail_profile with panel joints and piers over water (MC:1099-1107).
+#One truss span per bridge run of rail_profile with panel joints and piers over water.
 #rail_bridge_list: {version, count, longest, longest_line, spans: [{line, index, i0, i1, len, y0, y1, n_mid, joints,
-#piers: [{s, x, z, top, bottom}], nation}]}. Joints are offsets along the span from i0; pier s is a line sample position.
+#piers: [{s, x, z, top, bottom}], nation, nations: [{i0, i1, nation}]}]}. Joints are offsets along the span from i0;
+#pier s is a line sample position.
 
 const STAGE := 6
+const HELPER_REV := 1
 const END_W: float = 9.6
 const MID_W: float = 14.4
 const TRUSS_H: float = 14.6
@@ -14,8 +16,6 @@ const PIER_DROP: float = 2.0
 
 
 func _init() -> void:
-	step_name = &"BakeRailBridges"
-	stage = STAGE
 	inputs = PackedStringArray(["rail_profile", "block_nation"])
 	outputs = PackedStringArray(["rail_bridge_list"])
 
@@ -109,7 +109,19 @@ static func _span(line: Dictionary, li: int, i0: int, i1: int, nation: Image) ->
 		piers.append({"s": s, "x": lerpf(pts[2 * a], pts[2 * a + 2], f), "z": lerpf(pts[2 * a + 1], pts[2 * a + 3], f),
 			"top": lerpf(y[a], y[a + 1], f) + 1.0 + TRUSS_LIFT - TRUSS_H, "bottom": wt[k] - PIER_DROP})
 	var mid: int = (i0 + i1) >> 1
-	var nx: int = clampi(int(MapRng.jround(pts[2 * mid])) >> 1, 0, nation.get_width() - 1)
-	var nz: int = clampi(int(MapRng.jround(pts[2 * mid + 1])) >> 1, 0, nation.get_height() - 1)
 	return {"line": String(line["id"]), "index": li, "i0": i0, "i1": i1, "len": len_px, "y0": y[i0], "y1": y[i1],
-		"n_mid": n_mid(len_px), "joints": Array(js), "piers": piers, "nation": nation.get_pixel(nx, nz).r8}
+		"n_mid": n_mid(len_px), "joints": Array(js), "piers": piers,
+		"nation": BakeRail.nation_at(nation, pts[2 * mid], pts[2 * mid + 1]),
+		"nations": nation_runs(pts, i0, i1, nation)}
+
+
+#Nation runs [{i0, i1, nation}] over i0..i1 by segment midpoint (BakeRail pieces rule) for a truss seam split.
+static func nation_runs(pts: PackedFloat32Array, i0: int, i1: int, nation: Image) -> Array:
+	var out: Array = []
+	for i: int in range(i0, i1):
+		var nat: int = BakeRail.segment_nation(nation, pts, i)
+		if out.is_empty() or int(out[-1]["nation"]) != nat:
+			out.append({"i0": i, "i1": i + 1, "nation": nat})
+		else:
+			out[-1]["i1"] = i + 1
+	return out

@@ -52,15 +52,6 @@ const DRAWBACK_TAG: String = "Drawback"
 const TAB_LIFEPATH: String = "Lifepath"
 const TAB_PERKS: String = "Perks"
 const TAB_SKILLS: String = "Skills"
-#MercLocks.TAB_KEYS lists Merc Viewer tabs only; the viewer gates lifepaths as a panel inside the
-#overview tab, keyed K_LIFEPATH. These panes gate on the same keys, so a pane shows what the viewer
-#would show the same guild.
-const PANE_LOCKS: Dictionary = {
-	TAB_LIFEPATH: MercLocks.K_LIFEPATH,
-	TAB_PERKS: MercLocks.K_PERKS,
-	TAB_SKILLS: MercLocks.K_SKILLS,
-}
-
 const PANE_CAPTION: float = 170.0
 const PANE_VALUE: float = 76.0
 #Every change row is a plate of this height, locked or not, so a plan change never reflows the
@@ -193,106 +184,6 @@ func set_time(t: float) -> void:
 	_apply()
 
 
-func clock() -> float:
-	return _clock
-
-
-#Test probe: the change lines on screen, in order.
-func change_rows() -> Array[String]:
-	var out: Array[String] = []
-	for row: Dictionary in _rows:
-		var node: Control = row["node"]
-		if node.visible:
-			out.append(String(row["text"]))
-	return out
-
-
-#Test probe: the record key of every change row, in order; a worded note carries none.
-func row_keys() -> Array[String]:
-	var out: Array[String] = []
-	for row: Dictionary in _rows:
-		out.append(String(row.get("key", "")))
-	return out
-
-
-#Test probe: the MercLocks key of every locked row, one entry each, in row order.
-func locked_keys() -> Array[String]:
-	var out: Array[String] = []
-	for row: Dictionary in _rows:
-		if not bool(row.get("locked", false)):
-			continue
-		var key: String = String(row.get("lock", ""))
-		if key != "" and not out.has(key):
-			out.append(key)
-	return out
-
-
-#Test probe: the lock a row carries, so a suite reads the copy it sells.
-func row_lock(lock_key: String) -> FeatureLock:
-	for row: Dictionary in _rows:
-		if String(row.get("lock", "")) == lock_key:
-			return row.get("gate", null) as FeatureLock
-	return null
-
-
-#Test probe: the laid out size of every change plate, so locked and open rows can be measured.
-func row_sizes() -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	for row: Dictionary in _rows:
-		var node: Control = row["node"]
-		out.append(node.size)
-	return out
-
-
-#Test probe: the pop in scale of every change plate, in row order.
-func row_scales() -> Array[float]:
-	var out: Array[float] = []
-	for row: Dictionary in _rows:
-		var node: Control = row["node"]
-		out.append(node.scale.x)
-	return out
-
-
-func burst_phase() -> float:
-	return burst.phase
-
-
-func burst_shown() -> bool:
-	return burst.visible
-
-
-func badge_punch() -> float:
-	return badge.scale.x
-
-
-#Test probe: the captions of the selected tab's pane.
-func pane_rows() -> Array[String]:
-	var out: Array[String] = []
-	for row: ValueRow in GuiNodes.children_of(pane, ValueRow):
-		out.append(row.caption)
-	return out
-
-
-#Test probe: the MercLocks key of every lock block standing in for rows in the selected pane.
-func pane_locks() -> Array[String]:
-	var out: Array[String] = []
-	out.append_array(_pane_locks)
-	return out
-
-
-#Test probe: the number the badge shows, which counts up while the fanfare runs.
-func badge_text() -> String:
-	return badge.number_label.text
-
-
-func active_tab() -> String:
-	return _tab
-
-
-func detail_shown() -> bool:
-	return detail.visible
-
-
 func tab_buttons() -> Array[BevelButton]:
 	var out: Array[BevelButton] = []
 	for child: Node in tabs.get_children():
@@ -332,11 +223,6 @@ func tab_rows(tab: String) -> Array[Dictionary]:
 		for row: Dictionary in group["rows"]:
 			out.append(row)
 	return out
-
-
-#The lock key of a tab, for a suite that reads what the pane is gated on.
-func tab_lock(tab: String) -> String:
-	return String(PANE_LOCKS.get(tab, ""))
 
 
 func _process(delta: float) -> void:
@@ -599,20 +485,8 @@ func _lock(lock_key: String) -> FeatureLock:
 	var made: FeatureLock = LOCK_SCENE.instantiate() as FeatureLock
 	made.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	MercLocks.apply(made, lock_key, MercLocks.LOCK_HEIGHT)
-	_wire_lock(made)
+	made.take_me_there.connect(plan_requested.emit)
 	return made
-
-
-#A lock that asks to be taken to its plan hands the target on and nothing else; the results page
-#decides whether to stash the result and leave.
-func _wire_lock(lock: FeatureLock) -> void:
-	if lock == null or lock.take_me_there.is_connected(_on_take_me_there):
-		return
-	lock.take_me_there.connect(_on_take_me_there)
-
-
-func _on_take_me_there(target: Dictionary) -> void:
-	plan_requested.emit(target)
 
 
 func _group(field: String, lock_key: String, value: String, color: Color) -> Dictionary:
@@ -643,7 +517,7 @@ func _add_lock_block(lock_key: String) -> void:
 	made.set_key(lock_key, BLOCK_HEIGHT)
 	pane.add_child(made)
 	made.caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_wire_lock(made.lock)
+	made.lock.take_me_there.connect(plan_requested.emit)
 
 
 func _pane_row(row: Dictionary) -> ValueRow:
@@ -684,3 +558,110 @@ func _list(key: String) -> Array:
 	if not (raw is Array):
 		return []
 	return raw as Array
+
+
+#Read-only views the suites inspect; nothing in the game calls them.
+func clock() -> float:
+	return _clock
+
+
+#The change lines on screen, in order.
+func change_rows() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in _rows:
+		var node: Control = row["node"]
+		if node.visible:
+			out.append(String(row["text"]))
+	return out
+
+
+#The record key of every change row, in order; a worded note carries none.
+func row_keys() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in _rows:
+		out.append(String(row.get("key", "")))
+	return out
+
+
+#The MercLocks key of every locked row, one entry each, in row order.
+func locked_keys() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in _rows:
+		if not bool(row.get("locked", false)):
+			continue
+		var key: String = String(row.get("lock", ""))
+		if key != "" and not out.has(key):
+			out.append(key)
+	return out
+
+
+#The lock a row carries, so a suite reads the copy it sells.
+func row_lock(lock_key: String) -> FeatureLock:
+	for row: Dictionary in _rows:
+		if String(row.get("lock", "")) == lock_key:
+			return row.get("gate", null) as FeatureLock
+	return null
+
+
+#The laid out size of every change plate, so locked and open rows can be measured.
+func row_sizes() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for row: Dictionary in _rows:
+		var node: Control = row["node"]
+		out.append(node.size)
+	return out
+
+
+#The pop in scale of every change plate, in row order.
+func row_scales() -> Array[float]:
+	var out: Array[float] = []
+	for row: Dictionary in _rows:
+		var node: Control = row["node"]
+		out.append(node.scale.x)
+	return out
+
+
+func burst_phase() -> float:
+	return burst.phase
+
+
+func burst_shown() -> bool:
+	return burst.visible
+
+
+func badge_punch() -> float:
+	return badge.scale.x
+
+
+#The captions of the selected tab's pane.
+func pane_rows() -> Array[String]:
+	var out: Array[String] = []
+	for row: ValueRow in GuiNodes.children_of(pane, ValueRow):
+		out.append(row.caption)
+	return out
+
+
+#The MercLocks key of every lock block standing in for rows in the selected pane.
+func pane_locks() -> Array[String]:
+	var out: Array[String] = []
+	out.append_array(_pane_locks)
+	return out
+
+
+#The number the badge shows, which counts up while the fanfare runs.
+func badge_text() -> String:
+	return badge.number_label.text
+
+
+func active_tab() -> String:
+	return _tab
+
+
+func detail_shown() -> bool:
+	return detail.visible
+
+
+#The lock key of a tab's first list, for a suite that reads what the pane is gated on.
+func tab_lock(tab: String) -> String:
+	var groups: Array[Dictionary] = tab_groups(tab)
+	return "" if groups.is_empty() else String(groups[0]["lock"])

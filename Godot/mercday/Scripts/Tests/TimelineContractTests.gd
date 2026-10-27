@@ -18,6 +18,7 @@ const RETRY := "a=event:Fight Bandits cons=retry -1 ; b=check:Get Cat from Tree 
 const HOURS := "a=check:Get Cat from Tree ; c=check:Get Cat from Tree if a.failure ; b=event:Fight Bandits time=150 fail"
 const MISS_CHECK := "a=check:No Such Check ; b=check:Get Cat from Tree fail"
 const MISS_EVENT := "a=event:No Such Event ; b=check:Get Cat from Tree fail"
+const MISHAP_STEP := "a=check:Get Cat from Tree ; b=mishap:Tavern Brawl chance=50 if a.success fail ; c=check:Get Cat from Tree fail"
 const BROKEN := "a=event:Fight Bandits"
 const STRAY := "a=event:Fight Bandits role=Driver ; b=event:Fight Bandits fail"
 const PASS_ROLL := 1
@@ -28,28 +29,30 @@ const ACTIONS := "res://Scripts/Actions/Resources/DefaultActionSet.tres"
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	var held: Dictionary = {}
 	ContractResourceBuilder.build_all()
 	var saved_logs: bool = EncounterLogger.suppressed
 	EncounterLogger.suppressed = true
 	_case_library(res)
 	await _case_router(res)
-	await _case_verdicts(res, held)
+	var held: Verdicts = await _case_verdicts(res)
 	await _case_missing(res)
 	await _case_minutes(res)
 	_case_summary(res, held)
 	await _case_consequence(res)
 	await _case_reward(res)
 	await _case_roles(res)
+	_case_board_roles(res)
 	await _case_config(res)
 	await _case_battle(res)
 	_case_board(res)
-	_case_harness_run(res, held)
+	_case_harness_run(res, held.ten)
 	await _case_contract_cc(res)
 	await _case_mishaps(res)
+	await _case_mishap_step(res)
 	_case_run_roles(res)
 	_case_harness_generate(res)
 	TimelineRunner.forced_results.clear()
+	TimelineRunner.forced_mishap_rolls.clear()
 	ChaseResolver.reset()
 	CheckStore.reset()
 	CheckSystem.forced_rolls.clear()
@@ -80,14 +83,19 @@ static func _team(n: int, prefix: String = "TL", extras: Dictionary = {}) -> Arr
 
 
 #The contract's primary run through the manager with the forced step results held for the walk only.
+#roll_count forced check rolls of roll are held for the walk the same way.
 static func _walk(contract: ContractData, team: Array[MercenaryData], leader_uid: int = -1,
-		roles: Dictionary = {}, forced: Dictionary = {}) -> ContractRun:
+		roles: Dictionary = {}, forced: Dictionary = {}, roll: int = 0, roll_count: int = 0) -> ContractRun:
 	TimelineRunner.forced_results = forced.duplicate()
+	CheckSystem.forced_rolls.clear()
+	for _i: int in range(roll_count):
+		CheckSystem.forced_rolls.append(roll)
 	var contract_run: ContractRun = ContractRun.make(contract, team, Callable(), leader_uid)
 	contract_run.roles = roles
 	await ContractManager.run_one_event(contract_run, ContractLibrary.event(contract.assigned_primary_event),
 		contract.assigned_primary_event, true)
 	TimelineRunner.forced_results.clear()
+	CheckSystem.forced_rolls.clear()
 	return contract_run
 
 
@@ -109,26 +117,6 @@ static func _outcome(contract_run: ContractRun, index: int) -> Dictionary:
 
 static func _starts(lines: Array[String], head: String) -> bool:
 	return TestFixtures.count_lines(lines, head, true) > 0
-
-
-static func _index(lines: Array[String], head: String, from: int = 0) -> int:
-	for i: int in range(from, lines.size()):
-		if lines[i].begins_with(head):
-			return i
-	return -1
-
-
-static func _strings(value: Variant) -> Array[String]:
-	var out: Array[String] = []
-	if value is Array:
-		out.assign(value)
-	return out
-
-
-static func _rolls(value: int, count: int) -> void:
-	CheckSystem.forced_rolls.clear()
-	for _i: int in range(count):
-		CheckSystem.forced_rolls.append(value)
 
 
 static func _hp(team: Array[MercenaryData]) -> Array[int]:
@@ -175,10 +163,18 @@ static func _case_router(res: Dictionary) -> void:
 		"clocked %s steps %d" % [str(out.get("clocked", false)), int(out.get("steps", 0))])
 
 
-static func _case_verdicts(res: Dictionary, held: Dictionary) -> void:
+#The walks later cases read back: six with its outcome count before arrive_home, and ten.
+class Verdicts:
+	var six: ContractRun
+	var six_size: int
+	var ten: ContractRun
+
+
+static func _case_verdicts(res: Dictionary) -> Verdicts:
+	var held := Verdicts.new()
 	var six: ContractRun = await _walk(_contract("six", TWO_CHECKS), _team(3), -1, {}, {"a": true, "b": true})
-	held["six_size"] = six.outcomes.size()
-	held["six"] = six
+	held.six_size = six.outcomes.size()
+	held.six = six
 	ContractManager.arrive_home(six)
 	TestFixtures.check(res, "timeline: all success verdict", six.verdict == BoardEntry.STATUS_SUCCEEDED,
 		"verdict %s" % six.verdict)
@@ -200,7 +196,7 @@ static func _case_verdicts(res: Dictionary, held: Dictionary) -> void:
 		"verdict %s" % flagged.verdict)
 
 	var ten: ContractRun = await _walk(_contract("ten", TWO_CHECKS), _team(3), -1, {}, {"a": false, "b": true})
-	held["ten"] = ten
+	held.ten = ten
 	var ten_out: Dictionary = _summary(ten)
 	TestFixtures.check(res, "timeline: unflagged failure continues",
 		bool(ten_out.get("success", false)) and int(ten_out.get("steps", 0)) == 2 and ten.failed_event == "",
@@ -211,7 +207,7 @@ static func _case_verdicts(res: Dictionary, held: Dictionary) -> void:
 		{"a": false, "b": true, "c": true, "d": true})
 	var at: Array[int] = []
 	for id: String in ["a", "b", "c", "d"]:
-		at.append(_index(order.log_lines, "TIMELINE STEP %s " % id))
+		at.append(ContractFixtures.index_of_prefix(order.log_lines, "TIMELINE STEP %s " % id))
 	var rising: bool = at[0] >= 0
 	for i: int in range(1, at.size()):
 		rising = rising and at[i] > at[i - 1]
@@ -227,6 +223,7 @@ static func _case_verdicts(res: Dictionary, held: Dictionary) -> void:
 		not _starts(ten.log_lines, "CHECK:") and String(_outcome(ten, 0).get("step", "")) == "a"
 		and String(_outcome(ten, 1).get("step", "")) == "b",
 		"steps '%s' '%s'" % [String(_outcome(ten, 0).get("step", "")), String(_outcome(ten, 1).get("step", ""))])
+	return held
 
 
 static func _case_missing(res: Dictionary) -> void:
@@ -266,9 +263,7 @@ static func _case_minutes(res: Dictionary) -> void:
 		"clock %d" % CampaignClock.now())
 	CampaignClock.reset()
 
-	_rolls(PASS_ROLL, 10)
-	var real: ContractRun = await _walk(_contract("real", TWO_CHECKS), _team(3), -1, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
+	var real: ContractRun = await _walk(_contract("real", TWO_CHECKS), _team(3), -1, {}, {"b": true}, PASS_ROLL, 10)
 	var step: Dictionary = _outcome(real, 0)
 	var product: int = int(CheckStore.parse(CheckStore.find(CAT))["minutes"]) * int(step.get("attempts", 0))
 	var want: int = product if product > 0 else CampaignClock.EVENT_MINUTES
@@ -280,8 +275,8 @@ static func _case_minutes(res: Dictionary) -> void:
 	CampaignClock.reset()
 
 
-static func _case_summary(res: Dictionary, held: Dictionary) -> void:
-	var ten: ContractRun = held["ten"]
+static func _case_summary(res: Dictionary, held: Verdicts) -> void:
+	var ten: ContractRun = held.ten
 	var out: Dictionary = _summary(ten)
 	var missing: Array[String] = []
 	for key: String in ["success", "steps", "failed_step", "consequences"]:
@@ -293,20 +288,20 @@ static func _case_summary(res: Dictionary, held: Dictionary) -> void:
 		"event '%s' type '%s' minutes %d missing %s" % [String(out.get("event", "")), String(out.get("event_type", "")),
 			int(out.get("minutes", -1)), str(missing)])
 
-	var six: ContractRun = held["six"]
+	var six: ContractRun = held.six
 	TestFixtures.check(res, "timeline: outcomes hold steps and summary",
-		int(held["six_size"]) == 3 and String(_outcome(six, 0).get("step", "")) == "a"
+		held.six_size == 3 and String(_outcome(six, 0).get("step", "")) == "a"
 		and String(_outcome(six, 1).get("step", "")) == "b"
 		and String(_outcome(six, 2).get("event", "")) == six.contract.assigned_primary_event,
-		"size %d" % int(held["six_size"]))
+		"size %d" % held.six_size)
 
 
 static func _case_consequence(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = _team(3)
 	var lost: ContractRun = await _walk(_contract("cons", CONS), team, team[0].merc_uid,
 		{team[1].merc_uid: "Driver"}, {"a": false, "b": true})
-	var step_lines: Array[String] = _strings(_outcome(lost, 0).get("consequences", []))
-	var summary_lines: Array[String] = _strings(_summary(lost).get("consequences", []))
+	var step_lines: Array[String] = ContractFixtures.strings(_outcome(lost, 0).get("consequences", []))
+	var summary_lines: Array[String] = ContractFixtures.strings(_summary(lost).get("consequences", []))
 	var joined: bool = not step_lines.is_empty()
 	for line: String in step_lines:
 		joined = joined and summary_lines.has(line)
@@ -338,45 +333,40 @@ static func _carry(contract_run: ContractRun, index: int) -> int:
 
 static func _case_reward(res: Dictionary) -> void:
 	var three: String = "a=check:%s reward=%s ; b=check:%s ; c=check:%s fail"
-	_rolls(PASS_ROLL, 200)
-	var forward: ContractRun = await _walk(_contract("fwd", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": 3})
+	var forward: ContractRun = await _walk(_contract("fwd", three % [CAT, "forward", CAT, CAT]), _team(3), -1,
+		{}, {"a": 3}, PASS_ROLL, 200)
 	TestFixtures.check(res, "timeline: reward forward carries", _carry(forward, 1) == 3 and _carry(forward, 2) == 3
 		and forward.log_lines.has("TIMELINE REWARD a: +3 dice going forward") and _starts(forward.log_lines, "CARRIED DICE: +3"),
 		"carry %d %d" % [_carry(forward, 1), _carry(forward, 2)])
-	_rolls(PASS_ROLL, 200)
-	var next: ContractRun = await _walk(_contract("next", three % [CAT, "next", CAT, CAT]), _team(3), -1, {}, {"a": 3})
+	var next: ContractRun = await _walk(_contract("next", three % [CAT, "next", CAT, CAT]), _team(3), -1,
+		{}, {"a": 3}, PASS_ROLL, 200)
 	TestFixtures.check(res, "timeline: reward next once", _carry(next, 1) == 3 and _carry(next, 2) == 0
 		and next.log_lines.has("TIMELINE REWARD a: +3 dice next step"),
 		"carry %d %d" % [_carry(next, 1), _carry(next, 2)])
-	_rolls(PASS_ROLL, 200)
-	var lost: ContractRun = await _walk(_contract("lost", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": false})
+	var lost: ContractRun = await _walk(_contract("lost", three % [CAT, "forward", CAT, CAT]), _team(3), -1,
+		{}, {"a": false}, PASS_ROLL, 200)
 	TestFixtures.check(res, "timeline: failed step grants nothing", _carry(lost, 1) == 0 and _carry(lost, 2) == 0
 		and not _starts(lost.log_lines, "TIMELINE REWARD"), "carry %d %d" % [_carry(lost, 1), _carry(lost, 2)])
-	_rolls(PASS_ROLL, 200)
-	var capped: ContractRun = await _walk(_contract("cap", three % [CAT, "forward", CAT, CAT]), _team(3), -1, {}, {"a": 9})
+	var capped: ContractRun = await _walk(_contract("cap", three % [CAT, "forward", CAT, CAT]), _team(3), -1,
+		{}, {"a": 9}, PASS_ROLL, 200)
 	TestFixtures.check(res, "timeline: reward capped", _carry(capped, 1) == TimelineRunner.REWARD_CAP,
 		"carry %d" % _carry(capped, 1))
-	CheckSystem.forced_rolls.clear()
 
 	var row: Dictionary = CheckStore.find(CAT).duplicate()
 	row["Consequence"] = "flaws 2"
 	var rows: Array[Dictionary] = [row]
 	CheckStore.test_rows.assign(rows)
-	_rolls(FAIL_ROLL, 200)
 	var flawed: ContractRun = await _walk(_contract("flaws", "a=check:%s ; b=check:%s ; c=check:%s fail" % [CAT, CAT, CAT]),
-		_team(3), -1, {}, {"b": true})
+		_team(3), -1, {}, {"b": true}, FAIL_ROLL, 200)
 	TestFixtures.check(res, "timeline: check flaws carry", _carry(flawed, 0) == 0 and _carry(flawed, 2) == -2
 		and flawed.log_lines.has("CHECK CONSEQUENCE: +2 flaws going forward") and _starts(flawed.log_lines, "CARRIED DICE: -2"),
 		"carry %d %d" % [_carry(flawed, 0), _carry(flawed, 2)])
 	CheckStore.reset()
-	CheckSystem.forced_rolls.clear()
 
-	_rolls(PASS_ROLL, 200)
 	var hurt: ContractRun = await _walk(_contract("evflaws", "a=event:Fight Bandits cons=flaws 1 ; b=check:%s fail" % CAT),
-		_team(3), -1, {}, {"a": false})
+		_team(3), -1, {}, {"a": false}, PASS_ROLL, 200)
 	TestFixtures.check(res, "timeline: event flaws carry", _carry(hurt, 1) == -1
 		and hurt.log_lines.has("STEP CONSEQUENCE: +1 flaws going forward"), "carry %d" % _carry(hurt, 1))
-	CheckSystem.forced_rolls.clear()
 
 	var scoped: String = "a=event:Fight Bandits cons=hp -2 all, ep -1 ; b=check:%s fail" % CAT
 	var scoped_back: String = TimelineGrammar.format(TimelineGrammar.parse(scoped))
@@ -395,19 +385,14 @@ static func _strong_first_team() -> Array[MercenaryData]:
 
 static func _case_roles(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = _team(3)
-	_rolls(PASS_ROLL, 10)
 	var driver: ContractRun = await _walk(_contract("role", ROLE), team, team[2].merc_uid,
-		{team[1].merc_uid: "Driver"}, {"b": true})
-	CheckSystem.forced_rolls.clear()
+		{team[1].merc_uid: "Driver"}, {"b": true}, PASS_ROLL, 10)
 	TestFixtures.check(res, "timeline: role holder rolls", _starts(driver.log_lines, "CHECK: %s roller TL 2 (" % CAT),
-		"roller line %d" % _index(driver.log_lines, "CHECK: %s roller " % CAT))
+		"roller line %d" % ContractFixtures.index_of_prefix(driver.log_lines, "CHECK: %s roller " % CAT))
 
-	var lead_team: Array[MercenaryData] = _team(3)
-	lead_team[0].stats["dexterity"] = 6
-	lead_team[0].stats["wile"] = 6
-	_rolls(PASS_ROLL, 10)
-	var lead: ContractRun = await _walk(_contract("leader", LEADER), lead_team, lead_team[2].merc_uid, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
+	var lead_team: Array[MercenaryData] = _strong_first_team()
+	var lead: ContractRun = await _walk(_contract("leader", LEADER), lead_team, lead_team[2].merc_uid,
+		{}, {"b": true}, PASS_ROLL, 10)
 	var holders: Array[MercenaryData] = lead.holders("Leader")
 	TestFixtures.check(res, "timeline: leader role rolls",
 		_starts(lead.log_lines, "CHECK: %s roller TL 3 (" % CAT) and holders.size() == 1 and holders[0] == lead_team[2],
@@ -421,39 +406,42 @@ static func _case_roles(res: Dictionary) -> void:
 		{"b": true})
 	var shown: Array[bool] = []
 	for fall: ContractRun in [nobody, dead]:
-		var at: int = _index(fall.log_lines, fallback_line)
-		shown.append(at >= 0 and _index(fall.log_lines, "CHECK: %s roller " % CAT, at + 1) > at)
+		var at: int = ContractFixtures.index_of_prefix(fall.log_lines, fallback_line)
+		shown.append(at >= 0 and ContractFixtures.index_of_prefix(fall.log_lines, "CHECK: %s roller " % CAT, at + 1) > at)
 	TestFixtures.check(res, "timeline: role fallback", shown.size() == 2 and shown[0] and shown[1],
 		"runs %s" % str(shown))
 
 	var leader_line: String = "CHECK: no living Driver for %s, leader rolls" % CAT
 	var weak_lead: Array[MercenaryData] = _strong_first_team()
-	_rolls(PASS_ROLL, 10)
-	var led: ContractRun = await _walk(_contract("led", ROLE), weak_lead, weak_lead[2].merc_uid, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
-	TestFixtures.check(res, "timeline: no holder leader rolls", _index(led.log_lines, leader_line) >= 0
-		and _starts(led.log_lines, "CHECK: %s roller TL 3 (" % CAT), "line %d" % _index(led.log_lines, leader_line))
+	var led: ContractRun = await _walk(_contract("led", ROLE), weak_lead, weak_lead[2].merc_uid, {}, {"b": true}, PASS_ROLL, 10)
+	TestFixtures.check(res, "timeline: no holder leader rolls", ContractFixtures.index_of_prefix(led.log_lines, leader_line) >= 0
+		and _starts(led.log_lines, "CHECK: %s roller TL 3 (" % CAT),
+		"line %d" % ContractFixtures.index_of_prefix(led.log_lines, leader_line))
 
 	var dead_driver: Array[MercenaryData] = _strong_first_team()
 	dead_driver[1].is_dead = true
-	_rolls(PASS_ROLL, 10)
 	var gone: ContractRun = await _walk(_contract("gone", ROLE), dead_driver, dead_driver[2].merc_uid,
-		{dead_driver[1].merc_uid: "Driver"}, {"b": true})
-	CheckSystem.forced_rolls.clear()
-	TestFixtures.check(res, "timeline: dead holder leader rolls", _index(gone.log_lines, leader_line) >= 0
-		and _starts(gone.log_lines, "CHECK: %s roller TL 3 (" % CAT), "line %d" % _index(gone.log_lines, leader_line))
+		{dead_driver[1].merc_uid: "Driver"}, {"b": true}, PASS_ROLL, 10)
+	TestFixtures.check(res, "timeline: dead holder leader rolls",
+		ContractFixtures.index_of_prefix(gone.log_lines, leader_line) >= 0
+		and _starts(gone.log_lines, "CHECK: %s roller TL 3 (" % CAT),
+		"line %d" % ContractFixtures.index_of_prefix(gone.log_lines, leader_line))
 
 	var both_dead: Array[MercenaryData] = _strong_first_team()
 	both_dead[1].is_dead = true
 	both_dead[2].is_dead = true
-	_rolls(PASS_ROLL, 10)
 	var best: ContractRun = await _walk(_contract("best", ROLE), both_dead, both_dead[2].merc_uid,
-		{both_dead[1].merc_uid: "Driver"}, {"b": true})
-	CheckSystem.forced_rolls.clear()
-	TestFixtures.check(res, "timeline: leader dead best suited rolls", _index(best.log_lines, fallback_line) >= 0
-		and _index(best.log_lines, leader_line) < 0 and _starts(best.log_lines, "CHECK: %s roller TL 1 (" % CAT),
-		"line %d" % _index(best.log_lines, fallback_line))
+		{both_dead[1].merc_uid: "Driver"}, {"b": true}, PASS_ROLL, 10)
+	TestFixtures.check(res, "timeline: leader dead best suited rolls",
+		ContractFixtures.index_of_prefix(best.log_lines, fallback_line) >= 0
+		and ContractFixtures.index_of_prefix(best.log_lines, leader_line) < 0
+		and _starts(best.log_lines, "CHECK: %s roller TL 1 (" % CAT),
+		"line %d" % ContractFixtures.index_of_prefix(best.log_lines, fallback_line))
 
+
+
+static func _case_board_roles(res: Dictionary) -> void:
+	var team: Array[MercenaryData] = _team(3)
 	var board := ContractBoard.new()
 	var entry: BoardEntry = board.post(_contract("board", TWO_CHECKS), 0)
 	var roles: Dictionary = {team[1].merc_uid: "Driver"}
@@ -481,7 +469,7 @@ static func _case_config(res: Dictionary) -> void:
 	ChaseResolver.reset()
 	TestFixtures.check(res, "timeline: step config during step",
 		_starts(chase.log_lines, "CHASE START: Chase mode vehicle"),
-		"chase line %d" % _index(chase.log_lines, "CHASE START: "))
+		"chase line %d" % ContractFixtures.index_of_prefix(chase.log_lines, "CHASE START: "))
 	TestFixtures.check(res, "timeline: step config cleared",
 		chase.step_config == "" and chase.event_config() == "",
 		"step_config '%s' event_config '%s'" % [chase.step_config, chase.event_config()])
@@ -500,17 +488,15 @@ static func _case_config(res: Dictionary) -> void:
 		"before '%s' after '%s'" % [before, after])
 
 	var shady_team: Array[MercenaryData] = _team(2)
-	_rolls(PASS_ROLL, 10)
-	var shady: ContractRun = await _walk(_contract("shady", SHADY), shady_team, shady_team[0].merc_uid, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
+	var shady: ContractRun = await _walk(_contract("shady", SHADY), shady_team, shady_team[0].merc_uid,
+		{}, {"b": true}, PASS_ROLL, 10)
 	TestFixtures.check(res, "timeline: step unsavory during step",
 		TestFixtures.count_lines(shady.log_lines, "CHECK UNSAVORY: 40%", true) == 1 and shady.step_unsavory == 0,
-		"line %d step_unsavory %d" % [_index(shady.log_lines, "CHECK UNSAVORY: "), shady.step_unsavory])
-	_rolls(PASS_ROLL, 10)
-	var plain: ContractRun = await _walk(_contract("plain", TWO_CHECKS), _team(2), -1, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
-	TestFixtures.check(res, "timeline: no step unsavory no line", _index(plain.log_lines, "CHECK UNSAVORY: ") < 0,
-		"line %d" % _index(plain.log_lines, "CHECK UNSAVORY: "))
+		"line %d step_unsavory %d" % [ContractFixtures.index_of_prefix(shady.log_lines, "CHECK UNSAVORY: "), shady.step_unsavory])
+	var plain: ContractRun = await _walk(_contract("plain", TWO_CHECKS), _team(2), -1, {}, {"b": true}, PASS_ROLL, 10)
+	TestFixtures.check(res, "timeline: no step unsavory no line",
+		ContractFixtures.index_of_prefix(plain.log_lines, "CHECK UNSAVORY: ") < 0,
+		"line %d" % ContractFixtures.index_of_prefix(plain.log_lines, "CHECK UNSAVORY: "))
 
 
 static func _case_battle(res: Dictionary) -> void:
@@ -534,7 +520,7 @@ static func _case_battle(res: Dictionary) -> void:
 
 
 static func _case_board(res: Dictionary) -> void:
-	var want: int = CheckStore.hours(CheckStore.parse(CheckStore.find(CAT))) + 3
+	var want: int = CheckMath.hours(CheckStore.parse(CheckStore.find(CAT))) + 3
 	var keyed: int = ContractBoard.completion_hours(_contract("hours", HOURS))
 	var bare: ContractData = _contract("hours", HOURS)
 	bare.assigned_primary_event = ""
@@ -552,8 +538,7 @@ static func _case_board(res: Dictionary) -> void:
 		"stray '%s' listed '%s' leader '%s'" % [stray, listed, leader])
 
 
-static func _case_harness_run(res: Dictionary, held: Dictionary) -> void:
-	var ten: ContractRun = held["ten"]
+static func _case_harness_run(res: Dictionary, ten: ContractRun) -> void:
 	var result: Dictionary = {"anomalies": []}
 	var levels: Array[int] = []
 	for merc: MercenaryData in ten.team:
@@ -567,13 +552,11 @@ static func _case_harness_run(res: Dictionary, held: Dictionary) -> void:
 static func _case_contract_cc(res: Dictionary) -> void:
 	var contract: ContractData = _contract("cc", TWO_CHECKS)
 	contract.consequence = "guild -1"
-	_rolls(FAIL_ROLL, 20)
-	var failed: ContractRun = await _walk(contract, _team(3), -1, {}, {"b": true})
-	CheckSystem.forced_rolls.clear()
+	var failed: ContractRun = await _walk(contract, _team(3), -1, {}, {"b": true}, FAIL_ROLL, 20)
 	TestFixtures.check(res, "timeline: no contract consequence",
 		_starts(failed.log_lines, "CHECK RESULT: %s FAILED" % CAT)
 		and not _starts(failed.log_lines, "CONTRACT CONSEQUENCE:"),
-		"result line %d contract lines %d" % [_index(failed.log_lines, "CHECK RESULT: "),
+		"result line %d contract lines %d" % [ContractFixtures.index_of_prefix(failed.log_lines, "CHECK RESULT: "),
 			TestFixtures.count_lines(failed.log_lines, "CONTRACT CONSEQUENCE:", true)])
 
 
@@ -602,6 +585,53 @@ static func _case_mishaps(res: Dictionary) -> void:
 	TestFixtures.check(res, "timeline: match score",
 		primary != null and primary.event_name == scored.assigned_primary_event and is_finite(net),
 		"primary %s net %s" % ["null" if primary == null else primary.event_name, str(net)])
+
+
+#A timeline mishap step: a miss counts as a success with no event, a hit runs the event and sets mishap_fired.
+static func _case_mishap_step(res: Dictionary) -> void:
+	var skipped: ContractRun = await _walk_mishap(80, {"a": true, "c": true}, _armed(_team(3)))
+	TestFixtures.check(res, "timeline: mishap step skipped",
+		_starts(skipped.log_lines, "MISHAP ROLL: step b d100 80 vs 50% (skipped)") and not skipped.mishap_fired
+		and bool(_summary(skipped).get("success", false)) and int(_summary(skipped).get("steps", -1)) == 3
+		and not _starts(skipped.log_lines, "EVENT START: Tavern Brawl")
+		and not _starts(skipped.log_lines, "TIMELINE STEP b ") and skipped.outcomes.size() == 3,
+		"fired %s success %s outcomes %d" % [str(skipped.mishap_fired), str(_summary(skipped).get("success", false)),
+			skipped.outcomes.size()])
+
+	var hit: ContractRun = await _walk_mishap(10, {"a": true, "b": true, "c": true}, _armed(_team(3)))
+	TestFixtures.check(res, "timeline: mishap step occurs",
+		_starts(hit.log_lines, "MISHAP ROLL: step b d100 10 vs 50% (occurs)") and hit.mishap_fired
+		and String(_outcome(hit, 1).get("event_type", "")) == "Mishap" and bool(_summary(hit).get("success", false))
+		and _starts(hit.log_lines, "TIMELINE STEP b Tavern Brawl: success"),
+		"fired %s type '%s'" % [str(hit.mishap_fired), String(_outcome(hit, 1).get("event_type", ""))])
+
+	var edge: ContractRun = await _walk_mishap(50, {"a": true, "c": true}, _armed(_team(3)))
+	var past: ContractRun = await _walk_mishap(51, {"a": true, "c": true}, _armed(_team(3)))
+	TestFixtures.check(res, "timeline: mishap step boundary",
+		edge.mishap_fired and _starts(edge.log_lines, "MISHAP ROLL: step b d100 50 vs 50% (occurs)")
+		and not past.mishap_fired and _starts(past.log_lines, "MISHAP ROLL: step b d100 51 vs 50% (skipped)"),
+		"d100 50 fired %s, d100 51 fired %s" % [str(edge.mishap_fired), str(past.mishap_fired)])
+
+	var lost: ContractRun = await _walk_mishap(10, {"a": true, "b": false}, _armed(_team(3)))
+	TestFixtures.check(res, "timeline: mishap step failure ends contract",
+		lost.mishap_fired and not bool(_summary(lost).get("success", true))
+		and String(_summary(lost).get("failed_step", "")) == "b Tavern Brawl" and not _starts(lost.log_lines, "TIMELINE STEP c "),
+		"failed_step '%s'" % String(_summary(lost).get("failed_step", "")))
+
+	var team: Array[MercenaryData] = _armed(_team(3))
+	var fought: ContractRun = await _walk_mishap(10, {"a": true, "c": true}, team, team[0].merc_uid)
+	TestFixtures.check(res, "timeline: mishap step runs the event",
+		fought.mishap_fired and String(_outcome(fought, 1).get("event", "")) == "Tavern Brawl"
+		and _starts(fought.log_lines, "TIMELINE STEP b Tavern Brawl: "),
+		"event '%s'" % String(_outcome(fought, 1).get("event", "")))
+	TimelineRunner.forced_mishap_rolls.clear()
+
+
+static func _walk_mishap(d100: int, forced: Dictionary, team: Array[MercenaryData], leader_uid: int = -1) -> ContractRun:
+	TimelineRunner.forced_mishap_rolls = {"b": d100}
+	var contract_run: ContractRun = await _walk(_contract("mishapstep", MISHAP_STEP), team, leader_uid, {}, forced)
+	TimelineRunner.forced_mishap_rolls.clear()
+	return contract_run
 
 
 static func _case_run_roles(res: Dictionary) -> void:

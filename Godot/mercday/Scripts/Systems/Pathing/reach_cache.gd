@@ -21,10 +21,13 @@ static var far_cap_override: int = -1
 #[field id, path_version] and the standable cell count built for it; one field at a time.
 static var _walk_key: Array = []
 static var _walk_n: int = 0
+#[merc, state, MoverRouting.door_serial] after the last full preparation; a far query that still matches skips the lock plan.
+static var _prepared: Array = []
 
 
 static func clear_caches() -> void:
 	reach_slots = {}
+	_prepared = []
 
 
 #Standable cells of the map for a size 1 walker: the ground floor in full, then the building floors above
@@ -57,15 +60,10 @@ static func reach_budget(merc: MercenaryData, state: BattleState) -> int:
 	return int(PaceBudget.turn_paces(merc, state, 0)["paces"]) + 2 * PaceBudget.pace_per_move(merc)
 
 
-#Exactly the allies and cells BattleState.ally_passable_3d puts in the passable set.
+#The ally cells BattleState.ally_passable_3d puts in the passable set, as a sorted key.
 static func _ally_sig(merc: MercenaryData, state: BattleState) -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	for ally: MercenaryData in state.get_allies(merc):
-		if not BattleState._is_alive(ally) or ConstStates.has_state(ally, ConstStates.DEPOSED):
-			continue
-		if not state.positions.has(ally):
-			continue
-		var p: Vector3i = state.pos3(ally)
+	for p: Vector3i in state.passable_ally_cells(merc):
 		parts.append("%d,%d,%d" % [p.x, p.y, p.z])
 	parts.sort()
 	return "|".join(parts)
@@ -75,8 +73,18 @@ static func _ally_sig(merc: MercenaryData, state: BattleState) -> String:
 static func _prepared_search(merc: MercenaryData, state: BattleState, warm: bool = false) -> ReachSearch:
 	if state.battlefield == null:
 		return null
-	PathCost.set_mover_doors(merc, state, warm)
+	MoverRouting.set_mover_doors(merc, state, warm)
+	_prepared = [] if warm else [merc, state, MoverRouting.door_serial]
 	return _search_for(merc, state)
+
+
+#The flood a far query grows; it sets the surcharges again only when another call has replaced them since.
+static func _far_search(merc: MercenaryData, state: BattleState) -> ReachSearch:
+	if state.battlefield == null:
+		return null
+	if _prepared == [merc, state, MoverRouting.door_serial]:
+		return _search_for(merc, state)
+	return _prepared_search(merc, state)
 
 
 #The mover's flood for the current geometry; a changed key starts a fresh one.
@@ -86,17 +94,17 @@ static func _search_for(merc: MercenaryData, state: BattleState) -> ReachSearch:
 	var jump := int(merc.stats.get("jump", 0))
 	var merc_size := int(merc.stats.get("size", 1))
 	var altitude := state.get_height(merc)
-	var flying := PathTargeter.is_flying(merc)
-	var tolerance := PathTargeter.fall_tolerance(merc)
+	var flying := merc.is_flying()
+	var tolerance := merc.fall_tolerance()
 	var key: Array = [
-		from, field.path_version, field.door_version, _ally_sig(merc, state), PathCost.door_pace_penalty,
-		tolerance, merc_size, flying, altitude, jump, PathCost.water_cost, PathCost.sunk_depth,
-		PathCost.wanted_sig, PathCost.link_climbs, PathCost.climb_pace, int(ceil(PathCost.climb_hp / 4.0)),
-		PathCost.lock_mode, PathCost.lock_pace_penalty]
+		from, field.path_version, field.door_version, _ally_sig(merc, state), MoverRouting.door_pace_penalty,
+		tolerance, merc_size, flying, altitude, jump, MoverRouting.water_cost, MoverRouting.sunk_depth,
+		MoverRouting.wanted_sig, MoverRouting.link_climbs, MoverRouting.climb_pace, int(ceil(MoverRouting.climb_hp / 4.0)),
+		MoverRouting.lock_mode, MoverRouting.lock_pace_penalty]
 	var slot: Dictionary = reach_slots.get(merc, {}) as Dictionary
 	if not slot.is_empty() and (slot["key"] as Array) == key:
 		return slot["search"] as ReachSearch
-	var search := ReachSearch.create(
+	var search := ReachSearch.new(
 		from, field, state.ally_passable_3d(merc), tolerance,
 		flying, true, jump, merc_size, altitude)
 	reach_slots[merc] = {"key": key, "search": search}
@@ -111,11 +119,16 @@ static func reachable_for(merc: MercenaryData, state: BattleState, warm: bool = 
 	var search := _prepared_search(merc, state, warm)
 	if search == null:
 		return {}
+	_grow_near(search, merc, state)
+	return search.result
+
+
+#Grows the flood over the default bound and counts the walk cells inside it once.
+static func _grow_near(search: ReachSearch, merc: MercenaryData, state: BattleState) -> void:
 	var budget := reach_budget(merc, state)
 	search.ensure_cost(budget)
 	if search.near_cells < 0:
 		search.near_cells = _walk_cell_count(search.result, budget)
-	return search.result
 
 
 #Walk-reachable entries of a flood result priced at limit or under; jump-published ones price no
@@ -143,23 +156,23 @@ static func far_cap_for(merc: MercenaryData, state: BattleState) -> int:
 	if cells <= FAR_CAP_CELLS:
 		return -1
 	var floor_cap: int = cap_floor_of(cells)
-	var search := _prepared_search(merc, state)
+	var search := _far_search(merc, state)
 	if search == null:
 		return floor_cap
 	if search.near_cells < 0:
-		reachable_for(merc, state)
+		_grow_near(search, merc, state)
 	return maxi(floor_cap, FAR_CAP_MULT * maxi(0, search.near_cells))
 
 
 #True when the last far growth of this merc's flood stopped on its cap.
 static func far_capped(merc: MercenaryData, state: BattleState) -> bool:
-	var search := _prepared_search(merc, state)
+	var search := _far_search(merc, state)
 	return search != null and search.capped
 
 
 #The walk-settled cell of this merc's flood nearest the box around cells, or PathTargeter.NO_CELL.
 static func far_frontier_for(merc: MercenaryData, state: BattleState, cells: Array) -> Vector3i:
-	var search := _prepared_search(merc, state)
+	var search := _far_search(merc, state)
 	if search == null:
 		return PathTargeter.NO_CELL
 	return search.nearest_settled_to(cells)
@@ -167,7 +180,7 @@ static func far_frontier_for(merc: MercenaryData, state: BattleState, cells: Arr
 
 #2D Chebyshev distance from cell to the box around cells, as the flood measures it.
 static func far_box_distance(merc: MercenaryData, state: BattleState, cell: Vector3i, cells: Array) -> int:
-	var search := _prepared_search(merc, state)
+	var search := _far_search(merc, state)
 	if search == null:
 		return 0
 	return search.box_distance(cell, cells)
@@ -178,7 +191,7 @@ static func far_box_distance(merc: MercenaryData, state: BattleState, cell: Vect
 #With max_settled >= 0 it also stops once the flood holds that many settled cells.
 static func reachable_far_for(merc: MercenaryData, state: BattleState, cells: Array, slack: int = -1,
 		max_settled: int = -1) -> Dictionary:
-	var search := _prepared_search(merc, state)
+	var search := _far_search(merc, state)
 	if search == null:
 		return {}
 	search.ensure_cells(cells, -1, slack, max_settled)
@@ -234,8 +247,8 @@ static func reachable_around_for(merc: MercenaryData, state: BattleState, center
 	if center_cost >= PathTargeter.JUMP_COST_OFFSET:
 		return search.result
 	var merc_size := int(merc.stats.get("size", 1))
-	var flying := PathTargeter.is_flying(merc)
-	var tolerance := PathTargeter.fall_tolerance(merc)
+	var flying := merc.is_flying()
+	var tolerance := merc.fall_tolerance()
 	var altitude := state.get_height(merc)
 	if not force_window and PathHelper.is_goal_passable(center, field, tolerance, true, merc_size, flying, altitude, state, merc):
 		return search.result

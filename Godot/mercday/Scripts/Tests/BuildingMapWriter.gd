@@ -12,17 +12,15 @@ static func gen_outhouse_map() -> void:
 	var config := BuildingConfig.new()
 	config.forced_template = outhouse_data
 	config.max_count = 20
-	var field := BattlefieldArea.generate_random(config)
+	var field := MapFactory.generate_random(config)
 	_write_outhouse_map(field)
 	print("Outhouse map written to encounter_logs.")
 
 
 static func _write_outhouse_map(field: BattlefieldArea) -> void:
 	EncounterLogger.ensure_dir()
-	var dt := Time.get_datetime_dict_from_system()
-	var date_str := "%04d-%02d-%02d" % [dt["year"], dt["month"], dt["day"]]
-	var time_str := "%02d-%02d-%02d" % [dt["hour"], dt["minute"], dt["second"]]
-	var path := "%s/outhouse_map_%s_%s.txt" % [EncounterLogger.LOG_DIR, date_str, time_str]
+	var when: PackedStringArray = EncounterLogger.stamp()
+	var path := "%s/outhouse_map_%s_%s.txt" % [EncounterLogger.LOG_DIR, when[0], when[1]]
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		print("Could not write outhouse map.")
@@ -33,7 +31,7 @@ static func _write_outhouse_map(field: BattlefieldArea) -> void:
 		if (b["name"] as String) == "Outhouse":
 			outhouse_count += 1
 	lines.append("=== OUTHOUSE MAP DEBUG ===")
-	lines.append("Date: %s %s" % [date_str, time_str.replace("-", ":")])
+	lines.append("Date: %s %s" % [when[0], when[1].replace("-", ":")])
 	lines.append("Field: %dx%d  Outhouses: %d / %d total buildings" % [
 		field.width, field.length, outhouse_count, field.building_data.size()])
 	lines.append("Legend: # wall  D door  W window  T toilet  f furniture  . floor  (space) open")
@@ -43,9 +41,7 @@ static func _write_outhouse_map(field: BattlefieldArea) -> void:
 	lines.append("")
 	lines.append("--- BUILDINGS ---")
 	lines.append_array(_building_report(field))
-	f.store_string("
-".join(lines) + "
-")
+	f.store_string("\n".join(lines) + "\n")
 	f.close()
 
 

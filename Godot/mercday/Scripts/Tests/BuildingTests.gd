@@ -222,7 +222,7 @@ static func _case_reach(res: Dictionary, fields: Array[Dictionary]) -> void:
 	var cut_off: Array[String] = []
 	for e: Dictionary in fields:
 		var f: BattlefieldArea = e["field"]
-		var start: Vector3i = _start_cell(f, String(e["front"]))
+		var start: Vector3i = _door_cell(f, String(e["front"]), 1)
 		if start.x < 0:
 			no_start.append(_tag(e))
 			continue
@@ -241,13 +241,13 @@ static func _case_movement(res: Dictionary, fields: Array[Dictionary]) -> void:
 	var unreached: Array[String] = []
 	var rooms_seen: int = 0
 	#Doors generate shut; the default penalty of -1 plans no route through a shut door.
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	for e: Dictionary in fields:
 		if int(e["si"]) != 0:
 			continue
 		var f: BattlefieldArea = e["field"]
 		var front: String = String(e["front"])
-		var from: Vector3i = _street_cell(f, front)
+		var from: Vector3i = _door_cell(f, front, -1)
 		if from.x < 0:
 			continue
 		for entry: Dictionary in f.interior_rooms:
@@ -262,7 +262,7 @@ static func _case_movement(res: Dictionary, fields: Array[Dictionary]) -> void:
 				continue
 			if Pathfinder.find_path(from, target, f).is_empty():
 				unreached.append("%s %s f%d" % [_tag(e), String(entry.get("name", "")), fl])
-	PathCost.set_door_penalty(-1)
+	MoverRouting.set_door_penalty(-1)
 	TestFixtures.check(res, "every room keeps one free cell", blocked.is_empty(),
 		TestFixtures.detail(blocked, rooms_seen, "room(s)"))
 	TestFixtures.check(res, "a merc walks from the street into every room", unreached.is_empty(),
@@ -636,8 +636,8 @@ static func _on_front_wall(field: BattlefieldArea, door: Vector3i, front: String
 	return door.y == (rect.position.y - 1 if front == "N" else rect.end.y)
 
 
-#Cell the walk starts from: inside the front door, or the middle of an open shell.
-static func _start_cell(field: BattlefieldArea, front: String) -> Vector3i:
+#The cell inside (side 1) or outside (side -1) the front door, or the middle of an open shell.
+static func _door_cell(field: BattlefieldArea, front: String, side: int) -> Vector3i:
 	var plan: Dictionary = field.building_plan
 	var rect: Rect2i = _inner_rect(field)
 	if _is_open(plan):
@@ -645,18 +645,7 @@ static func _start_cell(field: BattlefieldArea, front: String) -> Vector3i:
 	var door: Vector3i = plan.get("front_door", Vector3i(-1, -1, 0))
 	if door.x < 0:
 		return Vector3i(-1, -1, 0)
-	return door + BuildingLayouts.inward(front)
-
-
-#Street cell a merc walks in from: outside the front door, or the middle of an open shell.
-static func _street_cell(field: BattlefieldArea, front: String) -> Vector3i:
-	var plan: Dictionary = field.building_plan
-	if _is_open(plan):
-		return _start_cell(field, front)
-	var door: Vector3i = plan.get("front_door", Vector3i(-1, -1, 0))
-	if door.x < 0:
-		return Vector3i(-1, -1, 0)
-	return door - BuildingLayouts.inward(front)
+	return door + BuildingLayouts.inward(front) * side
 
 
 static func _is_open(plan: Dictionary) -> bool:

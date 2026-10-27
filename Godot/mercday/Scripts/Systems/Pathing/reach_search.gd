@@ -40,22 +40,7 @@ var _last_settled: Vector3i = Vector3i.ZERO
 var _did_settle: bool = false
 
 
-static func create(
-		from: Vector3i,
-		field: BattlefieldArea,
-		passable: Dictionary,
-		fall_tolerance: float,
-		flying: bool,
-		can_climb: bool,
-		jump_range: int = 0,
-		merc_size: int = 1,
-		altitude: int = 0) -> ReachSearch:
-	var search := ReachSearch.new()
-	search.init(from, field, passable, fall_tolerance, flying, can_climb, jump_range, merc_size, altitude)
-	return search
-
-
-func init(
+func _init(
 		from: Vector3i,
 		field: BattlefieldArea,
 		passable: Dictionary,
@@ -311,23 +296,29 @@ func _jump_onto(cells: Array[Vector3i]) -> void:
 	for target: Vector3i in cells:
 		if _settled.has(target):
 			continue
-		var best: int = -1
-		for dx: int in range(-_jump_range, _jump_range + 1):
-			for dy: int in range(-_jump_range, _jump_range + 1):
-				if dx == 0 and dy == 0:
-					continue
-				var src := Vector3i(target.x + dx, target.y + dy, target.z)
-				if not _settled.has(src):
-					continue
-				for dest: Array in PathJump.jump_dests(_field, src, _jump_range, _merc_size):
-					if (dest[0] as Vector3i) != target:
-						continue
-					if PathJump.jump_row_blocked(dest):
-						continue
-					var jcost: int = (_tentative[src] as int) + JUMP_COST_OFFSET + (dest[1] as int)
-					if best < 0 or jcost < best:
-						best = jcost
+		var best := _best_jump_onto(target)
 		if best < 0 or _excluded(target):
 			continue
 		if not result.has(target) or (result[target] as int) > best:
 			result[target] = best
+
+
+#Cheapest open jump onto target from a settled cell within jump range on its floor; -1 when none.
+func _best_jump_onto(target: Vector3i) -> int:
+	var best: int = -1
+	for dx: int in range(-_jump_range, _jump_range + 1):
+		for dy: int in range(-_jump_range, _jump_range + 1):
+			if dx == 0 and dy == 0:
+				continue
+			var src := Vector3i(target.x + dx, target.y + dy, target.z)
+			if not _settled.has(src):
+				continue
+			for dest: Array in PathJump.jump_dests(_field, src, _jump_range, _merc_size):
+				if (dest[0] as Vector3i) != target:
+					continue
+				if PathJump.jump_row_blocked(dest):
+					continue
+				var jcost: int = (_tentative[src] as int) + JUMP_COST_OFFSET + (dest[1] as int)
+				if best < 0 or jcost < best:
+					best = jcost
+	return best

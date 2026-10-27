@@ -2,7 +2,7 @@
 class_name RouteSearch extends RefCounted
 
 #8-neighbour A* (Dijkstra when goal < 0) on the route cost grid with the reuse discount, terrace step penalties and
-#bridge jump edges (MC:668-684). Buffers live for the whole trace; a stamp id per search replaces clearing them.
+#bridge jump edges. Buffers live for the whole trace; a stamp id per search replaces clearing them.
 
 const BLOCKED: float = 1e30
 const MAX_EXPANSIONS: int = 1500000

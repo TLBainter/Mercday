@@ -61,7 +61,6 @@ static func lines(field: BattlefieldArea) -> PackedStringArray:
 				rect.position.x, rect.position.y, rect.size.x, rect.size.y,
 				door_positions.size(), ", ".join(door_parts)])
 	out.append("---")
-	out.append("---")
 	return out
 
 

@@ -1,6 +1,6 @@
 class_name EventContractTests
 
-#Event style contracts: the four stage 6 Events.tsv rows, multipliers, Prison Break, Chase, Time, Consequence, dispatch.
+#Event style contracts: the four event-style Events.tsv rows, multipliers, Prison Break, Chase, Time, Consequence, dispatch.
 #Run: godot --headless --path . -- --eventcontract-tests
 
 const FOUR: Array[String] = ["Fight Bandits", "Military Battle", "Prison Break", "Chase"]
@@ -16,7 +16,6 @@ const RETRY_LINE := "CONTRACT CONSEQUENCE: retry has no meaning for an event, ig
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	ContractResourceBuilder.build_all()
-	var saved_logs: bool = EncounterLogger.suppressed
 	_case_rows(res)
 	_case_gen(res)
 	_case_factor(res)
@@ -31,7 +30,6 @@ static func run() -> bool:
 	CheckStore.reset()
 	CheckSystem.forced_rolls.clear()
 	CampaignClock.reset()
-	EncounterLogger.suppressed = saved_logs
 	return TestFixtures.summarize(res, "EVENTCONTRACT")
 
 
@@ -61,20 +59,6 @@ static func _run(contract: ContractData, team: Array[MercenaryData], leader_uid:
 	return ContractRun.make(contract, team, Callable(), leader_uid)
 
 
-static func _sheet_row(event_name: String) -> Dictionary:
-	for row: Dictionary in DataManager.event_rows:
-		if String(row.get("Event Name", "")) == event_name:
-			return row
-	return {}
-
-
-static func _strings(value: Variant) -> Array[String]:
-	var out: Array[String] = []
-	if value is Array:
-		out.assign(value)
-	return out
-
-
 static func _case_rows(res: Dictionary) -> void:
 	var missing: Array[String] = []
 	for event_name: String in FOUR:
@@ -82,18 +66,18 @@ static func _case_rows(res: Dictionary) -> void:
 			missing.append(event_name)
 	TestFixtures.check(res, "rows: four present", missing.is_empty(), "missing %s" % str(missing))
 
-	var military: Dictionary = _sheet_row("Military Battle")
+	var military: Dictionary = ContractFixtures.event_row("Military Battle")
 	TestFixtures.check(res, "rows: military battle mercs",
 		String(military.get("Enemy", "")) == "Mercs" and String(military.get("Map", "")) == "Location",
 		"enemy '%s' map '%s'" % [String(military.get("Enemy", "")), String(military.get("Map", ""))])
 
 	var filled: Array[String] = []
 	for event_name: String in FOUR:
-		var row: Dictionary = _sheet_row(event_name)
+		var row: Dictionary = ContractFixtures.event_row(event_name)
 		if row.is_empty() or String(row.get("Possible Contracts", "")).strip_edges() != "" \
 				or String(row.get("Trigger", "")).strip_edges() != "":
 			filled.append(event_name)
-	var prison_places: String = String(_sheet_row("Prison Break").get("Possible Locations", "")).strip_edges()
+	var prison_places: String = String(ContractFixtures.event_row("Prison Break").get("Possible Locations", "")).strip_edges()
 	TestFixtures.check(res, "rows: blank contracts and trigger", filled.is_empty() and prison_places == "",
 		"filled %s prison locations '%s'" % [str(filled), prison_places])
 
@@ -103,7 +87,7 @@ static func _case_rows(res: Dictionary) -> void:
 		if data == null:
 			warnings.append("%s missing" % event_name)
 			continue
-		warnings.append_array(ContractDataValidator.validate_event(data, _sheet_row(event_name)))
+		warnings.append_array(ContractDataValidator.validate_event(data, ContractFixtures.event_row(event_name)))
 	TestFixtures.check(res, "rows: validate clean", warnings.is_empty(), "warnings %s" % str(warnings))
 
 	var chase: EventData = ContractLibrary.event(CHASE)
@@ -288,9 +272,9 @@ static func _case_chase(res: Dictionary) -> void:
 
 	var pair: Array[MercenaryData] = [TestFixtures.fixed_merc("Fast", {"speed": 10.0, "pace": 0}),
 		TestFixtures.fixed_merc("Slow", {"speed": 4.0, "pace": 2})]
-	var mean: float = ChaseResolver.side_speed(pair, 0.0)
+	var mean: float = ChaseResolver.side_speed(pair)
 	TestFixtures.check(res, "chase: side speed mean", is_equal_approx(mean, 8.0), "mean %.2f" % mean)
-	var empty: float = ChaseResolver.side_speed([], 0.0)
+	var empty: float = ChaseResolver.side_speed([])
 	TestFixtures.check(res, "chase: side speed empty", is_equal_approx(empty, 0.0), "speed %.2f" % empty)
 	var foot_run: ContractRun = _run(_contract(CHASE), _team(1, "Rider"))
 	var vehicle: float = ChaseResolver.vehicle_bonus(foot_run, "vehicle")
@@ -374,7 +358,7 @@ static func _case_consequence(res: Dictionary) -> void:
 	var lost_out: Dictionary = lost["out"]
 	var lost_team: Array[MercenaryData] = []
 	lost_team.assign(lost["team"])
-	var lost_lines: Array[String] = _strings(lost_out.get("consequences", []))
+	var lost_lines: Array[String] = ContractFixtures.strings(lost_out.get("consequences", []))
 	TestFixtures.check(res, "consequence: fires on failure",
 		not bool(lost_out.get("success", true)) and TestFixtures.has_line(lost_lines, "CONTRACT CONSEQUENCE:")
 		and lost_team[0].current_hp == 16,
@@ -397,10 +381,7 @@ static func _case_consequence(res: Dictionary) -> void:
 
 	var retry: Dictionary = await _chase(4.0, 10.0, "", 0, "retry -1", true, true)
 	var retry_run: ContractRun = retry["run"]
-	var retry_lines: int = 0
-	for line: String in retry_run.log_lines:
-		if line == RETRY_LINE:
-			retry_lines += 1
+	var retry_lines: int = TestFixtures.count_lines(retry_run.log_lines, RETRY_LINE)
 	TestFixtures.check(res, "consequence: retry ignored line", retry_lines == 1, "lines %d" % retry_lines)
 
 	var check_style := ContractData.new()
@@ -434,7 +415,7 @@ static func _failed_check(contract: ContractData) -> ContractRun:
 	CheckStore.test_rows.assign(rows)
 	var merc: MercenaryData = TestFixtures.fixed_merc("Checker", {"base_success_chance": 50.0})
 	var team: Array[MercenaryData] = [merc]
-	var def: Dictionary = CheckStore.check_def(CheckStore.parse(CheckStore.find(PLAIN)))
+	var def: Dictionary = CheckMath.check_def(CheckStore.parse(CheckStore.find(PLAIN)))
 	var dice: int = int(CheckSystem.success_distribution(merc, def)["dice"])
 	CheckSystem.forced_rolls.clear()
 	for _i: int in range(dice * 2):

@@ -14,6 +14,7 @@ const TIP_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/ContractToolt
 #Open caps of a board with nothing on it; the filter never hides a row on these.
 const OPEN_REWARD: int = 1000000
 const OPEN_DISTANCE: int = 100000
+const DIFFICULTY_MAX: float = 5.0
 const GLYPH_COLOR: Color = GuiColors.CREAM
 #The filter key a posting falls under, by the status it is drawn as.
 const STATUS_KEYS: Dictionary = {
@@ -26,7 +27,7 @@ const STATUS_KEYS: Dictionary = {
 }
 #A settled posting nobody has opened sits under its own option, never under the outcome it had.
 const UNCLAIMED_KEY: String = "show_unclaimed"
-#Only Available and Unclaimed Results start on (PROTO state 493).
+#Only Available and Unclaimed Results start on.
 const DEFAULT_SHOWN: Dictionary = {
 	"show_available": true, "show_active": false, "show_completed": false,
 	"show_failed": false, "show_unclaimed": true, "show_rejected": false,
@@ -255,7 +256,7 @@ static func filtered(source: Array[ContractView], rules: Dictionary) -> Array[Co
 			continue
 		if view.difficulty < float(rules.get("difficulty_min", 0.0)):
 			continue
-		if view.difficulty > float(rules.get("difficulty_max", 5.0)):
+		if view.difficulty > float(rules.get("difficulty_max", DIFFICULTY_MAX)):
 			continue
 		if view.reward < int(rules.get("reward_min", 0)):
 			continue
@@ -269,12 +270,12 @@ static func filtered(source: Array[ContractView], rules: Dictionary) -> Array[Co
 
 #The caps a fresh filter carries: the extremes of the postings currently listed.
 static func default_filter(source: Array[ContractView] = []) -> Dictionary:
-	var out: Dictionary = {"difficulty_min": 0.0, "difficulty_max": 5.0,
+	var out: Dictionary = {"difficulty_min": 0.0, "difficulty_max": DIFFICULTY_MAX,
 		"reward_min": 0, "reward_max": OPEN_REWARD, "max_distance": OPEN_DISTANCE}
 	out.merge(DEFAULT_SHOWN)
 	if source.is_empty():
 		return out
-	var low: float = 5.0
+	var low: float = DIFFICULTY_MAX
 	var high: float = 0.0
 	var dearest: int = 0
 	var farthest: int = 0
@@ -285,8 +286,8 @@ static func default_filter(source: Array[ContractView] = []) -> Dictionary:
 		high = maxf(high, view.difficulty)
 		dearest = maxi(dearest, view.reward)
 		farthest = maxi(farthest, view.distance_km)
-	out["difficulty_min"] = clampf(low, 0.0, 5.0)
-	out["difficulty_max"] = clampf(high, 0.0, 5.0)
+	out["difficulty_min"] = clampf(low, 0.0, DIFFICULTY_MAX)
+	out["difficulty_max"] = clampf(high, 0.0, DIFFICULTY_MAX)
 	out["reward_min"] = 0
 	out["reward_max"] = dearest
 	out["max_distance"] = maxi(1, farthest)

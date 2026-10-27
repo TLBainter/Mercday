@@ -58,15 +58,21 @@ func add_captive(merc: MercenaryData, contract_type: String, location: String, s
 	for member: Variant in crew:
 		if member is MercenaryData and member != merc and not held.has(member):
 			held.append(member)
-	_captives.append({
+	_captives.append(make_record(merc, "kidnapped", contract_type, location, stamp, held, crew_source))
+
+
+#One captive record; rescue setup reads records of this shape from the pool and from the captive list.
+func make_record(merc: MercenaryData, kind: String, contract_type: String, location: String, stamp: String,
+		crew: Array[MercenaryData], crew_source: String) -> Dictionary:
+	return {
 		"merc": merc,
+		"kind": kind,
 		"contract_type": contract_type,
 		"location": location,
 		"stamp": stamp,
-		"crew": held,
+		"crew": crew,
 		"crew_source": crew_source,
-		"kind": "kidnapped",
-	})
+	}
 
 
 func captives() -> Array[Dictionary]:

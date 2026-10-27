@@ -81,9 +81,7 @@ func index_of_key(key: StringName) -> int:
 static func _read() -> MapSettlements:
 	var out: MapSettlements = MapSettlements.new()
 	var path: String = MapData.BAKED_DIR + JSON_FILE
-	if not FileAccess.file_exists(path):
-		return out
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var parsed: Variant = MapData.read_json(path)
 	if parsed is Dictionary:
 		out._rows = (parsed as Dictionary).get("settlements", [])
 	return out

@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://Scripts/GUI/Metrics/TypeSelector.gd" id="1"]
-[ext_resource type="Script" path="res://Scripts/GUI/Shared/DropPanel.gd" id="dp"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Metrics/PopupMenuPanel.tscn" id="dp"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="2"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_TypeSelector.tres" id="3"]
 
@@ -41,19 +41,7 @@ clip_text = true
 text_overrun_behavior = 3
 text = "Showing totals across every type"
 
-[node name="Menu" type="PanelContainer" parent="."]
-visible = false
-script = ExtResource("dp")
-
-[node name="Margin" type="MarginContainer" parent="Menu"]
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
-
-[node name="List" type="VBoxContainer" parent="Menu/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 2
+[node name="Menu" parent="." instance=ExtResource("dp")]
 
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("2")

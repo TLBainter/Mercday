@@ -1,7 +1,7 @@
 @tool
 class_name ScatterPonds extends RefCounted
 
-#Pond and mud pit carve over a ScatterGrid (C19; MC:982-993).
+#Pond and mud pit carve over a ScatterGrid.
 
 const CS: int = 8
 const KEY_MUD: int = 1

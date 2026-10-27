@@ -3,8 +3,6 @@ class_name OrdersPage extends Control
 #The Orders tab: the three filter buttons with their counts over a scrolling list of order cards,
 #newest first. BazaarViewer rebuilds the page on order_placed, order_arrived and the day change.
 
-signal filter_changed(key: StringName)
-
 const CARD_SCENE: PackedScene = preload("res://Scenes/GUI/Bazaar/OrderCard.tscn")
 const TITLE: String = "Your Orders"
 const EMPTY_TEXT: String = "No orders here yet."
@@ -38,7 +36,6 @@ func pick_filter(key: StringName) -> void:
 	if not BazaarManager.ORDER_FILTERS.has(key) or filter == key:
 		return
 	filter = key
-	filter_changed.emit(filter)
 
 
 func cards() -> Array[OrderCard]:

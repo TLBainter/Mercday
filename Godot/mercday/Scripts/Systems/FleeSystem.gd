@@ -24,7 +24,7 @@ static func reset() -> void:
 	enabled = true
 
 
-static func begin_battle(_state: BattleState) -> void:
+static func begin_battle() -> void:
 	goal_cache.clear()
 	_immune_logged.clear()
 
@@ -96,7 +96,7 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 	var v := sheet + sw
 	if sw <= 0.0 or v < _CONFIG.flee_gate:
 		return false
-	if ConstStates.is_immune(merc, ConstStates.TERRIFIED):
+	if StateEffects.is_immune(merc, ConstStates.TERRIFIED):
 		if not _immune_logged.has(merc):
 			_immune_logged[merc] = true
 			lines.append("  FLEE IMMUNE: %s" % merc.merc_name)

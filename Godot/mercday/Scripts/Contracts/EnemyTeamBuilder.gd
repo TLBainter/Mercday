@@ -33,7 +33,7 @@ static func request_for(event: EventData, party: Array[MercenaryData], contract:
 	var config: ContractConfig = ContractLibrary.config()
 	if event.enemy == "Mercs":
 		req.traditions.assign([config.enemy_odd_tradition, config.enemy_tradition])
-	#The monster is a placeholder merc, so its level comes from the config formula, not the band.
+	#The monster is built as a merc, so its level comes from the config formula, not the band.
 	if event.event_name == MONSTER_EVENT:
 		req.level_formula = config.monster_level_formula
 	return req

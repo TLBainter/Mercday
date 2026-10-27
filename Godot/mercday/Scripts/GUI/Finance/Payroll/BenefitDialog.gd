@@ -7,9 +7,6 @@ class_name BenefitDialog extends ModalDialog
 const KICKER_TEXT: String = "Employee Benefits"
 const WAS_PREFIX: String = "Was "
 const BOX_WIDTH: float = 520.0
-#A wrapping label reports its height at its narrowest, so the box asks for a column of single
-#characters unless the label carries the width it wraps at.
-const WRAP_PAD: float = 60.0
 
 @onready var desc: Label = $Box/Pad/Rows/Desc
 @onready var step_box: PayrollStepper = $Box/Pad/Rows/Step
@@ -108,10 +105,6 @@ func _fill() -> void:
 
 
 func _style() -> void:
-	GuiStyle.paint(kicker_label, GuiStyle.SILK, 11, GuiColors.SKY)
-	GuiStyle.paint(title_label, GuiStyle.SILK_BOLD, 18, GuiColors.ORANGE)
+	paint_head(GuiColors.ORANGE)
 	GuiStyle.paint(desc, GuiStyle.BODY, 14, GuiColors.SKY)
 	desc.custom_minimum_size = Vector2(BOX_WIDTH - WRAP_PAD, 0.0)
-	for button: BevelButton in [cancel_button, confirm_button]:
-		button.add_theme_font_override("font", GuiStyle.SILK)
-		button.add_theme_font_size_override("font_size", 12)

@@ -6,9 +6,8 @@ class_name MercListItem extends BevelButton
 #every status, an away merc reads as away, and a merc out chasing a loan carries the ledger's
 #note under their tradition.
 
-const ROW_HEIGHT: int = 56
 const BUTTON_HEIGHT: int = 68
-const BUSY_MODULATE: Color = Color(0.65, 0.65, 0.65, 1.0)
+const BUSY_MODULATE: Color = GuiColors.DIM_MODULATE
 
 signal selected(uid: int)
 
@@ -55,14 +54,7 @@ var view: MercView = null
 
 func _init() -> void:
 	pressed_fill = GuiColors.ROW_HOVER
-	click_move = ButtonFx.ClickMove.NONE
-	click_shade = ButtonFx.ClickShade.FLASH
-	hover_move = ButtonFx.HoverMove.NONE
-	hover_shade = ButtonFx.HoverShade.LIGHTEN
-	stay_move = ButtonFx.StayMove.NONE
-	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
+	use_row_fx()
 	_paint_selection()
 
 
@@ -81,7 +73,7 @@ func set_view(new_view: MercView) -> void:
 	merc_name = MercHeader.split_name(view.name)[0]
 	tradition = view.tradition
 	level = view.level
-	time_left_minutes = int(round(view.status_time_left_hours * 60.0))
+	time_left_minutes = view.status_minutes()
 	status = shown_status()
 	if is_node_ready():
 		portrait.set_merc(view)
@@ -118,12 +110,7 @@ func _refresh() -> void:
 	if view != null:
 		badge.current_xp = view.xp
 		badge.next_level_xp = ExperienceSystem.xp_for_level(view.level + 1)
-	strip.status = status
-	strip.add_theme_color_override("font_color", GuiTypes.merc_status_color(status))
-	MercStatusStrip.dress_time_tag(time_tag, time_left_minutes)
-	var note: String = loan_note()
-	note_label.text = note
-	note_label.visible = note != ""
+	strip.dress(status, time_tag, time_left_minutes, note_label, loan_note())
 	_apply_dim()
 
 

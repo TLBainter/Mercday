@@ -1,11 +1,9 @@
 class_name UpgradeDefs
 extends RefCounted
 
-#The plan and upgrade tables behind the Subscription screens, ported from the design prototype
-#with the DATA_DELTA rows applied on top. monthly[i] is the monthly cost of tier i+1, so owning
+#The plan and upgrade tables behind the Subscription screens. monthly[i] is the monthly cost of tier i+1, so owning
 #tier t costs the sum of the first t entries every month. A req of {} means the upgrade is free
 #to buy; otherwise the owned tiers of req.ids are summed and compared with req.tier.
-#Prices marked PLACEHOLDER in the design prototype are carried over unchanged.
 
 const PLANS: Dictionary = {
 	"free": {"name": "Mercday Free", "short": "Free", "per_merc": 0, "max_mercs": 5,
@@ -24,8 +22,6 @@ const PLANS: Dictionary = {
 }
 
 #Roster and board caps: the plan floor plus what the Seats and Contracts upgrades add.
-const FREE_MERCS := 5
-const PRO_MERCS := 8
 const ENTERPRISE_MERCS := 8
 const MERCS_PER_SEAT := 3
 const FREE_CONTRACTS := 5
@@ -43,7 +39,7 @@ const UPGRADES: Dictionary = {
 		"monthly": [10, 20, 40, 80], "desc": "Increase your contract board's maximum size.",
 		"tiers": ["+3 contract board slots (11)", "+3 contract board slots (14)",
 			"+3 contract board slots (17)", "+3 contract board slots (20)"]},
-	#PLACEHOLDER prices: Promotions, Long Promos and Guild Promo.
+	#Untuned prices: Promotions, Long Promos and Guild Promo.
 	"promotions": {"name": "Promotions", "cat": "promoCat", "also_cat": [], "req": {},
 		"monthly": [20],
 		"desc": "Open a Promotions account to post jobs and advertise your guild.",
@@ -212,7 +208,7 @@ const UPGRADES: Dictionary = {
 		"tiers": ["Reveal merc Knowledges"]},
 }
 
-#Prototype order; the Customize screen and the billing list both walk the table this way.
+#Display order; the Customize screen and the billing list both walk the table this way.
 const ORDER: Array[String] = ["seats", "contracts", "promotions", "promomethods", "longpromos",
 	"marketing", "guildpromo", "discrim", "background", "survey", "peer", "customer", "fastmetrics",
 	"aptitude", "brawn", "readiness", "personality", "skilltest", "criminal", "pip", "combatpip",
@@ -340,15 +336,11 @@ static func plan_data(plan: int) -> Dictionary:
 #Free and Pro have fixed caps; Enterprise starts at 8, buys three more seats a tier and stops at
 #the roster cap the plan table lists.
 static func plan_max_mercs(plan: int, seats_tier: int) -> int:
-	match plan_key(plan):
-		"free":
-			return FREE_MERCS
-		"pro":
-			return PRO_MERCS
-		"enterprise":
-			var bought: int = ENTERPRISE_MERCS + MERCS_PER_SEAT * maxi(0, seats_tier)
-			return mini(int((PLANS["enterprise"] as Dictionary)["max_mercs"]), bought)
-	return FREE_MERCS
+	var key: String = plan_key(plan)
+	if key == "enterprise":
+		var bought: int = ENTERPRISE_MERCS + MERCS_PER_SEAT * maxi(0, seats_tier)
+		return mini(int((PLANS["enterprise"] as Dictionary)["max_mercs"]), bought)
+	return int((PLANS.get(key, PLANS["free"]) as Dictionary)["max_mercs"])
 
 
 static func plan_max_contracts(plan: int, contracts_tier: int) -> int:

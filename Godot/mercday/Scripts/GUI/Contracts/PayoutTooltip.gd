@@ -2,7 +2,7 @@ class_name PayoutTooltip extends TooltipPanel
 
 #Hover panel over the reward. A running posting shows what is coming in, what went out and when it
 #lands; a settled posting whose results the player has claimed shows what the guild actually kept
-#(README I5). The four rows are renamed per mode, so one instance serves both.
+#The four rows are renamed per mode, so one instance serves both.
 
 const PAYOUT_TITLE: String = "Payout"
 const RESULT_TITLE: String = "Final Pay Results"

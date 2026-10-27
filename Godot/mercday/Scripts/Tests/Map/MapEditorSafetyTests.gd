@@ -18,7 +18,7 @@ const WORLD_BANNED: Array[String] = [
 	"type=\"ImageTexture\"", "sub_resource type=\"ArrayMesh\"", "shader_parameter/cell_index", "shader_parameter/palette",
 	"shader_parameter/nation_field", "shader_parameter/map_",
 ]
-const GLOBALS: Array[StringName] = [&"map_cell_index", &"map_palette", &"map_nation_field"]
+const GLOBALS: Array[StringName] = [&"map_cell_index", &"map_palette", &"map_nation_field", &"map_light_map"]
 const LAYER_GLOBALS: Array[StringName] = [&"map_show_relief", &"map_show_color", &"map_block_level"]
 const TERRAIN_SHADER: String = "res://Scripts/Map/Shaders/map_terrain.gdshader"
 const WORLD_SCRIPT: String = "res://Scripts/Map/View/MapWorld.gd"
@@ -35,8 +35,8 @@ const TOOL_SCRIPTS: Array[String] = [
 	"MapView", "MapCamera", "MapLayer", "MapRenderGate", "MapConst", "MapEase", "MapGroupState", "MapSpace",
 	"MapUniforms", "MapChunkIndex", "MapData", "MapNations", "MapPalette", "MapWorldBind", "MapWorld", "MapRng",
 	"MapPlacementSet", "MapInstanceChunk", "MapLabelSet", "MapRegion",
-	"MapSettlements", "MapLabels", "MapLabelStyle", "LabelTooltip",
-	"RouteNetwork", "RouteNode", "RouteEdge", "RouteGraph", "RoutePath", "RouteHeap",
+	"MapSettlements", "MapLabels", "MapLabelStyle", "LabelTooltip", "MapTrainConsist",
+	"RouteNetwork", "RouteNode", "RouteEdge", "RouteGraph", "RoutePath", "RouteHeap", "MapVehicleConst", "MapVehicleZones",
 ]
 const MAP_DIR: String = "res://Scripts/Map"
 const TERRAIN_PATH: String = "Container/Viewport/World/Terrain"
@@ -68,16 +68,21 @@ static func _text(path: String) -> String:
 	return f.get_as_text().replace("\r\n", "\n") if f != null else ""
 
 
+#The needles that text contains.
+static func _hits(text: String, needles: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for needle: String in needles:
+		if text.contains(needle):
+			out.append(needle)
+	return out
+
 static func _case_world_files(res: Dictionary) -> void:
 	for path: String in WORLD_FILES:
 		if not FileAccess.file_exists(path):
 			TestFixtures.check(res, "world file exists " + path.get_file(), false, path)
 			continue
 		var text: String = _text(path)
-		var hits: Array[String] = []
-		for needle: String in WORLD_BANNED:
-			if text.contains(needle):
-				hits.append(needle)
+		var hits: Array[String] = _hits(text, WORLD_BANNED)
 		TestFixtures.check(res, "world file clean " + path.get_file(), not text.is_empty() and hits.is_empty(), str(hits))
 	var mul: String = ""
 	for line: String in _text(MapData.TERRAIN_MATERIAL).split("\n"):
@@ -166,7 +171,7 @@ static func _case_world_scene(res: Dictionary) -> void:
 		if not String((blocks[order[i]] as Array)[0]).contains("parent=\".\""):
 			bad_parent.append(order[i])
 	var want: Array[String] = ["Env", "Camera", "Terrain", "Foliage", "Ground", "Settlements", "Forts", "Routes",
-			"Rail", "Water", "Placements"]
+			"Rail", "Structures", "Water", "Placements"]
 	TestFixtures.check(res, "World.tscn children in order", kids == want, str(kids))
 	TestFixtures.check(res, "World.tscn children parent the root", bad_parent.is_empty(), str(bad_parent))
 	var root_id: String = _ext_id(text, WORLD_SCRIPT)
@@ -228,10 +233,7 @@ static func _case_plugin(res: Dictionary) -> void:
 	var adds: int = text.count("add_tool_menu_item(")
 	TestFixtures.check(res, "plugin adds one Tools entry", adds == 1, "%d calls" % adds)
 	TestFixtures.check(res, "plugin entry is Bake Map", text.contains("\"Bake Map\""), "")
-	var hits: Array[String] = []
-	for needle: String in PLUGIN_BANNED:
-		if text.contains(needle):
-			hits.append(needle)
+	var hits: Array[String] = _hits(text, PLUGIN_BANNED)
 	TestFixtures.check(res, "plugin has no old entries or scene reload", not text.is_empty() and hits.is_empty(),
 		str(hits))
 
@@ -239,10 +241,7 @@ static func _case_plugin(res: Dictionary) -> void:
 static func _case_scenes(res: Dictionary) -> void:
 	for path: String in SCENES:
 		var text: String = _text(path)
-		var hits: Array[String] = []
-		for needle: String in BANNED:
-			if text.contains(needle):
-				hits.append(needle)
+		var hits: Array[String] = _hits(text, BANNED)
 		TestFixtures.check(res, "scene clean " + path.get_file(), not text.is_empty() and hits.is_empty(), str(hits))
 	var view: String = _text(SCENES[0])
 	TestFixtures.check(res, "MapView keeps update mode 0", view.contains("render_target_update_mode = 0"), "")
@@ -344,7 +343,7 @@ static func _case_view(res: Dictionary, host: Node) -> void:
 		view.queue_free()
 		return
 	var chunk: MeshInstance3D = null
-	for i: int in 300:
+	for i: int in WAIT_FRAMES:
 		chunk = _first_chunk(layer)
 		if chunk != null:
 			break
@@ -429,8 +428,7 @@ static func _case_world_chunks(res: Dictionary, host: Node) -> void:
 	var names_before: int = _chunk_names(layer).size()
 	host.remove_child(root)
 	host.add_child(root)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 2)
 	var names: Array[String] = _chunk_names(layer)
 	var unique: Dictionary = {}
 	for n: String in names:

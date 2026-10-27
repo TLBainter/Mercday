@@ -22,7 +22,7 @@ static func candidates(roster: Array[MercView], busy: Array[int]) -> Array[MercV
 
 
 #The optimize_plan request DispatchWindow.optimize_request builds for this posting and candidate pool.
-static func request_for(view: ContractView, pool: Array[MercView], keys: Array[String], bank: int,
+static func request_for(view: ContractView, pool: Array[MercView], keys: Array[String],
 		open: Array[ContractData]) -> Dictionary:
 	var slots: int = clampi(view.merc_max, 1, DispatchWindow.SLOT_COUNT)
 	var uids: Array[int] = []
@@ -30,35 +30,13 @@ static func request_for(view: ContractView, pool: Array[MercView], keys: Array[S
 	for merc_view: MercView in pool:
 		uids.append(merc_view.uid)
 		by_uid[merc_view.uid] = merc_view
-	var contract: ContractData = view.contract
-	var model: OddsModel = OddsEstimator.prepare(contract, GameState.mercs)
-	return {
-		"uids": uids,
-		"lo": mini(view.merc_min, slots),
-		"cap": slots,
-		"seed": view.entry_id,
-		"chance_fn": func(members: Array[int], leader_uid: int) -> float:
-			return OddsEstimator.chance(model, members, leader_uid),
-		"mode_fn": func(members: Array[int]) -> Dictionary:
-			return _outbound_for(view, maxi(1, members.size()), keys, bank),
-		"features_fn": func(uid: int) -> int:
-			return MatchScore.feature_count((by_uid[uid] as MercView).merc, open) if by_uid.has(uid) else 0,
-		"solo_fn": func(uid: int) -> float:
-			return MatchScore.solo_net(contract, (by_uid[uid] as MercView).merc) if by_uid.has(uid) else 0.0,
-		"name_fn": func(uid: int) -> String:
-			return (by_uid[uid] as MercView).name if by_uid.has(uid) else "",
-		"model": model,
-	}
-
-
-static func _outbound_for(view: ContractView, size: int, keys: Array[String], bank: int) -> Dictionary:
-	var trip: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, bank, size, view.merc_min,
-		view.distance_km, keys, [])
-	var venture: Dictionary = trip.get("venture", {})
-	if venture.is_empty():
-		return {}
-	return {"mode": str(venture.get("key", "")),
-		"cost": DispatchLogic.travel_cost(venture, size, view.merc_min, view.distance_km)}
+	var model: OddsModel = OddsEstimator.prepare(view.contract, GameState.mercs)
+	var mode_fn: Callable = func(members: Array[int]) -> Dictionary:
+		return DispatchTravel.outbound_for(view, members.size(), keys)
+	var view_of: Callable = func(uid: int) -> MercView:
+		return by_uid.get(uid) as MercView
+	return DispatchLogic.build_request(uids, mini(view.merc_min, slots), slots, view.entry_id, model, view.contract,
+		open, mode_fn, view_of)
 
 
 #Dispatches the best eligible posting, re-optimizes the rest with the smaller pool, until none qualifies.
@@ -70,7 +48,7 @@ static func dispatch_all(c: Dictionary) -> void:
 			return
 		var run: ActiveRun = best["run"]
 		if GameState.dispatch(run.entry_id, run):
-			c["dispatched"] = int(c["dispatched"]) + 1
+			tally(c, "dispatched")
 			SimCounters.sample_bank(c)
 		else:
 			tally(c, "dispatch_failed")
@@ -104,8 +82,8 @@ static func _choice_for(c: Dictionary, entry: BoardEntry, pool: Array[MercView],
 	tally(c, "evaluated")
 	var view: ContractView = _view_for(entry, now)
 	var tele: bool = GameState.tele_permit_for(entry)
-	var keys: Array[String] = Reachability.modes_in_time(entry, now, bank, tele)
-	var request: Dictionary = request_for(view, pool, keys, bank, open)
+	var keys: Array[String] = gated_keys(entry, Reachability.modes_in_time(entry, now, bank, tele))
+	var request: Dictionary = request_for(view, pool, keys, open)
 	var plan: Dictionary = DispatchLogic.optimize_plan(request)
 	var team: Array[int] = plan.get("team", [] as Array[int])
 	var p: float = float(plan.get("p", 0.0))
@@ -118,7 +96,7 @@ static func _choice_for(c: Dictionary, entry: BoardEntry, pool: Array[MercView],
 		return {}
 	var size: int = team.size()
 	var trip: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, bank, size, view.merc_min,
-		view.distance_km, keys, Reachability.offered_modes(entry, bank, tele))
+		view.distance_km, keys, gated_keys(entry, Reachability.offered_modes(entry, bank, tele)))
 	var venture: Dictionary = GuiTypes.travel_mode(str(plan["mode"]))
 	var ret: Dictionary = trip.get("ret", {})
 	if ret.is_empty():
@@ -139,6 +117,11 @@ static func _choice_for(c: Dictionary, entry: BoardEntry, pool: Array[MercView],
 	run.hours = roundf(float(ContractPreview.preview(view, venture, ret, size).get("total_hours", 0.0)))
 	run.team = _members(view.contract, team, pool)
 	return {"p": p, "run": run}
+
+
+#keys less the train while the posting's nation has its guild train out, over the live runs and board.
+static func gated_keys(entry: BoardEntry, keys: Array[String]) -> Array[String]:
+	return TrainSlots.gate(keys, entry, GameState.active_contracts.values(), GameState.board)
 
 
 static func tally(c: Dictionary, key: String) -> void:
@@ -183,7 +166,7 @@ static func _hire(c: Dictionary) -> void:
 	if pick == null or GameState.bank_notes < SimThresholds.HIRE_BANK_FACTOR * pick.ask:
 		return
 	if PromotionsManager.hire(pick.id, pick.ask):
-		c["hired"] = int(c["hired"]) + 1
+		tally(c, "hired")
 		SimCounters.sample_bank(c)
 
 
@@ -193,11 +176,11 @@ static func _tiers(c: Dictionary) -> void:
 			continue
 		var price: int = SubscriptionManager.tier_price(id, SubscriptionManager.tier_of(id) + 1)
 		if GameState.bank_notes >= SimThresholds.TIER_BANK_FACTOR * price and SubscriptionManager.buy_tier(id):
-			c["tiers"] = int(c["tiers"]) + 1
+			tally(c, "tiers")
 			SimCounters.sample_bank(c)
 
 
-#Assumption A1: step up one plan when the bank holds PLAN_BANK_FACTOR times the fee rise.
+#Step up one plan when the bank holds PLAN_BANK_FACTOR times the fee rise.
 static func _plan(c: Dictionary) -> void:
 	var current: int = SubscriptionManager.plan()
 	var next: int = current + 1
@@ -205,5 +188,5 @@ static func _plan(c: Dictionary) -> void:
 		return
 	var rise: int = SubscriptionManager.service_fee(next) - SubscriptionManager.service_fee(current)
 	if GameState.bank_notes >= SimThresholds.PLAN_BANK_FACTOR * rise and SubscriptionManager.switch_plan(next):
-		c["switches"] = int(c["switches"]) + 1
+		tally(c, "switches")
 		SimCounters.sample_bank(c)

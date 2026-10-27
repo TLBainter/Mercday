@@ -15,7 +15,7 @@ const TELEPORT: String = "teleport"
 const MODES: Array[String] = ["foot", "caravan", "horse", "train", "airship", "teleport"]
 
 
-#One leg in minutes, the numbers GameState.travel_minutes gives; an unknown mode takes the flat default.
+#One leg in minutes, as dispatch prices it; an unknown mode takes the flat default.
 static func base_minutes(mode_key: String, km: int) -> int:
 	var mode: Dictionary = GuiTypes.travel_mode(mode_key)
 	if mode.is_empty():
@@ -24,6 +24,15 @@ static func base_minutes(mode_key: String, km: int) -> int:
 	if per_day <= 0.0:
 		return 0
 	return int(ceil(float(km) / per_day * float(CampaignClock.MINUTES_PER_DAY)))
+
+
+#One-way minutes of this entry by the mode: its route minutes when it has them (-1 not offered), else the km fallback.
+static func entry_minutes(entry: BoardEntry, mode_key: String) -> int:
+	if entry == null:
+		return base_minutes(mode_key, 0)
+	if entry.mode_minutes.has(mode_key):
+		return int(entry.mode_minutes[mode_key])
+	return base_minutes(mode_key, entry.distance_km)
 
 
 #A night order waits for the 6:00 wake, as the dispatch queue does.
@@ -70,7 +79,7 @@ static func offered_modes(entry: BoardEntry, bank: int, tele_permit: bool) -> Ar
 	for key: String in MODES:
 		if key == TELEPORT and not tele_permit:
 			continue
-		if distance_ok(key, entry.distance_km):
+		if distance_ok(key, entry.distance_km) and entry_minutes(entry, key) >= 0:
 			out.append(key)
 	return out
 
@@ -87,9 +96,12 @@ static func outbound_cost(mode_key: String, km: int, team_size: int) -> int:
 static func can_reach(entry: BoardEntry, mode_key: String, now: int) -> bool:
 	if entry == null:
 		return false
+	var minutes: int = entry_minutes(entry, mode_key)
+	if minutes < 0:
+		return false
 	if entry.deadline_minute <= 0:
 		return true
-	var arrive: int = arrival_minute(departure_minute(now), base_minutes(mode_key, entry.distance_km))
+	var arrive: int = arrival_minute(departure_minute(now), minutes)
 	return arrive + completion_minutes(entry) <= entry.deadline_minute
 
 

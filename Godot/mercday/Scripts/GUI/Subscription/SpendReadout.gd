@@ -20,7 +20,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	SubscriptionManager.changed.connect(refresh)
 	GameState.roster_changed.connect(refresh)
-	GameState.money_changed.connect(_on_money_changed)
+	GameState.money_changed.connect(refresh.unbind(1))
 	refresh()
 
 
@@ -71,7 +71,3 @@ func refresh() -> void:
 	notes.text_override = text_value()
 	notes.value_color = tint()
 	tooltip_text = tooltip_value()
-
-
-func _on_money_changed(_bank_notes: int) -> void:
-	refresh()

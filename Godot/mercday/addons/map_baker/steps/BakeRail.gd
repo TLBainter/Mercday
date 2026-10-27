@@ -1,7 +1,7 @@
 @tool
 class_name BakeRail extends MapBakeStep
 
-#Splits each rail line into mesh pieces at nation changes and deck changes, and marks buffer stops at free line ends.
+#Splits each rail line into mesh pieces at nation and deck changes; buffer stops at line ends that touch no other line.
 #rail_lines: {version, dead_ends, lines: [{id, from, to, pieces: [{i0, i1, nation, deck}], stops: [0 and/or 1]}]}.
 
 const STAGE := 6
@@ -9,8 +9,6 @@ const STOP_R: float = 6.0
 
 
 func _init() -> void:
-	step_name = &"BakeRail"
-	stage = STAGE
 	inputs = PackedStringArray(["rail_profile", "block_nation"])
 	outputs = PackedStringArray(["rail_lines"])
 
@@ -33,7 +31,7 @@ func run(ctx: MapBakeContext) -> bool:
 		var pts: PackedFloat32Array = PackedFloat32Array(raw_pts)
 		var br: PackedByteArray = BakeRailBridges.bytes_of(line["br"])
 		var mid_nation: Callable = func(i: int) -> int:
-			return _nation_at(nation, (pts[2 * i] + pts[2 * i + 2]) * 0.5, (pts[2 * i + 1] + pts[2 * i + 3]) * 0.5)
+			return segment_nation(nation, pts, i)
 		var pcs: Array = pieces(pts.size() >> 1, br, mid_nation)
 		piece_total += pcs.size()
 		dead_ends += (stop_sets[li] as Array).size()
@@ -62,31 +60,39 @@ static func pieces(n: int, br: PackedByteArray, nation_of: Callable) -> Array:
 	return out
 
 
-#Per line the ends (0 first sample, 1 last sample) with no end of another line within STOP_R px.
+#Per line the ends (0 first sample, 1 last sample) with no sample of another trunk line within STOP_R px.
+#A junction curve ends on trunk samples: no stops, and it never shares a trunk end.
 static func stops(lines: Array) -> Array:
-	var ends: Array = []
-	for line: Dictionary in lines:
-		var raw_pts: Array = line["pts"]
-		var m: int = raw_pts.size()
-		ends.append(PackedVector2Array([Vector2(float(raw_pts[0]), float(raw_pts[1])),
-			Vector2(float(raw_pts[m - 2]), float(raw_pts[m - 1]))]))
 	var out: Array = []
-	for li: int in ends.size():
+	for li: int in lines.size():
+		var raw_pts: Array = (lines[li] as Dictionary)["pts"]
+		var m: int = raw_pts.size()
 		var free: Array = []
-		for e: int in 2:
-			var here: Vector2 = (ends[li] as PackedVector2Array)[e]
+		for e: int in (0 if (lines[li] as Dictionary).has("junction") else 2):
+			var here: Vector2 = Vector2(float(raw_pts[0 if e == 0 else m - 2]), float(raw_pts[1 if e == 0 else m - 1]))
 			var shared: bool = false
-			for lj: int in ends.size():
-				var other: PackedVector2Array = ends[lj]
-				if lj != li and (other[0].distance_to(here) < STOP_R or other[1].distance_to(here) < STOP_R):
-					shared = true
+			for lj: int in lines.size():
+				var other: Dictionary = lines[lj]
+				shared = shared or (lj != li and not other.has("junction") and _touches(other["pts"], here))
 			if not shared:
 				free.append(e)
 		out.append(free)
 	return out
 
 
-static func _nation_at(nation: Image, x: float, z: float) -> int:
+static func _touches(raw: Array, p: Vector2) -> bool:
+	for k: int in range(0, raw.size() - 1, 2):
+		if Vector2(float(raw[k]), float(raw[k + 1])).distance_to(p) < STOP_R:
+			return true
+	return false
+
+
+static func nation_at(nation: Image, x: float, z: float) -> int:
 	var cx: int = clampi(int(MapRng.jround(x)) >> 1, 0, nation.get_width() - 1)
 	var cz: int = clampi(int(MapRng.jround(z)) >> 1, 0, nation.get_height() - 1)
 	return nation.get_pixel(cx, cz).r8
+
+
+#Nation byte at the midpoint of segment i.
+static func segment_nation(nation: Image, pts: PackedFloat32Array, i: int) -> int:
+	return nation_at(nation, (pts[2 * i] + pts[2 * i + 2]) * 0.5, (pts[2 * i + 1] + pts[2 * i + 3]) * 0.5)

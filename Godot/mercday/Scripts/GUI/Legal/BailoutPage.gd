@@ -121,7 +121,7 @@ func _row_data() -> Array:
 func _new_row(made: Control) -> void:
 	super(made)
 	made.name = "Held%d" % made.get_index()
-	(made as CapturedRow).review_pressed.connect(_on_review)
+	(made as CapturedRow).review_pressed.connect(review_pressed.emit)
 
 
 func _fill_row(line: Node, data: Variant) -> void:
@@ -130,7 +130,3 @@ func _fill_row(line: Node, data: Variant) -> void:
 
 static func _merc_count(n: int) -> String:
 	return "1 merc" if n == 1 else "%d mercs" % n
-
-
-func _on_review(id: int) -> void:
-	review_pressed.emit(id)

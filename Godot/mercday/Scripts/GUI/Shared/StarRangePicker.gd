@@ -42,8 +42,7 @@ const FONT_LABEL: Font = GuiStyle.SILK
 	set(value):
 		star_scale = maxi(1, value)
 		if is_node_ready():
-			custom_minimum_size = Vector2(_stars_x(ROW_MAX) + _stars_width(),
-				maxf(_star_px(), LOCK_H))
+			custom_minimum_size = _min_size()
 			refresh()
 
 @onready var min_lock: FeatureLock = $MinLock
@@ -54,15 +53,16 @@ var _hover_star: Vector2i = NO_STAR
 
 
 func _enter_tree() -> void:
-	UiSfx.override_hover(self, null)
+	if _sounds_on():
+		UiSfx.override_hover(self, null)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = TEXTURE_FILTER_NEAREST
-	custom_minimum_size = Vector2(_stars_x(ROW_MAX) + _stars_width(), maxf(_star_px(), LOCK_H))
+	custom_minimum_size = _min_size()
 	for lock: FeatureLock in [min_lock, max_lock]:
-		lock.take_me_there.connect(_on_take_me_there)
+		lock.take_me_there.connect(take_me_there.emit)
 	refresh()
 
 
@@ -197,7 +197,8 @@ func _track_pointer(pos: Vector2) -> void:
 	if star == _hover_star:
 		return
 	_hover_star = star
-	UiSfx.play_hover_cue()
+	if _sounds_on():
+		UiSfx.play_hover_cue()
 
 
 #Which row and value the pointer sits on: the left half of a star reads n - 0.5.
@@ -252,5 +253,10 @@ func _redraw_safe() -> void:
 		queue_redraw()
 
 
-func _on_take_me_there(target: Dictionary) -> void:
-	take_me_there.emit(target)
+#Tool subclasses turn the sounds off in the editor, which has no UiSfx or GameSfx autoload.
+func _sounds_on() -> bool:
+	return true
+
+
+func _min_size() -> Vector2:
+	return Vector2(_stars_x(ROW_MAX) + _stars_width(), maxf(_star_px(), LOCK_H))

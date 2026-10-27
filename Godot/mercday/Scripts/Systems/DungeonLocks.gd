@@ -14,17 +14,8 @@ const ROOM_KEY := "lock_room"
 #Failed picks that still jam the lock; beyond it the failures are counted and nothing more.
 const MAX_JAM := 3
 
-#Reasons a party merc may pick a locked door; every other locked door is a wall to it.
-const REASON_WAY_OUT := "way_out"
-const REASON_ENEMY_INSIDE := "enemy_inside"
-const REASON_UNKNOWN_ROOM := "unknown_room"
-
-#[field id, path_version, door_version] and the locked door rows built for it; one field at a time.
-static var _door_key: Array = []
-static var _door_rows: Array[Dictionary] = []
-#MercenaryData -> the wanted signature last written to the log, and the log file it went to.
-static var _wanted_log: Dictionary = {}
-static var _log_stem: String = ""
+#The pick check, built on first use; the Espionage knowledge list is fixed once the sheets load.
+static var _pick_def: Dictionary = {}
 
 
 static func is_locked(obs: Dictionary) -> bool:
@@ -87,11 +78,14 @@ static func bar_door_template() -> ObstacleData:
 
 #Finesse check a merc rolls against the lock difficulty.
 static func pick_def() -> Dictionary:
+	if not _pick_def.is_empty():
+		return _pick_def
 	var know: Array[String] = []
 	for k: Variant in (DataManager.knowledge_categories.get("ESPIONAGE", []) as Array):
 		know.append(String(k))
-	return {"stat_keys": ["dexterity"], "circumstances": [ConstCircumstances.FINESSE_DEXTERITY],
+	_pick_def = {"stat_keys": ["dexterity"], "circumstances": [ConstCircumstances.FINESSE_DEXTERITY],
 		"knowledges": know, "tools": ["Locksmith's"], "formula": "luck", "flat_threshold_bonus": 0.0}
+	return _pick_def
 
 
 #Odds this merc beats a lock of that difficulty on one attempt.
@@ -126,7 +120,7 @@ static func can_open(merc: MercenaryData, obs: Dictionary, state: BattleState) -
 	if not is_locked(obs):
 		return true
 	if can_pick(merc, state):
-		return wanted_reason(merc, obs, PathTargeter.NO_CELL, state) != ""
+		return LockRoutes.wanted_reason(merc, obs, PathTargeter.NO_CELL, state) != ""
 	return holds_keys(merc, state) and is_keyed(obs) and not keep_shut(obs)
 
 
@@ -199,113 +193,3 @@ static func lock_door(area: BattlefieldArea, pos: Vector3i, difficulty: float,
 #Odds a Storage or Armory room is locked in a dungeon of contract Difficulty d.
 static func lock_chance(d: float) -> float:
 	return clampf(0.2 * d, 0.0, 1.0)
-
-
-#Cell the door was stored at; NO_CELL when the obstacle carries no Vector3i position.
-static func door_cell(obs: Dictionary) -> Vector3i:
-	var raw: Variant = obs.get("pos")
-	if raw is Vector3i:
-		return raw as Vector3i
-	return PathTargeter.NO_CELL
-
-
-#The room this locked door guards as {rect, floor, name}; {} when no room can be named.
-static func room_of(field: BattlefieldArea, obs: Dictionary,
-		cell: Vector3i = PathTargeter.NO_CELL) -> Dictionary:
-	var stored: Dictionary = obs.get(ROOM_KEY, {}) as Dictionary
-	if not stored.is_empty():
-		return stored
-	if field == null:
-		return {}
-	var at: Vector3i = cell if cell != PathTargeter.NO_CELL else door_cell(obs)
-	if at == PathTargeter.NO_CELL:
-		return {}
-	var fallback: Dictionary = {}
-	for entry: Dictionary in field.interior_rooms:
-		var f: int = int(entry.get("floor", 0))
-		if f != at.z:
-			continue
-		var rect: Rect2i = entry.get("rect", Rect2i()) as Rect2i
-		if not rect.grow(1).has_point(Vector2i(at.x, at.y)):
-			continue
-		var row: Dictionary = {"rect": rect, "floor": f, "name": String(entry.get("name", ""))}
-		if DungeonGenerator.locked_room(field, rect, f):
-			return row
-		if fallback.is_empty():
-			fallback = row
-	return fallback
-
-
-#Every locked door on the field as {"obs", "cell"} rows; a pick bumps door_version and drops it.
-static func locked_doors(field: BattlefieldArea) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if field == null:
-		return out
-	var key: Array = [field.get_instance_id(), field.path_version, field.door_version]
-	if _door_key == key:
-		return _door_rows
-	for raw: Variant in field._obs_map.keys():
-		if not (raw is Vector3i):
-			continue
-		var obs: Dictionary = field._obs_map[raw] as Dictionary
-		if obs.get("cell_type", "") != "door" or not is_locked(obs):
-			continue
-		out.append({"obs": obs, "cell": raw as Vector3i})
-	_door_key = key
-	_door_rows = out
-	return out
-
-
-#True when the merc stands inside the room rect on the room floor.
-static func _stands_in(state: BattleState, merc: MercenaryData, rect: Rect2i, f: int) -> bool:
-	if merc == null or not state.positions.has(merc):
-		return false
-	var p: Vector3i = state.pos3(merc)
-	return p.z == f and rect.has_point(Vector2i(p.x, p.y))
-
-
-#Why this party merc may pick the locked door; "" leaves the door a wall for it.
-static func wanted_reason(merc: MercenaryData, obs: Dictionary, cell: Vector3i,
-		state: BattleState) -> String:
-	if merc == null or state == null or not is_locked(obs) or not can_pick(merc, state):
-		return ""
-	var rescue: String = RescueDoors.reason(merc, obs, state)
-	if rescue == RescueDoors.BLOCKED_GATE:
-		return ""
-	if rescue != "":
-		return rescue
-	var room: Dictionary = room_of(state.battlefield, obs, cell)
-	if room.is_empty():
-		return REASON_UNKNOWN_ROOM
-	var rect: Rect2i = room.get("rect", Rect2i()) as Rect2i
-	var f: int = int(room.get("floor", 0))
-	if _stands_in(state, merc, rect, f):
-		return REASON_WAY_OUT
-	for enemy: MercenaryData in state.get_enemies(merc):
-		if _stands_in(state, enemy, rect, f):
-			return REASON_ENEMY_INSIDE
-	return ""
-
-
-#One verbose line per merc whenever its wanted set changes; a new log file starts a new battle.
-static func log_wanted(merc: MercenaryData, reasons: PackedStringArray) -> void:
-	if merc == null or not EncounterLogger.is_active():
-		return
-	var stem := EncounterLogger.current_log_path()
-	if stem != _log_stem:
-		_log_stem = stem
-		_wanted_log.clear()
-	var sig := "; ".join(reasons)
-	if _wanted_log.has(merc) and String(_wanted_log[merc]) == sig:
-		return
-	_wanted_log[merc] = sig
-	EncounterLogger.log_verbose("LOCKS: %s wants %s" % [merc.merc_name, "none" if sig == "" else sig])
-
-
-#Pace a router adds to a locked door: the extra Interacts this merc expects to spend on the pick.
-static func plan_lock_penalty(merc: MercenaryData, field: BattlefieldArea) -> int:
-	if merc == null or field == null:
-		return 0
-	var p: float = maxf(0.05, pick_chance_at(merc, lock_difficulty_for(field.dungeon_difficulty)))
-	var extra: int = clampi(int(ceil(1.0 / p)) - 1, 0, 4)
-	return extra * PathCost.door_penalty(merc)

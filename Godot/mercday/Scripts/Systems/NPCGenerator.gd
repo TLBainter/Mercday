@@ -1,7 +1,5 @@
 class_name NPCGenerator
 
-const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
-
 
 static func generate(template: NPCTemplate, party_context: Dictionary = {},
 		level: int = -1) -> MercenaryData:
@@ -11,7 +9,7 @@ static func generate(template: NPCTemplate, party_context: Dictionary = {},
 	if level >= 0:
 		merc.stats["level"] = float(level)
 	else:
-		merc.stats["level"] = float(maxi(0, OpponentGenerator.eval_level(template.level_formula, party_context)))
+		merc.stats["level"] = float(maxi(0, OpponentFormula.eval_level(template.level_formula, party_context)))
 	merc.xp = ExperienceSystem.xp_for_level(int(merc.stats["level"]))
 	#NPCs are Adult by default; an NPCs.tsv age column is a to-do.
 	merc.age_category = AgeSystem.AGE_ADULT
@@ -22,11 +20,7 @@ static func generate(template: NPCTemplate, party_context: Dictionary = {},
 	_npc_apply_passive_tokens(merc, template)
 	_npc_step_lifepaths(merc, template, party_context)
 
-	GenerationSteps.prepare_max_stats(merc)
-	GenerationSteps.step6_traits(merc)
-	GenerationSteps.step7_stats(merc)
-	GenerationSteps.clamp_floor_stats(merc)
-	GenerationSteps.apply_random_stat_boosts(merc)
+	GenerationSteps.roll_core_stats(merc)
 
 	_npc_step_tradition(merc, template)
 	_npc_step_traits(merc, template)
@@ -34,17 +28,11 @@ static func generate(template: NPCTemplate, party_context: Dictionary = {},
 	merc.merc_name = _npc_generate_name(merc, template)
 	GenerationSteps.seed_current_pools(merc)
 
-	_npc_step_equip(merc, template)
+	StartingGear.step_npc_gear(merc, template)
 	PerkGrants.resolve_deferred_grants(merc)
 	merc.max_ammo = template.max_ammo
 	StartingGear.cap_carried_ammo(merc, template.max_ammo)
-	StatCalculator.refresh(merc)
-	LevelUpSystem.catch_up(merc)
-	merc.action_set = _DEFAULT_ACTIONS
-	RollingPenalties.update_rolling_penalties(merc, true)
-	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
-	var pool: ResolvedPool = AppearanceRules.resolve(merc)
-	merc.appearance = CharacterAppearance.roll(merc.appearance_seed, true, pool)
+	GenerationSteps.finish_character(merc, true)
 	return merc
 
 
@@ -67,7 +55,7 @@ static func _npc_apply_passive_tokens(merc: MercenaryData, template: NPCTemplate
 	for token: String in template.passive_tokens:
 		if merc.passive_effects.has(token):
 			continue
-		if not ConstStates.immune_token_allowed(token, where):
+		if not StateEffects.immune_token_allowed(token, where):
 			continue
 		merc.passive_effects.append(token)
 
@@ -80,7 +68,7 @@ static func _eval_le_count(le_str: String, party: Dictionary) -> int:
 		var parts: PackedStringArray = s.split("-")
 		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
 			return Rng.rand_range_i(int(parts[0]), int(parts[1]))
-	return maxi(0, OpponentGenerator.eval_level(s, party))
+	return maxi(0, OpponentFormula.eval_level(s, party))
 
 
 static func _npc_step_origin(merc: MercenaryData, template: NPCTemplate) -> void:
@@ -102,13 +90,7 @@ static func _npc_step_origin(merc: MercenaryData, template: NPCTemplate) -> void
 		if pool.is_empty():
 			pool.assign(all_settlements)
 
-	if pool.is_empty():
-		return
-	var items: Array[Dictionary] = WeightedTable.items_from(pool, "location_name", "", "Uncommon")
-	var loc_name: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("location", true))
-	merc.starting_location = DataManager.locations.get(loc_name, null) as LocationData
-	if merc.starting_location:
-		GenerationSteps.seed_odds_from_location(merc)
+	GenerationSteps.roll_origin(merc, pool, true)
 
 
 static func _location_is_in_region(loc: LocationData, region_name: String) -> bool:
@@ -158,7 +140,7 @@ static func _npc_roll_bloodline(ancestry: AncestryData, loc: LocationData, templ
 			return DataManager.bloodlines[forced] as AncestryData
 		return null
 
-	return GenerationSteps.roll_bloodline(ancestry, loc)
+	return GenerationSteps.roll_bloodline(ancestry, loc, true)
 
 
 static func _npc_step_heritage(merc: MercenaryData, template: NPCTemplate) -> void:
@@ -192,12 +174,7 @@ static func _npc_step_lifepaths(merc: MercenaryData, template: NPCTemplate, part
 	if template.sle_name != "None":
 		var lp: LifepathData = null
 		if template.sle_name == "Any":
-			var sle_pool: Array = DataManager.starting_lifepaths.values()
-			var items: Array[Dictionary] = WeightedTable.items_from(
-					LifepathRequirements.filter(merc, sle_pool), "event_name", "rarity")
-			if not items.is_empty():
-				var picked: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("lifepath", true))
-				lp = DataManager.starting_lifepaths.get(picked, null) as LifepathData
+			lp = GenerationSteps.roll_starting_lifepath(merc, true)
 		else:
 			lp = DataManager.starting_lifepaths.get(template.sle_name, null) as LifepathData
 			if not lp:
@@ -266,15 +243,14 @@ static func _ele_any_allows(ev: LifepathData) -> bool:
 static func _npc_step_tradition(merc: MercenaryData, template: NPCTemplate) -> void:
 	if template.tradition_none:
 		return
-	if template.tradition_any:
-		GenerationSteps.step5_tradition(merc)
-		return
-
 	var trad_list: Array = []
-	for t_name: String in template.tradition_pool:
-		var t: TraditionData = DataManager.traditions.get(t_name, null) as TraditionData
-		if t:
-			trad_list.append(t)
+	if template.tradition_any:
+		trad_list = DataManager.traditions.values()
+	else:
+		for t_name: String in template.tradition_pool:
+			var t: TraditionData = DataManager.traditions.get(t_name, null) as TraditionData
+			if t:
+				trad_list.append(t)
 	if trad_list.is_empty():
 		return
 
@@ -307,89 +283,3 @@ static func _npc_generate_name(merc: MercenaryData, template: NPCTemplate) -> St
 	if template.npc_type.is_empty():
 		return base
 	return template.npc_type + " " + base
-
-
-static func _npc_step_equip(merc: MercenaryData, template: NPCTemplate) -> void:
-	_npc_equip_armor(merc, template)
-
-	if template.loadout_pool.is_empty():
-		return
-	var loadout: String = template.loadout_pool[Rng.rand_int() % template.loadout_pool.size()]
-	if loadout == "None":
-		return
-
-	var slots: PackedStringArray = loadout.split("|")
-	var first_ranged_equipped: bool = false
-	for slot: String in slots:
-		slot = slot.strip_edges()
-		var parts: PackedStringArray = slot.split(" ")
-		if parts.size() < 2:
-			continue
-		var slot_count: int = int(parts[0]) if parts[0].is_valid_int() else 1
-		var slot_type: String = parts[1].to_lower()
-
-		match slot_type:
-			"melee":
-				var candidates: Array[WeaponData] = _filter_weapon_pool(template.weapon_pool, false)
-				_equip_from_candidates(merc, candidates, slot_count, false)
-			"ranged":
-				var candidates: Array[WeaponData] = _filter_weapon_pool(template.weapon_pool, true)
-				if _equip_from_candidates(merc, candidates, slot_count, true):
-					first_ranged_equipped = true
-			_:
-				pass
-
-	if first_ranged_equipped and merc.equipped_weapon != null and merc.equipped_weapon.is_ranged:
-		StartingGear.equip_starting_ammo(merc)
-
-
-static func _filter_weapon_pool(weapon_pool: Array[String], want_ranged: bool) -> Array[WeaponData]:
-	var result: Array[WeaponData] = []
-	for w_name: String in weapon_pool:
-		if w_name == "None":
-			continue
-		var w: WeaponData = DataManager.weapons.get(w_name, null) as WeaponData
-		if w and w.is_ranged == want_ranged:
-			result.append(w)
-	return result
-
-
-static func _equip_from_candidates(merc: MercenaryData, candidates: Array[WeaponData], count: int, is_ranged: bool) -> bool:
-	if candidates.is_empty():
-		return false
-	Rng.shuffle(candidates)
-	var equipped_first: bool = false
-	for i: int in range(mini(count, candidates.size())):
-		var w: WeaponData = candidates[i]
-		if merc.equipped_weapon == null:
-			merc.equipped_weapon = w
-			equipped_first = true
-		else:
-			merc.inventory.append({"type": "weapon", "data": w})
-	return equipped_first and is_ranged
-
-
-static func _npc_equip_armor(merc: MercenaryData, template: NPCTemplate) -> void:
-	var non_none: Array[String] = []
-	var has_none: bool = false
-	for a_name: String in template.armor_pool:
-		if a_name == "None":
-			has_none = true
-		else:
-			non_none.append(a_name)
-
-	var pool_with_none: Array[String] = non_none.duplicate()
-	if has_none:
-		pool_with_none.append("None")
-	if pool_with_none.is_empty():
-		return
-
-	var chosen: String = pool_with_none[Rng.rand_int() % pool_with_none.size()]
-	if chosen == "None":
-		return
-
-	var armor: ArmorData = DataManager.armor.get(chosen, null) as ArmorData
-	if not armor:
-		return
-	StartingGear.wear_armor(merc, armor)
-

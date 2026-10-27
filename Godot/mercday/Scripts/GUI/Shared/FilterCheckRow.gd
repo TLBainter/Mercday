@@ -11,8 +11,8 @@ const ICON_ROOM: float = 22.0
 const ROW_SCENE_PATH: String = "res://Scenes/GUI/Shared/FilterCheckRow.tscn"
 const ON_FILL: Color = GuiColors.ORANGE
 const ON_BORDER: Color = GuiColors.ORANGE_LO
-const OFF_FILL: Color = Color("#d9dee8")
-const OFF_BORDER: Color = Color("#b9c2cf")
+const OFF_FILL: Color = GuiColors.SILVER
+const OFF_BORDER: Color = GuiColors.PEWTER
 const CHECK_COLOR: Color = GuiColors.CREAM
 const ROW_FONT: FontVariation = GuiStyle.BODY
 const ROW_FONT_SIZE: int = 14
@@ -48,8 +48,6 @@ func _init() -> void:
 	hover_shade = ButtonFx.HoverShade.LIGHTEN
 	stay_move = ButtonFx.StayMove.NONE
 	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
 
 
 func _ready() -> void:

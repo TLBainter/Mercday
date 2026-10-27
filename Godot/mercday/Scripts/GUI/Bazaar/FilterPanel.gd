@@ -6,7 +6,6 @@ class_name FilterPanel extends PanelContainer
 
 signal filters_changed
 signal clear_all_requested
-signal take_me_there(target: Dictionary)
 
 const CHECK_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/FilterCheckRow.tscn")
 const ALL_KEY: StringName = &"all"
@@ -31,26 +30,11 @@ const RARITY_UPGRADE: String = "Better Items"
 const RARITY_UPGRADE_ID: String = "betteritems"
 const RARITY_ENTITLEMENT: String = "bazaarRarity"
 
-@export var department: StringName = ALL_KEY:
-	set(value):
-		department = value
-		refresh()
-@export var subtypes: Dictionary = {}:
-	set(value):
-		subtypes = value
-		refresh()
-@export var price_preset: StringName = &"any":
-	set(value):
-		price_preset = value
-		refresh()
-@export var price_custom: Vector2i = Vector2i(-1, -1):
-	set(value):
-		price_custom = value
-		refresh()
-@export var rarities: Array[int] = []:
-	set(value):
-		rarities = value
-		refresh()
+@export var department: StringName = ALL_KEY
+@export var subtypes: Dictionary = {}
+@export var price_preset: StringName = &"any"
+@export var price_custom: Vector2i = Vector2i(-1, -1)
+@export var rarities: Array[int] = []
 
 var _scroll: ScrollContainer = null
 var _rows: VBoxContainer = null
@@ -102,7 +86,7 @@ func pick_department(key: StringName) -> void:
 	if department == want:
 		return
 	department = want
-	_emit()
+	filters_changed.emit()
 
 
 func toggle_subtype(key: String) -> void:
@@ -115,20 +99,19 @@ func toggle_subtype(key: String) -> void:
 	else:
 		held.append(key)
 	subtypes[dept] = held
-	refresh()
-	_emit()
+	filters_changed.emit()
 
 
 func pick_price(key: StringName) -> void:
 	price_custom = BazaarManager.NO_CUSTOM_PRICE
 	price_preset = key
-	_emit()
+	filters_changed.emit()
 
 
 #Either end may be -1 for an open end; the pair (-1, -1) drops back to the preset.
 func set_custom_price(low: int, high: int) -> void:
 	price_custom = Vector2i(low, high)
-	_emit()
+	filters_changed.emit()
 
 
 func toggle_rarity(index: int) -> void:
@@ -143,19 +126,16 @@ func toggle_rarity(index: int) -> void:
 		held.append(index)
 		held.sort()
 	rarities = held
-	_emit()
+	filters_changed.emit()
 
 
 func clear_filters() -> void:
-	_syncing = true
 	department = ALL_KEY
 	subtypes = {}
 	price_preset = &"any"
 	price_custom = BazaarManager.NO_CUSTOM_PRICE
 	rarities = []
-	_syncing = false
-	refresh()
-	_emit()
+	filters_changed.emit()
 
 
 func any_active() -> bool:
@@ -308,7 +288,6 @@ func _build_rarity(q: Dictionary) -> void:
 			lock.entitlement = RARITY_ENTITLEMENT
 			lock.entitlement_tier = index
 			lock.set_meta("rarity", index)
-			lock.take_me_there.connect(take_me_there.emit)
 			group.add_child(lock)
 			continue
 		var row: FilterCheckRow = _check_row(label_text, rarities.has(index),
@@ -334,7 +313,6 @@ func _pick_row(body_text: String, key: String, count: int, picked: bool,
 	row.add_theme_font_override("font", GuiStyle.BODY)
 	row.add_theme_font_size_override("font_size", LABEL_SIZE)
 	row.set_meta("filter_key", key)
-	row.set_meta("price_row", price)
 	var fill: Color = GuiColors.ORANGE if picked else GuiColors.ROW_HOVER
 	var ink: Color = GuiColors.INK if picked else GuiColors.CREAM
 	var box: StyleBoxFlat = GuiStyle.flat(fill, 0, fill, 4.0)
@@ -342,12 +320,7 @@ func _pick_row(body_text: String, key: String, count: int, picked: bool,
 	box.content_margin_right = 8.0
 	GuiStyle.set_all_boxes(row, box)
 	GuiStyle.set_all_font_colors(row, ink)
-	var count_label: Label = GuiStyle.label(str(count), GuiStyle.BODY, COUNT_SIZE, ink)
-	count_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	count_label.offset_right = -8.0
-	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(count_label)
+	row.add_child(_count_label(count, ink, -8.0))
 	row.pressed.connect(_on_row_pressed.bind(key, price))
 	return row
 
@@ -358,16 +331,21 @@ func _check_row(body_text: String, on: bool, count: int, tint: Color) -> FilterC
 	row.on = on
 	row.custom_minimum_size.y = CHECK_HEIGHT
 	row.set_meta("filter_key", body_text)
-	var count_label: Label = GuiStyle.label(str(count), GuiStyle.BODY, COUNT_SIZE, GuiColors.MUTED)
-	count_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	count_label.offset_right = -4.0
-	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(count_label)
+	row.add_child(_count_label(count, GuiColors.MUTED, -4.0))
 	row.add_theme_color_override("font_color", tint)
 	row.add_theme_color_override("font_hover_color", tint)
 	row.add_theme_color_override("font_pressed_color", tint)
 	return row
+
+
+#The option count drawn right aligned over a filter row, inset by right_px from its right edge.
+func _count_label(count: int, ink: Color, right_px: float) -> Label:
+	var made: Label = GuiStyle.label(str(count), GuiStyle.BODY, COUNT_SIZE, ink)
+	made.set_anchors_preset(Control.PRESET_FULL_RECT)
+	made.offset_right = right_px
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	made.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return made
 
 
 func _number_field(hint: String, value: int) -> LineEdit:
@@ -390,18 +368,19 @@ func _number_field(hint: String, value: int) -> LineEdit:
 func _digits(field: LineEdit) -> int:
 	if field == null:
 		return -1
-	var cleaned: String = ""
-	for i: int in range(field.text.length()):
-		var glyph: String = field.text.substr(i, 1)
-		if glyph.is_valid_int():
-			cleaned += glyph
+	var cleaned: String = _only_digits(field.text)
 	if cleaned == "":
 		return -1
 	return int(cleaned)
 
 
-func _emit() -> void:
-	filters_changed.emit()
+func _only_digits(text: String) -> String:
+	var cleaned: String = ""
+	for i: int in range(text.length()):
+		var glyph: String = text.substr(i, 1)
+		if glyph.is_valid_int():
+			cleaned += glyph
+	return cleaned
 
 
 func _on_row_pressed(key: String, price: bool) -> void:
@@ -434,17 +413,10 @@ func _on_field_submitted(_submitted: String) -> void:
 
 
 func _on_number_text_changed(new_text: String, field: LineEdit) -> void:
-	var caret: int = field.caret_column
-	var cleaned: String = ""
-	var new_caret: int = caret
-	for i: int in range(new_text.length()):
-		var glyph: String = new_text.substr(i, 1)
-		if glyph.is_valid_int():
-			cleaned += glyph
-		elif i < caret:
-			new_caret -= 1
+	var cleaned: String = _only_digits(new_text)
 	if cleaned == new_text:
 		return
+	var new_caret: int = _only_digits(new_text.left(field.caret_column)).length()
 	field.text = cleaned
 	field.caret_column = new_caret
 

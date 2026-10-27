@@ -9,6 +9,8 @@ static var rescue_stealth: int = 0
 static var rescue_combat: int = 0
 static var rescue_failed: int = 0
 
+const SAVE_DIR := "user://contracts"
+
 
 #The roster mercs ready to deploy, topped up to `need` and shuffled; rest wait lines go to `prelude`.
 static func _deploy_team(mercs: Array[MercenaryData], need: int,
@@ -43,12 +45,7 @@ static func _settle_roster(mercs: Array[MercenaryData], team: Array[MercenaryDat
 	for merc: MercenaryData in run.rescued:
 		if merc != null and not mercs.has(merc):
 			mercs.append(merc)
-	for merc: MercenaryData in mercs:
-		if merc == null:
-			continue
-		for line: String in StateCampaign.expire_campaign_states(merc, CampaignClock.now()):
-			print(line)
-	for line: String in RestSystem.complete_due_rests(mercs, CampaignClock.now()):
+	for line: String in _expire_and_rest(mercs):
 		print(line)
 	for dead: MercenaryData in run.casualties:
 		_replace_slot(mercs, dead, true, "")
@@ -100,7 +97,9 @@ static func _run_saved(contract: ContractData, team: Array[MercenaryData], prelu
 		print("CONTRACT SAVED: %s" % saved)
 	print("\n====== %s ======\n" % header)
 	var line_fn := func(s: String) -> void: print_rich(s)
+	print(MishapRoller.roll_for_team(contract, team))
 	var run: ContractRun = await ContractManager.run(contract, team, line_fn, prelude)
+	print(MishapTally.settle(run.mishap_fired, run.verdict == BoardEntry.STATUS_SUCCEEDED, team))
 	if saved != "":
 		save_instance(contract, saved)
 	return run
@@ -195,7 +194,7 @@ static func run_test_contract(mercs: Array[MercenaryData]) -> void:
 
 #The Max Mercs the named row (else the default contract type's row) resolves to, read before the team levels so the
 #level draw is unchanged.
-static func _team_size(config: ContractConfig, row_name: String = "") -> int:
+static func _team_size(config: ContractConfig, row_name: String) -> int:
 	var row: ContractData = ContractLibrary.contract(row_name) if row_name != "" \
 		else ContractLibrary.contract_type(config.default_contract_type)
 	if row == null:
@@ -231,9 +230,16 @@ static func _idle_furlough(mercs: Array[MercenaryData], merc: MercenaryData) -> 
 	var span: int = RestSystem.rest_minutes(merc, RestSystem.FURLOUGH_MINUTES)
 	CampaignClock.advance(span)
 	lines.append(CampaignClock.line("furlough wait", span))
-	for each: MercenaryData in mercs:
-		if each != null:
-			lines.append_array(StateCampaign.expire_campaign_states(each, CampaignClock.now()))
+	lines.append_array(_expire_and_rest(mercs))
+	return lines
+
+
+#Expires every merc's campaign states, then completes the due rests; the lines in that order.
+static func _expire_and_rest(mercs: Array[MercenaryData]) -> Array[String]:
+	var lines: Array[String] = []
+	for merc: MercenaryData in mercs:
+		if merc != null:
+			lines.append_array(StateCampaign.expire_campaign_states(merc, CampaignClock.now()))
 	lines.append_array(RestSystem.complete_due_rests(mercs, CampaignClock.now()))
 	return lines
 
@@ -261,16 +267,10 @@ static func _wait_for_rested(mercs: Array[MercenaryData], need: int, lines: Arra
 		var delta: int = next - CampaignClock.now()
 		CampaignClock.advance_to(next)
 		lines.append(CampaignClock.line("rest wait", delta))
-		for merc: MercenaryData in mercs:
-			if merc != null:
-				lines.append_array(StateCampaign.expire_campaign_states(merc, CampaignClock.now()))
-		lines.append_array(RestSystem.complete_due_rests(mercs, CampaignClock.now()))
+		lines.append_array(_expire_and_rest(mercs))
 		lines.append_array(BeauSystem.tick(CampaignClock.now()))
 		deployable = _deployable(mercs)
 	return deployable
-
-
-const SAVE_DIR := "user://contracts"
 
 
 #Writes the instance to path, or to the first free user://contracts/contract_<n>.tres when path is empty.
@@ -286,6 +286,6 @@ static func save_instance(contract: ContractData, path: String = "") -> String:
 		target = "%s/contract_%d.tres" % [SAVE_DIR, n]
 	var err: int = ResourceSaver.save(contract, target)
 	if err != OK:
-		push_warning("ContractGenerator: could not save %s (error %d)" % [target, err])
+		push_warning("HarnessContracts: could not save %s (error %d)" % [target, err])
 		return ""
 	return ProjectSettings.globalize_path(target)

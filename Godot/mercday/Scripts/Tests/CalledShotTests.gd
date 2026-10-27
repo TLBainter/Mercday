@@ -3,7 +3,8 @@ class_name CalledShotTests
 #Called Shot options, the success penalty, the effects, the AI pick and the two perk rows.
 #Run: godot --headless --path . -- --calledshot-tests
 
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
+const MALLET_ROW := "Mallet|Mallet Called Shot (Atlas Vertebra)"
+const HALBERD_ROW := "Halberd|Halberd Called Shot (Skull Splitter)"
 
 
 static func run() -> bool:
@@ -36,11 +37,14 @@ static func run() -> bool:
 	_case_estimate_toys(res)
 	_case_option_pick(res, marked)
 	_case_facing(res)
-	_case_perk_rows(res)
-	_case_atlas(res)
-	_case_skull(res)
-	_case_atlas_effects(res)
-	_case_skull_effects(res)
+	var mallet := _row_or_fail(res, MALLET_ROW, "the Atlas Vertebra row loads")
+	var halberd := _row_or_fail(res, HALBERD_ROW, "the Skull Splitter row loads")
+	if mallet != null and halberd != null:
+		_case_perk_rows(res, mallet, halberd)
+		_case_atlas(res, mallet)
+		_case_skull(res, halberd)
+		_case_atlas_effects(res, mallet)
+		_case_skull_effects(res, halberd)
 	_case_counters(res)
 	return TestFixtures.summarize(res, "CALLEDSHOT")
 
@@ -125,13 +129,13 @@ static func _case_critical(res: Dictionary) -> void:
 			and int(atk["success_penalty"]) == 0,
 		"critical %s core %d" % [str(atk["critical"]), int(atk["core_successes"])])
 	TestFixtures.check(res, "a critical called shot always lands",
-		CalledShotSystem.landed(atk, CalledShotSystem.hp_total(m), m),
+		CalledShotSystem.landed(atk, ExcessPool.hp_total(m), m),
 		"critical %s" % str(atk["critical"]))
 
 
 static func _case_landed(res: Dictionary) -> void:
 	var t := _probe("Marked")
-	var before := CalledShotSystem.hp_total(t)
+	var before := ExcessPool.hp_total(t)
 	TestFixtures.check(res, "a critical lands with no hit points marked",
 		CalledShotSystem.landed({"critical": true}, before, t), "hp %d" % before)
 	TestFixtures.check(res, "an unmarked target turns the called shot away",
@@ -139,22 +143,22 @@ static func _case_landed(res: Dictionary) -> void:
 	t.current_hp -= 1
 	TestFixtures.check(res, "one marked hit point lands the called shot",
 		CalledShotSystem.landed({}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 	TestFixtures.check(res, "a mark that is only the min 1 floor turns the called shot away",
 		not CalledShotSystem.landed({"min_1_only": true}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 	TestFixtures.check(res, "a critical lands through the min 1 floor",
 		CalledShotSystem.landed({"critical": true, "min_1_only": true}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 	TestFixtures.check(res, "a called shot that spends its last core success turns away",
 		not CalledShotSystem.landed({"core_successes": 0}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 	TestFixtures.check(res, "one core success left over lands the called shot",
 		CalledShotSystem.landed({"core_successes": 1}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 	TestFixtures.check(res, "a critical lands with no core success left",
 		CalledShotSystem.landed({"critical": true, "core_successes": 0}, before, t),
-		"hp %d of %d" % [CalledShotSystem.hp_total(t), before])
+		"hp %d of %d" % [ExcessPool.hp_total(t), before])
 
 
 #The DefenseSystem flag that tells a min 1 floor mark apart from damage the defence let through.
@@ -651,13 +655,7 @@ static func _case_facing(res: Dictionary) -> void:
 		CalledShotSystem.faces_away(target, merc, state), "moved east")
 
 
-static func _case_perk_rows(res: Dictionary) -> void:
-	var mallet: TraitData = TestFixtures.weapon_row("Mallet|Mallet Called Shot (Atlas Vertebra)")
-	var halberd: TraitData = TestFixtures.weapon_row("Halberd|Halberd Called Shot (Skull Splitter)")
-	if mallet == null or halberd == null:
-		TestFixtures.check(res, "the called shot perk rows load", false,
-			"mallet %s halberd %s" % [str(mallet != null), str(halberd != null)])
-		return
+static func _case_perk_rows(res: Dictionary, mallet: TraitData, halberd: TraitData) -> void:
 	var mallet_info := PerkValuation.parse_action(mallet)
 	var mallet_parts: PackedStringArray = mallet_info["parts"]
 	TestFixtures.check(res, "the Atlas Vertebra row parses as a 3 AP called shot of 6",
@@ -676,11 +674,8 @@ static func _case_perk_rows(res: Dictionary) -> void:
 		"%s and %s" % [CalledShotSystem._perk_label(mallet), CalledShotSystem._perk_label(halberd)])
 
 
-static func _case_atlas(res: Dictionary) -> void:
-	var mallet := _row_or_fail(res, "Mallet|Mallet Called Shot (Atlas Vertebra)", "the Atlas Vertebra row loads")
-	if mallet == null:
-		return
-	var merc := TestFixtures.arm(_probe("Atlas"), "Mallet", "Mallet|Mallet Called Shot (Atlas Vertebra)", true)
+static func _case_atlas(res: Dictionary, mallet: TraitData) -> void:
+	var merc := TestFixtures.arm(_probe("Atlas"), "Mallet", MALLET_ROW, true)
 	var target := _probe("Necked")
 	target.equipped_weapon = _light_melee()
 	var state := TestFixtures.duel(merc, target)
@@ -692,11 +687,8 @@ static func _case_atlas(res: Dictionary) -> void:
 		CalledShotSystem.perk_ready(merc, target, info, state), "facing away")
 
 
-static func _case_skull(res: Dictionary) -> void:
-	var halberd := _row_or_fail(res, "Halberd|Halberd Called Shot (Skull Splitter)", "the Skull Splitter row loads")
-	if halberd == null:
-		return
-	var merc := TestFixtures.arm(_probe("Splitter"), "Halberd", "Halberd|Halberd Called Shot (Skull Splitter)", true)
+static func _case_skull(res: Dictionary, halberd: TraitData) -> void:
+	var merc := TestFixtures.arm(_probe("Splitter"), "Halberd", HALBERD_ROW, true)
 	var target := _probe("Skulled")
 	target.equipped_weapon = _light_melee()
 	var state := TestFixtures.duel(merc, target)
@@ -713,11 +705,8 @@ static func _case_skull(res: Dictionary) -> void:
 		"%d paces" % state.distance_to(merc, target))
 
 
-static func _case_atlas_effects(res: Dictionary) -> void:
-	var mallet := _row_or_fail(res, "Mallet|Mallet Called Shot (Atlas Vertebra)", "the Atlas Vertebra row loads for its effects")
-	if mallet == null:
-		return
-	var merc := TestFixtures.arm(_probe("Atlas"), "Mallet", "Mallet|Mallet Called Shot (Atlas Vertebra)", true)
+static func _case_atlas_effects(res: Dictionary, mallet: TraitData) -> void:
+	var merc := TestFixtures.arm(_probe("Atlas"), "Mallet", MALLET_ROW, true)
 	merc.offhand_weapon = null
 	var target := _probe("Necked")
 	target.equipped_weapon = _light_melee()
@@ -730,7 +719,7 @@ static func _case_atlas_effects(res: Dictionary) -> void:
 	TestFixtures.check(res, "a called shot perk announces its call",
 		TestFixtures.has_line(lines, "calls the shot: Atlas Vertebra (6)!"), "%d lines" % lines.size())
 	TestFixtures.check(res, "Atlas Vertebra tops the damage up to the pain limit",
-		CalledShotSystem.hp_total(target) == 20, "%d hp" % CalledShotSystem.hp_total(target))
+		ExcessPool.hp_total(target) == 20, "%d hp" % ExcessPool.hp_total(target))
 	var frail := _probe("Frail")
 	frail.equipped_weapon = _light_melee()
 	var state2 := TestFixtures.duel(merc, frail)
@@ -739,16 +728,12 @@ static func _case_atlas_effects(res: Dictionary) -> void:
 	_with_rolls([15, 15, 15],
 		func() -> Array[String]: return CalledShotSystem.perk_called_shot(merc, mallet, frail, info, state2, 0))
 	TestFixtures.check(res, "Atlas Vertebra debilitates a target left at one hit point",
-		ConstStates.has_state(frail, "Debilitated") and CalledShotSystem.hp_total(frail) == 1,
-		"%d hp" % CalledShotSystem.hp_total(frail))
+		ConstStates.has_state(frail, "Debilitated") and ExcessPool.hp_total(frail) == 1,
+		"%d hp" % ExcessPool.hp_total(frail))
 
 
-static func _case_skull_effects(res: Dictionary) -> void:
-	var halberd := _row_or_fail(res, "Halberd|Halberd Called Shot (Skull Splitter)",
-		"the Skull Splitter row loads for its effects")
-	if halberd == null:
-		return
-	var merc := TestFixtures.arm(_probe("Splitter"), "Halberd", "Halberd|Halberd Called Shot (Skull Splitter)", true)
+static func _case_skull_effects(res: Dictionary, halberd: TraitData) -> void:
+	var merc := TestFixtures.arm(_probe("Splitter"), "Halberd", HALBERD_ROW, true)
 	merc.offhand_weapon = null
 	var target := _probe("Skulled")
 	target.equipped_weapon = _light_melee()
@@ -776,7 +761,7 @@ static func _case_counters(res: Dictionary) -> void:
 	var foe := _probe("Tallied")
 	var state := _duel(merc, foe)
 	var landed_before := CalledShotSystem.calls_landed
-	var hp_before := CalledShotSystem.hp_total(foe)
+	var hp_before := ExcessPool.hp_total(foe)
 	var missed := CalledShotSystem.after_hit(merc, foe, "eye", {}, hp_before, state)
 	TestFixtures.check(res, "a called shot that marks nothing does nothing and is not tallied",
 		TestFixtures.has_line(missed, "has no effect.") and CalledShotSystem.calls_landed == landed_before
@@ -805,8 +790,8 @@ static func _probe(merc_name: String) -> MercenaryData:
 	m.stats["melee_accuracy"] = 15.0
 	m.stats["ranged_accuracy"] = 15.0
 	m.stats["pain_limit"] = 0
-	m.stats[_CONFIG.reroll_stat] = 0.0
-	m.stats[_CONFIG.base_success_chance_stat] = 0.0
+	m.stats[BattleConfig.REROLL_STAT] = 0.0
+	m.stats[BattleConfig.BASE_SUCCESS_CHANCE_STAT] = 0.0
 	m.current_ap = 6
 	m.current_ep = 8
 	return m

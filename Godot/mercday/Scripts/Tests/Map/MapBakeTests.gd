@@ -6,7 +6,7 @@ class_name MapBakeTests extends RefCounted
 const CROP_RECT: Rect2i = Rect2i(2400, 1300, 160, 120)
 const SKIP_NOTE: String = "source layers not imported; real crop skipped"
 const SCRATCH_DIR: String = "user://map_bake_tests/"
-#Plan level codes: round(grey / 10.5) terraces n >= 4 map to level n - 5.
+#Level codes: round(grey / 10.5) terraces n >= 4 map to level n - 5.
 const LAND_LEVEL: int = 8
 const RIVER_LEVEL: int = 7
 const PLATEAU_LEVEL: int = 14
@@ -124,7 +124,7 @@ static func _case_level_of(res: Dictionary) -> void:
 	TestFixtures.check(res, "level_of is monotonic and under LEVEL_COUNT", mono, "last level %d" % prev)
 	var lv_land: int = BakeHeightBlocks.level_of(MapTestFixtures.LAND_GRAY / 255.0)
 	var lv_plat: int = BakeHeightBlocks.level_of(MapTestFixtures.PLATEAU_GRAY / 255.0)
-	TestFixtures.check(res, "level_of matches plan codes: land 8, plateau 14, white 19",
+	TestFixtures.check(res, "level_of matches level codes: land 8, plateau 14, white 19",
 		lv_land == LAND_LEVEL and lv_plat == PLATEAU_LEVEL and prev == TOP_LEVEL,
 		"land %d plateau %d top %d" % [lv_land, lv_plat, prev])
 	TestFixtures.check(res, "level_of floors dry land at the shore level",
@@ -135,14 +135,20 @@ static func _case_level_of(res: Dictionary) -> void:
 
 static func _run_step(res: Dictionary, step: MapBakeStep, ctx: MapBakeContext) -> bool:
 	var ok: bool = step.run(ctx)
-	TestFixtures.check(res, "%s runs on the fixture" % step.step_name, ok and not ctx.failed, "ok %s" % str(ok))
+	var step_file: String = (step.get_script() as Script).resource_path.get_file().get_basename()
+	TestFixtures.check(res, "%s runs on the fixture" % step_file, ok and not ctx.failed, "ok %s" % str(ok))
 	return ok
 
 
+
+#Flood, rivers and blocks in order; false as soon as one fails.
+static func _height_steps(res: Dictionary, ctx: MapBakeContext) -> bool:
+	return _run_step(res, BakeHeightFlood.new(), ctx) and _run_step(res, BakeHeightRivers.new(), ctx) \
+		and _run_step(res, BakeHeightBlocks.new(), ctx)
+
 static func _case_height_steps(res: Dictionary) -> void:
 	var ctx: MapBakeContext = MapTestFixtures.fixture_ctx()
-	if not (_run_step(res, BakeHeightFlood.new(), ctx) and _run_step(res, BakeHeightRivers.new(), ctx) \
-			and _run_step(res, BakeHeightBlocks.new(), ctx)):
+	if not _height_steps(res, ctx):
 		return
 	var sea: Image = ctx.get_image("sea_frac")
 	var river: Image = ctx.get_image("river_mask")
@@ -192,15 +198,11 @@ static func _case_greedy_writer(res: Dictionary) -> void:
 	var cases: Array = [[&"flat", one_nation, 1], [&"step", one_nation, 2], [&"flat", two_nations, 2]]
 	for c: Array in cases:
 		var quads: PackedInt32Array = BakeTerrainGreedy.merge_chunk(MapTestFixtures.level_image(size, size, c[0]), c[1], origin)
-		var area: int = 0
-		for i: int in range(0, quads.size() - 4, 5):
-			area += quads[i + 2] * quads[i + 3]
+		var area: int = _quad_area(quads)
 		TestFixtures.check(res, "greedy %s merges to %d quads" % [c[0], c[2]], quads.size() == c[2] * 5 and area == size * size,
 			"quads %d area %d" % [quads.size() / 5, area])
 	var islet: PackedInt32Array = BakeTerrainGreedy.merge_chunk(MapTestFixtures.level_image(size, size, &"islet"), one_nation, origin)
-	var islet_area: int = 0
-	for i: int in range(0, islet.size() - 4, 5):
-		islet_area += islet[i + 2] * islet[i + 3]
+	var islet_area: int = _quad_area(islet)
 	TestFixtures.check(res, "greedy islet keeps the area and splits the flat quad", islet.size() > 5 and islet_area == size * size,
 		"quads %d area %d" % [islet.size() / 5, islet_area])
 	var tops: PackedInt32Array = BakeTerrainGreedy.merge_chunk(MapTestFixtures.level_image(size, size, &"step"), one_nation, origin)
@@ -210,13 +212,20 @@ static func _case_greedy_writer(res: Dictionary) -> void:
 		and mesh.surface_get_array_index_len(0) == 12, "mesh %s" % str(mesh))
 
 
+
+#Summed width x height of quads packed five ints each.
+static func _quad_area(quads: PackedInt32Array) -> int:
+	var area: int = 0
+	for i: int in range(0, quads.size() - 4, 5):
+		area += quads[i + 2] * quads[i + 3]
+	return area
+
 static func _case_crop(res: Dictionary) -> void:
 	var ctx: MapBakeContext = MapTestFixtures.crop_ctx(CROP_RECT)
 	if ctx == null:
 		print("SKIP real crop | ", SKIP_NOTE)
 		return
-	if not (_run_step(res, BakeHeightFlood.new(), ctx) and _run_step(res, BakeHeightRivers.new(), ctx) \
-			and _run_step(res, BakeHeightBlocks.new(), ctx)):
+	if not _height_steps(res, ctx):
 		return
 	var lvl: Image = ctx.get_image("block_raw")
 	var top: int = 0

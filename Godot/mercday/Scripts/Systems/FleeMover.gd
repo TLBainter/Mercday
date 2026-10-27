@@ -13,12 +13,12 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 		_cavern_posture(merc, state, lines, ctx)
 		if _climb_out(merc, state, lines, turn):
 			return
-	elif ConstStates.has_state(merc, ConstStates.DEPOSED) and state.can_afford(merc, state.get_cost(merc, "get_up", 2)):
-		lines.append_array(SpecialActionSystem.execute({"action_name": "get_up"}, merc, state, ctx))
-	var locked := StateEffects.is_blocked(merc, "action:move") or PaceBudget.pace_per_move(merc) <= 0
+	elif ConstStates.has_state(merc, ConstStates.DEPOSED):
+		_try_get_up(merc, state, lines, ctx)
+	var locked := _move_locked(merc)
 	if locked and _can_break_free(merc) and state.can_afford(merc, state.get_cost(merc, "break_free", 2)):
 		lines.append_array(SpecialActionSystem.execute({"action_name": "break_free"}, merc, state, ctx))
-		locked = StateEffects.is_blocked(merc, "action:move") or PaceBudget.pace_per_move(merc) <= 0
+		locked = _move_locked(merc)
 	if locked:
 		return
 	#A runner caught on a wall finishes that climb before it looks for anywhere else to go.
@@ -47,7 +47,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 		if not state.can_afford(merc, state.move_cost(merc, "Move Far", _CONFIG.move_base_ap)):
 			break
 		var before := state.pos3(merc)
-		lines.append_array(MovementExecutor.run_move_arm(merc, {"type": "move", "action_name": "Move Far",
+		lines.append_array(MovementArms.run_move_arm(merc, {"type": "move", "action_name": "Move Far",
 				"target": nearest, "goal_cell": FleeGoal.escape_goal(merc, state), "moves_allowed": 2, "reserve_ap": 0},
 				state, enhancements, turn))
 		if not BattleState._is_alive(merc):
@@ -73,8 +73,7 @@ static func _continue_climb(merc: MercenaryData, state: BattleState, lines: Arra
 			return true
 		if not ClimbExecutor.can_fund_climb(merc, state, "Climb", ClimbExecutor.climb_pace_cost(merc)):
 			return true
-		var out := MovementExecutor.run_climb_arm(merc,
-			{"type": "climb", "action_name": "Climb", "climb_continuing": true}, state, turn)
+		var out := MovementArms.run_climb_arm(merc, _climb_on(), state, turn)
 		if out.is_empty():
 			return true
 		lines.append_array(out)
@@ -85,7 +84,7 @@ static func _continue_climb(merc: MercenaryData, state: BattleState, lines: Arra
 static func _handover(merc: MercenaryData, state: BattleState, lines: Array[String], turn: Dictionary,
 		nearest: MercenaryData, enhancements: int) -> bool:
 	var foot := state.pos3(merc)
-	if MovementExecutor.climb_route_ready(merc, state):
+	if ClimbExecutor.climb_route_ready(merc, state):
 		var found := ClimbAction.find_target(merc, state)
 		if found.is_empty():
 			return false
@@ -96,7 +95,7 @@ static func _handover(merc: MercenaryData, state: BattleState, lines: Array[Stri
 		if not link.is_empty():
 			decision["climb_link"] = link
 			decision["climb_down"] = down
-		var out := MovementExecutor.run_climb_arm(merc, decision, state, turn)
+		var out := MovementArms.run_climb_arm(merc, decision, state, turn)
 		if out.is_empty():
 			return false
 		lines.append_array(out)
@@ -109,7 +108,7 @@ static func _handover(merc: MercenaryData, state: BattleState, lines: Array[Stri
 		var land := JumpAction.routed_landing_for(merc, state)
 		if land == JumpAction.NO_JUMP:
 			return false
-		var jumped := MovementExecutor.run_jump_arm(merc, {"type": "jump", "action_name": "Jump",
+		var jumped := MovementArms.run_jump_arm(merc, {"type": "jump", "action_name": "Jump",
 			"target": nearest, "jump_target_pos": Vector2i(land.x, land.y),
 			"jump_target_floor": land.z, "jump_why": "roof"}, state, enhancements, turn)
 		if jumped.is_empty():
@@ -147,8 +146,24 @@ static func _cavern_posture(merc: MercenaryData, state: BattleState, lines: Arra
 	if not room:
 		CavernRules.start_crawl(merc, state, lines)
 		return
+	_try_get_up(merc, state, lines, ctx)
+
+
+static func _try_get_up(merc: MercenaryData, state: BattleState, lines: Array[String], ctx: Dictionary) -> void:
 	if state.can_afford(merc, state.get_cost(merc, "get_up", 2)):
 		lines.append_array(SpecialActionSystem.execute({"action_name": "get_up"}, merc, state, ctx))
+
+
+static func _move_locked(merc: MercenaryData) -> bool:
+	return StateEffects.is_blocked(merc, "action:move") or PaceBudget.pace_per_move(merc) <= 0
+
+
+static func _climb_on() -> Dictionary:
+	return {"type": "climb", "action_name": "Climb", "climb_continuing": true}
+
+
+static func _can_buy_move_far(merc: MercenaryData, state: BattleState) -> bool:
+	return state.can_afford(merc, state.get_cost(merc, "Move Far", _CONFIG.move_base_ap))
 
 
 #Takes paces out of the pool, buying one Move first when the pool is short and the AP allows it.
@@ -157,7 +172,7 @@ static func _spend_pace(merc: MercenaryData, state: BattleState, paces: int) -> 
 	if pool < paces:
 		if PaceBudget.pace_per_move(merc) <= 0:
 			return false
-		if not state.can_afford(merc, state.get_cost(merc, "Move Far", _CONFIG.move_base_ap)):
+		if not _can_buy_move_far(merc, state):
 			return false
 		PaceBudget.buy_move(merc, state, "Move Far")
 		pool = state.get_pace_pool(merc)
@@ -172,13 +187,12 @@ static func _climb_out(merc: MercenaryData, state: BattleState, lines: Array[Str
 	if not state.is_sunk(merc):
 		return false
 	if ConstStates.has_state(merc, ConstStates.CLIMBING):
-		lines.append_array(MovementExecutor.run_climb_arm(merc,
-			{"type": "climb", "action_name": "Climb", "climb_continuing": true}, state, turn))
+		lines.append_array(MovementArms.run_climb_arm(merc, _climb_on(), state, turn))
 		return true
 	var target := ClimbAction.find_climb_target(merc, state)
 	if target == Vector2i(-1, -1):
 		return false
-	lines.append_array(MovementExecutor.run_climb_arm(merc,
+	lines.append_array(MovementArms.run_climb_arm(merc,
 		{"type": "climb", "action_name": "Initiate Climb", "climb_target_pos": target}, state, turn))
 	return true
 
@@ -187,7 +201,7 @@ static func _climb_out(merc: MercenaryData, state: BattleState, lines: Array[Str
 static func bank(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
 	var buys := 0
 	while buys < _BANK_CAP and PaceBudget.pace_per_move(merc) > 0 \
-			and state.can_afford(merc, state.get_cost(merc, "Move Far", _CONFIG.move_base_ap)):
+			and _can_buy_move_far(merc, state):
 		PaceBudget.buy_move(merc, state, "Move Far")
 		buys += 1
 	var paces := state.get_pace_pool(merc)

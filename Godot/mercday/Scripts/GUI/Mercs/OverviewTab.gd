@@ -8,7 +8,7 @@ class_name OverviewTab extends MarginContainer
 
 const EMPTY_TEXT: String = "None"
 const LIFEPATH_SLOTS: int = 8
-const HP_COLOR: Color = Color("#d6453d")
+const HP_COLOR: Color = GuiColors.HP_RED
 const EP_COLOR: Color = GuiColors.GREEN
 const MP_COLOR: Color = GuiColors.LIGHT_BLUE
 const LIFEPATH_KIND: String = "Lifepath Event"
@@ -115,30 +115,40 @@ func coaching_box() -> CoachingBox:
 	return coaching
 
 
-#An empty roster leaves the page readable: the title row and the badge fall back to their blanks.
+#An empty roster leaves the page readable: every section falls back to its blank.
 func _clear_view() -> void:
 	title_row.tradition = ""
-	badge.level = 1
-	badge.current_xp = 0
-	badge.next_level_xp = 1
+	badge.set_level_only(1)
 	coaching.set_merc(0, not applicant_mode)
+	for box: AttributeBox in attribute_boxes():
+		box.set_attribute(box.attribute_key, {})
+	hp_bar.visible = true
+	_set_bar(hp_bar, "HP", 0, 0)
+	_set_bar(ep_bar, "EP", 0, 0)
+	_set_bar(mp_bar, "MP", 0, 0)
+	employment_field.value = ""
+	opinion_field.value = ""
+	status_field.value = ""
+	_fill_chips(lifepath_list, [], LIFEPATH_KIND)
+	_fill_names(knowledge_grid, [], KNOWLEDGE_KIND)
+	_fill_names(tool_grid, [], TOOL_KIND)
+	_update_counts()
 
 
 #A sold section keeps its caption and its lock; the list and its count leave the page together.
 func _apply_locks() -> void:
 	if not is_node_ready():
 		return
-	var rows: Array = [
-		[lifepath_lock, lifepath_scroll, lifepath_count],
-		[knowledge_lock, knowledge_grid, knowledge_count],
-		[tool_lock, tool_grid, tool_count],
-	]
-	for row: Array in rows:
-		var block: LockBlock = row[0] as LockBlock
-		block.refresh()
-		var shut: bool = block.gate.is_locked()
-		(row[1] as Control).visible = not shut
-		(row[2] as Control).visible = not shut
+	_apply_lock(lifepath_lock, lifepath_scroll, lifepath_count)
+	_apply_lock(knowledge_lock, knowledge_grid, knowledge_count)
+	_apply_lock(tool_lock, tool_grid, tool_count)
+
+
+func _apply_lock(block: LockBlock, list: Control, count: Control) -> void:
+	block.refresh()
+	var shut: bool = block.is_locked()
+	list.visible = not shut
+	count.visible = not shut
 
 
 func _update_counts() -> void:
@@ -149,9 +159,7 @@ func _update_counts() -> void:
 
 func attribute_boxes() -> Array[AttributeBox]:
 	var out: Array[AttributeBox] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(attributes, AttributeBox))
+	GuiNodes.children_into(out, attributes, AttributeBox)
 	return out
 
 
@@ -182,8 +190,7 @@ static func employment_text(months: int) -> String:
 static func status_text(source: MercView) -> String:
 	if source.status == GuiTypes.MercStatus.AVAILABLE:
 		return source.status_text()
-	var minutes: int = int(round(source.status_time_left_hours * 60.0))
-	return "%s %s" % [source.status_text(), MercStatusStrip.time_text(minutes)]
+	return "%s %s" % [source.status_text(), MercStatusStrip.time_text(source.status_minutes())]
 
 
 func _set_bar(bar: ResourceBar, label: String, current: int, maximum: int) -> void:
@@ -207,9 +214,7 @@ func _set_hp_bar() -> void:
 
 func _chips(grid: Container) -> Array[SlotChip]:
 	var out: Array[SlotChip] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(grid, SlotChip))
+	GuiNodes.children_into(out, grid, SlotChip)
 	return out
 
 

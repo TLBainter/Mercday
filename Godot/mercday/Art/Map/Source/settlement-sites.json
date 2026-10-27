@@ -1326,6 +1326,9 @@
    "lv": 2,
    "station": true
   },
+  "Kahfald": {
+   "station": false
+  },
   "Kaltam": {
    "at": [
     3066,
@@ -1369,7 +1372,25 @@
    "grow": 2.4,
    "lv": 2,
    "station": true,
-   "stationName": "Marida Station"
+   "stationName": "Marida Station",
+   "cut": [
+    [
+     1150,
+     1363
+    ],
+    [
+     1340,
+     1363
+    ],
+    [
+     1340,
+     1470
+    ],
+    [
+     1150,
+     1470
+    ]
+   ]
   },
   "Mjwaka": {
    "station": false

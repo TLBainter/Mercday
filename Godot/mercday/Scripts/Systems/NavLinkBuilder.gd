@@ -27,21 +27,7 @@ static func build_stair_links(area: BattlefieldArea) -> void:
 			var landing := Vector3i(sx, ly, f - 1)
 			if not area.stair_run_cells.has(landing):
 				continue
-			#The well opening joins the landing to the floor cells around the run alias above it.
-			for wdx: int in [-1, 0, 1]:
-				for wdy: int in [-1, 0, 1]:
-					if wdx == 0 and wdy == 0:
-						continue
-					var w2 := Vector2i(sx + wdx, ly + wdy)
-					if not area.in_bounds(w2):
-						continue
-					if area.is_stair_cell(w2, f):
-						continue
-					if not area.has_walkable_surface(w2, f):
-						continue
-					var wn := Vector3i(w2.x, w2.y, f)
-					_append_link(area.well_links, landing, wn)
-					_append_link(area.well_links, wn, landing)
+			_link_well(area, landing, f)
 			var ups: Array[Vector3i] = []
 			for dx: int in [-1, 0, 1]:
 				for dy: int in [-1, 1]:
@@ -54,6 +40,24 @@ static func build_stair_links(area: BattlefieldArea) -> void:
 			area.stair_links[landing] = ups
 			for c: Vector3i in ups:
 				_append_link(area.stair_links, c, landing)
+
+
+#The well opening joins the landing to the floor f cells around the run alias above it.
+static func _link_well(area: BattlefieldArea, landing: Vector3i, f: int) -> void:
+	for wdx: int in [-1, 0, 1]:
+		for wdy: int in [-1, 0, 1]:
+			if wdx == 0 and wdy == 0:
+				continue
+			var w2 := Vector2i(landing.x + wdx, landing.y + wdy)
+			if not area.in_bounds(w2):
+				continue
+			if area.is_stair_cell(w2, f):
+				continue
+			if not area.has_walkable_surface(w2, f):
+				continue
+			var wn := Vector3i(w2.x, w2.y, f)
+			_append_link(area.well_links, landing, wn)
+			_append_link(area.well_links, wn, landing)
 
 
 #Appends cell to the typed link list stored under key, creating the list when absent.

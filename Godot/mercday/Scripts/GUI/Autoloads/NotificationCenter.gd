@@ -7,7 +7,7 @@ extends Node
 
 signal changed
 signal pushed(row: NotificationData)
-#One arrival cue: a fresh row not already alerted, or an urgent raise (a seeded trigger skips its first).
+#One arrival cue: a fresh row or an urgent raise.
 signal alerted(row: NotificationData)
 
 #A deadline closer than this becomes URGENT, unless the rule sets its own "urgent_hours".
@@ -22,22 +22,17 @@ var items: Array[NotificationData] = []
 var rules: Dictionary = {}
 
 var _next_id: int = 1
-#Type and trigger keys seeded without a row; the first escalation of each arrives silently.
-var _seeded: Dictionary = {}
 #The contract whose detail view is open; its urgency rows dismiss on arrival instead of alerting.
 var open_contract_id: int = -1
 
 
-#already_alerted keeps a row silent on arrival, such as one seeded at a new game.
 func push(type: StringName, trigger_id: int, snap: Dictionary = {},
-		urgency: int = NotificationData.Urgency.INFORMATIONAL, kind: String = "",
-		already_alerted: bool = false) -> NotificationData:
+		urgency: int = NotificationData.Urgency.INFORMATIONAL, kind: String = "") -> NotificationData:
 	var row: NotificationData = _append(type, trigger_id, snap, urgency, kind, CampaignClock.now())
 	if _suppress_on_open(type, trigger_id):
 		row.alerted = true
 		row.read = true
 	else:
-		row.alerted = already_alerted
 		_announce(row)
 	pushed.emit(row)
 	changed.emit()
@@ -52,11 +47,6 @@ func set_open_contract(entry_id: int) -> void:
 	open_contract_id = entry_id
 	if entry_id != -1:
 		_dismiss_urgency_for(entry_id)
-
-
-#A trigger seeded at a new game without a row: its first escalation arrives already alerted.
-func mark_seeded(type: StringName, trigger_id: int) -> void:
-	_seeded[_seed_key(type, trigger_id)] = true
 
 
 #One row per day: a later posting that day raises its count in silence; the next day's row replaces the previous one.
@@ -126,26 +116,12 @@ func has_unread() -> bool:
 
 #Counts unread rows; pass a kind from NotificationData.KINDS to count that kind alone.
 func unread_count(filter: String = FILTER_ALL) -> int:
-	var total: int = 0
-	for row: NotificationData in items:
-		if row.read:
-			continue
-		if not _passes(row, filter):
-			continue
-		total += 1
-	return total
+	return _rows(false, filter).size()
 
 
 #Counts read rows; the same filter rule as unread_count().
 func read_count(filter: String = FILTER_ALL) -> int:
-	var total: int = 0
-	for row: NotificationData in items:
-		if not row.read:
-			continue
-		if not _passes(row, filter):
-			continue
-		total += 1
-	return total
+	return _rows(true, filter).size()
 
 
 #Test hook: the row with this id, or null when it is gone.
@@ -158,26 +134,15 @@ func by_id(id: int) -> NotificationData:
 
 #Test hook: marks every unread row read, or every unread row of one kind.
 func mark_all_read(kind: String = FILTER_ALL) -> void:
-	var touched: bool = false
-	for row: NotificationData in items:
-		if row.read:
-			continue
-		if not _passes(row, kind):
-			continue
+	var rows: Array[NotificationData] = _rows(false, kind)
+	for row: NotificationData in rows:
 		row.read = true
-		touched = true
-	if touched:
+	if not rows.is_empty():
 		changed.emit()
 
 
 func listed(unread_tab: bool, sort: StringName = SORT_URGENCY, filter: String = FILTER_ALL) -> Array[NotificationData]:
-	var out: Array[NotificationData] = []
-	for row: NotificationData in items:
-		if row.read == unread_tab:
-			continue
-		if not _passes(row, filter):
-			continue
-		out.append(row)
+	var out: Array[NotificationData] = _rows(not unread_tab, filter)
 	if sort == SORT_RECENCY:
 		out.sort_custom(_by_recency)
 	else:
@@ -211,7 +176,7 @@ func remove_rule(type: StringName) -> void:
 
 
 #Raises every open trigger whose deadline came inside its rule's "urgent_hours" (URGENT_HOURS when unset)
-#and re-fires a read row. Every raise and re-fire alerts, except the first raise of a seeded trigger.
+#and re-fires a read row. Every raise and re-fire alerts.
 func escalate(now: int) -> bool:
 	var touched: bool = false
 	for key: Variant in rules.keys():
@@ -239,8 +204,6 @@ func escalate(now: int) -> bool:
 			if _suppress_on_open(type, trigger_id):
 				row.alerted = true
 				row.read = true
-			elif _seeded.erase(_seed_key(type, trigger_id)):
-				row.alerted = true
 			else:
 				_announce(row)
 			touched = true
@@ -251,7 +214,6 @@ func escalate(now: int) -> bool:
 
 func reset() -> void:
 	items.clear()
-	_seeded.clear()
 	_next_id = 1
 	changed.emit()
 
@@ -277,10 +239,6 @@ func _announce(row: NotificationData) -> void:
 		return
 	row.alerted = true
 	alerted.emit(row)
-
-
-func _seed_key(type: StringName, trigger_id: int) -> String:
-	return "%s:%d" % [type, trigger_id]
 
 
 #An empty filter and FILTER_ALL both pass every row; anything else matches the row kind.
@@ -327,21 +285,28 @@ func _mark_read_of(type: StringName, trigger_id: int) -> bool:
 	return touched
 
 
-func _drop_rows_of(type: StringName, trigger_id: int) -> void:
-	var kept: Array[NotificationData] = []
+#The rows on one side of read that pass the kind filter, in list order.
+func _rows(read: bool, filter: String) -> Array[NotificationData]:
+	var out: Array[NotificationData] = []
 	for row: NotificationData in items:
-		if row.type == type and row.trigger_id == trigger_id:
-			continue
-		kept.append(row)
-	items = kept
+		if row.read == read and _passes(row, filter):
+			out.append(row)
+	return out
+
+
+func _drop_rows_of(type: StringName, trigger_id: int) -> void:
+	_drop(func(row: NotificationData) -> bool: return row.type == type and row.trigger_id == trigger_id)
 
 
 func _drop_type(type: StringName) -> void:
+	_drop(func(row: NotificationData) -> bool: return row.type == type)
+
+
+func _drop(pred: Callable) -> void:
 	var kept: Array[NotificationData] = []
 	for row: NotificationData in items:
-		if row.type == type:
-			continue
-		kept.append(row)
+		if not pred.call(row):
+			kept.append(row)
 	items = kept
 
 

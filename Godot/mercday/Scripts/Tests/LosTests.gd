@@ -43,34 +43,32 @@ static func _los(f: BattlefieldArea, from: Vector3i, fh: int, fs: int,
 	return LineOfSight._compute(f, from, fh, fs, tp, th, ts)
 
 
-static func _case_wall(res: Dictionary) -> void:
+#LOS along the x axis from (0,0,0) to (4,0,0) on open ground, past one cell at (2,0,0); fh is the shooter height.
+static func _line(cell: Dictionary, fh: int = 0) -> Dictionary:
 	var f := TestFixtures.exterior_field()
-	TestFixtures.put(f, Vector3i(2, 0, 0), {"cell_type": "wall", "height": WALL_H})
-	var r := _los(f, Vector3i(0, 0, 0), 0, 1, Vector3i(4, 0, 0), 0, 1)
+	TestFixtures.put(f, Vector3i(2, 0, 0), cell)
+	return _los(f, Vector3i(0, 0, 0), fh, 1, Vector3i(4, 0, 0), 0, 1)
+
+static func _case_wall(res: Dictionary) -> void:
+	var r := _line({"cell_type": "wall", "height": WALL_H})
 	TestFixtures.check(res, "wall blocks", not (r["visible"] as bool), _fmt(r))
 
 
 static func _case_window_intact(res: Dictionary) -> void:
-	var f := TestFixtures.exterior_field()
-	TestFixtures.put(f, Vector3i(2, 0, 0), {"cell_type": "window", "height": WALL_H})
-	var r := _los(f, Vector3i(0, 0, 0), 0, 1, Vector3i(4, 0, 0), 0, 1)
+	var r := _line({"cell_type": "window", "height": WALL_H})
 	var wins: Array = r["windows"] as Array
 	var ok: bool = (r["visible"] as bool) and wins.size() == 1 and wins[0] == Vector3i(2, 0, 0)
 	TestFixtures.check(res, "intact window visible and listed", ok, _fmt(r))
 
 
 static func _case_window_broken(res: Dictionary) -> void:
-	var f := TestFixtures.exterior_field()
-	TestFixtures.put(f, Vector3i(2, 0, 0), {"cell_type": "window", "height": WALL_H, "broken": true})
-	var r := _los(f, Vector3i(0, 0, 0), 0, 1, Vector3i(4, 0, 0), 0, 1)
+	var r := _line({"cell_type": "window", "height": WALL_H, "broken": true})
 	var ok: bool = (r["visible"] as bool) and (r["windows"] as Array).is_empty()
 	TestFixtures.check(res, "broken window visible and not listed", ok, _fmt(r))
 
 
 static func _case_fence_partial(res: Dictionary) -> void:
-	var f := TestFixtures.exterior_field()
-	TestFixtures.put(f, Vector3i(2, 0, 0), {"cell_type": "fence", "height": FENCE_H})
-	var r := _los(f, Vector3i(0, 0, 0), 0, 1, Vector3i(4, 0, 0), 0, 1)
+	var r := _line({"cell_type": "fence", "height": FENCE_H})
 	var ok: bool = (r["visible"] as bool) and str(r["cover"]) == "partial"
 	TestFixtures.check(res, "fence gives partial cover", ok, _fmt(r))
 
@@ -123,9 +121,7 @@ static func _case_sight_cover(res: Dictionary) -> void:
 
 
 static func _case_flyer_over_fence(res: Dictionary) -> void:
-	var f := TestFixtures.exterior_field()
-	TestFixtures.put(f, Vector3i(2, 0, 0), {"cell_type": "fence", "height": FENCE_H})
-	var r := _los(f, Vector3i(0, 0, 0), 2, 1, Vector3i(4, 0, 0), 0, 1)
+	var r := _line({"cell_type": "fence", "height": FENCE_H}, 2)
 	var ok: bool = (r["visible"] as bool) and str(r["cover"]) == "none"
 	TestFixtures.check(res, "shooter at height 2 clears the fence", ok, _fmt(r))
 

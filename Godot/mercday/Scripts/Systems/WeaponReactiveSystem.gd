@@ -23,10 +23,8 @@ static func on_hit_damage_bonus(
 		var bonus: int = _damage_arg(args, target)
 		if bonus <= 0:
 			continue
-		var paid := _charge_reaction(attacker, perk, target, state)
-		if paid.is_empty():
+		if not _charge_and_mark(attacker, perk, target, state):
 			continue
-		_mark_fired(attacker, perk)
 		total += bonus
 		lines.append("  %s activates %s (+%d damage)!" % [BattleState.colored_name(attacker, state), _perk_label(perk), bonus])
 	return total
@@ -60,45 +58,37 @@ static func apply_on_hit(
 				var self_dest := pull_destination(attacker, target, paces, state)
 				if self_dest == NO_CELL:
 					continue
-				if _charge_reaction(attacker, perk, target, state).is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				lines.append("  %s closes in with %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
 				lines.append_array(_relocate(attacker, self_dest, state))
 			"pull_target":
 				var tgt_dest := pull_destination(target, attacker, paces, state)
 				if tgt_dest == NO_CELL:
 					continue
-				if _charge_reaction(attacker, perk, target, state).is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				lines.append("  %s drags %s in with %s!" % [
 					BattleState.colored_name(attacker, state), BattleState.colored_name(target, state), _perk_label(perk)])
 				lines.append_array(_relocate(target, tgt_dest, state))
 			"move_target":
-				if _charge_reaction(attacker, perk, target, state).is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				lines.append("  %s activates %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
 				lines.append_array(ShoveResolver.lateral_move(attacker, target, paces, state))
 			"catch":
-				var paid_catch := _charge_reaction(attacker, perk, target, state)
-				if paid_catch.is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				lines.append_array(_do_catch(attacker, target, atk, state, perk))
 			"attack":
-				var paid_atk := _charge_reaction(attacker, perk, target, state)
-				if paid_atk.is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				var dtype_arg: String = str(args[0]) if args.size() > 0 else ""
 				lines.append_array(_reaction_attack(attacker, target, state, perk,
 					int(atk.get("enhancements", 0)), 0, dtype_arg))
 			"move_self":
-				if _charge_reaction(attacker, perk, target, state).is_empty():
+				if not _charge_and_mark(attacker, perk, target, state):
 					continue
-				_mark_fired(attacker, perk)
 				lines.append_array(_shadow_move(attacker, target, state, perk))
 			_:
 				if EncounterLogger.is_active():
@@ -135,97 +125,9 @@ static func fire_trigger(
 		var paid := _charge_reaction(attacker, perk, react_target, state, _verb_needs_target(verb))
 		if paid.is_empty():
 			continue
-		var before := lines.size()
-		match verb:
-			"damage":
-				var bonus: int = _damage_arg(args, react_target)
-				if bonus > 0:
-					lines.append("  %s activates %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
-					lines.append_array(CombatApplicator.deal_direct(attacker, react_target, bonus,
-						str(atk.get("damage_type", "Strike")), state, _perk_label(perk)))
-			"throw_attack", "throw":
-				lines.append_array(_reaction_throw(attacker, react_target, state, perk, enhancements))
-			"attack_same_target", "attack_new_target", "attack":
-				var dmg_mod := 0
-				var cap := -1
-				var extra_enh := 0
-				var extra_flaws := 0
-				var dtype_arg := ""
-				for a: String in args:
-					var arg := str(a)
-					if arg == "strike":
-						dtype_arg = "Strike"
-					elif arg == "impale":
-						dtype_arg = "Impale"
-					elif arg == "sonic_above_1":
-						dtype_arg = "sonic_above_1"
-					elif arg == "+1_enhanced":
-						extra_enh += 1
-					elif arg == "+1_enhanced_per_attack_this_turn":
-						extra_enh += int(attacker.turn_attacks.get(react_target, 0))
-					elif arg == "+1_flawed_per_attack_this_turn":
-						extra_flaws += _weapon_attacks_this_turn(attacker)
-					elif arg == "max_1":
-						cap = 1
-						dmg_mod = 0
-					elif arg.is_valid_int():
-						dmg_mod += int(arg)
-				lines.append_array(_reaction_attack(attacker, react_target, state, perk,
-					enhancements + extra_enh, extra_flaws, dtype_arg, dmg_mod, cap))
-			"reload":
-				lines.append_array(WeaponActionExecutor.execute_reload(attacker, state, enhancements, true))
-			"convert_to_crit":
-				lines.append_array(_convert_to_crit(attacker, react_target, atk, state, perk, enhancements))
-			"repeat_pain_response":
-				lines.append("  %s spends 1 EP - Pain repeats!" % BattleState.colored_name(attacker, state))
-				lines.append_array(CombatApplicator.apply_pain_limit_checks(react_target, 1,
-					BattleState.colored_name(react_target, state)))
-			"push_target":
-				var push_paces: int = _int_arg(args)
-				if WeaponArmorPerkLibrary.is_level_20(attacker):
-					push_paces = 2
-				lines.append("  %s activates %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
-				lines.append_array(ShoveResolver.forcible_move(attacker, react_target, push_paces, state))
-			"swap_places":
-				lines.append_array(_swap_places(attacker, react_target, state, perk))
-			"reduce_max_hp":
-				lines.append_array(_reduce_max_hp(attacker, react_target, atk, state, perk))
-			"move_self":
-				lines.append_array(_shadow_move(attacker, react_target, state, perk))
-			"direct":
-				var amount: int = _int_arg(args)
-				if WeaponArmorPerkLibrary.is_level_20(attacker):
-					amount = maxi(amount, 2)
-				lines.append_array(CombatApplicator.deal_direct(attacker, react_target, amount,
-					_weapon_damage_type(attacker), state, _perk_label(perk)))
-			"destroy_body":
-				lines.append("  %s spends 1 EP (%s) and destroys the body!" % [
-					BattleState.colored_name(attacker, state), _perk_label(perk)])
-			"ap_cost_attack":
-				var reduce: int = 1
-				if args.size() > 0 and str(args[0]).begins_with("-"):
-					reduce = maxi(1, absi(int(str(args[0]))))
-				attacker.active_states["attack_ap_reduction"] = \
-					int(attacker.active_states.get("attack_ap_reduction", 0)) + reduce
-				lines.append("  %s activates %s (-%d AP attacks)." % [
-					BattleState.colored_name(attacker, state), _perk_label(perk), reduce])
-			"spend_rep":
-				lines.append_array(_maul_impact(attacker, react_target, atk, state, perk, args))
-			"damage_plus_dex":
-				var dex: int = int(attacker.stats.get("dexterity", 0))
-				if dex > 0:
-					lines.append_array(CombatApplicator.deal_direct(attacker, react_target, dex,
-						_weapon_damage_type(attacker), state, _perk_label(perk)))
-				lines.append_array(CombatApplicator.pain_kill(attacker, react_target, state, _perk_label(perk)))
-			"advantage_attack":
-				ExcessPool.refund_ep(attacker, int(paid["from_excess"]), int(paid["from_ep"]))
-				paid = {}
-				lines.append_array(CombatApplicator.reaction_attack(attacker, react_target, state,
-					enhancements, 0, _perk_label(perk)))
-			_:
-				if EncounterLogger.is_active():
-					EncounterLogger.log_verbose("REACTIVE SKIP: %s %s (unknown_verb)" % [attacker.merc_name, verb])
-		if lines.size() == before and not paid.is_empty():
+		var verb_lines := _run_verb(verb, args, attacker, react_target, atk, state, perk, enhancements, paid)
+		lines.append_array(verb_lines)
+		if verb_lines.is_empty() and not paid.is_empty():
 			ExcessPool.refund_ep(attacker, int(paid["from_excess"]), int(paid["from_ep"]))
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("REACTIVE SKIP: %s %s (no_effect)" % [
@@ -233,6 +135,108 @@ static func fire_trigger(
 			continue
 		_mark_fired(attacker, perk)
 	return lines
+
+
+#One fired reaction's effect; advantage_attack hands its EP back by clearing paid.
+static func _run_verb(verb: String, args: Array, attacker: MercenaryData, react_target: MercenaryData,
+		atk: Dictionary, state: BattleState, perk: TraitData, enhancements: int, paid: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	match verb:
+		"damage":
+			var bonus: int = _damage_arg(args, react_target)
+			if bonus > 0:
+				lines.append("  %s activates %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
+				lines.append_array(CombatApplicator.deal_direct(attacker, react_target, bonus,
+					str(atk.get("damage_type", "Strike")), state, _perk_label(perk)))
+		"throw_attack", "throw":
+			lines.append_array(_reaction_throw(attacker, react_target, state, perk, enhancements))
+		"attack_same_target", "attack_new_target", "attack":
+			lines.append_array(_reaction_attack_with_args(attacker, react_target, state, perk, args, enhancements))
+		"reload":
+			lines.append_array(WeaponActionExecutor.execute_reload(attacker, state, enhancements, true))
+		"convert_to_crit":
+			lines.append_array(_convert_to_crit(attacker, react_target, atk, state, perk, enhancements))
+		"repeat_pain_response":
+			lines.append("  %s spends 1 EP - Pain repeats!" % BattleState.colored_name(attacker, state))
+			lines.append_array(CombatApplicator.apply_pain_limit_checks(react_target, 1,
+				BattleState.colored_name(react_target, state)))
+		"push_target":
+			var push_paces: int = _int_arg(args)
+			if WeaponArmorPerkLibrary.is_level_20(attacker):
+				push_paces = 2
+			lines.append("  %s activates %s!" % [BattleState.colored_name(attacker, state), _perk_label(perk)])
+			lines.append_array(ShoveResolver.forcible_move(attacker, react_target, push_paces, state))
+		"swap_places":
+			lines.append_array(_swap_places(attacker, react_target, state, perk))
+		"reduce_max_hp":
+			lines.append_array(_reduce_max_hp(attacker, react_target, atk, state, perk))
+		"move_self":
+			lines.append_array(_shadow_move(attacker, react_target, state, perk))
+		"direct":
+			var amount: int = _int_arg(args)
+			if WeaponArmorPerkLibrary.is_level_20(attacker):
+				amount = maxi(amount, 2)
+			lines.append_array(CombatApplicator.deal_direct(attacker, react_target, amount,
+				AttackSystem.damage_type_of(attacker.equipped_weapon), state, _perk_label(perk)))
+		"destroy_body":
+			lines.append("  %s spends 1 EP (%s) and destroys the body!" % [
+				BattleState.colored_name(attacker, state), _perk_label(perk)])
+		"ap_cost_attack":
+			var reduce: int = 1
+			if args.size() > 0 and str(args[0]).begins_with("-"):
+				reduce = maxi(1, absi(int(str(args[0]))))
+			attacker.active_states["attack_ap_reduction"] = \
+				int(attacker.active_states.get("attack_ap_reduction", 0)) + reduce
+			lines.append("  %s activates %s (-%d AP attacks)." % [
+				BattleState.colored_name(attacker, state), _perk_label(perk), reduce])
+		"spend_rep":
+			lines.append_array(_maul_impact(attacker, react_target, atk, state, perk, args))
+		"damage_plus_dex":
+			var dex: int = int(attacker.stats.get("dexterity", 0))
+			if dex > 0:
+				lines.append_array(CombatApplicator.deal_direct(attacker, react_target, dex,
+					AttackSystem.damage_type_of(attacker.equipped_weapon), state, _perk_label(perk)))
+			lines.append_array(CombatApplicator.pain_kill(attacker, react_target, state, _perk_label(perk)))
+		"advantage_attack":
+			ExcessPool.refund_ep(attacker, int(paid["from_excess"]), int(paid["from_ep"]))
+			paid.clear()
+			lines.append_array(CombatApplicator.reaction_attack(attacker, react_target, state,
+				enhancements, 0, _perk_label(perk)))
+		_:
+			if EncounterLogger.is_active():
+				EncounterLogger.log_verbose("REACTIVE SKIP: %s %s (unknown_verb)" % [attacker.merc_name, verb])
+	return lines
+
+
+#The attack verbs: the args pick the damage type, the cap and the enhancements and flaws.
+static func _reaction_attack_with_args(attacker: MercenaryData, react_target: MercenaryData, state: BattleState,
+		perk: TraitData, args: Array, enhancements: int) -> Array[String]:
+	var dmg_mod := 0
+	var cap := -1
+	var extra_enh := 0
+	var extra_flaws := 0
+	var dtype_arg := ""
+	for a: String in args:
+		var arg := str(a)
+		if arg == "strike":
+			dtype_arg = "Strike"
+		elif arg == "impale":
+			dtype_arg = "Impale"
+		elif arg == "sonic_above_1":
+			dtype_arg = "sonic_above_1"
+		elif arg == "+1_enhanced":
+			extra_enh += 1
+		elif arg == "+1_enhanced_per_attack_this_turn":
+			extra_enh += int(attacker.turn_attacks.get(react_target, 0))
+		elif arg == "+1_flawed_per_attack_this_turn":
+			extra_flaws += _weapon_attacks_this_turn(attacker)
+		elif arg == "max_1":
+			cap = 1
+			dmg_mod = 0
+		elif arg.is_valid_int():
+			dmg_mod += int(arg)
+	return _reaction_attack(attacker, react_target, state, perk,
+		enhancements + extra_enh, extra_flaws, dtype_arg, dmg_mod, cap)
 
 
 #Hand Ballista Critical: a critical shoves the target, and a failed Vigor check floors it.
@@ -244,8 +248,7 @@ static func fire_crit_passives(attacker: MercenaryData, target: MercenaryData,
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(attacker):
 		if not perk.effect_dsl.contains("on_crit:vigor_check:3:shove_2_deposed_on_fail"):
 			continue
-		var check_def: Dictionary = {"stat_keys": ["vigor"], "circumstances": [], "knowledges": [],
-			"tools": [], "formula": "luck", "flat_threshold_bonus": 0.0}
+		var check_def := CheckSystem.luck_def("vigor", [])
 		var roll := CheckSystem.make_check(target, check_def)
 		var passed: bool = int(roll["successes"]) >= 3 or bool(roll.get("critical", false))
 		lines.append("  %s Vigor %d vs 3 (%s)." % [
@@ -283,9 +286,8 @@ static func incoming_attack_flaws(attacker: MercenaryData, target: MercenaryData
 			continue
 		if not WeaponReactiveDsl.conditions_met(tok["conds"], target, attacker, {}, state, perk):
 			continue
-		if _charge_reaction(target, perk, attacker, state).is_empty():
+		if not _charge_and_mark(target, perk, attacker, state):
 			continue
-		_mark_fired(target, perk)
 		var amount: int = 2 if WeaponArmorPerkLibrary.is_level_20(target) else 1
 		flaws += amount
 		target.active_states["deflection_vs"] = attacker
@@ -320,7 +322,7 @@ static func after_attack_resolved(attacker: MercenaryData, target: MercenaryData
 				continue
 		_mark_fired(target, perk)
 		lines.append_array(CombatApplicator.deal_direct(target, attacker, amount,
-			_weapon_damage_type(target), state, _perk_label(perk)))
+			AttackSystem.damage_type_of(target.equipped_weapon), state, _perk_label(perk)))
 	target.active_states.erase("deflection_vs")
 	return lines
 
@@ -387,6 +389,15 @@ static func _charge_reaction(attacker: MercenaryData, perk: TraitData = null,
 static func _log_skip(attacker: MercenaryData, label: String, reason: String) -> void:
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("REACTIVE SKIP: %s %s (%s)" % [attacker.merc_name, label, reason])
+
+
+#Charges the reaction and marks the perk fired; false when the reaction is refused.
+static func _charge_and_mark(reactor: MercenaryData, perk: TraitData, target: MercenaryData,
+		state: BattleState) -> bool:
+	if _charge_reaction(reactor, perk, target, state).is_empty():
+		return false
+	_mark_fired(reactor, perk)
+	return true
 
 
 #A once_per_combat perk is spent for the rest of the fight the moment it fires.
@@ -553,7 +564,7 @@ static func _swap_places(attacker: MercenaryData, target: MercenaryData, state: 
 		return lines
 	for m: MercenaryData in [attacker, target]:
 		if ConstStates.has_state(m, ConstStates.CLIMBING) or ConstStates.has_state(m, ConstStates.GRAPPLED) \
-				or state.cave_in_buried.has(m) or PathTargeter.is_flying(m):
+				or state.cave_in_buried.has(m) or m.is_flying():
 			return lines
 	var a_pos := state.pos3(attacker)
 	var t_pos := state.pos3(target)
@@ -619,7 +630,7 @@ static func _maul_impact(attacker: MercenaryData, target: MercenaryData, atk: Di
 	if vigor <= dealt:
 		return lines
 	attacker.current_rep -= need
-	var dtype := _weapon_damage_type(attacker)
+	var dtype := AttackSystem.damage_type_of(attacker.equipped_weapon)
 	lines.append("  %s drives the blow home (%s, %d ReP)!" % [
 		BattleState.colored_name(attacker, state), _perk_label(perk), need])
 	lines.append_array(CombatApplicator.deal_direct(attacker, target, vigor - dealt, dtype, state,
@@ -645,10 +656,6 @@ static func _weapon_attacks_this_turn(merc: MercenaryData) -> int:
 	if weapon == null:
 		return 0
 	return int(merc.turn_weapon_attacks.get(WeaponArmorPerkLibrary.weapon_type_key(weapon), 0))
-
-
-static func _weapon_damage_type(merc: MercenaryData) -> String:
-	return AttackSystem.damage_type_of(merc.equipped_weapon)
 
 
 #Moves a pulled merc the way a forcible move does: aim drops and a terrain drop of 1 or more is a fall.

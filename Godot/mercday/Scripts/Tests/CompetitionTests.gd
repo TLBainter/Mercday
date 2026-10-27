@@ -19,11 +19,14 @@ static func run() -> bool:
 	_case_rivals(res)
 	_case_skew(res)
 	await _case_check_def(res)
+	await _case_champion_mvp(res)
 	_case_plan(res)
 	_case_removal_hit(res)
 	_case_removal_dot(res)
 	_case_dying_unchanged(res)
+	_case_knockout_kill(res)
 	await _case_war_round(res)
+	await _case_war_xp(res)
 	_case_score(res)
 	await _case_forfeit(res)
 	await _case_forfeit_before_rest(res)
@@ -73,22 +76,6 @@ static func _removal_state(att: MercenaryData, target: MercenaryData, no_death: 
 #The contract's own place when it has a terrain, else the first wilderness location.
 static func _location_for(contract: ContractData) -> LocationData:
 	return ContractFixtures.contract_location(contract, TestFixtures.wilderness_pool(), false)
-
-
-static func _same(a: Array, b: Array) -> bool:
-	if a.size() != b.size():
-		return false
-	for i: int in range(a.size()):
-		if str(a[i]) != str(b[i]):
-			return false
-	return true
-
-
-static func _count_has(lines: Array[String], needle: String) -> int:
-	var n: int = 0
-	for line: String in lines:
-		n += line.count(needle)
-	return n
 
 
 static func _opposed(a: MercenaryData, b: MercenaryData, rolls: Array) -> Dictionary:
@@ -162,13 +149,13 @@ static func _case_merged(res: Dictionary) -> void:
 	var row := EventData.new()
 	row.knowledges.assign(["Chivalry", "Tactics", "Colosseum"])
 	var merged: Array[String] = CompetitionResolver.merged_knowledges(primary, row)
-	TestFixtures.check(res, "merged_knowledges_dedup_order", _same(merged, WAR_KNOWLEDGES), ", ".join(merged))
+	TestFixtures.check(res, "merged_knowledges_dedup_order", TestFixtures.same_text(merged, WAR_KNOWLEDGES), ", ".join(merged))
 	var comp: EventData = ContractLibrary.event("Competition")
 	var war: EventData = ContractLibrary.event("Competition of War")
 	var real: Array[String] = []
 	if comp != null and war != null:
 		real = CompetitionResolver.merged_knowledges(comp, war)
-	TestFixtures.check(res, "merged_knowledges_war_row", _same(real, WAR_KNOWLEDGES), ", ".join(real))
+	TestFixtures.check(res, "merged_knowledges_war_row", TestFixtures.same_text(real, WAR_KNOWLEDGES), ", ".join(real))
 
 
 static func _case_event_kind(res: Dictionary) -> void:
@@ -198,10 +185,7 @@ static func _case_relevance(res: Dictionary) -> void:
 	var cr := ContractFixtures.bare_run(team, 1.0)
 	CompetitionResolver.forced_kinds.assign(["Wit"])
 	CompetitionResolver.forced_rivals = [rival]
-	var rolls: Array[int] = []
-	for _i: int in range(10):
-		rolls.append(100)
-	CheckSystem.forced_rolls.assign(rolls)
+	TestFixtures.force_rolls(100, 10)
 	var out: Dictionary = await CompetitionResolver.resolve(ContractLibrary.event("Competition"), cr)
 	var rounds: Array[Dictionary] = CompetitionResolver.last_rounds
 	var delta: float = 0.0
@@ -337,6 +321,47 @@ static func _case_check_def(res: Dictionary) -> void:
 	_fresh()
 
 
+#A won check round lands on the outcome for the MVP: needed is one more than the rival rolled.
+static func _case_champion_mvp(res: Dictionary) -> void:
+	_fresh()
+	var lifter := _fx("Lifter")
+	var other := _fx("Other")
+	var team: Array[MercenaryData] = [lifter]
+	CompetitionResolver.forced_rivals = [_fx("Hauler")]
+	CompetitionResolver.forced_kinds.assign(["Strength"])
+	CheckSystem.forced_rolls.assign([10, 100, 100, 100, 100, 100, 100])
+	var out: Dictionary = await CompetitionResolver.resolve(ContractLibrary.event("Competition"),
+		ContractFixtures.bare_run(team, 1.0))
+	var champions: Array = out.get("champions", [])
+	var rounds: Array[Dictionary] = CompetitionResolver.last_rounds
+	var rival_successes: int = int(rounds[0]["b"]["successes"]) if rounds.size() == 1 and rounds[0].has("b") else -1
+	var entry: Dictionary = champions[0] if champions.size() == 1 else {}
+	TestFixtures.check(res, "champion_entry", int(entry.get("uid", -1)) == lifter.merc_uid
+		and int(entry.get("needed", -1)) == rival_successes + 1 and bool(entry.get("won", false)),
+		"champions %s, rival successes %d" % [str(champions), rival_successes])
+	var roll: Dictionary = rounds[0]["a"] if rounds.size() == 1 and rounds[0].has("a") else {}
+	TestFixtures.check(res, "champion_entry_not_critical", not roll.is_empty()
+		and not CriticalSuccessSystem.is_critical_success(roll, lifter) and entry.has("critical")
+		and not bool(entry["critical"]), "entry %s" % str(entry))
+	var mvp_run := ContractFixtures.bare_run([other, lifter], 1.0)
+	mvp_run.outcomes.append(out)
+	TestFixtures.check(res, "champion_mvp", MvpScore.pick(mvp_run) == lifter.merc_uid,
+		"mvp %d, lifter %d" % [MvpScore.pick(mvp_run), lifter.merc_uid])
+	_fresh()
+	#Both champion dice land on the threshold, a critical; the rival fails both dice and both rerolls.
+	CompetitionResolver.forced_rivals = [_fx("Hauler")]
+	CompetitionResolver.forced_kinds.assign(["Strength"])
+	CheckSystem.forced_rolls.assign([15, 15, 100, 100, 100, 100])
+	out = await CompetitionResolver.resolve(ContractLibrary.event("Competition"), ContractFixtures.bare_run(team, 1.0))
+	champions = out.get("champions", [])
+	rounds = CompetitionResolver.last_rounds
+	roll = rounds[0]["a"] if rounds.size() == 1 and rounds[0].has("a") else {}
+	entry = champions[0] if champions.size() == 1 else {}
+	TestFixtures.check(res, "champion_entry_critical", not roll.is_empty()
+		and CriticalSuccessSystem.is_critical_success(roll, lifter) and bool(entry.get("critical", false))
+		and bool(entry.get("won", false)), "entry %s, rolls left %d" % [str(entry), CheckSystem.forced_rolls.size()])
+	_fresh()
+
 static func _case_plan(res: Dictionary) -> void:
 	_fresh()
 	CompetitionResolver.forced_shape = CompetitionResolver.SHAPE_REPEAT
@@ -356,7 +381,7 @@ static func _case_plan(res: Dictionary) -> void:
 	var want: Array[String] = []
 	want.assign(CompetitionResolver.KINDS)
 	want.sort()
-	TestFixtures.check(res, "plan_mixed_all_kinds", _same(got, want), ", ".join(mixed))
+	TestFixtures.check(res, "plan_mixed_all_kinds", TestFixtures.same_text(got, want), ", ".join(mixed))
 	CompetitionResolver.forced_shape = CompetitionResolver.SHAPE_TOURNAMENT
 	CompetitionResolver.forced_round_count = -1
 	var war: Array[String] = CompetitionResolver.plan_rounds()
@@ -389,7 +414,7 @@ static func _case_removal_hit(res: Dictionary) -> void:
 	var dying: bool = ConstStates.has_state(target, ConstStates.DYING)
 	TestFixtures.check(res, "removal_hit_not_dying", not target.is_dead and not dying and not BattleState._is_alive(target),
 		"dead %s, dying %s" % [str(target.is_dead), str(dying)])
-	TestFixtures.check(res, "removal_hit_line", _count_has(lines, OUT_MARK) >= 1, " | ".join(lines))
+	TestFixtures.check(res, "removal_hit_line", TestFixtures.count_hits(lines, OUT_MARK) >= 1, " | ".join(lines))
 
 
 static func _case_removal_dot(res: Dictionary) -> void:
@@ -402,7 +427,7 @@ static func _case_removal_dot(res: Dictionary) -> void:
 	StateCascade.apply_state(target, ConstStates.BURNING)
 	var lines: Array[String] = BattleStateUpdater.apply_dot_effects(target, st)
 	TestFixtures.check(res, "removal_dot", target.current_hp == 1 and target.off_field and st.removed_from_field.has(target)
-		and not target.is_dead and _count_has(lines, OUT_MARK) >= 1, "hp %d, off_field %s, lines: %s" % [
+		and not target.is_dead and TestFixtures.count_hits(lines, OUT_MARK) >= 1, "hp %d, off_field %s, lines: %s" % [
 		target.current_hp, str(target.off_field), " | ".join(lines)])
 
 
@@ -415,8 +440,46 @@ static func _case_dying_unchanged(res: Dictionary) -> void:
 	target.excess_hp = 0
 	var lines: Array[String] = CombatApplicator.apply_damage(att, target, 5, "Sonic", st)
 	TestFixtures.check(res, "dying_without_removal", ConstStates.has_state(target, ConstStates.DYING)
-		and _count_has(lines, "is dying!") >= 1 and not target.off_field and not target.is_dead
+		and TestFixtures.count_hits(lines, "is dying!") >= 1 and not target.off_field and not target.is_dead
 		and st.removed_from_field.is_empty(), "hp %d, lines: %s" % [target.current_hp, " | ".join(lines)])
+
+
+#A War bout knockout is one kill for the hitter, never two for the same rival, and it moves the MVP kill share.
+static func _case_knockout_kill(res: Dictionary) -> void:
+	_fresh()
+	var att := TestFixtures.sheet_merc("Striker")
+	var mate := TestFixtures.sheet_merc("Mate")
+	var target := TestFixtures.sheet_merc("Target")
+	var run := ContractFixtures.bare_run([att, mate], 1.0)
+	run.outcomes.append({"event": "Competition", "success": true, "champions": [], "war_bouts": 1})
+	LifepathTally.record_damage_dealt_total(att, 10)
+	LifepathTally.record_damage_dealt_total(mate, 30)
+	var before: int = MvpScore.pick(run)
+	var st: BattleState = _removal_state(att, target, true)
+	target.current_hp = 3
+	target.excess_hp = 0
+	var lines: Array[String] = CombatApplicator.apply_damage(att, target, 5, "Sonic", st)
+	TestFixtures.check(res, "war_knockout_kill", target.off_field and LifepathTally.kill_count(att) == 1,
+		"off_field %s, kills %d, lines: %s" % [str(target.off_field), LifepathTally.kill_count(att), " | ".join(lines)])
+	CombatApplicator.apply_damage(att, target, 5, "Sonic", st)
+	TestFixtures.check(res, "war_knockout_kill_once", LifepathTally.kill_count(att) == 1,
+		"kills %d" % LifepathTally.kill_count(att))
+	var after: int = MvpScore.pick(run)
+	TestFixtures.check(res, "war_knockout_moves_mvp", before == mate.merc_uid and after == att.merc_uid,
+		"before %d, after %d (striker %d mate %d), damage %d/%d" % [before, after, att.merc_uid, mate.merc_uid,
+		LifepathTally.damage_dealt_total(att), LifepathTally.damage_dealt_total(mate)])
+	var friend := TestFixtures.sheet_merc("Friend")
+	var side_a: Array[MercenaryData] = [mate, friend]
+	var side_b: Array[MercenaryData] = [TestFixtures.sheet_merc("Rival")]
+	var ally_st: BattleState = BattleState.create(side_a, side_b, null)
+	ally_st.no_death_removal = true
+	friend.current_hp = 3
+	friend.excess_hp = 0
+	CombatApplicator.apply_damage(mate, friend, 5, "Sonic", ally_st)
+	TestFixtures.check(res, "war_knockout_ally_no_kill", friend.off_field and LifepathTally.kill_count(mate) == 0,
+		"off_field %s, kills %d" % [str(friend.off_field), LifepathTally.kill_count(mate)])
+	LifepathTally.clear()
+	_fresh()
 
 
 static func _case_war_round(res: Dictionary) -> void:
@@ -459,13 +522,68 @@ static func _case_war_round(res: Dictionary) -> void:
 		"rivals %d, dead: %s" % [CompetitionResolver.last_rivals.size(), ", ".join(dead)])
 	TestFixtures.check(res, "war_hp_at_least_one", low.is_empty(), "below 1 HP: %s" % ", ".join(low))
 	TestFixtures.check(res, "war_back_on_field", off.is_empty(), "off_field: %s" % ", ".join(off))
-	TestFixtures.check(res, "war_ambient_knowledges", _same(CompetitionResolver.last_ambient, WAR_KNOWLEDGES)
+	TestFixtures.check(res, "war_ambient_knowledges", TestFixtures.same_text(CompetitionResolver.last_ambient, WAR_KNOWLEDGES)
 		and CheckSystem.ambient_knowledges.is_empty(), "last_ambient %s, ambient now %d" % [
 		", ".join(CompetitionResolver.last_ambient), CheckSystem.ambient_knowledges.size()])
 	TestFixtures.check(res, "war_rounds_total", int(out.get("rounds_total", 0)) == 1,
 		"rounds_total %d" % int(out.get("rounds_total", 0)))
+	TestFixtures.check(res, "war_bout_counted", int(out.get("war_bouts", 0)) == 1,
+		"war_bouts %d" % int(out.get("war_bouts", 0)))
 	FleeSystem.reset()
 	_fresh()
+
+
+#A one HP rival falls to the party, so the bout pays XP: half the detail sum, and the tally holds what was paid.
+static func _case_war_xp(res: Dictionary) -> void:
+	_fresh()
+	seed(4242)
+	ContractFixtures.reset_party_state()
+	var mercs: Array[MercenaryData] = ContractFixtures.roster_team(3)
+	var rival: MercenaryData = mercs.pop_back()
+	rival.current_hp = 1
+	CompetitionResolver.forced_rivals = [rival]
+	CompetitionResolver.forced_kinds.assign(["War"])
+	var contract: ContractData = ContractGenerator.generate("Entertain")
+	if contract == null:
+		TestFixtures.check(res, "war_bout_half_xp", false, "contract did not generate")
+		_fresh()
+		return
+	contract.difficulty = 1.0
+	contract.unsavory = 0
+	LifepathTally.clear()
+	var before: Array[int] = []
+	for merc: MercenaryData in mercs:
+		before.append(merc.xp)
+	var lines: Array[String] = []
+	var cr: ContractRun = ContractFixtures.contract_run(contract, mercs, _location_for(contract),
+		func(line: String) -> void: lines.append(line))
+	await EventRunner.run(ContractLibrary.event("Competition"), cr)
+	var halves: Array[String] = _half_xp_gaps(lines)
+	for i: int in range(mercs.size()):
+		var gained: int = mercs[i].xp - before[i]
+		if LifepathTally.battle_xp(mercs[i]) != gained:
+			halves.append("%s tally %d of %d gained" % [mercs[i].merc_name, LifepathTally.battle_xp(mercs[i]), gained])
+	TestFixtures.check(res, "war_bout_half_xp", not halves.is_empty() and halves.count("ok") == halves.size(),
+		", ".join(halves) if not halves.is_empty() else "no War bout XP award")
+	FleeSystem.reset()
+	_fresh()
+
+
+#Each War bout XP award against its per-enemy detail: the paid amount is half the detail sum, rounded down.
+static func _half_xp_gaps(lines: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for line: String in lines:
+		if not line.begins_with("XP AWARD: ") or not line.contains("(Competition of War: "):
+			continue
+		if not line.contains(" (half))"):
+			out.append("not halved: %s" % line)
+			continue
+		var full: int = 0
+		for part: String in line.get_slice("(Competition of War: ", 1).get_slice(" (half))", 0).split(", "):
+			full += int(part.get_slice(" ", part.get_slice_count(" ") - 1))
+		var paid: int = int(line.get_slice(" +", 1).get_slice(" ", 0))
+		out.append("ok" if paid == int(full / 2.0) else "paid %d of %d" % [paid, full])
+	return out
 
 
 static func _case_score(res: Dictionary) -> void:
@@ -494,9 +612,9 @@ static func _case_forfeit(res: Dictionary) -> void:
 	TestFixtures.check(res, "forfeit_all_won", int(out.get("rounds_won", 0)) == 3 and bool(out.get("success", false)),
 		"won %d of %d, success %s" % [int(out.get("rounds_won", 0)), int(out.get("rounds_total", 0)),
 		str(out.get("success", false))])
-	var forfeits: int = _count_has(cr.log_lines, "forfeit ->")
-	var rival_rests: int = _count_has(cr.log_lines, "RIVAL REST:")
-	var rests: int = _count_has(cr.log_lines, "REST TIME:")
+	var forfeits: int = TestFixtures.count_hits(cr.log_lines, "forfeit ->")
+	var rival_rests: int = TestFixtures.count_hits(cr.log_lines, "RIVAL REST:")
+	var rests: int = TestFixtures.count_hits(cr.log_lines, "REST TIME:")
 	TestFixtures.check(res, "forfeit_lines_no_rest", forfeits == 3 and rival_rests == 0 and rests == 0,
 		"forfeit %d, rival rest %d, rest time %d" % [forfeits, rival_rests, rests])
 	_fresh()
@@ -518,17 +636,14 @@ static func _case_forfeit_before_rest(res: Dictionary) -> void:
 	cr.line_fn = func(line: String) -> void: _drop_after_round_one(cr, gone, line)
 	CompetitionResolver.forced_rivals = [_fx("Waiter")]
 	CompetitionResolver.forced_kinds.assign(["Strength", "Strength"])
-	var rolls: Array[int] = []
-	for _i: int in range(8):
-		rolls.append(100)
-	CheckSystem.forced_rolls.assign(rolls)
+	TestFixtures.force_rolls(100, 8)
 	await CompetitionResolver.resolve(ContractLibrary.event("Competition"), cr)
 	var rounds: Array[Dictionary] = CompetitionResolver.last_rounds
 	var second: Dictionary = rounds[1] if rounds.size() > 1 else {}
 	TestFixtures.check(res, "forfeit_empty_party_lost", rounds.size() == 2 and bool(second.get("forfeit", false))
 		and String(second.get("result", "")) == "lost", "rounds %d, round 2 %s" % [rounds.size(), str(second)])
-	var rival_rests: int = _count_has(cr.log_lines, "RIVAL REST:")
-	var rests: int = _count_has(cr.log_lines, "REST TIME:")
+	var rival_rests: int = TestFixtures.count_hits(cr.log_lines, "RIVAL REST:")
+	var rests: int = TestFixtures.count_hits(cr.log_lines, "REST TIME:")
 	TestFixtures.check(res, "forfeit_before_rest", rival_rests == 0 and rests == 0 and cr.living_team().is_empty(),
 		"rival rest %d, rest time %d, living %d" % [rival_rests, rests, cr.living_team().size()])
 	_fresh()
@@ -541,12 +656,9 @@ static func _case_depletion_order(res: Dictionary) -> void:
 	var cr := ContractFixtures.bare_run(team, 1.0)
 	CompetitionResolver.forced_rivals = [_fx("Pacer")]
 	CompetitionResolver.forced_kinds.assign(["Strength", "Wit"])
-	var rolls: Array[int] = []
-	for _i: int in range(16):
-		rolls.append(100)
-	CheckSystem.forced_rolls.assign(rolls)
+	TestFixtures.force_rolls(100, 16)
 	var out: Dictionary = await CompetitionResolver.resolve(ContractLibrary.event("Competition"), cr)
-	var rival_rests: int = _count_has(cr.log_lines, "RIVAL REST:")
+	var rival_rests: int = TestFixtures.count_hits(cr.log_lines, "RIVAL REST:")
 	var rest_at: int = ContractFixtures.index_of_prefix(cr.log_lines, "RIVAL REST:")
 	var round_at: int = ContractFixtures.index_of_prefix(cr.log_lines, "COMPETITION ROUND 1:")
 	TestFixtures.check(res, "depletion_after_round_one", rival_rests == 1 and round_at >= 0 and rest_at > round_at,
@@ -564,7 +676,7 @@ static func _case_deplete(res: Dictionary) -> void:
 	r.current_ep = 10
 	var rivals: Array[MercenaryData] = [r]
 	CompetitionResolver.deplete_rivals(rivals, {"hp": 20.0, "ep": 40.0, "mp": 0.0}, null)
-	TestFixtures.check(res, "deplete_within_spread", r.current_hp >= 15 and r.current_hp <= 17 and r.current_hp >= 1
+	TestFixtures.check(res, "deplete_within_spread", r.current_hp >= 15 and r.current_hp <= 17
 		and r.current_ep >= 5 and r.current_ep <= 7 and r.current_mp == 5,
 		"HP %d/20, EP %d/10, MP %d/5" % [r.current_hp, r.current_ep, r.current_mp])
 
@@ -595,7 +707,7 @@ static func _case_rest_no_trigger(res: Dictionary) -> void:
 	config.force_trigger_event = "Ambush"
 	await ContractManager.party_rest(cr, RestSystem.KIND_RESPITE, "t", false)
 	config.force_trigger_event = saved
-	var rests: int = _count_has(cr.log_lines, "REST TIME:")
+	var rests: int = TestFixtures.count_hits(cr.log_lines, "REST TIME:")
 	TestFixtures.check(res, "rest_without_trigger", not places.is_empty() and cr.triggered_events.is_empty() and rests == 1,
 		"wilderness %d, triggered %d, rest lines %d" % [places.size(), cr.triggered_events.size(), rests])
 
@@ -674,6 +786,6 @@ static func _case_log_counts(res: Dictionary, cr: ContractRun) -> void:
 		return
 	var text: String = FileAccess.get_file_as_string(path)
 	var in_file: int = text.count("COMPETITION ROUND ")
-	var in_lines: int = _count_has(cr.log_lines, "COMPETITION ROUND ")
+	var in_lines: int = TestFixtures.count_hits(cr.log_lines, "COMPETITION ROUND ")
 	TestFixtures.check(res, "log_round_counts", in_file == 3 and in_lines == 3,
 		"file %d, lines %d, %s" % [in_file, in_lines, path])

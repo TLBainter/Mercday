@@ -127,7 +127,7 @@ static func contract_type_names() -> Array[String]:
 static func contract_names() -> Array[String]:
 	var out: Array[String] = []
 	for data: ContractData in _all_contracts():
-		out.append(data.contract_name if data.contract_name != "" else data.contract_type)
+		out.append(row_name(data))
 	out.sort()
 	return out
 
@@ -156,12 +156,9 @@ static func _all_contracts() -> Array[ContractData]:
 	return out
 
 
+#event_name of every generated event .tres, sorted; a row without one is skipped.
 static func event_names() -> Array[String]:
-	return _names_in(ContractResourceBuilder.event_dir, "event_name")
-
-
-#Every .tres in one generated directory, sorted by the named field; a row without that field is skipped.
-static func _names_in(dir_path: String, field: String) -> Array[String]:
+	var dir_path: String = ContractResourceBuilder.event_dir
 	var out: Array[String] = []
 	var rows: Array[Resource] = []
 	if _in_memory():
@@ -172,7 +169,7 @@ static func _names_in(dir_path: String, field: String) -> Array[String]:
 	for res: Resource in rows:
 		if res == null:
 			continue
-		var value: Variant = res.get(field)
+		var value: Variant = res.get("event_name")
 		if value is String and String(value) != "":
 			out.append(String(value))
 	out.sort()
@@ -218,17 +215,4 @@ static func _tres_files(dir_path: String) -> Array[String]:
 			out.append(name)
 	out.sort()
 	return out
-
-
-#Runs one fully substituted expression; null with the pushed message when it fails to parse or run.
-static func eval_expression(expr: String, message: String) -> Variant:
-	var e := Expression.new()
-	if e.parse(expr) != OK:
-		push_error(message)
-		return null
-	var result: Variant = e.execute([])
-	if e.has_execute_failed():
-		push_error(message)
-		return null
-	return result
 

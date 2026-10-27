@@ -14,8 +14,7 @@ static func generate(template: Image, color: Color) -> Image:
 	if template == null or template.is_empty():
 		out.fill(Color(color, 1.0))
 		return out
-	var row: Image = template.duplicate() as Image
-	row.convert(Image.FORMAT_RGBA8)
+	var row: Image = CharacterParts.rgba8(template)
 	if row.get_width() != WIDTH or row.get_height() != 1:
 		row.resize(WIDTH, 1, Image.INTERPOLATE_NEAREST)
 	var mid: Color = mid_color(row)

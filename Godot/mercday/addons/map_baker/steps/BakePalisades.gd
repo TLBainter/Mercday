@@ -1,6 +1,6 @@
 @tool
 class_name BakePalisades extends MapBakeStep
-#Palisade stakes, gate posts, leaves and lintels per palisade (MC:891-920).
+#Palisade stakes, gate posts, leaves and lintels per palisade.
 const STAGE := 7
 const HELPER_REV := 1
 const WALLS_KEY := "src/map-walls.json"
@@ -23,12 +23,24 @@ const POST_K: float = 1.18 / 11.0
 const LEAF_H: float = 0.85 / 8.5
 const LINTEL_K: float = 1.12
 const SEED: int = 901
-var _m: Dictionary = {}
+var _walls: Dictionary = {}
+var _paint: PackedByteArray = PackedByteArray()
+var _occ: PackedByteArray = PackedByteArray()
+var _trail: PackedByteArray = PackedByteArray()
+var _river: PackedByteArray = PackedByteArray()
+var _nation: PackedByteArray = PackedByteArray()
+var _lv: PackedByteArray = PackedByteArray()
+var _br: Array = []
 var _pocc: PackedByteArray = PackedByteArray()
-var _c: Array[int] = []
+var _points: int = 0
+var _stakes: int = 0
+var _gates: int = 0
+var _skipped: int = 0
+var _sidestepped: int = 0
+var _leaves: int = 0
+var _posts: int = 0
+var _max_surface: int = 0
 func _init() -> void:
-	step_name = &"BakePalisades"
-	stage = STAGE
 	inputs = PackedStringArray([WALLS_KEY, "paint", "occupancy", "trail_mask", "block_level", "settle_level", "river_mask",
 		"bridge_list", "block_nation"])
 	outputs = PackedStringArray(["palisade_placements", "palisade_occ", "palisade_meshes", "structures/palisades/*"])
@@ -36,14 +48,26 @@ func run(ctx: MapBakeContext) -> bool:
 	for key: String in inputs:
 		var v: Variant = ctx.get_value(key)
 		if not (v is Dictionary or v is Image): return ctx.fail("BakePalisades: %s missing" % key)
-		_m[key] = SettlementGrid.bytes_of(v as Image) if v is Image else v
-	_m["lv"] = RouteLand.levels(ctx, false)
+	_walls = ctx.get_value(WALLS_KEY)
+	_paint = SettlementGrid.bytes_of(ctx.get_image("paint"))
+	_occ = SettlementGrid.bytes_of(ctx.get_image("occupancy"))
+	_trail = SettlementGrid.bytes_of(ctx.get_image("trail_mask"))
+	_river = SettlementGrid.bytes_of(ctx.get_image("river_mask"))
+	_nation = SettlementGrid.bytes_of(ctx.get_image("block_nation"))
+	_lv = RouteLand.levels(ctx, false)
 	_pocc = Image.create(SettlementGrid.RW, SettlementGrid.RH, false, Image.FORMAT_R8).get_data()
-	if (_m["lv"] as PackedByteArray).size() != _pocc.size(): return ctx.fail("BakePalisades: block_level size")
-	_m["br"] = (_m["bridge_list"] as Dictionary).get("bridges", [])
-	_c = [0, 0, 0, 0, 0, 0, 0, 0]
+	if _lv.size() != _pocc.size(): return ctx.fail("BakePalisades: block_level size")
+	_br = (ctx.get_value("bridge_list") as Dictionary).get("bridges", [])
+	_points = 0
+	_stakes = 0
+	_gates = 0
+	_skipped = 0
+	_sidestepped = 0
+	_leaves = 0
+	_posts = 0
+	_max_surface = 0
 	WallMesh.clear(PAL_DIR)
-	var pals: Array = (_m[WALLS_KEY] as Dictionary).get("walls", []).filter(
+	var pals: Array = _walls.get("walls", []).filter(
 		func(w: Dictionary) -> bool: return w.get("style", "") != "stone")
 	var walls: Array = []
 	var mrows: Array = []
@@ -56,8 +80,8 @@ func run(ctx: MapBakeContext) -> bool:
 		true)
 	ctx.put_json("palisade_meshes", {"version": 1, "meshes": mrows})
 	var fmt: String = "palisades %d points %d stakes %d gates %d leaves %d posts %d lintels %d skipped %d sidestepped %d "
-	ctx.log((fmt + "meshes %d max_surface %d") % [walls.size(), _c[0], _c[1], _c[2], _c[5], _c[6], _c[2], _c[3], _c[4],
-		mrows.size(), _c[7]])
+	ctx.log((fmt + "meshes %d max_surface %d") % [walls.size(), _points, _stakes, _gates, _leaves, _posts, _gates, _skipped,
+		_sidestepped, mrows.size(), _max_surface])
 	return not ctx.failed
 func _wall(ctx: MapBakeContext, w: Dictionary, pw: int, mrows: Array) -> Dictionary:
 	var raw: PackedFloat32Array = PackedFloat32Array()
@@ -70,7 +94,7 @@ func _wall(ctx: MapBakeContext, w: Dictionary, pw: int, mrows: Array) -> Diction
 	for i: int in n:
 		var j: int = _cj(pts, i)
 		lo = minf(lo, _gy(j)) if _dry(j) else lo
-		pnt.append(_m["trail_mask"][j] != 0 or _m["paint"][j] != 0)
+		pnt.append(_trail[j] != 0 or _paint[j] != 0)
 	var top_w: float = (lo if lo < INF else MapSpace.level_to_y(MapConst.LEVEL_SHORE)) + TOP
 	var hits: Array = _bridge_hits(pts)
 	var runs: Array = hits.map(func(h: Array) -> Array: return [float(h[0]), [h[1], h[2]]])
@@ -102,10 +126,14 @@ func _wall(ctx: MapBakeContext, w: Dictionary, pw: int, mrows: Array) -> Diction
 	var gates: Array = []
 	for r: Array in _runs(range(n).map(func(i: int) -> bool: return gyg.has(i))):
 		gates.append(_gate(pts, r[0], r[1], gyg[r[0]], top_w, rows))
-	for k: int in 5: _c[k] += [n, stakes.size(), gates.size(), skipped, side][k]
+	_points += n
+	_stakes += stakes.size()
+	_gates += gates.size()
+	_skipped += skipped
+	_sidestepped += side
 	var id: String = String(w.get("id", ""))
-	var nation: int = int(_m["block_nation"][_cj(pts, n >> 1)]) & MapData.NATION_MASK
-	_c[7] = maxi(_c[7], WallMesh.save_all(ctx, PAL_DIR, id, WallMesh.build_chunks(rows), nation, mrows))
+	var nation: int = int(_nation[_cj(pts, n >> 1)]) & MapData.NATION_MASK
+	_max_surface = maxi(_max_surface, WallMesh.save_all(ctx, PAL_DIR, id, WallMesh.build_chunks(rows), nation, mrows))
 	return {"id": id, "nation": nation, "top": top_w, "pts": Array(pts), "gates": gates, "stakes": stakes,
 		"skipped": skipped, "sidestepped": side}
 static func _runs(f: Array) -> Array:
@@ -116,7 +144,7 @@ static func _runs(f: Array) -> Array:
 	return out
 func _bridge_hits(pts: PackedFloat32Array) -> Array:
 	var out: Array = []
-	for b: Dictionary in _m["br"]:
+	for b: Dictionary in _br:
 		var a: Vector2 = Vector2(float(b["a"][0]), float(b["a"][1]))
 		var e: Vector2 = Vector2(float(b["b"][0]), float(b["b"][1]))
 		var u: Vector2 = (e - a).normalized() * BR_STRETCH
@@ -160,8 +188,8 @@ func _gate(pts: PackedFloat32Array, a: int, b: int, info: Array, top_w: float, r
 		rows.append(_row(String(p[0]), mid, gy, 1.0).merged({"lift": float(p[3]), "tex": "bark_g", "tint": Color(String(p[4])),
 			"size": sz if wx else Vector3(sz.z, sz.y, sz.x),
 			"centre": MapSpace.img_to_world(mid, gy + (float(p[3]) + float(p[2]) / 2.0) * MapConst.TEXEL_KY)}, true))
-	_c[5] += 2 if lr.size() == 2 else 0
-	_c[6] += lr.size()
+	_leaves += 2 if lr.size() == 2 else 0
+	_posts += lr.size()
 	return {"a": a, "b": b, "mid": [floorf(mid.x + 0.5), floorf(mid.y + 0.5)], "kind": "bridge" if br else "trail",
 		"bridge": info[1], "y": gmin, "posts": lr.size(), "leaves": 2 if lr.size() == 2 else 0, "lintel": true}
 static func _row(kit: String, at: Vector2, y: float, fy: float) -> Dictionary:
@@ -171,10 +199,10 @@ static func _pt(pts: PackedFloat32Array, i: int) -> Vector2:
 static func _cj(pts: PackedFloat32Array, i: int) -> int:
 	return WallPath.cell(pts[2 * i], pts[2 * i + 1])
 func _dry(j: int) -> bool:
-	return int(_m["lv"][j]) >= MapConst.LEVEL_SHORE and _m["river_mask"][j] == 0
+	return int(_lv[j]) >= MapConst.LEVEL_SHORE and _river[j] == 0
 func _free(q: Vector2) -> bool:
 	var j: int = WallPath.cell(q.x, q.y)
-	var ok: bool = j >= 0 and _dry(j) and _pocc[j] == 0 and _m["occupancy"][j] not in [1, 2]
-	return ok and _m["trail_mask"][j] == 0 and _m["paint"][j] == 0
+	var ok: bool = j >= 0 and _dry(j) and _occ[j] not in [1, 2]
+	return ok and _trail[j] == 0 and _paint[j] == 0
 func _gy(j: int) -> float:
-	return MapSpace.level_to_y(maxi(int(_m["lv"][j]) & 63, MapConst.LEVEL_SHORE))
+	return MapSpace.level_to_y(maxi(int(_lv[j]) & 63, MapConst.LEVEL_SHORE))

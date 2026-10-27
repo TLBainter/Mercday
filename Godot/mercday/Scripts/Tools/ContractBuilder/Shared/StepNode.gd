@@ -65,6 +65,8 @@ const REWARD_TIP: String = "reward: %s"
 const TIME_TIP: String = "time: %d min"
 const UNSAVORY_TIP: String = "unsavory: %d%%"
 const UNSAVORY_TAG: String = "unsavory %d%%"
+const CHANCE_TAG: String = "chance %d%%"
+const CHANCE_TIP: String = "Chance the mishap occurs at this step"
 const CAP_TIP: String = "%d steps max"
 const PAYLOAD_KEY: String = "step_index"
 
@@ -150,8 +152,9 @@ func _init() -> void:
 	(_plus["fail"] as Control).set_drag_forwarding(Callable(), _can_drop_plus, _drop_on_plus.bind("failure"))
 
 
-#view: {"id", "kind", "name_key", "name_options", "fail", "role", "reward", "time", "unsavory", "orphan_text"}; record from
-#TimelineLayout.build. StepTree then calls set_lead with the widest lead_need so the later columns line up.
+#view: {"id", "kind", "name_key", "name_options", "fail", "role", "reward", "time", "unsavory", "chance",
+#"orphan_text"}; record from TimelineLayout.build. StepTree then calls set_lead with the widest lead_need so the later
+#columns line up.
 func show_step(view: Dictionary, record: Dictionary, is_selected: bool, collapsed: bool, at_cap: bool) -> void:
 	index = int(record.get("index", -1))
 	_collapsed = collapsed
@@ -175,8 +178,9 @@ func show_step(view: Dictionary, record: Dictionary, is_selected: bool, collapse
 	var orphan_text: String = String(view.get("orphan_text", ""))
 	orphan_label.text = orphan_text
 	orphan_label.visible = orphan_text != ""
-	tags_label.text = _tags(view)
-	tags_label.tooltip_text = _tag_tip(view)
+	var tags: Array[PackedStringArray] = _tags(view)
+	tags_label.text = TAG_GAP.join(tags[0])
+	tags_label.tooltip_text = "\n".join(tags[1])
 	set_lead(lead_need())
 	var child_depth: int = mini(int(record.get("raw_depth", _depth)) + 1, TimelineLayout.DEPTH_CAP)
 	var caption_indent: float = float(child_depth * TimelineLayout.INDENT)
@@ -233,11 +237,6 @@ func tags_text() -> String:
 	return tags_label.text
 
 
-#The kind toggles moved to the details column; kept so old callers get null instead of an error.
-func kind_button(_kind: String) -> BevelButton:
-	return null
-
-
 #where: "ok", "fail", "slot_ok", "slot_fail" or "spine".
 func plus_button(where: String) -> BevelButton:
 	return _plus.get(where) as BevelButton
@@ -251,10 +250,6 @@ func slot(outcome: String) -> Slot:
 #The box StepTree fills with the child nodes of outcome.
 func children_box(outcome: String) -> VBoxContainer:
 	return _children_boxes[outcome] as VBoxContainer
-
-
-func is_collapsed() -> bool:
-	return _collapsed
 
 
 func accepts(data: Variant) -> bool:
@@ -346,34 +341,28 @@ static func _name_text(view: Dictionary) -> String:
 	return String(key)
 
 
-static func _tags(view: Dictionary) -> String:
+#The tag words and their tooltip lines, in the same order.
+static func _tags(view: Dictionary) -> Array[PackedStringArray]:
+	var role: String = String(view.get("role", ""))
+	var reward: String = String(view.get("reward", ""))
+	var time: int = int(view.get("time", 0))
+	var unsavory: int = int(view.get("unsavory", 0))
+	var chance: int = int(view.get("chance", 0))
+	var table: Array[Array] = [
+		[bool(view.get("fail", false)), "fail", FAIL_TIP],
+		[role != "", "role", ROLE_TIP % role],
+		[reward != "", "reward", REWARD_TIP % reward],
+		[time > 0, "time", TIME_TIP % time],
+		[unsavory > 0, UNSAVORY_TAG % unsavory, UNSAVORY_TIP % unsavory],
+		[chance > 0, CHANCE_TAG % chance, CHANCE_TIP],
+	]
 	var words: PackedStringArray = PackedStringArray()
-	if bool(view.get("fail", false)):
-		words.append("fail")
-	if String(view.get("role", "")) != "":
-		words.append("role")
-	if String(view.get("reward", "")) != "":
-		words.append("reward")
-	if int(view.get("time", 0)) > 0:
-		words.append("time")
-	if int(view.get("unsavory", 0)) > 0:
-		words.append(UNSAVORY_TAG % int(view["unsavory"]))
-	return TAG_GAP.join(words)
-
-
-static func _tag_tip(view: Dictionary) -> String:
 	var lines: PackedStringArray = PackedStringArray()
-	if bool(view.get("fail", false)):
-		lines.append(FAIL_TIP)
-	if String(view.get("role", "")) != "":
-		lines.append(ROLE_TIP % String(view["role"]))
-	if String(view.get("reward", "")) != "":
-		lines.append(REWARD_TIP % String(view["reward"]))
-	if int(view.get("time", 0)) > 0:
-		lines.append(TIME_TIP % int(view["time"]))
-	if int(view.get("unsavory", 0)) > 0:
-		lines.append(UNSAVORY_TIP % int(view["unsavory"]))
-	return "\n".join(lines)
+	for entry: Array in table:
+		if entry[0]:
+			words.append(entry[1])
+			lines.append(entry[2])
+	return [words, lines]
 
 
 func _slot(outcome: String, color: Color, foot_where: String) -> Slot:

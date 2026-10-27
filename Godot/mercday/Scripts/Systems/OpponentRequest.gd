@@ -1,6 +1,5 @@
 class_name OpponentRequest extends RefCounted
 
-#hooks, stat_skew, level_min and level_max have no production caller yet; they are reserved for authored contracts.
 #What OpponentGenerator.generate builds and the outputs it writes back.
 
 #Mercs, an NPCs.tsv template key, or a comma crew cell whose first term leads.
@@ -22,12 +21,8 @@ var level_max: int = -1
 var traditions: Array[String] = []
 var tradition_odds: Dictionary = {}
 var independent_traditions: bool = false
-#Lowercase core stat key, such as "vigor", to the core points added after generation.
-var stat_skew: Dictionary = {}
 #Written over the built context last.
 var extra_ctx: Dictionary = {}
-#Each is called as hook.call(merc, index, request) per opponent, after the skew.
-var hooks: Array[Callable] = []
 #Caller name used in warnings and errors.
 var tag: String = ""
 #Outputs: the context the formulas saw, the count used and each opponent's final level in spawn order.

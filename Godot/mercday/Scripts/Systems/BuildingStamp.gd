@@ -112,7 +112,7 @@ static func _copy_rooms(map: BattlefieldArea, scratch: BattlefieldArea, offset: 
 	return rooms
 
 
-#A copy of the scratch plan with its door cells and band column shifted by offset.
+#A copy of the scratch plan with its door cells shifted by offset.
 static func _rebase_plan(scratch: BattlefieldArea, offset: Vector2i) -> Dictionary:
 	var plan: Dictionary = scratch.building_plan.duplicate(true)
 	var fdoor: Vector3i = plan.get("front_door", Vector3i(-1, -1, 0))
@@ -121,8 +121,6 @@ static func _rebase_plan(scratch: BattlefieldArea, offset: Vector2i) -> Dictiona
 	var bdoor: Vector3i = plan.get("back_door", Vector3i(-1, -1, 0))
 	if bdoor.x >= 0:
 		plan["back_door"] = Vector3i(bdoor.x + offset.x, bdoor.y + offset.y, bdoor.z)
-	if plan.has("band_x0") and int(plan["band_x0"]) >= 0:
-		plan["band_x0"] = int(plan["band_x0"]) + offset.x
 	return plan
 
 
@@ -150,7 +148,6 @@ static func _record(map: BattlefieldArea, scratch: BattlefieldArea, id: int, pla
 		"floor_depth": scratch.interior_floor_depth,
 		"front_door": plan.get("front_door", Vector3i(-1, -1, 0)),
 		"back_door": plan.get("back_door", Vector3i(-1, -1, 0)),
-		"plan": plan,
 		"issues": issues,
 		"rooms": rooms,
 	})

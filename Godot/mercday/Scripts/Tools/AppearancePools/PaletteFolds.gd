@@ -5,7 +5,7 @@ class_name PaletteFolds extends RefCounted
 #most threshold in every channel at x = 0, 16, ..., 240. Custom rows are one fold each, after the base folds.
 
 const SAMPLE_STEP: int = 16
-const WIDTH: int = 256
+const WIDTH: int = PaletteRamp.WIDTH
 
 
 static func groups(group: String, threshold: int = 12) -> Array[PackedInt32Array]:

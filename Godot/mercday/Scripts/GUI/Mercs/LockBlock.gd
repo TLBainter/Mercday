@@ -14,11 +14,11 @@ const CAPTION_SIZE: int = 10
 	set(value):
 		lock_key = value
 		gate.lock_key = value
-		_refresh()
+		_rebuild()
 @export var block_height: float = 188.0:
 	set(value):
 		block_height = value
-		_refresh()
+		_rebuild()
 
 @onready var caption: Label = $Rows/Caption
 @onready var lock: FeatureLock = $Rows/Lock
@@ -36,7 +36,7 @@ func _ready() -> void:
 	caption.add_theme_color_override("font_color", CAPTION_COLOR)
 	caption.add_theme_font_size_override("font_size", CAPTION_SIZE)
 	gate.changed.connect(refresh)
-	_refresh()
+	_rebuild()
 
 
 func set_key(key: String, height: float) -> void:
@@ -58,7 +58,7 @@ func refresh() -> void:
 		visible = gate.is_locked()
 
 
-func _refresh() -> void:
+func _rebuild() -> void:
 	if not is_node_ready():
 		return
 	caption.text = MercLocks.hidden_text(lock_key)

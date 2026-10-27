@@ -32,10 +32,7 @@ var towns: Array = []
 var nodes: Array = []
 func _init() -> void:
 	var t0: int = Time.get_ticks_msec()
-	var out_dir: String = OUT
-	for a: String in OS.get_cmdline_user_args():
-		if a.begins_with("--out="):
-			out_dir = a.substr(6)
+	var out_dir: String = AuditInputs.out_dir(OUT)
 	_load()
 	var gaps: Array = _gaps()
 	var ends: Array = _bridges()
@@ -68,12 +65,8 @@ func _init() -> void:
 	print("RouteAudit totals ", JSON.stringify(totals))
 	quit()
 func _load() -> void:
-	lv = _img("block_level")
-	for key: String in ["settle_level", "route_level"]:
-		lv = MapData.merge_levels(lv, _img(key))
-	ter.resize(256)
-	for code: int in 256:
-		ter[code] = clampi(RouteGrid.terrace_of(code), 0, 255)
+	lv = AuditInputs.final_level(_img("block_level"), _img("settle_level"), _img("route_level"))
+	ter = AuditInputs.terraces()
 	mask = _img("trail_mask")
 	cc = _img("cell_color")
 	river = _img("river_mask")
@@ -116,7 +109,7 @@ func _load_raw() -> void:
 		mt_order = "same" if t_occ == t_raw else ("occupancy_newer" if t_occ > t_raw else "route_raw_newer")
 func _occ1(cur: Dictionary, j: int) -> void:
 	var dry: bool = not _wet(j) and not (bad > 0 and (nat[j] & 0x7F) == bad)
-	var kind: String = "other" if j >= cost.size() or cost[j] < RouteGrid.BLOCKED else ("SQUEEZE" if dry else "BLOCKED")
+	var kind: String = "other" if j >= cost.size() or cost[j] < RouteSearch.BLOCKED else ("SQUEEZE" if dry else "BLOCKED")
 	var o: Dictionary = cur["occ1"]
 	o["cells"] = int(o["cells"]) + 1
 	o[kind] = int(o[kind]) + 1
@@ -140,10 +133,6 @@ func _json(file: String) -> Variant:
 	if v == null:
 		notes.append("could not read %s" % file)
 	return v
-func _cell(x: float, z: float) -> int:
-	var cx: int = int(MapRng.jround(x)) >> 1
-	var cz: int = int(MapRng.jround(z)) >> 1
-	return -1 if cx < 0 or cz < 0 or cx >= RW or cz >= RH else cz * RW + cx
 func _wet(j: int) -> bool:
 	return lv[j] < MapConst.LEVEL_SHORE or river[j] != 0
 func _t(j: int) -> int:
@@ -185,14 +174,14 @@ func _gaps() -> Array:
 	var runs: Array = []
 	for li: int in lines.size():
 		var ln: Dictionary = lines[li]
-		var s: PackedFloat32Array = RoutePaint.samples(ln, lv, RouteHash.hh(li, 7) * TAU, RW)
+		var s: PackedFloat32Array = RoutePaint.samples(ln, lv, MapRng.hh(li, 7) * TAU, RW)
 		var n: int = s.size() >> 2
 		var cur: Dictionary = {}
 		var last: int = -1
 		for i: int in n + 1:
 			var why: String = ""
 			if i < n:
-				var j: int = _cell(s[i * 4], s[i * 4 + 1])
+				var j: int = AuditInputs.cell(s[i * 4], s[i * 4 + 1])
 				if j < 0 or j == last:
 					continue
 				last = j
@@ -209,7 +198,7 @@ func _gaps() -> Array:
 						_occ1(cur, j)
 					(cur["why"] as Dictionary)[why] = int((cur["why"] as Dictionary).get(why, 0)) + 1
 					for sg: float in [-2.0, 2.0]:
-						var k: int = _cell(s[i * 4] + s[i * 4 + 2] * sg, s[i * 4 + 1] + s[i * 4 + 3] * sg)
+						var k: int = AuditInputs.cell(s[i * 4] + s[i * 4 + 2] * sg, s[i * 4 + 1] + s[i * 4 + 3] * sg)
 						if k >= 0 and mask[k] != 0 and slot[cc[k]] == 1:
 							cur["rut_cover"] = int(cur["rut_cover"]) + 1
 							break
@@ -270,12 +259,12 @@ func _bridges() -> Array:
 			var lvls: Array = []
 			var step: int = 0
 			for k: int in 4:
-				var j: int = _cell(float(p[0]) + u.x * sg * 2.0 * k, float(p[1]) + u.y * sg * 2.0 * k)
+				var j: int = AuditInputs.cell(float(p[0]) + u.x * sg * 2.0 * k, float(p[1]) + u.y * sg * 2.0 * k)
 				lvls.append(-1 if j < 0 or _wet(j) else _t(j))
 				var prev: int = wt if k == 0 else int(lvls[k - 1])
 				if int(lvls[k]) >= 0 and prev >= 0:
 					step = maxi(step, absi(int(lvls[k]) - prev))
-			var j0: int = _cell(float(p[0]), float(p[1]))
+			var j0: int = AuditInputs.cell(float(p[0]), float(p[1]))
 			var c0: Vector2i = Vector2i(j0 % RW, j0 / RW)
 			var patch: int = 0 if _wet(j0) else _flood(j0, c0, {}).size()
 			var best: Dictionary = _best_patch(c0)

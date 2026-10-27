@@ -19,7 +19,4 @@ func _init() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), FILL, true)
-	draw_rect(Rect2(0, 0, SIZE.x, EDGE), HI, true)
-	draw_rect(Rect2(0, 0, EDGE, SIZE.y), HI, true)
-	draw_rect(Rect2(0, SIZE.y - EDGE, SIZE.x, EDGE), LO, true)
-	draw_rect(Rect2(SIZE.x - EDGE, 0, EDGE, SIZE.y), LO, true)
+	BevelButton.paint_edges(self, Rect2(Vector2.ZERO, SIZE), HI, LO, EDGE)

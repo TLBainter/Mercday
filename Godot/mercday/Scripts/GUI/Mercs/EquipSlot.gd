@@ -72,11 +72,7 @@ static func slot_box(with_edge: bool) -> StyleBoxFlat:
 static func draw_hatch_box(target: Control, fill: Color, ring: Color) -> void:
 	var box := Rect2(Vector2.ZERO, target.size)
 	target.draw_rect(box, fill)
-	var hatch := Color(HATCH_COLOR, HATCH_ALPHA)
-	var x: float = -box.size.y
-	while x < box.size.x:
-		target.draw_line(Vector2(x, box.size.y), Vector2(x + box.size.y, 0.0), hatch, 1.0)
-		x += HATCH_STEP
+	GuiStyle.draw_hatch(target, box.size, Color(HATCH_COLOR, HATCH_ALPHA), HATCH_STEP)
 	var inner := Rect2(Vector2(RING_PX * 0.5, RING_PX * 0.5), box.size - Vector2.ONE * RING_PX)
 	target.draw_rect(inner, ring, false, RING_PX)
 

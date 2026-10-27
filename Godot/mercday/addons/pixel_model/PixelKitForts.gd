@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitForts extends RefCounted
 
-#Town fortresses (ME:617-632), the Makaliim citadel and its bridge (ME:250-263). Fixed colours; style is ignored.
+#Town fortresses, the Makaliim citadel and its bridge. Fixed colours; style is ignored.
 #Wall, card and lathe makers are PixelKitCores'.
 
 const IDS: PackedStringArray = ["al_castle", "co_fort", "ml_bridge", "ml_citadel", "su_castle", "vb_citadel"]
@@ -58,10 +58,10 @@ static func vb_citadel() -> Array[PixelPart]:
 	for c: Array in TOWERS:
 		o.append_array([tb(c[0], c[1], 0.6, 2.4, 2.4, 6.4, "pise_wall", wl, "pise_wall"),
 			PixelKitHelpers.py(c[0], c[1], 7.0, 2.8, 2.8, 2.6, "roof_tile_s", "#2f8a5a"),
-			PixelKitCores.lathe(c[0], c[1], 9.4, 1.0, 1.2, PixelKitCores.ONION, "dome_stripe", au)])
+			PixelKitCores.lathe(c[0], c[1], 9.4, 1.0, 1.2, PixelKitBuildingHelpers.ONION, "dome_stripe", au)])
 	o.append_array([tb(6.0, 6.5, 0.6, 5.0, 5.0, 7.4, "pise_wall", wl, "pise_wall"),
 		tb(6.0, 6.5, 8.0, 5.4, 5.4, 0.4, "pise_wall", wd, "pise_wall"),
-		PixelKitCores.lathe(6.0, 6.5, 8.4, 4.0, 3.4, PixelKitCores.DOME, "dome_rib", au),
+		PixelKitCores.lathe(6.0, 6.5, 8.4, 4.0, 3.4, PixelKitBuildingHelpers.DOME, "dome_rib", au),
 		PixelKitCores.card(6.0, 0.15, 0.6, 2.6, 3.6, "gate_horseshoe")])
 	return o
 
@@ -130,7 +130,7 @@ static func al_castle() -> Array[PixelPart]:
 	return o
 
 
-#ME:258-263; the inner palace is ml_palace (ME:247) in the citadel's fixed wall colour, scaled 1.15.
+#Citadel; the inner palace is ml_palace in the citadel's fixed wall colour, scaled 1.15.
 static func ml_citadel() -> Array[PixelPart]:
 	var m: String = "#c48a5a"
 	var md: String = "#a8703f"
@@ -148,8 +148,9 @@ static func ml_citadel() -> Array[PixelPart]:
 			var pz: float = z + (0.0 if w > d else f * d)
 			o.append_array([tb(px, pz, 5.5, 0.9, 0.9, 1.0, "", md),
 				tb(px + (0.0 if w > d else 0.8), pz + (0.8 if w > d else 0.0), 3.2, 0.25, 0.25, 0.25, "", "#6a4a2e")])
+	var prof: PackedVector2Array = PackedVector2Array([Vector2(0.0, 1.0), Vector2(1.0, 0.62)])
 	for c: Array in [[1.4, 1.4], [18.6, 1.4], [1.4, 18.6], [18.6, 18.6]]:
-		o.append_array([PixelKitCores.lathe(c[0], c[1], 0.5, 3.6, 8.0, PackedFloat32Array([0.0, 1.0, 1.0, 0.62]), "", m),
+		o.append_array([PixelKitCores.lathe(c[0], c[1], 0.5, 3.6, 8.0, prof, "", m),
 			PixelKitCores.cone(c[0], c[1], 8.5, 2.4, 1.6, "", md)])
 	o.append_array([tb(10.0, 0.9, 0.5, 4.0, 2.2, 7.0, "", md),
 		PixelKitCores.card(10.0, -0.25, 0.5, 2.4, 3.6, "gate_horseshoe")])
@@ -171,7 +172,7 @@ static func ml_citadel() -> Array[PixelPart]:
 	return o
 
 
-#ME:250-255 with the defaults len 14 and h 12; runs along x so the arches face south.
+#Citadel bridge with the defaults len 14 and h 12; runs along x so the arches face south.
 static func ml_bridge() -> Array[PixelPart]:
 	var ln: float = 14.0
 	var ht: float = 12.0

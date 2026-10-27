@@ -3,9 +3,6 @@ class_name ContractTests
 #Contract data, penalty, modifier and Overall Success cases.
 #Run: godot --headless --path . -- --contract-tests
 
-#A Terrain Odds name no Areas.tsv row has.
-const NO_AREA := "TEST No Area"
-
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
@@ -24,18 +21,14 @@ static func run() -> bool:
 	_case_set_level(res)
 	_case_overall_success(res)
 	_case_relevance(res)
-	_case_area_lookup(res)
-	_case_terrain_rule(res)
-	_case_location_rows(res)
-	_case_terrain_odds(res)
 	_case_enemy_counter(res)
 	_case_carry_and_casualties(res)
 	_case_forced_generation(res)
 	_case_enemy_team(res)
 	_case_mishap_roller(res)
+	_case_mishap_tally(res)
 	_case_formula_eval(res)
 	_case_run_helpers(res)
-	_case_field_for(res)
 	_case_log_path(res)
 	_case_generator(res)
 	_case_generator_mercs(res)
@@ -55,26 +48,11 @@ static func run() -> bool:
 	_case_requestor_name(res)
 	_case_target_name(res)
 	_case_build_tags(res)
-	await _case_manager_flow(res)
-	_case_manager_end_rest(res)
-	await _case_between_events(res)
-	await _case_local_run(res)
 	_case_log_write(res)
-	_case_departure_odds(res)
 	_case_merc_line(res)
 	_case_event_config_validator(res)
 	await MatchScoreTests.add_cases(res)
-	_case_one_roll(res)
 	return TestFixtures.summarize(res, "CONTRACT")
-
-
-static func _names_eq(actual: Array, expected: Array) -> bool:
-	if actual.size() != expected.size():
-		return false
-	for i: int in range(actual.size()):
-		if String(actual[i]) != String(expected[i]):
-			return false
-	return true
 
 
 static func _pct(boosts: Dictionary, name: String) -> float:
@@ -96,11 +74,11 @@ static func _case_build(res: Dictionary) -> void:
 		"contracts %d of %d" % [int(out["contracts"]), live])
 	TestFixtures.check(res, "build_event_count", int(out["events"]) == 23, "events %d" % int(out["events"]))
 	var texts: Array[String] = ContractResourceBuilder.last_warnings
-	#Known TSV data gaps; tighten to warnings == 0 once the designer fills these cells.
+	#Known TSV data gaps the build may warn about; any other warning fails.
 	var allowed: Array[String] = [
 		"ContractResourceBuilder: Contracts.tsv row 8 column 10% Stat: duplicate entry Luck",
 	]
-	#Terrain Odds cells that still name the Areas.tsv TBD rows removed 2026-10-14.
+	#Terrain Odds cells that name TBD areas Areas.tsv does not hold.
 	for gap: Array in [[10, ["Desert", "Mountain", "Plain", "Snowy"]],
 			[13, ["Desert", "Mountain", "Plain", "Sea", "Sky", "Snowy", "Tropical"]]]:
 		for area_name: String in gap[1]:
@@ -125,7 +103,7 @@ static func _live_contract_count() -> int:
 	return seen.size()
 
 
-#The stock rows live in Contracts_OLD.tsv and Resources/Contracts_OLD; the live sheet and folder hold none of them.
+#The stock rows live in Contracts_OLD.tsv; the live sheet and folder hold none of them.
 static func _case_old_sheet(res: Dictionary) -> void:
 	var old_names: Array[String] = []
 	var untagged: Array[String] = []
@@ -150,8 +128,7 @@ static func _case_old_sheet(res: Dictionary) -> void:
 	var misplaced: Array[String] = []
 	for stock: String in HarnessEntry.STOCK_CONTRACTS:
 		var stem: String = ContractResourceBuilder.file_stem(stock)
-		if FileAccess.file_exists("res://Resources/Contracts/%s.tres" % stem) \
-				or not FileAccess.file_exists("res://Resources/Contracts_OLD/%s.tres" % stem):
+		if FileAccess.file_exists("res://Resources/Contracts/%s.tres" % stem):
 			misplaced.append(stem)
 	TestFixtures.check(res, "stock_tres_moved", misplaced.is_empty(),
 		TestFixtures.detail(misplaced, HarnessEntry.STOCK_CONTRACTS.size(), "stems"))
@@ -173,11 +150,7 @@ static func _case_rows(res: Dictionary) -> void:
 	var saved_rows: Array[Dictionary] = DataManager.contract_rows
 	var saved_pin: Array[String] = ContractLibrary.pinned_names.duplicate()
 	var before_names: Array[String] = ContractLibrary.contract_names()
-	var military: Dictionary = {}
-	for row: Dictionary in saved_rows:
-		if ContractResourceBuilder.row_name(row) == "Military":
-			military = row
-			break
+	var military: Dictionary = ContractFixtures.row_named(saved_rows, "Military")
 	if military.is_empty():
 		TestFixtures.check(res, "rows_listed", false, "no Military row")
 		return
@@ -264,9 +237,9 @@ static func _case_builder_military(res: Dictionary) -> void:
 	if c == null:
 		return
 	TestFixtures.check(res, "builder_military_primary_pool",
-		_names_eq(c.primary_event_pool, ["Assist with the Skirmish", "Battle"]),
+		TestFixtures.same_text(c.primary_event_pool, ["Assist with the Skirmish", "Battle"]),
 		"primary pool %s" % str(c.primary_event_pool))
-	TestFixtures.check(res, "builder_military_mishap_pool", _names_eq(c.mishap_pool, ["Tavern Brawl"]),
+	TestFixtures.check(res, "builder_military_mishap_pool", TestFixtures.same_text(c.mishap_pool, ["Tavern Brawl"]),
 		"mishap pool %s" % str(c.mishap_pool))
 	var stats_ok: bool = _pct(c.stat_boosts, "Combat") == 15.0 and _pct(c.stat_boosts, "Accuracy") == 10.0 \
 		and _pct(c.stat_boosts, "Negotiate") == 5.0 and _pct(c.stat_boosts, "Support") == 15.0 \
@@ -296,7 +269,7 @@ static func _case_builder_entertain(res: Dictionary) -> void:
 	if c == null:
 		return
 	TestFixtures.check(res, "builder_entertain_primary_pool",
-		_names_eq(c.primary_event_pool, ["Put on a Show", "Competition"]),
+		TestFixtures.same_text(c.primary_event_pool, ["Put on a Show", "Competition"]),
 		"primary pool %s" % str(c.primary_event_pool))
 
 
@@ -307,7 +280,7 @@ static func _case_builder_events(res: Dictionary) -> void:
 		return
 	var brawl_ok: bool = brawl.event_type == "Mishap" and brawl.enemy == "Taverngoer" \
 		and brawl.enemy_counter == "party.merc_count + bad_luck_roll" and brawl.map_rule == "Interior:Tavern" \
-		and brawl.is_battle() and brawl.knowledges.has("Dueling") and _names_eq(brawl.tools, ["Brewer's"]) \
+		and brawl.is_battle() and brawl.knowledges.has("Dueling") and TestFixtures.same_text(brawl.tools, ["Brewer's"]) \
 		and brawl.possible_contracts.size() == 6
 	TestFixtures.check(res, "builder_events_tavern_brawl", brawl_ok,
 		"type %s enemy %s counter %s map %s tools %s contracts %d"
@@ -325,7 +298,7 @@ static func _case_builder_events(res: Dictionary) -> void:
 
 static func _case_events_for(res: Dictionary) -> void:
 	var military_mishaps: Array[String] = _event_names(ContractLibrary.events_for("Military", "Mishap"))
-	TestFixtures.check(res, "events_for_military_mishap", _names_eq(military_mishaps, ["Tavern Brawl"]),
+	TestFixtures.check(res, "events_for_military_mishap", TestFixtures.same_text(military_mishaps, ["Tavern Brawl"]),
 		"names %s" % str(military_mishaps))
 	var escort_mishaps: Array[String] = _event_names(ContractLibrary.events_for("Escort", "Mishap"))
 	TestFixtures.check(res, "events_for_escort_mishap", escort_mishaps.has("Tavern Brawl"), "names %s" % str(escort_mishaps))
@@ -333,7 +306,7 @@ static func _case_events_for(res: Dictionary) -> void:
 	TestFixtures.check(res, "events_for_monster_hunt_mishap", hunt_mishaps.is_empty(), "names %s" % str(hunt_mishaps))
 	var military_primary: Array[String] = _event_names(ContractLibrary.events_for("Military", "Primary"))
 	TestFixtures.check(res, "events_for_military_primary",
-		_names_eq(military_primary, ["Assist with the Skirmish", "Battle"]), "names %s" % str(military_primary))
+		TestFixtures.same_text(military_primary, ["Assist with the Skirmish", "Battle"]), "names %s" % str(military_primary))
 
 
 static func _event_names(events: Array[EventData]) -> Array[String]:
@@ -371,14 +344,26 @@ static func _case_penalty_parse(res: Dictionary) -> void:
 	TestFixtures.check(res, "penalty_parse_missing_operand", not bool(h["ok"]), "parsed %s" % str(h))
 
 
+#A bare merc holding exactly the given stats.
+static func _stat_merc(merc_name: String, stats: Dictionary = {}) -> MercenaryData:
+	var merc := MercenaryData.new()
+	merc.merc_name = merc_name
+	merc.stats = stats
+	return merc
+
+
+#A traitless merc with size 0 and flat maxima, so its calculated stats move only by what a case applies.
+static func _probe(merc_name: String, dexterity: int = 8, other: int = 8) -> MercenaryData:
+	var probe: MercenaryData = _stat_merc(merc_name)
+	probe.max_stats = {"size": 0, "max_cognition": other, "max_dexterity": dexterity, "max_vigor": other, "max_wile": other}
+	probe.stats = StatCalculator.calculate_all(probe)
+	return probe
+
+
 static func _case_penalty_match(res: Dictionary) -> void:
 	var expr_stat: Dictionary = ContractPenalty.parse("2 >= cognition")
-	var low := MercenaryData.new()
-	low.merc_name = "Low"
-	low.stats = {"cognition": 2}
-	var high := MercenaryData.new()
-	high.merc_name = "High"
-	high.stats = {"cognition": 3}
+	var low: MercenaryData = _stat_merc("Low", {"cognition": 2})
+	var high: MercenaryData = _stat_merc("High", {"cognition": 3})
 	TestFixtures.check(res, "penalty_match_stat",
 		ContractPenalty.matches(expr_stat, low, 1) and not ContractPenalty.matches(expr_stat, high, 1),
 		"cognition 2 matched %s, cognition 3 matched %s"
@@ -389,17 +374,11 @@ static func _case_penalty_match(res: Dictionary) -> void:
 		"team 3 matched %s, team 2 matched %s"
 		% [str(ContractPenalty.matches(expr_team, low, 3)), str(ContractPenalty.matches(expr_team, low, 2))])
 	var expr_trad: Dictionary = ContractPenalty.parse("tradition = mage")
-	var mage := MercenaryData.new()
-	mage.merc_name = "Mage"
-	mage.stats = {}
+	var mage: MercenaryData = _stat_merc("Mage")
 	mage.tradition = DataManager.traditions.get("Mage") as TraditionData
-	var warrior := MercenaryData.new()
-	warrior.merc_name = "Warrior"
-	warrior.stats = {}
+	var warrior: MercenaryData = _stat_merc("Warrior")
 	warrior.tradition = DataManager.traditions.get("Warrior") as TraditionData
-	var none := MercenaryData.new()
-	none.merc_name = "None"
-	none.stats = {}
+	var none: MercenaryData = _stat_merc("None")
 	var trad_ok: bool = ContractPenalty.matches(expr_trad, mage, 1) \
 		and not ContractPenalty.matches(expr_trad, warrior, 1) \
 		and not ContractPenalty.matches(expr_trad, none, 1)
@@ -407,9 +386,7 @@ static func _case_penalty_match(res: Dictionary) -> void:
 		"mage %s warrior %s none %s" % [str(ContractPenalty.matches(expr_trad, mage, 1)),
 			str(ContractPenalty.matches(expr_trad, warrior, 1)), str(ContractPenalty.matches(expr_trad, none, 1))])
 	var expr_size: Dictionary = ContractPenalty.parse("3 <= size")
-	var sized := MercenaryData.new()
-	sized.merc_name = "Sized"
-	sized.stats = {}
+	var sized: MercenaryData = _stat_merc("Sized")
 	sized.max_stats = {"size": 3}
 	TestFixtures.check(res, "penalty_match_max_stat_fallback", ContractPenalty.matches(expr_size, sized, 1),
 		"size from max_stats matched %s" % str(ContractPenalty.matches(expr_size, sized, 1)))
@@ -420,10 +397,7 @@ static func _case_modifiers_apply_revert(res: Dictionary) -> void:
 	if contract == null:
 		return
 	#A clean probe carries no trait multipliers, so the boosted values stay exact.
-	var probe := MercenaryData.new()
-	probe.merc_name = "BoostProbe"
-	probe.max_stats = {"size": 0, "max_cognition": 8, "max_dexterity": 8, "max_vigor": 8, "max_wile": 8}
-	probe.stats = StatCalculator.calculate_all(probe)
+	var probe: MercenaryData = _probe("BoostProbe")
 	var combat_before: float = float(probe.stats.get("combat", 0.0))
 	var accuracy_before: float = float(probe.stats.get("accuracy", 0.0))
 	var probe_team: Array[MercenaryData] = [probe]
@@ -480,9 +454,7 @@ static func _case_circumstance_boost(res: Dictionary) -> void:
 
 
 static func _case_bad_luck(res: Dictionary) -> void:
-	var merc := MercenaryData.new()
-	merc.merc_name = "Lucky"
-	merc.stats = {"luck": 20.0}
+	var merc: MercenaryData = _stat_merc("Lucky", {"luck": 20.0})
 	var team: Array[MercenaryData] = [merc]
 	var step: int = 10
 	BadLuckRoll.forced_d100 = 65
@@ -515,10 +487,7 @@ static func _case_set_level(res: Dictionary) -> void:
 	TestFixtures.check(res, "set_level_base_success", absf((base_after - base_before) - want_delta) < 0.001,
 		"base success chance %.4f -> %.4f want delta %.4f" % [base_before, base_after, want_delta])
 	#Speed is (dexterity - size * 10) + level floored at 0, so the probe uses size 0 to stay off the clamp.
-	var probe := MercenaryData.new()
-	probe.merc_name = "SpeedProbe"
-	probe.max_stats = {"size": 0, "max_cognition": 4, "max_dexterity": 20, "max_vigor": 4, "max_wile": 4}
-	probe.stats = StatCalculator.calculate_all(probe)
+	var probe: MercenaryData = _probe("SpeedProbe", 20, 4)
 	var speed_before: float = float(probe.stats.get("speed", 0.0))
 	TestFixtures.set_level(probe, 5)
 	var speed_after: float = float(probe.stats.get("speed", 0.0))
@@ -539,9 +508,7 @@ static func _synthetic_contract() -> ContractData:
 
 
 static func _case_overall_success(res: Dictionary) -> void:
-	var merc := MercenaryData.new()
-	merc.merc_name = "Probe"
-	merc.stats = {"base_success_chance": 5.0, "cognition": 2, "level": 5.0}
+	var merc: MercenaryData = _stat_merc("Probe", {"base_success_chance": 5.0, "cognition": 2, "level": 5.0})
 	merc.tools = [ContractFixtures.utility("Scout's Kit")] as Array[UtilityTraitData]
 	var contract: ContractData = _synthetic_contract()
 	var team: Array[MercenaryData] = [merc]
@@ -569,13 +536,9 @@ static func _case_overall_success(res: Dictionary) -> void:
 
 static func _case_relevance(res: Dictionary) -> void:
 	var event: EventData = ContractLibrary.event("Tavern Brawl")
-	var brewer := MercenaryData.new()
-	brewer.merc_name = "Brewer"
-	brewer.stats = {}
+	var brewer: MercenaryData = _stat_merc("Brewer")
 	brewer.tools = [ContractFixtures.utility("Brewer's Kit")] as Array[UtilityTraitData]
-	var plain := MercenaryData.new()
-	plain.merc_name = "Plain"
-	plain.stats = {}
+	var plain: MercenaryData = _stat_merc("Plain")
 	plain.tools = [ContractFixtures.utility("Miner's Kit")] as Array[UtilityTraitData]
 	var hit: float = OverallSuccess.relevance_percent(brewer, event)
 	var miss: float = OverallSuccess.relevance_percent(plain, event)
@@ -583,410 +546,16 @@ static func _case_relevance(res: Dictionary) -> void:
 	TestFixtures.check(res, "relevance_no_match", is_equal_approx(miss, 0.0), "relevance %.1f" % miss)
 
 
-static func _case_area_lookup(res: Dictionary) -> void:
-	var tavern: Dictionary = DataManager.get_area_by_name("Tavern")
-	TestFixtures.check(res, "area_lookup_tavern", String(tavern.get("type", "")) == "Interior", "area %s" % str(tavern.get("type", "")))
-	TestFixtures.check(res, "area_lookup_missing", DataManager.get_area_by_name("Nowhere").is_empty(), "empty for an unknown area")
-	var cathistii: LocationData = ContractFixtures.location("Cathistii")
-	var aerdis: LocationData = ContractFixtures.location("Aerdis")
-	var raw_a: String = String(cathistii.get_meta("temperature_raw", "x")) if cathistii != null else "missing"
-	var raw_b: String = String(aerdis.get_meta("temperature_raw", "x")) if aerdis != null else "missing"
-	TestFixtures.check(res, "location_temperature_raw", raw_a == "" and raw_b == "Above 25",
-		"Cathistii '%s' Aerdis '%s'" % [raw_a, raw_b])
-
-
-static func _case_terrain_rule(res: Dictionary) -> void:
-	var envs: Dictionary = {
-		"Cathistii": "Desert", "Austyg": "Snowy", "Umbra": "Cavern", "Gledd Sea": "Open Water",
-		"Yrspholahs": "Chaos Ruin", "Kuzeylkovan": "Mountain",
-	}
-	var bad_env: Array[String] = []
-	for loc_name: String in envs:
-		var loc: LocationData = ContractFixtures.location(loc_name)
-		var got: String = ContractTerrain.terrain_environment(loc)
-		if got != String(envs[loc_name]):
-			bad_env.append("%s '%s' != '%s'" % [loc_name, got, String(envs[loc_name])])
-	var orphan := LocationData.new()
-	orphan.location_name = "TEST Nowhere"
-	if ContractTerrain.terrain_environment(orphan) != "":
-		bad_env.append("orphan '%s' != ''" % ContractTerrain.terrain_environment(orphan))
-	TestFixtures.check(res, "terrain_environment", bad_env.is_empty(),
-		"7 environments as expected" if bad_env.is_empty() else ", ".join(bad_env))
-	var expected: Dictionary = {
-		"Aerdis": "Desert Plain 100, Cavern 5",
-		"Umbra": "Cavern 100",
-		"Rossade": "Arctic Mountain 100, Cavern 20",
-		"Miliim": "Desert Plain 100",
-		"Cyfrolaef": "Marsh 100",
-		"Gledd Sea": "Shore 100",
-		"Open Water": "Shore 100",
-		"Yrspholahs": "Desert Plain 100",
-		"Chwahwr": "Marsh 100",
-		"Leonov's Rest": "Hills 100",
-		"Bair Taiga": "Snowy Forest 100",
-		"Tengoshi Forest": "Rain Forest 100",
-		"Shadetrail": "Forest 100",
-		"Lecaille's Ridge": "Arctic Mountain 100",
-		"Spectral": "",
-	}
-	var bad: Array[String] = []
-	for loc_name: String in expected:
-		var loc: LocationData = ContractFixtures.location(loc_name)
-		var got: String = ContractTerrain.weights_text(ContractTerrain.candidates(loc))
-		if got != String(expected[loc_name]):
-			bad.append("%s '%s' != '%s'" % [loc_name, got, String(expected[loc_name])])
-	TestFixtures.check(res, "terrain_candidates", bad.is_empty(),
-		"all %d locations map as expected" % expected.size() if bad.is_empty() else ", ".join(bad))
-	var aerdis: LocationData = ContractFixtures.location("Aerdis")
-	var sea: LocationData = ContractFixtures.location("Gledd Sea")
-	var desc_a: String = ContractTerrain.describe(aerdis)
-	var desc_b: String = ContractTerrain.describe(sea)
-	TestFixtures.check(res, "terrain_describe",
-		desc_a == "Desert: Desert Plain 100, Cavern 5" and desc_b == "Open Water: Shore 100",
-		"Aerdis '%s' Gledd Sea '%s'" % [desc_a, desc_b])
-	var cavern_envs: Dictionary = DataManager.get_area_by_name("Cavern").get("environments", {}) as Dictionary
-	var tavern_envs: Dictionary = DataManager.get_area_by_name("Tavern").get("environments", {}) as Dictionary
-	TestFixtures.check(res, "terrain_environments_parse",
-		int(cavern_envs.get("cavern", 0)) == 100 and int(cavern_envs.get("mountain", 0)) == 20
-			and tavern_envs.is_empty(),
-		"cavern %s tavern %s" % [str(cavern_envs), str(tavern_envs)])
-
-
-#Parent Area lists, nations, spanning terrain, the hosting rule and the Locations.tsv sanity rules.
-static func _case_location_rows(res: Dictionary) -> void:
-	var river: LocationData = ContractFixtures.location("Abbscurite Vein")
-	var river_ok: bool = river != null and river.nations == ["Copari", "Suorr", "Kathaya"] \
-		and river.parent != null and river.parent.location_name == "Copari"
-	TestFixtures.check(res, "location_multi_nation_load", river_ok,
-		"nations %s parent %s" % [str(river.nations) if river != null else "missing",
-		river.parent.location_name if river != null and river.parent != null else "none"])
-	var sea: LocationData = ContractFixtures.location("Gledd Sea")
-	var open: LocationData = ContractFixtures.location(GenConstants.OPEN_WATER)
-	var open_ok: bool = open != null and open.nations.is_empty() and open.parent == null \
-		and open.environment == "Open Water" and open.hosts_contracts() and sea != null and sea.nations.is_empty() \
-		and sea.parent == open and sea.environment == "Open Water"
-	TestFixtures.check(res, "location_open_water_load", open_ok,
-		"Open Water nations %s; Gledd Sea nations %s parent %s" % [str(open.nations) if open != null else "missing",
-		str(sea.nations) if sea != null else "missing",
-		sea.parent.location_name if sea != null and sea.parent != null else "none"])
-	var held: Array[String] = []
-	for loc_name: String in ["Buern", "Beldapor", "Kahfald Dungeons"]:
-		var loc: LocationData = ContractFixtures.location(loc_name)
-		held.append("%s=%s" % [loc_name, "/".join(PackedStringArray(loc.nations)) if loc != null else "missing"])
-	TestFixtures.check(res, "location_nations_single", ", ".join(PackedStringArray(held))
-		== "Buern=Buern, Beldapor=Buern, Kahfald Dungeons=Kathaya", ", ".join(PackedStringArray(held)))
-	var envs: Dictionary = {"Gledd Sea": "Open Water", "Marric Sea": "Open Water", "Petalshore": "Desert",
-		"Bair Taiga": "Snowy Forest", "Cathistii": "Desert", "Rossade": "Mountain", "Kuzeylkovan": "Mountain/Plain",
-		"Abbscurite Vein": "Plain/Volcanic/Desert", "Yrspholahs": "Chaos Ruin", "Effarswyd": "Valley"}
-	var bad_env: Array[String] = []
-	for loc_name: String in envs:
-		var got: String = ContractTerrain.env_text(ContractFixtures.location(loc_name))
-		if got != String(envs[loc_name]):
-			bad_env.append("%s '%s' != '%s'" % [loc_name, got, String(envs[loc_name])])
-	var lone := LocationData.new()
-	lone.location_name = "TEST Lake"
-	lone.environment = ContractTerrain.WATER
-	lone.parent = ContractFixtures.location("Aerdis")
-	if ContractTerrain.env_text(lone) != "Desert":
-		bad_env.append("parent walk '%s' != 'Desert'" % ContractTerrain.env_text(lone))
-	TestFixtures.check(res, "terrain_environments_spanning", bad_env.is_empty(),
-		"%d locations resolve as expected" % (envs.size() + 1) if bad_env.is_empty() else ", ".join(bad_env))
-	var span: String = ContractTerrain.weights_text(ContractTerrain.candidates(ContractFixtures.location("Kuzeylkovan")))
-	TestFixtures.check(res, "terrain_candidates_spanning", span == "Desert Plain 100, Arctic Mountain 83, Cavern 17", span)
-	var hosts: Array[String] = []
-	for loc_name: String in ["Aerdis", "Beldapor", "Gledd Sea", "Open Water", "Bair Taiga", "Mlinzjia", "Umbra", "Spectral",
-			"Kahfald Dungeons", "Austyg Catacombs"]:
-		var loc: LocationData = ContractFixtures.location(loc_name)
-		if loc != null and loc.hosts_contracts():
-			hosts.append(loc_name)
-	var static_ok: bool = LocationData.type_hosts("Area", "Water") and LocationData.type_hosts("Settlement", "Cavern") \
-		and not LocationData.type_hosts("Area", "Cavern") and not LocationData.type_hosts("Area", "Dungeon") \
-		and not LocationData.type_hosts("Domain", "Sky") and not LocationData.type_hosts("", "Plain")
-	TestFixtures.check(res, "location_hosting_rule", static_ok
-		and ", ".join(PackedStringArray(hosts)) == "Aerdis, Beldapor, Gledd Sea, Open Water, Bair Taiga, Mlinzjia",
-		"hosts %s; static %s" % [", ".join(PackedStringArray(hosts)), str(static_ok)])
-	_check_locations_sheet(res)
-
-
-const SPECIAL_ENVIRONMENTS: Array[String] = ["Open Water", "Hill", "Cliff", "Wasteland", "Valley", "Chaos Ruin",
-	"Waterlogged Chaos Ruin", "Haunted Forest", "Snowy Forest", "Rain Forest"]
-const LOCATION_ENVIRONMENTS: Array[String] = ["Desert", "Forest", "Marsh", "Mountain", "Plain", "Snowy", "Volcanic",
-	"Water", "Urban", "Sky", "Cavern", "Dungeon", "Open Water", "Hill", "Cliff", "Wasteland", "Valley", "Chaos Ruin",
-	"Waterlogged Chaos Ruin", "Haunted Forest", "Snowy Forest", "Rain Forest"]
-const LOCATION_TYPES: Array[String] = ["Country", "Domain", "Settlement", "Area"]
-#Parent Area roots that are not Locations.tsv rows.
-const LOCATION_ROOTS: Array[String] = ["Elzveir", "Intradomain"]
-
-
-static func _check_locations_sheet(res: Dictionary) -> void:
-	var rows: Array[PackedStringArray] = TsvReader.load_tsv("res://TSVs/Locations.tsv")
-	var names: Dictionary = {}
-	var dups: Array[String] = []
-	for i: int in range(1, rows.size()):
-		var loc_name: String = TsvReader.row_get(rows[i], 1)
-		if loc_name == "":
-			continue
-		if names.has(loc_name):
-			dups.append(loc_name)
-		names[loc_name] = true
-	var bad: Array[String] = []
-	for i: int in range(1, rows.size()):
-		var row: PackedStringArray = rows[i]
-		var loc_name: String = TsvReader.row_get(row, 1)
-		if loc_name == "":
-			continue
-		if not LOCATION_TYPES.has(TsvReader.row_get(row, 23)):
-			bad.append("%s type '%s'" % [loc_name, TsvReader.row_get(row, 23)])
-		if not LOCATION_ENVIRONMENTS.has(TsvReader.row_get(row, 24)):
-			bad.append("%s environment '%s'" % [loc_name, TsvReader.row_get(row, 24)])
-		var parents: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 21))
-		parents.append_array(TsvReader.split_field(TsvReader.row_get(row, 22)))
-		for parent_name: String in parents:
-			if not names.has(parent_name) and not LOCATION_ROOTS.has(parent_name):
-				bad.append("%s parent '%s'" % [loc_name, parent_name])
-	TestFixtures.check(res, "locations_sheet_rows", bad.is_empty() and dups.is_empty() and names.size() >= 250,
-		"%d names; %s; duplicates %s" % [names.size(), ", ".join(PackedStringArray(bad.slice(0, 6))) if not bad.is_empty()
-		else "types, environments and parents known", ", ".join(PackedStringArray(dups)) if not dups.is_empty() else "none"])
-	_check_open_water_rows(res, rows)
-	_check_special_environments(res, names)
-
-
-#Every Open Water child names Open Water alone as its parent, has no Sub-Parent and loads with no nations.
-static func _check_open_water_rows(res: Dictionary, rows: Array[PackedStringArray]) -> void:
-	var children: Array[String] = []
-	var bad: Array[String] = []
-	for i: int in range(1, rows.size()):
-		var row: PackedStringArray = rows[i]
-		var parents: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 21))
-		if not parents.has(GenConstants.OPEN_WATER):
-			continue
-		var loc_name: String = TsvReader.row_get(row, 1)
-		children.append(loc_name)
-		var loc: LocationData = ContractFixtures.location(loc_name)
-		if parents.size() != 1 or TsvReader.row_get(row, 22) != "" or TsvReader.row_get(row, 24) != "Open Water" \
-				or loc == null or not loc.nations.is_empty() or GenLocation.country_of(loc_name) != GenConstants.OPEN_WATER:
-			bad.append(loc_name)
-	TestFixtures.check(res, "locations_open_water_children", bad.is_empty() and children.size() >= 8
-		and children.has("Gledd Sea") and children.has("Rossian Channel") and not children.has("Petalshore"),
-		"%d children; bad %s" % [children.size(), ", ".join(PackedStringArray(bad)) if not bad.is_empty() else "none"])
-
-
-#Each special Environment is used, routes to its own drawable Area row and maps to a base family.
-static func _check_special_environments(res: Dictionary, names: Dictionary) -> void:
-	var bad: Array[String] = []
-	for env: String in SPECIAL_ENVIRONMENTS:
-		var routed: bool = false
-		for area: Dictionary in DataManager.areas_pool:
-			if ContractTerrain.drawable(area) \
-					and int((area.get("environments", {}) as Dictionary).get(env.to_lower(), 0)) > 0:
-				routed = true
-		var used: bool = false
-		for loc_name: String in names:
-			var loc: LocationData = ContractFixtures.location(loc_name)
-			if loc != null and loc.environment == env and loc.hosts_contracts() and ContractTerrain.has_terrain(loc):
-				used = true
-				break
-		if not routed or not used:
-			bad.append("%s routed %s used %s" % [env, str(routed), str(used)])
-	var base: Array[String] = []
-	for env: String in ["Hill", "Valley", "Cliff", "Wasteland", "Chaos Ruin", "Waterlogged Chaos Ruin",
-			"Haunted Forest", "Snowy Forest", "Rain Forest", "Open Water", "Desert", " Urban "]:
-		base.append(LocationData.base_environment(env))
-	var base_ok: bool = base == ["Plain", "Plain", "Mountain", "Desert", "Desert", "Marsh", "Forest", "Forest", "Forest",
-		"Water", "Desert", "Urban"]
-	var renamed: bool = names.has("Avala's Rest") and not names.has("Ayala's Rest")
-	TestFixtures.check(res, "locations_special_environments", bad.is_empty() and base_ok and renamed,
-		"%s; base %s; Avala's Rest %s" % [", ".join(PackedStringArray(bad)) if not bad.is_empty() else "all routed and used",
-		str(base), str(renamed)])
-
-
-static func _terrain_odds(entries: Array) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for entry: Array in entries:
-		out.append({"area": String(entry[0]), "percent": int(entry[1])})
-	return out
-
-
-static func _case_terrain_odds(res: Dictionary) -> void:
-	var parsed: Array[Dictionary] = ContractTerrain.parse_odds("Cavern 15, Desert Plain 5")
-	var parse_ok: bool = parsed.size() == 2 \
-		and String(parsed[0]["area"]) == "Cavern" and int(parsed[0]["percent"]) == 15 \
-		and String(parsed[1]["area"]) == "Desert Plain" and int(parsed[1]["percent"]) == 5 \
-		and ContractTerrain.parse_odds("").is_empty()
-	var bare: Array[Dictionary] = ContractTerrain.parse_odds("Cavern")
-	var junk: Array[Dictionary] = ContractTerrain.parse_odds("Cavern x")
-	parse_ok = parse_ok and bare.size() == 1 and String(bare[0]["area"]) == "Cavern" \
-		and int(bare[0]["percent"]) == -1 and junk.size() == 1 \
-		and String(junk[0]["area"]) == "Cavern x" and int(junk[0]["percent"]) == -1
-	TestFixtures.check(res, "odds_parse", parse_ok, "parsed %s bare %s junk %s" % [str(parsed), str(bare), str(junk)])
-	var military: ContractData = ContractLibrary.contract_type("Military")
-	var built_ok: bool = military != null and military.terrain_odds.size() == 1 \
-		and String(military.terrain_odds[0]["area"]) == "Cavern" \
-		and int(military.terrain_odds[0]["percent"]) == 15
-	TestFixtures.check(res, "odds_built", built_ok,
-		"odds %s" % ("null" if military == null else str(military.terrain_odds)))
-	var probe := ContractData.new()
-	probe.contract_type = "TEST Odds"
-	probe.terrain_odds = _terrain_odds([["Nowhere", 10], ["Cavern", 0], ["Tavern", 50]])
-	var warnings: Array[String] = ContractDataValidator.validate_contract(probe, {"_row": 99})
-	var odds_warnings: int = 0
-	for text: String in warnings:
-		if text.find("column Terrain Odds") >= 0:
-			odds_warnings += 1
-	TestFixtures.check(res, "odds_validator", odds_warnings == 2 and warnings.size() == 2,
-		"%d Terrain Odds warning(s) of %d" % [odds_warnings, warnings.size()])
-	var rossade: LocationData = ContractFixtures.location("Rossade")
-	var forced := ContractData.new()
-	forced.contract_type = "TEST Forced"
-	forced.terrain_odds = _terrain_odds([["Cavern", 100]])
-	var open_odds := ContractData.new()
-	open_odds.contract_type = "TEST Open"
-	open_odds.terrain_odds = _terrain_odds([["Desert Plain", 100]])
-	var cavern_hits: int = 0
-	var plain_hits: int = 0
-	for _i: int in range(50):
-		if String((ContractTerrain.draw(rossade, forced)["area"] as Dictionary).get("name", "")) == "Cavern":
-			cavern_hits += 1
-		if String((ContractTerrain.draw(rossade, open_odds)["area"] as Dictionary).get("name", "")) == "Desert Plain":
-			plain_hits += 1
-	var skirmish: EventData = ContractLibrary.event("Assist with the Skirmish")
-	var field: BattlefieldArea = ContractTerrain.field_for(skirmish, rossade, 3, 3, forced)
-	TestFixtures.check(res, "odds_force", cavern_hits == 50 and plain_hits == 50 and field.is_cavern,
-		"cavern %d/50 plain %d/50 field %s" % [cavern_hits, plain_hits, field.area_name])
-	var no_odds := ContractData.new()
-	no_odds.contract_type = "TEST None"
-	var off_pool: String = ""
-	for _i: int in range(50):
-		var drawn: String = String((ContractTerrain.draw(rossade, no_odds)["area"] as Dictionary).get("name", ""))
-		if drawn != "Arctic Mountain" and drawn != "Cavern":
-			off_pool = drawn
-			break
-	TestFixtures.check(res, "odds_none", off_pool == "",
-		"50 draws in pool" if off_pool == "" else "drew %s" % off_pool)
-	var caverns: int = 0
-	for _i: int in range(300):
-		if String((ContractTerrain.draw(rossade, null)["area"] as Dictionary).get("name", "")) == "Cavern":
-			caverns += 1
-	var share: float = float(caverns) / 3.0
-	TestFixtures.check(res, "draw_statistics", share >= 5.0 and share <= 35.0,
-		"cavern share %.1f%% of 300 draws" % share)
-
-
-static func _split_probe(entries: Array) -> ContractData:
-	var probe := ContractData.new()
-	probe.contract_type = "TEST Split"
-	probe.terrain_odds = _terrain_odds(entries)
-	return probe
-
-
-#400 draws of probe at loc: forced hits per area name, "_pool" location draws in the pool, "_off" the rest.
-static func _split_counts(loc: LocationData, probe: ContractData) -> Dictionary:
-	var counts: Dictionary = {"_pool": 0, "_off": 0, "_hows": []}
-	for _i: int in range(400):
-		var drawn: Dictionary = ContractTerrain.draw(loc, probe)
-		var name: String = String((drawn["area"] as Dictionary).get("name", ""))
-		var how: String = String(drawn["how"])
-		if how.find(" odds (") >= 0:
-			counts[name] = int(counts.get(name, 0)) + 1
-			(counts["_hows"] as Array).append(how)
-		elif name == "Arctic Mountain" or name == "Cavern":
-			counts["_pool"] = int(counts["_pool"]) + 1
-		else:
-			counts["_off"] = int(counts["_off"]) + 1
-	return counts
-
-
-#Area names of 20 draws at loc after seed(4242).
-static func _seeded_names(loc: LocationData, probe: ContractData) -> Array[String]:
-	var out: Array[String] = []
-	seed(4242)
-	for _i: int in range(20):
-		out.append(String((ContractTerrain.draw(loc, probe)["area"] as Dictionary).get("name", "")))
-	return out
-
-
-static func _odds_warnings_of(entries: Array) -> Array[String]:
-	var out: Array[String] = []
-	for text: String in ContractDataValidator.validate_contract(_split_probe(entries), {"_row": 99}):
-		if text.find("column Terrain Odds") >= 0:
-			out.append(text)
-	return out
-
-
-static func _case_one_roll(res: Dictionary) -> void:
-	var rossade: LocationData = ContractFixtures.location("Rossade")
-	var full: Dictionary = _split_counts(rossade, _split_probe([["Cavern", 15], ["Dungeon", 85]]))
-	var full_cavern: int = int(full.get("Cavern", 0))
-	var full_dungeon: int = int(full.get("Dungeon", 0))
-	var full_hows_ok: bool = true
-	for how: String in full["_hows"]:
-		if how.find("(Dungeon") >= 0 and how != "TEST Split odds (Dungeon 85)":
-			full_hows_ok = false
-	TestFixtures.check(res, "one_roll_full", full_cavern + full_dungeon == 400 and full_cavern >= 24
-		and full_cavern <= 96 and full_hows_ok, "cavern %d dungeon %d hows ok %s" % [full_cavern, full_dungeon,
-		str(full_hows_ok)])
-	var clipped: Dictionary = _split_counts(rossade, _split_probe([["Cavern", 15], ["Dungeon", 100]]))
-	var clipped_cavern: int = int(clipped.get("Cavern", 0))
-	var clipped_forced: int = clipped_cavern + int(clipped.get("Dungeon", 0))
-	TestFixtures.check(res, "one_roll_clipped", clipped_forced == 400 and clipped_cavern >= 24 and clipped_cavern <= 96,
-		"forced %d cavern %d" % [clipped_forced, clipped_cavern])
-	var rest: Dictionary = _split_counts(rossade, _split_probe([["Dungeon", 30]]))
-	var rest_dungeon: int = int(rest.get("Dungeon", 0))
-	TestFixtures.check(res, "one_roll_remainder", rest_dungeon >= 74 and rest_dungeon <= 166
-		and rest_dungeon + int(rest["_pool"]) == 400, "dungeon %d pool %d off %d" % [rest_dungeon, int(rest["_pool"]),
-		int(rest["_off"])])
-	var invalid: Dictionary = _split_counts(rossade, _split_probe([[NO_AREA, 50], ["Dungeon", 50]]))
-	var invalid_dungeon: int = int(invalid.get("Dungeon", 0))
-	TestFixtures.check(res, "one_roll_invalid_range", int(invalid.get(NO_AREA, 0)) == 0 and invalid_dungeon >= 150
-		and invalid_dungeon <= 250 and invalid_dungeon + int(invalid["_pool"]) == 400,
-		"invalid %d dungeon %d pool %d off %d" % [int(invalid.get(NO_AREA, 0)), invalid_dungeon, int(invalid["_pool"]),
-		int(invalid["_off"])])
-	var past: Dictionary = _split_counts(rossade, _split_probe([["Dungeon", 100], ["Cavern", 50]]))
-	TestFixtures.check(res, "one_roll_past_full", int(past.get("Dungeon", 0)) == 400 and int(past.get("Cavern", 0)) == 0,
-		"dungeon %d cavern %d" % [int(past.get("Dungeon", 0)), int(past.get("Cavern", 0))])
-	#LANE E FACT: a percent below 1 takes no range; the builder cannot store 0 (#578).
-	var zero: Dictionary = _split_counts(rossade, _split_probe([["Cavern", 0], ["Dungeon", 100]]))
-	TestFixtures.check(res, "one_roll_zero_share", int(zero.get("Dungeon", 0)) == 400,
-		"dungeon %d of 400" % int(zero.get("Dungeon", 0)))
-	var plain: Array[String] = _seeded_names(rossade, null)
-	var no_roll_ok: bool = true
-	var no_roll_why: String = "all equal"
-	for entries: Array in [[[NO_AREA, 50]], [["Cavern", 0]], [["Cavern", -1]]]:
-		var names: Array[String] = _seeded_names(rossade, _split_probe(entries))
-		if not _names_eq(names, plain):
-			no_roll_ok = false
-			no_roll_why = "%s drew %s, null drew %s" % [str(entries), str(names), str(plain)]
-	TestFixtures.check(res, "one_roll_no_valid_no_roll", no_roll_ok, no_roll_why)
-	var split: ContractData = _split_probe([["Cavern", 15], ["Dungeon", 85]])
-	var single_ok: int = 0
-	for s: int in range(4243, 4263):
-		seed(s)
-		ContractTerrain.draw(rossade, split)
-		var a: int = randi()
-		seed(s)
-		randi_range(1, 100)
-		if randi() == a:
-			single_ok += 1
-	TestFixtures.check(res, "one_roll_single_call", single_ok == 20, "%d of 20 seeds made one call" % single_ok)
-	var past_warnings: Array[String] = _odds_warnings_of([["Dungeon", 100], ["Cavern", 50]])
-	TestFixtures.check(res, "odds_validator_past_full", past_warnings.size() == 1
-		and past_warnings[0].find("Cavern never draws") >= 0, str(past_warnings))
-	var dup_warnings: Array[String] = _odds_warnings_of([["Cavern", 10], ["Cavern", 20]])
-	TestFixtures.check(res, "odds_validator_duplicate", dup_warnings.size() == 1
-		and dup_warnings[0].find("duplicate area Cavern") >= 0, str(dup_warnings))
-	randomize()
-
-
 static func _case_enemy_counter(res: Dictionary) -> void:
 	var ctx: Dictionary = {"merc_count": 3, "average_level": 5.0, "bad_luck_roll": 0}
-	var a: int = OpponentGenerator.eval_count("party.merc_count + 2", ctx)
+	var a: int = OpponentFormula.eval_count("party.merc_count + 2", ctx)
 	TestFixtures.check(res, "enemy_counter_plus_two", a == 5, "count %d" % a)
 	var ctx2: Dictionary = {"merc_count": 3, "average_level": 5.0, "bad_luck_roll": 2}
-	var b: int = OpponentGenerator.eval_count("party.merc_count + bad_luck_roll", ctx2)
+	var b: int = OpponentFormula.eval_count("party.merc_count + bad_luck_roll", ctx2)
 	TestFixtures.check(res, "enemy_counter_bad_luck", b == 5, "count %d" % b)
-	var c: int = OpponentGenerator.eval_count("0", ctx)
+	var c: int = OpponentFormula.eval_count("0", ctx)
 	TestFixtures.check(res, "enemy_counter_floor_one", c == 1, "count %d" % c)
-	var d: int = OpponentGenerator.eval_count("party.average_level / 2", ctx)
+	var d: int = OpponentFormula.eval_count("party.average_level / 2", ctx)
 	TestFixtures.check(res, "enemy_counter_average_level", d == 2, "count %d" % d)
 
 
@@ -1036,13 +605,11 @@ static func _case_forced_generation(res: Dictionary) -> void:
 static func _contract_run(contract_name: String, count: int, level: int) -> ContractRun:
 	var r := ContractRun.new()
 	r.contract = ContractLibrary.contract_type(contract_name)
-	var team: Array[MercenaryData] = []
+	if level > 0:
+		r.team = TestFixtures.generated_team(count, level)
+		return r
 	for i: int in range(count):
-		var merc: MercenaryData = MercGenerator.generate(i)
-		if level > 0:
-			TestFixtures.set_level(merc, level)
-		team.append(merc)
-	r.team = team
+		r.team.append(MercGenerator.generate(i))
 	return r
 
 
@@ -1088,24 +655,90 @@ static func _case_mishap_roller(res: Dictionary) -> void:
 	config.mishap_chance = 100.0
 	config.max_mishaps = 1
 	var a: Array[String] = MishapRoller.roll(military, config)
-	TestFixtures.check(res, "mishap_always", _names_eq(a, ["Tavern Brawl"]), "picked %s" % str(a))
+	TestFixtures.check(res, "mishap_always", TestFixtures.same_text(a, ["Tavern Brawl"]), "picked %s" % str(a))
 	config.mishap_chance = 0.0
 	var b: Array[String] = MishapRoller.roll(military, config)
 	TestFixtures.check(res, "mishap_never", b.is_empty(), "picked %s" % str(b))
 	config.mishap_chance = 100.0
 	config.max_mishaps = 3
 	var c: Array[String] = MishapRoller.roll(military, config)
-	TestFixtures.check(res, "mishap_no_repeat", _names_eq(c, ["Tavern Brawl"]), "picked %s" % str(c))
+	TestFixtures.check(res, "mishap_no_repeat", TestFixtures.same_text(c, ["Tavern Brawl"]), "picked %s" % str(c))
 	config.max_mishaps = 1
 	var hunt: ContractData = ContractLibrary.contract_type("Monster Hunt")
 	var d: Array[String] = MishapRoller.roll(hunt, config)
 	TestFixtures.check(res, "mishap_empty_pool", d.is_empty(), "picked %s" % str(d))
+	MishapRoller.forced_d100 = 10
+	var e: Array[String] = MishapRoller.roll(military, config, 25.0)
+	TestFixtures.check(res, "mishap_forced_under", TestFixtures.same_text(e, ["Tavern Brawl"])
+		and MishapRoller.last_line == "MISHAP ROLL: d100 10 vs 25.0%", "picked %s line %s" % [str(e), MishapRoller.last_line])
+	MishapRoller.forced_d100 = 30
+	var f: Array[String] = MishapRoller.roll(military, config, 25.0)
+	TestFixtures.check(res, "mishap_forced_over", f.is_empty(), "picked %s" % str(f))
+	MishapRoller.forced_d100 = 2
+	var g: Array[String] = MishapRoller.roll(military, config, 2.5)
+	MishapRoller.forced_d100 = 3
+	var h: Array[String] = MishapRoller.roll(military, config, 2.5)
+	TestFixtures.check(res, "mishap_forced_fraction", TestFixtures.same_text(g, ["Tavern Brawl"]) and h.is_empty(),
+		"d100 2 picked %s, d100 3 picked %s" % [str(g), str(h)])
+	MishapRoller.forced_d100 = -1
+
+
+#The global chance: mercs and Luck price it, clean successes grow it, a fired mishap zeroes it; dispatch rolls it.
+static func _case_mishap_tally(res: Dictionary) -> void:
+	MishapTally.reset()
+	TestFixtures.check(res, "mishap_tally_chance", absf(MishapTally.chance_of(4, 12.0) - 1.4) < 0.001,
+		"chance %.3f" % MishapTally.chance_of(4, 12.0))
+	TestFixtures.check(res, "mishap_tally_luck_floor", MishapTally.chance_of(4, 40.0) == 0.0,
+		"chance %.3f" % MishapTally.chance_of(4, 40.0))
+	MishapTally.accrued = 50.0
+	TestFixtures.check(res, "mishap_tally_cap", MishapTally.chance_of(4, 12.0) == 40.0,
+		"chance %.3f" % MishapTally.chance_of(4, 12.0))
+	MishapTally.reset()
+	var lucky: MercenaryData = _stat_merc("", {"luck": 10.0})
+	var team: Array[MercenaryData] = [lucky]
+	TestFixtures.check(res, "mishap_tally_team", absf(MishapTally.chance(team) - 0.5) < 0.001,
+		"chance %.3f" % MishapTally.chance(team))
+	var other: MercenaryData = _stat_merc("", {"luck": 0.0})
+	var padded: Array[MercenaryData] = [lucky, null, other]
+	TestFixtures.check(res, "mishap_tally_null_slot", PartyStats.member_count(padded) == 2
+		and absf(MishapTally.chance(padded) - MishapTally.chance_of(2, 5.0)) < 0.001,
+		"count %d chance %.3f" % [PartyStats.member_count(padded), MishapTally.chance(padded)])
+	MishapTally.settle(false, true, team)
+	var first: float = MishapTally.accrued
+	MishapTally.settle(false, true, team)
+	TestFixtures.check(res, "mishap_tally_clean_grows", absf(first - 1.9) < 0.001
+		and absf(MishapTally.accrued - 4.1) < 0.001 and MishapTally.clean_streak == 2,
+		"accrued %.2f then %.2f streak %d" % [first, MishapTally.accrued, MishapTally.clean_streak])
+	var line: String = MishapTally.settle(false, false, team)
+	TestFixtures.check(res, "mishap_tally_failure_holds", absf(MishapTally.accrued - 4.1) < 0.001
+		and MishapTally.clean_streak == 2 and line == "MISHAP TALLY: failed -> accrued 4.1, streak 2", "line %s" % line)
+	line = MishapTally.settle(true, true, team)
+	TestFixtures.check(res, "mishap_tally_fired_zeroes", MishapTally.accrued == 0.0 and MishapTally.clean_streak == 0
+		and line == "MISHAP TALLY: fired -> accrued 0.0, streak 0", "line %s" % line)
+	CampaignClock.reset()
+	var contract: ContractData = ContractGenerator.generate("Military")
+	var board := ContractBoard.new()
+	var posted: BoardEntry = board.post(contract, 0)
+	posted.expires_minute = 10000
+	var crew: Array[MercenaryData] = ContractFixtures.generated_team(2, 5)
+	MishapTally.accrued = 50.0
+	MishapRoller.forced_d100 = 1
+	var scheduler: ContractScheduler = board.activate(posted.id, crew, 240, 0, Callable())
+	MishapRoller.forced_d100 = -1
+	var lines: Array[String] = []
+	if scheduler != null:
+		lines = scheduler.run.log_lines
+	TestFixtures.check(res, "mishap_rolled_at_dispatch", scheduler != null
+		and TestFixtures.same_text(contract.rolled_mishaps, ["Tavern Brawl"])
+		and ContractFixtures.index_of_prefix(lines, "MISHAP CHANCE: ") >= 0,
+		"mishaps %s lines %d" % [str(contract.rolled_mishaps), lines.size()])
+	if scheduler != null:
+		ContractManagerTests._leave(scheduler.run)
+	MishapTally.reset()
 
 
 static func _case_formula_eval(res: Dictionary) -> void:
-	var merc := MercenaryData.new()
-	merc.merc_name = "Formula"
-	merc.stats = {"cognition": 2, "rescue": 40}
+	var merc: MercenaryData = _stat_merc("Formula", {"cognition": 2, "rescue": 40})
 	var a: float = FormulaEventResolver.evaluate("team.rescue - (location.difficulty - 10.0)", merc)
 	TestFixtures.check(res, "formula_location_zero", absf(a - 50.0) < 0.001, "value %.3f" % a)
 	var b: float = FormulaEventResolver.evaluate("team.cognition * 10.0 - target.luck", merc)
@@ -1132,39 +765,6 @@ static func _case_run_helpers(res: Dictionary) -> void:
 		"log_lines %d collected %s" % [contract_run.log_lines.size(), str(got)])
 
 
-static func _case_field_for(res: Dictionary) -> void:
-	var aerdis: LocationData = ContractFixtures.location("Aerdis")
-	var austyg: LocationData = ContractFixtures.location("Austyg")
-	var cathistii: LocationData = ContractFixtures.location("Cathistii")
-	var brawl: EventData = ContractLibrary.event("Tavern Brawl")
-	var skirmish: EventData = ContractLibrary.event("Assist with the Skirmish")
-	var umbra: LocationData = ContractFixtures.location("Umbra")
-	var plain_odds := ContractData.new()
-	plain_odds.contract_type = "TEST Plain"
-	plain_odds.terrain_odds = _terrain_odds([["Desert Plain", 100]])
-	var cavern_odds := ContractData.new()
-	cavern_odds.contract_type = "TEST Cavern"
-	cavern_odds.terrain_odds = _terrain_odds([["Cavern", 100]])
-	var interior: BattlefieldArea = ContractTerrain.field_for(brawl, aerdis, 3, 3)
-	TestFixtures.check(res, "field_for_interior", interior.is_interior_map and interior.area_name == "Tavern",
-		"interior %s area %s" % [str(interior.is_interior_map), interior.area_name])
-	var forced_plain: BattlefieldArea = ContractTerrain.field_for(skirmish, aerdis, 3, 3, plain_odds)
-	TestFixtures.check(res, "field_for_forced_plain",
-		not forced_plain.is_interior_map and not forced_plain.is_cavern
-			and forced_plain.area_name == "Desert Plain",
-		"interior %s cavern %s area %s" % [str(forced_plain.is_interior_map),
-			str(forced_plain.is_cavern), forced_plain.area_name])
-	var forced_cavern: BattlefieldArea = ContractTerrain.field_for(skirmish, austyg, 3, 3, cavern_odds)
-	TestFixtures.check(res, "field_for_forced_cavern", forced_cavern.is_cavern,
-		"cavern %s area %s" % [str(forced_cavern.is_cavern), forced_cavern.area_name])
-	var cavern_place: BattlefieldArea = ContractTerrain.field_for(skirmish, umbra, 3, 3)
-	TestFixtures.check(res, "field_for_cavern_location", cavern_place.is_cavern,
-		"cavern %s area %s" % [str(cavern_place.is_cavern), cavern_place.area_name])
-	var parent: BattlefieldArea = ContractTerrain.field_for(skirmish, cathistii, 3, 3, plain_odds)
-	TestFixtures.check(res, "field_for_parent_environment", parent.area_name == "Desert Plain",
-		"area %s" % parent.area_name)
-
-
 static func _case_log_path(res: Dictionary) -> void:
 	var path: String = EncounterLogger.current_log_path()
 	TestFixtures.check(res, "log_path_shape", path == "" or path.ends_with(".txt"), "path '%s'" % path)
@@ -1178,27 +778,27 @@ static func _display_name(loc: LocationData) -> String:
 	return loc.location_name
 
 
-#Card 285: the Cat row's Min and Max Mercs 1 reach the generated contract; a blank row keeps the config defaults.
+#The Cat row's Min and Max Mercs 1 reach the generated contract; a blank row keeps the config defaults.
 static func _case_generator_mercs(res: Dictionary) -> void:
 	var config: ContractConfig = ContractLibrary.config()
 	var cat: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
-	TestFixtures.check(res, "card285_cat_solo", cat != null and cat.max_mercs == 1 and cat.min_mercs == 1
+	TestFixtures.check(res, "cat_solo", cat != null and cat.max_mercs == 1 and cat.min_mercs == 1
 		and ContractBoard.merc_min_for(cat) == 1,
 		"null" if cat == null else "max %d min %d" % [cat.max_mercs, cat.min_mercs])
 	var crew: ContractData = ContractGenerator.generate("Military")
-	TestFixtures.check(res, "card285_blank_defaults", crew != null and crew.max_mercs == config.default_max_mercs
+	TestFixtures.check(res, "blank_defaults", crew != null and crew.max_mercs == config.default_max_mercs
 		and crew.min_mercs == config.board_merc_min,
 		"null" if crew == null else "max %d min %d" % [crew.max_mercs, crew.min_mercs])
 	var events: Array[EventData] = []
 	var row: ContractData = ContractResourceBuilder.build_contract({"Contract Name": "TEST Mercs",
 		"Contract Type": "Help", "Min Mercs": "2", "Max Mercs": "4", "_row": 97}, events)
 	var made: ContractData = ContractGenerator.generate_row(row, 1, 1.0, "")
-	TestFixtures.check(res, "card285_generate_row_range", made != null and made.max_mercs == 4 and made.min_mercs == 2
+	TestFixtures.check(res, "generate_row_range", made != null and made.max_mercs == 4 and made.min_mercs == 2
 		and row.max_mercs == 4 and row.min_mercs == 2,
 		"null" if made == null else "max %d min %d" % [made.max_mercs, made.min_mercs])
 
 
-#Card 898: the live header ends in Unsavory with no data cells; the build warns about none and every row reads 0.
+#The live header ends in Unsavory with no data cells; the build warns about none and every row reads 0.
 static func _case_unsavory_column(res: Dictionary) -> void:
 	var live: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_TSV)
 	var head: PackedStringArray = live[0] if not live.is_empty() else PackedStringArray()
@@ -1220,7 +820,7 @@ static func _case_unsavory_column(res: Dictionary) -> void:
 		"%d rows; nonzero: %s" % [ContractResourceBuilder.memory_contracts.size(), ", ".join(marked)])
 
 
-#Card 898: the Unsavory cell check takes blank, the old flags or 0..100; card 897: the three settlement types.
+#The Unsavory cell check takes blank, true/false/yes/no or 0..100; then the three settlement types.
 static func _case_unsavory_validator(res: Dictionary) -> void:
 	var events: Array[EventData] = []
 	var counts: Array[String] = []
@@ -1229,22 +829,19 @@ static func _case_unsavory_validator(res: Dictionary) -> void:
 	for cell: String in expect:
 		var row: Dictionary = {"Contract Name": "TEST Unsavory", "Contract Type": "Help", "Unsavory": cell, "_row": 98}
 		var data: ContractData = ContractResourceBuilder.build_contract(row, events)
-		var hits: int = 0
-		for text: String in ContractDataValidator.validate_contract(data, row):
-			if text.contains("Unsavory"):
-				hits += 1
+		var hits: int = TestFixtures.count_lines(ContractDataValidator.validate_contract(data, row), "Unsavory")
 		counts.append("'%s' %d" % [cell, hits])
 		if mini(hits, 1) != int(expect[cell]) or ContractDataValidator.unsavory_cell_ok(cell) != (int(expect[cell]) == 0):
 			wrong.append(cell)
-	TestFixtures.check(res, "card898_unsavory_validator", wrong.is_empty(), ", ".join(PackedStringArray(counts)))
+	TestFixtures.check(res, "unsavory_validator", wrong.is_empty(), ", ".join(PackedStringArray(counts)))
 	var types: Array[bool] = []
 	for type_name: String in ["Settlement", "Uppercity", "Undercity", "Country", "Area"]:
 		types.append(LocationData.is_settlement_type(type_name))
 	var want: Array[bool] = [true, true, true, false, false]
-	TestFixtures.check(res, "card897_settlement_types", types == want, str(types))
+	TestFixtures.check(res, "settlement_types", types == want, str(types))
 
 
-#Card 736: the Local column; the Cat row reads true, a blank cell false, "yes" false with one validator warning.
+#The Local column; the Cat row reads true, a blank cell false, "yes" false with one validator warning.
 static func _case_local_cell(res: Dictionary) -> void:
 	var live: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_TSV)
 	var old: Array[PackedStringArray] = TsvReader.load_tsv(DataManager.CONTRACTS_OLD_TSV)
@@ -1258,64 +855,22 @@ static func _case_local_cell(res: Dictionary) -> void:
 	var events: Array[EventData] = []
 	var blank_row: Dictionary = {"Contract Name": "TEST Local Blank", "Contract Type": "Help", "_row": 94}
 	var blank: ContractData = ContractResourceBuilder.build_contract(blank_row, events)
-	var blank_warned: bool = _local_warnings(ContractDataValidator.validate_contract(blank, blank_row)) > 0
+	var blank_warned: bool = TestFixtures.has_line(ContractDataValidator.validate_contract(blank, blank_row), "column Local:")
 	TestFixtures.check(res, "local:blank_false", not blank.local and not blank_warned, "local %s" % str(blank.local))
 	var false_row: Dictionary = {"Contract Name": "TEST Local False", "Contract Type": "Help", "Local": "false", "_row": 95}
 	var lower: ContractData = ContractResourceBuilder.build_contract(false_row, events)
 	var true_row: Dictionary = {"Contract Name": "TEST Local True", "Contract Type": "Help", "Local": "true", "_row": 96}
 	var upper: ContractData = ContractResourceBuilder.build_contract(true_row, events)
-	var quiet: int = _local_warnings(ContractDataValidator.validate_contract(lower, false_row)) \
-		+ _local_warnings(ContractDataValidator.validate_contract(upper, true_row))
+	var quiet: int = TestFixtures.count_lines(ContractDataValidator.validate_contract(lower, false_row), "column Local:") \
+		+ TestFixtures.count_lines(ContractDataValidator.validate_contract(upper, true_row), "column Local:")
 	TestFixtures.check(res, "local:case_free", not lower.local and upper.local and quiet == 0,
 		"false %s true %s warnings %d" % [str(lower.local), str(upper.local), quiet])
 	var yes_row: Dictionary = {"Contract Name": "TEST Local Yes", "Contract Type": "Help", "Local": "yes", "_row": 97}
 	var yes: ContractData = ContractResourceBuilder.build_contract(yes_row, events)
 	var warned: Array[String] = ContractDataValidator.validate_contract(yes, yes_row)
-	TestFixtures.check(res, "local:yes_false_warns", not yes.local and _local_warnings(warned) == 1,
+	TestFixtures.check(res, "local:yes_false_warns", not yes.local
+		and TestFixtures.count_lines(warned, "column Local:") == 1,
 		"local %s warnings %s" % [str(yes.local), str(warned)])
-
-
-static func _local_warnings(texts: Array[String]) -> int:
-	var count: int = 0
-	for text: String in texts:
-		if text.contains("column Local:"):
-			count += 1
-	return count
-
-
-#Card 736: ContractManager.run on the Local Cat row has no travel or respite clock line and logs LOCAL CONTRACT once.
-static func _case_local_run(res: Dictionary) -> void:
-	CampaignClock.reset()
-	CampaignClock.advance(8 * CampaignClock.MINUTES_PER_HOUR)
-	CheckStore.reset()
-	var cat: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
-	if cat == null:
-		TestFixtures.check(res, "local:run_cat", false, "Cat Stuck in Tree! did not generate")
-		return
-	cat.rolled_mishaps.clear()
-	var merc: MercenaryData = MercGenerator.generate(0)
-	TestFixtures.set_level(merc, 5)
-	var team: Array[MercenaryData] = [merc]
-	GuildRoster.set_roster(team)
-	EventTrigger.missed_respites = 2
-	EventTrigger.forced_d100 = 1
-	var contract_run: ContractRun = await ContractManager.run(cat, team, Callable())
-	EventTrigger.forced_d100 = -1
-	var lines: Array[String] = contract_run.log_lines
-	TestFixtures.check(res, "local:run_no_travel", not TestFixtures.has_line(lines, "CLOCK: travel out")
-		and not TestFixtures.has_line(lines, "CLOCK: travel back"), "a travel clock line")
-	TestFixtures.check(res, "local:run_no_respite_clock", ContractFixtures.index_of_prefix(lines, "CLOCK: respite") < 0,
-		"a respite clock line")
-	var local_lines: int = 0
-	for line: String in lines:
-		if line == ContractManager.LOCAL_LINE:
-			local_lines += 1
-	TestFixtures.check(res, "local:run_local_line", local_lines == 1, "LOCAL CONTRACT lines %d" % local_lines)
-	TestFixtures.check(res, "local:run_no_roll", not TestFixtures.has_line(lines, "AMBUSH ROLL")
-		and EventTrigger.missed_respites == 2 and contract_run.outcomes.size() == 1,
-		"streak %d outcomes %d" % [EventTrigger.missed_respites, contract_run.outcomes.size()])
-	EventTrigger.missed_respites = 0
-	CheckStore.reset()
 
 
 static func _case_generator(res: Dictionary) -> void:
@@ -1332,7 +887,7 @@ static func _case_generator(res: Dictionary) -> void:
 		"reward %d max mercs %d" % [c.reward_notes, c.max_mercs])
 	TestFixtures.check(res, "generator_primary", c.assigned_primary_event == "Assist with the Skirmish",
 		"primary %s" % c.assigned_primary_event)
-	TestFixtures.check(res, "generator_mishaps", _names_eq(c.rolled_mishaps, ["Tavern Brawl"]), "mishaps %s" % str(c.rolled_mishaps))
+	TestFixtures.check(res, "generator_mishaps", c.rolled_mishaps.is_empty(), "mishaps %s" % str(c.rolled_mishaps))
 	var a: LocationData = ContractFixtures.location(c.location_a)
 	TestFixtures.check(res, "generator_location_a", a != null and ContractTerrain.has_terrain(a),
 		"location_a %s terrain %s" % [c.location_a, ContractTerrain.describe(a)])
@@ -1383,7 +938,7 @@ static func _case_generator_locations(res: Dictionary) -> void:
 	TestFixtures.check(res, "fill_description", got == want and got.begins_with("Aerdan vs "), "got %s want %s" % [got, want])
 
 
-#Card 736: a Local row is placed at the guild home; a row that is not Local keeps its Possible Locations pool.
+#A Local row is placed at the guild home; a row that is not Local keeps its Possible Locations pool.
 static func _case_local_home(res: Dictionary) -> void:
 	var cat: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
 	TestFixtures.check(res, "local:named_home", cat != null and cat.local and cat.location_a == GenConstants.GUILD_HOME,
@@ -1439,7 +994,7 @@ static func _same_names(actual: Array, expected: Array) -> bool:
 	var b: Array = expected.duplicate()
 	a.sort()
 	b.sort()
-	return _names_eq(a, b)
+	return TestFixtures.same_text(a, b)
 
 
 static func _case_generate_for(res: Dictionary) -> void:
@@ -1715,215 +1270,6 @@ static func _case_build_tags(res: Dictionary) -> void:
 		"'%s' at %s" % [text, home_name])
 
 
-static func _case_manager_flow(res: Dictionary) -> void:
-	CampaignClock.reset()
-	var team: Array[MercenaryData] = []
-	for i: int in range(3):
-		var merc: MercenaryData = MercGenerator.generate(i)
-		TestFixtures.set_level(merc, 5)
-		team.append(merc)
-	var combat_before: Dictionary = {}
-	for merc: MercenaryData in team:
-		combat_before[merc] = float(merc.stats.get("combat", 0.0))
-	GuildRoster.set_roster(team)
-	var contract: ContractData = ContractGenerator.generate("Military")
-	contract.unsavory = 0
-	contract.assigned_primary_event = "Assist with the Skirmish"
-	var prelude: Array[String] = ["PRELUDE TEST LINE"]
-	var contract_run: ContractRun = await ContractManager.run(contract, team, Callable(), prelude)
-	#A triggered event (an Ambush during a respite) adds its own outcome; the flow checks count the scheduled ones.
-	var scheduled: Array[Dictionary] = []
-	for outcome: Dictionary in contract_run.outcomes:
-		if not contract_run.triggered_events.has(String(outcome.get("event", ""))):
-			scheduled.append(outcome)
-	_check_manager_outcome(res, contract_run, contract, scheduled)
-	_check_manager_team(res, contract_run, team.size())
-	_check_manager_rest(res, contract_run)
-	_check_manager_clock(res, contract_run, scheduled.size())
-	var record_empty: bool = (contract_run.modifier_record.get("stats", {}) as Dictionary).is_empty() and (contract_run.modifier_record.get("circ", {}) as Dictionary).is_empty()
-	var combat_ok: bool = true
-	for merc: MercenaryData in contract_run.living_team():
-		if absf(float(merc.stats.get("combat", 0.0)) - float(combat_before.get(merc, 0.0))) >= 0.001:
-			combat_ok = false
-	TestFixtures.check(res, "manager_boosts_reverted", record_empty and combat_ok,
-		"record empty %s combat restored %s" % [str(record_empty), str(combat_ok)])
-	TestFixtures.check(res, "manager_penalties", contract_run.penalties_by_merc.size() == 3,
-		"entries %d" % contract_run.penalties_by_merc.size())
-	TestFixtures.check(res, "manager_team_uids", contract.team_uids.size() == 3, "uids %d" % contract.team_uids.size())
-	#An event settled without a battle (a respite kidnapping) has an outcome and no encounter log.
-	var fought: int = 0
-	for outcome: Dictionary in contract_run.outcomes:
-		if String(outcome.get("log_file", "")) != "":
-			fought += 1
-	TestFixtures.check(res, "manager_encounter_logs", contract_run.encounter_logs.size() == fought,
-		"logs %d fought %d outcomes %d" % [contract_run.encounter_logs.size(), fought, contract_run.outcomes.size()])
-	var has_verdict_line: bool = false
-	var log_path: String = ""
-	for line: String in contract_run.log_lines:
-		if line.begins_with("CONTRACT SUCCESS") or line.begins_with("CONTRACT FAILED"):
-			has_verdict_line = true
-		if line.begins_with("CONTRACT LOG: "):
-			log_path = line.substr("CONTRACT LOG: ".length())
-	TestFixtures.check(res, "manager_log_lines", has_verdict_line and log_path != "",
-		"verdict line %s log %s" % [str(has_verdict_line), log_path])
-	TestFixtures.check(res, "manager_log_file", log_path != "" and FileAccess.file_exists(log_path), "path %s" % log_path)
-
-
-#Prelude, verdict, contract status, the scheduled events and the reward the verdict pays.
-static func _check_manager_outcome(res: Dictionary, contract_run: ContractRun, contract: ContractData,
-		scheduled: Array[Dictionary]) -> void:
-	TestFixtures.check(res, "manager_prelude_logged",
-		contract_run.log_lines.size() > 0 and contract_run.log_lines[0] == "PRELUDE TEST LINE",
-		"first line %s" % (contract_run.log_lines[0] if not contract_run.log_lines.is_empty() else "none"))
-	TestFixtures.check(res, "manager_verdict",
-		contract_run.verdict == "Succeeded" or contract_run.verdict == "Failed",
-		"verdict %s" % contract_run.verdict)
-	TestFixtures.check(res, "manager_status", contract.status == contract_run.verdict, "status %s verdict %s" % [contract.status, contract_run.verdict])
-	TestFixtures.check(res, "manager_first_event",
-		contract_run.outcomes.size() >= 1 and String(contract_run.outcomes[0].get("event", "")) == "Tavern Brawl",
-		"outcomes %d first %s" % [contract_run.outcomes.size(), "none" if contract_run.outcomes.is_empty() else String(contract_run.outcomes[0].get("event", ""))])
-	var second_ok: bool = false
-	if scheduled.size() == 2:
-		second_ok = String(scheduled[1].get("event", "")) == "Assist with the Skirmish"
-	else:
-		second_ok = contract_run.failed_event == "Tavern Brawl" or contract_run.triggered_events.has(contract_run.failed_event)
-	TestFixtures.check(res, "manager_primary_event", second_ok,
-		"outcomes %d scheduled %d failed_event %s" % [contract_run.outcomes.size(), scheduled.size(), contract_run.failed_event])
-	var primary_success: bool = false
-	for outcome: Dictionary in contract_run.outcomes:
-		if String(outcome.get("event", "")) == "Assist with the Skirmish" and bool(outcome.get("success", false)):
-			primary_success = true
-	TestFixtures.check(res, "manager_verdict_rule", (contract_run.verdict == "Succeeded") == primary_success,
-		"verdict %s primary success %s" % [contract_run.verdict, str(primary_success)])
-	var want_reward: int = 300 if contract_run.verdict == "Succeeded" else 0
-	TestFixtures.check(res, "manager_reward", contract_run.reward_paid == want_reward,
-		"reward %d want %d" % [contract_run.reward_paid, want_reward])
-
-
-#The source team splits across survivors, casualties, departures, defectors and captives.
-static func _check_manager_team(res: Dictionary, contract_run: ContractRun, source: int) -> void:
-	TestFixtures.check(res, "manager_team_split",
-		contract_run.team.size() + contract_run.casualties.size() + contract_run.departed.size() + contract_run.defectors.size()
-		+ contract_run.kidnapped.size() == 3 and source == 3,
-		"team %d casualties %d departed %d defectors %d kidnapped %d source %d" % [contract_run.team.size(),
-		contract_run.casualties.size(), contract_run.departed.size(), contract_run.defectors.size(), contract_run.kidnapped.size(),
-		source])
-	var dead_ok: bool = true
-	for merc: MercenaryData in contract_run.casualties:
-		if not merc.is_dead:
-			dead_ok = false
-	TestFixtures.check(res, "manager_casualties_dead", dead_ok, "casualties %d" % contract_run.casualties.size())
-
-
-#Every survivor comes back healed to its cap and locked out for the respite.
-static func _check_manager_rest(res: Dictionary, contract_run: ContractRun) -> void:
-	var rest_ok: bool = true
-	var rest_detail: Array[String] = []
-	for merc: MercenaryData in contract_run.living_team():
-		var max_hp: int = int(merc.stats.get("maximum_hit_points", 0))
-		var cap_hp: int = _hp_cap(merc)
-		var full_ep: bool = merc.current_ep == int(merc.stats.get("maximum_endurance_points", 0))
-		if merc.current_hp < cap_hp or merc.current_hp > max_hp or not full_ep:
-			rest_ok = false
-		rest_detail.append("%d/%d cap %d ep %d" % [merc.current_hp, max_hp, cap_hp, merc.current_ep])
-	TestFixtures.check(res, "manager_rest_respite", rest_ok, "hp %s" % ", ".join(rest_detail))
-	var lock_ok: bool = true
-	for merc: MercenaryData in contract_run.living_team():
-		if merc.rest_lockout_kind != "respite" or RestSystem.is_deployable(merc):
-			lock_ok = false
-		var want_until: int = CampaignClock.now() + RestSystem.rest_minutes(merc, RestSystem.RESPITE_MINUTES)
-		if merc.rest_lockout_until != want_until:
-			lock_ok = false
-	TestFixtures.check(res, "manager_rest_lockout", lock_ok,
-		"living %d clock %d" % [contract_run.living_team().size(), CampaignClock.now()])
-
-
-#The CLOCK lines add up to the campaign clock and carry the gap and respite rests.
-static func _check_manager_clock(res: Dictionary, contract_run: ContractRun, events_done: int) -> void:
-	var spans: Dictionary = _manager_clock_spans(contract_run)
-	var clock_sum: int = int(spans["sum"])
-	var gap_lines: int = int(spans["gap_lines"])
-	var gaps_moved: bool = bool(spans["gaps_moved"])
-	var respite_lines: int = int(spans["respite_lines"])
-	var respite_delta: int = int(spans["respite_delta"])
-	var floor_minutes: int = 2 * CampaignClock.TRAVEL_MINUTES + CampaignClock.EVENT_MINUTES * events_done
-	TestFixtures.check(res, "manager_clock",
-		CampaignClock.now() == clock_sum and clock_sum >= floor_minutes,
-		"clock %d sum %d floor %d after %d events" % [CampaignClock.now(), clock_sum, floor_minutes, events_done])
-	TestFixtures.check(res, "manager_clock_gaps",
-		gap_lines == maxi(0, events_done - 1) and gaps_moved,
-		"gap lines %d events %d moved %s" % [gap_lines, events_done, str(gaps_moved)])
-	var primary_ran: bool = false
-	for outcome: Dictionary in contract_run.outcomes:
-		if String(outcome.get("event_type", "")) == "Primary":
-			primary_ran = true
-	var want_respite: bool = primary_ran and not contract_run.living_team().is_empty()
-	var rest_time_delta: int = int(spans["rest_time"])
-	TestFixtures.check(res, "manager_clock_respite",
-		respite_lines == (1 if want_respite else 0)
-		and (not want_respite or (respite_delta >= 1 and respite_delta == rest_time_delta)),
-		"lines %d delta %d rest time %d primary %s" % [respite_lines, respite_delta, rest_time_delta,
-		str(primary_ran)])
-	var gap_at: int = int(spans["gap_at"])
-	TestFixtures.check(res, "manager_between_events_rest",
-		(gap_at >= 0) == (events_done >= 2) and bool(spans["gap_rested"]) == bool(spans["gap_rests"]),
-		"gap line %d rested %s events %d" % [gap_at, str(spans["gap_rested"]), events_done])
-	var back_at: int = int(spans["back_at"])
-	var first_respite: int = int(spans["first_respite"])
-	var primary_rested: bool = contract_run.living_team().is_empty() \
-		or (first_respite >= 0 and back_at >= 0 and first_respite < back_at)
-	TestFixtures.check(res, "manager_primary_respite", primary_rested,
-		"respite line %d travel back %d living %d" % [first_respite, back_at, contract_run.living_team().size()])
-
-
-#Reads the log of a manager run into the clock sums and line positions the clock checks compare.
-static func _manager_clock_spans(contract_run: ContractRun) -> Dictionary:
-	var clock_sum: int = 0
-	var gap_lines: int = 0
-	var gaps_moved: bool = true
-	var respite_lines: int = 0
-	var respite_delta: int = 0
-	for entry: String in contract_run.log_lines:
-		if not entry.begins_with("CLOCK: "):
-			continue
-		var delta: int = _clock_delta(entry)
-		clock_sum += delta
-		if entry.begins_with("CLOCK: between events"):
-			gap_lines += 1
-			if delta < 1:
-				gaps_moved = false
-		elif entry.begins_with("CLOCK: respite "):
-			respite_lines += 1
-			respite_delta = delta
-	#The Military Avoid boost moves rest_recovery until end() reverts it, so the REST TIME line is the witness.
-	var rest_time_delta: int = 0
-	var respite_at: int = ContractFixtures.index_of_prefix(contract_run.log_lines, "CLOCK: respite ")
-	if respite_at >= 0:
-		for i: int in range(respite_at + 1, contract_run.log_lines.size()):
-			var line: String = contract_run.log_lines[i]
-			if line.begins_with("REST TIME: "):
-				rest_time_delta = _rest_time_minutes(line)
-				break
-			if line.begins_with("CLOCK: ") and not _triggered_clock(line, contract_run):
-				break
-	var gap_at: int = ContractFixtures.index_of_prefix(contract_run.log_lines, "CLOCK: between events")
-	var gap_rested: bool = false
-	if gap_at >= 0:
-		for i: int in range(gap_at + 1, contract_run.log_lines.size()):
-			var line: String = contract_run.log_lines[i]
-			if line.begins_with("CLOCK: ") and not _triggered_clock(line, contract_run):
-				break
-			if line.begins_with("REST TIME: ") or line.begins_with("RESPITE: ") or line.begins_with("BREATHER: "):
-				gap_rested = true
-				break
-	return {"sum": clock_sum, "gap_lines": gap_lines, "gaps_moved": gaps_moved,
-		"respite_lines": respite_lines, "respite_delta": respite_delta, "rest_time": rest_time_delta,
-		"gap_at": gap_at, "gap_rests": gap_at >= 0 and contract_run.log_lines[gap_at].contains("("),
-		"gap_rested": gap_rested,
-		"back_at": ContractFixtures.index_of_prefix(contract_run.log_lines, "CLOCK: travel back "),
-		"first_respite": ContractFixtures.index_of_prefix(contract_run.log_lines, "RESPITE: ")}
-
-
 static func _case_log_write(res: Dictionary) -> void:
 	var r := ContractRun.new()
 	r.log_lines.assign(["alpha", "beta"])
@@ -1935,62 +1281,11 @@ static func _case_log_write(res: Dictionary) -> void:
 	TestFixtures.check(res, "log_write_content", text == "alpha\nbeta\n", "text %s" % text.replace("\n", "|"))
 
 
-#Card 844: departure re-prices the shown odds on the settled team and logs both; the boost stays applied once.
-static func _case_departure_odds(res: Dictionary) -> void:
-	var contract: ContractData = ContractGenerator.generate("Military")
-	contract.assigned_primary_event = "Assist with the Skirmish"
-	var team: Array[MercenaryData] = [MercGenerator.generate(0), MercGenerator.generate(1)]
-	var priced: ContractRun = ContractRun.make(contract, team, Callable())
-	priced.odds_model = OddsEstimator.prepare(contract, team)
-	priced.shown_odds = 70
-	ContractManager.depart(priced)
-	TestFixtures.check(res, "departure odds are priced and logged",
-		priced.depart_odds >= 1 and priced.depart_odds <= 99
-		and ContractFixtures.index_of_prefix(priced.log_lines, "CONTRACT ODDS: shown 70%, at departure ") >= 0,
-		"depart %d" % priced.depart_odds)
-	_leave(priced)
-	var plain_team: Array[MercenaryData] = [MercGenerator.generate(2)]
-	var plain: ContractRun = ContractRun.make(ContractGenerator.generate("Military"), plain_team, Callable())
-	ContractManager.depart(plain)
-	TestFixtures.check(res, "no shown odds, no odds line",
-		plain.depart_odds == -1 and ContractFixtures.index_of_prefix(plain.log_lines, "CONTRACT ODDS") < 0,
-		"depart %d" % plain.depart_odds)
-	_leave(plain)
-	var boosted: ContractData = ContractGenerator.generate("Military")
-	boosted.assigned_primary_event = "Assist with the Skirmish"
-	boosted.stat_boosts = {"Combat": 15.0}
-	boosted.circumstance_boosts = {}
-	#A clean probe carries no trait multipliers, so the boosted value stays exact.
-	var probe := MercenaryData.new()
-	probe.merc_name = "DepartProbe"
-	probe.merc_uid = 984401
-	probe.max_stats = {"size": 0, "max_cognition": 8, "max_dexterity": 8, "max_vigor": 8, "max_wile": 8}
-	probe.stats = StatCalculator.calculate_all(probe)
-	var before: float = float(probe.stats.get("combat", 0.0))
-	var boost_team: Array[MercenaryData] = [MercGenerator.generate(3), probe]
-	var boost_run: ContractRun = ContractRun.make(boosted, boost_team, Callable())
-	boost_run.odds_model = OddsEstimator.prepare(boosted, boost_team)
-	boost_run.shown_odds = 50
-	ContractManager.depart(boost_run)
-	var after: float = float(probe.stats.get("combat", 0.0))
-	TestFixtures.check(res, "departure pricing leaves the boost applied once",
-		boost_run.depart_odds >= 1 and absf(after - before * 1.15) < 0.001,
-		"combat %.4f -> %.4f (expected %.4f)" % [before, after, before * 1.15])
-	_leave(boost_run)
-
-
-static func _leave(contract_run: ContractRun) -> void:
-	ContractModifiers.revert(contract_run.modifier_record)
-	for merc: MercenaryData in contract_run.team:
-		merc.on_contract = false
-
-
 static func _case_merc_line(res: Dictionary) -> void:
 	var merc: MercenaryData = MercGenerator.generate(0)
 	var want: String = "%s L%d %s" % [merc.merc_name, int(merc.stats.get("level", 0)), ContractFixtures.trad_name(merc)]
 	TestFixtures.check(res, "merc_line_generated", ContractLog.merc_line(merc) == want, "line %s" % ContractLog.merc_line(merc))
-	var empty := MercenaryData.new()
-	empty.merc_name = "Nobody"
+	var empty: MercenaryData = _stat_merc("Nobody")
 	TestFixtures.check(res, "merc_line_npc", ContractLog.merc_line(empty) == "Nobody L0 NPC", "line %s" % ContractLog.merc_line(empty))
 
 
@@ -2026,192 +1321,6 @@ static func _event_config_warnings(probe: ContractData) -> Array[String]:
 		if text.find("column Event Config: ") >= 0:
 			out.append(text)
 	return out
-
-
-static func _case_manager_end_rest(res: Dictionary) -> void:
-	CampaignClock.reset()
-	var merc: MercenaryData = MercGenerator.generate(0)
-	var max_hp: int = int(merc.stats.get("maximum_hit_points", 0))
-	var max_ep: int = int(merc.stats.get("maximum_endurance_points", 0))
-	var max_mp: int = int(merc.stats.get("maximum_magic_points", 0))
-	merc.current_hp = 1
-	merc.current_ep = 0
-	merc.current_mp = 0
-	merc.excess_hp = 2
-	merc.excess_ep = 1
-	var r := ContractRun.new()
-	GuildRoster.set_roster([merc] as Array[MercenaryData])
-	r.contract = ContractGenerator.generate("Military")
-	r.team.append(merc)
-	ContractManager.end(r)
-	var want_hp: int = maxi(1, _hp_cap(merc))
-	TestFixtures.check(res, "manager_end_respite",
-		max_hp > 0 and merc.current_hp == 1 and merc.current_ep == 0 and merc.current_mp == 0,
-		"hp %d/%d, ep %d/%d, mp %d/%d" % [merc.current_hp, max_hp,
-		merc.current_ep, max_ep, merc.current_mp, max_mp])
-	TestFixtures.check(res, "manager_end_lockout",
-		merc.rest_lockout_kind == "respite" and not RestSystem.is_deployable(merc)
-		and merc.rest_lockout_until == CampaignClock.now()
-		+ RestSystem.rest_minutes(merc, RestSystem.RESPITE_MINUTES),
-		"kind %s until %d clock %d" % [merc.rest_lockout_kind, merc.rest_lockout_until, CampaignClock.now()])
-	var lost_at: int = ContractFixtures.index_of_prefix(r.log_lines, "EXCESS LOST: ")
-	var lost_line: String = r.log_lines[lost_at] if lost_at >= 0 else ""
-	TestFixtures.check(res, "manager_end_excess_cleared",
-		merc.excess_hp == 0 and lost_line.contains("2 ExHP, 1 ExEP") and lost_line.ends_with("(contract return)"),
-		"excess hp %d line %s" % [merc.excess_hp, lost_line])
-	TestFixtures.check(res, "manager_end_travel",
-		CampaignClock.now() == CampaignClock.TRAVEL_MINUTES and not merc.on_contract,
-		"clock %d on contract %s" % [CampaignClock.now(), str(merc.on_contract)])
-	TestFixtures.check(res, "manager_end_no_events",
-		r.verdict == "Failed" and r.reward_paid == 0 and r.contract.status == "Failed",
-		"verdict %s reward %d status %s" % [r.verdict, r.reward_paid, r.contract.status])
-	var solo: Array[MercenaryData] = [merc]
-	CampaignClock.advance_to(merc.rest_lockout_until)
-	var done: Array[String] = RestSystem.complete_due_rests(solo, CampaignClock.now())
-	TestFixtures.check(res, "manager_end_respite_completes",
-		merc.current_hp >= want_hp and merc.current_hp <= maxi(1, max_hp)
-		and merc.current_ep == max_ep and merc.current_mp == max_mp
-		and ContractFixtures.index_of_prefix(done, "RESPITE: ") >= 0,
-		"hp %d want %d, ep %d/%d, mp %d/%d, lines %d" % [merc.current_hp, want_hp,
-		merc.current_ep, max_ep, merc.current_mp, max_mp, done.size()])
-	TestFixtures.check(res, "manager_end_lockout_cleared",
-		merc.rest_lockout_kind == "" and merc.rest_lockout_until == 0
-		and RestSystem.is_deployable(merc),
-		"kind %s until %d" % [merc.rest_lockout_kind, merc.rest_lockout_until])
-
-
-#The gap between two events: a wounded party takes a Respite, a tired one a Breather.
-static func _case_between_events(res: Dictionary) -> void:
-	CampaignClock.reset()
-	var team: Array[MercenaryData] = []
-	for i: int in range(2):
-		var merc: MercenaryData = MercGenerator.generate(i)
-		merc.current_hp = int(merc.stats.get("maximum_hit_points", 0))
-		merc.current_ep = int(merc.stats.get("maximum_endurance_points", 0))
-		team.append(merc)
-	var config: ContractConfig = ContractLibrary.config()
-	team[0].current_hp = 1
-	var wounded := ContractRun.new()
-	wounded.team.assign(team)
-	await ContractManager.between_events(wounded)
-	var want_gap: int = CampaignClock.EVENT_GAP_MINUTES
-	if config.respite_between_events:
-		want_gap = RestSystem.party_rest_minutes(team, RestSystem.RESPITE_MINUTES)
-	TestFixtures.check(res, "between_events_clock", CampaignClock.now() == want_gap,
-		"clock %d want %d" % [CampaignClock.now(), want_gap])
-	var rest_time_at: int = ContractFixtures.index_of_prefix(wounded.log_lines, "REST TIME: respite ")
-	TestFixtures.check(res, "between_events_rest_time",
-		not config.respite_between_events or rest_time_at >= 0,
-		"rest time line %d flag %s" % [rest_time_at, str(config.respite_between_events)])
-	var got_respite: bool = ContractFixtures.index_of_prefix(wounded.log_lines, "RESPITE: ") >= 0
-	TestFixtures.check(res, "between_events_respite", got_respite == config.respite_between_events,
-		"respite line %s flag %s lines %d" % [str(got_respite), str(config.respite_between_events), wounded.log_lines.size()])
-	TestFixtures.check(res, "between_events_hp_topped",
-		not config.respite_between_events or team[0].current_hp >= maxi(1, _hp_cap(team[0])),
-		"hp %d cap %d" % [team[0].current_hp, _hp_cap(team[0])])
-	for merc: MercenaryData in team:
-		merc.current_hp = int(merc.stats.get("maximum_hit_points", 0))
-		merc.current_ep = 0
-	var tired := ContractRun.new()
-	tired.team.assign(team)
-	var wants: bool = false
-	for merc: MercenaryData in team:
-		if RestSystem.wants_breather(merc, ContractManager.urgency_for(tired)):
-			wants = true
-	var before: int = CampaignClock.now()
-	await ContractManager.between_events(tired)
-	var got_breather: bool = ContractFixtures.index_of_prefix(tired.log_lines, "BREATHER: ") >= 0
-	TestFixtures.check(res, "between_events_breather",
-		got_breather == (config.breather_between_events and wants)
-		and ContractFixtures.index_of_prefix(tired.log_lines, "RESPITE: ") < 0,
-		"breather line %s flag %s wants %s" % [str(got_breather), str(config.breather_between_events), str(wants)])
-	var want_breather_gap: int = CampaignClock.EVENT_GAP_MINUTES
-	if config.breather_between_events:
-		want_breather_gap = RestSystem.party_rest_minutes(team, RestSystem.BREATHER_MINUTES)
-	TestFixtures.check(res, "between_events_breather_clock",
-		CampaignClock.now() - before == want_breather_gap,
-		"delta %d want %d" % [CampaignClock.now() - before, want_breather_gap])
-	for merc: MercenaryData in team:
-		merc.current_hp = int(merc.stats.get("maximum_hit_points", 0))
-		merc.current_ep = int(merc.stats.get("maximum_endurance_points", 0))
-	var wet: MercenaryData = team[0]
-	StateCascade.apply_state(wet, ConstStates.DRENCHED)
-	wet.campaign_states[ConstStates.DRENCHED] = CampaignClock.now() + 1
-	var soaked := ContractRun.new()
-	soaked.team.assign(team)
-	await ContractManager.between_events(soaked)
-	TestFixtures.check(res, "between_events_expires_due_states",
-		not ConstStates.has_state(wet, ConstStates.DRENCHED),
-		"states %s" % str(wet.active_states.keys()))
-	var dried: bool = false
-	for line: String in soaked.log_lines:
-		if line.ends_with("dried up."):
-			dried = true
-	TestFixtures.check(res, "between_events_logs_the_expiry", dried,
-		"lines %d drenched %s" % [soaked.log_lines.size(), str(wet.campaign_states.has(ConstStates.DRENCHED))])
-
-
-#The Respite hit-point ceiling for this merc: half of maximum.
-static func _hp_cap(merc: MercenaryData) -> int:
-	var max_hp: int = int(merc.stats.get("maximum_hit_points", 0))
-	return int(floor(float(max_hp) * RestSystem.PARTIAL_CAP))
-
-
-#A "CLOCK: <event> +1 h" line of a triggered event lands inside the rest it interrupted.
-static func _triggered_clock(line: String, contract_run: ContractRun) -> bool:
-	for event_name: String in contract_run.triggered_events:
-		if line.begins_with("CLOCK: %s " % event_name):
-			return true
-	return false
-
-
-#Minutes in a "CLOCK: tag +1 d 2 h -> stamp" line; 0 for a line that does not read as one.
-static func _clock_delta(line: String) -> int:
-	var arrow: int = line.find(" -> ")
-	if arrow < 0:
-		return 0
-	var head: String = line.substr(0, arrow)
-	var plus: int = head.rfind("+")
-	if plus < 0:
-		return 0
-	return _sum_span(head.substr(plus + 1))
-
-
-#Minutes on a "REST TIME: <kind> <span> (...)" line; 0 for a line that does not read as one.
-static func _rest_time_minutes(line: String) -> int:
-	if not line.begins_with("REST TIME: "):
-		return 0
-	var body: String = line.substr(11)
-	var paren: int = body.find(" (")
-	if paren >= 0:
-		body = body.substr(0, paren)
-	var space: int = body.find(" ")
-	if space < 0:
-		return 0
-	return _sum_span(body.substr(space + 1))
-
-
-#Every "<count> <unit>" pair of a compound span such as "8 d 8 h".
-static func _sum_span(span: String) -> int:
-	var parts: PackedStringArray = span.strip_edges().split(" ", false)
-	var total: int = 0
-	var i: int = 0
-	while i + 1 < parts.size():
-		total += _span_minutes(parts[i], parts[i + 1])
-		i += 2
-	return total
-
-
-#Minutes for a CampaignClock.delta_text pair such as "4" and "h".
-static func _span_minutes(count: String, unit: String) -> int:
-	var scale: int = 0
-	if unit == "d":
-		scale = CampaignClock.MINUTES_PER_DAY
-	elif unit == "h":
-		scale = CampaignClock.MINUTES_PER_HOUR
-	elif unit == "min":
-		scale = 1
-	return int(count) * scale
 
 
 #The Cat Style check contract: its "check:" primary, no build warning, Checks.tsv hours and dispatch odds above the floor.

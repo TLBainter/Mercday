@@ -70,11 +70,6 @@ func set_state(ticked: bool, w: float) -> void:
 	PoolPage.set_highlight(self, ticked)
 
 
-func set_disabled(on: bool) -> void:
-	_check.disabled = on
-	_weight.set_editable(is_ticked() and not on)
-
-
 func is_disabled() -> bool:
 	return _check.disabled
 

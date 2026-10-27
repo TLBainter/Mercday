@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 global uniform sampler2D map_prop_atlas : filter_nearest;
 global uniform sampler2D map_prop_light : filter_nearest;
+global uniform sampler2D map_light_map : filter_nearest;
 //World units of sway at the model top.
 uniform float sway_amp = 1.5;
 uniform float rim_r = 0.0;
@@ -19,11 +20,16 @@ const float PROP_SHADE[6] = float[6](1.0, 0.9, 0.96, 0.76, 0.82, 0.98);
 varying flat vec4 v_tag;
 //Atlas rect in texels: x, y origin, z width, w height.
 varying flat vec4 v_rect;
+//Image px of the vertex for the crater test.
+varying vec2 v_img;
+varying float v_wy;
 
 void vertex() {
 	vec4 tag = decode_tag(CUSTOM0);
 	v_tag = tag;
 	v_rect = CUSTOM1;
+	v_img = VERTEX.xz + MAP_PAD;
+	v_wy = VERTEX.y;
 	VERTEX.y += prop_flat_delta(VERTEX) + lift_offset(tag);
 	float sway = float(int(tag.w) >> 4);
 	VERTEX.x += sway / 15.0 * map_wind * sway_amp * UV2.x * sin(TIME * 1.3 + UV2.y);
@@ -47,6 +53,8 @@ void fragment() {
 		rgb = mix(rgb, hc, 0.42 * sh) * mix(1.0, 1.12, sh);
 	}
 	vec4 lt = texelFetch(map_prop_light, tx, 0);
-	bool lit = lt.r > 0.5 && lt.a > 0.5;
-	ALBEDO = srgb_to_linear(lit ? light_emissive(rgb) : day_night(rgb));
+	vec4 lm = texelFetch(map_light_map, clamp_texel(ivec2(floor(v_img * 0.5)), textureSize(map_light_map, 0)), 0);
+	bool lit = lt.r > 0.5 && lt.a > 0.5 && !glow_blocked(v_img, v_tag) && lm.g < 0.998;
+	vec3 base = lit ? light_emissive(rgb, nation) : day_night(rgb);
+	ALBEDO = srgb_to_linear(prop_pool(base, torch_pool(lm, v_wy), tag_face(v_tag), nation));
 }

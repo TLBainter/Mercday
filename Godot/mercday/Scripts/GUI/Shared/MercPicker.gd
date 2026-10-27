@@ -8,7 +8,6 @@ signal picked(uid: int, slot: int)
 signal removed(slot: int)
 
 const PORTRAIT_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/MercPortrait.tscn")
-const NAME_FONT: FontVariation = preload("res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres")
 const ROW_HEIGHT: int = 52
 const PORTRAIT_SIZE: int = 40
 const ROW_PAD_X: float = 6.0
@@ -113,10 +112,6 @@ func row_portrait(index: int) -> MercPortrait:
 	return row.get_node_or_null("Row/Portrait") as MercPortrait
 
 
-func subtitle_text() -> String:
-	return subtitle_label.text
-
-
 func press_row(uid: int) -> void:
 	close()
 	picked.emit(uid, slot)
@@ -198,20 +193,19 @@ func _row_for(view: MercView, fit: float, where: String) -> Button:
 	text.name = "Text"
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_theme_constant_override("separation", 2)
 	body.add_child(text)
 	var name_label := Label.new()
 	name_label.name = "Name"
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.add_theme_font_override("font", NAME_FONT)
+	name_label.add_theme_font_override("font", GuiStyle.SILK_BOLD)
 	name_label.add_theme_font_size_override("font_size", 11)
 	text.add_child(name_label)
 	name_label.text = view.name
 	if show_detail:
 		text.add_child(_line_for(view, where))
+	GuiNodes.ignore_mouse(text)
 	var stars := Stars.new()
 	stars.name = "Stars"
 	stars.ramp = star_ramp
@@ -229,7 +223,6 @@ func _row_for(view: MercView, fit: float, where: String) -> Button:
 func _line_for(view: MercView, where: String) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.name = "Line"
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 5)
 	line.add_child(_piece("Lvl", "LVL %02d" % view.level, GuiColors.CLEAR))
 	line.add_child(_dot())
@@ -247,7 +240,6 @@ func _line_for(view: MercView, where: String) -> HBoxContainer:
 func _piece(node_name: String, text: String, tint: Color) -> Label:
 	var label := Label.new()
 	label.name = node_name
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.theme_type_variation = &"ListSecondaryLabel"
 	label.text = text
 	if tint.a > 0.0:
@@ -260,6 +252,5 @@ func _dot() -> ColorRect:
 	dot.name = "Dot"
 	dot.custom_minimum_size = DOT_SIZE
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.color = GuiColors.MUTED
 	return dot

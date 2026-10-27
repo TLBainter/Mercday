@@ -6,12 +6,12 @@ class_name GuiStyle
 const SILK: FontVariation = preload("res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres")
 const SILK_BOLD: FontVariation = preload("res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres")
 const BODY: FontVariation = preload("res://Resources/GUI/Theme/Fonts/PixelifyRegular.tres")
-const BACKDROP_BOX: StyleBoxFlat = preload("res://Resources/GUI/Theme/BackdropDim.tres")
 const NOTES_SCENE: String = "res://Scenes/GUI/Shared/NotesLabel.tscn"
 #List rows: the edge width and the even content margin of every row box.
 const ROW_EDGE_PX: int = 3
 const ROW_MARGIN: float = 6.0
 const BOX_STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus"]
+const ALL_BOX_STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus", &"disabled"]
 const FONT_STATES: Array[StringName] = [&"font_color", &"font_hover_color", &"font_pressed_color",
 	&"font_focus_color"]
 #One lifted copy per face box, shared, so callers never edit it.
@@ -27,6 +27,16 @@ static func flat(bg: Color, border_px: int = 0, border: Color = GuiColors.CLEAR,
 	box.border_color = border
 	if margin >= 0.0:
 		box.set_content_margin_all(margin)
+	return box
+
+
+#Sets the left and right content margins to x and, when y is given, the top and bottom to y.
+static func pad(box: StyleBoxFlat, x: float, y: float = -1.0) -> StyleBoxFlat:
+	box.content_margin_left = x
+	box.content_margin_right = x
+	if y >= 0.0:
+		box.content_margin_top = y
+		box.content_margin_bottom = y
 	return box
 
 
@@ -48,11 +58,6 @@ static func lifted(box: StyleBoxFlat) -> StyleBoxFlat:
 	return _lifted[box]
 
 
-#The one dim laid behind every modal; shared, so callers never edit it.
-static func backdrop() -> StyleBox:
-	return BACKDROP_BOX
-
-
 #Gives a themed panel its own copy of the theme panel box with an even content margin; -1 keeps the border width.
 static func pad_panel(panel: Control, margin: float) -> void:
 	var base: StyleBoxFlat = panel.get_theme_stylebox(&"panel") as StyleBoxFlat
@@ -63,11 +68,19 @@ static func pad_panel(panel: Control, margin: float) -> void:
 	panel.add_theme_stylebox_override(&"panel", padded)
 
 
-static func label(text: String, font: Font, size: int, color: Color) -> Label:
+static func label(text: String, font: Font, size: int, color: Color, node_name: String = "") -> Label:
 	var made: Label = Label.new()
 	made.text = text
+	if node_name != "":
+		made.name = node_name
 	paint(made, font, size, color)
 	return made
+
+
+#The same margin on all four sides of a MarginContainer.
+static func margins(box: MarginContainer, px: int) -> void:
+	for side: StringName in [&"margin_left", &"margin_top", &"margin_right", &"margin_bottom"]:
+		box.add_theme_constant_override(side, px)
 
 
 #Sets the font, size and colour overrides of a Label or a Button in one call.
@@ -124,12 +137,7 @@ static func notes(amount: int, size: int, color: Color) -> NotesLabel:
 #One stat cell of a card or a dialog: a small caption over a value node.
 static func stat_cell(caption: String, value: Control, bg: Color = GuiColors.ROW_HOVER) -> PanelContainer:
 	var box: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = flat(bg)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
-	box.add_theme_stylebox_override("panel", style)
+	box.add_theme_stylebox_override("panel", pad(flat(bg), 10.0, 8.0))
 	var col: VBoxContainer = vbox(2)
 	col.add_child(label(caption, SILK, 8, GuiColors.SKY))
 	col.add_child(value)
@@ -166,3 +174,11 @@ static func set_all_boxes(target: Control, box: StyleBox, states: Array[StringNa
 static func set_all_font_colors(target: Control, color: Color, keys: Array[StringName] = FONT_STATES) -> void:
 	for key: StringName in keys:
 		target.add_theme_color_override(key, color)
+
+
+#One px diagonal lines every step px across a box of size at the target's origin, rising to the right.
+static func draw_hatch(target: CanvasItem, size: Vector2, color: Color, step: float) -> void:
+	var x: float = -size.y
+	while x < size.x:
+		target.draw_line(Vector2(x, size.y), Vector2(x + size.y, 0.0), color, 1.0)
+		x += step

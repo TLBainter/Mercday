@@ -6,7 +6,7 @@ static func _melee_in_reach(merc: MercenaryData, ctx: Dictionary, weapon: Weapon
 	var enemies: Array = ctx.get("enemies", [])
 	if state == null or enemies.is_empty():
 		return false
-	var stop := weapon.melee_range if weapon != null else 1
+	var stop := WeaponEvaluator.melee_reach_for(merc, weapon)
 	var move_tgt: MercenaryData = ctx.get("current_target") as MercenaryData
 	if move_tgt == null or not enemies.has(move_tgt):
 		for e: MercenaryData in enemies:
@@ -26,11 +26,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		var throw_acc := ThrownWeaponRules.compute_thrown_accuracy(merc)
 		var melee_acc := float(merc.stats.get("melee_accuracy", 50.0))
 		var throw_dominant := melee_acc > 0.0 and throw_acc >= melee_acc * 1.5
-		var has_backup := false
-		for inv_e: Dictionary in merc.inventory:
-			if inv_e.get("type") == "weapon":
-				has_backup = true
-				break
+		var has_backup := not merc.inventory_weapons().is_empty()
 		var disarm_penalty := 0.0 if has_backup else 0.5
 		var throw_avg := WeaponEvaluator.parse_formula_for_avg(weapon.damage_formula_1)
 		var expected_dmg := clampf(throw_acc / 100.0, 0.01, 1.0) * throw_avg

@@ -1,12 +1,11 @@
 class_name CitySpawns
 
 #City spawns: two opposite map sides, one disc zone per team, plus the upper windows a ranged
-#merc may hold. Runs before CityAccess.build, so it reads only the pure helpers of CityAccess.
+#merc may hold. Runs before CityAccess.build, so it reads only the ground floods of CityGrid.
 
 const MAX_TRIES := 8
 const SNAP_RADIUS := 6
 const MIN_OUTDOOR := 8
-const DIRS4: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 
 
 #Picks both centres and zones, writes them on area and fills area.city["spawn"].
@@ -18,7 +17,7 @@ static func build(area: BattlefieldArea, ctx: GenerationContext) -> void:
 	area.spawn_radius = maxf(area.spawn_radius, sqrt(float(area.width * area.length)) / 12.0)
 	var side_a: int = randi() % 4
 	var side_b: int = side_a ^ 1
-	var ground: PackedByteArray = CityAccess.flood(area, CityAccess.main_start(area), false)
+	var ground: PackedByteArray = CityGrid.flood(area, CityGrid.main_start(area), false)
 	var pick_a: Dictionary = _pick_side(area, side_a, ground, team)
 	var pick_b: Dictionary = _pick_side(area, side_b, ground, team)
 	area.spawn_center_a = pick_a["center"] as Vector2i
@@ -46,8 +45,6 @@ static func build(area: BattlefieldArea, ctx: GenerationContext) -> void:
 #The zone cells of a team that lie on open outdoor ground; the on-foot placement stays inside it.
 static func outdoor_zone(area: BattlefieldArea, team: int) -> Dictionary:
 	var out: Dictionary = {}
-	if area == null:
-		return out
 	for key: Variant in _zone_of(area, team).keys():
 		var cell: Vector2i = key as Vector2i
 		if CityAccess.is_ground(area, cell):
@@ -58,8 +55,6 @@ static func outdoor_zone(area: BattlefieldArea, team: int) -> Dictionary:
 #Sorted ids of every building with at least one cell inside the team's zone.
 static func open_buildings(area: BattlefieldArea, team: int) -> Array[int]:
 	var out: Array[int] = []
-	if area == null:
-		return out
 	var seen: Dictionary = {}
 	for key: Variant in _zone_of(area, team).keys():
 		var id: int = int(area.building_id_at.get(key as Vector2i, -1))
@@ -74,13 +69,9 @@ static func open_buildings(area: BattlefieldArea, team: int) -> Array[int]:
 #Upper-floor cells behind a window that faces the enemy side, best first; no RNG.
 static func window_posts(area: BattlefieldArea, team: int) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
-	if area == null:
-		return out
 	var enemy: Vector2i = area.spawn_center_a if team == 1 else area.spawn_center_b
 	var rows: Array[Array] = []
 	for id: int in open_buildings(area, team):
-		if id < 0 or id >= area.buildings.size():
-			continue
 		var rec: Dictionary = area.buildings[id]
 		var rect: Rect2i = rec.get("rect", Rect2i())
 		for fl: int in (rec.get("floors", []) as Array):
@@ -113,13 +104,11 @@ static func window_posts(area: BattlefieldArea, team: int) -> Array[Vector3i]:
 #Open roof footing on a building in the team's zone, highest and nearest the enemy first; no RNG.
 static func roof_posts(area: BattlefieldArea, team: int) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
-	if area == null or area.roof_cells.is_empty():
+	if area.roof_cells.is_empty():
 		return out
 	var enemy: Vector2i = area.spawn_center_a if team == 1 else area.spawn_center_b
 	var rows: Array[Array] = []
 	for id: int in open_buildings(area, team):
-		if id < 0 or id >= area.buildings.size():
-			continue
 		var rect: Rect2i = (area.buildings[id] as Dictionary).get("rect", Rect2i())
 		for y: int in range(rect.position.y, rect.end.y):
 			for x: int in range(rect.position.x, rect.end.x):
@@ -204,7 +193,7 @@ static func _zone_of(area: BattlefieldArea, team: int) -> Dictionary:
 
 #The 4-neighbour of a window that the same building owns on that floor and nothing blocks.
 static func _inside_cell(area: BattlefieldArea, id: int, win: Vector2i, fl: int) -> Vector2i:
-	for d: Vector2i in DIRS4:
+	for d: Vector2i in CityGrid.DIRS4:
 		var nb := Vector2i(win.x + d.x, win.y + d.y)
 		if not area.in_bounds_xy(nb.x, nb.y):
 			continue

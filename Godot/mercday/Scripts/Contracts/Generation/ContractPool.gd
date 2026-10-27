@@ -1,6 +1,6 @@
 class_name ContractPool
 extends RefCounted
-#Generated contracts held off the board until the roster has room; unbounded (proposal 5.16).
+#Generated contracts held off the board until the roster has room; unbounded.
 
 var entries: Array[BoardEntry] = []
 
@@ -21,13 +21,6 @@ func issuer_ids() -> Array[int]:
 	var out: Array[int] = []
 	for entry: BoardEntry in entries:
 		out.append(entry.issuer_id)
-	return out
-
-
-func types() -> Array[String]:
-	var out: Array[String] = []
-	for entry: BoardEntry in entries:
-		out.append(entry.contract_type())
 	return out
 
 
@@ -56,6 +49,8 @@ func return_rejected(posting: BoardEntry, face_before: int, now: int) -> BoardEn
 	entry.posted_minute = posting.posted_minute
 	entry.expires_minute = posting.expires_minute
 	entry.distance_km = posting.distance_km
+	entry.resolved_location = posting.resolved_location.copy() if posting.resolved_location != null else null
+	entry.mode_minutes = posting.mode_minutes.duplicate()
 	entry.completion_hours = posting.completion_hours
 	entry.issuer = posting.issuer
 	entry.issuer_type = posting.issuer_type

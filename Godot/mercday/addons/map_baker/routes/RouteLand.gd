@@ -1,7 +1,7 @@
 @tool
 class_name RouteLand extends RefCounted
 
-#Per-block land class and tone from the source land image, the trail colour groups and the final-levels helper.
+#Per-block land class and tone from the source land image, trail colour groups, the final-levels helper and the trail carve bit.
 
 const GROUPS: int = 7
 const NO_GROUP: int = 255
@@ -86,3 +86,12 @@ static func _group_of(cname: String) -> int:
 			if low.contains(part):
 				return GROUP_OF[i]
 	return 0
+
+
+static func mark_carve(lv: PackedByteArray, trail: PackedByteArray, width: int, rect: Rect2i, pad: int) -> void:
+	var pw: int = rect.size.x + 2 * pad
+	for i: int in lv.size():
+		var x: int = rect.position.x - pad + i % pw
+		var j: int = (rect.position.y - pad + i / pw) * width + x
+		if x >= 0 and x < width and j >= 0 and j < trail.size() and trail[j] != 0 and lv[i] >= MapConst.LEVEL_SHORE:
+			lv[i] |= MapConst.TRAIL_BIT if lv[i] < MapConst.POND_BIT else 0

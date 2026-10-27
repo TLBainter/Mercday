@@ -1,7 +1,7 @@
 @tool
 class_name BakeSettlementFlatten extends MapBakeStep
 
-#Plot flatten (MC:1040-1042, D24, D25): settle_level = level + 1 on mound cells, then on every plot over them.
+#Plot flatten: settle_level = level + 1 on mound cells, then on every plot over them.
 #Plots run forts first, then town buildings in site order, then standalone stations.
 
 const STAGE := 4
@@ -10,8 +10,6 @@ const RH: int = SettlementGrid.RH
 const FORT_PLOTS: PackedStringArray = ["temple", "landmark", "castle"]
 
 func _init() -> void:
-	step_name = &"BakeSettlementFlatten"
-	stage = STAGE
 	inputs = PackedStringArray(["settle_layout", "block_level", "mound_level", "fort_layout"])
 	outputs = PackedStringArray(["settle_level"])
 
@@ -53,7 +51,7 @@ static func plot_level(levels: PackedInt32Array, low: bool) -> int:
 	return s[0] if low else s[s.size() >> 1]
 
 #Plot rect x - px .. x + px, z - pb .. z; a cell an earlier plot wrote changes only inside this plot's footprint.
-#Water and sea bed cells are never written (MC:510); a plot with no land writes nothing (MC:1041).
+#Water and sea bed cells are never written; a plot with no land writes nothing.
 static func _flatten(p: Dictionary, base: PackedByteArray, out: PackedByteArray, written: PackedByteArray) -> void:
 	var x: float = float(p["x"])
 	var z: float = float(p["z"])

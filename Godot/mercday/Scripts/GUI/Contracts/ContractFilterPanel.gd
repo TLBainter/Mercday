@@ -7,8 +7,7 @@ class_name ContractFilterPanel extends DropPanel
 
 signal filters_changed(filter: Dictionary)
 
-#One row per option: where it sits under Statuses and the filter key it writes. The key doubles as
-#the name of the export that mirrors it.
+#One row per option: where it sits under Statuses and the filter key it writes.
 const OPTIONS: Array[Dictionary] = [
 	{"node": "Available", "key": "show_available"},
 	{"node": "Active", "key": "show_active"},
@@ -22,35 +21,6 @@ const DIFFICULTY_STEP: float = 0.5
 const RANGE_KEYS: Array[String] = ["difficulty_min", "difficulty_max", "reward_min",
 	"reward_max", "max_distance"]
 
-@export var show_available: bool = true:
-	set(value):
-		show_available = value
-		_push("show_available")
-@export var show_active: bool = false:
-	set(value):
-		show_active = value
-		_push("show_active")
-@export var show_completed: bool = false:
-	set(value):
-		show_completed = value
-		_push("show_completed")
-@export var show_failed: bool = false:
-	set(value):
-		show_failed = value
-		_push("show_failed")
-@export var show_unclaimed: bool = true:
-	set(value):
-		show_unclaimed = value
-		_push("show_unclaimed")
-@export var show_rejected: bool = false:
-	set(value):
-		show_rejected = value
-		_push("show_rejected")
-@export var show_expired: bool = false:
-	set(value):
-		show_expired = value
-		_push("show_expired")
-
 @onready var statuses: VBoxContainer = $Rows/Statuses
 @onready var difficulty: DualSlider = $Rows/Difficulty/Slider
 @onready var reward: DualSlider = $Rows/Reward/Slider
@@ -61,6 +31,8 @@ const RANGE_KEYS: Array[String] = ["difficulty_min", "difficulty_max", "reward_m
 @onready var reset_button: Button = $Rows/Reset
 
 var caps: Dictionary = ContractList.default_filter()
+#Each status option's tick, by filter key.
+var shown: Dictionary = ContractList.DEFAULT_SHOWN.duplicate()
 var _quiet: bool = false
 
 
@@ -72,7 +44,7 @@ func _ready() -> void:
 		var row: FilterCheckRow = row_of(key)
 		if row == null:
 			continue
-		row.on = bool(get(key))
+		row.on = is_shown(key)
 		row.toggled.connect(_on_row_toggled.bind(key))
 	difficulty.range_changed.connect(_on_slider_changed.unbind(2))
 	reward.range_changed.connect(_on_slider_changed.unbind(2))
@@ -112,8 +84,17 @@ func flags() -> Dictionary:
 	var out: Dictionary = {}
 	for option: Dictionary in OPTIONS:
 		var key: String = str(option["key"])
-		out[key] = bool(get(key))
+		out[key] = is_shown(key)
 	return out
+
+
+func is_shown(key: String) -> bool:
+	return bool(shown.get(key, false))
+
+
+func set_shown(key: String, on: bool) -> void:
+	shown[key] = on
+	_push(key)
 
 
 func set_filter(new_filter: Dictionary) -> void:
@@ -156,10 +137,10 @@ func _apply(values: Dictionary) -> void:
 	for option: Dictionary in OPTIONS:
 		var key: String = str(option["key"])
 		if values.has(key):
-			set(key, bool(values[key]))
-	_set_track(difficulty, 5.0, DIFFICULTY_STEP)
+			set_shown(key, bool(values[key]))
+	_set_track(difficulty, ContractList.DIFFICULTY_MAX, DIFFICULTY_STEP)
 	difficulty.set_range_silent(float(values.get("difficulty_min", 0.0)),
-		float(values.get("difficulty_max", 5.0)))
+		float(values.get("difficulty_max", ContractList.DIFFICULTY_MAX)))
 	_set_track(reward, float(caps["reward_max"]), 1.0)
 	reward.set_range_silent(float(values.get("reward_min", 0)),
 		float(values.get("reward_max", caps["reward_max"])))
@@ -190,8 +171,9 @@ func _on_cap(key: String, pick: float, cap: float) -> bool:
 #Every pick pulled inside the caps the board allows, so a stale filter never hides everything.
 func _clamped(values: Dictionary) -> Dictionary:
 	var out: Dictionary = values.duplicate()
-	out["difficulty_min"] = clampf(float(values.get("difficulty_min", 0.0)), 0.0, 5.0)
-	out["difficulty_max"] = clampf(float(values.get("difficulty_max", 5.0)), 0.0, 5.0)
+	var top: float = ContractList.DIFFICULTY_MAX
+	out["difficulty_min"] = clampf(float(values.get("difficulty_min", 0.0)), 0.0, top)
+	out["difficulty_max"] = clampf(float(values.get("difficulty_max", top)), 0.0, top)
 	out["reward_min"] = clampi(int(values.get("reward_min", 0)), 0, int(caps["reward_max"]))
 	out["reward_max"] = clampi(int(values.get("reward_max", caps["reward_max"])), 0,
 		int(caps["reward_max"]))
@@ -205,13 +187,13 @@ func _push(key: String) -> void:
 		return
 	var row: FilterCheckRow = row_of(key)
 	if row != null:
-		row.on = bool(get(key))
+		row.on = is_shown(key)
 
 
 func _on_row_toggled(on: bool, key: String) -> void:
-	if bool(get(key)) == on:
+	if is_shown(key) == on:
 		return
-	set(key, on)
+	set_shown(key, on)
 	_emit()
 
 

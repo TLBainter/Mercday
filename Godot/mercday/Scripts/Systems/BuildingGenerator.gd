@@ -100,43 +100,43 @@ static func _build_perimeter(area: BattlefieldArea, tl: Vector2i, outer_w: int, 
 	var wall_data: ObstacleData = DataManager.get_obstacle_by_name("Wall")
 	var wall_size: int = maxi(1, ceili(template.size_z))
 
+	var perim: Array[Vector2i] = []
+	for bx: int in range(outer_w):
+		for by: int in range(outer_h):
+			var cell: Vector2i = tl + Vector2i(bx, by)
+			if bx == 0 or bx == outer_w - 1 or by == 0 or by == outer_h - 1:
+				perim.append(cell)
+			else:
+				area.building_interiors[cell] = true
+
 	var window_data: ObstacleData = DataManager.get_obstacle_by_name("Window")
 	var window_positions: Dictionary = {}
 	if window_data != null:
 		var candidates: Array[Vector2i] = []
-		for bx: int in range(outer_w):
-			for by: int in range(outer_h):
-				var cell := tl + Vector2i(bx, by)
-				var is_perim := (bx == 0 or bx == outer_w - 1 or by == 0 or by == outer_h - 1)
-				if not is_perim or door_positions.has(cell):
-					continue
-				var adj_door := false
-				for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-					if door_positions.has(cell + dir):
-						adj_door = true
-						break
-				if not adj_door:
-					candidates.append(cell)
+		for cell: Vector2i in perim:
+			if door_positions.has(cell):
+				continue
+			var adj_door := false
+			for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if door_positions.has(cell + dir):
+					adj_door = true
+					break
+			if not adj_door:
+				candidates.append(cell)
 		candidates.shuffle()
 		var num_windows: int = randi_range(1, maxi(1, int(candidates.size() / 6.0)))
 		for i: int in range(mini(num_windows, candidates.size())):
 			window_positions[candidates[i]] = true
 
-	for bx: int in range(outer_w):
-		for by: int in range(outer_h):
-			var cell: Vector2i = tl + Vector2i(bx, by)
-			var is_perim: bool = (bx == 0 or bx == outer_w - 1 or by == 0 or by == outer_h - 1)
-			if is_perim:
-				if door_positions.has(cell):
-					_add_perimeter_obstacle(area, cell, 2, DataManager.door_data(), "door",
-						wall_height, {OpenCloseState.KEY: false})
-				elif window_positions.has(cell):
-					_add_perimeter_obstacle(area, cell, 2, window_data, "window", wall_height, {})
-				else:
-					_add_perimeter_obstacle(area, cell, wall_size, wall_data, "wall",
-						wall_height, {})
-			else:
-				area.building_interiors[cell] = true
+	for cell: Vector2i in perim:
+		if door_positions.has(cell):
+			_add_perimeter_obstacle(area, cell, 2, DataManager.door_data(), "door",
+				wall_height, {OpenCloseState.KEY: false})
+		elif window_positions.has(cell):
+			_add_perimeter_obstacle(area, cell, 2, window_data, "window", wall_height, {})
+		else:
+			_add_perimeter_obstacle(area, cell, wall_size, wall_data, "wall",
+				wall_height, {})
 
 
 #Copies of the four area tables a rejected building has to give back.

@@ -189,11 +189,9 @@ static func _randomize_starting_draw(merc: MercenaryData) -> void:
 	var all_weapons: Array[WeaponData] = []
 	if merc.equipped_weapon != null:
 		all_weapons.append(merc.equipped_weapon)
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type") == "weapon":
-			var w: WeaponData = entry.get("data")
-			if w != null and not all_weapons.has(w):
-				all_weapons.append(w)
+	for w: WeaponData in merc.inventory_weapons():
+		if not all_weapons.has(w):
+			all_weapons.append(w)
 
 	if all_weapons.is_empty():
 		merc.weapon_drawn = false
@@ -240,12 +238,10 @@ static func _reset_starting_ammo(merc: MercenaryData) -> void:
 	if merc.equipped_weapon != null and merc.equipped_weapon.is_ranged:
 		ranged_w = merc.equipped_weapon
 	if ranged_w == null:
-		for entry: Dictionary in merc.inventory:
-			if entry.get("type") == "weapon":
-				var w: WeaponData = entry.get("data")
-				if w != null and w.is_ranged:
-					ranged_w = w
-					break
+		for w: WeaponData in merc.inventory_weapons():
+			if w.is_ranged:
+				ranged_w = w
+				break
 	merc.ammo_loaded = 0
 	merc.ammo_loaded_type = ""
 	merc.ammo_inventory = {}
@@ -418,6 +414,11 @@ func get_enemies(merc: MercenaryData) -> Array[MercenaryData]:
 	return result
 
 
+#A merc missing from the team index counts as an opponent of every merc.
+func are_opponents(a: MercenaryData, b: MercenaryData) -> bool:
+	return int(_merc_team_index.get(a, -1)) != int(_merc_team_index.get(b, -2))
+
+
 func get_allies(merc: MercenaryData) -> Array[MercenaryData]:
 	var i: int = _merc_team_index.get(merc, -1)
 	if i < 0:
@@ -453,7 +454,7 @@ func learn_token(observer: MercenaryData, target: MercenaryData, token: String) 
 
 #Records a passive state immunity the observer just saw; state-granted immunities are not recorded.
 func learn_state_immunity(observer: MercenaryData, target: MercenaryData, state_name: String) -> void:
-	if ConstStates.immune_source(target, state_name) != "passive":
+	if StateEffects.immune_source(target, state_name) != "passive":
 		return
 	learn_token(observer, target, "immune:" + StateTokens.normalize_token(state_name))
 
@@ -598,15 +599,23 @@ func ally_passable_3d(merc: MercenaryData) -> Dictionary:
 	if turn_ally_passable.has(merc):
 		return turn_ally_passable[merc] as Dictionary
 	var result: Dictionary = {}
+	for cell: Vector3i in passable_ally_cells(merc):
+		result[cell] = true
+	result.merge(nav_passable_3d())
+	turn_ally_passable[merc] = result
+	return result
+
+
+#Cells of merc's living, placed allies that are not deposed; merc may walk through them.
+func passable_ally_cells(merc: MercenaryData) -> Array[Vector3i]:
+	var cells: Array[Vector3i] = []
 	for ally: MercenaryData in get_allies(merc):
 		if not _is_alive(ally) or ConstStates.has_state(ally, ConstStates.DEPOSED):
 			continue
 		if not positions.has(ally):
 			continue
-		result[pos3(ally)] = true
-	result.merge(nav_passable_3d())
-	turn_ally_passable[merc] = result
-	return result
+		cells.append(pos3(ally))
+	return cells
 
 
 #Carved exterior corridor cells as floor 0 nodes; interior corridor cells are 2D across floors, so none there.
@@ -699,7 +708,7 @@ func path_distance_to(a: MercenaryData, b: MercenaryData) -> int:
 	var key := "%d|%d" % [a.get_instance_id(), b.get_instance_id()]
 	if turn_path_dist.has(key):
 		return turn_path_dist[key] as int
-	var path := Pathfinder.find_path(pos3(a), pos3(b), battlefield, ally_passable_3d(a), 1.0, PathTargeter.is_flying(a), true, int(a.stats.get("size", 1)), get_height(a))
+	var path := Pathfinder.find_path(pos3(a), pos3(b), battlefield, ally_passable_3d(a), 1.0, a.is_flying(), true, int(a.stats.get("size", 1)), get_height(a))
 	var result := 9999 if path.is_empty() else path.size() - 1
 	turn_path_dist[key] = result
 	return result
@@ -750,7 +759,7 @@ func record_damage_dealt(attacker: MercenaryData, target: MercenaryData, amount:
 	damage_dealt_this_round[attacker][target] = damage_dealt_this_round[attacker].get(target, 0) + amount
 	if attacker == target:
 		return
-	if int(_merc_team_index.get(attacker, -1)) == int(_merc_team_index.get(target, -2)):
+	if not are_opponents(attacker, target):
 		return
 	if not damage_dealt_total.has(attacker):
 		damage_dealt_total[attacker] = {}
@@ -774,10 +783,6 @@ func is_battle_over() -> bool:
 	return false
 
 
-func get_dropped_weapons_at(pos: Vector2i, floor_num: int = -1) -> Array:
-	return DroppedItemStore.get_dropped_weapons_at(self, pos, floor_num)
-
-
 func is_position_occupied(pos: Vector2i, exclude_merc: MercenaryData, floor_num: int) -> bool:
 	for m: MercenaryData in positions.keys():
 		if m == exclude_merc:
@@ -789,6 +794,10 @@ func is_position_occupied(pos: Vector2i, exclude_merc: MercenaryData, floor_num:
 		if positions[m] == pos:
 			return true
 	return false
+
+
+func set_winner(team: int) -> void:
+	_cached_winner = team
 
 
 func get_winner() -> int:

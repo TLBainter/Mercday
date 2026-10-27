@@ -7,7 +7,7 @@ class_name StateCascade
 static func apply_state(merc: MercenaryData, state_name: String, source: MercenaryData = null,
 		root: String = "", origin: String = "", removal: Array[String] = [],
 		chosen: bool = false) -> bool:
-	if root == "" and not chosen and ConstStates.is_immune(merc, state_name):
+	if root == "" and not chosen and StateEffects.is_immune(merc, state_name):
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("STATE IMMUNE: %s %s" % [merc.merc_name, state_name])
 		return false
@@ -71,20 +71,11 @@ static func removal_verbs(state_name: String) -> Array[String]:
 	return out
 
 
-#The removal verbs an "until:<verb>" tail stands for; [] when the verb is not one of ConstStates.UNTIL_VERBS.
+#The removal verbs an "until:<verb>" tail stands for; [] when the verb is not a ConstStates.UNTIL_REMOVAL key.
 static func until_removal(verb: String) -> Array[String]:
 	var out: Array[String] = []
-	if verb == "respite":
-		out.append("respite")
-	elif verb == "furlough":
-		out.append("furlough")
-	elif verb == "none":
-		out.append("cause")
+	out.assign(ConstStates.UNTIL_REMOVAL.get(verb, []))
 	return out
-
-
-static func rest_removable(merc: MercenaryData, state_name: String, verb: String) -> bool:
-	return ConstStates.has_state(merc, state_name) and StateSources.held_reason(merc, state_name, verb) == ""
 
 
 #Ends what a rest of this verb may end: the newest free tier of a stacking state, else the whole state.
@@ -197,13 +188,8 @@ static func _remove_cascade(merc: MercenaryData, state_name: String, result: Dic
 
 
 static func reduce_state(merc: MercenaryData, state_name: String) -> void:
-	if state_name in ConstStates.STACKING_STATES:
-		if _decrement_stack(merc, state_name):
-			StateSources.pop_source(merc, state_name)
-	elif ConstStates.get_count(merc, state_name) <= 1:
-		remove_state(merc, state_name)
-	else:
-		merc.active_states.erase(state_name)
+	if _decrement_stack(merc, state_name):
+		StateSources.pop_source(merc, state_name)
 
 
 #Takes one tier off a stacking state, or removes it at the last tier; true when tiers remain.

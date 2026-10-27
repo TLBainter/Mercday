@@ -1,7 +1,6 @@
 class_name ActionDispatcher
 
 const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 const INJECTION_POINTS: Dictionary = {
 	40: "pre_move",
@@ -67,9 +66,9 @@ static func cheapest_action_cost(merc: MercenaryData, state: BattleState) -> int
 			var base_cost := action.ap_cost
 			match action.ap_cost_mode:
 				"attack_base":
-					base_cost = _CONFIG.attack_base_ap
+					base_cost = AutoBattle.ATTACK_BASE_AP
 				"move_base":
-					base_cost = _CONFIG.move_base_ap
+					base_cost = AutoBattle.MOVE_BASE_AP
 			if base_cost <= 0:
 				continue
 			var cost := state.move_cost(merc, action.action_name, base_cost) if action.ap_cost_mode == "move_base" \
@@ -90,7 +89,7 @@ static func cheapest_action_cost(merc: MercenaryData, state: BattleState) -> int
 	return cheapest
 
 
-#D4: every action row of the held weapon is scored; the best feasible one comes back with its score.
+#Every action row of the held weapon is scored; the best feasible one comes back with its score.
 #can_attack false means no plain attack is open this turn, so one wile target is enough.
 static func choose_perk_action(merc: MercenaryData, target: MercenaryData, state: BattleState,
 		can_attack: bool = true) -> Dictionary:
@@ -142,20 +141,14 @@ static func _holstered_draw_actions(merc: MercenaryData) -> Array[TraitData]:
 	return result
 
 
-#Auto-Rifle Bully spend: 5 rounds per target, at most 15, always leaving 5 in the magazine.
-static func bully_bullets(ammo_loaded: int, target_count: int) -> int:
-	var spare := int(float(ammo_loaded - 5) / 5.0) * 5
-	return mini(spare, mini(5 * maxi(1, target_count), 15))
-
-
 #What a wile action needs past its AP: the once-per-combat mark, ammo, a payable draw and targets.
 static func _wile_action_ready(merc: MercenaryData, perk: TraitData, spec: Dictionary,
 		ap_cost: int, state: BattleState, min_targets: int) -> bool:
 	if int(spec["radius"]) <= 0 or int(spec["trial"]) <= 0 or str(spec["duration"]) == "":
 		return false
-	if bool(spec["once"]) and bool(merc.active_states.get(perk_used_key(perk), false)):
+	if bool(spec["once"]) and bool(merc.active_states.get(PerkActionExecutor.perk_used_key(perk), false)):
 		return false
-	if bool(spec["spend_ammo"]) and bully_bullets(merc.ammo_loaded, 1) < 5:
+	if bool(spec["spend_ammo"]) and PerkActionExecutor.bully_bullets(merc.ammo_loaded, 1) < 5:
 		return false
 	var extra_ap := 0
 	if bool(spec["on_draw"]) and not merc.weapon_drawn:
@@ -168,10 +161,6 @@ static func _wile_action_ready(merc: MercenaryData, perk: TraitData, spec: Dicti
 	if not state.can_afford(merc, ap_cost + extra_ap):
 		return false
 	return PerkActionExecutor.wile_targets(merc, spec, state).size() >= min_targets
-
-
-static func perk_used_key(perk: TraitData) -> String:
-	return "perk_used_" + perk.trait_name
 
 
 static func build_decision_snapshot(
@@ -204,7 +193,6 @@ static func build_decision_snapshot(
 		"movement_blocked": ctx.get("movement_blocked", false),
 		"hp_below_half": merc.current_hp <= max_hp * 0.5,
 		"seeking_mode": ctx.get("seeking_mode", false),
-		"no_valid_targets": valid_targets.is_empty(),
 	}
 
 
@@ -238,13 +226,13 @@ static func _run_pre_move_injection(
 	if not reload_inj.is_empty():
 		return reload_inj
 	if not weapon_action_taken:
-		var wp := WeaponSwapDecider.decide_action(merc, enemies, state, _CONFIG.attack_base_ap, movement_blocked)
+		var wp := WeaponSwapDecider.decide_action(merc, enemies, state, AutoBattle.ATTACK_BASE_AP, movement_blocked)
 		if wp["type"] != "none":
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("INJECTED [%s]: %s (weapon action, pre-40)" % [
 					str(wp.get("action_name", wp["type"])), merc.merc_name])
 			return wp
-		var pu := PickupDecision.decide_pickup_action(merc, enemies, state, _CONFIG.attack_base_ap, _CONFIG.move_base_ap)
+		var pu := PickupDecision.decide_pickup_action(merc, enemies, state, AutoBattle.ATTACK_BASE_AP, AutoBattle.MOVE_BASE_AP)
 		if pu["type"] != "none":
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("INJECTED [%s]: %s -> %s" % [
@@ -252,7 +240,8 @@ static func _run_pre_move_injection(
 					str(pu.get("weapon_pos", pu.get("weapon_entry", {}).get("weapon", "")))])
 			return pu
 	if not movement_blocked and not desperate and state.battlefield != null and valid_targets.is_empty():
-		var bfw := BreakForWeaponDecision.decide_break_for_weapon(merc, enemies, state, _CONFIG.attack_base_ap, _CONFIG.move_base_ap)
+		var bfw := BreakForWeaponDecision.decide_break_for_weapon(
+				merc, enemies, state, AutoBattle.ATTACK_BASE_AP, AutoBattle.MOVE_BASE_AP)
 		if bfw["type"] != "none":
 			return bfw
 	return {"type": "none"}
@@ -357,7 +346,7 @@ static func choose_from_action_set(
 		"seeking_mode": (state.no_target_turns.get(merc, 0) as int) >= 1,
 		"seeking_failed": seeking_failed,
 		"blocked_targets": blocked_targets,
-		"attack_base_ap": _CONFIG.attack_base_ap, "move_base_ap": _CONFIG.move_base_ap
+		"attack_base_ap": AutoBattle.ATTACK_BASE_AP, "move_base_ap": AutoBattle.MOVE_BASE_AP
 	}
 	var snap := build_decision_snapshot(merc, enemies, valid_targets, state, ctx)
 
@@ -372,7 +361,7 @@ static func choose_from_action_set(
 		return repair_now
 
 	if valid_targets.is_empty() and not CaveInSystem.dig_target(merc, state).is_empty() \
-			and state.can_afford(merc, state.get_cost(merc, "attack_obstacle", _CONFIG.attack_base_ap)):
+			and state.can_afford(merc, state.get_cost(merc, "attack_obstacle", AutoBattle.ATTACK_BASE_AP)):
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("DIG: %s beside a buried ally" % merc.merc_name)
 		return {"type": "special", "action_name": "attack_obstacle", "target": null}
@@ -434,15 +423,12 @@ static func choose_from_action_set(
 			if action.priority >= inj_priority and not injected.has(inj_priority):
 				injected[inj_priority] = true
 				var inj_result: Dictionary
-				match INJECTION_POINTS[inj_priority]:
-					"pre_move":
-						inj_result = _run_pre_move_injection(
-							merc, enemies, valid_targets, state,
-							movement_blocked, weapon_action_taken, _is_desperate)
-					"pre_aim":
-						inj_result = _run_pre_aim_injection(merc, enemies, valid_targets, state)
-					_:
-						inj_result = {"type": "none"}
+				if INJECTION_POINTS[inj_priority] == "pre_move":
+					inj_result = _run_pre_move_injection(
+						merc, enemies, valid_targets, state,
+						movement_blocked, weapon_action_taken, _is_desperate)
+				else:
+					inj_result = _run_pre_aim_injection(merc, enemies, valid_targets, state)
 				if inj_result["type"] != "none":
 					return inj_result
 
@@ -482,10 +468,10 @@ static func _fallback_spend_ap(
 	if not hurt and ConstStates.has_state(merc, ConstStates.TERRIFIED):
 		action_name = "Move Far"
 		hurt = true
-	if not state.can_afford(merc, state.move_cost(merc, action_name, _CONFIG.move_base_ap)):
+	if not state.can_afford(merc, state.move_cost(merc, action_name, AutoBattle.MOVE_BASE_AP)):
 		return {"type": "none"}
 	#The slot a walk would spend belongs to the climb or leap the route already planned.
-	if MovementExecutor.move_yields(merc, state, action_name):
+	if MovementArms.move_yields(merc, state, action_name):
 		return {"type": "none"}
 	var nearest := MovementDecider.closest_enemy(merc, enemies, state)
 	if nearest == null:
@@ -498,28 +484,3 @@ static func _fallback_spend_ap(
 	var plan: Dictionary = MovementDecider.plan_moves(merc, enemies, state)
 	return {"type": "move", "action_name": action_name, "target": nearest, "flank_ally": null,
 		"moves_allowed": int(plan["moves_allowed"]), "reserve_ap": int(plan["reserve_ap"])}
-
-
-#Special arm of the turn slot loop; a special that spends nothing ends the turn.
-static func run_special_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
-		enhancements: int, turn: Dictionary) -> Array[String]:
-	var lines: Array[String] = []
-	var _spec_ctx := {"enhancements": enhancements}
-	var _spec_ap := state.spendable_ap(merc)
-	var _spec_pool := state.get_pace_pool(merc)
-	var _spec_pos := state.pos3(merc)
-	var spec_lines := SpecialActionSystem.execute(decision, merc, state, _spec_ctx)
-	lines.append_array(spec_lines)
-	if spec_lines.is_empty():
-		turn["stop"] = true
-		return lines
-	if state.spendable_ap(merc) == _spec_ap and state.get_pace_pool(merc) == _spec_pool \
-			and state.pos3(merc) == _spec_pos:
-		if EncounterLogger.is_active():
-			EncounterLogger.log_verbose("SLOT %d: %s spent nothing, ending turn" % [
-				int(turn["action_slot"]), str(decision["action_name"])])
-		turn["stop"] = true
-		return lines
-	if decision["action_name"] == "aim":
-		turn["weapon_action_taken"] = true
-	return lines

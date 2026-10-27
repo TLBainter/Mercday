@@ -1,7 +1,9 @@
 class_name GenPosting
-#One pool entry of the daily round: level, difficulty, place, quality, deadline and value (proposal 5.8-5.14).
+#One pool entry of the daily round: level, difficulty, place, quality, deadline and value.
 
-#Why the last generate_one returned null before the build: "level gate", "no <group> seat", "no free seat" or "".
+const AREA_CATEGORY: Dictionary = {"Desert Plain": "desert", "Arctic Mountain": "mountain", "Forest": "forest",
+	"Shore": "coast", "Hills": "hills", "Snowy Forest": "forest", "Rain Forest": "forest"}
+#Why the last generate_one returned null: "level gate", "no <group> seat", "no free seat", "no_point" or "".
 static var null_reason: String = ""
 
 
@@ -18,9 +20,7 @@ static func generate_one(ctx: Dictionary, board: ContractBoard, now: int, rng: R
 	var row: ContractData = GenPick.row(ctx, shares, rng, applied, campaign, places)
 	if row == null:
 		return null
-	var level: int = int(ctx.get("level", 0))
-	if level <= 0:
-		level = GenLevel.roll(centre, rng)
+	var level: int = int(ctx.get("level", 0)) if int(ctx.get("level", 0)) > 0 else GenLevel.roll(centre, rng)
 	if not force and not ContractGenerator.level_ok(row, level):
 		row = GenPick.row(ctx, shares, rng, applied, campaign, places, level)
 		if row == null:
@@ -44,17 +44,25 @@ static func generate_one(ctx: Dictionary, board: ContractBoard, now: int, rng: R
 	if applied.has("difficulty"):
 		difficulty = clampf(difficulty, float(campaign["diff_lo"]), float(campaign["diff_hi"]))
 	var issuer_name: String = GenIssuer.choose_name(row.issuer, rng)
-	var spot: Dictionary = GenLocation.pick(row, places, shares["near"], shares["far"], rng, issuer_name)
+	var side := RandomNumberGenerator.new()
+	side.seed = rng.state
 	var contract: ContractData = ContractGenerator.generate_row(row, level, ContractGenerator.snap_half(difficulty),
-		str(spot["place"]), rng, issuer_name)
+		str(GenLocation.pick(row, places, shares["near"], shares["far"], side, issuer_name)["place"]), rng, issuer_name, side)
 	if contract == null:
 		return null
+	var point: ResolvedLocation = _point_for(contract, side, ctx)
+	if point == null:
+		null_reason = "no_point"
+		return null
+	apply_point(contract, point)
 	var entry := BoardEntry.new()
+	entry.resolved_location = point
 	entry.contract = contract
 	entry.issuer_id = seat
 	entry.issuer = ContractBoard.issuer_text(contract, seat)
 	entry.issuer_type = ContractBoard.issuer_word(contract, seat)
-	entry.distance_km = int(spot["km"])
+	entry.distance_km = 0 if contract.local else measured_km(point)
+	entry.mode_minutes = {} if contract.local else mode_minutes_of(point)
 	entry.completion_hours = ContractBoard.completion_hours(contract)
 	entry.merc_min = ContractBoard.merc_min_for(contract)
 	entry.campaign_id = int(campaign.get("id", 0))
@@ -64,24 +72,35 @@ static func generate_one(ctx: Dictionary, board: ContractBoard, now: int, rng: R
 	var face: int = IssuerOpinion.face(seat)
 	entry.quality = GenQuality.score(entry.distance_km, hours, IssuerOpinion.satisfaction(seat),
 		GenMatch.matched_elements(row, ctx["available"]))
-	if not campaign.is_empty():
-		entry.quality = GenQuality.promo_lift(entry.quality, entry.match_pct)
-	if force:
-		entry.quality = minf(entry.quality, GenConstants.FALLBACK_QUALITY)
+	entry.quality = entry.quality if campaign.is_empty() else GenQuality.promo_lift(entry.quality, entry.match_pct)
+	entry.quality = minf(entry.quality, GenConstants.FALLBACK_QUALITY) if force else entry.quality
+	_price(entry, now, centre, level, hours, face)
+	return entry
+
+
+#Home for a local contract, else a point resolved near location_a; null when none resolves.
+static func _point_for(contract: ContractData, side: RandomNumberGenerator, ctx: Dictionary) -> ResolvedLocation:
+	if contract.local:
+		return LocationPoint.home()
+	return GenAccess.resolve(contract.location_a, side, pool_hint(contract), ctx.get("access", {}))
+
+
+#Deadline, travel expense and value of a built entry; the value is also the contract's reward notes.
+static func _price(entry: BoardEntry, now: int, centre: float, level: int, hours: float, face: int) -> void:
+	var contract: ContractData = entry.contract
 	var slack: int = slack_for(entry, centre, face)
 	entry.deadline_minute = deadline_for(entry, now, centre, slack)
-	var expense: int = GenExpense.expense(GenExpense.mode_for(centre, entry.distance_km), entry.distance_km,
+	var expense: int = GenExpense.expense(GenExpense.mode_for(centre, entry.distance_km, entry), entry.distance_km,
 		contract.max_mercs)
 	var raw: float = GenValue.raw(face, level, contract.difficulty, expense, hours, float(GenDeadline.urgency(slack)))
 	entry.value = GenValue.value(level, raw, entry.quality, GenExpense.travel_add(expense, entry.quality))
 	contract.reward_notes = entry.value
-	return entry
 
 
 #One-way travel in the tier mode for the roster level plus the work.
 static func expected_minutes(entry: BoardEntry, level_centre: float) -> int:
-	var mode: String = GenExpense.mode_for(level_centre, entry.distance_km)
-	return GenDeadline.expected_minutes(mode, entry.distance_km, Reachability.completion_minutes(entry))
+	var mode: String = GenExpense.mode_for(level_centre, entry.distance_km, entry)
+	return Reachability.entry_minutes(entry, mode) + Reachability.completion_minutes(entry)
 
 
 static func slack_for(entry: BoardEntry, level_centre: float, face: int) -> int:
@@ -90,8 +109,8 @@ static func slack_for(entry: BoardEntry, level_centre: float, face: int) -> int:
 
 
 static func deadline_for(entry: BoardEntry, now: int, level_centre: float, slack: int) -> int:
-	return GenDeadline.deadline(now, GenExpense.mode_for(level_centre, entry.distance_km), entry.distance_km,
-		Reachability.completion_minutes(entry), slack)
+	var travel: int = Reachability.entry_minutes(entry, GenExpense.mode_for(level_centre, entry.distance_km, entry))
+	return GenDeadline.deadline_from(now, travel, Reachability.completion_minutes(entry), slack)
 
 
 #A fresh deadline from now, as at generation (story entries at provision).
@@ -107,7 +126,7 @@ static func slack_floor_minutes(entry: BoardEntry) -> int:
 
 #Minutes until the tier mode can no longer leave in time; -1 once it cannot.
 static func slack_left(entry: BoardEntry, now: int, level_centre: float) -> int:
-	var last: int = Reachability.last_reach_minute(entry, GenExpense.mode_for(level_centre, entry.distance_km), now)
+	var last: int = Reachability.last_reach_minute(entry, GenExpense.mode_for(level_centre, entry.distance_km, entry), now)
 	return last - now if last >= 0 else -1
 
 
@@ -117,16 +136,39 @@ static func shares_of(board: ContractBoard, diff_centre: float) -> Dictionary:
 	held.append_array(board.pool.entries)
 	var out: Dictionary = {"long": 0.0, "near": 0.0, "far": 0.0, "diff_mean": diff_centre, "types": [],
 			"cooldown": board.type_cooldown.duplicate()}
-	if held.is_empty():
-		return out
 	var diff_sum: float = 0.0
 	for entry: BoardEntry in held:
 		out["long"] += 1.0 if entry.contract != null and GenType.is_long(entry.contract) else 0.0
-		out["near"] += 1.0 if entry.distance_km <= GenConstants.NEAR_KM else 0.0
-		out["far"] += 1.0 if entry.distance_km >= GenConstants.FAR_KM else 0.0
+		out["near"] += 1.0 if entry.distance_km < GenConstants.NEAR_KM else 0.0
+		out["far"] += 1.0 if entry.distance_km > GenConstants.FAR_KM else 0.0
 		diff_sum += entry.contract.difficulty if entry.contract != null else diff_centre
 		(out["types"] as Array).append(entry.contract_type())
 	for key: String in ["long", "near", "far"]:
-		out[key] = float(out[key]) / float(held.size())
-	out["diff_mean"] = diff_sum / float(held.size())
+		out[key] = float(out[key]) / float(maxi(1, held.size()))
+	out["diff_mean"] = diff_sum / float(held.size()) if not held.is_empty() else diff_centre
 	return out
+
+
+static func measured_km(point: ResolvedLocation) -> int:
+	return roundi(float(RouteMeasure.measure(LocationPoint.home().img_px, point.img_px, "caravan")["km"]))
+
+
+static func mode_minutes_of(point: ResolvedLocation) -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in Reachability.MODES:
+		var route: Dictionary = RouteMeasure.measure(LocationPoint.home().img_px, point.img_px, key)
+		out[key] = int(route["minutes"]) if bool(route["ok"]) else -1
+	return out if int(out[Reachability.FOOT]) >= 0 else {}
+
+
+static func pool_hint(contract: ContractData) -> String:
+	var top: Dictionary = {"area": "", "percent": 0}
+	for odds: Dictionary in contract.terrain_odds:
+		top = odds if int(odds["percent"]) > int(top["percent"]) else top
+	var city: bool = String(DataManager.get_area_by_name(String(top["area"])).get("type", "")) == "City"
+	return ContractTerrain.URBAN if city else String(AREA_CATEGORY.get(String(top["area"]), ""))
+
+
+static func apply_point(contract: ContractData, point: ResolvedLocation) -> void:
+	contract.local = contract.local or point.local and (point.kind == &"settlement" or point.name == contract.location_a)
+	contract.location_a = point.name

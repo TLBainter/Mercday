@@ -36,9 +36,6 @@ static func hstr(s: String) -> int:
 		h = imul32(h ^ s.unicode_at(i), FNV_PRIME)
 	return h & M
 
-static func fnv1a(s: String) -> int:
-	return hstr(s)
-
 static func jround(x: float) -> float:
 	return floor(x + 0.5)
 

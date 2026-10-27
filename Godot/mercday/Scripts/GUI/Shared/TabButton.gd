@@ -9,7 +9,7 @@ const IDLE_SIZE: Vector2 = Vector2(52, 38)
 const HI_ACTIVE: Color = GuiColors.ORANGE_HI
 const TEXT_ACTIVE: Color = GuiColors.INK
 const TEXT_IDLE: Color = GuiColors.CREAM
-#a tab that carries a label and no icon needs room for the word
+#A tab that carries a label and no icon needs room for the word.
 const LABEL_PAD: float = 16.0
 const BADGE_BG: Color = GuiColors.GREEN
 const BADGE_TEXT: Color = GuiColors.INK
@@ -40,16 +40,6 @@ signal tab_pressed(index: int)
 @export var label_always: bool = false:
 	set(value):
 		label_always = value
-		_refresh()
-#The icon box is icon_cols * icon_px pixels square. A non-integer icon_px still works because
-#the box size is forced here instead of riding IconRect's own integer pixel_scale.
-@export var icon_cols: int = 12:
-	set(value):
-		icon_cols = value
-		_refresh()
-@export var icon_px: float = 2.0:
-	set(value):
-		icon_px = value
 		_refresh()
 #An atlas id fills the icon box with one 16 px cell at icon_scale; with none the box stays hidden.
 @export var icon_id: String = "":
@@ -86,7 +76,7 @@ signal tab_pressed(index: int)
 	set(value):
 		lit = value
 		_refresh()
-#The badge pill colour. Defaults to BADGE_BG so every tab of today keeps its look.
+#The badge pill colour. Defaults to BADGE_BG.
 @export var badge_color: Color = BADGE_BG:
 	set(value):
 		badge_color = value
@@ -140,10 +130,6 @@ func _refresh() -> void:
 		icon_rect.visible = true
 	else:
 		icon_rect.visible = false
-		var box: float = float(icon_cols) * icon_px
-		icon_rect.custom_minimum_size = Vector2(box, box)
-		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_layout_lock_overlay()
 	lock_overlay.visible = locked and icon_id != ""
 	tooltip_text = "Locked" if locked else description

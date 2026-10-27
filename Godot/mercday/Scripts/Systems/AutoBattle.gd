@@ -14,12 +14,20 @@ static var _stale_rounds: int = 0
 static var _no_target_rounds: int = 0
 static var _last_yield_msec: int = 0
 
+#The 3D level viewer is a development tool left out of exports, so it is loaded by path and skipped when absent.
+const _VIEWER_PATH := "res://Scripts/Systems/HtmlWireframeGenerator.gd"
+
 
 static func run_battle(state: BattleState, line_fn: Callable = Callable(), encounter_type: String = "encounter") -> Dictionary:
 	setup(state, line_fn, encounter_type)
 	while await step_round(state, line_fn):
 		pass
 	return {"winner": state.get_winner(), "rounds": state.round_number}
+
+
+static func _save_viewer(field: BattlefieldArea, path: String) -> void:
+	if ResourceLoader.exists(_VIEWER_PATH):
+		(load(_VIEWER_PATH) as Script).call("save_to", field, path)
 
 
 #Emits the battlefield header/visual and begins the encounter logger.
@@ -30,10 +38,10 @@ static func setup(state: BattleState, line_fn: Callable = Callable(), encounter_
 	CriticalSuccessSystem.banking = true
 	CoverSearch.clear_scan_cache()
 	MovementExecutor.clear_caches()
-	FleeSystem.begin_battle(state)
+	FleeSystem.begin_battle()
 	EncounterLogger.begin(encounter_type, state)
 	if EncounterLogger.is_active() and state.battlefield != null:
-		HtmlWireframeGenerator.save(state.battlefield, EncounterLogger.current_log_path().get_basename())
+		_save_viewer(state.battlefield, EncounterLogger.current_log_path().get_basename() + "_3d.html")
 	for l: String in CaveInSystem.on_battle_start(state):
 		_emit(line_fn, l)
 	if state.campaign_seeded > 0 and EncounterLogger.is_active():
@@ -145,12 +153,26 @@ static func step_round(state: BattleState, line_fn: Callable = Callable()) -> bo
 	return true
 
 
+#spend:ep:1:ap_cost_attack:-1:until_turn_end (Longbow Quick-Shot)
+static func _try_quick_shot(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
+		if "ap_cost_attack:-1:until_turn_end" in perk.effect_dsl:
+			var cost := CombatApplicator.payable_ep_cost(merc, 1, "reaction")
+			var amount := 2 if WeaponArmorPerkLibrary.is_level_20(merc) else 1
+			if cost > 0 and PerkValuation.quick_shot_worth(merc, state, amount, cost):
+				ExcessPool.pay_ep(merc, cost)
+				merc.active_states["attack_ap_reduction"] = amount
+				lines.append("  %s activates Quick-Shot (-%d AP attacks)." % [
+					BattleState.colored_name(merc, state), amount])
+			break
+
+
 #Emits the stalemate reason, awards a default win when one side has the advantage, then finalizes.
 static func _end_by_stalemate(state: BattleState, line_fn: Callable, reason_line: String) -> void:
 	_emit(line_fn, reason_line)
 	var winner: int = _stalemate_winner(state)
 	if winner >= 0:
-		state._cached_winner = winner
+		state.set_winner(winner)
 		_emit(line_fn, "[color=orange]Win by default: Team %d (HP/skill advantage).[/color]" % winner)
 	finalize(state, line_fn)
 
@@ -171,27 +193,24 @@ static func finalize(state: BattleState, line_fn: Callable) -> void:
 					StatCalculator.refresh(merc)
 	for team in state.teams:
 		for merc: MercenaryData in team:
-			for line: String in LoadoutDecision.settle(merc):
+			for line: String in LoadoutSettler.settle(merc):
 				_emit(line_fn, line)
 	if state.get_winner() < 0 and state._cached_winner == -2:
 		var _dw: int = _stalemate_winner(state)
 		if _dw >= 0:
-			state._cached_winner = _dw
+			state.set_winner(_dw)
 	var result := {"winner": state.get_winner(), "rounds": state.round_number}
-	state._cached_winner = result["winner"]
+	state.set_winner(result["winner"])
 	_apply_banked_crit_rewards(state)
 	var log_stem := EncounterLogger.current_log_path().get_basename() if EncounterLogger.is_active() else ""
 	EncounterLogger.end(result)
 	if log_stem != "" and state.battlefield != null:
-		HtmlWireframeGenerator.save_to(state.battlefield, log_stem + "_end.html")
-	var all_mercs: Array[MercenaryData] = []
+		_save_viewer(state.battlefield, log_stem + "_end.html")
+	state.casualties.clear()
 	for team in state.teams:
 		for merc: MercenaryData in team:
-			all_mercs.append(merc)
-	state.casualties.clear()
-	for merc: MercenaryData in all_mercs:
-		if merc.is_dead:
-			state.casualties.append(merc)
+			if merc.is_dead:
+				state.casualties.append(merc)
 
 
 #Applies the crit rewards banked during the encounter, then turns banking back off.
@@ -242,16 +261,8 @@ static func _emit(line_fn: Callable, line: String) -> void:
 static func _execute_dying_turn(merc: MercenaryData, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	run_death_test(merc, state, lines)
-	_run_dying_perks(merc, state, lines)
 	lines.append("")
 	return lines
-
-
-static func _run_dying_perks(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
-	#Dying Perks: weapon/armor perks prefixed with "dying_perk:" fire once per turn while merc is Dying.
-	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
-		if perk.effect_dsl.begins_with("dying_perk:"):
-			lines.append("  %s (Dying Perk: %s)" % [BattleState.colored_name(merc, state), perk.trait_name])
 
 
 #Every flag an action arm may read or write during this turn; a block holds only for its own round.
@@ -273,7 +284,7 @@ static func new_turn(merc: MercenaryData, state: BattleState) -> Dictionary:
 		state.turn_ally_passable.erase(merc)
 		state.turn_path_dist.clear()
 		state.ally_passable_3d(merc)
-		MovementExecutor._turn_path_cache.erase(merc)
+		MovePathSelect._turn_path_cache.erase(merc)
 	return turn
 
 
@@ -293,21 +304,9 @@ static func _execute_turn(merc: MercenaryData, state: BattleState) -> Array[Stri
 	if not skip_actions and RescueSystem.start_of_turn(merc, state, lines):
 		skip_actions = RescueSystem.run_turn(merc, state, lines, enhancements)
 
-	#spend:ep:1:ap_cost_attack:-1:until_turn_end (Longbow Quick-Shot)
 	merc.active_states.erase("attack_ap_reduction")
 	if not skip_actions:
-		for _qs_perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
-			if "ap_cost_attack:-1:until_turn_end" in _qs_perk.effect_dsl:
-				var _qs_cost := CombatApplicator.state_ep_cost(merc, 1, "reaction", 0)
-				var _qs_amount := 2 if WeaponArmorPerkLibrary.is_level_20(merc) else 1
-				if _qs_cost > 0 and ExcessPool.available_ep(merc) >= _qs_cost \
-						and PerkValuation.quick_shot_worth(merc, state, _qs_amount, _qs_cost):
-					ExcessPool.pay_ep(merc, _qs_cost)
-					merc.active_states["attack_ap_reduction"] = int(
-						merc.active_states.get("attack_ap_reduction", 0)) + _qs_amount
-					lines.append("  %s activates Quick-Shot (-%d AP attacks)." % [
-						BattleState.colored_name(merc, state), _qs_amount])
-				break
+		_try_quick_shot(merc, state, lines)
 
 	var weapon_action_taken := false
 	if not skip_actions:
@@ -377,7 +376,7 @@ static func _execute_turn(merc: MercenaryData, state: BattleState) -> Array[Stri
 
 			var perk_action := ActionDispatcher.choose_perk_action(merc, current_target, state, not valid_targets.is_empty())
 			if not perk_action.is_empty():
-				#D4: the perk action has to beat what the same AP would buy as a plain attack.
+				#The perk action has to beat what the same AP would buy as a plain attack.
 				var _plain_target: MercenaryData = current_target if valid_targets.has(current_target) else null
 				if PerkValuation.beats_attack(merc, perk_action, _plain_target, state, enhancements,
 						int(merc.active_states.get("attack_ap_reduction", 0))):
@@ -396,6 +395,7 @@ static func _execute_turn(merc: MercenaryData, state: BattleState) -> Array[Stri
 			var decision := ActionDispatcher.choose_from_action_set(
 				merc, enemies, valid_targets, allies, current_target, state, bool(turn["movement_blocked"]),
 				bool(turn["weapon_action_taken"]), bool(turn["has_moved"]), bool(turn["seeking_failed"]), blocked_targets)
+			_apply_decision_state(merc, decision, state, turn)
 
 			decision = RescueSystem.adjust_decision(merc, decision, state, turn, lines)
 			_count_action_use(merc, decision)
@@ -439,7 +439,19 @@ static func _begin_turn(merc: MercenaryData, state: BattleState, lines: Array[St
 		merc.excess_ap = 0
 		merc.ap_debt = 0
 	merc.active_states.erase("blocked_pickup_pos")
-	#Perk windows that say "until the start of your next turn" close here.
+	_close_perk_windows(merc, state)
+	RescueSystem.on_turn_reset(merc, state)
+	merc.turn_attacks.clear()
+	merc.turn_attack_total = 0
+	merc.turn_weapon_attacks.clear()
+	_prune_last_target(merc, state)
+	var enhancements: int = maxi(0, state.round_number - 1)
+	_log_turn_header(merc, state, enhancements)
+	return enhancements
+
+
+#Perk windows that say "until the start of your next turn" close here.
+static func _close_perk_windows(merc: MercenaryData, state: BattleState) -> void:
 	if state.round_number >= int(merc.active_states.get("reach_bonus_until_round", 99999)):
 		merc.active_states.erase("reach_bonus_until_round")
 		var _reach_left := int(merc.active_states.get("weapon_stat_melee_range_bonus", 0)) - 1
@@ -455,13 +467,9 @@ static func _begin_turn(merc: MercenaryData, state: BattleState, lines: Array[St
 		merc.active_states.erase("rampage_bonus")
 	merc.active_states.erase("oppress_target")
 	merc.active_states.erase("oppress_until_round")
-	RescueSystem.on_turn_reset(merc, state)
-	merc.turn_attacks.clear()
-	merc.turn_attack_total = 0
-	merc.turn_weapon_attacks.clear()
-	_prune_last_target(merc, state)
 
-	var enhancements: int = maxi(0, state.round_number - 1)
+
+static func _log_turn_header(merc: MercenaryData, state: BattleState, enhancements: int) -> void:
 	var excess_str := "  ExAP:[color=purple]%d[/color]" % merc.excess_ap if merc.excess_ap > 0 else ""
 	excess_str += ExcessPool.header(merc)
 	var enh_str := "  Enh:[color=cyan]%d[/color]" % enhancements if enhancements > 0 else ""
@@ -490,7 +498,6 @@ static func _begin_turn(merc: MercenaryData, state: BattleState, lines: Array[St
 			float(merc.stats.get("ranged_accuracy", 0.0)),
 			int(merc.stats.get("pace", 1)),
 			int(merc.stats.get("pain_limit", 0))])
-	return enhancements
 
 
 #Runs the arm the decision names; false when no action passed its threshold and the turn ends.
@@ -498,13 +505,13 @@ static func _run_slot(merc: MercenaryData, decision: Dictionary, state: BattleSt
 		turn: Dictionary, lines: Array[String]) -> bool:
 	match decision["type"]:
 		"move":
-			lines.append_array(MovementExecutor.run_move_arm(merc, decision, state, enhancements, turn))
+			lines.append_array(MovementArms.run_move_arm(merc, decision, state, enhancements, turn))
 		"jump":
-			lines.append_array(MovementExecutor.run_jump_arm(merc, decision, state, enhancements, turn))
+			lines.append_array(MovementArms.run_jump_arm(merc, decision, state, enhancements, turn))
 		"climb":
-			lines.append_array(MovementExecutor.run_climb_arm(merc, decision, state, turn))
+			lines.append_array(MovementArms.run_climb_arm(merc, decision, state, turn))
 		"special":
-			lines.append_array(ActionDispatcher.run_special_arm(merc, decision, state, enhancements, turn))
+			lines.append_array(SpecialActionSystem.run_special_arm(merc, decision, state, enhancements, turn))
 		"reload":
 			lines.append_array(WeaponActionExecutor.run_reload_arm(merc, state, enhancements, turn))
 		"repair":
@@ -522,9 +529,11 @@ static func _run_slot(merc: MercenaryData, decision: Dictionary, state: BattleSt
 		"pickup":
 			lines.append_array(WeaponActionExecutor.run_pickup_arm(merc, decision, state, turn))
 		"move_to_pickup":
-			lines.append_array(MovementExecutor.run_move_to_pickup_arm(merc, decision, state, enhancements, turn))
+			lines.append_array(MovementArms.run_move_to_cell_arm(merc, decision, state, enhancements, turn,
+				"weapon_pos", true))
 		"move_to_obstacle":
-			lines.append_array(MovementExecutor.run_move_to_obstacle_arm(merc, decision, state, enhancements, turn))
+			lines.append_array(MovementArms.run_move_to_cell_arm(merc, decision, state, enhancements, turn,
+				"obstacle_pos", false))
 		"rescue_retry":
 			pass
 		_:
@@ -563,6 +572,16 @@ static func _log_no_valid_targets(merc: MercenaryData, enemies: Array[MercenaryD
 	for e: MercenaryData in enemies:
 		EncounterLogger.log_verbose("NO_VALID_TARGET: %s rejected %s - %s" % [
 			merc.merc_name, e.merc_name, _attack_block_reason(merc, e, state)])
+
+
+#Records what the chosen decision carries: move blocks, the door to open and the weapon cell to walk to.
+static func _apply_decision_state(merc: MercenaryData, decision: Dictionary, state: BattleState, turn: Dictionary) -> void:
+	if decision.has("move_blocks"):
+		(turn["blocked_targets"] as Dictionary).merge(decision["move_blocks"] as Dictionary, true)
+	if decision.has("interact_cell"):
+		state.pending_interact[merc] = decision["interact_cell"]
+	if str(decision.get("type", "")) == "move_to_pickup":
+		merc.active_states["target_weapon_pos"] = decision["weapon_pos"]
 
 
 #Tallies the action the merc chose by its action_name, for the Merc Viewer's times used column.

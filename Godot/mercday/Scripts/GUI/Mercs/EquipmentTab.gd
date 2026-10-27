@@ -12,7 +12,6 @@ const CONTAINER_SLOTS: Array[String] = ["Satchel", "Backpack", "Holster 1", "Hol
 const CARRIED_FORMAT: String = "%s %d"
 const CARRIED_SLOTS: int = 16
 const QUIVER_KEY: String = "Quiver"
-const QUIVER_FIRST: int = 6
 const QUIVER_COUNT: int = 2
 const SLOT_COUNT: int = 32
 
@@ -34,18 +33,22 @@ func _ready() -> void:
 
 func set_view(new_view: MercView) -> void:
 	view = new_view
-	if not is_node_ready() or view == null:
+	if not is_node_ready():
 		return
 	dropped = 0
 	for slot: EquipSlot in slots():
 		slot.item_name = ""
+	if view == null:
+		weight_bar.current_wt = 0.0
+		return
 	var quiver: int = 0
+	var quiver_first: int = CONTAINER_SLOTS.find(QUIVER_KEY + " 1")
 	var carried: int = 0
 	for row: Dictionary in view.equipment:
 		var key: String = String(row.get("slot", ""))
 		var target: EquipSlot = _named_slot(key)
 		if key == QUIVER_KEY and quiver < QUIVER_COUNT:
-			target = container_slots()[QUIVER_FIRST + quiver]
+			target = container_slots()[quiver_first + quiver]
 			quiver += 1
 		if target != null and target.is_filled():
 			target = null
@@ -93,9 +96,7 @@ func filled_count() -> int:
 
 func _slots_of(grid: GridContainer) -> Array[EquipSlot]:
 	var out: Array[EquipSlot] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(grid, EquipSlot))
+	GuiNodes.children_into(out, grid, EquipSlot)
 	return out
 
 

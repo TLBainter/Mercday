@@ -11,7 +11,7 @@ const STAT_TILE_SCENE := "res://Scenes/GUI/Shared/StatTile.tscn"
 const CONTRACT_VIEWER_SCENE := "res://Scenes/GUI/Contracts/ContractViewer.tscn"
 const MERC_VIEWER_SCENE := "res://Scenes/GUI/Mercs/MercViewer.tscn"
 const FINANCE_VIEWER_SCENE := "res://Scenes/GUI/Finance/FinanceViewer.tscn"
-#The posting the View Applicants case opens: campaign 1 of GuiHiringTests._lay_board sent one applicant.
+#The posting the View Applicants case opens: campaign 1 of GuiHiringTests.lay_board sent one applicant.
 const VIEW_CAMPAIGN: int = 1
 #Content heights the fit case opens: under FIT_MIN_H, inside the band and past it.
 const FIT_SHORT_H: float = 100.0
@@ -48,28 +48,21 @@ static func _find_stopping_mouse(node: Node) -> Node:
 	return null
 
 
-static func _push_escape(host: Node) -> void:
-	var event := InputEventAction.new()
-	event.action = &"ui_cancel"
-	event.pressed = true
-	host.get_viewport().push_input(event)
-
-
 static func _case_viewer_popup_layout(res: Dictionary, host: Node) -> void:
 	GuiFrameTests.reset_frames()
 	var popup: ViewerPopup = (load(VIEWER_POPUP_SCENE) as PackedScene).instantiate()
 	popup.content_width = float(ViewerPopup.CONTRACT["width"])
 	TestFixtures.check(res, "the CONTRACT preset reports a 940 wide frame at 1:1",
-		popup.frame_size().is_equal_approx(Vector2(940.0, 720.0)),
-		"got %s" % [popup.frame_size()])
+		popup.content_size().is_equal_approx(Vector2(940.0, 720.0)),
+		"got %s" % [popup.content_size()])
 	popup.content_width = float(ViewerPopup.INVEST["width"])
 	TestFixtures.check(res, "the INVEST preset reports a 1280 wide frame at 1:1",
-		popup.frame_size().is_equal_approx(Vector2(1280.0, 720.0)),
-		"got %s" % [popup.frame_size()])
+		popup.content_size().is_equal_approx(Vector2(1280.0, 720.0)),
+		"got %s" % [popup.content_size()])
 	popup.content_width = float(ViewerPopup.MERC["width"])
 	TestFixtures.check(res, "the MERC preset reports a 988 wide frame at 1:1",
-		popup.frame_size().is_equal_approx(Vector2(988.0, 720.0)),
-		"got %s" % [popup.frame_size()])
+		popup.content_size().is_equal_approx(Vector2(988.0, 720.0)),
+		"got %s" % [popup.content_size()])
 
 	host.add_child(popup)
 	await host.get_tree().process_frame
@@ -80,9 +73,9 @@ static func _case_viewer_popup_layout(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.bottom_reserve = 76.0
 	popup._layout()
 	TestFixtures.check(res, "the band above the bottom bar shortens the popup",
-		popup.frame_size().is_equal_approx(Vector2(988, 644))
+		popup.content_size().is_equal_approx(Vector2(988, 644))
 			and holder.size.is_equal_approx(Vector2(988, 644)),
-		"frame_size %s holder %s" % [popup.frame_size(), holder.size])
+		"frame_size %s holder %s" % [popup.content_size(), holder.size])
 	GuiFrameStack.bottom_reserve = 0.0
 	popup.close()
 	popup.queue_free()
@@ -107,12 +100,11 @@ static func _case_viewer_popup_lifecycle(res: Dictionary, host: Node) -> void:
 			and popup.is_open(),
 		"instance %s setup_ran %s is_open %s" % [instance, setup_ran_detached[0], popup.is_open()])
 
-	var closed_count: Array[int] = [0]
-	popup.closed.connect(func() -> void: closed_count[0] += 1)
+	var closed_count := TestFixtures.count_signal(popup.closed)
 	popup.close()
 	TestFixtures.check(res, "close frees the content, hides and emits closed exactly once",
-		closed_count[0] == 1 and popup.current() == null and not popup.is_open(),
-		"closed %d current %s is_open %s" % [closed_count[0], popup.current(), popup.is_open()])
+		closed_count.count == 1 and popup.current() == null and not popup.is_open(),
+		"closed %d current %s is_open %s" % [closed_count.count, popup.current(), popup.is_open()])
 	popup.queue_free()
 
 	var kept: ViewerPopup = (load(VIEWER_POPUP_SCENE) as PackedScene).instantiate()
@@ -155,13 +147,13 @@ static func _case_viewer_popup_frame_stack(res: Dictionary, host: Node) -> void:
 		GuiFrameStack.top() == inner and GuiFrameStack.depth() == 2,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
 
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "escape closes the nested popup before the outer one",
 		not inner.is_open() and outer.is_open() and GuiFrameStack.top() == outer,
 		"inner %s outer %s top %s" % [inner.is_open(), outer.is_open(), GuiFrameStack.top()])
 
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "closing the popup leaves the frame stack empty",
 		not outer.is_open() and GuiFrameStack.depth() == 0,
@@ -229,7 +221,7 @@ static func _case_viewer_popup_helpers(res: Dictionary, host: Node) -> void:
 static func _case_viewer_popup_hiring(res: Dictionary, host: Node) -> void:
 	GuiFrameTests.reset_frames()
 	PromotionsManager.reset()
-	GuiHiringTests._lay_board()
+	GuiHiringTests.lay_board()
 	TestFixtures.check(res, "the HIRING preset takes the INVEST width",
 		is_equal_approx(float(ViewerPopup.HIRING["width"]), float(ViewerPopup.INVEST["width"]))
 			and is_equal_approx(float(ViewerPopup.HIRING["width"]), ViewerPopup.FINANCE_WIDTH),
@@ -278,12 +270,12 @@ static func _case_viewer_popup_hiring(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "an applicant opened in the window goes on top of it",
 		inner != null and GuiFrameStack.top() == inner and GuiFrameStack.depth() == 2,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "Esc closes the applicant before the window",
 		popup.is_open() and GuiFrameStack.top() == popup and GuiFrameStack.depth() == 1,
 		"open %s depth %d" % [popup.is_open(), GuiFrameStack.depth()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "the second Esc closes the window and empties the frame stack",
 		GuiFrameStack.depth() == 0 and (not is_instance_valid(popup) or not popup.is_open()),
@@ -514,8 +506,3 @@ static func _case_stat_tile(res: Dictionary, host: Node) -> void:
 		tile.value_row.value_color.is_equal_approx(Color("#e8583f")),
 		"got %s" % tile.value_row.value_color)
 	tile.queue_free()
-
-
-static func is_bevel(node: Variant, kind: StringName, text: String = "") -> bool:
-	var bevel: BevelButton = node as BevelButton
-	return bevel != null and bevel.kind == kind and (text == "" or bevel.text == text)

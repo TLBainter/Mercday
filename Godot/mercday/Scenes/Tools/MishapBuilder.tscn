@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://cw3mfr7kxnd5e"]
+
+[ext_resource type="PackedScene" uid="uid://bqxr6sstfy2yv" path="res://Scenes/Tools/Shared/ToolModalDialog.tscn" id="1"]
+[ext_resource type="Script" uid="uid://27ortf86522f" path="res://Scripts/Tools/ContractBuilder/MishapBuilder.gd" id="2"]
+
+[node name="MishapBuilder" instance=ExtResource("1")]
+script = ExtResource("2")
+kicker = "Contract Builder"
+title = "New mishap"
+box_width = 1200.0
+backdrop_closes = false
+cancel_text = "Cancel"
+confirm_text = "Add mishap"
+show_close = true
+free_on_close = false

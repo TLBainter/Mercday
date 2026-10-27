@@ -1,6 +1,6 @@
 [gd_scene load_steps=9 format=3]
 
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/FlushModalDialog.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Payroll/FireConfirmDialog.gd" id="2"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/payroll_fire_box.tres" id="3"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/TraditionSigil.tscn" id="4"]
@@ -20,12 +20,6 @@ cancel_text = "Cancel"
 confirm_text = "Confirm"
 cancel_kind = &"danger"
 confirm_kind = &"neutral"
-
-[node name="Pad" parent="Box"]
-theme_override_constants/margin_left = 0
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 0
-theme_override_constants/margin_bottom = 0
 
 [node name="Head" parent="Box/Pad/Rows"]
 theme_override_constants/separation = 14

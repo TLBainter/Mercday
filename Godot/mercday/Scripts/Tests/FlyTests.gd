@@ -50,7 +50,7 @@ static func _case_band_budget(res: Dictionary) -> void:
 	]
 	var free := func(_c: Vector3i) -> bool: return true
 	var entry := PathCost.cell_pace_cost(path[1], path[2], f, {}, 1.0, true, true, 1, 0)
-	var need := MovementExecutor.fly_band_paces(path, 2, entry, f, {}, 1.0, true, 1, 0, free)
+	var need := FlyAltitude.fly_band_paces(path, 2, entry, f, {}, 1.0, true, 1, 0, free)
 	TestFixtures.check(res, "band of 3 needs 5 paces to clear", need == 5, "need=%d entry=%d" % [need, entry])
 	TestFixtures.check(res, "a budget of 1 cannot enter the band", need > 1, "need=%d budget=1" % need)
 	TestFixtures.check(res, "a budget of 5 clears the band", need <= 5, "need=%d budget=5" % need)

@@ -1,15 +1,18 @@
 extends RefCounted
 class_name BuilderShot
 
-#Renders the Contract Builder shell as the designer sees it: one PNG per page at the launch window size and at 1600x900.
+#Renders the Contract Builder shell as the window shows it: one PNG per page at the launch window size and at 1600x900.
 #Needs a window (not headless). Run through the harness: godot --path . -- --builder-shot=<spec> --builder-shot-out=<dir>
-#The spec is <page>[:<draft>] or all. The page counts from 1; the draft is a user:// or res:// path in DRAFT_PATH format.
-#The designer's own draft is put back when the run ends.
+#The spec is <page>[+mishap][:<draft>] or all. The page counts from 1; the draft is a user:// or res:// path in
+#DRAFT_PATH format. +mishap is for page 4 only: it opens the mishap builder on the first mishap step before the shot.
+#The user's own draft is put back when the run ends.
 
 const WIDE: Vector2i = Vector2i(1600, 900)
 const SETTLE_FRAMES: int = 2
 const DEFAULT_OUT: String = "user://buildershot"
 const TOP_LAYER: int = 4096
+const MISHAP_FLAG: String = "+mishap"
+const COMPLETION_PAGE: int = 4
 
 
 static func run(host: Node, spec: String, out: String) -> bool:
@@ -34,6 +37,9 @@ static func _shoot_all(host: Node, spec: String, out: String) -> String:
 	if cut >= 0:
 		page_spec = spec.substr(0, cut)
 		draft_path = spec.substr(cut + 1)
+	var with_mishap: bool = page_spec.ends_with(MISHAP_FLAG)
+	if with_mishap:
+		page_spec = page_spec.left(page_spec.length() - MISHAP_FLAG.length())
 	if draft_path != "" and not FileAccess.file_exists(draft_path):
 		return "no draft at " + draft_path
 	var scene: PackedScene = load("res://Scenes/Tools/ContractBuilder.tscn") as PackedScene
@@ -63,7 +69,7 @@ static func _shoot_all(host: Node, spec: String, out: String) -> String:
 	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await _frames(tree, SETTLE_FRAMES)
 	var shots: Array[String] = []
-	var failure: String = _page_error(page_spec, shell.pages.size())
+	var failure: String = _page_error(page_spec, shell.pages.size(), with_mishap)
 	var wanted: Array[int] = []
 	if failure == "":
 		wanted = _pages_of(page_spec, shell.pages.size())
@@ -74,6 +80,12 @@ static func _shoot_all(host: Node, spec: String, out: String) -> String:
 			for page: int in wanted:
 				shell.show_page(page - 1, false)
 				await _frames(tree, 1)
+				if with_mishap:
+					var completion: CompletionPage = shell.pages[page - 1] as CompletionPage
+					if completion == null or not completion.open_first_mishap_builder():
+						failure = "no mishap step to open on page %d" % page
+						break
+					await _frames(tree, SETTLE_FRAMES)
 				await RenderingServer.frame_post_draw
 				failure = _save(host, out, page, shots)
 				if failure != "":
@@ -118,7 +130,9 @@ static func _pages_of(page_spec: String, count: int) -> Array[int]:
 	return out
 
 
-static func _page_error(page_spec: String, count: int) -> String:
+static func _page_error(page_spec: String, count: int, with_mishap: bool = false) -> String:
+	if with_mishap and page_spec != str(COMPLETION_PAGE):
+		return "+mishap needs page %d, got '%s'" % [COMPLETION_PAGE, page_spec]
 	if page_spec == "all":
 		return ""
 	if not page_spec.is_valid_int() or page_spec.to_int() < 1 or page_spec.to_int() > count:

@@ -79,7 +79,7 @@ static func _price_departure(contract_run: ContractRun) -> void:
 static func _settle_loadouts(contract_run: ContractRun) -> void:
 	var settled: Array[String] = []
 	for merc: MercenaryData in contract_run.team:
-		settled.append_array(LoadoutDecision.settle(merc))
+		settled.append_array(LoadoutSettler.settle(merc))
 	if settled.is_empty():
 		return
 	contract_run.emit(LoadoutDecision.loadout_rules_line())
@@ -91,33 +91,25 @@ static func execute(contract_run: ContractRun) -> void:
 	if contract == null:
 		return
 	var events_run: int = 0
-	for index: int in range(contract.rolled_mishaps.size()):
+	for index: int in range(contract.rolled_mishaps.size() + 1):
 		var step: Dictionary = next_event(contract_run, index)
 		var name: String = String(step["name"])
+		var is_primary: bool = bool(step["is_primary"])
 		if bool(step["missing"]):
-			emit_missing(contract_run, name, false)
+			emit_missing(contract_run, name, is_primary)
+			if is_primary:
+				return
 			continue
 		if events_run > 0:
 			await between_events(contract_run)
 			if contract_run.living_team().is_empty():
 				return
-		if not await run_one_event(contract_run, step["event"] as EventData, name, false):
+		var passed: bool = await run_one_event(contract_run, step["event"] as EventData, name, is_primary)
+		events_run += 1
+		if is_primary or not passed:
 			if not is_local(contract_run):
 				await party_rest(contract_run, RestSystem.KIND_RESPITE, "respite")
 			return
-		events_run += 1
-	var last: Dictionary = next_event(contract_run, contract.rolled_mishaps.size())
-	var primary_name: String = String(last["name"])
-	if bool(last["missing"]):
-		emit_missing(contract_run, primary_name, true)
-		return
-	if events_run > 0:
-		await between_events(contract_run)
-		if contract_run.living_team().is_empty():
-			return
-	await run_one_event(contract_run, last["event"] as EventData, primary_name, true)
-	if not is_local(contract_run):
-		await party_rest(contract_run, RestSystem.KIND_RESPITE, "respite")
 
 
 #The event at this place in the chain: the rolled mishaps in order, then the assigned primary.
@@ -163,6 +155,8 @@ static func fail_late(contract_run: ContractRun) -> void:
 #One event and the hour it costs; false once the event left nobody standing or a flagged mishap failed.
 static func run_one_event(contract_run: ContractRun, event: EventData, name: String, is_primary: bool) -> bool:
 	var outcome: Dictionary = await EventRunner.run(event, contract_run)
+	if not is_primary:
+		contract_run.mishap_fired = true
 	contract_run.outcomes.append(outcome)
 	if is_primary and event != null and contract_run.contract != null and contract_run.contract.style == "event" \
 			and event.event_name == contract_run.contract.assigned_primary_event \
@@ -309,17 +303,13 @@ static func settle_rest(contract_run: ContractRun, kind: String, base: int,
 	if kind == RestSystem.KIND_RESPITE:
 		lines = RestSystem.respite(party, contract_run)
 	else:
-		lines = RestSystem.breather_party(party, urgency_for(contract_run), contract_run)
+		#Urgency stays 0 until a deadline system supplies the pressure the party is under.
+		lines = RestSystem.breather_party(party, 0.0, contract_run)
 	contract_run.emit_all(lines)
 
 
 static func _rest_base(kind: String) -> int:
 	return RestSystem.RESPITE_MINUTES if kind == RestSystem.KIND_RESPITE else RestSystem.BREATHER_MINUTES
-
-
-#Zero until a deadline system supplies the pressure the party is under.
-static func urgency_for(_run: ContractRun) -> float:
-	return 0.0
 
 
 #One list of every merc the given rosters name, first appearance order, no repeats.

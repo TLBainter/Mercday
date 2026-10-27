@@ -297,7 +297,15 @@ static func empty_text(view: StringName, base_rows: int) -> String:
 
 
 static func terms_text(rate: float, term: int) -> String:
-	return "at %d%% - %d months" % [roundi(rate * 100.0), term]
+	return "at %s - %d months" % [LoanLogic.whole_percent(rate), term]
+
+
+#The terms a lender offered, falling back to the requested ones it kept.
+static func offered(row: Dictionary) -> Dictionary:
+	return {"amount": int(row.get("offer_amount", row.get("amount", 0))),
+		"rate": float(row.get("offer_rate", row.get("rate", 0.0))),
+		"term": maxi(1, int(row.get("offer_term", row.get("term", 1)))),
+		"first_due": int(row.get("offer_first_due", row.get("first_due", LoanLogic.FIRST_DUE_FAIR)))}
 
 
 static func _base(kind: StringName, id: int, lender: String, amount: int, rate: float, term: int,

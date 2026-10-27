@@ -1,5 +1,5 @@
 {
- "description": "Nations layer. Every land pixel of the Color layer belongs to exactly one nation; sea pixels are transparent. Borders derived from the political map; islets take the nearest nation. Edited 2026-10-06: river px whose nearest dry land (8 rays, ≤16 px) is another nation or the sea are set to no nation (border rivers + river mouths), filled across the channel; interior rivers keep their nation.",
+ "description": "Nations layer. Every land pixel of the Color layer belongs to exactly one nation; sea pixels are transparent. Borders derived from the political map; islets take the nearest nation. River px whose nearest dry land (8 rays, <=16 px) is another nation or the sea are set to no nation (border rivers + river mouths), filled across the channel; interior rivers keep their nation.",
  "layer": "Nations",
  "canvas": [
   5696,

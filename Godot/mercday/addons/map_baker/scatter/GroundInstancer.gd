@@ -1,10 +1,9 @@
 @tool
 class_name GroundInstancer extends RefCounted
 
-#Ground cover of one chunk as MultiMesh parts (E42, E47): one part per clump kit by mid ascending, sea ice last.
+#Ground cover of one chunk as MultiMesh parts: one part per clump kit by mid ascending, sea ice last.
 #16 floats per instance: the 3 rows of the 3x4 transform, then custom data (base rgb or ice white, nation byte).
 
-const STRIDE: int = 16
 const ICE_KEY: String = "ice"
 
 
@@ -114,7 +113,7 @@ static func _base(pset: MapPlacementSet, i: int) -> Color:
 	return Color8(pset.color[4 * i], pset.color[4 * i + 1], pset.color[4 * i + 2])
 
 
-#block_nation byte at image px (x >> 1, z >> 1) (E39).
+#block_nation byte at image px (x >> 1, z >> 1).
 static func _nb(nation: Image, x: int, z: int) -> int:
 	if nation == null or nation.is_empty():
 		return 0

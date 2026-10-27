@@ -72,12 +72,4 @@ static func _key(kind: int, id: int) -> int:
 #Processing runs only while an ease is live.
 func _set_holding(v: bool) -> void:
 	set_process(v)
-	if v == _holding:
-		return
-	_holding = v
-	if gate == null:
-		return
-	if v:
-		gate.acquire(TOKEN)
-	else:
-		gate.release(TOKEN)
+	_holding = MapRenderGate.hold(gate, TOKEN, _holding, v)

@@ -96,11 +96,6 @@ func restore(id: StringName) -> void:
 	_set_flags(id, &"restore")
 
 
-#Every vacation the calendar draws: PENDING, APPROVED and TAKEN rows overlapping the range.
-func vacation_spans(from_day: int, to_day: int) -> Array[VacationRequest]:
-	return BenefitsManager.book.spans(from_day, to_day)
-
-
 func bills_between(from_day: int, to_day: int) -> Array[Bill]:
 	var out: Array[Bill] = []
 	out.assign(_bills.values().filter(func(b: Bill) -> bool: return b.due_day >= from_day and b.due_day <= to_day))

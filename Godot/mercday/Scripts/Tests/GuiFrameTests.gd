@@ -11,6 +11,21 @@ const SORT_BUTTON_SCENE := "res://Scenes/GUI/Shared/SortButton.tscn"
 const SORT_DIR_TOGGLE_SCENE := "res://Scenes/GUI/Shared/SortDirToggle.tscn"
 const FILTER_SORT_SCENE := "res://Scenes/GUI/Shared/FilterSortButton.tscn"
 const FILTER_BUTTON_SCENE := "res://Scenes/GUI/Shared/FilterButton.tscn"
+const BAR_RESERVE: float = 76.0
+#The X of a dialog sits no further than CORNER_PX in from the top right corner of its box.
+const CORNER_PX: float = 12.0
+const PERMIT_SCENE := "res://Scenes/GUI/Legal/PermitRequestDialog.tscn"
+const TIER_SCENE := "res://Scenes/GUI/Subscription/UpgradeTierDialog.tscn"
+const SALARY_SCENE := "res://Scenes/GUI/Mercs/SalaryDialog.tscn"
+const BENEFIT_SCENE := "res://Scenes/GUI/Finance/Payroll/BenefitDialog.tscn"
+const VACATION_SCENE := "res://Scenes/GUI/Finance/Payroll/VacationDialog.tscn"
+const LOCK_SCENE := "res://Scenes/GUI/Shared/FeatureLockDialog.tscn"
+const CREW_PICKER_SCENE := "res://Scenes/GUI/Shared/MercPicker.tscn"
+const COACH_SCENE := "res://Scenes/GUI/Mercs/CoachDialog.tscn"
+const ODD_JOB_SCENE := "res://Scenes/GUI/Shared/OddJobWindow.tscn"
+const PLAN_SWITCH_SCENE := "res://Scenes/GUI/Subscription/PlanSwitchDialog.tscn"
+#A window short enough that the plan switch box has to give up part of its set height.
+const SHORT_VIEW: Vector2i = Vector2i(1280, 560)
 
 
 static func run(host: Node) -> bool:
@@ -49,10 +64,8 @@ static func run(host: Node) -> bool:
 
 static func _case_sub_window(res: Dictionary, host: Node) -> void:
 	reset_frames()
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	await TestFixtures.frames(host)
 	var view: Rect2 = host.get_viewport().get_visible_rect()
 	TestFixtures.check(res, "the window covers the viewport and stays top level",
 		win.top_level and win.size.is_equal_approx(view.size),
@@ -60,7 +73,7 @@ static func _case_sub_window(res: Dictionary, host: Node) -> void:
 	var holder: Control = win.holder
 	var frame: Control = win.frame
 	check_frame_layout(res, win, Rect2(0.0, 0.0, 1280.0, 720.0))
-	GuiFrameStack.bottom_reserve = 76.0
+	GuiFrameStack.bottom_reserve = BAR_RESERVE
 	win._layout()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the band above the bottom bar shortens the window",
@@ -106,8 +119,7 @@ static func _case_sub_window(res: Dictionary, host: Node) -> void:
 		"closed %s current %s visible %s" % [closed_fired[0], win.current(), win.visible])
 
 	var nested_root := Control.new()
-	var nested_win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	nested_root.add_child(nested_win)
+	var nested_win: SubWindow = _mount(nested_root, SUBWINDOW_SCENE) as SubWindow
 	nested_win.owner = nested_root
 	var nested_packed := PackedScene.new()
 	nested_packed.pack(nested_root)
@@ -165,10 +177,8 @@ static func check_frame_layout(res: Dictionary, shell: Node, want: Rect2) -> voi
 
 static func mount_confirm(host: Node) -> ConfirmDialog:
 	reset_frames()
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var dlg: ConfirmDialog = _mount(host, CONFIRM_SCENE) as ConfirmDialog
+	await TestFixtures.frames(host)
 	return dlg
 
 
@@ -179,43 +189,32 @@ static func _left_click() -> InputEventMouseButton:
 	return click
 
 
-static func _push_escape(host: Node) -> void:
-	var event := InputEventAction.new()
-	event.action = &"ui_cancel"
-	event.pressed = true
-	host.get_viewport().push_input(event)
-
-
 static func _case_frame_stack(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.clear()
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	var dlg: ConfirmDialog = _mount(host, CONFIRM_SCENE) as ConfirmDialog
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	dlg.ask("Stop?", "Stop the run?")
 	TestFixtures.check(res, "the dialog stacks above the open window",
 		GuiFrameStack.top() == dlg and GuiFrameStack.depth() == 2,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the first escape closes the dialog and leaves the window open",
 		not dlg.visible and win.visible and GuiFrameStack.top() == win,
 		"dialog %s window %s top %s" % [dlg.visible, win.visible, GuiFrameStack.top()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the second escape closes the window and empties the stack",
 		not win.visible and GuiFrameStack.depth() == 0,
 		"window %s depth %d" % [win.visible, GuiFrameStack.depth()])
 
 	win.open(empty_scene())
-	var inner: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	win.holder.add_child(inner)
+	var inner: SubWindow = _mount(win.holder, SUBWINDOW_SCENE) as SubWindow
 	await host.get_tree().process_frame
 	inner.open(empty_scene())
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "escape closes the nested window before the outer one",
 		not inner.visible and win.visible and GuiFrameStack.top() == win,
@@ -237,10 +236,8 @@ static func _case_frame_stack_freed(res: Dictionary, host: Node) -> void:
 		GuiFrameStack.top() == null and GuiFrameStack.depth() == 0,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
 
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	var lost := Control.new()
 	host.add_child(lost)
@@ -251,7 +248,7 @@ static func _case_frame_stack_freed(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a freed entry above a live frame does not hide it",
 		GuiFrameStack.top() == win and GuiFrameStack.depth() == 1,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "escape still closes the live frame under a freed entry",
 		not win.visible and GuiFrameStack.depth() == 0,
@@ -261,12 +258,9 @@ static func _case_frame_stack_freed(res: Dictionary, host: Node) -> void:
 
 static func _case_backdrop(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.clear()
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	var dlg: ConfirmDialog = _mount(host, CONFIRM_SCENE) as ConfirmDialog
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	var closed_fired: Array[bool] = [false]
 	win.closed.connect(func() -> void: closed_fired[0] = true)
@@ -292,10 +286,8 @@ static func _case_bottom_band(res: Dictionary, host: Node) -> void:
 		is_equal_approx(reserve, 76.0), "got %.1f" % reserve)
 	GuiFrameStack.bottom_reserve = reserve
 
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	var view: Vector2 = host.get_viewport().get_visible_rect().size
 	var win_backdrop_bottom: float = win.backdrop.position.y + win.backdrop.size.y
@@ -326,10 +318,8 @@ static func _case_bottom_band(res: Dictionary, host: Node) -> void:
 	win.close()
 	win.queue_free()
 
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var dlg: ConfirmDialog = _mount(host, CONFIRM_SCENE) as ConfirmDialog
+	await TestFixtures.frames(host)
 	dlg.ask("Stop?", "Stop the run?")
 	var dlg_backdrop_bottom: float = dlg.backdrop.position.y + dlg.backdrop.size.y
 	var dlg_box_bottom: float = dlg.box.position.y + dlg.box.size.y
@@ -349,9 +339,7 @@ static func _case_bottom_band(res: Dictionary, host: Node) -> void:
 	dlg.press(0)
 	dlg.queue_free()
 
-	var salary: SalaryDialog = (load("res://Scenes/GUI/Mercs/SalaryDialog.tscn") as PackedScene).instantiate()
-	host.add_child(salary)
-	await host.get_tree().process_frame
+	var salary: SalaryDialog = await _spawn(host, SALARY_SCENE) as SalaryDialog
 	var probe_view := MercView.new()
 	probe_view.uid = 1
 	probe_view.name = "Probe"
@@ -369,10 +357,7 @@ static func _case_bottom_band(res: Dictionary, host: Node) -> void:
 		salary.mouse_filter == Control.MOUSE_FILTER_IGNORE, "filter %d" % salary.mouse_filter)
 	salary.queue_free()
 
-	var hud: GameHUD = (load("res://Scenes/GUI/HUD/GameHUD.tscn") as PackedScene).instantiate()
-	hud.autostart = false
-	host.add_child(hud)
-	hud.wire_for_test()
+	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "GameHUD sets the reserve to the bottom bar's height",
 		is_equal_approx(GuiFrameStack.bottom_reserve, hud.bottom_bar.custom_minimum_size.y),
@@ -384,12 +369,9 @@ static func _case_bottom_band(res: Dictionary, host: Node) -> void:
 
 static func _case_viewport_resize(res: Dictionary, host: Node) -> void:
 	reset_frames()
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
+	var dlg: ConfirmDialog = _mount(host, CONFIRM_SCENE) as ConfirmDialog
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	dlg.ask("Stop?", "Stop the run?")
 	var view: Viewport = host.get_viewport()
@@ -488,7 +470,7 @@ static func _case_dialog_severity(res: Dictionary, host: Node) -> void:
 			and style.border_color.is_equal_approx(Color("#9cc6ef")),
 		"count %d colour %s" % [dlg.button_count(), _border_text(style)])
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "the dialog box holds the prototype width",
+	TestFixtures.check(res, "the dialog box holds the design width",
 		dlg.box.size.x >= 460.0, "width %.1f" % dlg.box.size.x)
 	dlg.press(1)
 	dlg.queue_free()
@@ -499,7 +481,7 @@ static func _case_dialog_recap(res: Dictionary, host: Node) -> void:
 	var team: Array[Dictionary] = [{"name": "Rook", "role": "Leader"},
 		{"name": "Wren", "role": "Scout"}]
 	var stats: Array[Dictionary] = [{"label": "ODDS", "value": "72%", "color": Color("#6cc36a")},
-		{"label": "PAY", "value": "450", "color": Color("#f2d43d")},
+		{"label": "PAY", "value": "450", "color": Color("#f2d33d")},
 		{"label": "DAYS", "value": "6", "color": Color("#9cc6ef")}]
 	dlg.ask_recap("Dispatch", "Guard the Caravan", team, stats, ["Go Back", "Dispatch"])
 	await host.get_tree().process_frame
@@ -529,9 +511,7 @@ static func _case_dialog_recap(res: Dictionary, host: Node) -> void:
 
 
 static func _case_slot_tooltip(res: Dictionary, host: Node) -> void:
-	var tip: SlotTooltip = (load(SLOT_TOOLTIP_SCENE) as PackedScene).instantiate()
-	host.add_child(tip)
-	await host.get_tree().process_frame
+	var tip: SlotTooltip = await _spawn(host, SLOT_TOOLTIP_SCENE) as SlotTooltip
 	tip.set_slot("weapon", "Sword", "text")
 	var kind_text: String = tip.kind_field.text
 	var title_text: String = tip.title_label.text
@@ -574,9 +554,7 @@ static func _case_slot_tooltip(res: Dictionary, host: Node) -> void:
 
 
 static func _case_sort_button(res: Dictionary, host: Node) -> void:
-	var btn: SortButton = (load(SORT_BUTTON_SCENE) as PackedScene).instantiate()
-	host.add_child(btn)
-	await host.get_tree().process_frame
+	var btn: SortButton = await _spawn(host, SORT_BUTTON_SCENE) as SortButton
 	btn.options = ["Level", "Guild Opinion"]
 	var picked: Array[int] = [-1]
 	btn.sort_changed.connect(func(i: int) -> void: picked[0] = i)
@@ -588,19 +566,20 @@ static func _case_sort_button(res: Dictionary, host: Node) -> void:
 		btn.icon != null and btn.icon.get_size() == Vector2(10, 10),
 		"icon %s" % str(btn.icon))
 	var rows: Array[Node] = btn.list.get_children()
-	var picked_box: StyleBoxFlat = (rows[1] as Button).get_theme_stylebox("normal") as StyleBoxFlat
-	var idle_box: StyleBoxFlat = (rows[0] as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	var picked_bg: Color = Color.BLACK
+	var idle_bg: Color = Color.BLACK
+	if rows.size() >= 2:
+		picked_bg = ((rows[1] as Button).get_theme_stylebox("normal") as StyleBoxFlat).bg_color
+		idle_bg = ((rows[0] as Button).get_theme_stylebox("normal") as StyleBoxFlat).bg_color
 	TestFixtures.check(res, "the popup fills the picked row orange and the others navy",
-		rows.size() == 2 and picked_box.bg_color.is_equal_approx(Color("#f28c28"))
-			and idle_box.bg_color.is_equal_approx(Color("#16233f")),
-		"rows %d picked %s idle %s" % [rows.size(), picked_box.bg_color, idle_box.bg_color])
+		rows.size() == 2 and picked_bg.is_equal_approx(Color("#f28c28"))
+			and idle_bg.is_equal_approx(Color("#15223d")),
+		"rows %d picked %s idle %s" % [rows.size(), picked_bg, idle_bg])
 	btn.queue_free()
 
 
 static func _case_sort_dir_toggle(res: Dictionary, host: Node) -> void:
-	var toggle_btn: SortDirToggle = (load(SORT_DIR_TOGGLE_SCENE) as PackedScene).instantiate()
-	host.add_child(toggle_btn)
-	await host.get_tree().process_frame
+	var toggle_btn: SortDirToggle = await _spawn(host, SORT_DIR_TOGGLE_SCENE) as SortDirToggle
 	var seen: Array[bool] = []
 	toggle_btn.direction_changed.connect(func(descending: bool) -> void: seen.append(descending))
 	var down: Dictionary = SortDirToggle.LOOKS[true]
@@ -638,9 +617,7 @@ static func _case_sort_dir_toggle(res: Dictionary, host: Node) -> void:
 
 
 static func _case_filter_sort_button(res: Dictionary, host: Node) -> void:
-	var fsb: FilterSortButton = (load(FILTER_SORT_SCENE) as PackedScene).instantiate()
-	host.add_child(fsb)
-	await host.get_tree().process_frame
+	var fsb: FilterSortButton = await _spawn(host, FILTER_SORT_SCENE) as FilterSortButton
 	fsb.sort_options = ["Name", "Level", "Salary"]
 	fsb.filter_options = ["All", "Available", "Resting", "On a Contract"]
 	var events: Array[Vector2i] = []
@@ -657,9 +634,7 @@ static func _case_filter_sort_button(res: Dictionary, host: Node) -> void:
 
 
 static func _case_filter_button(res: Dictionary, host: Node) -> void:
-	var btn: FilterButton = (load(FILTER_BUTTON_SCENE) as PackedScene).instantiate()
-	host.add_child(btn)
-	await host.get_tree().process_frame
+	var btn: FilterButton = await _spawn(host, FILTER_BUTTON_SCENE) as FilterButton
 	var events: Array[Dictionary] = []
 	btn.changed.connect(func(states: Dictionary) -> void: events.append(states))
 	var shown: int = 0
@@ -669,7 +644,7 @@ static func _case_filter_button(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the filter popup lists nine statuses with five shown",
 		btn.labels().size() == 9 and shown == 5 and btn.text == "FILTER",
 		"labels %d shown %d text %s" % [btn.labels().size(), shown, btn.text])
-	TestFixtures.check(res, "the statuses read in the designer's order",
+	TestFixtures.check(res, "the statuses read in the design order",
 		btn.labels()[0] == "Available" and btn.labels()[4] == "Pursuing a Loan"
 			and btn.labels()[8] == "Captured",
 		"labels %s" % str(btn.labels()))
@@ -812,7 +787,8 @@ static func _case_consume_escape(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.clear()
 
 
-#ModalFrame.fit lifts a dialog off the scaled canvas and onto the viewport band.
+#ModalFrame.fit lifts a dialog off the scaled canvas and onto the viewport band, and an open dialog
+#fits again by itself when the viewport resizes.
 static func _case_modal_fit(res: Dictionary, host: Node) -> void:
 	reset_frames()
 	var frame := Control.new()
@@ -826,7 +802,7 @@ static func _case_modal_fit(res: Dictionary, host: Node) -> void:
 	frame.add_child(box)
 	host.add_child(frame)
 	await host.get_tree().process_frame
-	GuiFrameStack.bottom_reserve = 76.0
+	GuiFrameStack.bottom_reserve = BAR_RESERVE
 	ModalFrame.fit(frame, back, box)
 	await host.get_tree().process_frame
 	var view: Vector2 = host.get_viewport().get_visible_rect().size
@@ -845,23 +821,31 @@ static func _case_modal_fit(res: Dictionary, host: Node) -> void:
 		box.position.distance_to(want) <= 1.0, "box %s expected %s" % [box.position, want])
 	var before: float = box.position.y
 	GuiFrameStack.bottom_reserve = 240.0
-	var hook: ModalFrame = ModalFrame.hook_of(frame)
-	hook.apply()
+	ModalFrame.fit(frame, back, box)
 	TestFixtures.check(res, "a taller reserve lifts the box and shortens the backdrop",
 		box.position.y < before - 1.0
 			and absf(back.position.y + back.size.y - (view.y - 240.0)) <= 0.5,
 		"box %.1f was %.1f backdrop %.1f" % [box.position.y, before,
 			back.position.y + back.size.y])
-	TestFixtures.check(res, "the fitted frame listens for a viewport resize",
-		host.get_viewport().size_changed.is_connected(Callable(hook, "_on_resized")),
-		"the viewport hook is missing")
-	GuiFrameStack.bottom_reserve = 76.0
+	GuiFrameStack.bottom_reserve = BAR_RESERVE
+	frame.queue_free()
+	var dlg: ModalDialog = await _spawn(host, MODAL_SCENE) as ModalDialog
+	dlg.present()
+	await host.get_tree().process_frame
 	var refit := func() -> void:
 		var grown: Vector2 = host.get_viewport().get_visible_rect().size
 		TestFixtures.check(res, "a resize refits the frame to the new viewport",
-			frame.size.is_equal_approx(grown), "frame %s view %s" % [frame.size, grown])
+			not grown.is_equal_approx(view) and dlg.size.is_equal_approx(grown),
+			"frame %s view %s was %s" % [dlg.size, grown, view])
+		var grown_band: float = GuiFrameStack.band_height(grown.y)
+		var centred: Vector2 = Vector2((grown.x - dlg.box.size.x) / 2.0,
+			(grown_band - dlg.box.size.y) / 2.0)
+		TestFixtures.check(res, "a refit after a resize centres the box in the new band",
+			dlg.box.position.distance_to(centred) <= 1.0,
+			"box %s expected %s" % [dlg.box.position, centred])
 	await _with_view_size(host, Vector2i(1024, 600), refit)
-	frame.queue_free()
+	dlg.close()
+	dlg.queue_free()
 	reset_frames()
 
 
@@ -869,13 +853,11 @@ static func _case_modal_fit(res: Dictionary, host: Node) -> void:
 #alone while the frames under it stay open.
 static func _case_loan_modal_frame(res: Dictionary, host: Node) -> void:
 	reset_frames()
-	var win: SubWindow = (load(SUBWINDOW_SCENE) as PackedScene).instantiate()
-	host.add_child(win)
+	var win: SubWindow = _mount(host, SUBWINDOW_SCENE) as SubWindow
 	var modal: ModalDialog = (load(MODAL_SCENE) as PackedScene).instantiate()
 	modal.name = "ModalShell"
 	host.add_child(modal)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	win.open(empty_scene())
 	modal.present()
 	await host.get_tree().process_frame
@@ -897,25 +879,23 @@ static func _case_loan_modal_frame(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a modal window dims while a confirm of its own sits over it",
 		modal.dimmed(), "the window did not dim")
 	modal.set_dimmed(false)
-	var dlg: ConfirmDialog = (load(CONFIRM_SCENE) as PackedScene).instantiate()
-	host.add_child(dlg)
-	await host.get_tree().process_frame
+	var dlg: ConfirmDialog = await _spawn(host, CONFIRM_SCENE) as ConfirmDialog
 	dlg.ask("Stop?", "Stop the run?")
 	TestFixtures.check(res, "a confirm over a modal window takes the rung above it",
 		GuiFrameStack.top() == dlg and dlg.z_index > modal.z_index,
 		"top %s dialog z %d modal z %d" % [GuiFrameStack.top(), dlg.z_index, modal.z_index])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the first escape closes the confirm alone",
 		not dlg.visible and modal.visible and win.visible and GuiFrameStack.top() == modal,
 		"dialog %s modal %s window %s" % [dlg.visible, modal.visible, win.visible])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the second escape closes the modal window alone",
 		not modal.visible and not modal.is_open() and win.visible
 			and GuiFrameStack.top() == win,
 		"modal %s window %s top %s" % [modal.visible, win.visible, GuiFrameStack.top()])
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the third escape closes the window under it and empties the stack",
 		not win.visible and GuiFrameStack.depth() == 0,
@@ -925,31 +905,10 @@ static func _case_loan_modal_frame(res: Dictionary, host: Node) -> void:
 	win.queue_free()
 	GuiFrameStack.clear()
 
-const BAR_RESERVE: float = 76.0
-#The X of a dialog sits no further than CORNER_PX in from the top right corner of its box.
-const CORNER_PX: float = 12.0
-const PERMIT_SCENE := "res://Scenes/GUI/Legal/PermitRequestDialog.tscn"
-const TIER_SCENE := "res://Scenes/GUI/Subscription/UpgradeTierDialog.tscn"
-const SALARY_SCENE := "res://Scenes/GUI/Mercs/SalaryDialog.tscn"
-const BENEFIT_SCENE := "res://Scenes/GUI/Finance/Payroll/BenefitDialog.tscn"
-const VACATION_SCENE := "res://Scenes/GUI/Finance/Payroll/VacationDialog.tscn"
-const LOCK_SCENE := "res://Scenes/GUI/Shared/FeatureLockDialog.tscn"
-const CREW_PICKER_SCENE := "res://Scenes/GUI/Shared/MercPicker.tscn"
-const COACH_SCENE := "res://Scenes/GUI/Mercs/CoachDialog.tscn"
-const ODD_JOB_SCENE := "res://Scenes/GUI/Shared/OddJobWindow.tscn"
-const PLAN_SWITCH_SCENE := "res://Scenes/GUI/Subscription/PlanSwitchDialog.tscn"
-#A window short enough that the plan switch box has to give up part of its set height.
-const SHORT_VIEW: Vector2i = Vector2i(1280, 560)
-
 
 static func _band(host: Node) -> Rect2:
 	var view: Vector2 = host.get_viewport().get_visible_rect().size
 	return Rect2(Vector2.ZERO, Vector2(view.x, GuiFrameStack.band_height(view.y)))
-
-
-static func _settle(host: Node) -> void:
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
 
 
 #The first frame fault of one dialog box, or "" when the box is sound: in the band, no scroll
@@ -963,7 +922,7 @@ static func _frame_miss(box: Control, closer: Button, band: Rect2) -> String:
 		if up is ScrollContainer:
 			return "the whole box scrolls inside %s" % up.name
 		up = up.get_parent()
-	var out: String = _outside(box, box, rect.grow(0.5))
+	var out: String = outside(box, box, rect.grow(0.5))
 	if out != "":
 		return out
 	if closer == null:
@@ -981,7 +940,7 @@ static func _frame_miss(box: Control, closer: Button, band: Rect2) -> String:
 
 
 #A scroll or clipping child may hold more than it shows, so the walk stops at its own rect.
-static func _outside(box: Control, node: Node, rect: Rect2) -> String:
+static func outside(box: Control, node: Node, rect: Rect2) -> String:
 	for kid: Node in node.get_children():
 		var part: Control = kid as Control
 		if part == null or not part.visible or part.top_level:
@@ -991,15 +950,20 @@ static func _outside(box: Control, node: Node, rect: Rect2) -> String:
 				str(rect)]
 		if part is ScrollContainer or part.clip_contents:
 			continue
-		var deeper: String = _outside(box, part, rect)
+		var deeper: String = outside(box, part, rect)
 		if deeper != "":
 			return deeper
 	return ""
 
 
-static func _spawn(host: Node, path: String) -> Control:
+static func _mount(parent: Node, path: String) -> Control:
 	var made: Control = (load(path) as PackedScene).instantiate() as Control
-	host.add_child(made)
+	parent.add_child(made)
+	return made
+
+
+static func _spawn(host: Node, path: String) -> Control:
+	var made: Control = _mount(host, path)
 	await host.get_tree().process_frame
 	return made
 
@@ -1015,7 +979,7 @@ static func _with_view_size(host: Node, size: Vector2i, body: Callable) -> void:
 	var game_window: Window = host.get_window()
 	var old_scale: Vector2i = game_window.content_scale_size
 	game_window.content_scale_size = size
-	await _settle(host)
+	await TestFixtures.frames(host)
 	await body.call()
 	game_window.content_scale_size = old_scale
 	await host.get_tree().process_frame
@@ -1032,7 +996,7 @@ static func _check_fits(res: Dictionary, host: Node, label: String, path: String
 	GuiFrameStack.bottom_reserve = BAR_RESERVE
 	var dlg: Control = await _spawn(host, path)
 	open.call(dlg)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var closer: Button = (dlg.get(&"close_button") as Button) if with_x else null
 	var miss: String = _frame_miss(dlg.get(&"box") as Control, closer, _band(host))
 	TestFixtures.check(res, label, ready and dlg.visible and miss == "", miss)
@@ -1061,7 +1025,7 @@ static func _case_close_pin(res: Dictionary, host: Node) -> void:
 	var shut: Button = CloseX.make(CloseX.SCALE_WINDOW)
 	holder.add_child(shut)
 	CloseX.pin(shut, panel, CloseX.SCALE_WINDOW, 7.0)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var got: Rect2 = shut.get_global_rect()
 	var want: Rect2 = Rect2(Vector2(100.0 + 300.0 - 7.0 - 36.0, 50.0 + 7.0), Vector2(36.0, 36.0))
 	TestFixtures.check(res, "a pinned X sits inset px in from the outer top right corner of its box",
@@ -1071,7 +1035,7 @@ static func _case_close_pin(res: Dictionary, host: Node) -> void:
 		"x %s expected %s" % [str(got), str(want)])
 	panel.size = Vector2(420.0, 260.0)
 	panel.position = Vector2(20.0, 30.0)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	got = shut.get_global_rect()
 	want.position = Vector2(20.0 + 420.0 - 7.0 - 36.0, 30.0 + 7.0)
 	TestFixtures.check(res, "a pinned X follows its box when the box moves and grows",
@@ -1099,7 +1063,7 @@ static func _case_upgrade_tier_frame(res: Dictionary, host: Node) -> void:
 	for id: String in UpgradeDefs.ORDER:
 		for at: Vector2 in spots:
 			dlg.open_for(id, at)
-			await _settle(host)
+			await TestFixtures.frames(host)
 			var why: String = ""
 			if not dlg.size.is_equal_approx(UpgradeTierDialog.BOX):
 				why = "size %s" % str(dlg.size)
@@ -1113,7 +1077,7 @@ static func _case_upgrade_tier_frame(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "every upgrade popover stays 400x400 inside the band with the X shown",
 		miss == "", miss)
 	dlg.open_for("seats", Vector2(100.0, 100.0))
-	await _settle(host)
+	await TestFixtures.frames(host)
 	dlg.close_button().pressed.emit()
 	TestFixtures.check(res, "the popover X closes it",
 		not dlg.visible and GuiFrameStack.top() != dlg, "visible %s" % dlg.visible)
@@ -1234,7 +1198,7 @@ static func _case_plan_switch_frame(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.bottom_reserve = BAR_RESERVE
 	var live: PlanSwitchDialog = await _spawn(host, PLAN_SWITCH_SCENE) as PlanSwitchDialog
 	to_free.call(live)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var tall_h: float = live.box.size.y
 	var seen: Dictionary = {}
 	var shrink := func() -> void:
@@ -1242,7 +1206,7 @@ static func _case_plan_switch_frame(res: Dictionary, host: Node) -> void:
 		seen["box"] = live.box.size.y
 		seen["miss"] = _frame_miss(live.box, null, _band(host))
 	await _with_view_size(host, SHORT_VIEW, shrink)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var back_h: float = live.box.size.y
 	_drop(live, was)
 	var short_want: float = float(seen.get("want", 0.0))

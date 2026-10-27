@@ -7,7 +7,7 @@ const ROUNDS_PER_HOUR := 360
 const RESIST_FORMULA := "15"
 #Stat added to the Resist threshold for the states ConstStates.TOLERANCE_RESIST_STATES names.
 const TOLERANCE_STAT := "tolerance"
-#Share of Tolerance that reaches the Resist threshold; the designer halved it on 2026-09-11.
+#Share of Tolerance that reaches the Resist threshold.
 const TOLERANCE_SHARE := 0.5
 const ATTEMPT_END_TURN := "end_turn"
 const ATTEMPT_INTERACT := "interact"
@@ -83,7 +83,7 @@ static func resist_def(stat: String) -> Dictionary:
 static func infliction_def(merc: MercenaryData, stat: String, state_name: String,
 		extra_flaws: int = 0) -> Dictionary:
 	var def := resist_def(stat)
-	var bias := ConstStates.resist_bias(merc, state_name)
+	var bias := StateEffects.resist_bias(merc, state_name)
 	def["enhancements"] = int(bias["enhancements"])
 	def["flaws"] = int(bias["flaws"]) + maxi(0, extra_flaws)
 	def["bias"] = str(bias["token"])
@@ -143,7 +143,7 @@ static func inflict(merc: MercenaryData, state_name: String, inflict_spec: Strin
 		return lines
 	if merc.is_dead:
 		return lines
-	if ConstStates.is_immune(merc, state_name):
+	if StateEffects.is_immune(merc, state_name):
 		lines.append("  %s is immune to %s!" % [BattleState.colored_name(merc, state), state_name])
 		if state != null:
 			state.learn_state_immunity(source, merc, state_name)

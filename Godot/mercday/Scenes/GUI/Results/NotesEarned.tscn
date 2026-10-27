@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://Scripts/GUI/Results/NotesEarned.gd" id="1"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/results_notes.tres" id="2"]
-[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/PixelifyMedium.tres" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Results/NotesMoneyRow.tscn" id="7"]
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="5"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="3"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_NotesEarned.tres" id="6"]
@@ -18,69 +18,18 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="RewardRow" type="HBoxContainer" parent="Rows"]
+[node name="RewardRow" parent="Rows" instance=ExtResource("7")]
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
 
-[node name="Key" type="Label" parent="Rows/RewardRow"]
+[node name="ExpenseRow" parent="Rows" instance=ExtResource("7")]
 layout_mode = 2
-theme_type_variation = &"KeySmall"
-vertical_alignment = 1
-text = "Reward"
 
-[node name="Value" type="HBoxContainer" parent="Rows/RewardRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Amount" type="Label" parent="Rows/RewardRow/Value"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1.000000)
-theme_override_fonts/font = ExtResource("4")
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 2
-vertical_alignment = 1
-text = "0"
-
-[node name="Glyph" type="TextureRect" parent="Rows/RewardRow/Value"]
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-
-[node name="ExpenseRow" type="HBoxContainer" parent="Rows"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="Key" type="Label" parent="Rows/ExpenseRow"]
-layout_mode = 2
-theme_type_variation = &"KeySmall"
-vertical_alignment = 1
+[node name="Key" parent="Rows/ExpenseRow"]
 text = "Expenses"
 
-[node name="Value" type="HBoxContainer" parent="Rows/ExpenseRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Amount" type="Label" parent="Rows/ExpenseRow/Value"]
-layout_mode = 2
+[node name="Amount" parent="Rows/ExpenseRow/Value"]
 theme_override_colors/font_color = Color(0.909804, 0.345098, 0.247059, 1.000000)
-theme_override_fonts/font = ExtResource("4")
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 2
-vertical_alignment = 1
 text = "-0"
-
-[node name="Glyph" type="TextureRect" parent="Rows/ExpenseRow/Value"]
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
 
 [node name="NetBox" type="MarginContainer" parent="Rows"]
 layout_mode = 2
@@ -120,38 +69,19 @@ horizontal_alignment = 2
 vertical_alignment = 1
 text = "0"
 
-[node name="BonusRow" type="HBoxContainer" parent="Rows"]
+[node name="BonusRow" parent="Rows" instance=ExtResource("7")]
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
 
-[node name="Key" type="Label" parent="Rows/BonusRow"]
-layout_mode = 2
-theme_type_variation = &"KeySmall"
-vertical_alignment = 1
+[node name="Key" parent="Rows/BonusRow"]
 text = "Merc Bonus"
 
-[node name="Value" type="HBoxContainer" parent="Rows/BonusRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Amount" type="Label" parent="Rows/BonusRow/Value"]
-layout_mode = 2
+[node name="Amount" parent="Rows/BonusRow/Value"]
 theme_override_colors/font_color = Color(0.949020, 0.827451, 0.239216, 1.000000)
-theme_override_fonts/font = ExtResource("4")
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 2
-vertical_alignment = 1
 text = "-0"
-
-[node name="Glyph" type="TextureRect" parent="Rows/BonusRow/Value"]
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
 
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("3")
 hint = ExtResource("6")
+
+[editable path="Rows/ExpenseRow"]
+[editable path="Rows/BonusRow"]

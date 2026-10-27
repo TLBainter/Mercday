@@ -12,7 +12,7 @@ func events_between(d0: int, d1: int) -> Array[CalendarEvent]:
 		var mail: MailInstance = MailCenter.get_mail(bill.mail_id)
 		var title: String = "Bill"
 		if mail != null:
-			title = MailText.fill(String(MailCatalog.row(mail.def_id).get("subject", "")), mail)
+			title = MailText.subject(mail)
 		var sub: String = "%s notes - %s" % [TransactionData.grouped(bill.amount), BillBlock.STATUS_TEXTS[bill.status]]
 		out.append(make_event(bill.due_day, title, sub, bill))
 	return out

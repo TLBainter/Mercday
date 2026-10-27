@@ -182,9 +182,7 @@ func _at_defaults() -> bool:
 func _apply() -> void:
 	filter_button.text = filter_text()
 	var ring: Color = RING_PLAIN if _at_defaults() else RING_CUSTOM
-	var box: StyleBoxFlat = GuiStyle.flat(FIELD_BG, RING_PX, ring)
-	box.content_margin_left = 8.0
-	box.content_margin_right = 8.0
+	var box: StyleBoxFlat = GuiStyle.pad(GuiStyle.flat(FIELD_BG, RING_PX, ring), 8.0)
 	GuiStyle.set_all_boxes(filter_button, box)
 	sort_button.selected = maxi(0, _index_of(_key))
 	dir_toggle.descending = not _ascending

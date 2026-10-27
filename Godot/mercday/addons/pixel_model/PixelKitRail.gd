@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitRail extends RefCounted
 
-#Procedural track mesh of one chunk (MC:1072-1094): ballast, deck, ties, rails, buffer stops, then the truss spans it owns.
+#Procedural track mesh of one chunk: ballast, deck, ties, rails, buffer stops, then the truss spans it owns.
 #One builder and one surface per nation; the nation rides in CUSTOM0 byte 0 and COLOR carries the tint only.
 
 const STEP_PX: int = 3
@@ -45,13 +45,9 @@ const R_RAIL_SIDE: Rect2i = Rect2i(337, 0, 4, 1)
 const R_TIE_TOP: Rect2i = Rect2i(90, 0, 2, 8)
 const R_TIE_SIDE: Rect2i = Rect2i(318, 0, 8, 1)
 
-static var _atlas: PixelAtlas = null
-
 
 #profile = rail_profile lines, lines = rail_lines lines, spans = rail_bridge_list spans; an empty mesh when none.
 static func build_chunk(c: Vector2i, profile: Array, lines: Array, spans: Array) -> ArrayMesh:
-	if _atlas == null:
-		_atlas = PixelAtlas.load_default()
 	var by_id: Dictionary = {}
 	for ll: Dictionary in lines:
 		by_id[String(ll["id"])] = ll
@@ -62,7 +58,12 @@ static func build_chunk(c: Vector2i, profile: Array, lines: Array, spans: Array)
 	for sp: Dictionary in spans:
 		var lp: Dictionary = profile[int(sp["index"])]
 		if PixelKitTruss.owner_chunk(sp, lp) == c:
-			PixelKitTruss.add_span(_builder(bs, int(sp["nation"])), sp, lp)
+			var runs: Array = sp.get("nations", [])
+			if runs.is_empty():
+				runs = [{"i0": sp["i0"], "i1": sp["i1"], "nation": sp["nation"]}]
+			for run: Dictionary in runs:
+				var clip: Vector2 = Vector2(float(run["i0"]), float(run["i1"]))
+				PixelKitTruss.add_span(_builder(bs, int(run["nation"])), sp, lp, clip)
 	var mesh: ArrayMesh = ArrayMesh.new()
 	var nations: Array = bs.keys()
 	nations.sort()
@@ -88,7 +89,7 @@ static func pack(profile: Array) -> Array:
 static func _builder(bs: Dictionary, nation: int) -> PixelMeshBuilder:
 	if not bs.has(nation):
 		var b: PixelMeshBuilder = PixelMeshBuilder.new()
-		b.begin(_atlas)
+		b.begin(PixelAtlas.shared())
 		b.set_tag(nation, 0, 0, 0)
 		bs[nation] = b
 	return bs[nation]

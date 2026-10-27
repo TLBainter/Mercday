@@ -148,7 +148,7 @@ func play_reject() -> void:
 #One draw-in cue at a time: a chart that reveals while another cue still plays stays silent. The cue fades to silence
 #over the reveal seconds plus GRAPH_TAIL_SECONDS.
 func play_graph(seconds: float) -> void:
-	if config == null or config.graph_draw == null or config.graph_draw.is_empty() or graph_player() != null:
+	if config.graph_draw == null or config.graph_draw.is_empty() or graph_player() != null:
 		return
 	var player: AudioStreamPlayer = AudioManager.play(config.graph_draw.pick(), String(config.event_bus), 1.0, GRAPH_DB,
 		maxf(seconds, 0.0) + GRAPH_TAIL_SECONDS)
@@ -166,7 +166,7 @@ func graph_player() -> AudioStreamPlayer:
 #x_frac 0.0 to 1.0 across the plot sets the pitch from SCRUB_PITCH_LOW to SCRUB_PITCH_HIGH on one live graph_draw
 #player; SCRUB_IDLE_SECONDS without a call ends it.
 func graph_scrub(x_frac: float) -> void:
-	if config == null or config.graph_draw == null or config.graph_draw.is_empty():
+	if config.graph_draw == null or config.graph_draw.is_empty():
 		return
 	_scrub_pitch = lerpf(SCRUB_PITCH_LOW, SCRUB_PITCH_HIGH, clampf(x_frac, 0.0, 1.0))
 	if _scrub_live():

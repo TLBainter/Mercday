@@ -12,8 +12,6 @@ const RH: int = MapConst.BLOCKS_Y
 
 
 func _init() -> void:
-	step_name = &"RouteSpurs"
-	stage = STAGE
 	inputs = PackedStringArray(["route_shaped", "settlements", "labels", "bridge_list", "occupancy"])
 	outputs = PackedStringArray(["route_lines"])
 

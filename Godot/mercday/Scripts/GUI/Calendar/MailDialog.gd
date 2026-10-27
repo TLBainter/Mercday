@@ -22,7 +22,7 @@ func open_for(id: StringName) -> void:
 	if mail == null:
 		return
 	mail_id = id
-	title = MailText.fill(String(MailCatalog.row(mail.def_id).get("subject", "")), mail)
+	title = MailText.subject(mail)
 	_was_open = MailOptions.is_open(mail)
 	reader.show_mail(id)
 	MailCenter.mark_read(id)

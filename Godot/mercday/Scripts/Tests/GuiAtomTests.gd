@@ -53,20 +53,6 @@ static func _mouse_button(pos: Vector2, pressed: bool) -> InputEventMouseButton:
 	return mb
 
 
-static func _key(keycode: Key, pressed: bool = true, unicode: int = 0) -> InputEventKey:
-	var k := InputEventKey.new()
-	k.keycode = keycode
-	k.pressed = pressed
-	k.unicode = unicode
-	return k
-
-
-#Key tests push the event through the viewport because _unhandled_key_input is an engine virtual.
-static func _push_key(host: Node, event: InputEventKey) -> void:
-	host.get_viewport().push_input(event)
-	await host.get_tree().process_frame
-
-
 static func _case_quantity_stepper(res: Dictionary, host: Node) -> void:
 	var stepper: QuantityStepper = (load(QUANTITY_SCENE) as PackedScene).instantiate()
 	host.add_child(stepper)
@@ -106,7 +92,7 @@ static func _case_quantity_stepper(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the stepper buttons stand 28 px square and tint their art cream",
 		stepper.minus_button.custom_minimum_size == Vector2(28, 28)
 			and stepper.plus_button.custom_minimum_size == Vector2(28, 28)
-			and minus_glyph.tint == Color(0.952941, 0.917647, 0.843137, 1),
+			and minus_glyph.tint.is_equal_approx(GuiColors.CREAM),
 		"minus %s" % str(stepper.minus_button.custom_minimum_size))
 	stepper.end_reject()
 	stepper.set_value_silent(stepper.min_value)
@@ -153,17 +139,17 @@ static func _case_pixel_slider(res: Dictionary, host: Node) -> void:
 			and is_equal_approx(events[0], 50.0),
 		"value %.1f events %s" % [slider.value, str(events)])
 	slider._gui_input(_mouse_button(Vector2(50.0, 10.0), false))
-	slider._gui_input(_key(KEY_RIGHT))
+	slider._gui_input(TestFixtures.key_event(KEY_RIGHT))
 	TestFixtures.check(res, "the right arrow steps the value up by one step",
 		is_equal_approx(slider.value, 51.0) and events.size() == 2
 			and is_equal_approx(events[1], 51.0),
 		"value %.1f events %s" % [slider.value, str(events)])
-	slider._gui_input(_key(KEY_LEFT))
+	slider._gui_input(TestFixtures.key_event(KEY_LEFT))
 	TestFixtures.check(res, "the left arrow steps the value back down",
 		is_equal_approx(slider.value, 50.0) and events.size() == 3,
 		"value %.1f events %s" % [slider.value, str(events)])
 	slider.disabled = true
-	slider._gui_input(_key(KEY_RIGHT))
+	slider._gui_input(TestFixtures.key_event(KEY_RIGHT))
 	TestFixtures.check(res, "a disabled slider ignores keyboard input",
 		is_equal_approx(slider.value, 50.0) and events.size() == 3,
 		"value %.1f events %s" % [slider.value, str(events)])
@@ -274,6 +260,9 @@ static func _case_text_entry_dialog(res: Dictionary, host: Node) -> void:
 	dialog.press_key("B")
 	TestFixtures.check(res, "shift toggles and stays off until pressed again",
 		dialog.text() == "Ab", "got '%s'" % dialog.text())
+	TestFixtures.check(res, "shift turned off drops the lit look from hover and pressed",
+		dialog._shift_button.get_theme_stylebox(&"hover") != TextEntryDialog.KEY_ON_STYLE
+			and dialog._shift_button.get_theme_stylebox(&"pressed") != TextEntryDialog.KEY_ON_STYLE, "")
 	dialog.press_key("Space")
 	TestFixtures.check(res, "space appends a blank", dialog.text() == "Ab ",
 		"got '%s'" % dialog.text())
@@ -295,67 +284,64 @@ static func _case_text_entry_dialog(res: Dictionary, host: Node) -> void:
 	for _i: int in 5:
 		dialog.press_key("Del")
 	TestFixtures.check(res, "done is disabled once the field is empty",
-		dialog.text() == "" and dialog.done_button.disabled,
-		"text '%s' disabled %s" % [dialog.text(), dialog.done_button.disabled])
+		dialog.text() == "" and dialog.confirm_button.disabled,
+		"text '%s' disabled %s" % [dialog.text(), dialog.confirm_button.disabled])
 	dialog.press_key("x")
 	TestFixtures.check(res, "done re-enables once the field holds text",
-		not dialog.done_button.disabled, "disabled %s" % dialog.done_button.disabled)
+		not dialog.confirm_button.disabled, "disabled %s" % dialog.confirm_button.disabled)
 	TestFixtures.check(res, "Done and Cancel are the shared BevelButton scene with the right kinds",
-		dialog.done_button is BevelButton and dialog.done_button.kind == &"go"
-			and dialog.done_button.text == "Done"
+		dialog.confirm_button is BevelButton and dialog.confirm_button.kind == &"go"
+			and dialog.confirm_button.text == "Done"
 			and dialog.cancel_button is BevelButton and dialog.cancel_button.kind == &"neutral"
 			and dialog.cancel_button.text == "Cancel",
-		"done kind %s cancel kind %s" % [dialog.done_button.kind, dialog.cancel_button.kind])
+		"done kind %s cancel kind %s" % [dialog.confirm_button.kind, dialog.cancel_button.kind])
 	var done_texts: Array[String] = []
 	dialog.done.connect(func(t: String) -> void: done_texts.append(t))
-	dialog.press_done()
+	dialog.press_confirm()
 	TestFixtures.check(res, "press_done emits done with the text and closes the dialog",
 		done_texts == ["x"] and not dialog.visible and GuiFrameStack.top() != dialog,
 		"done %s visible %s top %s" % [str(done_texts), dialog.visible, GuiFrameStack.top()])
 
 	dialog.open("Enter Name", "start", 10)
-	var cancels: Array[int] = [0]
-	dialog.cancelled.connect(func() -> void: cancels[0] += 1)
+	var cancels := TestFixtures.count_signal(dialog.cancelled)
 	dialog.press_cancel()
 	TestFixtures.check(res, "press_cancel emits cancelled and closes the dialog",
-		cancels[0] == 1 and not dialog.visible and GuiFrameStack.top() != dialog,
-		"cancels %d visible %s top %s" % [cancels[0], dialog.visible, GuiFrameStack.top()])
+		cancels.count == 1 and not dialog.visible and GuiFrameStack.top() != dialog,
+		"cancels %d visible %s top %s" % [cancels.count, dialog.visible, GuiFrameStack.top()])
 
 	dialog.open("Enter Name", "", 10)
-	await _push_key(host, _key(KEY_ESCAPE))
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_ESCAPE))
 	TestFixtures.check(res, "escape reaches the topmost dialog and cancels it",
-		cancels[0] == 2 and not dialog.visible, "cancels %d visible %s" % [cancels[0], dialog.visible])
+		cancels.count == 2 and not dialog.visible, "cancels %d visible %s" % [cancels.count, dialog.visible])
 
 	dialog.open("Enter Name", "y", 10)
-	await _push_key(host, _key(KEY_ENTER))
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_ENTER))
 	TestFixtures.check(res, "enter reaches the topmost dialog and finishes it",
 		done_texts == ["x", "y"] and not dialog.visible,
 		"done %s visible %s" % [str(done_texts), dialog.visible])
 
 	dialog.open("Enter Name", "ab", 10)
-	await _push_key(host, _key(KEY_BACKSPACE))
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_BACKSPACE))
 	TestFixtures.check(res, "backspace deletes through the physical keyboard path",
 		dialog.text() == "a", "got '%s'" % dialog.text())
 
-	await _push_key(host, _key(KEY_NONE, true, 65))
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_NONE, true, 65))
 	TestFixtures.check(res, "a physical letter key appends its raw unicode character",
 		dialog.text() == "aA", "got '%s'" % dialog.text())
 
 	dialog.press_cancel()
 	var text_before: String = dialog.text()
-	await _push_key(host, _key(KEY_A, true, 65))
+	await TestFixtures.push_key(host, TestFixtures.key_event(KEY_A, true, 65))
 	TestFixtures.check(res, "a hidden dialog ignores physical keyboard input",
-		dialog.text() == text_before and cancels[0] == 3,
-		"text '%s' cancels %d" % [dialog.text(), cancels[0]])
+		dialog.text() == text_before and cancels.count == 3,
+		"text '%s' cancels %d" % [dialog.text(), cancels.count])
 	dialog.queue_free()
 
 
 static func _case_confirm_rich(res: Dictionary, host: Node) -> void:
 	var dlg: ConfirmDialog = await GuiFrameTests.mount_confirm(host)
-	var shown_count: Array[int] = [0]
-	var hidden_count: Array[int] = [0]
-	dlg.shown.connect(func() -> void: shown_count[0] += 1)
-	dlg.dialog_hidden.connect(func() -> void: hidden_count[0] += 1)
+	var shown_count := TestFixtures.count_signal(dlg.shown)
+	var hidden_count := TestFixtures.count_signal(dlg.dialog_hidden)
 	var rich := ConfirmRich.new()
 	rich.kicker = "Pay the fine now?"
 	rich.crew = [{"name": "Rook", "role": "Leader"}]
@@ -364,8 +350,8 @@ static func _case_confirm_rich(res: Dictionary, host: Node) -> void:
 	rich.outcome_ok = true
 	dlg.ask_rich("Pay Fine", "Settle the outstanding fine.", "Pay 250", rich)
 	TestFixtures.check(res, "ask_rich shows the kicker line and fires shown",
-		dlg.rich_kicker_text() == "Pay the fine now?" and shown_count[0] == 1,
-		"kicker '%s' shown %d" % [dlg.rich_kicker_text(), shown_count[0]])
+		dlg.rich_kicker_text() == "Pay the fine now?" and shown_count.count == 1,
+		"kicker '%s' shown %d" % [dlg.rich_kicker_text(), shown_count.count])
 	TestFixtures.check(res, "ask_rich builds one crew row",
 		dlg._crew_box != null and dlg._crew_box.get_child_count() == 1,
 		"count %d" % (dlg._crew_box.get_child_count() if dlg._crew_box != null else -1))
@@ -382,8 +368,8 @@ static func _case_confirm_rich(res: Dictionary, host: Node) -> void:
 	dlg.confirmed.connect(func() -> void: confirmed_flag[0] = true)
 	dlg.press(1)
 	TestFixtures.check(res, "confirming a rich dialog emits confirmed and hidden",
-		confirmed_flag[0] and hidden_count[0] == 1 and not dlg.visible,
-		"confirmed %s hidden_count %d visible %s" % [confirmed_flag[0], hidden_count[0], dlg.visible])
+		confirmed_flag[0] and hidden_count.count == 1 and not dlg.visible,
+		"confirmed %s hidden_count %d visible %s" % [confirmed_flag[0], hidden_count.count, dlg.visible])
 	dlg.queue_free()
 
 

@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitBridges extends RefCounted
 
-#One unique mesh per bridge (MC:1109-1137): deck slab, parapets, arch band, piers and torch bodies. Local frame: +x along the
+#One unique mesh per bridge: deck slab, parapets, arch band, piers and torch bodies. Local frame: +x along the
 #axis, +z across, y 0 = deck_y, origin at the deck midpoint. Torch flames come from fire_sources_bridges, never from the mesh.
 
 const BW: float = 3.2
@@ -18,14 +18,11 @@ const IRON: Color = Color(0.2275, 0.2039, 0.1882)
 const UNDER: float = 0.55
 const SIDE_P: float = 0.82
 const SIDE_N: float = 0.7
-static var _atlas: PixelAtlas = null
 
 
 static func build(rec: Dictionary) -> ArrayMesh:
-	if _atlas == null:
-		_atlas = PixelAtlas.load_default()
 	var b: PixelMeshBuilder = PixelMeshBuilder.new()
-	b.begin(_atlas)
+	b.begin(PixelAtlas.shared())
 	var n: int = int(rec["n"])
 	for i: int in n - 1:
 		_segment(b, rec, i)

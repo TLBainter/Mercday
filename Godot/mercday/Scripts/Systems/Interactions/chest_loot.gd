@@ -68,11 +68,8 @@ static func strip_gear(merc: MercenaryData) -> Array[Dictionary]:
 	var off: WeaponData = merc.offhand_weapon
 	if off != null and not off.is_virtual:
 		out.append(_weapon_entry(merc, off, false))
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type", "") != "weapon":
-			continue
-		var w: WeaponData = entry.get("data") as WeaponData
-		if w == null or w.is_virtual:
+	for w: WeaponData in merc.inventory_weapons():
+		if w.is_virtual:
 			continue
 		out.append(_weapon_entry(merc, w, false))
 	for ammo_name: String in merc.ammo_inventory.keys():

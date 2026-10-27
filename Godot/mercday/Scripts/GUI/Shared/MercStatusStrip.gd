@@ -55,6 +55,15 @@ static func band_box() -> StyleBoxFlat:
 	return box
 
 
+#Shows value in its own colour, with the time tag beside the strip and the note line under it.
+func dress(value: int, tag: Label, minutes: int, note_label: Label, note: String) -> void:
+	status = value
+	add_theme_color_override("font_color", GuiTypes.merc_status_color(value))
+	dress_time_tag(tag, minutes)
+	note_label.text = note
+	note_label.visible = note != ""
+
+
 #The time-left tag that goes with a strip: the same ink plate, right aligned, hidden at zero.
 static func dress_time_tag(tag: Label, minutes: int) -> void:
 	tag.text = time_text(minutes)

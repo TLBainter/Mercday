@@ -1,7 +1,7 @@
 class_name VacationDesireTests
 
-#Vacation desire v2 (Mail plan 3.6): terms, shape, curve, accumulators and the stat-key check.
-#Plan tests 68-73, 75, 83-86 and 99. Run inside the gui-mail-tests harness flag.
+#Vacation desire: terms, shape, curve, accumulators and the stat-key check.
+#Run inside the gui-mail-tests harness flag.
 
 const PROBE_UID: int = 990001
 const GONE_UID: int = 990002
@@ -86,7 +86,7 @@ static func _near(a: float, b: float, tol: float = NEAR) -> bool:
 static func _case_endpoints(res: Dictionary) -> void:
 	var got: Array[float] = [VacationDesire.compute(_probe(1)), VacationDesire.compute(_probe(0)),
 		VacationDesire.compute(_probe(2))]
-	TestFixtures.check(res, "68 every input at average = 0, at best = -100, at worst = +100",
+	TestFixtures.check(res, "every input at average = 0, at best = -100, at worst = +100",
 		_near(got[0], 0.0) and _near(got[1], -100.0) and _near(got[2], 100.0), str(got))
 
 
@@ -101,7 +101,7 @@ static func _case_term(res: Dictionary) -> void:
 	var past: MercenaryData = _probe(2)
 	past.furlough_pressure = 400.0
 	past.fail_stress = 5.0
-	TestFixtures.check(res, "69 term is 0 at avg, -1 at best, +1 at worst and clamps past both; beyond worst stays +100",
+	TestFixtures.check(res, "term is 0 at avg, -1 at best, +1 at worst and clamps past both; beyond worst stays +100",
 		rising == want and falling == want and _near(VacationDesire.compute(past), 100.0),
 		"%s %s %.3f" % [rising, falling, VacationDesire.compute(past)])
 
@@ -111,7 +111,7 @@ static func _case_peer(res: Dictionary) -> void:
 	CampaignKnowledge.forget(PROBE_UID)
 	var untracked: float = VacationDesire.mean_relation(lone)
 	var no_pair: float = VacationDesire.compute(lone)
-	TestFixtures.check(res, "70 no tracked pair gives tP 0 (all else worst reads shape(0.9) = 77.85)",
+	TestFixtures.check(res, "no tracked pair gives tP 0 (all else worst reads shape(0.9) = 77.85)",
 		_near(untracked, -1.0, TINY) and _near(no_pair, 77.85), "mean %.3f desire %.3f" % [untracked, no_pair])
 	var gone: MercenaryData = GameState.mercs[1]
 	CampaignKnowledge.set_relation(PROBE_UID, _peer().merc_uid, 10)
@@ -121,7 +121,7 @@ static func _case_peer(res: Dictionary) -> void:
 	gone.is_dead = true
 	var without: float = VacationDesire.mean_relation(lone)
 	gone.is_dead = false
-	TestFixtures.check(res, "70 a removed merc's relation entry is left out of the mean",
+	TestFixtures.check(res, "a removed merc's relation entry is left out of the mean",
 		_near(with_both, 5.0, TINY) and _near(without, 10.0, TINY), "both %.2f without %.2f" % [with_both, without])
 
 
@@ -160,7 +160,7 @@ static func _case_monotonic(res: Dictionary) -> void:
 			last = d
 		if last <= first:
 			bad.append("%s flat %.2f" % [key, last])
-	TestFixtures.check(res, "71 each input alone from best to worst never lowers desire over 20 steps", bad.is_empty(),
+	TestFixtures.check(res, "each input alone from best to worst never lowers desire over 20 steps", bad.is_empty(),
 		str(bad))
 
 
@@ -176,7 +176,7 @@ static func _case_curve(res: Dictionary) -> void:
 		var hi: float = VacationDesire.daily_chance(d + 1.0)
 		if mid < lo or hi - 2.0 * mid + lo < -TINY:
 			bad.append(d)
-	TestFixtures.check(res, "72 no roll below +1; 0.06%, 1.5%, 6.0% at +10/+50/+100; monotonic and convex",
+	TestFixtures.check(res, "no roll below +1; 0.06%, 1.5%, 6.0% at +10/+50/+100; monotonic and convex",
 		shaped and bad.is_empty(), "%s bad %s" % [chances, bad])
 
 
@@ -220,7 +220,7 @@ static func _case_deficit(res: Dictionary) -> void:
 	var zero_start: bool = GameState.mercs.all(func(r: MercenaryData) -> bool:
 		return r.furlough_pressure == 0.0 and r.deficit_pressure == 0.0)
 	var hired: MercenaryData = TestFixtures.add_mercs(1)[0]
-	TestFixtures.check(res, "75 deficit_pressure grows by v a day at sev >= 0.10, resets below; 0 at start and hire",
+	TestFixtures.check(res, "deficit_pressure grows by v a day at sev >= 0.10, resets below; 0 at start and hire",
 		_near(grown, 3.0 * v, TINY) and m.deficit_pressure == 0.0 and zero_start and hired.furlough_pressure == 0.0
 		and hired.deficit_pressure == 0.0, "grown %.3f v %.3f after %.3f start %s" % [grown, v, m.deficit_pressure,
 			zero_start])
@@ -234,7 +234,7 @@ static func _case_vulnerability(res: Dictionary) -> void:
 	m.furlough_pressure = 0.0
 	for _i: int in range(10):
 		VacationDesire.day_tick(m)
-	TestFixtures.check(res, "83 vulnerability 1.0 / 0.5 / 2.0; furlough_pressure after 10 ticks = 10 x v",
+	TestFixtures.check(res, "vulnerability 1.0 / 0.5 / 2.0; furlough_pressure after 10 ticks = 10 x v",
 		_near(v[0], 1.0, TINY) and _near(v[1], 0.5, TINY) and _near(v[2], 2.0, TINY)
 		and _near(m.furlough_pressure, 10.0 * v[2], TINY), "%s fp %.3f" % [v, m.furlough_pressure])
 
@@ -249,7 +249,7 @@ static func _case_accumulator(res: Dictionary) -> void:
 	var v_late: float = VacationDesire.vulnerability(m)
 	for _i: int in range(5):
 		VacationDesire.day_tick(m)
-	TestFixtures.check(res, "84 a Wile rise mid-span alters only later growth; built pressure is not rescaled",
+	TestFixtures.check(res, "a Wile rise mid-span alters only later growth; built pressure is not rescaled",
 		_near(built, 5.0, TINY) and v_late < 1.0 and _near(m.furlough_pressure, 5.0 + 5.0 * v_late, TINY),
 		"built %.3f late v %.3f fp %.3f" % [built, v_late, m.furlough_pressure])
 
@@ -264,14 +264,14 @@ static func _case_shape(res: Dictionary) -> void:
 		ok = ok and VacationDesire.shape(s) == s
 	for i: int in range(100):
 		ok = ok and VacationDesire.shape((i + 1) / 100.0) >= VacationDesire.shape(i / 100.0)
-	TestFixtures.check(res, "85 shape gives 17.97/31.25/53.91/77.85/100.00; s <= 0 unchanged; monotonic on [0, 1]", ok,
+	TestFixtures.check(res, "shape gives 17.97/31.25/53.91/77.85/100.00; s <= 0 unchanged; monotonic on [0, 1]", ok,
 		str(got))
 
 
 static func _case_stat_keys(res: Dictionary) -> void:
 	var sheet: MercenaryData = TestFixtures.sheet_merc("Hale", 85.0, {"max_vigor": 2, "max_wile": 1})
 	var live: Array[String] = DataValidator.require_stat_keys(DataManager.stat_definitions, STAT_KEYS, "VacationDesireTests")
-	TestFixtures.check(res, "86 healthiness() reads the Stats.tsv Healthiness key; the live Stats table misses no key",
+	TestFixtures.check(res, "healthiness() reads the Stats.tsv Healthiness key; the live Stats table misses no key",
 		sheet.stats.has("healthiness") and VacationDesire.healthiness(sheet) == 50.0
 		and VacationDesire.healthiness(sheet) != VacationDesire.HEALTH_AVG and live.is_empty(),
 		"health %.2f missing %s" % [VacationDesire.healthiness(sheet), live])
@@ -288,6 +288,6 @@ static func _case_stat_keys(res: Dictionary) -> void:
 	var read_errors: int = sink.hits
 	var missing: Array[String] = DataValidator.require_stat_keys(rows, STAT_KEYS, "VacationDesireTests")
 	OS.remove_logger(sink)
-	TestFixtures.check(res, "99 a merc without healthiness push_errors and reads average; the missing key is returned",
+	TestFixtures.check(res, "a merc without healthiness push_errors and reads average; the missing key is returned",
 		read_errors == 1 and sink.hits == 2 and read == VacationDesire.HEALTH_AVG and missing == ["healthiness"],
 		"errors %d then %d read %.2f missing %s" % [read_errors, sink.hits, read, missing])

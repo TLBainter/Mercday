@@ -2,6 +2,8 @@ class_name GenerationSteps
 
 #Generation steps shared by MercGenerator and NPCGenerator.
 
+const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
+
 
 #Blanks every field the pipeline fills, so no value survives from a previous roll.
 static func reset_generated_fields(merc: MercenaryData) -> void:
@@ -60,7 +62,8 @@ static func set_creature_types(merc: MercenaryData) -> void:
 		merc.creature_types = merc.ancestry.types.duplicate()
 
 
-static func roll_bloodline(ancestry: AncestryData, loc: LocationData) -> AncestryData:
+#An NPC rolls against its own store and skips the dominant stat penalty.
+static func roll_bloodline(ancestry: AncestryData, loc: LocationData, npc: bool = false) -> AncestryData:
 	var possible: Array[String] = ancestry.possible_bloodlines
 	var bl_items: Array[Dictionary] = []
 	for bl_name: String in possible:
@@ -72,10 +75,12 @@ static func roll_bloodline(ancestry: AncestryData, loc: LocationData) -> Ancestr
 	if loc:
 		for n: String in loc.bloodline_buffs:
 			bl_flat[n] = loc.bloodline_buffs[n] as float
-	RollingPenalties.subtract_into(bl_flat, RollingPenalties.rolling_penalties, "bloodline")
+	RollingPenalties.subtract_into(bl_flat, RollingPenalties.npc_penalties if npc else RollingPenalties.rolling_penalties,
+			"bloodline")
 
-	apply_dominant_stat_penalty(bl_items, DataManager.bloodlines, "bloodline",
-			RollingPenalties.dominant_physical_stat, bl_flat)
+	if not npc:
+		apply_dominant_stat_penalty(bl_items, DataManager.bloodlines, "bloodline",
+				RollingPenalties.dominant_physical_stat, bl_flat)
 
 	var bl_name: String = WeightedTable.roll(bl_items, bl_flat, {}, {"Core": 50.0})
 	if bl_name.is_empty():
@@ -102,9 +107,7 @@ static func roll_heritage(merc: MercenaryData, heritage_items: Array[Dictionary]
 
 	var circ_pool: Array[Dictionary] = _build_circumstance_pool(merc.heritage)
 	if circ_pool.size() > 0:
-		var circ_name: String = WeightedTable.roll(circ_pool, {}, mult_boosts)
-		if ConstCircumstances.DATA.has(circ_name):
-			merc.circumstance_flags[circ_name] = true
+		merc.circumstance_flags[WeightedTable.roll(circ_pool, {}, mult_boosts)] = true
 
 	var kt_pool: Array[Dictionary] = _build_kt_pool(merc.heritage)
 	if kt_pool.size() > 0:
@@ -127,15 +130,20 @@ static func apply_dominant_stat_penalty(items: Array[Dictionary], source: Dictio
 					- (RollingPenalties.rolling_stat_penalties[category][dom] as float)
 
 
-static func _build_circumstance_pool(heritage: HeritageData) -> Array[Dictionary]:
+static func _all_circumstance_pool() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
+	for display_name: String in ConstCircumstances.DATA:
+		items.append({"name": display_name, "rarity": ConstCircumstances.DATA[display_name]["rarity"]})
+	return items
+
+
+static func _build_circumstance_pool(heritage: HeritageData) -> Array[Dictionary]:
 	if heritage.circumstances.has("Any"):
-		for display_name: String in ConstCircumstances.DATA:
-			items.append({"name": display_name, "rarity": ConstCircumstances.DATA[display_name]["rarity"]})
-	else:
-		for circ_name: String in heritage.circumstances:
-			if ConstCircumstances.DATA.has(circ_name):
-				items.append({"name": circ_name, "rarity": ConstCircumstances.DATA[circ_name]["rarity"]})
+		return _all_circumstance_pool()
+	var items: Array[Dictionary] = []
+	for circ_name: String in heritage.circumstances:
+		if ConstCircumstances.DATA.has(circ_name):
+			items.append({"name": circ_name, "rarity": ConstCircumstances.DATA[circ_name]["rarity"]})
 	return items
 
 
@@ -195,13 +203,7 @@ static func _apply_tradition_circumstance(merc: MercenaryData) -> void:
 		if ConstCircumstances.DATA.has(boost_name):
 			merc.circumstance_flags[boost_name] = true
 		return
-	var extra_pool: Array[Dictionary] = []
-	for display_name: String in ConstCircumstances.DATA:
-		extra_pool.append({"name": display_name, "rarity": ConstCircumstances.DATA[display_name]["rarity"]})
-	if extra_pool.size() > 0:
-		var extra_name: String = WeightedTable.roll(extra_pool)
-		if ConstCircumstances.DATA.has(extra_name):
-			merc.circumstance_flags[extra_name] = true
+	merc.circumstance_flags[WeightedTable.roll(_all_circumstance_pool())] = true
 
 
 static func step6_traits(merc: MercenaryData) -> void:
@@ -465,3 +467,45 @@ static func _roll_luck() -> float:
 	if r < 99.99:
 		return 40.0 + Rng.rand_float() * 10.0
 	return 50.0
+
+
+#Picks the starting settlement from pool, then seeds the location odds.
+static func roll_origin(merc: MercenaryData, pool: Array, npc: bool) -> void:
+	if pool.is_empty():
+		return
+	var items: Array[Dictionary] = WeightedTable.items_from(pool, "location_name", "", "Uncommon")
+	var loc_name: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("location", npc))
+	merc.starting_location = DataManager.locations.get(loc_name, null) as LocationData
+	if merc.starting_location:
+		seed_odds_from_location(merc)
+
+
+#A starting lifepath the merc qualifies for; null when none does.
+static func roll_starting_lifepath(merc: MercenaryData, npc: bool) -> LifepathData:
+	var items: Array[Dictionary] = WeightedTable.items_from(
+			LifepathRequirements.filter(merc, DataManager.starting_lifepaths.values()), "event_name", "rarity")
+	if items.is_empty():
+		return null
+	var picked: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("lifepath", npc))
+	return DataManager.starting_lifepaths.get(picked, null) as LifepathData
+
+
+static func roll_core_stats(merc: MercenaryData) -> void:
+	prepare_max_stats(merc)
+	step6_traits(merc)
+	step7_stats(merc)
+	clamp_floor_stats(merc)
+	apply_random_stat_boosts(merc)
+
+
+#Final stats, level catch-up, salary ask (mercs only), action set, rolling penalties and appearance.
+static func finish_character(merc: MercenaryData, npc: bool) -> void:
+	StatCalculator.refresh(merc)
+	LevelUpSystem.catch_up(merc)
+	if not npc:
+		merc.salary_ask = SalarySystem.asking_salary(merc, [] as Array[MercenaryData])
+	merc.action_set = _DEFAULT_ACTIONS
+	RollingPenalties.update_rolling_penalties(merc, npc)
+	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
+	var pool: ResolvedPool = AppearanceRules.resolve(merc)
+	merc.appearance = CharacterAppearance.roll(merc.appearance_seed, true, pool)

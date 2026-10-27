@@ -4,13 +4,6 @@ class_name TargetPage extends BuilderPage
 #Page 3: the Target cell as a source (NPC, Monster, Random or None) and the fields of that source.
 #load_draft fills the widgets with _loading set, so only the edits of the user reach notify_changed.
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
-const CAPTION_WIDTH: float = 150.0
-const ROW_HEIGHT: float = 30.0
-const ROW_GAP: int = 10
-const ITEM_GAP: int = 8
-const TEXT_WIDTH: float = 260.0
 const NUMBER_WIDTH: float = 56.0
 const LEVEL_SLIDER_WIDTH: float = 320.0
 const LEVEL_MIN: int = 0
@@ -20,12 +13,9 @@ const COUNT_MIN: int = 1
 const COUNT_MAX: int = ContractTarget.COUNT_MAX
 const PLUS_MAX: int = ContractTarget.PARTY_PLUS_MAX
 const COUNT_DIGITS: int = 2
-const RADIO_SIZE: Vector2 = Vector2(150.0, 30.0)
-const DIGIT_FIRST: int = 48
-const DIGIT_LAST: int = 57
 #Head key of the tradition, skew and creature type lists: the blank spec value, which no cell value or sheet name equals.
 const BLANK_KEY: StringName = &""
-const ALL_KEY: StringName = &"all"
+const ALL_KEY: StringName = StringName(ContractTarget.PICK_ALL)
 const ANY_LABEL: String = "Any"
 const NONE_LABEL: String = "None"
 const ALL_LABEL: String = "All of this type"
@@ -170,13 +160,13 @@ func _build_source_row() -> void:
 
 
 func _build_npc_panel() -> void:
-	npc_panel = _panel("NpcPanel")
+	npc_panel = _panel(_rows, "NpcPanel")
 	npc_dropdown = _dropdown(_row(npc_panel, "NPC"))
 	npc_dropdown.option_selected.connect(_on_option_selected)
 
 
 func _build_monster_panel() -> void:
-	monster_panel = _panel("MonsterPanel")
+	monster_panel = _panel(_rows, "MonsterPanel")
 	type_dropdown = _dropdown(_row(monster_panel, "Type"))
 	type_dropdown.option_selected.connect(_on_option_selected)
 	pick_dropdown = _dropdown(_row(monster_panel, "Monster"))
@@ -184,7 +174,7 @@ func _build_monster_panel() -> void:
 
 
 func _build_random_panel() -> void:
-	random_panel = _panel("RandomPanel")
+	random_panel = _panel(_rows, "RandomPanel")
 	var levels: HBoxContainer = _row(random_panel, "Level")
 	level_group = ButtonGroup.new()
 	radio_level_fixed = _radio(levels, "Fixed", level_group)
@@ -198,16 +188,7 @@ func _build_random_panel() -> void:
 	level_range_row = _row(random_panel, "")
 	level_min_edit = _number_edit(level_range_row, LEVEL_DIGITS)
 	level_min_edit.text_submitted.connect(_commit_range.bind(true))
-	level_slider = ToolDualSlider.make()
-	level_slider.min_value = float(LEVEL_MIN)
-	level_slider.max_value = float(LEVEL_MAX)
-	level_slider.step = 1.0
-	level_slider.custom_minimum_size.x = LEVEL_SLIDER_WIDTH
-	level_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	level_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	level_slider.set_range_silent(float(LEVEL_MIN), float(LEVEL_MAX))
-	level_slider.range_changed.connect(_on_level_slid)
-	level_range_row.add_child(level_slider)
+	level_slider = _dual_slider(level_range_row, LEVEL_MIN, LEVEL_MAX, LEVEL_SLIDER_WIDTH, _on_level_slid)
 	level_max_edit = _number_edit(level_range_row, LEVEL_DIGITS)
 	level_max_edit.text_submitted.connect(_commit_range.bind(false))
 	var counts: HBoxContainer = _row(random_panel, "Count")
@@ -228,71 +209,13 @@ func _build_random_panel() -> void:
 		dropdown.option_selected.connect(_on_option_selected)
 
 
-func _panel(title: String) -> VBoxContainer:
-	var panel: VBoxContainer = VBoxContainer.new()
-	panel.name = title
-	panel.add_theme_constant_override(&"separation", ROW_GAP)
-	panel.visible = false
-	_rows.add_child(panel)
-	return panel
-
-
-func _row(parent: VBoxContainer, caption: String) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", ITEM_GAP)
-	parent.add_child(row)
-	var label: Label = _label(caption, &"CaptionLabel")
-	label.custom_minimum_size = Vector2(CAPTION_WIDTH, ROW_HEIGHT)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(label)
-	return row
-
-
-func _edit(parent: Control, width: float, hint: String) -> LineEdit:
-	var edit: LineEdit = LineEdit.new()
-	edit.custom_minimum_size = Vector2(width, ROW_HEIGHT)
-	edit.placeholder_text = hint
-	edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	parent.add_child(edit)
-	return edit
-
-
 func _number_edit(row: HBoxContainer, digits: int) -> LineEdit:
 	var edit: LineEdit = _edit(row, NUMBER_WIDTH, "")
 	edit.max_length = digits
 	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	edit.text_changed.connect(_on_digits_typed.bind(edit))
+	edit.text_changed.connect(func(new_text: String) -> void: _filter_edit(edit, new_text, true))
 	edit.focus_exited.connect(_on_edit_left.bind(edit))
 	return edit
-
-
-func _button(text: String, look: StringName, wanted: Vector2) -> BevelButton:
-	var button: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	button.text = text
-	button.kind = look
-	button.min_size = wanted
-	button.custom_minimum_size = wanted
-	return button
-
-
-func _radio(row: HBoxContainer, text: String, group: ButtonGroup) -> BevelButton:
-	var radio: BevelButton = _button(text, &"blue", RADIO_SIZE)
-	radio.toggle_mode = true
-	radio.button_group = group
-	radio.active_kind = &"orange"
-	radio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(radio)
-	return radio
-
-
-#The toggle is widened before the dropdown enters the tree; its scene minimum is 92 px with clipped text.
-func _dropdown(row: HBoxContainer) -> ToolOptionDropdown:
-	var dropdown: ToolOptionDropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
-	(dropdown.get_node(^"Toggle") as Control).custom_minimum_size = Vector2(TEXT_WIDTH, ROW_HEIGHT)
-	dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(dropdown)
-	return dropdown
 
 
 func _fill(dropdown: ToolOptionDropdown, head: Dictionary, names: Array[String], wanted: String) -> void:
@@ -382,15 +305,6 @@ func _show_level_rows() -> void:
 	level_range_row.visible = radio_level_range.button_pressed
 
 
-static func _digits(text: String) -> String:
-	var out: String = ""
-	for i: int in range(text.length()):
-		var code: int = text.unicode_at(i)
-		if code >= DIGIT_FIRST and code <= DIGIT_LAST:
-			out += text[i]
-	return out
-
-
 func _on_source_toggled(on_now: bool) -> void:
 	if _loading or not on_now:
 		return
@@ -417,16 +331,6 @@ func _on_count_mode_toggled(on_now: bool) -> void:
 func _on_option_selected(_key: StringName) -> void:
 	if not _loading:
 		notify_changed()
-
-
-func _on_digits_typed(new_text: String, edit: LineEdit) -> void:
-	var kept: String = _digits(new_text)
-	if kept == new_text:
-		return
-	var caret: int = edit.caret_column
-	var before: String = new_text.left(caret)
-	edit.text = kept
-	edit.caret_column = caret - (before.length() - _digits(before).length())
 
 
 func _on_edit_left(edit: LineEdit) -> void:

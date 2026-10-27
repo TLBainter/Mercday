@@ -44,7 +44,10 @@ static func run() -> bool:
 	_case_rest_beau_scopes(res)
 	_case_inflict_outside(res)
 	_case_item_grant(res)
+	_case_pool_max(res)
+	_case_named_max_rows(res)
 	_case_stat_max_routing(res)
+	_case_dead_max_tokens(res)
 	_case_text_keeps_quotes(res)
 	return TestFixtures.summarize(res, "TRAIT")
 
@@ -60,8 +63,6 @@ static func _case_text_keeps_quotes(res: Dictionary) -> void:
 	TestFixtures.check(res, "trait_text_keeps_quotes", found.contains("Yeah, right.") and found.count(char(34)) == 2,
 		found if found != "" else "no trait description holds the quoted phrase")
 
-
-#Helpers
 
 #A merc whose stats come from the real Stats.tsv formulas, so a percent or flat delta is observable.
 static func _merc(name: String) -> MercenaryData:
@@ -82,14 +83,15 @@ static func _hp(merc: MercenaryData, amount: int) -> void:
 	merc.current_hp = amount
 
 
-static func _state(team_a: Array[MercenaryData], team_b: Array[MercenaryData]) -> BattleState:
+static func _state(list_a: Array, list_b: Array) -> BattleState:
+	var team_a: Array[MercenaryData] = []
+	var team_b: Array[MercenaryData] = []
+	team_a.assign(list_a)
+	team_b.assign(list_b)
 	var st := BattleState.create(team_a, team_b, null)
-	for m: MercenaryData in team_a:
+	for m: MercenaryData in team_a + team_b:
 		m.current_ep = 0
 		m.excess_ap = 0
-	for m2: MercenaryData in team_b:
-		m2.current_ep = 0
-		m2.excess_ap = 0
 	return st
 
 
@@ -144,10 +146,6 @@ static func _weapon(fragility: int, is_virtual: bool) -> WeaponData:
 	return w
 
 
-static func _near(a: float, b: float) -> bool:
-	return absf(a - b) <= 0.01
-
-
 static func _stat(merc: MercenaryData, key: String) -> float:
 	return float(merc.stats.get(key, 0.0))
 
@@ -161,8 +159,6 @@ static func _parse_groups(cell: String) -> Array[String]:
 			out.append(group)
 	return out
 
-
-#Cases
 
 static func _case_untapped_potential(res: Dictionary) -> void:
 	var td: TraitData = _begin(res, "untapped potential row", "Untapped Potential")
@@ -230,9 +226,7 @@ static func _case_survivors_guilt(res: Dictionary) -> void:
 	var foe := _merc("Foe")
 	_hp(holder, 30)
 	_give(holder, td)
-	var team_a: Array[MercenaryData] = [holder, fallen]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([holder, fallen], [foe])
 	fallen.current_hp = 0
 	fallen.is_dead = true
 	var before: int = holder.current_hp
@@ -251,21 +245,20 @@ static func _case_less_than_important(res: Dictionary) -> void:
 	var a2 := _merc("Ar")
 	var foe := _merc("Fo")
 	_give(holder, td)
-	var team_a: Array[MercenaryData] = [holder, a1, a2]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([holder, a1, a2], [foe])
 	var base: float = _stat(holder, "avoid")
 	TraitRuntime.refresh_continuous(holder, st)
 	var boosted: float = _stat(holder, "avoid")
 	TestFixtures.check(res, "less than important scales avoid by the conscious ally count",
-		base > 0.0 and _near(boosted, base * 1.6),
+		base > 0.0 and TestFixtures.near(boosted, base * 1.6, 0.01),
 		"avoid %.2f -> %.2f with 2 conscious allies (expected %.2f)" % [base, boosted, base * 1.6])
 	a1.current_hp = 0
 	a1.is_dead = true
 	a2.current_hp = 0
 	a2.is_dead = true
 	TraitRuntime.refresh_continuous(holder, st)
-	TestFixtures.check(res, "less than important reverts when the allies drop", _near(_stat(holder, "avoid"), base),
+	TestFixtures.check(res, "less than important reverts when the allies drop",
+			TestFixtures.near(_stat(holder, "avoid"), base, 0.01),
 		"avoid back to %.2f (base %.2f)" % [_stat(holder, "avoid"), base])
 
 
@@ -318,21 +311,23 @@ static func _case_tavern_brawler(res: Dictionary) -> void:
 	var base: float = _stat(plain, "accuracy")
 	var m := _applied("Tav", td.effect_dsl)
 	TestFixtures.check(res, "tavern brawler grants +15 percent accuracy at generation",
-		base > 0.0 and _near(_stat(m, "accuracy"), base * 1.15),
+		base > 0.0 and TestFixtures.near(_stat(m, "accuracy"), base * 1.15, 0.01),
 		"accuracy %.2f (base %.2f, expected %.2f)" % [_stat(m, "accuracy"), base, base * 1.15])
 	_give(m, td)
 	m.equipped_weapon = null
 	TraitRuntime.refresh_continuous(m, null)
-	TestFixtures.check(res, "tavern brawler unarmed reaches +30 percent", _near(_stat(m, "accuracy"), base * 1.30),
+	TestFixtures.check(res, "tavern brawler unarmed reaches +30 percent",
+			TestFixtures.near(_stat(m, "accuracy"), base * 1.30, 0.01),
 		"accuracy %.2f unarmed (expected %.2f)" % [_stat(m, "accuracy"), base * 1.30])
 	m.equipped_weapon = _weapon(2, false)
 	TraitRuntime.refresh_continuous(m, null)
-	TestFixtures.check(res, "tavern brawler makeshift reaches +30 percent", _near(_stat(m, "accuracy"), base * 1.30),
+	TestFixtures.check(res, "tavern brawler makeshift reaches +30 percent",
+			TestFixtures.near(_stat(m, "accuracy"), base * 1.30, 0.01),
 		"accuracy %.2f with fragility 2 (expected %.2f)" % [_stat(m, "accuracy"), base * 1.30])
 	m.equipped_weapon = _weapon(0, false)
 	TraitRuntime.refresh_continuous(m, null)
 	TestFixtures.check(res, "tavern brawler plain melee falls back to +15 percent",
-		_near(_stat(m, "accuracy"), base * 1.15),
+		TestFixtures.near(_stat(m, "accuracy"), base * 1.15, 0.01),
 		"accuracy %.2f with a plain melee weapon (expected %.2f)" % [_stat(m, "accuracy"), base * 1.15])
 
 
@@ -345,9 +340,7 @@ static func _case_playing_with_fire(res: Dictionary) -> void:
 	_give(atk, td)
 	_hp(atk, 30)
 	_hp(def_m, 30)
-	var team_a: Array[MercenaryData] = [atk]
-	var team_b: Array[MercenaryData] = [def_m]
-	var st := _state(team_a, team_b)
+	var st := _state([atk], [def_m])
 	var before: int = def_m.current_hp
 	var lines := CombatApplicator.apply_damage(atk, def_m, 3, "Fire", st)
 	TestFixtures.check(res, "a fire hit costs the defender 1 Will on top of the damage",
@@ -369,9 +362,7 @@ static func _case_wont_let_it_happen(res: Dictionary) -> void:
 	var gone := _merc("Gone")
 	var foe := _merc("Enm")
 	_give(holder, td)
-	var team_a: Array[MercenaryData] = [holder, ally, gone]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([holder, ally, gone], [foe])
 	gone.current_hp = 0
 	gone.is_dead = true
 	var ally_base: float = _stat(ally, "cheat_death")
@@ -380,12 +371,14 @@ static func _case_wont_let_it_happen(res: Dictionary) -> void:
 	var foe_base: float = _stat(foe, "cheat_death")
 	TraitRuntime.refresh_continuous(holder, st)
 	TestFixtures.check(res, "wont let it happen gives every living ally 25 cheat death",
-		_near(_stat(ally, "cheat_death"), ally_base + 25.0),
+		TestFixtures.near(_stat(ally, "cheat_death"), ally_base + 25.0, 0.01),
 		"ally cheat_death %.2f -> %.2f" % [ally_base, _stat(ally, "cheat_death")])
-	TestFixtures.check(res, "wont let it happen skips the holder", _near(_stat(holder, "cheat_death"), holder_base),
+	TestFixtures.check(res, "wont let it happen skips the holder",
+			TestFixtures.near(_stat(holder, "cheat_death"), holder_base, 0.01),
 		"holder cheat_death %.2f -> %.2f" % [holder_base, _stat(holder, "cheat_death")])
 	TestFixtures.check(res, "wont let it happen skips the dead and the enemy",
-		_near(_stat(gone, "cheat_death"), gone_base) and _near(_stat(foe, "cheat_death"), foe_base),
+		TestFixtures.near(_stat(gone, "cheat_death"), gone_base, 0.01)
+		and TestFixtures.near(_stat(foe, "cheat_death"), foe_base, 0.01),
 		"dead %.2f, enemy %.2f" % [_stat(gone, "cheat_death"), _stat(foe, "cheat_death")])
 
 
@@ -410,6 +403,19 @@ static func _case_dont_heckle_me(res: Dictionary) -> void:
 		"hp %d -> %d" % [before, m.current_hp])
 
 
+#Over REPS contract ends paying 1000 each: x counts the rewards that rose, y the ones that fell.
+static func _reward_moves(run: ContractRun) -> Vector2i:
+	var moves := Vector2i.ZERO
+	for _i: int in range(REPS):
+		run.reward_paid = 1000
+		TraitRuntime.end_contract(run)
+		if run.reward_paid > 1000:
+			moves.x += 1
+		elif run.reward_paid < 1000:
+			moves.y += 1
+	return moves
+
+
 static func _case_expert_dissector(res: Dictionary) -> void:
 	var td: TraitData = _begin(res, "expert dissector row", "Expert Dissector")
 	if td == null:
@@ -419,27 +425,17 @@ static func _case_expert_dissector(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = [m]
 	var hunt := TestFixtures.run_for(team, _contract("Monster Hunt", {"Dexterity": 15.0}, {}), "Succeeded")
 	seed(SEED_DISSECTOR)
-	var rose: int = 0
-	var fell: int = 0
-	for _i: int in range(REPS):
-		hunt.reward_paid = 1000
-		TraitRuntime.end_contract(hunt)
-		if hunt.reward_paid > 1000:
-			rose += 1
-		elif hunt.reward_paid < 1000:
-			fell += 1
+	var moves: Vector2i = _reward_moves(hunt)
+	var rose: int = moves.x
+	var fell: int = moves.y
 	TestFixtures.check(res, "expert dissector raises the monster hunt reward on some runs", rose > 0 and fell == 0,
 		"%d of %d seeded runs rose, %d fell" % [rose, REPS, fell])
 	TestFixtures.check(res, "expert dissector does not fire on every run", rose < REPS,
 		"%d of %d runs paid the bonus" % [rose, REPS])
 	TraitRuntime.clear_all()
 	var other := TestFixtures.run_for(team, _contract("Military", {"Vigor": 15.0}, {}), "Succeeded")
-	var changed: int = 0
-	for _j: int in range(REPS):
-		other.reward_paid = 1000
-		TraitRuntime.end_contract(other)
-		if other.reward_paid != 1000:
-			changed += 1
+	var other_moves: Vector2i = _reward_moves(other)
+	var changed: int = other_moves.x + other_moves.y
 	TestFixtures.check(res, "expert dissector ignores a non monster hunt contract", changed == 0,
 		"%d of %d runs changed the reward" % [changed, REPS])
 
@@ -455,9 +451,7 @@ static func _case_damage_dealt_bonus(res: Dictionary) -> void:
 	_hp(atk, 30)
 	_hp(plain, 30)
 	_hp(def_m, 40)
-	var team_a: Array[MercenaryData] = [atk, plain]
-	var team_b: Array[MercenaryData] = [def_m]
-	var st := _state(team_a, team_b)
+	var st := _state([atk, plain], [def_m])
 	var before: int = def_m.current_hp
 	CombatApplicator.apply_damage(plain, def_m, 3, "Sonic", st)
 	var plain_loss: int = before - def_m.current_hp
@@ -483,9 +477,7 @@ static func _case_claustrophobic(res: Dictionary) -> void:
 	var foe := _merc("Wall")
 	_hp(m, 30)
 	_give(m, td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	var lines: Array[String] = []
 	var before: int = m.current_hp
 	TraitRuntime.on_state_gained(m, ConstStates.GRAPPLED, st, lines)
@@ -509,9 +501,7 @@ static func _case_threat_of_capture(res: Dictionary) -> void:
 	var foe := _merc("Cap")
 	_hp(m, 30)
 	_give(m, td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	var lines: Array[String] = []
 	var before: int = m.current_hp
 	TraitRuntime.fire("targeted_melee", m, {"state": st, "lines": lines})
@@ -526,10 +516,10 @@ static func _case_eyes_in_the_back(res: Dictionary) -> void:
 	var plain := _merc("Eye0")
 	var m := _applied("Eye", td.effect_dsl)
 	TestFixtures.check(res, "eyes in the back raises avoid by 40",
-		_near(_stat(m, "avoid"), _stat(plain, "avoid") + 40.0),
+		TestFixtures.near(_stat(m, "avoid"), _stat(plain, "avoid") + 40.0, 0.01),
 		"avoid %.2f vs base %.2f" % [_stat(m, "avoid"), _stat(plain, "avoid")])
 	TestFixtures.check(res, "avoid melee follows avoid",
-		_near(_stat(m, "avoid_melee"), _stat(plain, "avoid_melee") + 40.0),
+		TestFixtures.near(_stat(m, "avoid_melee"), _stat(plain, "avoid_melee") + 40.0, 0.01),
 		"avoid_melee %.2f vs base %.2f" % [_stat(m, "avoid_melee"), _stat(plain, "avoid_melee")])
 
 
@@ -541,9 +531,7 @@ static func _case_gotta_go_fastest(res: Dictionary) -> void:
 	var foe := _merc("Rab")
 	_hp(m, 30)
 	_give(m, td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	m.stats["speed"] = 5
 	foe.stats["speed"] = 9
 	var lines: Array[String] = []
@@ -567,9 +555,7 @@ static func _case_shockingly_vicious(res: Dictionary) -> void:
 	var victim := _merc("Vim")
 	_hp(killer, 30)
 	_give(killer, td)
-	var team_a: Array[MercenaryData] = [killer]
-	var team_b: Array[MercenaryData] = [victim]
-	var st := _state(team_a, team_b)
+	var st := _state([killer], [victim])
 	victim.current_hp = 0
 	victim.is_dead = true
 	var lines: Array[String] = []
@@ -592,9 +578,7 @@ static func _case_party_tank(res: Dictionary) -> void:
 	_give(m, td)
 	var foe := _merc("Hit")
 	_hp(m, 30)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	var before: int = m.current_hp
 	CombatApplicator.apply_damage(foe, m, 5, "Sonic", st)
 	TestFixtures.check(res, "party tank turns a 5 damage hit into 4", before - m.current_hp == 4,
@@ -605,6 +589,17 @@ static func _case_party_tank(res: Dictionary) -> void:
 		"hp %d -> %d" % [before, m.current_hp])
 
 
+#Over REPS misses dealt from 30 hp, the count that lowered the hp of m.
+static func _miss_hits(m: MercenaryData) -> int:
+	var hits: int = 0
+	for _i: int in range(REPS):
+		m.current_hp = 30
+		TraitRuntime.fire("miss_dealt", m, {})
+		if m.current_hp < 30:
+			hits += 1
+	return hits
+
+
 static func _case_no_one_escapes_me(res: Dictionary) -> void:
 	var td: TraitData = _begin(res, "no one escapes me row", "No One Escapes Me")
 	if td == null:
@@ -613,22 +608,12 @@ static func _case_no_one_escapes_me(res: Dictionary) -> void:
 	_hp(m, 30)
 	_give(m, td)
 	seed(SEED_ESCAPE)
-	var hits: int = 0
-	for _i: int in range(REPS):
-		m.current_hp = 30
-		TraitRuntime.fire("miss_dealt", m, {})
-		if m.current_hp < 30:
-			hits += 1
+	var hits: int = _miss_hits(m)
 	TestFixtures.check(res, "no one escapes me costs Will on a fraction of the misses",
 		hits >= 20 and hits <= REPS, "%d of %d seeded fires cost 1 Will" % [hits, REPS])
 	var bare := _merc("Bar")
 	_hp(bare, 30)
-	var bare_hits: int = 0
-	for _j: int in range(REPS):
-		bare.current_hp = 30
-		TraitRuntime.fire("miss_dealt", bare, {})
-		if bare.current_hp < 30:
-			bare_hits += 1
+	var bare_hits: int = _miss_hits(bare)
 	TestFixtures.check(res, "no one escapes me never fires without the trait", bare_hits == 0,
 		"%d of %d fires cost a merc without the trait" % [bare_hits, REPS])
 
@@ -702,7 +687,7 @@ static func _case_new_rows(res: Dictionary) -> void:
 		var plain := _merc("Bsc_" + row_name2)
 		var m2 := _applied("New_" + row_name2, td.effect_dsl)
 		TestFixtures.check(res, "%s lowers base success chance by %d" % [row_name2, int(amount)],
-			_near(_stat(m2, "base_success_chance"), _stat(plain, "base_success_chance") - amount),
+			TestFixtures.near(_stat(m2, "base_success_chance"), _stat(plain, "base_success_chance") - amount, 0.01),
 			"base_success_chance %.2f vs base %.2f" % [_stat(m2, "base_success_chance"),
 			_stat(plain, "base_success_chance")])
 
@@ -719,18 +704,16 @@ static func _case_buddy_clauses(res: Dictionary) -> void:
 	pal.merc_uid = 9102
 	holder.buddy_uid = pal.merc_uid
 	_give(holder, combo)
-	var team_a: Array[MercenaryData] = [holder, pal]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([holder, pal], [foe])
 	var base: float = _stat(holder, "base_success_chance")
 	TraitRuntime.refresh_continuous(holder, st)
 	TestFixtures.check(res, "companion combo raises base success chance with the buddy there",
-		_near(_stat(holder, "base_success_chance"), base + 4.0),
+		TestFixtures.near(_stat(holder, "base_success_chance"), base + 4.0, 0.01),
 		"base_success_chance %.2f -> %.2f" % [base, _stat(holder, "base_success_chance")])
 	holder.buddy_uid = 9999
 	TraitRuntime.refresh_continuous(holder, st)
 	TestFixtures.check(res, "companion combo reverts with the buddy gone",
-		_near(_stat(holder, "base_success_chance"), base),
+		TestFixtures.near(_stat(holder, "base_success_chance"), base, 0.01),
 		"base_success_chance back to %.2f, got %.2f" % [base, _stat(holder, "base_success_chance")])
 	TraitRuntime.clear_all()
 	var lone := _merc("Lon")
@@ -740,24 +723,22 @@ static func _case_buddy_clauses(res: Dictionary) -> void:
 	mate.merc_uid = 9202
 	lone.buddy_uid = 9999
 	_give(lone, missing)
-	var team_c: Array[MercenaryData] = [lone, mate]
-	var team_d: Array[MercenaryData] = [foe2]
-	var st2 := _state(team_c, team_d)
+	var st2 := _state([lone, mate], [foe2])
 	var base2: float = _stat(lone, "base_success_chance")
 	TraitRuntime.refresh_continuous(lone, st2)
 	#Base success chance floors at 0, so a base under 7 lands on the floor rather than going negative.
 	TestFixtures.check(res, "missing your pal lowers base success chance with the buddy gone",
-		_near(_stat(lone, "base_success_chance"), maxf(0.0, base2 - 7.0)),
+		TestFixtures.near(_stat(lone, "base_success_chance"), maxf(0.0, base2 - 7.0), 0.01),
 		"base_success_chance %.2f -> %.2f" % [base2, _stat(lone, "base_success_chance")])
 	lone.buddy_uid = mate.merc_uid
 	TraitRuntime.refresh_continuous(lone, st2)
 	TestFixtures.check(res, "missing your pal reverts with the buddy there",
-		_near(_stat(lone, "base_success_chance"), base2),
+		TestFixtures.near(_stat(lone, "base_success_chance"), base2, 0.01),
 		"base_success_chance back to %.2f, got %.2f" % [base2, _stat(lone, "base_success_chance")])
 	lone.buddy_uid = 0
 	TraitRuntime.refresh_continuous(lone, st2)
 	TestFixtures.check(res, "no buddy uid reads as absent",
-		_near(_stat(lone, "base_success_chance"), maxf(0.0, base2 - 7.0)),
+		TestFixtures.near(_stat(lone, "base_success_chance"), maxf(0.0, base2 - 7.0), 0.01),
 		"base_success_chance %.2f, the dangling uid gave %.2f"
 		% [_stat(lone, "base_success_chance"), maxf(0.0, base2 - 7.0)])
 
@@ -807,18 +788,10 @@ static func _case_perk_groups(res: Dictionary) -> void:
 
 static func _case_group_perk_generation(res: Dictionary) -> void:
 	TraitRuntime.clear_all()
-	var member := TraitData.new()
-	member.trait_name = "TEST Group Member"
-	member.trait_type = "Perk"
-	member.trait_source = "Merc"
-	member.effect_dsl = "stat:max_cognition:+1"
+	var member := TestFixtures.perk("TEST Group Member", "stat:max_cognition:+1", "Merc")
 	var groups: Array[String] = ["test_group"]
 	member.perk_groups = groups
-	var giver := TraitData.new()
-	giver.trait_name = "TEST Group Giver"
-	giver.trait_type = "Perk"
-	giver.trait_source = "Merc"
-	giver.effect_dsl = "grant:random:perk_group:test_group:1"
+	var giver := TestFixtures.perk("TEST Group Giver", "grant:random:perk_group:test_group:1", "Merc")
 	DataManager.traits[giver.trait_name] = giver
 	DataManager.traits[member.trait_name] = member
 	DataManager.perk_group_library["test_group"] = [member]
@@ -846,14 +819,10 @@ static func _case_apply_duration(res: Dictionary) -> void:
 	TraitRuntime.clear_all()
 	var m := _merc("Tim")
 	var foe := _merc("Tfo")
-	var td := TraitData.new()
-	td.trait_name = "TEST Timed Apply"
-	td.trait_type = "Perk"
-	td.effect_dsl = "on:targeted_melee:always:apply:slowed:1:round|on:miss_dealt:always:apply:mute"
+	var td := TestFixtures.perk("TEST Timed Apply",
+			"on:targeted_melee:always:apply:slowed:1:round|on:miss_dealt:always:apply:mute")
 	m.perks.append(td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	st.round_number = 1
 	TraitRuntime.fire("targeted_melee", m, {"state": st})
 	var timer: Dictionary = st.get_state_timer(m, ConstStates.SLOWED)
@@ -874,14 +843,9 @@ static func _case_compound_condition(res: Dictionary) -> void:
 	var m := _merc("Cmp")
 	var foe := _merc("Cfo")
 	_hp(m, 30)
-	var td := TraitData.new()
-	td.trait_name = "TEST Compound Toll"
-	td.trait_type = "Perk"
-	td.effect_dsl = "on:targeted_melee:first_round+unarmed:resource:hp:-1"
+	var td := TestFixtures.perk("TEST Compound Toll", "on:targeted_melee:first_round+unarmed:resource:hp:-1")
 	m.perks.append(td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	st.round_number = 1
 	m.equipped_weapon = null
 	var before: int = m.current_hp
@@ -906,10 +870,7 @@ static func _case_bond_scope(res: Dictionary) -> void:
 	var m := _merc("Bnd")
 	m.merc_uid = 9301
 	m.beau_uid = 9302
-	var td := TraitData.new()
-	td.trait_name = "TEST Bond Toll"
-	td.trait_type = "Perk"
-	td.effect_dsl = "on:beau_apart:beau_absent:lasting:bond:stat:max_hp:-1"
+	var td := TestFixtures.perk("TEST Bond Toll", "on:beau_apart:beau_absent:lasting:bond:stat:max_hp:-1")
 	m.perks.append(td)
 	var base: int = int(_stat(m, "maximum_hit_points"))
 	TraitRuntime.fire("beau_apart", m, {})
@@ -929,24 +890,20 @@ static func _case_rest_beau_scopes(res: Dictionary) -> void:
 	TraitRuntime.clear_all()
 	var m := _merc("Scp")
 	var foe := _merc("Sfo")
-	var td := TraitData.new()
-	td.trait_name = "TEST Lasting Gifts"
-	td.trait_type = "Perk"
-	td.effect_dsl = "on:rest_complete:always:stat:accuracy:+5|on:beau_seen:always:stat:avoid:+5"
+	var td := TestFixtures.perk("TEST Lasting Gifts",
+			"on:rest_complete:always:stat:accuracy:+5|on:beau_seen:always:stat:avoid:+5")
 	m.perks.append(td)
-	var team_a: Array[MercenaryData] = [m]
-	var team_b: Array[MercenaryData] = [foe]
-	var st := _state(team_a, team_b)
+	var st := _state([m], [foe])
 	var acc: float = _stat(m, "accuracy")
 	var avo: float = _stat(m, "avoid")
 	TraitRuntime.fire("rest_complete", m, {})
 	TraitRuntime.fire("beau_seen", m, {})
 	TestFixtures.check(res, "rest and beau clauses apply their stat deltas",
-		_near(_stat(m, "accuracy"), acc + 5.0) and _near(_stat(m, "avoid"), avo + 5.0),
+		TestFixtures.near(_stat(m, "accuracy"), acc + 5.0, 0.01) and TestFixtures.near(_stat(m, "avoid"), avo + 5.0, 0.01),
 		"accuracy %.2f, avoid %.2f" % [_stat(m, "accuracy"), _stat(m, "avoid")])
 	TraitRuntime.end_encounter(st)
 	TestFixtures.check(res, "rest_complete and beau_seen default to the permanent scope",
-		_near(_stat(m, "accuracy"), acc + 5.0) and _near(_stat(m, "avoid"), avo + 5.0),
+		TestFixtures.near(_stat(m, "accuracy"), acc + 5.0, 0.01) and TestFixtures.near(_stat(m, "avoid"), avo + 5.0, 0.01),
 		"accuracy %.2f, avoid %.2f after end_encounter" % [_stat(m, "accuracy"), _stat(m, "avoid")])
 
 
@@ -956,10 +913,7 @@ static func _case_inflict_outside(res: Dictionary) -> void:
 	CampaignClock.reset()
 	CampaignClock.advance(50)
 	var m := _merc("Inf")
-	var td := TraitData.new()
-	td.trait_name = "TEST Wet Rest"
-	td.trait_type = "Perk"
-	td.effect_dsl = "on:rest_complete:always:inflict:inhibited"
+	var td := TestFixtures.perk("TEST Wet Rest", "on:rest_complete:always:inflict:inhibited")
 	m.perks.append(td)
 	seed(SEED_INFLICT)
 	var last: Array[String] = []
@@ -1017,13 +971,31 @@ static func _case_item_grant(res: Dictionary) -> void:
 		before_rarity, after_rarity, want])
 
 
-#Where a stat:max_ token lands: a pool maximum takes a flat bonus, a core ceiling keeps max_stats.
+#Where a stat:max_ token lands: a core ceiling keeps max_stats and names no Stats.tsv row.
 static func _case_stat_max_routing(res: Dictionary) -> void:
+	TraitRuntime.clear_all()
+	var plain := _merc("Rt0")
+	var before_vigor: int = int(plain.max_stats.get("max_vigor", 0))
+	var m5 := _applied("Rt5", "stat:max_vigor:+1")
+	TestFixtures.check(res, "a core ceiling token still writes max_stats",
+		int(m5.max_stats.get("max_vigor", 0)) == before_vigor + 1
+		and not m5.stat_flat_bonuses.has("max_vigor"),
+		"max_vigor %d vs base %d, flat has max_vigor %s" % [int(m5.max_stats.get("max_vigor", 0)),
+		before_vigor, str(m5.stat_flat_bonuses.has("max_vigor"))])
+
+	TestFixtures.check(res, "a core ceiling token names no Stats.tsv row",
+		not StatCalculator.has_stat_row("max_vigor")
+		and StatCalculator.has_stat_row("maximum_hit_points"),
+		"max_vigor %s, maximum_hit_points %s" % [str(StatCalculator.has_stat_row("max_vigor")),
+		str(StatCalculator.has_stat_row("maximum_hit_points"))])
+
+
+#A pool maximum token lands as a flat bonus on its pool, and current points follow only a lowered maximum.
+static func _case_pool_max(res: Dictionary) -> void:
 	TraitRuntime.clear_all()
 	var plain := _merc("Rt0")
 	var base_hp: int = int(plain.stats.get("maximum_hit_points", 0))
 	var base_ep: int = int(plain.stats.get("maximum_endurance_points", 0))
-	var base_mp: int = int(plain.stats.get("maximum_magic_points", 0))
 
 	var m1 := _applied("Rt1", "stat:max_hp:+3")
 	TestFixtures.check(res, "max hp alias lands as a flat bonus",
@@ -1040,6 +1012,43 @@ static func _case_stat_max_routing(res: Dictionary) -> void:
 		"maximum_endurance_points %d vs base %d, max_stats has max_ep %s"
 		% [int(m2.stats.get("maximum_endurance_points", 0)), base_ep, str(m2.max_stats.has("max_ep"))])
 
+	var m12 := _merc("Rt12")
+	m12.current_hp = int(m12.stats.get("maximum_hit_points", 0))
+	var full_hp: int = m12.current_hp
+	TraitDSL.apply_dsl_to_merc(m12, "stat:max_hp:+1")
+	StatCalculator.refresh(m12)
+	TestFixtures.check(res, "a raised pool maximum leaves current hit points alone",
+		m12.current_hp == full_hp and int(m12.stats.get("maximum_hit_points", 0)) == full_hp + 1,
+		"current_hp %d vs %d, maximum_hit_points %d" % [m12.current_hp, full_hp,
+		int(m12.stats.get("maximum_hit_points", 0))])
+
+	var m13 := _merc("Rt13")
+	m13.current_hp = int(m13.stats.get("maximum_hit_points", 0))
+	TraitDSL.apply_dsl_to_merc(m13, "stat:max_hp:-2")
+	StatCalculator.refresh(m13)
+	TestFixtures.check(res, "a lowered pool maximum pulls current hit points down",
+		m13.current_hp == int(m13.stats.get("maximum_hit_points", 0)),
+		"current_hp %d, maximum_hit_points %d" % [m13.current_hp,
+		int(m13.stats.get("maximum_hit_points", 0))])
+
+	var m14 := _merc("Rt14")
+	m14.current_ep = int(m14.stats.get("maximum_endurance_points", 0))
+	var full_ep: int = m14.current_ep
+	TraitDSL.apply_dsl_to_merc(m14, "stat:max_ep:+1")
+	StatCalculator.refresh(m14)
+	TestFixtures.check(res, "a raised endurance maximum leaves current endurance alone",
+		m14.current_ep == full_ep and int(m14.stats.get("maximum_endurance_points", 0)) == full_ep + 1,
+		"current_ep %d vs %d, maximum_endurance_points %d" % [m14.current_ep, full_ep,
+		int(m14.stats.get("maximum_endurance_points", 0))])
+
+
+#The named trait rows that move a pool maximum or a core ceiling.
+static func _case_named_max_rows(res: Dictionary) -> void:
+	TraitRuntime.clear_all()
+	var plain := _merc("Rt0")
+	var base_hp: int = int(plain.stats.get("maximum_hit_points", 0))
+	var base_mp: int = int(plain.stats.get("maximum_magic_points", 0))
+
 	var arcane: TraitData = _begin(res, "arcane blood row", "Arcane Blood")
 	if arcane != null:
 		var m3 := _applied("Rt3", arcane.effect_dsl)
@@ -1055,14 +1064,6 @@ static func _case_stat_max_routing(res: Dictionary) -> void:
 		TestFixtures.check(res, "fragile body lowers maximum hit points by 1",
 			int(m4.stats.get("maximum_hit_points", 0)) == base_hp - 1,
 			"maximum_hit_points %d vs base %d" % [int(m4.stats.get("maximum_hit_points", 0)), base_hp])
-
-	var before_vigor: int = int(plain.max_stats.get("max_vigor", 0))
-	var m5 := _applied("Rt5", "stat:max_vigor:+1")
-	TestFixtures.check(res, "a core ceiling token still writes max_stats",
-		int(m5.max_stats.get("max_vigor", 0)) == before_vigor + 1
-		and not m5.stat_flat_bonuses.has("max_vigor"),
-		"max_vigor %d vs base %d, flat has max_vigor %s" % [int(m5.max_stats.get("max_vigor", 0)),
-		before_vigor, str(m5.stat_flat_bonuses.has("max_vigor"))])
 
 	var grave: TraitData = _begin(res, "grave insight row", "Grave Insight")
 	if grave != null:
@@ -1082,14 +1083,19 @@ static func _case_stat_max_routing(res: Dictionary) -> void:
 			int(m7.stats.get("maximum_hit_points", 0)) == base_hp - 1,
 			"maximum_hit_points %d vs base %d" % [int(m7.stats.get("maximum_hit_points", 0)), base_hp])
 
-	#Pre-seeded so a deliberately dead key adds no warning line to this suite's log.
-	TraitDSL._warned_tokens["stat:max_no_such_stat:+2"] = true
+
+#Max tokens naming no capacity still write max_stats; a dead non-max key and max reputation take flat bonuses.
+static func _case_dead_max_tokens(res: Dictionary) -> void:
+	TraitRuntime.clear_all()
+	var plain := _merc("Rt0")
+
+	WarnOnce._seen.erase("TraitDSL:stat:max_no_such_stat:+2")
 	var m8 := _applied("Rt8", "stat:max_no_such_stat:+2")
 	TestFixtures.check(res, "a dead max token still writes max_stats and warns once",
 		int(m8.max_stats.get("max_no_such_stat", 0)) == 2
 		and not m8.stat_flat_bonuses.has("max_no_such_stat")
 		and not m8.stats.has("max_no_such_stat")
-		and TraitDSL._warned_tokens.has("stat:max_no_such_stat:+2"),
+		and WarnOnce._seen.has("TraitDSL:stat:max_no_such_stat:+2"),
 		"max_stats %d, flat %s, stats %s" % [int(m8.max_stats.get("max_no_such_stat", 0)),
 		str(m8.stat_flat_bonuses.has("max_no_such_stat")), str(m8.stats.has("max_no_such_stat"))])
 
@@ -1129,38 +1135,3 @@ static func _case_stat_max_routing(res: Dictionary) -> void:
 		% [str(StatCalculator.has_stat_row("max_reputation_points")),
 		str(m11.stat_flat_bonuses.get("max_reputation_points", 0)),
 		int(m11.stats.get("max_reputation_points", 0)), base_rep])
-
-	var m12 := _merc("Rt12")
-	m12.current_hp = int(m12.stats.get("maximum_hit_points", 0))
-	var full_hp: int = m12.current_hp
-	TraitDSL.apply_dsl_to_merc(m12, "stat:max_hp:+1")
-	StatCalculator.refresh(m12)
-	TestFixtures.check(res, "a raised pool maximum leaves current hit points alone",
-		m12.current_hp == full_hp and int(m12.stats.get("maximum_hit_points", 0)) == full_hp + 1,
-		"current_hp %d vs %d, maximum_hit_points %d" % [m12.current_hp, full_hp,
-		int(m12.stats.get("maximum_hit_points", 0))])
-
-	var m13 := _merc("Rt13")
-	m13.current_hp = int(m13.stats.get("maximum_hit_points", 0))
-	TraitDSL.apply_dsl_to_merc(m13, "stat:max_hp:-2")
-	StatCalculator.refresh(m13)
-	TestFixtures.check(res, "a lowered pool maximum pulls current hit points down",
-		m13.current_hp == int(m13.stats.get("maximum_hit_points", 0)),
-		"current_hp %d, maximum_hit_points %d" % [m13.current_hp,
-		int(m13.stats.get("maximum_hit_points", 0))])
-
-	var m14 := _merc("Rt14")
-	m14.current_ep = int(m14.stats.get("maximum_endurance_points", 0))
-	var full_ep: int = m14.current_ep
-	TraitDSL.apply_dsl_to_merc(m14, "stat:max_ep:+1")
-	StatCalculator.refresh(m14)
-	TestFixtures.check(res, "a raised endurance maximum leaves current endurance alone",
-		m14.current_ep == full_ep and int(m14.stats.get("maximum_endurance_points", 0)) == full_ep + 1,
-		"current_ep %d vs %d, maximum_endurance_points %d" % [m14.current_ep, full_ep,
-		int(m14.stats.get("maximum_endurance_points", 0))])
-
-	TestFixtures.check(res, "a core ceiling token names no Stats.tsv row",
-		not StatCalculator.has_stat_row("max_vigor")
-		and StatCalculator.has_stat_row("maximum_hit_points"),
-		"max_vigor %s, maximum_hit_points %s" % [str(StatCalculator.has_stat_row("max_vigor")),
-		str(StatCalculator.has_stat_row("maximum_hit_points"))])

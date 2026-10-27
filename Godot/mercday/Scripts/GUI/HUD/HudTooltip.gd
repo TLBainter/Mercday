@@ -29,6 +29,16 @@ func attach(widget: Control, text: String) -> void:
 	widget.gui_input.connect(_on_input.bind(widget))
 
 
+#Swaps the text of an attached widget without a second attach; an open tip for it updates in place.
+func retext(widget: Control, text: String) -> void:
+	if not _texts.has(widget):
+		return
+	_texts[widget] = text
+	if visible and widget == _owner:
+		set_text(text, "")
+		reset_size()
+
+
 func text_for(widget: Control) -> String:
 	return String(_texts.get(widget, ""))
 

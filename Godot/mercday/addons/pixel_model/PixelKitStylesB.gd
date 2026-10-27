@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitStylesB extends RefCounted
 
-#Nation style kits of ME:238-283 (miliim, aerdis, copari) in ME part order; part makers live in PixelKitStylesA.
+#Nation style kits (miliim, aerdis, copari) in ME part order; part makers live in PixelKitStylesA.
 #ml_bridge and ml_citadel belong to PixelKitForts.
 
 const IDS: PackedStringArray = ["ml_rondavel", "ml_granary", "ml_compound", "ml_mudhouse", "ml_market", "ml_mosque",

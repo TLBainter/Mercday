@@ -3,9 +3,16 @@ class_name CityObjects
 #The outdoor object registry of a city block map: one place call writes the obstacle, its reserved
 #cells and the per tag counts, and a rejected footprint rolls the write back.
 
+const OBJECT_KEYS: Array[String] = ["nature", "blocking", "lamp", "alley", "sidewalk", "square",
+	"rolled_back"]
 
-static func _objects(area: BattlefieldArea) -> Dictionary:
-	return area.city["objects"] as Dictionary
+
+#Zeroes the per tag counts; call once before any outdoor object exists.
+static func reset(area: BattlefieldArea) -> void:
+	var objects: Dictionary = {}
+	for k: String in OBJECT_KEYS:
+		objects[k] = 0
+	area.city["objects"] = objects
 
 
 #Writes one outdoor object and its reserved cells; {} when a footprint cell fails its test.
@@ -26,13 +33,9 @@ static func place(area: BattlefieldArea, data: ObstacleData, cell: Vector2i, tag
 			pw = ph
 			ph = swap
 		size = pw * ph
-	for dy: int in range(ph):
-		for dx: int in range(pw):
-			if not area.in_bounds_xy(cell.x + dx, cell.y + dy):
-				return {}
 	for dy2: int in range(ph):
 		for dx2: int in range(pw):
-			if not CityAccess.can_hold(area, Vector2i(cell.x + dx2, cell.y + dy2)):
+			if not CityGates.can_hold(area, Vector2i(cell.x + dx2, cell.y + dy2)):
 				return {}
 	var blocking: bool = not (data.passthrough or data.ramp)
 	var obs: Dictionary = {"pos": Vector3i(cell.x, cell.y, 0), "size": size, "data": data,
@@ -41,7 +44,7 @@ static func place(area: BattlefieldArea, data: ObstacleData, cell: Vector2i, tag
 	for dy3: int in range(ph):
 		for dx3: int in range(pw):
 			var c := Vector2i(cell.x + dx3, cell.y + dy3)
-			if blocking and not CityAccess.can_block(area, c):
+			if blocking and not CityGates.can_block(area, c):
 				_rollback(area, written)
 				return {}
 			var key := Vector3i(c.x, c.y, 0)
@@ -50,7 +53,7 @@ static func place(area: BattlefieldArea, data: ObstacleData, cell: Vector2i, tag
 			else:
 				area._obs_map[key] = {"cell_type": "reserved", "floor": 0}
 			written.append(key)
-	var objects: Dictionary = _objects(area)
+	var objects: Dictionary = area.city["objects"]
 	objects[tag] = int(objects.get(tag, 0)) + 1
 	if blocking and tag == "nature":
 		objects["blocking"] = int(objects.get("blocking", 0)) + 1
@@ -62,5 +65,5 @@ static func _rollback(area: BattlefieldArea, written: Array[Vector3i]) -> void:
 		area._obs_map.erase(key)
 	if not written.is_empty():
 		area.obstacles.pop_back()
-	var objects: Dictionary = _objects(area)
+	var objects: Dictionary = area.city["objects"]
 	objects["rolled_back"] = int(objects.get("rolled_back", 0)) + 1

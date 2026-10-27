@@ -1,7 +1,7 @@
 class_name GuiCalendarSourceCases
 extends RefCounted
 
-#Cases 5 and 8-10 of --gui-calsource-tests: contract returns, ledger bills and the CalendarEvents collector.
+#Contract returns, ledger bills and the CalendarEvents collector for --gui-calsource-tests.
 
 const STUB_TYPE: StringName = &"calsource_stub"
 #A board entry id no posting uses; the contract case adds and removes it.
@@ -31,14 +31,7 @@ static func contract(res: Dictionary) -> void:
 	view.entry_id = ENTRY
 	view.name = "Calsource Test Contract"
 	GameState.contracts.append(view)
-	var run := ActiveRun.new()
-	run.entry_id = ENTRY
-	run.hours = 50.0
-	run.depart_minute = CampaignClock.now()
-	for uid: int in [1, 2]:
-		var member := TeamMember.new()
-		member.merc_uid = uid
-		run.team.append(member)
+	var run: ActiveRun = ContractFixtures.active_run(ENTRY, [1, 2])
 	GameState.active_contracts[ENTRY] = run
 	var due: int = TrynnCalendar.day_index(run.return_minute())
 	var source := ContractSource.new()
@@ -122,11 +115,10 @@ static func watch(res: Dictionary) -> void:
 	stub.type = STUB_TYPE
 	var sources: Array[CalendarSource] = [stub]
 	var collector := CalendarEvents.new(sources)
-	var hits: Array[int] = [0]
-	collector.changed.connect(func() -> void: hits[0] += 1)
+	var hits := TestFixtures.count_signal(collector.changed)
 	collector.watch(true)
 	stub.poked.emit(1)
-	TestFixtures.check(res, "watch relays a change once", hits[0] == 1, "%d" % hits[0])
+	TestFixtures.check(res, "watch relays a change once", hits.count == 1, "%d" % hits.count)
 	collector.watch(false)
 	stub.poked.emit(2)
-	TestFixtures.check(res, "watch false stops the relay", hits[0] == 1, "%d" % hits[0])
+	TestFixtures.check(res, "watch false stops the relay", hits.count == 1, "%d" % hits.count)

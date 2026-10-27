@@ -3,8 +3,6 @@ class_name MapLayer extends Node3D
 #Keeps the chunk meshes of one baked layer resident, loading on threads. The editor keeps every chunk resident as
 #internal unsaved children; the game streams by view rect plus a margin. Chunks share material (map global samplers).
 
-signal chunk_loaded(c: Vector2i)
-
 const LOAD_MARGIN: int = 1
 const FREE_MARGIN: int = 2
 
@@ -23,11 +21,7 @@ var _first: bool = true
 
 #A script reload resets _resident but keeps the old internal chunk children; those go so chunks never double.
 func _enter_tree() -> void:
-	var keep: Array = _resident.values()
-	for child: Node in get_children(true):
-		if child.name.begins_with("chunk_") and not keep.has(child):
-			remove_child(child)
-			child.queue_free()
+	_free_chunk_children(_resident.values())
 	if _resident.is_empty():
 		_first = true
 	if Engine.is_editor_hint() and _index != null:
@@ -54,27 +48,35 @@ func load_all() -> void:
 		return
 	_keep_rect = Rect2i(0, 0, MapConst.CHUNKS_X, MapConst.CHUNKS_Y)
 	for i: int in _index.coords.size():
-		var c: Vector2i = Vector2i(_index.coords[i])
-		if _resident.has(c) or _pending.has(c) or _failed.has(c):
-			continue
-		var path: String = _index.paths[i]
-		if _sync():
-			_add(c, load(path))
-		elif ResourceLoader.load_threaded_request(path, "") == OK:
-			_pending[c] = path
-		else:
-			_fail(c, path)
+		_request(i, Vector2i(_index.coords[i]), false)
 	set_process(not _pending.is_empty())
+
+
+#Loads index entry i at c now (always when headless) or on a thread, unless it is resident, pending or failed.
+func _request(i: int, c: Vector2i, now: bool) -> void:
+	if _resident.has(c) or _pending.has(c) or _failed.has(c):
+		return
+	var path: String = _index.paths[i]
+	if now or _sync():
+		_add(c, load(path))
+	elif ResourceLoader.load_threaded_request(path, "") == OK:
+		_pending[c] = path
+	else:
+		_fail(c, path)
+
+
+func _free_chunk_children(keep: Array) -> void:
+	for child: Node in get_children(true):
+		if child.name.begins_with("chunk_") and not keep.has(child):
+			remove_child(child)
+			child.queue_free()
 
 
 #Drops every chunk and rereads the index from disk; Bake Map calls it after a bake.
 func reload() -> void:
 	for c: Vector2i in _pending.keys():
 		ResourceLoader.load_threaded_get(_pending[c])
-	for child: Node in get_children(true):
-		if child.name.begins_with("chunk_"):
-			remove_child(child)
-			child.queue_free()
+	_free_chunk_children([])
 	_resident.clear()
 	_pending.clear()
 	_failed.clear()
@@ -105,10 +107,6 @@ static func _sync() -> bool:
 	return DisplayServer.get_name() == "headless"
 
 
-func has_index() -> bool:
-	return _index != null
-
-
 func resident_count() -> int:
 	return _resident.size()
 
@@ -128,15 +126,8 @@ func set_view_rect(r: Rect2) -> void:
 	_free_outside()
 	for i: int in _index.coords.size():
 		var c: Vector2i = Vector2i(_index.coords[i])
-		if not load_rect.has_point(c) or _resident.has(c) or _pending.has(c) or _failed.has(c):
-			continue
-		var path: String = _index.paths[i]
-		if (_first and view.has_point(c)) or _sync():
-			_add(c, load(path))
-		elif ResourceLoader.load_threaded_request(path, "") == OK:
-			_pending[c] = path
-		else:
-			_fail(c, path)
+		if load_rect.has_point(c):
+			_request(i, c, _first and view.has_point(c))
 	_first = false
 	set_process(not _pending.is_empty())
 
@@ -195,7 +186,6 @@ func _add(c: Vector2i, res: Resource) -> void:
 	else:
 		add_child(node)
 	_resident[c] = node
-	chunk_loaded.emit(c)
 	if _gate != null:
 		_gate.mark_dirty()
 

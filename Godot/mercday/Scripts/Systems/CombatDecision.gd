@@ -1,7 +1,6 @@
 class_name CombatDecision
 
 const _WEIGHTS := preload("res://Scripts/Actions/Resources/AIWeightsConfig.tres")
-#AP a full repair of a snapped bowstring costs, paid across turns.
 
 
 #True when the damage type can be defended or dodged and the defender has a reduction to use.
@@ -11,13 +10,7 @@ static func _can_defend(defender: MercenaryData, damage_type: String) -> bool:
 		return false
 	if ConstStates.has_state(defender, ConstStates.VULNERABLE):
 		return false
-	var best_stat := maxi(
-		int(defender.stats.get("defend_reduction", 0)),
-		int(defender.stats.get("dodge_reduction", 0))
-	)
-	if best_stat <= 0:
-		return false
-	return true
+	return maxi(int(defender.stats.get("defend_reduction", 0)), int(defender.stats.get("dodge_reduction", 0))) > 0
 
 
 static func should_attempt_defense(
@@ -26,13 +19,12 @@ static func should_attempt_defense(
 		damage_type: String) -> bool:
 	if not _can_defend(defender, damage_type):
 		return false
-	var max_hp := int(defender.stats.get("maximum_hit_points", 1))
 	if damage >= defender.current_hp:
 		return true
 	var pain_limit := int(defender.stats.get("pain_limit", 0))
 	if pain_limit > 0 and damage >= pain_limit:
 		return true
-	if float(defender.current_hp) / float(max_hp) < 0.5:
+	if defender.hp_ratio() < 0.5:
 		return true
 	if float(damage) / float(maxi(1, defender.current_hp)) > _WEIGHTS.defense_damage_threshold:
 		return true
@@ -49,22 +41,13 @@ static func should_spend_excess_ap(
 		return false
 
 	var eap: Dictionary = _excess_ap_score(defender, attacker, state, excess_needed)
-	var score: float = eap["score"] as float
-	var hp_ratio: float = eap["hp_ratio"] as float
-	var eap_surplus: int = eap["eap_surplus"] as int
-	var ep_ratio: float = eap["ep_ratio"] as float
-	var ranged_threat: bool = eap["ranged_threat"] as bool
-	var nearby_melee_threat: bool = eap["nearby_melee_threat"] as bool
-	var alive_enemies: int = eap["alive_enemies"] as int
-
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("EXAP_EVAL: %s score=%.2f hp=%.0f%% eap_surplus=%d ep=%.0f%% threat=%s enemies=%d" % [
-			defender.merc_name, score,
-			hp_ratio * 100.0, eap_surplus, ep_ratio * 100.0,
-			"ranged" if ranged_threat else ("melee" if nearby_melee_threat else "none"),
-			alive_enemies])
-
-	return score >= 0.40
+			defender.merc_name, float(eap["score"]),
+			float(eap["hp_ratio"]) * 100.0, int(eap["eap_surplus"]), float(eap["ep_ratio"]) * 100.0,
+			"ranged" if eap["ranged_threat"] else ("melee" if eap["nearby_melee_threat"] else "none"),
+			int(eap["alive_enemies"])])
+	return float(eap["score"]) >= 0.40
 
 
 #Weight of every reason a defender has to spend excess AP, with the facts the log line prints.

@@ -125,9 +125,9 @@ static func _corner(lot: Rect2i, front: String, off: int, s: int, d_use: int) ->
 
 #True when no placed building owns a cell within GAP cells of the rect. The lot itself holds no other building.
 static func _gap_free(area: BattlefieldArea, r: Rect2i, lot: Rect2i) -> bool:
-	var g: Rect2i = r.grow(GAP)
-	for y: int in range(maxi(g.position.y, 0), mini(g.end.y, area.length)):
-		for x: int in range(maxi(g.position.x, 0), mini(g.end.x, area.width)):
+	var g: Rect2i = CityGrid.clip(area, r.grow(GAP))
+	for y: int in range(g.position.y, g.end.y):
+		for x: int in range(g.position.x, g.end.x):
 			var c := Vector2i(x, y)
 			if lot.has_point(c):
 				continue
@@ -138,15 +138,10 @@ static func _gap_free(area: BattlefieldArea, r: Rect2i, lot: Rect2i) -> bool:
 
 #True when the cells just outside the front edge hold street ground over the span; cells off the map count.
 static func _street_front(area: BattlefieldArea, lot: Rect2i, front: String, start: int, count: int) -> bool:
+	var edge: Rect2i = CityGrid.side_rect(lot, front)
+	var step := Vector2i(1, 0) if front == "N" or front == "S" else Vector2i(0, 1)
 	for i: int in range(start, start + count):
-		var c := Vector2i(lot.position.x + i, lot.position.y - 1)
-		match front:
-			"S":
-				c = Vector2i(lot.position.x + i, lot.end.y)
-			"W":
-				c = Vector2i(lot.position.x - 1, lot.position.y + i)
-			"E":
-				c = Vector2i(lot.end.x, lot.position.y + i)
+		var c: Vector2i = edge.position + step * i
 		if not area.in_bounds_xy(c.x, c.y):
 			continue
 		if not CityGrid.is_street(CityGrid.surf(area, c.x, c.y)):
@@ -157,10 +152,10 @@ static func _street_front(area: BattlefieldArea, lot: Rect2i, front: String, sta
 #Lot ground after the pass: a cell a building owns keeps SURF_LOT, every other lot cell becomes nature.
 static func _paint_ground(area: BattlefieldArea, lots: Array) -> void:
 	for entry: Variant in lots:
-		var r: Rect2i = (entry as Dictionary).get("rect", Rect2i())
-		for y: int in range(maxi(r.position.y, 0), mini(r.end.y, area.length)):
+		var r: Rect2i = CityGrid.clip(area, (entry as Dictionary).get("rect", Rect2i()))
+		for y: int in range(r.position.y, r.end.y):
 			var row: int = y * area.width
-			for x: int in range(maxi(r.position.x, 0), mini(r.end.x, area.width)):
+			for x: int in range(r.position.x, r.end.x):
 				if area.building_id_at.has(Vector2i(x, y)):
 					continue
 				area.surface_grid[row + x] = BattlefieldArea.SURF_NATURE

@@ -43,6 +43,11 @@ static func _merc(name: String, level: int) -> MercenaryData:
 	return merc
 
 
+#True for a difficulty from 0.5 to 5.0 in steps of a half.
+static func _on_grid(d: float) -> bool:
+	return d >= 0.5 and d <= 5.0 and d * 2.0 == floorf(d * 2.0)
+
+
 static func _utility(name: String, rarity: String) -> UtilityTraitData:
 	var u := UtilityTraitData.new()
 	u.utility_name = name
@@ -274,7 +279,6 @@ static func _case_hire(res: Dictionary) -> void:
 	_reset()
 	var first: MercenaryData = _merc("Gil", 3)
 	first.tradition = _tradition("Warrior")
-	first.stats["wile"] = 0
 	var none: Array[MercenaryData] = []
 	var want: int = SalarySystem.asking_salary(first, none)
 	SalarySystem.hire(first, none, 1920)
@@ -344,7 +348,7 @@ static func _case_debit(res: Dictionary) -> void:
 	MercPool.clear()
 
 
-#Card 907: a death on a run that has left stays hidden until the results screen, so the wages still count the merc.
+#A death on a run that has left stays hidden until the results screen, so the wages still count the merc.
 static func _case_hidden_death(res: Dictionary) -> void:
 	_reset()
 	var gone: MercenaryData = _merc("Nim", 1)
@@ -365,11 +369,11 @@ static func _case_hidden_death(res: Dictionary) -> void:
 	GameState.mercs.erase(gone)
 	GameState.active_contracts.erase(entry_id)
 	GameState._departure.erase(entry_id)
-	TestFixtures.check(res, "card 907: a hidden death still counts for the month expenses and the Base Wages crew",
+	TestFixtures.check(res, "a hidden death still counts for the month expenses and the Base Wages crew",
 		told == 0 and hidden == 6 and told_crew >= 0 and hidden_crew == told_crew + 1,
 		"expenses told %d hidden %d, crew told %d hidden %d" % [told, hidden, told_crew, hidden_crew])
 	var erased: Dictionary = SalarySystem.monthly_debit(mercs, "")
-	TestFixtures.check(res, "card 907: a hidden death still draws the monthly wage",
+	TestFixtures.check(res, "a hidden death still draws the monthly wage",
 		int(drawn["total"]) == 6 and drawn_lines.has("SALARY: Nim 6 notes") and int(erased["total"]) == 0,
 		"hidden total %d lines %s, after the run %d" % [int(drawn["total"]), str(drawn_lines), int(erased["total"])])
 
@@ -452,7 +456,7 @@ static func _case_contract_level(res: Dictionary) -> void:
 		var hi: int = int(roundf(average * 1.25))
 		for _i: int in range(1000):
 			var level: int = ContractGenerator.roll_contract_level(average)
-			if level < 1 or level < lo or level > hi:
+			if level < lo or level > hi:
 				bad.append("avg %.0f gave %d outside %d to %d" % [average, level, lo, hi])
 				break
 	TestFixtures.check(res, "the contract level stays within a quarter of the average and over 0",
@@ -484,8 +488,7 @@ static func _case_multiplier(res: Dictionary) -> void:
 	var seen: Dictionary = {}
 	for _i: int in range(500):
 		var d: float = ContractGenerator.roll_difficulty()
-		var steps: float = d * 2.0
-		if steps != floorf(steps) or d < 0.5 or d > 5.0:
+		if not _on_grid(d):
 			off += 1
 		seen[d] = true
 	TestFixtures.check(res, "the difficulty roll is 0.5 to 5.0 in halves", off == 0,
@@ -511,7 +514,7 @@ static func _case_generate(res: Dictionary) -> void:
 		levels.append(c.contract_level)
 		if c.contract_level < 1:
 			off_level += 1
-		if c.difficulty < 0.5 or c.difficulty > 5.0 or c.difficulty * 2.0 != floorf(c.difficulty * 2.0):
+		if not _on_grid(c.difficulty):
 			off_difficulty += 1
 	TestFixtures.check(res, "generate writes a contract level of 1 or more", off_level == 0,
 		"%d of 50 unset, levels %s" % [off_level, str(levels.slice(0, 5))])
@@ -534,8 +537,7 @@ static func _case_generate(res: Dictionary) -> void:
 	rolled.contract_level = 4
 	ContractGenerator.apply_difficulty(rolled, 4.0)
 	TestFixtures.check(res, "an unset difficulty is rolled onto the grid",
-		rolled.difficulty >= 0.5 and rolled.difficulty <= 5.0
-		and rolled.difficulty * 2.0 == floorf(rolled.difficulty * 2.0),
+		_on_grid(rolled.difficulty),
 		"difficulty %.2f" % rolled.difficulty)
 	_reset()
 

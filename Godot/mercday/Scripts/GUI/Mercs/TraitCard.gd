@@ -35,14 +35,7 @@ signal card_selected(index: int)
 
 func _init() -> void:
 	pressed_fill = HOVER_COLOR
-	click_move = ButtonFx.ClickMove.NONE
-	click_shade = ButtonFx.ClickShade.FLASH
-	hover_move = ButtonFx.HoverMove.NONE
-	hover_shade = ButtonFx.HoverShade.LIGHTEN
-	stay_move = ButtonFx.StayMove.NONE
-	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
+	use_row_fx()
 	_paint_accent()
 
 

@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimLathe extends PixelPrim
 
-#Lathe (MC:1181-1186): prof [t, r] pairs swept over LATHE_SEGMENTS; shade l rides in COLOR with face code 0.
+#Lathe: prof [t, r] pairs swept over LATHE_SEGMENTS; shade l rides in COLOR with face code 0.
 
 const TAU_JS: float = 6.2832
 const L_MAX: float = 1.05

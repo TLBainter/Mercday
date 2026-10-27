@@ -9,7 +9,7 @@ static func outcome(state: BattleState) -> Dictionary:
 		return {}
 	var rescue: Dictionary = state.rescue
 	var captive: MercenaryData = rescue["captive"] as MercenaryData
-	var resolved: bool = bool(rescue.get("resolved", false))
+	var resolved: bool = bool(rescue["resolved"])
 	var alive: bool = bool(rescue["captive_alive"]) if resolved else RescueSystem.captive_alive(captive)
 	var cleared: bool = bool(rescue["cleared"]) if resolved else RescueSystem.enemies_dead(state)
 	var success: bool = bool(rescue["success"]) if resolved \
@@ -32,7 +32,7 @@ static func outcome(state: BattleState) -> Dictionary:
 		"captive": captive,
 		"captive_alive": alive,
 		"exited": state.exited.size(),
-		"reason": str(rescue.get("reason", "")),
+		"reason": str(rescue["reason"]),
 		"party_exits": int(rescue["party_exits"]),
 		"party_dead": int(rescue.get("party_dead", 0)) if resolved else _party_dead(state),
 		"start_odds": float(rescue.get("start_odds", -1.0)),
@@ -44,14 +44,14 @@ static func outcome(state: BattleState) -> Dictionary:
 		"escort_turns": int(rescue["escort_turns"]),
 		"withdraw_turns": int(rescue["withdraw_turns"]),
 		"fall_back_turns": int(rescue["fall_back_turns"]),
-		"shelter_turns": int(rescue.get("shelter_turns", 0)),
-		"hide_turns": int(rescue.get("hide_turns", 0)),
-		"door_opens": int(rescue.get("door_opens", 0)),
-		"block_wait_turns": int(rescue.get("block_wait_turns", 0)),
-		"detours": int(rescue.get("detours", 0)),
-		"ambushes": int(rescue.get("ambushes", 0)),
-		"aborted": bool(rescue.get("aborted", false)),
-		"captive_acted": bool(rescue.get("captive_acted", false)),
+		"shelter_turns": int(rescue["shelter_turns"]),
+		"hide_turns": int(rescue["hide_turns"]),
+		"door_opens": int(rescue["door_opens"]),
+		"block_wait_turns": int(rescue["block_wait_turns"]),
+		"detours": int(rescue["detours"]),
+		"ambushes": int(rescue["ambushes"]),
+		"aborted": bool(rescue["aborted"]),
+		"captive_acted": bool(rescue["captive_acted"]),
 		"gate_hopeless": bool(rescue["gate_hopeless"]),
 	}
 
@@ -74,12 +74,13 @@ static func on_battle_end(state: BattleState, lines: Array[String]) -> void:
 	state._merc_team_index[captive] = 0
 	for m: MercenaryData in state.exited:
 		m.off_field = false
+	var filled: int = ChestLoot.chests(field).filter(func(obs: Dictionary) -> bool: return not ChestLoot.is_empty(obs)).size()
 	var restored: int = ChestLoot.loot_all(field, captive)
 	rescue["loot_restored"] = restored
 	for m: MercenaryData in state.teams[0]:
 		ChestLoot.wear_carried_armor(m)
 	if restored > 0:
-		lines.append("LOOT: %d item(s) recovered from %d chest(s)." % [restored, ChestLoot.chests(field).size()])
+		lines.append("LOOT: %d item(s) recovered from %d chest(s)." % [restored, filled])
 	RescueStealth.clear_hidden(state)
 	var wiped: bool = RescueSystem.team_wiped(state)
 	var success: bool = alive and (bool(rescue["captive_exited"]) or cleared)
@@ -102,7 +103,7 @@ static func on_battle_end(state: BattleState, lines: Array[String]) -> void:
 		reason = "exit_alarm"
 	elif cleared:
 		reason = "cleared"
-	elif bool(rescue.get("aborted", false)) and not bool(rescue["alarm"]):
+	elif bool(rescue["aborted"]) and not bool(rescue["alarm"]):
 		reason = "aborted"
 	elif left != "":
 		reason = left
@@ -116,7 +117,7 @@ static func on_battle_end(state: BattleState, lines: Array[String]) -> void:
 	rescue["captive_alive"] = alive
 	rescue["resolved"] = true
 	rescue["done"] = true
-	state._cached_winner = 0 if (success or cleared) else 1
+	state.set_winner(0 if (success or cleared) else 1)
 	lines.append("RESCUE RESULT: %s (%s)" % [result, reason_text(reason)])
 
 

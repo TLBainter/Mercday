@@ -1,7 +1,7 @@
 @tool
 class_name RouteTrailColor extends RefCounted
 
-#Trail palette slot keys, slot colours and the per-block slot choice (R4 R5-R7, MC:257-258 and 287-305, D41-D43).
+#Trail palette slot keys, slot colours and the per-block slot choice.
 
 const BLUR_R: int = 3
 const BAYER: int = 4
@@ -96,7 +96,7 @@ static func apply(idx: PackedByteArray, trail: PackedByteArray, groups: PackedBy
 		if BAY[(cy & (BAYER - 1)) * BAYER + (cx & (BAYER - 1))] >= 8:
 			for v: int in RouteLand.GROUPS:
 				g = v if votes[v] > votes[g] else g
-		var slot: int = int(slots.get(_key(g, trail[j], RouteHash.hh(cx, cy), rgb.get(int(idx[j]), Vector3.INF)), -1))
+		var slot: int = int(slots.get(_key(g, trail[j], MapRng.hh(cx, cy), rgb.get(int(idx[j]), Vector3.INF)), -1))
 		if slot >= 0:
 			idx[j] = slot
 			done += 1
@@ -115,15 +115,6 @@ static func _key(g: int, code: int, h: float, land: Vector3 = Vector3.INF) -> St
 	elif h < DARK_H:
 		variant = "rut"
 	return "trail:%d:%s" % [g, variant]
-
-
-static func mark_carve(lv: PackedByteArray, trail: PackedByteArray, width: int, rect: Rect2i, pad: int) -> void:
-	var pw: int = rect.size.x + 2 * pad
-	for i: int in lv.size():
-		var x: int = rect.position.x - pad + i % pw
-		var j: int = (rect.position.y - pad + i / pw) * width + x
-		if x >= 0 and x < width and j >= 0 and j < trail.size() and trail[j] != 0 and lv[i] >= MapConst.LEVEL_SHORE:
-			lv[i] |= MapConst.TRAIL_BIT if lv[i] < MapConst.POND_BIT else 0
 
 
 static func _surface(g: int, land: Vector3) -> Vector3:

@@ -23,6 +23,16 @@ static func run() -> bool:
 	_case_battle_state_total(res)
 	_case_random_difficulty(res)
 	_case_dot_credit(res)
+	_case_mvp_checks(res)
+	_case_mvp_fights(res)
+	_case_mvp_credit(res)
+	_case_mvp_tie_break(res)
+	_case_mvp_fallback(res)
+	_case_mvp_round_bonus(res)
+	_case_mvp_took_part(res)
+	_case_mvp_war_bout(res)
+	_case_kill_tally(res)
+	_case_war_bout_xp(res)
 	return TestFixtures.summarize(res, "XP")
 
 
@@ -138,7 +148,6 @@ static func _case_encounter(res: Dictionary) -> void:
 	e2.current_hp = 3
 	e3.stats["level"] = 10
 	e3.current_hp = 0
-	e3.is_dead = false
 	c.is_dead = true
 	var team: Array[MercenaryData] = [a, b, c]
 	var foes: Array[MercenaryData] = [e1, e2, e3]
@@ -159,7 +168,6 @@ static func _case_encounter_alive(res: Dictionary) -> void:
 	var e1 := _merc("Foe One")
 	e1.merc_uid = 0
 	e1.current_hp = 4
-	e1.is_dead = false
 	var team: Array[MercenaryData] = [a]
 	var foes: Array[MercenaryData] = [e1]
 	var dealt: Dictionary = {a: {e1: 3}}
@@ -168,16 +176,19 @@ static func _case_encounter_alive(res: Dictionary) -> void:
 		"%d lines, xp %d" % [lines.size(), a.xp])
 
 
+#A run over team on a Rescue contract of the given difficulty.
+static func _rescue_run(team: Array[MercenaryData], difficulty: float, verdict: String) -> ContractRun:
+	var contract := ContractData.new()
+	contract.contract_type = "Rescue"
+	contract.difficulty = difficulty
+	return TestFixtures.run_for(team, contract, verdict)
+
+
 static func _case_contract(res: Dictionary) -> void:
 	TestFixtures.reset_campaign()
 	var a := _merc("Ada")
 	var b := _merc("Bran")
-	var team: Array[MercenaryData] = [a, b]
-	var contract_run: ContractRun = TestFixtures.run_for(team)
-	contract_run.contract = ContractData.new()
-	contract_run.contract.contract_type = "Rescue"
-	contract_run.contract.difficulty = 2.5
-	contract_run.verdict = "Succeeded"
+	var contract_run := _rescue_run([a, b], 2.5, "Succeeded")
 	var lines: Array[String] = ExperienceSystem.award_contract(contract_run)
 	TestFixtures.check(res, "contract award", lines.size() == 2 and a.xp == 550 and b.xp == 525,
 		"%d lines, a %d b %d" % [lines.size(), a.xp, b.xp])
@@ -200,12 +211,7 @@ static func _case_contract_failed(res: Dictionary) -> void:
 	TestFixtures.reset_campaign()
 	var a := _merc("Ada")
 	var b := _merc("Bran")
-	var team: Array[MercenaryData] = [a, b]
-	var run: ContractRun = TestFixtures.run_for(team)
-	run.contract = ContractData.new()
-	run.contract.contract_type = "Rescue"
-	run.contract.difficulty = 1.0
-	run.verdict = "Failed"
+	var run := _rescue_run([a, b], 1.0, "Failed")
 	var lines: Array[String] = ExperienceSystem.award_contract(run)
 	TestFixtures.check(res, "failed contract quarter share", a.xp == 504 and b.xp == 502,
 		"a %d b %d" % [a.xp, b.xp])
@@ -223,11 +229,11 @@ static func _case_contract_failed(res: Dictionary) -> void:
 	TestFixtures.check(res, "success doubles the mvp", a.xp == 546 and b.xp == 523,
 		"a %d b %d" % [a.xp, b.xp])
 	var mvps: int = 0
-	for merc: MercenaryData in team:
+	for merc: MercenaryData in run.team:
 		if merc.merc_uid == run.mvp_uid:
 			mvps += 1
 	TestFixtures.check(res, "exactly one mvp per run", mvps == 1, "%d mvps" % mvps)
-	run.outcomes.append({"success": true, "merc": "Bran"})
+	run.outcomes.append({"success": true, "roller": b.merc_uid, "needed": 1, "successes": 1})
 	ExperienceSystem.award_contract(run)
 	TestFixtures.check(res, "credited outcome picks the mvp", run.mvp_uid == b.merc_uid,
 		"mvp %d, b %d" % [run.mvp_uid, b.merc_uid])
@@ -357,3 +363,278 @@ static func _case_dot_credit(res: Dictionary) -> void:
 	BattleStateUpdater.apply_dot_effects(f, state_two)
 	TestFixtures.check(res, "sourceless dot credits nobody", state_two.damage_dealt_total.is_empty(),
 		"%d attackers recorded" % state_two.damage_dealt_total.size())
+
+
+#A check outcome as CheckEventResolver writes it.
+static func _check(roller: MercenaryData, passed: bool, needed: int, successes: int, critical: bool = false,
+		opposed: bool = false) -> Dictionary:
+	return {"event": "check:Test", "success": passed, "roller": roller.merc_uid, "needed": needed,
+		"successes": successes, "critical": critical, "opposed": opposed}
+
+
+#A battle outcome; the fight tallies come from LifepathTally.
+static func _fight() -> Dictionary:
+	var abandoned: Array[MercenaryData] = []
+	return {"event": "Skirmish", "event_type": "Battle", "success": true, "foes_abandoned": abandoned}
+
+
+static func _case_mvp_checks(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var c := _merc("Cass")
+	var run := _rescue_run([a, b, c], 1.0, "Succeeded")
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(_check(b, true, 2, 3))
+	run.outcomes.append(_check(c, false, 3, 2))
+	run.outcomes.append({"event": "timeline:Test", "event_type": "Primary", "success": true})
+	LifepathTally.record_damage_dealt_total(a, 40)
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp check only contract picks the best roller", run.mvp_uid == b.merc_uid,
+		"mvp %d, b %d" % [run.mvp_uid, b.merc_uid])
+	b.is_dead = true
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp dead top scorer skipped", run.mvp_uid == a.merc_uid,
+		"mvp %d, a %d" % [run.mvp_uid, a.merc_uid])
+	b.is_dead = false
+	var duel := _rescue_run([a, b, c], 1.0, "Succeeded")
+	var champions: Array[Dictionary] = [{"uid": a.merc_uid, "needed": 2, "successes": 2, "critical": false,
+		"won": false}, {"uid": c.merc_uid, "needed": 2, "successes": 3, "critical": false, "won": true}]
+	duel.outcomes.append({"event": "Competition", "success": true, "champions": champions})
+	ExperienceSystem.pick_mvp(duel)
+	TestFixtures.check(res, "mvp competition round champion credited", duel.mvp_uid == c.merc_uid,
+		"mvp %d, c %d" % [duel.mvp_uid, c.merc_uid])
+
+
+#Two check units against 3 per fight: one fight leaves the roller ahead, a second shifts it to the bigger damage share.
+static func _case_mvp_fights(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var run := _rescue_run([a, b], 1.0, "Succeeded")
+	run.outcomes.append(_fight())
+	LifepathTally.record_damage_dealt_total(a, 10)
+	LifepathTally.record_damage_dealt_total(b, 5)
+	LifepathTally.record_kill(b)
+	LifepathTally.record_kill(b)
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp fight only contract", run.mvp_uid == b.merc_uid,
+		"mvp %d, b %d" % [run.mvp_uid, b.merc_uid])
+	LifepathTally.clear()
+	var mixed := _rescue_run([a, b], 1.0, "Succeeded")
+	mixed.outcomes.append(_check(a, true, 1, 1))
+	mixed.outcomes.append(_check(a, true, 1, 1))
+	mixed.outcomes.append(_fight())
+	LifepathTally.record_damage_dealt_total(a, 10)
+	LifepathTally.record_damage_dealt_total(b, 10)
+	ExperienceSystem.pick_mvp(mixed)
+	var one_fight: int = mixed.mvp_uid
+	mixed.outcomes.append(_fight())
+	LifepathTally.record_damage_dealt_total(b, 20)
+	ExperienceSystem.pick_mvp(mixed)
+	TestFixtures.check(res, "mvp two fights sum their tallies",
+		one_fight == a.merc_uid and mixed.mvp_uid == b.merc_uid and LifepathTally.damage_dealt_total(b) == 30,
+		"one fight %d, two fights %d, a %d b %d, b damage %d" % [one_fight, mixed.mvp_uid, a.merc_uid,
+			b.merc_uid, LifepathTally.damage_dealt_total(b)])
+
+
+static func _case_mvp_credit(res: Dictionary) -> void:
+	var cases: Array = [
+		[2, 2, false, false, 2.0], [2, 3, false, false, 2.5], [2, 3, true, false, 3.5], [2, 2, false, true, 3.0],
+		[2, 1, true, false, 3.0], [3, 5, true, true, 6.5],
+	]
+	for c: Array in cases:
+		var got: float = MvpScore.check_credit(int(c[0]), int(c[1]), bool(c[2]), bool(c[3]))
+		TestFixtures.check(res, "mvp credit needed %d successes %d critical %s opposed %s" % [int(c[0]),
+			int(c[1]), str(c[2]), str(c[3])], is_equal_approx(got, float(c[4])),
+			"expected %.1f, got %.1f" % [float(c[4]), got])
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var run := _rescue_run([a, b], 1.0, "Succeeded")
+	run.outcomes.append(_check(a, true, 2, 2))
+	run.outcomes.append(_check(b, true, 1, 1, true, true))
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp critical and opposed outscore a plain pass", run.mvp_uid == b.merc_uid,
+		"mvp %d, b %d" % [run.mvp_uid, b.merc_uid])
+
+
+#Equal scores fall to raw credit, then damage, then kills, then the leader, then team order.
+static func _case_mvp_tie_break(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var run := _rescue_run([a, b], 1.0, "Succeeded")
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(_check(b, true, 1, 1))
+	LifepathTally.record_damage_dealt_total(b, 3)
+	ExperienceSystem.pick_mvp(run)
+	var by_damage: int = run.mvp_uid
+	LifepathTally.record_damage_dealt_total(a, 3)
+	LifepathTally.record_kill(a)
+	ExperienceSystem.pick_mvp(run)
+	var by_kills: int = run.mvp_uid
+	LifepathTally.record_kill(b)
+	run.leader_uid = b.merc_uid
+	ExperienceSystem.pick_mvp(run)
+	var by_leader: int = run.mvp_uid
+	run.leader_uid = -1
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp tie break damage kills leader order",
+		by_damage == b.merc_uid and by_kills == a.merc_uid and by_leader == b.merc_uid and run.mvp_uid == a.merc_uid,
+		"damage %d, kills %d, leader %d, order %d (a %d b %d)" % [by_damage, by_kills, by_leader, run.mvp_uid,
+			a.merc_uid, b.merc_uid])
+
+
+static func _case_mvp_fallback(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var c := _merc("Cass")
+	var run := _rescue_run([a, b, c], 1.0, "Failed")
+	run.outcomes.append(_check(a, false, 2, 1))
+	run.outcomes.append(_check(b, false, 2, 0))
+	run.leader_uid = c.merc_uid
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp all zero falls back to the leader", run.mvp_uid == c.merc_uid,
+		"mvp %d, c %d" % [run.mvp_uid, c.merc_uid])
+	c.is_dead = true
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp all zero without a leader takes the first", run.mvp_uid == a.merc_uid,
+		"mvp %d, a %d" % [run.mvp_uid, a.merc_uid])
+	c.is_dead = false
+
+
+#A won round of 2 on 2 is opposed (3) and beats a plain 3 on 4 (3.5) only with its critical (4).
+static func _case_mvp_round_bonus(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var c := _merc("Cass")
+	var run := _rescue_run([a, b], 1.0, "Succeeded")
+	var plain: Array[Dictionary] = [{"uid": a.merc_uid, "needed": 2, "successes": 2, "critical": false, "won": true}]
+	run.outcomes.append({"event": "Competition", "success": true, "champions": plain})
+	run.outcomes.append(_check(b, true, 2, 3))
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp competition won round gets the opposed bonus", run.mvp_uid == a.merc_uid,
+		"mvp %d, a %d" % [run.mvp_uid, a.merc_uid])
+	var crit := _rescue_run([a, c], 1.0, "Succeeded")
+	var champions: Array[Dictionary] = [{"uid": a.merc_uid, "needed": 2, "successes": 2, "critical": false,
+		"won": true}]
+	crit.outcomes.append({"event": "Competition", "success": true, "champions": champions})
+	crit.outcomes.append(_check(c, true, 3, 4))
+	ExperienceSystem.pick_mvp(crit)
+	var without: int = crit.mvp_uid
+	champions[0]["critical"] = true
+	ExperienceSystem.pick_mvp(crit)
+	TestFixtures.check(res, "mvp competition won round critical gets +1",
+		without == c.merc_uid and crit.mvp_uid == a.merc_uid,
+		"without %d, with %d (a %d c %d)" % [without, crit.mvp_uid, a.merc_uid, c.merc_uid])
+
+
+#Ada's two passes weigh 0.4 against one fight's 0.6; the lost member's damage cuts Bran to 0.12, below that member.
+static func _case_mvp_took_part(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var c := _merc("Cass")
+	var run := _rescue_run([a, b, c], 1.0, "Succeeded")
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(_fight())
+	LifepathTally.record_damage_dealt_total(b, 10)
+	c.is_dead = true
+	var dead: Array[MercenaryData] = [c]
+	run.remove_dead(dead)
+	ExperienceSystem.pick_mvp(run)
+	var before: int = run.mvp_uid
+	LifepathTally.record_damage_dealt_total(c, 40)
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp dead member damage counts in team totals",
+		before == b.merc_uid and run.mvp_uid == a.merc_uid,
+		"before %d, after %d (a %d b %d)" % [before, run.mvp_uid, a.merc_uid, b.merc_uid])
+	c.is_dead = false
+	for gone: String in ["departed", "kidnapped"]:
+		LifepathTally.clear()
+		var away := _rescue_run([a, b, c], 1.0, "Succeeded")
+		away.outcomes.append(_check(a, true, 1, 1))
+		away.outcomes.append(_check(a, true, 1, 1))
+		away.outcomes.append(_fight())
+		LifepathTally.record_damage_dealt_total(b, 10)
+		var left: Array[MercenaryData] = [c]
+		if gone == "departed":
+			away.remove_departed(left)
+		else:
+			away.remove_kidnapped(left)
+		ExperienceSystem.pick_mvp(away)
+		var away_before: int = away.mvp_uid
+		LifepathTally.record_damage_dealt_total(c, 40)
+		ExperienceSystem.pick_mvp(away)
+		TestFixtures.check(res, "mvp %s member counts in team totals and is not picked" % gone,
+			away_before == b.merc_uid and away.mvp_uid == a.merc_uid and away.took_part().has(c),
+			"before %d, after %d (a %d b %d c %d), took part %d" % [away_before, away.mvp_uid, a.merc_uid,
+			b.merc_uid, c.merc_uid, away.took_part().size()])
+	LifepathTally.clear()
+
+
+#A Competition's War bout weighs 3 units like a battle, so Bran's damage outweighs Ada's two passes.
+static func _case_mvp_war_bout(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bran")
+	var run := _rescue_run([a, b], 1.0, "Succeeded")
+	var champions: Array[Dictionary] = []
+	var competition: Dictionary = {"event": "Competition", "success": true, "champions": champions}
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(_check(a, true, 1, 1))
+	run.outcomes.append(competition)
+	LifepathTally.record_damage_dealt_total(b, 10)
+	ExperienceSystem.pick_mvp(run)
+	var no_bout: int = run.mvp_uid
+	competition["war_bouts"] = 1
+	ExperienceSystem.pick_mvp(run)
+	TestFixtures.check(res, "mvp war bout adds 3 fight units", no_bout == a.merc_uid and run.mvp_uid == b.merc_uid,
+		"no bout %d, one bout %d (a %d b %d)" % [no_bout, run.mvp_uid, a.merc_uid, b.merc_uid])
+
+
+#A kill counts for a campaign merc on the other side; an encounter award adds its xp to the tally.
+static func _case_kill_tally(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var ally := _merc("Bran")
+	var e := _merc("Foe")
+	e.merc_uid = 0
+	var ta: Array[MercenaryData] = [a, ally]
+	var te: Array[MercenaryData] = [e]
+	var state: BattleState = BattleState.create(ta, te, null)
+	var lines: Array[String] = []
+	BattleStateUpdater.kill(e, a, state, lines, "dies", "dies", false)
+	BattleStateUpdater.kill(ally, a, state, lines, "dies", "dies", false)
+	BattleStateUpdater.kill(a, e, state, lines, "dies", "dies", false)
+	TestFixtures.check(res, "kill tally counts enemies only", LifepathTally.kill_count(a) == 1,
+		"kills %d" % LifepathTally.kill_count(a))
+	a.is_dead = false
+	ally.is_dead = false
+	var dealt: Dictionary = {a: {e: 3}}
+	ExperienceSystem.award_encounter(ta, te, dealt, "Skirmish")
+	TestFixtures.check(res, "battle xp tally", LifepathTally.battle_xp(a) == 10 and LifepathTally.battle_xp(ally) == 5,
+		"a %d, ally %d" % [LifepathTally.battle_xp(a), LifepathTally.battle_xp(ally)])
+
+
+#A War bout pays half the normal award, rounded down the way an assist halves: hit 10 to 5, assist 5 to 2.
+static func _case_war_bout_xp(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var ally := _merc("Bran")
+	var e := _merc("Foe")
+	e.merc_uid = 0
+	e.is_dead = true
+	var ta: Array[MercenaryData] = [a, ally]
+	var te: Array[MercenaryData] = [e]
+	var dealt: Dictionary = {a: {e: 3}}
+	var lines: Array[String] = ExperienceSystem.award_encounter(ta, te, dealt, "Competition of War", true)
+	TestFixtures.check(res, "war bout xp is half the normal award",
+		a.xp == 505 and ally.xp == 502 and LifepathTally.battle_xp(a) == 5 and LifepathTally.battle_xp(ally) == 2
+		and lines.size() == 2,
+		"xp a %d ally %d, tally a %d ally %d, %d lines" % [a.xp, ally.xp, LifepathTally.battle_xp(a),
+			LifepathTally.battle_xp(ally), lines.size()])

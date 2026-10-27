@@ -10,8 +10,6 @@ const INDEX_FILE := "index.tres"
 
 
 func _init() -> void:
-	step_name = &"BakeTerrainWriter"
-	stage = STAGE
 	inputs = PackedStringArray(["terrain_tops", "terrain_sides"])
 	outputs = PackedStringArray(["terrain/*", "terrain/index"])
 	run_last = true
@@ -63,12 +61,8 @@ func run(ctx: MapBakeContext) -> bool:
 	var layers: Dictionary = layers_v if layers_v is Dictionary else {}
 	layers[String(LAYER)] = verts
 	ctx.put_value(MapBakeManifest.VERTS_KEY, layers)
-	var census_v: Variant = ctx.get_value(MapBakeManifest.CENSUS_KEY)
-	var counts: Dictionary = census_v if census_v is Dictionary else {}
-	counts["chunks_non_empty"] = idx.coords.size()
-	counts["terrain_verts_total"] = idx.total_verts()
-	counts["terrain_verts_max"] = max_verts
-	ctx.put_value(MapBakeManifest.CENSUS_KEY, counts)
+	BakeTerrainGreedy.census_add(ctx, {"chunks_non_empty": idx.coords.size(), "terrain_verts_total": idx.total_verts(),
+		"terrain_verts_max": max_verts})
 	ctx.log("terrain: %d chunks, %d verts, max %d" % [idx.coords.size(), idx.total_verts(), max_verts])
 	return true
 

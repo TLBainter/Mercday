@@ -12,8 +12,7 @@ var _tab: StringName = &""
 
 func _ready() -> void:
 	tab_strip = get_node_or_null(tab_strip_path) as TabStrip
-	if tab_strip == null:
-		return
+	assert(tab_strip != null, "TabbedViewer: tab_strip_path does not reach a TabStrip")
 	tab_strip.tab_changed.connect(_open_tab)
 	_tab = default_tab
 	if _tab == &"" and not tab_strip.keys.is_empty():
@@ -26,21 +25,18 @@ func current_tab() -> StringName:
 
 
 func current_index() -> int:
-	return tab_strip.index_of(_tab) if tab_strip != null else -1
+	return tab_strip.index_of(_tab)
 
 
 func tab_button(key: StringName) -> TabButton:
-	return tab_strip.button(key) if tab_strip != null else null
+	return tab_strip.button(key)
 
 
 func tab_at(i: int) -> TabButton:
-	return tab_strip.button_at(i) if tab_strip != null else null
+	return tab_strip.button_at(i)
 
 
 func tabs() -> Array[TabButton]:
-	if tab_strip == null:
-		var none: Array[TabButton] = []
-		return none
 	return tab_strip.buttons()
 
 
@@ -52,14 +48,13 @@ func press_tab(key: StringName) -> void:
 
 
 func select_tab(i: int) -> void:
-	if tab_strip != null and i >= 0 and i < tab_strip.keys.size():
+	if i >= 0 and i < tab_strip.keys.size():
 		_open_tab(tab_strip.keys[i])
 
 
 func _open_tab(key: StringName) -> void:
 	_tab = key
-	if tab_strip != null:
-		tab_strip.set_active(key)
+	tab_strip.set_active(key)
 	_show_tab(key)
 
 

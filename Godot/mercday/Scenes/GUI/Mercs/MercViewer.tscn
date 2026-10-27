@@ -1,10 +1,9 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://Scripts/GUI/Mercs/MercViewer.gd" id="1"]
 [ext_resource type="Theme" path="res://Resources/GUI/Theme/guild_theme.tres" id="2"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Mercs/MercList.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Mercs/MercHeader.tscn" id="4"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ConfirmDialog.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Mercs/SalaryDialog.tscn" id="6"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/PanelContent.tres" id="7"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Mercs/CoachDialog.tscn" id="8"]
@@ -64,8 +63,6 @@ icon_ids = Array[String](["eye", "backpack", "smiley", "fist", "arrow_up_green",
 [node name="Body" type="PanelContainer" parent="Margin/Columns/Content"]
 size_flags_vertical = 3
 theme_override_styles/panel = ExtResource("7")
-
-[node name="Confirm" parent="." instance=ExtResource("5")]
 
 [node name="Salary" parent="." instance=ExtResource("6")]
 

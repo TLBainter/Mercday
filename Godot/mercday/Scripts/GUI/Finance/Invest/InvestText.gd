@@ -22,15 +22,13 @@ const GREEN_HI: Color = GuiColors.GREEN_HI
 const GREEN_LO: Color = GuiColors.GREEN_LO
 const RED: Color = GuiColors.RED
 const RED_HI: Color = GuiColors.RED_HI
-const RED_LO: Color = Color("#a83a28")
+const RED_LO: Color = GuiColors.RED_LO
 const YELLOW: Color = GuiColors.RAMP_YELLOW
 const SWITCH_OFF: Color = GuiColors.SWITCH_OFF
 
-#A change this small prints in cream: the PROTO treats it as flat.
+#A change this small prints in cream, as flat.
 const FLAT_LIMIT: float = 0.05
 
-#The caption child of a painted Button.
-const CAPTION_NAME: String = "Caption"
 
 
 #Two decimals, no thousands grouping: "112.40".
@@ -101,45 +99,21 @@ static func since_text(day: int) -> String:
 	return TrynnCalendar.date_text(day * CampaignClock.MINUTES_PER_DAY)
 
 
-#Godot paints the built-in text of a Button before the script _draw, so a bevel fill covers it.
-#The caption of a painted button therefore rides in a child Label, which paints after the fill.
-static func caption_label(host: Button) -> Label:
-	var found: Label = host.get_node_or_null(NodePath(CAPTION_NAME)) as Label
-	if found != null:
-		return found
-	var made := Label.new()
-	made.name = CAPTION_NAME
-	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	made.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	host.add_child(made)
-	made.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	copy_button_font(host, made)
-	return made
+static func set_row(row: ValueRow, label_text: String, value: String, tint: Color) -> void:
+	row.caption = label_text
+	row.value_text = value
+	row.value_color = tint
 
 
-#The font, the size and the colour the Button carries, written as Label overrides; no text outline.
-static func copy_button_font(host: Button, target: Label) -> void:
-	var face: Font = host.get_theme_font("font")
-	if face != null:
-		target.add_theme_font_override("font", face)
-	target.add_theme_font_size_override("font_size", host.get_theme_font_size("font_size"))
-	target.add_theme_color_override("font_color", host.get_theme_color("font_color"))
+#The Price / Share and Platform Fee rows both trade boxes show.
+static func fill_price_rows(price_row: ValueRow, fee_row: ValueRow, company_id: int) -> void:
+	set_row(price_row, "Price / Share", price_text(StockMarket.price(company_id)), CREAM)
+	set_row(fee_row, "Platform Fee", "-%d" % StockMarket.TRADE_FEE, RED)
 
 
-#The dashed ring of the empty tooltip box.
-static func draw_dashed_border(target: CanvasItem, box: Rect2, color: Color,
-		width: float = 2.0, dash: float = 6.0) -> void:
-	var step: float = dash * 2.0
-	var x: float = box.position.x
-	while x < box.end.x:
-		var run: float = minf(dash, box.end.x - x)
-		target.draw_rect(Rect2(x, box.position.y, run, width), color, true)
-		target.draw_rect(Rect2(x, box.end.y - width, run, width), color, true)
-		x += step
-	var y: float = box.position.y
-	while y < box.end.y:
-		var run_y: float = minf(dash, box.end.y - y)
-		target.draw_rect(Rect2(box.position.x, y, width, run_y), color, true)
-		target.draw_rect(Rect2(box.end.x - width, y, width, run_y), color, true)
-		y += step
+#Colours a trade's confirm button in its side colour.
+static func paint_side(button: BevelButton, buy: bool) -> void:
+	button.fill = GREEN if buy else RED
+	button.hi = GREEN_HI if buy else RED_HI
+	button.lo = GREEN_LO if buy else RED_LO
+	button.hover_fill = GREEN if buy else RED

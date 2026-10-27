@@ -6,20 +6,13 @@ class_name SpeedButton extends BarIconButton
 
 signal speed_selected(mode: int)
 
-const LABELS: Dictionary = {
-	0: "Slow",
-	1: "Pause",
-	2: "Play",
-	3: "Fast Forward",
-	4: "Fastest",
-}
-
-const ICON_IDS: Dictionary = {
-	0: "speed_slow",
-	1: "pause",
-	2: "play",
-	3: "speed_fast",
-	4: "speed_faster",
+#Per speed: the label and the atlas icon id.
+const FACES: Dictionary = {
+	0: ["Slow", "speed_slow"],
+	1: ["Pause", "pause"],
+	2: ["Play", "play"],
+	3: ["Fast Forward", "speed_fast"],
+	4: ["Fastest", "speed_faster"],
 }
 
 @export var speed_mode: ClockRunner.Speed = ClockRunner.Speed.PLAY:
@@ -46,7 +39,7 @@ func _refresh() -> void:
 
 
 static func label_for(mode: int) -> String:
-	return String(LABELS.get(mode, ""))
+	return String(FACES.get(mode, ["", ""])[0])
 
 
 #The label, then the clock rate in brackets, with the after hours rate when it differs; Pause has no
@@ -93,7 +86,7 @@ static func _per_second(count: int, unit: String) -> String:
 
 
 static func icon_id(mode: int) -> String:
-	return String(ICON_IDS.get(mode, ""))
+	return String(FACES.get(mode, ["", ""])[1])
 
 
 func _face_id() -> String:

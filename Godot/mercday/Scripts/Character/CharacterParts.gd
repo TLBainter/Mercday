@@ -18,7 +18,7 @@ const FAMILY_TOKEN: String = "X"
 const CLOAK_BACK: String = "Cloak1"
 const CLOAK_FRONT: String = "Cloak2"
 const CLOAK_FRONT_SLOT: String = "cloak2"
-#Designer colors appended after a palette's base rows: {"skin": ["#rrggbb", ...], ...}
+#Custom colors appended after a palette's base rows: {"skin": ["#rrggbb", ...], ...}
 const CUSTOM_COLORS_FILE: String = "res://Resources/Appearance/custom_colors.json"
 const OVERRIDES_FILE: String = "res://Resources/Appearance/PartOverrides.tsv"
 #Override slot for parts never rolled or shown (the idle frame is empty).
@@ -27,6 +27,9 @@ const BODY_SLOT: String = "body"
 #Slots never rolled or stored: their parts bake with every body of their pack and gender at the slot's depth.
 const ATTACH_SLOTS: Array[String] = ["attach_back", "attach_front", "attach_face", "attach_ears"]
 const EYES_GROUP: String = "eyes"
+#Mask key colours of the eyes and skin regions.
+const EYES_KEY: Array = [44, 128, 203]
+const SKIN_KEY: Array = [249, 193, 157]
 #Eye whites: pure white body pixels near the eyes key, masked in memory with a key no part file uses.
 const EYE_WHITE_GROUP: String = "eye_white"
 const EYE_WHITE_KEY: Array = [250, 250, 240]
@@ -50,7 +53,8 @@ static var _family_lookup: Dictionary = {}
 static var _custom: Dictionary = {}
 static var _custom_loaded: bool = false
 static var _attachments: Dictionary = {}
-static var _align: Dictionary = {}
+static var _align_pack: Dictionary = {}
+static var _align_part: Dictionary = {}
 static var _pack_bodies: Dictionary = {}
 
 
@@ -85,19 +89,13 @@ static func index() -> Dictionary:
 #Slot EXCLUDED_SLOT takes the part out of every real slot.
 #Family cells apply at build time once the index says overrides_folded.
 static func _apply_overrides() -> void:
-	if not FileAccess.file_exists(OVERRIDES_FILE):
-		return
 	var slots: Array = _index.get("slots", []) as Array
 	var folded: bool = bool(_index.get("overrides_folded", false))
-	var lines: PackedStringArray = FileAccess.get_file_as_string(OVERRIDES_FILE).split("\n")
-	for i: int in range(1, lines.size()):
-		if lines[i].strip_edges().is_empty():
-			continue
-		var cells: PackedStringArray = lines[i].split("\t")
-		var id: String = cells[0].strip_edges()
-		var slot: String = cells[1].strip_edges() if cells.size() > 1 else ""
-		var fam: String = cells[2].strip_edges() if cells.size() > 2 else ""
-		var hood: String = cells[3].strip_edges().to_upper() if cells.size() > 3 else ""
+	for row: Dictionary in read_overrides():
+		var id: String = row["id"]
+		var slot: String = row["slot"]
+		var fam: String = row["family"]
+		var hood: String = String(row["hood"]).to_upper()
 		if not _by_id.has(id):
 			push_warning("CharacterParts: override %s names no part" % id)
 			continue
@@ -113,6 +111,23 @@ static func _apply_overrides() -> void:
 			p["hood"] = hood == "TRUE"
 		elif not hood.is_empty():
 			push_warning("CharacterParts: override %s hood cell %s is not TRUE or FALSE" % [id, hood])
+
+
+#PartOverrides.tsv rows in file order past the header, blank lines skipped: {"id", "slot", "family", "hood"}, cells
+#stripped, a missing cell "".
+static func read_overrides() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not FileAccess.file_exists(OVERRIDES_FILE):
+		return out
+	var lines: PackedStringArray = FileAccess.get_file_as_string(OVERRIDES_FILE).split("\n")
+	for i: int in range(1, lines.size()):
+		if lines[i].strip_edges().is_empty():
+			continue
+		var cells: PackedStringArray = lines[i].split("\t")
+		out.append({"id": cells[0].strip_edges(), "slot": cells[1].strip_edges() if cells.size() > 1 else "",
+			"family": cells[2].strip_edges() if cells.size() > 2 else "",
+			"hood": cells[3].strip_edges() if cells.size() > 3 else ""})
+	return out
 
 
 #1 or 0 when PartOverrides.tsv sets the hat's hood cell to TRUE or FALSE, -1 when the automatic rule decides.
@@ -169,21 +184,22 @@ static func set_attachment_for_tests(id: String, entry: Dictionary) -> void:
 	_families.clear()
 	_family_lookup.clear()
 	_attachments.clear()
-	_align.clear()
+	_align_pack.clear()
+	_align_part.clear()
 	_pack_bodies.clear()
 
 
 #Per frame offsets that move a part of pack onto the body (its "align" entry, else the fallback pack's); empty if none.
 static func align(body_id: String, pack: String) -> Array[Vector2i]:
 	var cache_key: String = body_id + "|" + pack
-	if _align.has(cache_key):
-		return _align[cache_key]
+	if _align_pack.has(cache_key):
+		return _align_pack[cache_key]
 	var out: Array[Vector2i] = []
 	var table: Dictionary = part(body_id).get("align", {})
 	var pairs: Array = table.get(pack, table.get(ALIGN_FALLBACK_PACK, []))
 	for xy: Array in pairs:
 		out.append(Vector2i(int(xy[0]), int(xy[1])))
-	_align[cache_key] = out
+	_align_pack[cache_key] = out
 	return out
 
 
@@ -212,8 +228,8 @@ static func pack_body(pack: String, gender: String) -> String:
 #The body's align for the part's pack, else the part pack's own body aligned to the body's pack, negated.
 static func align_between(part_id: String, body_id: String) -> Array[Vector2i]:
 	var cache_key: String = part_id + "|" + body_id
-	if _align.has(cache_key):
-		return _align[cache_key]
+	if _align_part.has(cache_key):
+		return _align_part[cache_key]
 	var out: Array[Vector2i] = []
 	var p: Dictionary = part(part_id)
 	var part_pack: String = String(p.get("pack", ""))
@@ -227,7 +243,7 @@ static func align_between(part_id: String, body_id: String) -> Array[Vector2i]:
 				for xy: Vector2i in align(own, body_pack):
 					negated.append(-xy)
 			out = negated
-	_align[cache_key] = out
+	_align_part[cache_key] = out
 	return out
 
 
@@ -496,7 +512,7 @@ static func palette_row(group: String, row: int) -> Image:
 	if _rows.has(cache_key):
 		return _rows[cache_key]
 	if group == EYE_WHITE_GROUP:
-		var flat: Image = Image.create_empty(256, 1, false, Image.FORMAT_RGBA8)
+		var flat: Image = Image.create_empty(PaletteRamp.WIDTH, 1, false, Image.FORMAT_RGBA8)
 		flat.fill(EYE_WHITE_COLORS[row] if row < base else custom_colors(group)[row - base])
 		_rows[cache_key] = flat
 		return flat
@@ -513,7 +529,7 @@ static func palette_row(group: String, row: int) -> Image:
 		if img == null:
 			return null
 		_palettes[group] = img
-	var line: Image = (_palettes[group] as Image).get_region(Rect2i(0, row, 256, 1))
+	var line: Image = (_palettes[group] as Image).get_region(Rect2i(0, row, PaletteRamp.WIDTH, 1))
 	_rows[cache_key] = line
 	return line
 
@@ -524,12 +540,20 @@ static func row_color(group: String, row: int) -> Color:
 		var colors := PackedColorArray()
 		for r: int in range(palette_rows(group)):
 			var line: Image = palette_row(group, r)
-			colors.append(line.get_pixel(128, 0) if line != null else Color.BLACK)
+			colors.append(line.get_pixel(PaletteRamp.MID_X, 0) if line != null else Color.BLACK)
 		_row_colors[group] = colors
 	var cached: PackedColorArray = _row_colors[group]
 	if cached.is_empty():
 		return Color.BLACK
 	return cached[clampi(row, 0, cached.size() - 1)]
+
+
+#An RGBA8 copy of img; img itself is never changed.
+static func rgba8(img: Image) -> Image:
+	var out: Image = img.duplicate() as Image
+	if out.get_format() != Image.FORMAT_RGBA8:
+		out.convert(Image.FORMAT_RGBA8)
+	return out
 
 
 #Raw PNG bytes to an RGBA8 Image; the library files use the keep importer, so load() never sees them.
@@ -558,5 +582,6 @@ static func reset() -> void:
 	_custom = {}
 	_custom_loaded = false
 	_attachments.clear()
-	_align.clear()
+	_align_pack.clear()
+	_align_part.clear()
 	_pack_bodies.clear()

@@ -63,7 +63,8 @@ static func relax_neighbors(node: Vector3i, node_alt: int, node_g: int, node_ent
 			continue
 		if blocked_cells.has(nb):
 			continue
-		var cost: int = PathCost.cell_pace_cost(node, nb, field, passable_cells, merc_fall_tolerance, is_flying, can_climb, merc_size, node_alt, node_entry)
+		var cost: int = PathCost.cell_pace_cost(node, nb, field, passable_cells, merc_fall_tolerance, is_flying,
+			can_climb, merc_size, node_alt, node_entry)
 		if cost < 0:
 			continue
 		var g: int = node_g + cost
@@ -91,7 +92,7 @@ static func relax_neighbors(node: Vector3i, node_alt: int, node_g: int, node_ent
 
 #2D Chebyshev; admissible because stair links cost 1 per cell of 2D movement.
 static func chebyshev(a: Vector3i, b: Vector3i) -> int:
-	return maxi(abs(a.x - b.x), abs(a.y - b.y))
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
 static func chebyshev2(a: Vector2i, b: Vector2i) -> int:

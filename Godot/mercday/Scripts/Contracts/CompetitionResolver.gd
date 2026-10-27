@@ -10,8 +10,6 @@ const SHAPE_MIXED := 1
 const SHAPE_TOURNAMENT := 2
 const SHAPE_NAMES: Array[String] = ["repeat", "mixed", "tournament"]
 const DEPLETION_SPREAD := 0.15
-const _POOL_KEYS: Array[String] = ["hp", "ep", "mp"]
-const _POOL_MAX_STATS: Array[String] = ["maximum_hit_points", "maximum_endurance_points", "maximum_magic_points"]
 
 #Test hooks, cleared by reset(): forced_kinds wins over forced_shape and forced_round_count.
 static var forced_round_count: int = -1
@@ -77,7 +75,7 @@ static func merged_knowledges(primary: EventData, row: EventData) -> Array[Strin
 
 
 static func rival_skew(difficulty: float) -> int:
-	return maxi(1, int(floorf(OpponentGenerator.difficulty_factor(difficulty) * 2.0)))
+	return maxi(1, int(floorf(OpponentFormula.difficulty_factor(difficulty) * 2.0)))
 
 
 #The request for one rolled rival team; the odds estimator picks rivals through the same request.
@@ -101,9 +99,9 @@ static func build_rivals(run: ContractRun, party: Array[MercenaryData]) -> Array
 	if forced_rivals is Array:
 		out.assign(forced_rivals as Array)
 		return out
-	var difficulty: float = run.difficulty() if run != null else 0.0
+	var difficulty: float = run.difficulty()
 	var level: int = -1
-	if run != null and run.contract != null:
+	if run.contract != null:
 		level = run.contract.contract_level
 	out.assign(OpponentGenerator.generate(rival_request(party, difficulty, level, "Competition")))
 	return out
@@ -153,7 +151,7 @@ static func snapshot(party: Array[MercenaryData]) -> Dictionary:
 	var out: Dictionary = {}
 	for merc: MercenaryData in party:
 		if merc != null:
-			out[merc] = _pools(merc)
+			out[merc] = merc.pools()
 	return out
 
 
@@ -165,16 +163,16 @@ static func loss_percents(snap: Dictionary, party: Array[MercenaryData]) -> Dict
 		if merc == null or not snap.has(merc):
 			continue
 		var before: Array = snap[merc]
-		var current: Array = _pools(merc)
-		for p: int in range(_POOL_KEYS.size()):
-			var maximum: int = int(merc.stats.get(_POOL_MAX_STATS[p], 0))
+		var current: Array = merc.pools()
+		for p: int in range(MercenaryData.POOL_KEYS.size()):
+			var maximum: int = int(merc.stats.get(MercenaryData.POOL_MAX_STATS[p], 0))
 			if maximum <= 0:
 				continue
 			sums[p] += maxf(0.0, float(int(before[p]) - int(current[p]))) / float(maximum) * 100.0
 			counts[p] += 1
 	var out: Dictionary = {}
-	for p: int in range(_POOL_KEYS.size()):
-		out[_POOL_KEYS[p]] = sums[p] / float(counts[p]) if counts[p] > 0 else 0.0
+	for p: int in range(MercenaryData.POOL_KEYS.size()):
+		out[MercenaryData.POOL_KEYS[p]] = sums[p] / float(counts[p]) if counts[p] > 0 else 0.0
 	return out
 
 
@@ -186,9 +184,9 @@ static func deplete_rivals(rivals: Array[MercenaryData], loss: Dictionary, run: 
 			continue
 		var values: Array[int] = []
 		var maxima: Array[int] = []
-		for p: int in range(_POOL_KEYS.size()):
-			var maximum: int = int(rival.stats.get(_POOL_MAX_STATS[p], 0))
-			var pct: float = float(loss.get(_POOL_KEYS[p], 0.0))
+		for p: int in range(MercenaryData.POOL_KEYS.size()):
+			var maximum: int = int(rival.stats.get(MercenaryData.POOL_MAX_STATS[p], 0))
+			var pct: float = float(loss.get(MercenaryData.POOL_KEYS[p], 0.0))
 			var spread: float = 1.0 + randf_range(-DEPLETION_SPREAD, DEPLETION_SPREAD)
 			values.append(clampi(roundi(float(maximum) - float(maximum) * pct * spread / 100.0), 0, maximum))
 			maxima.append(maximum)
@@ -209,10 +207,7 @@ static func resolve(event: EventData, run: ContractRun) -> Dictionary:
 		return out
 	var party: Array[MercenaryData] = run.living_team()
 	if party.is_empty():
-		var no_team: Array[String] = ["no living mercs"]
-		out["notes"] = no_team
-		run.emit("EVENT SKIPPED: %s (no living mercs)" % event.event_name)
-		return out
+		return EventRunner.skip_no_team(out, run, event)
 	var kinds: Array[String] = plan_rounds()
 	var loaded_rows: Dictionary = _load_rows(event, kinds, run, out)
 	if not bool(loaded_rows["ok"]):
@@ -223,21 +218,14 @@ static func resolve(event: EventData, run: ContractRun) -> Dictionary:
 		shape_name = SHAPE_NAMES[last_shape]
 	run.emit("COMPETITION: %s %d rounds: %s" % [shape_name, kinds.size(), ", ".join(kinds)])
 
-	var rivals: Array[MercenaryData] = build_rivals(run, party)
-	last_rivals.assign(rivals)
-	var difficulty: float = run.difficulty()
-	var skew_text: String = "forced" if forced_rivals is Array else "+%d" % rival_skew(difficulty)
-	run.emit("RIVAL TEAM: %d rivals, difficulty %.1f, skew %s" % [rivals.size(), difficulty, skew_text])
-	for rival: MercenaryData in rivals:
-		run.emit("RIVAL: %s" % ContractLog.merc_line(rival))
-	out["enemies"] = run.merc_names(rivals)
-	out["enemy_count"] = rivals.size()
+	var rivals: Array[MercenaryData] = _setup_rivals(run, party, out)
 
 	var start_pools: Dictionary = snapshot(party)
 	var won: int = 0
 	var decided: String = ""
 	var notes: Array[String] = []
 	var casualties: Array[String] = []
+	var champions: Array[Dictionary] = []
 	for i: int in range(kinds.size()):
 		var n: int = i + 1
 		var kind: String = kinds[i]
@@ -260,12 +248,43 @@ static func resolve(event: EventData, run: ContractRun) -> Dictionary:
 			record = _check_round(run, row, party, rivals, n, kind)
 		var result: String = String(record["result"])
 		won += score(result)
+		if record.has("champion"):
+			champions.append(_champion_entry(record))
 		if not bool(record["forfeit"]):
 			run.add_event_mark(ROW_PREFIX + kind)
 		last_rounds.append(record)
 		notes.append("round %d %s %s" % [n, kind, result])
 
-	var total: int = kinds.size()
+	out["champions"] = champions
+	_fill_result(event, run, out, notes, casualties, won, kinds.size())
+	return out
+
+
+#A check round as the MVP reads it: the champion needed one success more than the rival rolled.
+static func _champion_entry(record: Dictionary) -> Dictionary:
+	var champ: MercenaryData = record["champion"]
+	return {"uid": champ.merc_uid, "needed": int(record["b"]["successes"]) + 1,
+		"successes": int(record["a"]["successes"]), "critical": bool(record["a"]["critical"]),
+		"won": String(record["result"]) == "won"}
+
+
+#Rolls the rival team, logs it and records it in last_rivals and out.
+static func _setup_rivals(run: ContractRun, party: Array[MercenaryData], out: Dictionary) -> Array[MercenaryData]:
+	var rivals: Array[MercenaryData] = build_rivals(run, party)
+	last_rivals.assign(rivals)
+	var difficulty: float = run.difficulty()
+	var skew_text: String = "forced" if forced_rivals is Array else "+%d" % rival_skew(difficulty)
+	run.emit("RIVAL TEAM: %d rivals, difficulty %.1f, skew %s" % [rivals.size(), difficulty, skew_text])
+	for rival: MercenaryData in rivals:
+		run.emit("RIVAL: %s" % ContractLog.merc_line(rival))
+	out["enemies"] = run.merc_names(rivals)
+	out["enemy_count"] = rivals.size()
+	return rivals
+
+
+#More than half the rounds won is a success.
+static func _fill_result(event: EventData, run: ContractRun, out: Dictionary, notes: Array[String],
+		casualties: Array[String], won: int, total: int) -> void:
 	var success: bool = won * 2 > total
 	out["notes"] = notes
 	out["casualties"] = casualties
@@ -276,7 +295,6 @@ static func resolve(event: EventData, run: ContractRun) -> Dictionary:
 	out["winner"] = 0 if success else 1
 	run.emit("COMPETITION %d of %d" % [won, total])
 	run.emit("EVENT RESULT: %s %s rounds won %d/%d" % [event.event_name, "success" if success else "failure", won, total])
-	return out
 
 
 #The round EventData rows one per kind, each merged with the parent event knowledges; ok is false on a miss.
@@ -299,7 +317,8 @@ static func _load_rows(event: EventData, kinds: Array[String], run: ContractRun,
 	return {"ok": true, "rows": rows}
 
 
-#One War bout: the rivals fight as an enemy team, the fallen leave the rival list and the log path carries over.
+#One War bout at half battle XP: the rivals fight as an enemy team, the fallen leave the rival list and the log path
+#and the bout count carry over.
 static func _war_round(run: ContractRun, row: EventData, party: Array[MercenaryData],
 		rivals: Array[MercenaryData], n: int, kind: String, casualties: Array[String],
 		out: Dictionary) -> Dictionary:
@@ -309,8 +328,10 @@ static func _war_round(run: ContractRun, row: EventData, party: Array[MercenaryD
 	var bout_rivals: Array[MercenaryData] = []
 	bout_rivals.assign(rivals)
 	var bout: Dictionary = await BattleEventResolver.resolve(row, run, {"enemies": bout_rivals,
-		"no_death_removal": true, "betrayal": false, "flee": true})
+		"no_death_removal": true, "betrayal": false, "flee": true, "half_xp": true})
 	CheckSystem.ambient_knowledges.clear()
+	if bout.has("foes_abandoned"):
+		out["war_bouts"] = int(out.get("war_bouts", 0)) + 1
 	var abandoned: Array = bout.get("foes_abandoned", [])
 	for rival: MercenaryData in rivals.duplicate():
 		if rival.is_dead or abandoned.has(rival):
@@ -368,14 +389,14 @@ static func _skew_rivals(run: ContractRun, rivals: Array[MercenaryData]) -> Arra
 	var saved: Array = []
 	if forced_rivals is Array:
 		return saved
-	var difficulty: float = run.difficulty() if run != null else 0.0
+	var difficulty: float = run.difficulty()
 	var points: int = rival_skew(difficulty)
 	var skew: Dictionary = {}
 	for stat: String in StatCalculator.CORE_STATS:
 		skew[stat] = points
 	for rival: MercenaryData in rivals:
-		saved.append([rival.stat_bonuses.duplicate(), rival.max_stats.duplicate(), _pools(rival)])
-		OpponentGenerator._apply_skew(rival, skew, "Competition")
+		saved.append([rival.stat_bonuses.duplicate(), rival.max_stats.duplicate(), rival.pools()])
+		OpponentGenerator.apply_skew(rival, skew, "Competition")
 	return saved
 
 
@@ -388,7 +409,3 @@ static func _unskew_rivals(rivals: Array[MercenaryData], saved: Array) -> void:
 		rival.current_hp = saved[k][2][0]
 		rival.current_ep = saved[k][2][1]
 		rival.current_mp = saved[k][2][2]
-
-
-static func _pools(merc: MercenaryData) -> Array:
-	return [merc.current_hp, merc.current_ep, merc.current_mp]

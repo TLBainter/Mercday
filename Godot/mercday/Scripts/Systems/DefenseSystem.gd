@@ -38,27 +38,13 @@ static func resolve(
 		"notes":            [],
 	}
 
-	var taken := StateEffects.damage_taken(merc)
-	if int(taken["bonus"]) > 0:
-		raw_damage += int(taken["bonus"])
-		out["raw_damage"] = raw_damage
-	if bool(taken["direct"]):
-		#Force direct (overrides type_data below)
-		out["is_direct"] = true
-	if (int(taken["bonus"]) > 0 or bool(taken["direct"])) and EncounterLogger.is_active():
-		EncounterLogger.log_verbose("DAMAGE TAKEN MOD: %s direct=%s bonus=%d raw=%d" % [
-			merc.merc_name, str(bool(taken["direct"])), int(taken["bonus"]), raw_damage])
+	raw_damage = _apply_damage_taken(merc, raw_damage, out)
 
 	var passive := _passive_modifier(merc, type_lower)
 	out["passive_modifier"] = passive
 	var modifier := _merge_modifier(passive, StateEffects.damage_modifier(merc, damage_type))
 	if modifier == "immune":
-		out["modifier"] = "immune"
-		out["is_immune"] = true
-		out["modified_damage"] = 0
-		out["reducible"] = 0
-		out["final_reducible"] = 0
-		out["final_damage"] = 0
+		_mark_immune(out)
 		return out
 
 	if damage_type == "Toxic" and ConstStates.has_state(merc, ConstStates.POISONED):
@@ -75,8 +61,9 @@ static func resolve(
 	out["modified_damage"] = modified_damage
 
 	#Vulnerable state may have set out["is_direct"] = true above; merge with type flags.
-	#TODO Electric: should be is_direct when target wears metal armor; waiting on 'metal' property on ArmorData.
-	var is_direct: bool = force_direct or type_data.get("is_direct", false) or out.get("is_direct", false)
+	#Electric is direct against metal armor.
+	var on_metal: bool = damage_type == "Electric" and merc.equipped_armor != null and merc.equipped_armor.is_metal
+	var is_direct: bool = force_direct or type_data.get("is_direct", false) or out.get("is_direct", false) or on_metal
 	var fire_first: bool = type_data.get("fire_first_point", false)
 	var direct_portion: int = 0
 	var reducible: int = modified_damage
@@ -117,38 +104,9 @@ static func resolve(
 		ExcessPool.pay_ep(merc, ep_cost)
 		out["ep_spent"] = ep_cost
 
-	var defend_successes: int = 0
-	var dodge_successes: int = 0
-	var defend_blocked: bool = type_data.get("defend_blocked", false)
-	var dodge_blocked: bool = type_data.get("dodge_blocked", false)
-	var defend_halved: bool = type_data.get("defend_halved", false)
-
-	if not defend_blocked:
-		var def_result: Dictionary = _roll_defend(merc, extra_enhancements, defense_flaws)
-		out["defend_result"] = def_result
-		defend_successes = int(def_result["successes"])
-		if defend_halved:
-			defend_successes = floori(defend_successes / 2.0)
-
-	if not dodge_blocked:
-		var dodge_result: Dictionary = _roll_dodge(merc, extra_enhancements, defense_flaws)
-		out["dodge_result"] = dodge_result
-		dodge_successes = int(dodge_result["successes"])
-
-	out["defend_reduction"] = defend_successes
-	out["dodge_reduction"] = dodge_successes
-
-	var best: int
-	var source: String
-	#CalledShotOdds._reduction_distribution mirrors the tie and the floors below; change the pair together.
-	if defend_successes >= dodge_successes:
-		best = defend_successes
-		source = "defend"
-	else:
-		best = dodge_successes
-		source = "dodge"
-	out["best_reduction"] = best
-	out["reduction_source"] = source
+	_roll_reductions(merc, type_data, extra_enhancements, defense_flaws, out)
+	var best: int = out["best_reduction"]
+	var source: String = out["reduction_source"]
 
 	var block_min_1: bool = type_data.get("block_min_1", false)
 	var dodge_min_1: bool = type_data.get("dodge_min_1", false)
@@ -170,6 +128,56 @@ static func resolve(
 	return out
 
 
+#Adds the damage-taken state bonus to raw damage and marks the hit direct when a state forces it.
+static func _apply_damage_taken(merc: MercenaryData, raw_damage: int, out: Dictionary) -> int:
+	var taken := StateEffects.damage_taken(merc)
+	if int(taken["bonus"]) > 0:
+		raw_damage += int(taken["bonus"])
+		out["raw_damage"] = raw_damage
+	if bool(taken["direct"]):
+		#Force direct (overrides type_data below)
+		out["is_direct"] = true
+	if (int(taken["bonus"]) > 0 or bool(taken["direct"])) and EncounterLogger.is_active():
+		EncounterLogger.log_verbose("DAMAGE TAKEN MOD: %s direct=%s bonus=%d raw=%d" % [
+			merc.merc_name, str(bool(taken["direct"])), int(taken["bonus"]), raw_damage])
+	return raw_damage
+
+
+static func _mark_immune(out: Dictionary) -> void:
+	out["modifier"] = "immune"
+	out["is_immune"] = true
+	out["modified_damage"] = 0
+	out["reducible"] = 0
+	out["final_reducible"] = 0
+	out["final_damage"] = 0
+
+
+#Rolls Defend and Dodge unless the type blocks them and records the better one as the reduction.
+static func _roll_reductions(merc: MercenaryData, type_data: Dictionary, extra_enhancements: int,
+		defense_flaws: int, out: Dictionary) -> void:
+	var defend_successes: int = 0
+	var dodge_successes: int = 0
+	if not type_data.get("defend_blocked", false):
+		var def_result: Dictionary = _roll_defend(merc, extra_enhancements, defense_flaws)
+		out["defend_result"] = def_result
+		defend_successes = int(def_result["successes"])
+		if type_data.get("defend_halved", false):
+			defend_successes = floori(defend_successes / 2.0)
+	if not type_data.get("dodge_blocked", false):
+		var dodge_result: Dictionary = _roll_dodge(merc, extra_enhancements, defense_flaws)
+		out["dodge_result"] = dodge_result
+		dodge_successes = int(dodge_result["successes"])
+	out["defend_reduction"] = defend_successes
+	out["dodge_reduction"] = dodge_successes
+	#CalledShotOdds._reduction_distribution mirrors the tie and the floors in resolve; change the pair together.
+	if defend_successes >= dodge_successes:
+		out["best_reduction"] = defend_successes
+		out["reduction_source"] = "defend"
+	else:
+		out["best_reduction"] = dodge_successes
+		out["reduction_source"] = "dodge"
+
+
 #The Defend roll, armor dice and their log line included.
 static func _roll_defend(merc: MercenaryData, extra_enhancements: int, defense_flaws: int) -> Dictionary:
 	var armor_dice: int = WeaponArmorPerkLibrary.effective_armor_bonus(merc)
@@ -180,7 +188,7 @@ static func _roll_defend(merc: MercenaryData, extra_enhancements: int, defense_f
 
 #The Dodge roll made beside the Defend roll.
 static func _roll_dodge(merc: MercenaryData, extra_enhancements: int, defense_flaws: int) -> Dictionary:
-	return CheckSystem.make_check(merc, PerkValuation.dodge_check_def(merc, defense_flaws, extra_enhancements))
+	return CheckSystem.make_check(merc, PerkValuation.dodge_check_def(defense_flaws, extra_enhancements))
 
 
 static func _record_take(out: Dictionary, taken: Dictionary) -> void:

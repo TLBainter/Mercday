@@ -2,7 +2,7 @@ class_name TraitDetail extends PanelContainer
 
 #The detail card beside a trait grid: a placeholder icon, the trait name, a category pill in the
 #page accent and the description. Rank, Tier, Severity, Rarity and Acquired have no data source
-#and are left out (Q21).
+#and are left out.
 
 const EMPTY_TEXT: String = "Select a card to read it."
 const BG_COLOR: Color = GuiColors.ROW_FILL
@@ -84,10 +84,4 @@ func _pill_box() -> StyleBoxFlat:
 func _draw_icon() -> void:
 	var box_size: Vector2 = icon_box.size
 	icon_box.draw_rect(Rect2(Vector2.ZERO, box_size), ICON_BG)
-	var span: float = box_size.x + box_size.y
-	var x: float = 0.0
-	while x < span:
-		var a := Vector2(x, 0.0)
-		var b := Vector2(x - box_size.y, box_size.y)
-		icon_box.draw_line(a, b, HATCH_COLOR, 1.0)
-		x += HATCH_STEP
+	GuiStyle.draw_hatch(icon_box, box_size, HATCH_COLOR, HATCH_STEP)

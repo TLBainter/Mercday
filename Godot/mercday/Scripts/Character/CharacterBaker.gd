@@ -24,8 +24,8 @@ const HOOD_MIN_SIDE: int = 12
 #A scarf or bandana covers only the back of the head; this many back box pixels make a hood on their own.
 const HOOD_MIN_BACK: int = 64
 const HOOD_FALLBACK_BODY: String = "MZ_M_SV_body_p01"
-const EYES_KEY: int = 0x2C80CB
-const SKIN_KEY: int = 0xF9C19D
+const EYES_KEY: int = (CharacterParts.EYES_KEY[0] << 16) | (CharacterParts.EYES_KEY[1] << 8) | CharacterParts.EYES_KEY[2]
+const SKIN_KEY: int = (CharacterParts.SKIN_KEY[0] << 16) | (CharacterParts.SKIN_KEY[1] << 8) | CharacterParts.SKIN_KEY[2]
 const FRAME_ROWS: int = 6
 const HEADROOM: int = 8
 const PART_CELL: Vector2i = CharacterPartsBuilder.CELL
@@ -96,10 +96,7 @@ static func _pair_on(part_id: String, offsets: Array[Vector2i], area: Rect2i) ->
 static func place(img: Image, offsets: Array[Vector2i], area: Rect2i) -> Image:
 	if img == null:
 		return null
-	var src: Image = img
-	if src.get_format() != Image.FORMAT_RGBA8:
-		src = img.duplicate() as Image
-		src.convert(Image.FORMAT_RGBA8)
+	var src: Image = CharacterParts.rgba8(img)
 	var out: Image = Image.create_empty(SHEET_SIZE.x, SHEET_SIZE.y, false, Image.FORMAT_RGBA8)
 	var cols: int = PART_CELL.x / PART_FRAME
 	for f: int in range(cols * FRAME_ROWS):
@@ -260,10 +257,7 @@ static func tops_of(hat: Image) -> PackedInt32Array:
 	tops.fill(-1)
 	if hat == null:
 		return tops
-	var img: Image = hat
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img = hat.duplicate() as Image
-		img.convert(Image.FORMAT_RGBA8)
+	var img: Image = CharacterParts.rgba8(hat)
 	var width: int = mini(img.get_width(), SHEET_SIZE.x)
 	var height: int = mini(img.get_height(), SHEET_SIZE.y)
 	var px: PackedByteArray = img.get_data()
@@ -352,14 +346,10 @@ static func _attach_rows(app: CharacterAppearance, part_id: String) -> Dictionar
 
 #Returns the rect of base as RGBA8 with every masked pixel replaced from its region's 256x1 gradient row.
 static func recolor(base: Image, mask: Image, rect: Rect2i, rows: Dictionary) -> Image:
-	var out: Image = base.get_region(rect)
-	if out.get_format() != Image.FORMAT_RGBA8:
-		out.convert(Image.FORMAT_RGBA8)
+	var out: Image = CharacterParts.rgba8(base.get_region(rect))
 	if mask == null or rows.is_empty():
 		return out
-	var keys: Image = mask.get_region(rect)
-	if keys.get_format() != Image.FORMAT_RGBA8:
-		keys.convert(Image.FORMAT_RGBA8)
+	var keys: Image = CharacterParts.rgba8(mask.get_region(rect))
 	var ramps: Dictionary = {}
 	var flipped: Dictionary = {}
 	for key_text: String in rows:
@@ -367,10 +357,9 @@ static func recolor(base: Image, mask: Image, rect: Rect2i, rows: Dictionary) ->
 		if rgb.size() < 3:
 			continue
 		var packed: int = (int(rgb[0]) << 16) | (int(rgb[1]) << 8) | int(rgb[2])
-		var ramp: Image = (rows[key_text] as Image).duplicate() as Image
-		ramp.convert(Image.FORMAT_RGBA8)
-		if ramp.get_width() != 256 or ramp.get_height() != 1:
-			ramp.resize(256, 1, Image.INTERPOLATE_NEAREST)
+		var ramp: Image = CharacterParts.rgba8(rows[key_text] as Image)
+		if ramp.get_width() != PaletteRamp.WIDTH or ramp.get_height() != 1:
+			ramp.resize(PaletteRamp.WIDTH, 1, Image.INTERPOLATE_NEAREST)
 		ramps[packed] = ramp.get_data()
 		#Rows run dark to light or light to dark; a row lighter at x 0 than at x 255 is indexed by 1 - lum.
 		flipped[packed] = ramp.get_pixel(0, 0).get_luminance() > ramp.get_pixel(255, 0).get_luminance()

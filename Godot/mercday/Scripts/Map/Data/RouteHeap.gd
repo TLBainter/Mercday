@@ -52,10 +52,6 @@ func pop() -> int:
 	return top
 
 
-func peek_key() -> float:
-	return keys[0] if count > 0 else INF
-
-
 func is_empty() -> bool:
 	return count == 0
 

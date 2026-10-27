@@ -7,7 +7,7 @@ const INTERIOR_PREFIX := "Interior:"
 const CAVERN := "Cavern"
 const DUNGEON := "Dungeon"
 const URBAN := "Urban"
-#Water fights on its nations' land and Open Water on the Shore row until ship battles exist (Codecks #901).
+#Water fights on its nations' land and Open Water on the Shore row until ship battles exist.
 const WATER := "Water"
 const MAX_PARENT_HOPS := 8
 #Location Types that are also Knowledge names (area_knowledges).
@@ -95,7 +95,7 @@ static func _walk(start: LocationData) -> String:
 	return ""
 
 
-#Exterior and Cavern Area rows naming those Environments with a weight above 0, in sheet order; with more than one
+#Exterior, Cavern and Dungeon Area rows naming those Environments with a weight above 0, in sheet order; with more than one
 #Environment each is scaled to a total of 100 before the sum.
 static func candidates(loc: LocationData) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -223,14 +223,10 @@ static func field_for(event: EventData, location: LocationData, size_a: int, siz
 		ctx.difficulty = contract.difficulty
 	var rule: String = event.map_rule if event != null else ""
 	var area: Dictionary = {}
-	if rule == DUNGEON:
-		area = DataManager.get_random_area(DUNGEON)
-		last_draw = "%s via map rule" % DUNGEON
-		return BattlefieldArea.generate_random(null, ctx, DUNGEON, area)
-	if rule == CAVERN:
-		area = DataManager.get_random_area(CAVERN)
-		last_draw = "%s via map rule" % CAVERN
-		return BattlefieldArea.generate_random(null, ctx, CAVERN, area)
+	if rule == DUNGEON or rule == CAVERN:
+		area = DataManager.get_random_area(rule)
+		last_draw = "%s via map rule" % rule
+		return MapFactory.generate_random(null, ctx, rule, area)
 	if rule.begins_with(INTERIOR_PREFIX):
 		var name: String = rule.substr(INTERIOR_PREFIX.length()).strip_edges()
 		area = DataManager.get_area_by_name(name)
@@ -248,4 +244,4 @@ static func field_for(event: EventData, location: LocationData, size_a: int, siz
 		else:
 			area = picked["area"] as Dictionary
 			last_draw = "%s via %s" % [String(area.get("name", "")), String(picked["how"])]
-	return BattlefieldArea.generate_random(null, ctx, str(area.get("type", "Exterior")), area)
+	return MapFactory.generate_random(null, ctx, str(area.get("type", "Exterior")), area)

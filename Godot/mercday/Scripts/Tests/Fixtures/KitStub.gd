@@ -1,6 +1,6 @@
 class_name KitStub extends Control
 
-#Stub content scene the GUI KIT suite opens through ViewerPopup, mirroring a wave 3 viewer's
+#Stub content scene the GUI KIT suite opens through ViewerPopup, mirroring a viewer's
 #guarded members (hide_list, select_entry) so ViewerPopup's guard pattern has something real to hit.
 
 var opened_with: int = -1

@@ -1,7 +1,7 @@
 @tool
 class_name MapBakeStep extends RefCounted
 
-#Base contract for one bake step. A subclass sets its fields in _init; a STAGE const fills stage when it stays 0.
+#Base contract for one bake step. A subclass sets its fields in _init; the runner fills step_name and stage from the file.
 #Keys name a Baked/ file, a source file as "src/<file>" or an in-memory product; "dir/*" matches any "dir/" key.
 
 var step_name: StringName = &""
@@ -15,12 +15,14 @@ var optional: PackedStringArray = PackedStringArray()
 var run_last: bool = false
 
 
+#Inputs, then optional inputs.
+func needs() -> PackedStringArray:
+	return inputs + optional
+
+
 #Every key the step reads: inputs, optional inputs and the keys it modifies in place.
 func reads() -> PackedStringArray:
-	var all: PackedStringArray = inputs.duplicate()
-	all.append_array(optional)
-	all.append_array(modifies)
-	return all
+	return needs() + modifies
 
 
 func run(ctx: MapBakeContext) -> bool:

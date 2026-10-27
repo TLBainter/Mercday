@@ -1,5 +1,5 @@
 {
- "_doc": "Trade routes / land paths between settlements, temples and stations. a, b = label names (routed at load by map-core.js prepEls: A* on the ½-res grid, bridges as edges, Muhl Flats avoided; see the TR block). pts = legacy 8 px A* polyline (image px), used only as a fallback when a pair cannot be routed. Names starting with @ are image-px points \"@x,z\" (user-drawn manual trails; snapped to the nearest passable cell, no auto-neighbour links). noAuto: node names that get no automatic nearest-neighbour trails (only the routes listed here).",
+ "_doc": "Trade routes / land paths between settlements, temples and stations. a, b = label names (routed at load by map-core.js prepEls: A* on the 1/2-res grid, bridges as edges, Muhl Flats avoided; see the TR block). pts = an 8 px A* polyline (image px), used only as a fallback when a pair cannot be routed. Names starting with @ are image-px points \"@x,z\" (hand-drawn manual trails; snapped to the nearest passable cell, no auto-neighbour links). noAuto: node names that get no automatic nearest-neighbour trails (only the routes listed here).",
  "grid": 8,
  "routes": [
   {
@@ -5350,271 +5350,271 @@
    "a": "@1478,1032",
    "b": "@1549,1057",
    "manual": true,
-   "note": "Ushoroba → Kilsiini (south of the rail)"
+   "note": "Ushoroba -> Kilsiini (south of the rail)"
   },
   {
    "a": "@1549,1057",
    "b": "@1612,1099",
    "manual": true,
-   "note": "Ushoroba → Kilsiini (south of the rail)"
+   "note": "Ushoroba -> Kilsiini (south of the rail)"
   },
   {
    "a": "@1612,1099",
    "b": "@1660,1073",
    "manual": true,
-   "note": "Ushoroba → Kilsiini (south of the rail)"
+   "note": "Ushoroba -> Kilsiini (south of the rail)"
   },
   {
    "a": "@1660,1073",
    "b": "@1721,1062",
    "manual": true,
-   "note": "Ushoroba → Kilsiini (south of the rail)"
+   "note": "Ushoroba -> Kilsiini (south of the rail)"
   },
   {
    "a": "@2518,1853",
    "b": "@2516,1887",
    "manual": true,
-   "note": "Esther Savannah: east road → south bridge (user drawing)"
+   "note": "Esther Savannah: east road -> south bridge (hand drawn)"
   },
   {
    "a": "@2516,1887",
    "b": "@2491,1933",
    "manual": true,
-   "note": "Esther Savannah: east road → south bridge (user drawing)"
+   "note": "Esther Savannah: east road -> south bridge (hand drawn)"
   },
   {
    "a": "@2491,1933",
    "b": "@2459,1971",
    "manual": true,
-   "note": "Esther Savannah: east road → south bridge (user drawing)"
+   "note": "Esther Savannah: east road -> south bridge (hand drawn)"
   },
   {
    "a": "@2459,1971",
    "b": "@2443,2020",
    "manual": true,
-   "note": "Esther Savannah: east road → south bridge (user drawing)"
+   "note": "Esther Savannah: east road -> south bridge (hand drawn)"
   },
   {
    "a": "@2443,2020",
    "b": "@2449,2058",
    "manual": true,
-   "note": "Esther Savannah: east road → south bridge (user drawing)"
+   "note": "Esther Savannah: east road -> south bridge (hand drawn)"
   },
   {
    "a": "@2391,1835",
    "b": "@2349,1849",
    "manual": true,
-   "note": "Erakha's Hollow → west town (user drawing)"
+   "note": "Erakha's Hollow -> west town (hand drawn)"
   },
   {
    "a": "@2349,1849",
    "b": "@2307,1879",
    "manual": true,
-   "note": "Erakha's Hollow → west town (user drawing)"
+   "note": "Erakha's Hollow -> west town (hand drawn)"
   },
   {
    "a": "@2307,1879",
    "b": "@2261,1933",
    "manual": true,
-   "note": "Erakha's Hollow → west town (user drawing)"
+   "note": "Erakha's Hollow -> west town (hand drawn)"
   },
   {
    "a": "@2261,1933",
    "b": "@2215,1959",
    "manual": true,
-   "note": "Erakha's Hollow → west town (user drawing)"
+   "note": "Erakha's Hollow -> west town (hand drawn)"
   },
   {
    "a": "@2215,1959",
    "b": "@2180,1980",
    "manual": true,
-   "note": "Erakha's Hollow → west town (user drawing)"
+   "note": "Erakha's Hollow -> west town (hand drawn)"
   },
   {
    "a": "@2700,2019",
    "b": "@2650,2053",
    "manual": true,
-   "note": "Temple of Life → west river road (user drawing)"
+   "note": "Temple of Life -> west river road (hand drawn)"
   },
   {
    "a": "@2650,2053",
    "b": "@2623,2073",
    "manual": true,
-   "note": "Temple of Life → west river road (user drawing)"
+   "note": "Temple of Life -> west river road (hand drawn)"
   },
   {
    "a": "@2623,2073",
    "b": "@2585,2080",
    "manual": true,
-   "note": "Temple of Life → west river road (user drawing)"
+   "note": "Temple of Life -> west river road (hand drawn)"
   },
   {
    "a": "@2585,2080",
    "b": "@2537,2078",
    "manual": true,
-   "note": "Temple of Life → west river road (user drawing)"
+   "note": "Temple of Life -> west river road (hand drawn)"
   },
   {
    "a": "@2976,1124",
    "b": "@2964,1133",
    "manual": true,
-   "note": "Iyaad's Pass: north road → through the pass (user drawing)"
+   "note": "Iyaad's Pass: north road -> through the pass (hand drawn)"
   },
   {
    "a": "@2964,1133",
    "b": "@2953,1149",
    "manual": true,
-   "note": "Iyaad's Pass: north road → through the pass (user drawing)"
+   "note": "Iyaad's Pass: north road -> through the pass (hand drawn)"
   },
   {
    "a": "@2953,1149",
    "b": "@2947,1168",
    "manual": true,
-   "note": "Iyaad's Pass: north road → through the pass (user drawing)"
+   "note": "Iyaad's Pass: north road -> through the pass (hand drawn)"
   },
   {
    "a": "@2947,1168",
    "b": "@2946,1186",
    "manual": true,
-   "note": "Iyaad's Pass: north road → through the pass (user drawing)"
+   "note": "Iyaad's Pass: north road -> through the pass (hand drawn)"
   },
   {
    "a": "@2946,1186",
    "b": "@2946,1200",
    "manual": true,
-   "note": "Iyaad's Pass: north road → through the pass (user drawing)"
+   "note": "Iyaad's Pass: north road -> through the pass (hand drawn)"
   },
   {
    "a": "@3002,1233",
    "b": "@3030,1247",
    "manual": true,
-   "note": "South of Iyaad's Pass → east road (user drawing)"
+   "note": "South of Iyaad's Pass -> east road (hand drawn)"
   },
   {
    "a": "@3030,1247",
    "b": "@3050,1255",
    "manual": true,
-   "note": "South of Iyaad's Pass → east road (user drawing)"
+   "note": "South of Iyaad's Pass -> east road (hand drawn)"
   },
   {
    "a": "@3050,1255",
    "b": "@3090,1254",
    "manual": true,
-   "note": "South of Iyaad's Pass → east road (user drawing)"
+   "note": "South of Iyaad's Pass -> east road (hand drawn)"
   },
   {
    "a": "@3050,1255",
    "b": "@3063,1282",
    "manual": true,
-   "note": "South of Iyaad's Pass: branch → south road (user drawing)"
+   "note": "South of Iyaad's Pass: branch -> south road (hand drawn)"
   },
   {
    "a": "@3063,1282",
    "b": "@3080,1317",
    "manual": true,
-   "note": "South of Iyaad's Pass: branch → south road (user drawing)"
+   "note": "South of Iyaad's Pass: branch -> south road (hand drawn)"
   },
   {
    "a": "@3323,1267",
    "b": "@3327,1298",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3327,1298",
    "b": "@3326,1316",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3326,1316",
    "b": "@3324,1333",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3324,1333",
    "b": "@3307,1349",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3307,1349",
    "b": "@3305,1350",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3305,1350",
    "b": "@3280,1366",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@3280,1366",
    "b": "@3266,1374",
    "manual": true,
-   "note": "Raha → bridge over Serpent’s Tongue → Tiir Savanna road (user drawing)"
+   "note": "Raha -> bridge over Serpent's Tongue -> Tiir Savanna road (hand drawn)"
   },
   {
    "a": "@2598,1213",
    "b": "@2597,1267",
    "manual": true,
-   "note": "Ninhar → south pass → Crawdflow road (user drawing)"
+   "note": "Ninhar -> south pass -> Crawdflow road (hand drawn)"
   },
   {
    "a": "@2597,1267",
    "b": "@2591,1314",
    "manual": true,
-   "note": "Ninhar → south pass → Crawdflow road (user drawing)"
+   "note": "Ninhar -> south pass -> Crawdflow road (hand drawn)"
   },
   {
    "a": "@2591,1314",
    "b": "@2577,1369",
    "manual": true,
-   "note": "Ninhar → south pass → Crawdflow road (user drawing)"
+   "note": "Ninhar -> south pass -> Crawdflow road (hand drawn)"
   },
   {
    "a": "@2577,1369",
    "b": "@2555,1416",
    "manual": true,
-   "note": "Ninhar → south pass → Crawdflow road (user drawing)"
+   "note": "Ninhar -> south pass -> Crawdflow road (hand drawn)"
   },
   {
    "a": "@2555,1416",
    "b": "@2526,1448",
    "manual": true,
-   "note": "Ninhar → south pass → Crawdflow road (user drawing)"
+   "note": "Ninhar -> south pass -> Crawdflow road (hand drawn)"
   },
   {
    "a": "@2913,1058",
    "b": "@2941,1061",
    "manual": true,
-   "note": "Panvila → Canopy Junction (user drawing)"
+   "note": "Panvila -> Canopy Junction (hand drawn)"
   },
   {
    "a": "@2941,1061",
    "b": "@2979,1070",
    "manual": true,
-   "note": "Panvila → Canopy Junction (user drawing)"
+   "note": "Panvila -> Canopy Junction (hand drawn)"
   },
   {
    "a": "@2979,1070",
    "b": "@3010,1081",
    "manual": true,
-   "note": "Panvila → Canopy Junction (user drawing)"
+   "note": "Panvila -> Canopy Junction (hand drawn)"
   },
   {
    "a": "@3010,1081",
    "b": "@3037,1096",
    "manual": true,
-   "note": "Panvila → Canopy Junction (user drawing)"
+   "note": "Panvila -> Canopy Junction (hand drawn)"
   },
   {
    "a": "@3037,1096",
    "b": "@3051,1108",
    "manual": true,
-   "note": "Panvila → Canopy Junction (user drawing)"
+   "note": "Panvila -> Canopy Junction (hand drawn)"
   },
   {
    "a": "@3618,2003",
@@ -5638,31 +5638,31 @@
    "a": "@3684,1950",
    "b": "@3693,1982",
    "manual": true,
-   "note": "Shadetrail (drawn) north–east"
+   "note": "Shadetrail (drawn) north-east"
   },
   {
    "a": "@3693,1982",
    "b": "@3717,2018",
    "manual": true,
-   "note": "Shadetrail (drawn) north–east"
+   "note": "Shadetrail (drawn) north-east"
   },
   {
    "a": "@3717,2018",
    "b": "@3749,2044",
    "manual": true,
-   "note": "Shadetrail (drawn) north–east"
+   "note": "Shadetrail (drawn) north-east"
   },
   {
    "a": "@3749,2044",
    "b": "@3798,2062",
    "manual": true,
-   "note": "Shadetrail (drawn) north–east"
+   "note": "Shadetrail (drawn) north-east"
   },
   {
    "a": "@3798,2062",
    "b": "@3858,2064",
    "manual": true,
-   "note": "Shadetrail (drawn) north–east"
+   "note": "Shadetrail (drawn) north-east"
   },
   {
    "a": "@3708,2040",
@@ -5752,91 +5752,91 @@
    "a": "@2153,1214",
    "b": "@2178,1200",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2178,1200",
    "b": "@2202,1194",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2202,1194",
    "b": "@2226,1208",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2226,1208",
    "b": "@2247,1228",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2247,1228",
    "b": "@2282,1242",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2282,1242",
    "b": "@2317,1255",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2317,1255",
    "b": "@2347,1267",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2347,1267",
    "b": "@2373,1275",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2373,1275",
    "b": "@2399,1276",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2399,1276",
    "b": "@2425,1282",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2425,1282",
    "b": "@2438,1300",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@2438,1300",
    "b": "@2443,1326",
    "manual": true,
-   "note": "Kilioref bridge → Crawdflow bridge, south of the Endeth (user drawing 2026-10-07)"
+   "note": "Kilioref bridge -> Crawdflow bridge, south of the Endeth (hand drawn)"
   },
   {
    "a": "@1668,708",
    "b": "@1674,735",
    "manual": true,
-   "note": "Skolot → Rebnok from the town centre, straight south (user drawing 2026-10-07)"
+   "note": "Skolot -> Rebnok from the town centre, straight south (hand drawn)"
   },
   {
    "a": "@1674,735",
    "b": "@1680,775",
    "manual": true,
-   "note": "Skolot → Rebnok from the town centre, straight south (user drawing 2026-10-07)"
+   "note": "Skolot -> Rebnok from the town centre, straight south (hand drawn)"
   },
   {
    "a": "@1680,775",
    "b": "Rebnok",
    "manual": true,
-   "note": "Skolot → Rebnok from the town centre, straight south (user drawing 2026-10-07)"
+   "note": "Skolot -> Rebnok from the town centre, straight south (hand drawn)"
   }
  ],
  "noAuto": [

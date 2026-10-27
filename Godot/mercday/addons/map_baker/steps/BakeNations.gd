@@ -13,8 +13,6 @@ var _h: int = 0
 
 
 func _init() -> void:
-	step_name = &"BakeNations"
-	stage = STAGE
 	inputs = PackedStringArray(["src/map-nations.png", "src/map-nations.json", "block_level", "src/map-bridges.json"])
 	outputs = PackedStringArray(["block_nation"])
 
@@ -31,7 +29,7 @@ func run(ctx: MapBakeContext) -> bool:
 		return ctx.fail("BakeNations: block_level size is not %dx%d" % [_w, _h])
 	if src.get_width() != MapConst.IMG_W or src.get_height() != MapConst.IMG_H:
 		return ctx.fail("BakeNations: nations png size is not the source canvas")
-	var nb: PackedByteArray = _decode_blocks(src, _color_lut(meta as Dictionary))
+	var nb: PackedByteArray = decode_blocks(src, _color_lut(meta as Dictionary))
 	var bridges: Variant = ctx.get_value("src/map-bridges.json")
 	var list: Array = (bridges as Dictionary).get("bridges", []) if bridges is Dictionary else []
 	_flag_islets(nb, list)
@@ -48,26 +46,27 @@ func _color_lut(meta: Dictionary) -> PackedByteArray:
 	return lut
 
 
-#Centre px of the block, else the first nonzero px in row order.
-func _decode_blocks(src: Image, lut: PackedByteArray) -> PackedByteArray:
+#Per block, the LUT id of the centre px, else the first nonzero px in row order; lut is indexed by 0xRRGGBB.
+static func decode_blocks(src: Image, lut: PackedByteArray) -> PackedByteArray:
 	var img: Image = src.duplicate() as Image
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
 	var d: PackedByteArray = img.get_data()
 	var stride: int = MapConst.IMG_W * 4
+	var bw: int = MapConst.BLOCKS_X
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(_w * _h)
+	out.resize(bw * MapConst.BLOCKS_Y)
 	var offs: PackedInt32Array = PackedInt32Array([stride + 4, 0, 4, stride])
-	for by: int in _h:
-		for bx: int in _w:
+	for by: int in MapConst.BLOCKS_Y:
+		for bx: int in bw:
 			var base: int = by * 2 * stride + bx * 8
 			for o: int in offs:
 				var p: int = base + o
-				if d[p + 3] < 128:
+				if d[p + 3] < BakeCellColor.OPAQUE:
 					continue
 				var id: int = lut[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]
 				if id != 0:
-					out[by * _w + bx] = id
+					out[by * bw + bx] = id
 					break
 	return out
 
@@ -93,22 +92,11 @@ func _flag_islets(nb: PackedByteArray, bridges: Array) -> void:
 			var i: int = queue[head]
 			head += 1
 			var x: int = i % _w
-			if x > 0 and lab[i - 1] == 0 and nb[i - 1] == v:
-				lab[i - 1] = id
-				queue[tail] = i - 1
-				tail += 1
-			if x < _w - 1 and lab[i + 1] == 0 and nb[i + 1] == v:
-				lab[i + 1] = id
-				queue[tail] = i + 1
-				tail += 1
-			if i >= _w and lab[i - _w] == 0 and nb[i - _w] == v:
-				lab[i - _w] = id
-				queue[tail] = i - _w
-				tail += 1
-			if i + _w < n and lab[i + _w] == 0 and nb[i + _w] == v:
-				lab[i + _w] = id
-				queue[tail] = i + _w
-				tail += 1
+			for k: int in [i - 1 if x > 0 else -1, i + 1 if x < _w - 1 else -1, i - _w, i + _w]:
+				if k >= 0 and k < n and lab[k] == 0 and nb[k] == v:
+					lab[k] = id
+					queue[tail] = k
+					tail += 1
 		sizes.append(tail)
 		owner.append(v)
 	var parent: PackedInt32Array = PackedInt32Array()

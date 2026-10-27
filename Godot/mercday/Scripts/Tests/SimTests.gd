@@ -178,7 +178,7 @@ static func _case_request(res: Dictionary) -> void:
 	var view: ContractView = ContractView.from_entry(entry, CampaignClock.now())
 	view.merc_min = 3
 	view.merc_max = DispatchWindow.SLOT_COUNT + 4
-	var wide: Dictionary = SimPolicy.request_for(view, pool, [] as Array[String], 0, [] as Array[ContractData])
+	var wide: Dictionary = SimPolicy.request_for(view, pool, [] as Array[String], [] as Array[ContractData])
 	var uids: Array[int] = wide["uids"]
 	TestFixtures.check(res, "the request leaves out busy mercs and keeps the free ones",
 		not uids.has(roster[0].uid) and uids.has(roster[1].uid) and uids.size() == roster.size() - 1,
@@ -187,6 +187,6 @@ static func _case_request(res: Dictionary) -> void:
 		int(wide["cap"]) == DispatchWindow.SLOT_COUNT and int(wide["lo"]) == 3 and int(wide["seed"]) == view.entry_id,
 		"lo %d cap %d" % [int(wide["lo"]), int(wide["cap"])])
 	view.merc_max = 2
-	var narrow: Dictionary = SimPolicy.request_for(view, pool, [] as Array[String], 0, [] as Array[ContractData])
+	var narrow: Dictionary = SimPolicy.request_for(view, pool, [] as Array[String], [] as Array[ContractData])
 	TestFixtures.check(res, "lo never exceeds the posting's cap", int(narrow["lo"]) == 2 and int(narrow["cap"]) == 2,
 		"lo %d cap %d" % [int(narrow["lo"]), int(narrow["cap"])])

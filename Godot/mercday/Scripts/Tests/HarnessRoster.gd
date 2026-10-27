@@ -20,7 +20,7 @@ static func grant_auto_immunity(merc: MercenaryData, index: int, total: int) -> 
 	var name := HarnessFlags.auto_immune_name()
 	if name == "" or index >= (total >> 1):
 		return
-	var token := _immune_token(name)
+	var token := immune_token(name)
 	if not merc.passive_effects.has(token):
 		merc.passive_effects.append(token)
 
@@ -138,15 +138,12 @@ static func split_teams(mercs: Array[MercenaryData], mode: String, index: int) -
 #"--force-unsavory=60,75" gives the first roster mercs those Unsavory values in order; empty when absent.
 static func unsavory_values() -> Array[float]:
 	var values: Array[float] = []
-	for arg: String in OS.get_cmdline_user_args():
-		if not arg.begins_with("--force-unsavory="):
-			continue
-		for raw: String in arg.substr("--force-unsavory=".length()).split(","):
-			var term: String = raw.strip_edges()
-			if term.is_valid_float():
-				values.append(float(term))
-			else:
-				print("FORCE UNSAVORY: ignored '%s'" % term)
+	for raw: String in HarnessFlags.auto_spec("--force-unsavory").split(",", false):
+		var term: String = raw.strip_edges()
+		if term.is_valid_float():
+			values.append(float(term))
+		else:
+			print("FORCE UNSAVORY: ignored '%s'" % term)
 	return values
 
 
@@ -191,63 +188,5 @@ static func _hard_clear_state(merc: MercenaryData, state_name: String) -> void:
 		(record as Dictionary).erase(state_name)
 
 
-#"AUTO IMMUNE: <token> <names>" lists the mercs carrying the auto-immune token this encounter.
-static func log_auto_immune() -> void:
-	var name := HarnessFlags.auto_immune_name()
-	if name == "" or not EncounterLogger.is_active():
-		return
-	var token := _immune_token(name)
-	var names: Array[String] = []
-	for merc: MercenaryData in _battle_mercs():
-		if merc.passive_effects.has(token):
-			names.append(merc.merc_name)
-	EncounterLogger.log_verbose("AUTO IMMUNE: %s %s" % [token, ",".join(names)])
-
-
-#"--auto-state=Name": every merc rolls to resist Name from a random living enemy before round 1.
-static func inflict_auto_state() -> void:
-	var name := HarnessFlags.auto_state_name()
-	if name == "":
-		return
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("STATE TEST: %s" % name)
-	var remove_spec := "Resist:Vigor:2:Interact" if name == ConstStates.BURNING else "Resist:Vigor:2:End Turn"
-	var inflict_spec := "Resist:Vigor:2"
-	var remove_flag := HarnessFlags.auto_spec("--auto-remove")
-	if remove_flag != "":
-		remove_spec = remove_flag
-	var inflict_flag := HarnessFlags.auto_spec("--auto-inflict")
-	if inflict_flag != "":
-		inflict_spec = inflict_flag
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("STATE TEST SPECS: inflict=%s remove=%s" % [inflict_spec, remove_spec])
-	var immune_names: Array[String] = []
-	for im_merc: MercenaryData in _battle_mercs():
-		if ConstStates.is_immune(im_merc, name):
-			immune_names.append(im_merc.merc_name)
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("STATE TEST IMMUNE: %s" % ",".join(immune_names))
-	for merc: MercenaryData in _battle_mercs():
-		var foes := BattleHarness.battle_state.get_enemies(merc)
-		if foes.is_empty():
-			continue
-		var source: MercenaryData = foes[randi() % foes.size()]
-		var lines := StateInfliction.inflict(
-			merc, name, inflict_spec, "1 Minute", remove_spec, source, BattleHarness.battle_state)
-		for line: String in lines:
-			EncounterLogger.log_line(line)
-		if BattleHarness.battle_line_fn.is_valid() and not lines.is_empty():
-			BattleHarness.battle_line_fn.call("\n".join(lines))
-	EncounterLogger.flush()
-
-
-static func _immune_token(name: String) -> String:
+static func immune_token(name: String) -> String:
 	return "immune:" + StateTokens.normalize_token(name)
-
-
-#Team A then team B of the running harness battle.
-static func _battle_mercs() -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
-	out.append_array(BattleHarness.battle_team_a)
-	out.append_array(BattleHarness.battle_team_b)
-	return out

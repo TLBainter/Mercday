@@ -11,6 +11,9 @@ signal confirmed
 const BOX_INSET: float = 4.0
 const BOX_BORDER: int = 4
 const CLOSE_RIM: float = 3.0
+#A wrapping label reports its height at its narrowest, so the box asks for a column of single
+#characters unless the label carries the width it wraps at.
+const WRAP_PAD: float = 60.0
 
 @export var kicker: String = "":
 	set(value):
@@ -141,6 +144,15 @@ func dimmed() -> bool:
 
 func panel_rect() -> Rect2:
 	return box.get_global_rect()
+
+
+#The plain dialog look: the 11 px sky kicker, the 18 px bold title in title_color and 12 px buttons.
+func paint_head(title_color: Color) -> void:
+	GuiStyle.paint(kicker_label, GuiStyle.SILK, 11, GuiColors.SKY)
+	GuiStyle.paint(title_label, GuiStyle.SILK_BOLD, 18, title_color)
+	for button: BevelButton in [cancel_button, confirm_button]:
+		button.add_theme_font_override("font", GuiStyle.SILK)
+		button.add_theme_font_size_override("font_size", 12)
 
 
 #False keeps the dialog open, for a confirm whose input is not ready yet.

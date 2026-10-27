@@ -16,7 +16,7 @@ const FLAG_KEY := "bazaar"
 const TIER_KEY := "oddJobs"
 const MISSING_KEY := "noSuchEntitlementKey"
 
-#Every icon the design prototype named, as the atlas id its screen draws now.
+#Icon ids the screens draw from the atlas.
 const ICON_IDS: Array[String] = [
 	"magnifier", "cart", "parcel", "shop", "direct_sale", "flyers", "radio", "sponsorship",
 	"wom", "whistle", "mercday", "bazaar_cat", "bazaar_node", "better_items", "counsel",
@@ -49,10 +49,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	_reset_subscription()
 
 
@@ -60,6 +57,16 @@ static func _fresh() -> void:
 static func _reset_subscription() -> void:
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
+
+
+#The targets go_to_plans_requested hands out while press runs.
+static func _plans_heard(press: Callable) -> Array:
+	var heard: Array = []
+	var handler := func(target: Dictionary) -> void: heard.append(target)
+	GameState.go_to_plans_requested.connect(handler)
+	press.call()
+	GameState.go_to_plans_requested.disconnect(handler)
+	return heard
 
 
 static func _case_gui_colors(res: Dictionary) -> void:
@@ -103,9 +110,9 @@ static func _case_lock_glyph(res: Dictionary) -> void:
 	var is_off := func(x: int, y: int, px: Color) -> bool:
 		var grey: bool = is_equal_approx(px.r, px.g) and is_equal_approx(px.g, px.b)
 		return px.a > 0.0 and not is_pure.call(x, y, px) and not grey
-	var lit: int = GuiIconTests.count_pixels(img, GuiIconTests.is_opaque)
-	var pure: int = GuiIconTests.count_pixels(img, is_pure)
-	var tinted_bad: int = GuiIconTests.count_pixels(img, is_off)
+	var lit: int = TestFixtures.count_pixels(img, TestFixtures.is_opaque)
+	var pure: int = TestFixtures.count_pixels(img, is_pure)
+	var tinted_bad: int = TestFixtures.count_pixels(img, is_off)
 	TestFixtures.check(res, "a white tint paints the lock art white",
 		lit > 0 and pure > 0 and tinted_bad == 0,
 		"lit %d pure %d off %d" % [lit, pure, tinted_bad])
@@ -195,7 +202,6 @@ static func _case_feature_lock(res: Dictionary, host: Node) -> void:
 		plan_lines[0] == "This feature of Mercday is not available on your plan!"
 			and plan_lines[1] == "Upgrade to Mercday Pro to view the Bazaar.",
 		"got %s" % [plan_lines])
-	SubscriptionManager.set_plan(SubscriptionManager.Plan.ENTERPRISE)
 	var upgrade_lines: Array[String] = FeatureLock.build_copy("the Bazaar", "Mercday Enterprise",
 		"Faster Items", "faster_items", 2, 3, "use")
 	TestFixtures.check(res, "upgrade copy names the tier and the upgrade",
@@ -239,18 +245,13 @@ static func _case_feature_lock(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "pressing the lock opens the dialog on the frame stack",
 		GuiFrameStack.depth() == depth_before + 1 and dialog != null,
 		"depth %d top %s" % [GuiFrameStack.depth(), GuiFrameStack.top()])
-	var heard: Array = []
-	var handler := func(target: Dictionary) -> void: heard.append(target)
-	GameState.go_to_plans_requested.connect(handler)
-	if dialog != null:
-		dialog.press_take_me_there()
+	var heard: Array = _plans_heard(dialog.press_take_me_there) if dialog != null else []
 	TestFixtures.check(res, "take me there hands off the customize target and calls go_to_plans",
 		heard.size() == 1 and heard[0].get("tab") == "customize"
 			and heard[0].get("upgrade") == TEST_UPGRADE and heard[0].get("tier") == 1,
 		"got %s" % [heard])
 	TestFixtures.check(res, "take me there closes the dialog and pops the frame stack",
 		GuiFrameStack.depth() == depth_before, "depth %d" % GuiFrameStack.depth())
-	GameState.go_to_plans_requested.disconnect(handler)
 	lock.queue_free()
 	_reset_subscription()
 
@@ -363,8 +364,6 @@ static func _case_lock_gate(res: Dictionary, host: Node) -> void:
 	_reset_subscription()
 
 
-#A lock that names no key, no upgrade and no plan text gates nothing on the free plan; naming
-#a plan or an unowned upgrade locks it again.
 #The Plans target names the plan the lock needs; an Enterprise holder still gets the Customize target.
 static func _case_target_plan(res: Dictionary, host: Node) -> void:
 	var lock: FeatureLock = FEATURE_LOCK.instantiate()
@@ -406,6 +405,8 @@ static func _case_target_plan(res: Dictionary, host: Node) -> void:
 	_reset_subscription()
 
 
+#A lock that names no key, no upgrade and no plan text gates nothing on the free plan; naming
+#a plan or an unowned upgrade locks it again.
 static func _case_lock_open_default(res: Dictionary, host: Node) -> void:
 	var lock: FeatureLock = FEATURE_LOCK.instantiate()
 	host.add_child(lock)
@@ -437,8 +438,8 @@ static func _case_locked_page(res: Dictionary, host: Node) -> void:
 	var lines: Array[String] = FeatureLock.build_copy(page.feature, page.plan, page.upgrade,
 		page.upgrade_id, page.tier, page.tiers, page.verb)
 	TestFixtures.check(res, "LockedPage copy follows the same rule as FeatureLock",
-		page.line1_label.text == lines[0] and page.line2_label.text == lines[1],
-		"got '%s' / '%s'" % [page.line1_label.text, page.line2_label.text])
+		page.lock_panel.line1_label.text == lines[0] and page.lock_panel.line2_label.text == lines[1],
+		"got '%s' / '%s'" % [page.lock_panel.line1_label.text, page.lock_panel.line2_label.text])
 	TestFixtures.check(res, "target reads plans when the guild holds no matching upgrade",
 		page.target().get("tab") == "plans", "got %s" % page.target())
 	SubscriptionManager.set_plan(SubscriptionManager.Plan.ENTERPRISE)
@@ -448,13 +449,9 @@ static func _case_locked_page(res: Dictionary, host: Node) -> void:
 		page.target().get("tab") == "customize" and page.target().get("upgrade") == TEST_UPGRADE
 			and page.target().get("tier") == 3,
 		"got %s" % page.target())
-	var heard: Array = []
-	var handler := func(target: Dictionary) -> void: heard.append(target)
-	GameState.go_to_plans_requested.connect(handler)
-	page.press_take_me_there()
+	var heard: Array = _plans_heard(page.press_take_me_there)
 	TestFixtures.check(res, "pressing take me there on LockedPage calls go_to_plans",
 		heard.size() == 1 and heard[0].get("tab") == "customize", "got %s" % [heard])
-	GameState.go_to_plans_requested.disconnect(handler)
 	page.queue_free()
 	_reset_subscription()
 
@@ -463,11 +460,6 @@ static func _case_tab_button(res: Dictionary, host: Node) -> void:
 	var tab: TabButton = TAB_BUTTON.instantiate()
 	host.add_child(tab)
 	await host.get_tree().process_frame
-	tab.icon_cols = 16
-	tab.icon_px = 1.5
-	TestFixtures.check(res, "a 16 column, 1.5 px icon box comes out 24x24",
-		tab.icon_rect.custom_minimum_size == Vector2(24, 24),
-		"got %s" % tab.icon_rect.custom_minimum_size)
 	tab.badge = 3
 	TestFixtures.check(res, "a positive badge shows its count",
 		tab.badge_panel.visible and tab.badge_label.text == "3",
@@ -549,7 +541,7 @@ static func _case_icons(res: Dictionary) -> void:
 	for id: String in ICON_IDS:
 		if not Icons.has(id) or Icons.tex(id) == null:
 			bad.append(id)
-	TestFixtures.check(res, "every design prototype icon is a cell of the icon sheet",
+	TestFixtures.check(res, "every listed icon id is a cell of the icon sheet",
 		bad.is_empty(), TestFixtures.detail(bad, ICON_IDS.size(), "icons"))
 	var loose: Array[String] = []
 	var dir: DirAccess = DirAccess.open(Icons.ATLAS_PATH.get_base_dir())

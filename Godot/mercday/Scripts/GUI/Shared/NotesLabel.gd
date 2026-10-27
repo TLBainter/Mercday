@@ -66,10 +66,7 @@ const FONT_REGULAR: FontVariation = GuiStyle.SILK
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	suffix_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	GuiNodes.ignore_mouse(self)
 	_refresh()
 
 

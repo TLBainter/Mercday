@@ -1,6 +1,6 @@
 [gd_scene load_steps=8 format=3]
 
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/FlushModalDialog.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Payroll/VacationDialog.gd" id="2"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/dialog_frame.tres" id="3"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Finance/Payroll/PayrollStepper.tscn" id="4"]
@@ -16,12 +16,6 @@ box_style = ExtResource("3")
 edge_px = 0
 cancel_text = "Cancel"
 confirm_text = "Confirm"
-
-[node name="Pad" parent="Box"]
-theme_override_constants/margin_left = 0
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 0
-theme_override_constants/margin_bottom = 0
 
 [node name="Rows" parent="Box/Pad"]
 theme_override_constants/separation = 12

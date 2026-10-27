@@ -15,8 +15,6 @@ const PLUS_COLOR: Color = GuiColors.BLUE_HI
 const ADD_TEXT_COLOR: Color = GuiColors.SKY
 const PORTRAIT_RING: Color = GuiColors.BLUE_HI
 const NAME_COLOR: Color = GuiColors.CREAM
-const REMOVE_COLOR: Color = Color("#ff3b2f")
-const REMOVE_HOVER_COLOR: Color = Color("#ff6a55")
 const PORTRAIT_PX: int = 40
 const TIP_WIDTH: float = 320.0
 
@@ -24,6 +22,7 @@ const FONT_BOLD: FontVariation = GuiStyle.SILK_BOLD
 const FONT_REGULAR: FontVariation = GuiStyle.SILK
 const MERC_PORTRAIT_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/MercPortrait.tscn")
 const TOOLTIP_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/TooltipPanel.tscn")
+const FILLED_STYLE: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/crew_slot_filled.tres")
 
 @export var index: int = 0
 @export var merc_id: int = -1:
@@ -65,14 +64,7 @@ func _init() -> void:
 	fill = Color(EMPTY_BG, EMPTY_OPACITY)
 	hi = fill.lightened(0.18)
 	lo = fill.darkened(0.25)
-	click_move = ButtonFx.ClickMove.NONE
-	click_shade = ButtonFx.ClickShade.FLASH
-	hover_move = ButtonFx.HoverMove.NONE
-	hover_shade = ButtonFx.HoverShade.LIGHTEN
-	stay_move = ButtonFx.StayMove.NONE
-	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
+	use_row_fx()
 
 
 func _ready() -> void:
@@ -86,7 +78,7 @@ func _ready() -> void:
 	GuiStyle.paint(add_label, FONT_REGULAR, 12, ADD_TEXT_COLOR)
 	add_label.text = "Add Merc"
 	filled_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	filled_box.add_theme_stylebox_override(&"panel", _slot_filled_style())
+	filled_box.add_theme_stylebox_override(&"panel", CrewPanel.style(FILLED_STYLE))
 	portrait_wrap.custom_minimum_size = Vector2(PORTRAIT_PX, PORTRAIT_PX)
 	portrait_wrap.draw.connect(_draw_portrait_ring)
 	_portrait = MERC_PORTRAIT_SCENE.instantiate() as MercPortrait
@@ -100,12 +92,8 @@ func _ready() -> void:
 	_stars = Stars.fit_stars(1)
 	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stars_slot.add_child(_stars)
-	remove_button.text = "X"
-	remove_button.flat = true
+	CloseX.style(remove_button, CloseX.SCALE_MINI)
 	remove_button.focus_mode = Control.FOCUS_NONE
-	GuiStyle.paint(remove_button, FONT_BOLD, 18, REMOVE_COLOR)
-	remove_button.add_theme_color_override(&"font_hover_color", REMOVE_HOVER_COLOR)
-	remove_button.add_theme_color_override(&"font_pressed_color", REMOVE_HOVER_COLOR)
 	remove_button.anchor_left = 1.0
 	remove_button.anchor_right = 1.0
 	remove_button.anchor_top = 0.0
@@ -175,11 +163,6 @@ func _refresh() -> void:
 		name_label.text = merc_name
 		_stars.value = fit
 		_portrait.show_uid(merc_id, merc_name)
-
-
-func _slot_filled_style() -> StyleBoxFlat:
-	var path: String = "res://Resources/GUI/Theme/Styles/crew_slot_filled.tres"
-	return (load(path) as StyleBoxFlat).duplicate() as StyleBoxFlat
 
 
 func _draw_empty() -> void:

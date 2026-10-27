@@ -2,7 +2,7 @@ class_name HarnessLocalSim
 extends RefCounted
 
 #"--local-sim=N": per test one fresh level 1 merc per local contract row, mercs matched to contracts by the highest
-#summed chance, each pair run solo; then success, attribute, tradition, utility and income stats (card 746).
+#summed chance, each pair run solo; then success, attribute, tradition, utility and income stats.
 
 const DEFAULT_SEED: int = 20261009
 const TEAM_LEVEL: int = 1
@@ -66,13 +66,7 @@ static func local_rows() -> Array[String]:
 static func _test(i: int, test_seed: int, rows: Array[String], tap: HarnessPlays.ErrorTap,
 		records: Array[Dictionary], anomalies: Array[String]) -> bool:
 	seed(test_seed)
-	TestFixtures.reset_generator_rolls()
-	CampaignClock.reset()
-	GuildRecord.reset()
-	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
-	var team: Array[MercenaryData] = HarnessPlays.make_team(rows.size(), TEAM_LEVEL)
-	GameState.mercs.assign(team)
-	TestFixtures.set_roster(team)
+	var team: Array[MercenaryData] = HarnessPlays.fresh_team(rows.size(), TEAM_LEVEL)
 	var contracts: Array[ContractData] = []
 	for row: String in rows:
 		var contract: ContractData = ContractGenerator.generate_named(row)
@@ -113,7 +107,7 @@ static func _test(i: int, test_seed: int, rows: Array[String], tap: HarnessPlays
 
 static func _merc_record(i: int, row: String, merc: MercenaryData, contract: ContractData, chance: float) -> Dictionary:
 	var record: Dictionary = {"test": i, "row": row, "merc_name": merc.merc_name,
-		"tradition": merc.tradition.tradition_name if merc.tradition != null else "none", "chance": chance}
+		"tradition": HarnessPlays._tradition(merc), "chance": chance}
 	for key: String in ATTRIBUTES:
 		record[key] = int(merc.stats.get(key, 0))
 	var parsed: Dictionary = CheckStore.parse(CheckStore.find(contract.assigned_primary_event))
@@ -137,19 +131,9 @@ static func _merc_record(i: int, row: String, merc: MercenaryData, contract: Con
 
 #The check outcome read as HarnessPlays._note_run reads it.
 static func _note_run(record: Dictionary, run: ContractRun) -> void:
-	var check: Dictionary = {}
-	for outcome: Dictionary in run.outcomes:
-		if outcome.has("check"):
-			check = outcome
+	var check: Dictionary = HarnessPlays.last_check(run)
 	record["checked"] = not check.is_empty()
-	record["verdict"] = run.verdict
-	record["success"] = run.verdict == "Succeeded"
-	record["attempts"] = int(check.get("attempts", 0))
-	record["successes"] = int(check.get("successes", 0))
-	record["needed"] = int(check.get("needed", 0))
-	record["roller"] = int(check.get("roller", -1))
-	record["reward"] = run.reward_paid
-	record["casualties"] = run.casualties.size()
+	record.merge(HarnessPlays.check_outcome(run, check), true)
 
 
 #chances[m][c] for merc m on contract c; the contract index per merc that gives the highest sum over every
@@ -223,7 +207,7 @@ static func contract_lines(records: Array[Dictionary], rows: Array[String]) -> A
 		var won: Array[Dictionary] = _where(runs, true)
 		out.append("CONTRACT %s: runs %d successes %d failures %d success %s mean_chance %.1f%% mean_reward_success %.1f"
 			% [row, runs.size(), won.size(), runs.size() - won.size(), HarnessPlays.pct(won.size(), runs.size()),
-			100.0 * mean(runs, "chance"), mean(won, "reward")])
+			100.0 * TestFixtures.mean(runs, "chance"), TestFixtures.mean(won, "reward")])
 	return out
 
 
@@ -235,8 +219,8 @@ static func attribute_deltas(records: Array[Dictionary]) -> Array[Dictionary]:
 	var valid: bool = not won.is_empty() and not lost.is_empty()
 	var out: Array[Dictionary] = []
 	for stat: String in ATTRIBUTES:
-		var a: float = mean(won, stat)
-		var b: float = mean(lost, stat)
+		var a: float = TestFixtures.mean(won, stat)
+		var b: float = TestFixtures.mean(lost, stat)
 		var delta: float = a - b if valid else NAN
 		var index: int = out.size()
 		if valid:
@@ -391,15 +375,6 @@ static func income_lines(records: Array[Dictionary]) -> Array[String]:
 		int(money["flat"])], "INCOME RUNS: paid %d unpaid %d" % [int(money["paid"]), int(money["unpaid"])],
 		"INCOME PER TEST: mean %.1f min %d max %d" % [float(money["mean"]), int(money["min"]), int(money["max"])],
 		"MONEY SINKS: runs with negative reward %d (expected 0)" % int(money["sinks"])]
-
-
-static func mean(records: Array[Dictionary], key: String) -> float:
-	if records.is_empty():
-		return 0.0
-	var sum: float = 0.0
-	for r: Dictionary in records:
-		sum += float(r[key])
-	return sum / float(records.size())
 
 
 static func _of_row(records: Array[Dictionary], row: String) -> Array[Dictionary]:

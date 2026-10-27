@@ -22,9 +22,9 @@ const FAR_SMALL_FOE := Vector3i(27, 27, 0)
 #The approach flood cap: a capped growth stops short and aims at the frontier it settled, and gives the
 #cap up for good when nothing it settled stands nearer the ring than the mover already does.
 static func run_cases(res: Dictionary) -> void:
-	PathCost.set_door_penalty(0)
-	PathCost.set_water_cost(null, null)
-	PathCost.clear_climb()
+	MoverRouting.set_door_penalty(0)
+	MoverRouting.set_water_cost(null, null)
+	MoverRouting.clear_climb()
 	ReachCache.clear_caches()
 	ReachCache.far_cap_override = -1
 	_case_capped_growth(res)
@@ -34,7 +34,7 @@ static func run_cases(res: Dictionary) -> void:
 	_case_wide_floor(res)
 	_case_small_uncapped(res)
 	ReachCache.clear_caches()
-	PathCost.set_door_penalty(-1)
+	MoverRouting.set_door_penalty(-1)
 
 
 static func _case_capped_growth(res: Dictionary) -> void:
@@ -65,7 +65,7 @@ static func _case_capped_growth(res: Dictionary) -> void:
 
 	var walker: MercenaryData = _far_merc("Far Walker")
 	var foe: MercenaryData = _far_merc("Far Foe")
-	var open_st: BattleState = _far_state(open_map, walker, foe, FAR_START, FAR_FOE)
+	var open_st: BattleState = TestFixtures.seat_pair(open_map, walker, FAR_START, foe, FAR_FOE)
 	ReachCache.far_cap_override = FAR_CAP_TURN
 	var goal: Vector3i = PathTargeter.best_approach_cell(walker, foe, open_st)
 	var walk: Array[Vector3i] = ReachCache.walk_path_for(walker, open_st, FAR_START, goal)
@@ -88,7 +88,7 @@ static func _case_walled_off(res: Dictionary) -> void:
 		TestFixtures.put(wall_map, Vector3i(x, FAR_WALL_X, 0), {"cell_type": "wall", "height": 4.0})
 	var walled: MercenaryData = _far_merc("Far Walled")
 	var walled_foe: MercenaryData = _far_merc("Far Walled Foe")
-	var wall_st: BattleState = _far_state(wall_map, walled, walled_foe, FAR_WALLED, FAR_FOE)
+	var wall_st: BattleState = TestFixtures.seat_pair(wall_map, walled, FAR_WALLED, walled_foe, FAR_FOE)
 	var wall_goal: Vector3i = PathTargeter.best_approach_cell(walled, walled_foe, wall_st)
 	TestFixtures.check(res, "city_far a mover walled off the ring drops its cap and still gets a goal",
 		wall_st.far_full.has(walled) and wall_goal != PathTargeter.NO_CELL and wall_goal != FAR_WALLED,
@@ -101,7 +101,7 @@ static func _case_cap_scales(res: Dictionary) -> void:
 	var mid_map: BattlefieldArea = TestFixtures.exterior_field(FAR_DIM)
 	var scaler: MercenaryData = _far_merc("Far Scaler")
 	var scale_foe: MercenaryData = _far_merc("Far Scale Foe")
-	var mid_st: BattleState = _far_state(mid_map, scaler, scale_foe, FAR_MID, FAR_FOE)
+	var mid_st: BattleState = TestFixtures.seat_pair(mid_map, scaler, FAR_MID, scale_foe, FAR_FOE)
 	var mid_reach: Dictionary = ReachCache.reachable_for(scaler, mid_st)
 	var mid_budget: int = ReachCache.reach_budget(scaler, mid_st)
 	var mid_walk: int = 0
@@ -121,7 +121,7 @@ static func _case_boxed_in(res: Dictionary) -> void:
 	_box_in(box_map, FAR_BOX)
 	var boxed: MercenaryData = _far_merc("Far Boxed")
 	var boxed_foe: MercenaryData = _far_merc("Far Boxed Foe")
-	var box_st: BattleState = _far_state(box_map, boxed, boxed_foe, FAR_BOX, FAR_FOE)
+	var box_st: BattleState = TestFixtures.seat_pair(box_map, boxed, FAR_BOX, boxed_foe, FAR_FOE)
 	var box_reach: int = ReachCache.reachable_for(boxed, box_st).size()
 	var box_cap: int = ReachCache.far_cap_for(boxed, box_st)
 	var box_floor: int = ReachCache.cap_floor_of(ReachCache.walk_cells_of(box_map))
@@ -136,7 +136,7 @@ static func _case_wide_floor(res: Dictionary) -> void:
 	_box_in(wide_map, FAR_BOX)
 	var wide: MercenaryData = _far_merc("Far Wide")
 	var wide_foe: MercenaryData = _far_merc("Far Wide Foe")
-	var wide_st: BattleState = _far_state(wide_map, wide, wide_foe, FAR_BOX, FAR_FOE)
+	var wide_st: BattleState = TestFixtures.seat_pair(wide_map, wide, FAR_BOX, wide_foe, FAR_FOE)
 	var wide_cells: int = ReachCache.walk_cells_of(wide_map)
 	var wide_cap: int = ReachCache.far_cap_for(wide, wide_st)
 	TestFixtures.check(res, "city_far the cap floor grows with the standable cells of a wide map",
@@ -150,7 +150,7 @@ static func _case_small_uncapped(res: Dictionary) -> void:
 	var small_map: BattlefieldArea = TestFixtures.exterior_field(FAR_SMALL_DIM)
 	var small: MercenaryData = _far_merc("Far Small")
 	var small_foe: MercenaryData = _far_merc("Far Small Foe")
-	var small_st: BattleState = _far_state(small_map, small, small_foe, FAR_START, FAR_SMALL_FOE)
+	var small_st: BattleState = TestFixtures.seat_pair(small_map, small, FAR_START, small_foe, FAR_SMALL_FOE)
 	var small_cells: int = ReachCache.walk_cells_of(small_map)
 	var small_cap: int = ReachCache.far_cap_for(small, small_st)
 	var small_goal: Vector3i = PathTargeter.best_approach_cell(small, small_foe, small_st)
@@ -175,19 +175,6 @@ static func _far_merc(merc_name: String) -> MercenaryData:
 	return TestFixtures.flat_merc(merc_name, overrides)
 
 
-#One walker against one enemy, each alone on its own team and on the ground floor.
-static func _far_state(field: BattlefieldArea, walker: MercenaryData, foe: MercenaryData,
-		at: Vector3i, foe_at: Vector3i) -> BattleState:
-	var st := BattleState.new()
-	st.battlefield = field
-	st.teams = [[walker], [foe]]
-	st._merc_team_index[walker] = 0
-	st._merc_team_index[foe] = 1
-	st.set_pos3(walker, at)
-	st.set_pos3(foe, foe_at)
-	return st
-
-
 #A bare walking flood: no jumping and no climbing, so only a cap or the map stops it.
 static func _far_flood(field: BattlefieldArea, at: Vector3i) -> ReachSearch:
-	return ReachSearch.create(at, field, {}, 1.0, false, false, 0, 1, 0)
+	return ReachSearch.new(at, field, {}, 1.0, false, false, 0, 1, 0)

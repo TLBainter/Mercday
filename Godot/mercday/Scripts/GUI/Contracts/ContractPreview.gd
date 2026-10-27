@@ -95,6 +95,13 @@ static func leg_cost(contract: ContractView, mode: Dictionary, team_size: int) -
 	return DispatchLogic.travel_cost(mode, team_size, contract.merc_min, contract.distance_km)
 
 
+#Hours out, on the job and back; the crew size changes no leg's time.
+static func total_hours(contract: ContractView, venture: Dictionary, ret: Dictionary) -> float:
+	var distance: int = contract.distance_km
+	return DispatchLogic.travel_hours(venture, distance) + float(contract.completion_hours) \
+		+ DispatchLogic.travel_hours(ret, distance)
+
+
 static func preview(contract: ContractView, venture: Dictionary, ret: Dictionary,
 		team_size: int) -> Dictionary:
 	if contract == null:
@@ -123,7 +130,7 @@ static func preview(contract: ContractView, venture: Dictionary, ret: Dictionary
 	}
 
 
-#"2 Days, 1 Hours" the way the design prototype spells it; a span with no time in it arrives at once.
+#"2 Days, 1 Hours"; a span with no time in it arrives at once.
 static func days_text(hours: float) -> String:
 	if hours <= 0.0:
 		return "Instant"

@@ -61,7 +61,7 @@ const LABEL_TRAVEL: String = "Travel - %s (x%d)"
 const REMOVED_DEFECTED: String = "defected"
 #The autoloads that take a tick each time the clock moves, in the order they run.
 const TICK_ORDER: Array[String] = ["FinanceManager", "FinanceLedger", "BenefitsManager",
-	"StockMarket", "LegalManager", "PromotionsManager", "BazaarManager", "MailCenter"]
+	"StockMarket", "MailCenter"]
 const TICK_METHOD: String = "tick"
 #The away registry takes the statuses from LOAN to ODD_JOB and nothing else.
 const AWAY_FIRST_STATUS: int = GuiTypes.MercStatus.LOAN
@@ -206,6 +206,7 @@ func start_new_game() -> void:
 	_day_contracts.clear()
 	_dead_counted = 0
 	GuildRecord.reset()
+	MishapTally.reset()
 	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
 	var previous_level: int = MercGenerator.forced_level
 	for i: int in range(START_MERCS):
@@ -269,7 +270,7 @@ func clock_moving() -> bool:
 	return _clock_depth > 0
 
 
-#Moves the campaign to a minute, settling everything due on the way in order (11.2). A tick may
+#Moves the campaign to a minute, settling everything due on the way in order. A tick may
 #jump over several due moments, so the earliest is fired one at a time until none is left.
 #The clock depth covers each synchronous step and is never held across a scheduler await.
 func process_until(target: int) -> void:
@@ -279,7 +280,7 @@ func process_until(target: int) -> void:
 	while true:
 		var now: int = CampaignClock.now()
 		var salary_at: int = _next_salary_minute(now)
-		var expiry_at: int = board.next_expiry_minute(now) if board != null else -1
+		var expiry_at: int = board.next_expiry_minute() if board != null else -1
 		var warn_at: int = _next_warning_minute(now)
 		var refill_at: int = board.next_refill_minute(now) if board != null else -1
 		var depart_at: int = _next_depart_minute(now)
@@ -426,7 +427,7 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 	if ContractScheduler.is_night_minute(now):
 		return _queue_dispatch(entry, run, now)
 	var scheduler: ContractScheduler = board.activate(entry_id, team,
-		travel_minutes(run.travel_mode, entry.distance_km), now, _line_sink(entry), run.leader_uid(), run.travel_mode,
+		Reachability.entry_minutes(entry, run.travel_mode), now, _line_sink(entry), run.leader_uid(), run.travel_mode,
 		run_roles(run), run.odds, run.model)
 	if scheduler == null:
 		return false
@@ -445,9 +446,12 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 	return true
 
 
-#The venture must make the deadline, in the red both legs walk, and each paid leg must fit the bank left when it is paid.
+#The venture must make the deadline, a train leg needs its nation's guild train home, in the red both legs walk,
+#and each paid leg must fit the bank left when it is paid.
 func _dispatch_allowed(entry: BoardEntry, run: ActiveRun, now: int) -> bool:
 	if not Reachability.can_reach(entry, run.travel_mode, now):
+		return false
+	if TrainSlots.TRAIN in [run.travel_mode, run.return_mode] and not TrainSlots.open(entry, active_contracts.values(), board):
 		return false
 	if is_in_red() and (run.travel_mode != Reachability.FOOT or run.return_mode != Reachability.FOOT):
 		return false
@@ -790,7 +794,7 @@ func roster_uids() -> Array[int]:
 	return out
 
 
-#Rebuilds the two view lists the screens read; the dead and the captive are hidden for now, except a death the
+#Rebuilds the two view lists the screens read; the dead and the captive are hidden, except a death the
 #results screen has not told yet.
 func refresh_views() -> void:
 	var now: int = CampaignClock.now()
@@ -884,17 +888,13 @@ func _required_roles_met(entry: BoardEntry, run: ActiveRun) -> bool:
 	return true
 
 
-#Minutes on the road for a travel mode over a distance; an unknown mode falls back to the
-#scheduler's own travel figure and a mode with no daily range arrives at once.
-func travel_minutes(mode_key: String, distance_km: int) -> int:
-	return Reachability.base_minutes(mode_key, distance_km)
-
-
 #True when the contract's start location holds an active teleport permit; false for no contract or an unknown place.
 func tele_permit_for(entry: BoardEntry) -> bool:
 	if entry == null or entry.contract == null:
 		return false
-	var index: int = ClientRegistry.LOCATIONS.find(entry.contract.location_a)
+	var index: int = LegalManager.loc_id_of(entry.contract.location_a)
+	if index < 0:
+		index = LegalManager.loc_id_of(GenLocation.country_of(entry.contract.location_a))
 	if index < 0:
 		return false
 	return LegalManager.permit_state(index, LegalManager.PERMIT_TELE) == LegalManager.STATE_ACTIVE
@@ -930,7 +930,7 @@ func _next_salary_minute(now: int) -> int:
 	return TrynnCalendar.first_weekday_minute(int(next["year"]), int(next["month"]), SALARY_HOUR)
 
 
-#The daily vacation wish roll (Mail plan 3.6): the next WISH_HOUR strictly after this minute.
+#The daily vacation wish roll: the next WISH_HOUR strictly after this minute.
 func _next_wish_minute(now: int) -> int:
 	return ContractScheduler.next_hour_after(now, WISH_HOUR)
 
@@ -1097,7 +1097,7 @@ func _depart_queued(due: int) -> void:
 		var held: String = entry.log_lines[0] if not entry.log_lines.is_empty() else ""
 		entry.status = BoardEntry.STATUS_DRAFT
 		var scheduler: ContractScheduler = board.activate(id, team,
-			travel_minutes(run.travel_mode, entry.distance_km), due, _line_sink(entry), run.leader_uid(),
+			Reachability.entry_minutes(entry, run.travel_mode), due, _line_sink(entry), run.leader_uid(),
 			run.travel_mode, run_roles(run), run.odds, run.model)
 		if scheduler == null:
 			_call_off_queued(id, entry, run, due)
@@ -1131,7 +1131,7 @@ func set_entry_status(entry: BoardEntry, status: String) -> void:
 		entry.contract.status = status
 
 
-#True while the merc waits in a queued dispatch that has not departed (N63).
+#True while the merc waits in a queued dispatch that has not departed.
 func is_queued(uid: int) -> bool:
 	return _queued_run_of(uid) != null
 
@@ -1151,7 +1151,7 @@ func _debit_salaries() -> void:
 	_spend(int(result["total"]), REASON_PAYROLL, LABEL_PAYROLL)
 
 
-#Closes a finished run: the board decides the posting's fate; a success banks the reward (G13), then pays the merc bonus.
+#Closes a finished run: the board decides the posting's fate; a success banks the reward, then pays the merc bonus.
 func _settle(entry: BoardEntry) -> void:
 	var run: ContractRun = entry.scheduler.run
 	var sent: ActiveRun = active_contracts.get(entry.id) as ActiveRun
@@ -1164,7 +1164,7 @@ func _settle(entry: BoardEntry) -> void:
 			money_changed.emit(bank_notes)
 			money_moved.emit(run.reward_paid, REASON_CONTRACT)
 			money_logged.emit(run.reward_paid, REASON_CONTRACT, LABEL_REWARD % entry_name(entry))
-		_record_standing(entry, run.verdict, CampaignClock.now())
+		_record_standing(entry, run.verdict, CampaignClock.now(), run)
 		_record_result(entry, run, sent, BenefitsManager.per_contract)
 		_fail_stress(result_of(entry.id))
 		_spend(result_of(entry.id).bonus(), REASON_BONUS, LABEL_BONUS % entry_name(entry))
@@ -1176,7 +1176,7 @@ func _settle(entry: BoardEntry) -> void:
 		_roll_returned(result_of(entry.id))
 
 
-#Each ALIVE member of a failed contract takes the failed-contract stress (Mail plan 3.6).
+#Each ALIVE member of a failed contract takes the failed-contract stress.
 func _fail_stress(result: ContractResultData) -> void:
 	if result == null or not result.failed:
 		return
@@ -1198,12 +1198,15 @@ func _roll_returned(result: ContractResultData) -> void:
 		BenefitsManager.book.roll_wishes(CampaignClock.now(), team)
 
 
-#A settled verdict feeds the guild record and the issuer's opinion, judged on the bank after the reward lands.
-func _record_standing(entry: BoardEntry, verdict: String, now: int) -> void:
+#A settled verdict feeds the guild record, the run's mishap tally and the issuer's opinion, judged on the bank after
+#the reward lands.
+func _record_standing(entry: BoardEntry, verdict: String, now: int, run: ContractRun = null) -> void:
 	var won: bool = verdict == BoardEntry.STATUS_SUCCEEDED
 	if not won and verdict != BoardEntry.STATUS_FAILED:
 		return
 	GuildRecord.guild.record(won, now)
+	if run != null:
+		run.emit(MishapTally.settle(run.mishap_fired, won, run.team))
 	if entry.issuer_id < 0:
 		return
 	if won:
@@ -1479,7 +1482,7 @@ func day() -> int:
 
 
 #Coaches one merc onto a level-up mode. A mode the subscription does not hold is refused; the
-#engine only knows the four LEVEL_MODES, so every other mode mirrors onto Auto for now.
+#engine only knows the four LEVEL_MODES, so every other mode mirrors onto Auto.
 func set_pip_mode(uid: int, mode: StringName) -> bool:
 	if merc_by_uid(uid) == null or not PipDefs.has(mode):
 		return false

@@ -26,9 +26,9 @@ static func check(area: BattlefieldArea) -> Array[String]:
 		out.append("no access model")
 		return out
 	var access: Dictionary = area.city["access"]
-	var open_mask: PackedByteArray = CityAccess.pass_mask(area, true)
-	var reach_a: PackedByteArray = CityAccess.spread(area, area.spawn_center_a, open_mask)
-	var reach_b: PackedByteArray = CityAccess.spread(area, area.spawn_center_b, open_mask)
+	var open_mask: PackedByteArray = CityGrid.pass_mask(area, true)
+	var reach_a: PackedByteArray = CityGrid.spread(area, area.spawn_center_a, open_mask)
+	var reach_b: PackedByteArray = CityGrid.spread(area, area.spawn_center_b, open_mask)
 	var hits: int = 0
 	for entry: Dictionary in (access.get("doors", []) as Array):
 		var o: Vector2i = entry.get("outside", Vector2i(-1, -1))
@@ -50,7 +50,7 @@ static func check(area: BattlefieldArea) -> Array[String]:
 static func _check_cut(area: BattlefieldArea, access: Dictionary, open_mask: PackedByteArray,
 		blocked: Dictionary, out: Array[String]) -> void:
 	var reach0: PackedByteArray = access.get("reach0", PackedByteArray())
-	var after: PackedByteArray = CityAccess.spread(area, CityAccess.main_start(area), open_mask)
+	var after: PackedByteArray = CityGrid.spread(area, CityGrid.main_start(area), open_mask)
 	if reach0.size() != after.size():
 		out.append("no reach0 mask")
 		return
@@ -79,7 +79,7 @@ static func _check_legal(area: BattlefieldArea, access: Dictionary, blocked: Dic
 			why = "a spawn zone"
 		elif CityGrid.is_carriage(CityGrid.surf(area, c.x, c.y)):
 			why = "a carriageway"
-		elif CityAccess.narrow_gap(area, c):
+		elif CityGates.narrow_gap(area, c):
 			why = "a narrow gap"
 		if why != "":
 			hits = CityValidator._hit(out, hits, "blocking object at %d,%d on %s" % [c.x, c.y, why])

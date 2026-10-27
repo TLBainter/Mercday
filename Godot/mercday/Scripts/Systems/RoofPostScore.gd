@@ -66,7 +66,7 @@ static func _compute(merc: MercenaryData, state: BattleState) -> Dictionary:
 		return {}
 	if not WeaponEvaluator.is_ranged_focused(merc):
 		return {}
-	if state.is_sunk(merc) or PathTargeter.is_flying(merc):
+	if state.is_sunk(merc) or merc.is_flying():
 		return {}
 	var here: Vector3i = state.pos3(merc)
 	if here.x < 0 or field.is_roof_footing(Vector2i(here.x, here.y), here.z):
@@ -248,9 +248,9 @@ static func _candidates(merc: MercenaryData, state: BattleState, field: Battlefi
 static func _reach_within(merc: MercenaryData, state: BattleState, budget: int) -> Dictionary:
 	if budget <= ReachCache.reach_budget(merc, state):
 		return ReachCache.reachable_for(merc, state)
-	PathCost.set_mover_doors(merc, state)
-	var search: ReachSearch = ReachSearch.create(state.pos3(merc), state.battlefield,
-		state.ally_passable_3d(merc), PathTargeter.fall_tolerance(merc), false, true,
+	MoverRouting.set_mover_doors(merc, state)
+	var search: ReachSearch = ReachSearch.new(state.pos3(merc), state.battlefield,
+		state.ally_passable_3d(merc), merc.fall_tolerance(), false, true,
 		int(merc.stats.get("jump", 0)), int(merc.stats.get("size", 1)), state.get_height(merc))
 	search.ensure_cost(budget)
 	return search.result

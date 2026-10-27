@@ -11,7 +11,7 @@ const VIEWER: PackedScene = preload("res://Scenes/GUI/Subscription/SubscriptionV
 const SHORT_MONTH: int = 0
 const LONG_MONTH: int = 4
 const RICH: int = 5000
-#The Pro plan as the design prototype writes it: plans 412 to 416 and planCards 589.
+#The Pro plan card: its accent, index and feature lines.
 const PRO_ACCENT: String = "#f2d33d"
 const PRO_INDEX: int = 1
 const PRO_FEATURES: Array[String] = ["Up to 8 mercenaries", "Up to 8 contracts",
@@ -87,7 +87,7 @@ static func _plan_ids(viewer: SubscriptionViewer) -> Array[String]:
 	return out
 
 
-#Case 1: the tab row, the page under it and the lock the Customize tab wears below Enterprise.
+#The tab row, the page under it and the lock the Customize tab wears below Enterprise.
 static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) -> void:
 	await host.get_tree().process_frame
 	var seen: Array[String] = []
@@ -98,7 +98,7 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) 
 		viewer.current_tab() == SubscriptionViewer.PLANS_TAB and plans.visible
 			and not customize.visible,
 		"tab %s" % [viewer.current_tab()])
-	TestFixtures.check(res, "the Plans page heads its cards the way the prototype writes it",
+	TestFixtures.check(res, "the Plans page heads its cards Mercday Plans:",
 		plans.title.text == "Mercday Plans:", "title %s" % [plans.title.text])
 	TestFixtures.check(res, "each tab carries its own title",
 		viewer.tab_title(SubscriptionViewer.PLANS_TAB) == SubscriptionViewer.PLANS_TITLE
@@ -194,7 +194,7 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) 
 		"minimum %.1f" % viewer.get_combined_minimum_size().y)
 
 
-#Case 2: the three plan cards, their prices and every reason one of them refuses a switch.
+#The three plan cards, their prices and every reason one of them refuses a switch.
 static func _case_cards(res: Dictionary, host: Node, viewer: SubscriptionViewer) -> void:
 	await host.get_tree().process_frame
 	var plans: PlansPage = viewer.plans_page()
@@ -216,7 +216,7 @@ static func _case_cards(res: Dictionary, host: Node, viewer: SubscriptionViewer)
 			and pro_card.estimate_text() == "15 notes / month for your 3 mercs",
 		"%s and %s" % [pro_card.price_text(), pro_card.estimate_text()])
 	var pro_accent: Color = Color(PRO_ACCENT)
-	TestFixtures.check(res, "the pro card carries the prototype's accent, index and features",
+	TestFixtures.check(res, "the pro card carries its accent, index and features",
 		pro_card.accent_color().is_equal_approx(pro_accent) and pro_card.plan_index() == PRO_INDEX
 			and pro_card.features() == PRO_FEATURES
 			and pro_card.accent.color.is_equal_approx(pro_accent),
@@ -235,13 +235,13 @@ static func _case_cards(res: Dictionary, host: Node, viewer: SubscriptionViewer)
 	for row: CheckRow in rows:
 		if row.mark.custom_minimum_size != Vector2(12, 12) or row.mark.texture == null:
 			marks.append(row.text)
-	TestFixtures.check(res, "the pro card builds one check row per prototype feature",
+	TestFixtures.check(res, "the pro card builds one check row per feature",
 		rows.size() == PRO_FEATURES.size() and bad.is_empty() and marks.is_empty(),
 		TestFixtures.detail(bad + marks, rows.size(), "rows"))
 	var order: Array[String] = []
 	for card: PlanCard in plans.cards():
 		order.append("%s %d" % [card.plan_id, card.plan_index()])
-	TestFixtures.check(res, "the cards keep the prototype's plan order",
+	TestFixtures.check(res, "the cards keep the free, pro, enterprise order",
 		order == ["free 0", "pro 1", "enterprise 2"], "order %s" % [order])
 	TestFixtures.check(res, "the ring reads green on the current plan and navy on the others",
 		PlanCard.RING_CURRENT == GuiColors.GREEN
@@ -315,7 +315,7 @@ static func _case_cards(res: Dictionary, host: Node, viewer: SubscriptionViewer)
 	await host.get_tree().process_frame
 
 
-#Case 3: the switch dialog in both directions, its sections, its price and its two answers.
+#The switch dialog in both directions, its sections, its price and its two answers.
 static func _case_dialog(res: Dictionary, host: Node, viewer: SubscriptionViewer) -> void:
 	await host.get_tree().process_frame
 	var dialog: PlanSwitchDialog = viewer.dialog()
@@ -447,7 +447,7 @@ static func _case_dialog(res: Dictionary, host: Node, viewer: SubscriptionViewer
 	await host.get_tree().process_frame
 
 
-#Case 3b: leaving Enterprise shows what goes as scrolling cards that read like the Customize tiles.
+#Leaving Enterprise shows what goes as scrolling cards that read like the Customize tiles.
 static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionViewer) -> void:
 	await host.get_tree().process_frame
 	var dialog: PlanSwitchDialog = viewer.dialog()
@@ -456,7 +456,7 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 	_set_live_board(FULL_BOARD)
 	SubscriptionManager.max_out()
 	dialog.open_for(SubscriptionManager.Plan.FREE)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var ids: Array[String] = []
 	var fees: int = 0
 	var worn: Array[String] = []
@@ -468,7 +468,7 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 		var most: int = UpgradeDefs.tier_count(id)
 		ids.append(id)
 		fees += card.fee()
-		inert = inert and _all_ignore(card)
+		inert = inert and GuiFixtures.pointer_takers(card).is_empty()
 		if (card.tier() != most or card.max_tier() != most
 				or card.fee() != UpgradeDefs.monthly_of(id, most)
 				or card.tier_text() != SubscriptionManager.roman(most)
@@ -512,13 +512,13 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 	await host.get_tree().process_frame
 	var moved: int = scroll.scroll_vertical
 	dialog.open_for(SubscriptionManager.Plan.FREE)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "reopening the dialog scrolls the list back to the top",
 		moved > 0 and scroll.scroll_vertical == 0, "moved %d now %d" % [moved, scroll.scroll_vertical])
 	_set_live_board(LIGHT_BOARD)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, PART_STATE)
 	dialog.open_for(SubscriptionManager.Plan.FREE)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	var kept: Array[String] = []
 	var part_off: Array[String] = []
 	var part_drift: Array[String] = []
@@ -547,7 +547,7 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 		part_drift.is_empty(), "drift %s" % [part_drift])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.PRO, {})
 	dialog.open_for(SubscriptionManager.Plan.FREE)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a downgrade from Pro has no upgrade list and the box fits its rows",
 		dialog.module_count() == 0 and not dialog.modules_visible()
 			and is_zero_approx(dialog.box.custom_minimum_size.y)
@@ -556,13 +556,13 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 			dialog.sections()])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.FREE, {})
 	dialog.open_for(SubscriptionManager.Plan.PRO)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "an upgrade shows no upgrade list",
 		dialog.module_count() == 0 and not dialog.modules_visible() and dialog.sections() == ["Includes:"],
 		"cards %d visible %s" % [dialog.module_count(), dialog.modules_visible()])
 	SubscriptionManager.max_out()
 	dialog.open_for(SubscriptionManager.Plan.PRO)
-	await _settle(host)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "moving from Enterprise to Pro loses the same upgrades",
 		dialog.module_count() == UpgradeDefs.ORDER.size() and dialog.modules_visible(),
 		"cards %d visible %s" % [dialog.module_count(), dialog.modules_visible()])
@@ -604,22 +604,6 @@ static func _scroll_count(node: Node) -> int:
 	return total
 
 
-#True when node and every Control below it ignores the pointer.
-static func _all_ignore(node: Node) -> bool:
-	var control: Control = node as Control
-	if control != null and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		return false
-	for child: Node in node.get_children():
-		if not _all_ignore(child):
-			return false
-	return true
-
-
-static func _settle(host: Node) -> void:
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
-
-
 #A fresh board of n open postings of its own beside the n listed views of _set_board, so own_open() and board_count() agree.
 static func _set_live_board(n: int) -> void:
 	GameState.board = ContractBoard.new()
@@ -628,7 +612,7 @@ static func _set_live_board(n: int) -> void:
 	GuiTreeTests._set_board(n)
 
 
-#Case 4: what SubscriptionManager allows a switch to cost and when it refuses one outright.
+#What SubscriptionManager allows a switch to cost and when it refuses one outright.
 static func _case_switch_rules(res: Dictionary) -> void:
 	GuiTreeTests._set_crew(3)
 	GameState.bank_notes = RICH
@@ -669,7 +653,7 @@ static func _case_switch_rules(res: Dictionary) -> void:
 			SubscriptionManager.service_fee(SubscriptionManager.Plan.ENTERPRISE)])
 
 
-#Case 5: the billing day of the game calendar, in a 30 day month and in a 40 day one.
+#The billing day of the game calendar, in a 30 day month and in a 40 day one.
 static func _case_billing(res: Dictionary) -> void:
 	GuiTreeTests._set_day(SHORT_MONTH, 7)
 	TestFixtures.check(res, "day_of_month follows the game calendar",
@@ -699,7 +683,7 @@ static func _case_billing(res: Dictionary) -> void:
 		"day 3 reads %d, day 40 reads %d" % [long_after, SubscriptionManager.days_to_bill()])
 
 
-#Case 6: what one more tier costs today, pro-rated to the billing day and never charged twice.
+#What one more tier costs today, pro-rated to the billing day and never charged twice.
 static func _case_charges(res: Dictionary) -> void:
 	GuiTreeTests._set_crew(3)
 	GameState.bank_notes = RICH
@@ -723,7 +707,7 @@ static func _case_charges(res: Dictionary) -> void:
 	TestFixtures.check(res, "the whole month is charged on the billing day",
 		short.is_empty(), TestFixtures.detail(short, counted, "tiers"))
 	GuiTreeTests._set_day(SHORT_MONTH, SubscriptionManager.BILL_DAY - 1)
-	TestFixtures.fund_budget(SubscriptionManager.BUDGET_FALLBACK)
+	TestFixtures.fund_budget(GuiFixtures.BUDGET)
 	TestFixtures.check(res, "one day left is pro-rated up to a whole note",
 		SubscriptionManager.upgrade_charge_today("seats", 1) == 1
 			and SubscriptionManager.upgrade_charge_today("representation", 1) == 17,
@@ -755,7 +739,7 @@ static func _case_charges(res: Dictionary) -> void:
 			SubscriptionManager.upgrade_fee()])
 
 
-#Case 7: the floors a live roster and board put under a tier, the income rule and the cascade.
+#The floors a live roster and board put under a tier, the income rule and the cascade.
 static func _case_limits(res: Dictionary) -> void:
 	GameState.bank_notes = RICH
 	GuiTreeTests._set_day(SHORT_MONTH, 14)
@@ -801,10 +785,10 @@ static func _case_limits(res: Dictionary) -> void:
 	GuiTreeTests._set_board(4)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE,
 		{"opspermit": 1, "representation": 2})
-	TestFixtures.fund_budget(SubscriptionManager.BUDGET_FALLBACK)
+	TestFixtures.fund_budget(GuiFixtures.BUDGET)
 	TestFixtures.check(res, "an upgrade over the monthly income is refused",
 		SubscriptionManager.raise_reason("representation") == "Not enough monthly income."
-			and SubscriptionManager.budget_available() == SubscriptionManager.BUDGET_FALLBACK,
+			and SubscriptionManager.budget_available() == GuiFixtures.BUDGET,
 		"reason %s" % [SubscriptionManager.raise_reason("representation")])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE,
 		{"opspermit": 1, "representation": 1})
@@ -828,7 +812,7 @@ static func _reason_on_free(id: String) -> String:
 	return reason
 
 
-#Case 8: the spend readout of the Customize page and the three colours it reads the income in.
+#The spend readout of the Customize page and the three colours it reads the income in.
 static func _case_spend(res: Dictionary, host: Node, viewer: SubscriptionViewer) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the readout keeps cream while the bills fit",
@@ -853,25 +837,19 @@ static func _case_spend(res: Dictionary, host: Node, viewer: SubscriptionViewer)
 			and readout.text_value() == "45 + 9",
 		"text %s" % [readout.text_value()])
 	TestFixtures.check(res, "the readout names both halves and the income in its tooltip",
-		readout.income() == SubscriptionManager.BUDGET_FALLBACK
+		readout.income() == GuiFixtures.BUDGET
 			and readout.tooltip_value()
 				== "Plan 45 + add-ons 9 of 1350 available monthly income"
 			and readout.tint().is_equal_approx(SpendReadout.CREAM),
 		"tooltip %s" % [readout.tooltip_value()])
 
 
-#Case 9: the plan fee follows the payroll, so a fired merc stops costing the guild every month.
+#The plan fee follows the payroll, so a fired merc stops costing the guild every month.
 static func _case_payroll_fee(res: Dictionary) -> void:
 	if GameState.mercs.is_empty():
 		TestFixtures.check(res, "the payroll case has a roster to fire from", false, "no mercs")
 		return
-	var template: MercenaryData = GameState.mercs[0]
-	var crew: Array[MercenaryData] = []
-	for i: int in range(3):
-		var hand: MercenaryData = template.duplicate() as MercenaryData
-		hand.merc_uid = FIRST_UID + i
-		crew.append(hand)
-	GameState.mercs = crew
+	_caps_crew(3, FIRST_UID)
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"seats": 2})
 	var per_merc: int = int(UpgradeDefs.plan_data(SubscriptionManager.Plan.ENTERPRISE).get(
@@ -893,7 +871,7 @@ static func _case_payroll_fee(res: Dictionary) -> void:
 	GameState.clear_away(FIRST_UID + 1)
 
 
-#Case 10: the caps of the three plans, the seats the dead hand back and the postings a board counts.
+#The caps of the three plans, the seats the dead hand back and the postings a board counts.
 static func _case_caps(res: Dictionary) -> void:
 	GameState.bank_notes = RICH
 	SubscriptionManager.max_out()
@@ -904,7 +882,7 @@ static func _case_caps(res: Dictionary) -> void:
 		"%s %d/%d" % [SubscriptionManager.plan_key(), SubscriptionManager.max_mercs(),
 			SubscriptionManager.max_contracts()])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
-	TestFixtures.fund_budget(SubscriptionManager.BUDGET_FALLBACK)
+	TestFixtures.fund_budget(GuiFixtures.BUDGET)
 	var bought: bool = SubscriptionManager.buy_tier("seats")
 	SubscriptionManager.set_entitlements({"maxMercs": 99})
 	SubscriptionManager.reset()
@@ -1007,7 +985,7 @@ static func _case_caps(res: Dictionary) -> void:
 		floor_all == 2 and not lock_all and SubscriptionManager.min_tier("seats") == 1
 			and SubscriptionManager.can_lower("seats"),
 		"floor %d then %d" % [floor_all, SubscriptionManager.min_tier("seats")])
-	crew = _caps_crew(UpgradeDefs.PRO_MERCS + 1)
+	crew = _caps_crew(int(UpgradeDefs.PLANS["pro"]["max_mercs"]) + 1)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"seats": 1})
 	var refused: String = SubscriptionManager.switch_reason(SubscriptionManager.Plan.PRO)
 	crew[0].is_dead = true
@@ -1035,12 +1013,12 @@ static func _case_caps(res: Dictionary) -> void:
 
 
 #A roster of n living mercs, each with a uid of its own, so one can die or be held alone.
-static func _caps_crew(n: int) -> Array[MercenaryData]:
+static func _caps_crew(n: int, uid_base: int = CAPS_UID) -> Array[MercenaryData]:
 	var template: MercenaryData = GameState.mercs[0]
 	var crew: Array[MercenaryData] = []
 	for i: int in range(n):
 		var hand: MercenaryData = template.duplicate() as MercenaryData
-		hand.merc_uid = CAPS_UID + i
+		hand.merc_uid = uid_base + i
 		hand.is_dead = false
 		crew.append(hand)
 	GameState.mercs = crew

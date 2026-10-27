@@ -13,17 +13,17 @@ const ROLES: Array[String] = ["Leader", "Support", "Driver", "Assassin", "Guide"
 #km_per_day 0 means the trip takes no time; per_merc multiplies the cost by the team size.
 const TRAVEL_MODES: Array[Dictionary] = [
 	{"key": "foot", "label": "Foot", "full": "On Foot", "km_per_day": 30, "rate": 1,
-		"per_km": 25, "per_merc": true},
+		"per_km": 100, "per_merc": true},
 	{"key": "caravan", "label": "Caravan", "full": "By Caravan", "km_per_day": 45, "rate": 7,
-		"per_km": 25, "per_merc": false},
+		"per_km": 100, "per_merc": false},
 	{"key": "horse", "label": "Horse", "full": "By Horse", "km_per_day": 120, "rate": 5,
-		"per_km": 25, "per_merc": true},
+		"per_km": 100, "per_merc": true},
 	{"key": "train", "label": "Train", "full": "By Train", "km_per_day": 250, "rate": 25,
-		"per_km": 25, "per_merc": true},
+		"per_km": 100, "per_merc": true},
 	{"key": "airship", "label": "Airship", "full": "By Airship", "km_per_day": 300, "rate": 35,
-		"per_km": 25, "per_merc": true},
+		"per_km": 100, "per_merc": true},
 	{"key": "teleport", "label": "Teleport", "full": "By Teleportation", "km_per_day": 0,
-		"rate": 50, "per_km": 10, "per_merc": true},
+		"rate": 50, "per_km": 40, "per_merc": true},
 ]
 
 const TRADITION_COLORS: Dictionary = {
@@ -129,17 +129,12 @@ static func snap_half(v: float) -> float:
 	return clampf(roundf(v * 2.0) / 2.0, 0.5, 5.0)
 
 
-#The nearest authored half step of a difficulty.
-static func snap_difficulty(d: float) -> float:
-	return snap_half(d)
-
-
 static func difficulty_color(d: float) -> Color:
-	return DIFFICULTY_COLORS.get(snap_difficulty(d), FALLBACK_COLOR)
+	return DIFFICULTY_COLORS.get(snap_half(d), FALLBACK_COLOR)
 
 
 static func difficulty_name(d: float) -> String:
-	return String(DIFFICULTY_NAMES.get(snap_difficulty(d), ""))
+	return String(DIFFICULTY_NAMES.get(snap_half(d), ""))
 
 
 static func match_color(stars: float) -> Color:

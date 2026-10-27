@@ -15,7 +15,6 @@ const PLACEHOLDER_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Finance
 const MODAL_GROUP: StringName = &"finance_modal_host"
 const MODAL_LAYER: NodePath = ^"ModalLayer"
 const PLACEHOLDER_TEXT: String = "%s is not available yet"
-const PROMO_PATH: String = "/root/PromotionsManager"
 const OVERVIEW_KEY: StringName = &"overview"
 const LOANS_KEY: StringName = &"loans"
 const HIRING_KEY: StringName = &"hiring"
@@ -30,13 +29,13 @@ const NO_FIXED: int = -2
 		invest_only = v
 		if v and hiring_only:
 			hiring_only = false
-		_apply_mode()
+		_apply()
 @export var hiring_only: bool = false:
 	set(v):
 		hiring_only = v
 		if v and invest_only:
 			invest_only = false
-		_apply_mode()
+		_apply()
 
 #The campaign a hiring_only window holds its Hiring page to; set before the window enters the tree.
 var fixed_campaign: int = NO_FIXED
@@ -67,7 +66,8 @@ func _ready() -> void:
 	_tab = TAB_KEYS[clampi(int(start_tab), 0, TAB_KEYS.size() - 1)]
 	_pages[OVERVIEW_KEY] = overview_page
 	NotificationCenter.changed.connect(refresh_dots)
-	_connect_promos()
+	PromotionsManager.applicants_changed.connect(refresh_dots)
+	PromotionsManager.applicant_arrived.connect(refresh_dots.unbind(1))
 	_apply()
 
 
@@ -143,7 +143,7 @@ func has_dot(key: StringName) -> bool:
 	if key == INVEST_KEY:
 		return _has_unread(NotificationData.TYPE_STOCK_MOVE)
 	if key == HIRING_KEY:
-		return _has_unseen_applicants()
+		return is_inside_tree() and PromotionsManager.has_unseen()
 	return false
 
 
@@ -180,12 +180,6 @@ func _solo_key() -> StringName:
 	return _tab
 
 
-func _apply_mode() -> void:
-	if not is_node_ready():
-		return
-	_apply()
-
-
 func _show_tab(key: StringName) -> void:
 	refresh_dots()
 	var node: Node = _ensure_page(key)
@@ -209,11 +203,7 @@ func _ensure_page(key: StringName) -> Node:
 	if hiring_only and key == HIRING_KEY and "fit_contract" in node:
 		node.set("fit_contract", fit_contract)
 	page_host.add_child(node)
-	node.set_anchors_preset(Control.PRESET_FULL_RECT)
-	node.offset_left = 0.0
-	node.offset_top = 0.0
-	node.offset_right = 0.0
-	node.offset_bottom = 0.0
+	node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if invest_only and key == INVEST_KEY and "hide_roster" in node:
 		node.set("hide_roster", true)
 	return node
@@ -241,22 +231,3 @@ func _has_unread(type: StringName) -> bool:
 		if not row.read and row.type == type:
 			return true
 	return false
-
-
-func _has_unseen_applicants() -> bool:
-	if not is_inside_tree():
-		return false
-	var promos: Node = get_node_or_null(PROMO_PATH)
-	if promos == null or not promos.has_method("has_unseen"):
-		return false
-	return bool(promos.call("has_unseen"))
-
-
-func _connect_promos() -> void:
-	var promos: Node = get_node_or_null(PROMO_PATH)
-	if promos == null:
-		return
-	if promos.has_signal("applicants_changed"):
-		promos.connect("applicants_changed", refresh_dots)
-	if promos.has_signal("applicant_arrived"):
-		promos.connect("applicant_arrived", Callable(self, "refresh_dots").unbind(1))

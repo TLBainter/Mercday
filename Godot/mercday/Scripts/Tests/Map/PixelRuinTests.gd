@@ -1,6 +1,6 @@
 class_name PixelRuinTests extends RefCounted
 
-#Ruin kit hash, raw kits, deOverlap and the models.json oracle (C10 T17-T27, C18). Nothing is written.
+#Ruin kit hash, raw kits, deOverlap and the models.json oracle. Nothing is written.
 #Run: godot --headless --path . -- --pixel-ruin-tests
 
 const MODELS_PATH: String = "res://Scripts/Tests/Map/Fixtures/models.json"
@@ -15,50 +15,25 @@ static func run(_host: Node) -> bool:
 		TestFixtures.check(res, "models.json loads", false, "cannot parse " + MODELS_PATH)
 		return TestFixtures.summarize(res, "PIXEL RUINS")
 	var o: Dictionary = oracle
-	_t17(res, o["n_samples"])
-	_t18_21(res, o["ruins_raw"])
-	_t22(res)
-	_t23(res)
-	_t24(res)
+	_noise_samples(res, o["n_samples"])
+	_raw_build(res, o["ruins_raw"])
+	_collapse_settle(res)
+	_ring_heights(res)
+	var scatter: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCATTER_PATH))
+	_cyf_weights(res, scatter)
 	var models: Dictionary = (o["models"] as Dictionary).duplicate()
 	var piles: Variant = JSON.parse_string(FileAccess.get_file_as_string(PILES_PATH))
 	TestFixtures.check(res, "ruins_piles.json loads", piles is Dictionary, "cannot parse " + PILES_PATH)
 	if piles is Dictionary:
 		models.merge((piles as Dictionary).get("models", {}))
-	_t25(res, models)
-	_t_posed(res)
-	_t26(res, o["ruins_raw"], o["models"])
-	_t27(res)
+	_build_matches_models(res, models)
+	_t_posed(res, scatter)
+	_de_overlap_matches(res, o["ruins_raw"], o["models"])
+	_posts_reach_planks(res)
 	return TestFixtures.summarize(res, "PIXEL RUINS")
 
 static func _same(a: Variant, b: Variant) -> bool:
-	var an: bool = a is int or a is float
-	var bn: bool = b is int or b is float
-	if an and bn:
-		var fa: float = a
-		var fb: float = b
-		return absf(fa - fb) <= 1e-6 * maxf(1.0, maxf(absf(fa), absf(fb)))
-	if typeof(a) != typeof(b):
-		return false
-	if a is Array:
-		var xa: Array = a
-		var xb: Array = b
-		if xa.size() != xb.size():
-			return false
-		for i: int in xa.size():
-			if not _same(xa[i], xb[i]):
-				return false
-		return true
-	if a is Dictionary:
-		var da: Dictionary = a
-		var db: Dictionary = b
-		if Array(da.keys()) != Array(db.keys()):
-			return false
-		for k: Variant in da:
-			if not _same(da[k], db[k]):
-				return false
-		return true
-	return a == b
+	return PixelModelTests.diff(a, b, "", true) == ""
 
 static func _part_diff(id: String, idx: int, want: Dictionary, got: Dictionary) -> String:
 	for k: Variant in want:
@@ -89,10 +64,9 @@ static func _parts_of(rows: Array) -> Array[PixelPart]:
 	return out
 
 static func _flag(res: Dictionary, label: String, bad: Array[String], total: int) -> void:
-	var why: String = "%d of %d failed: %s" % [bad.size(), total, " | ".join(bad.slice(0, 5))]
-	TestFixtures.check(res, label, bad.is_empty(), why)
+	TestFixtures.check(res, label, bad.is_empty(), TestFixtures.detail(bad, total, "failed"))
 
-static func _t17(res: Dictionary, rows: Array) -> void:
+static func _noise_samples(res: Dictionary, rows: Array) -> void:
 	var bad: Array[String] = []
 	for r: Array in rows:
 		var got: float = PixelKitRuins.n(int(r[0]), int(r[1]))
@@ -100,25 +74,25 @@ static func _t17(res: Dictionary, rows: Array) -> void:
 		var gu: int = int(got * 4294967296.0)
 		if float(gu) != got * 4294967296.0 or gu != roundi(float(r[2]) * 4294967296.0):
 			bad.append("n(%d, %d) want %s got %s" % [int(r[0]), int(r[1]), str(r[2]), str(got)])
-	_flag(res, "T17 n_samples exact", bad, rows.size())
-	TestFixtures.check(res, "T17 rows are 258", rows.size() == 258, str(rows.size()))
-	TestFixtures.check(res, "T17 n(1, 0)", PixelKitRuins.n(1, 0) == 0.5081244604662061, str(PixelKitRuins.n(1, 0)))
-	TestFixtures.check(res, "T17 n(0, 0)", PixelKitRuins.n(0, 0) == 0.0, str(PixelKitRuins.n(0, 0)))
+	_flag(res, "ruin noise n samples exact", bad, rows.size())
+	TestFixtures.check(res, "ruin noise sample rows are 258", rows.size() == 258, str(rows.size()))
+	TestFixtures.check(res, "ruin noise n(1, 0)", PixelKitRuins.n(1, 0) == 0.5081244604662061, str(PixelKitRuins.n(1, 0)))
+	TestFixtures.check(res, "ruin noise n(0, 0)", PixelKitRuins.n(0, 0) == 0.0, str(PixelKitRuins.n(0, 0)))
 
-static func _t18_21(res: Dictionary, raw: Dictionary) -> void:
+static func _raw_build(res: Dictionary, raw: Dictionary) -> void:
 	var bad: Array[String] = []
 	for id: String in raw:
 		var why: String = _parts_diff(id, raw[id], PixelKitRuins.build_raw(StringName(id)).parts)
 		if not why.is_empty():
 			bad.append(why)
-	_flag(res, "T18-T21 build_raw equals ruins_raw", bad, raw.size())
-	TestFixtures.check(res, "T18-T21 ruins_raw holds 26 ids", raw.size() == 26, str(raw.size()))
+	_flag(res, "build_raw equals ruins_raw", bad, raw.size())
+	TestFixtures.check(res, "ruins_raw holds 26 ids", raw.size() == 26, str(raw.size()))
 	var b1: Array[PixelPart] = PixelKitRuins.build_raw(&"cy_b01").parts
 	var p0: PixelPart = b1[0]
 	var foot: bool = p0.kind == &"box" and p0.x == 5.0 and p0.z == 5.0 and p0.y == -2.0 and p0.w == 6.0
 	foot = foot and p0.d == 6.0 and p0.h == 20.0 and p0.tilt == 0.22 and p0.pitch == 0.0
 	foot = foot and p0.has_pivot and p0.pivot == Vector3(5.0, 0.0, 5.0) and p0.js_keys.has("pitch")
-	TestFixtures.check(res, "T18 cy_b01 R2 foot", foot, str(p0.to_dict()))
+	TestFixtures.check(res, "cy_b01 first part is the tilted pivot foot box", foot, str(p0.to_dict()))
 	var cells: Array[Vector2] = [Vector2(3, 3), Vector2(3, 5), Vector2(5, 3), Vector2(5, 5), Vector2(5, 7),
 		Vector2(7, 3), Vector2(7, 5)]
 	var heights: Array[float] = [1.631304, 3.204851, 3.81267, 4.41515, 4.046697, 2.849966, 3.235018]
@@ -127,37 +101,37 @@ static func _t18_21(res: Dictionary, raw: Dictionary) -> void:
 		var q: PixelPart = b1[1 + i]
 		if Vector2(q.x, q.z) != cells[i] or absf(q.h - heights[i]) > 5e-6:
 			jag_bad.append("stub %d at (%s, %s) h %s" % [i, str(q.x), str(q.z), str(q.h)])
-	_flag(res, "T19 cy_b01 jag keeps 7 stubs", jag_bad, 7)
-	TestFixtures.check(res, "T19 part 8 follows the stubs", b1[8].w == 5.0 and b1[8].h == 2.0, str(b1[8].to_dict()))
+	_flag(res, "cy_b01 jag keeps 7 stubs", jag_bad, 7)
+	TestFixtures.check(res, "part 8 follows the stubs", b1[8].w == 5.0 and b1[8].h == 2.0, str(b1[8].to_dict()))
 	var rock: PixelPart = b1[9]
 	var want: Array[float] = [3.809778, 2.451519, 1.875584, 1.069873, 1.198121]
 	var got: Array[float] = [rock.x, rock.z, rock.w, rock.d, rock.h]
 	var deb_ok: bool = rock.tint_color == "#6a6460" and rock.y == 0.0
 	for i: int in 5:
 		deb_ok = deb_ok and absf(got[i] - want[i]) <= 5e-6
-	TestFixtures.check(res, "T20 cy_b01 deb rock 0", deb_ok, str(rock.to_dict()))
+	TestFixtures.check(res, "cy_b01 deb rock 0", deb_ok, str(rock.to_dict()))
 	var seg: PixelPart = PixelKitRuins.build_raw(&"cy_b02").parts[1]
 	var lean_ok: bool = _same(seg.tilt, -0.18911884892608394) and seg.pitch == 0.0 and seg.y == -0.5 and _same(seg.h, 5.2)
-	TestFixtures.check(res, "T21 cy_b02 lean tilt and foot", lean_ok, str(seg.to_dict()))
+	TestFixtures.check(res, "cy_b02 lean tilt and foot", lean_ok, str(seg.to_dict()))
 
-static func _t22(res: Dictionary) -> void:
+static func _collapse_settle(res: Dictionary) -> void:
 	var base: Dictionary = {"kind": "box", "x": 5, "z": 5, "y": 0, "w": 6, "d": 6, "h": 1.5}
 	var tower: Dictionary = {"kind": "box", "x": 5, "z": 5, "y": 0, "w": 4, "d": 4, "h": 10, "tilt": 0.5, "piv": [5, 0, 5]}
 	var parts: Array[PixelPart] = _parts_of([base, tower])
 	var out: Array[PixelPart] = PixelKitRuinsOverlap.de_overlap(parts)
-	TestFixtures.check(res, "T22 case 1 base dropped", out.size() == 1 and out[0] == parts[1], "kept %d" % out.size())
+	TestFixtures.check(res, "de_overlap case 1 base dropped", out.size() == 1 and out[0] == parts[1], "kept %d" % out.size())
 	var t1: float = out[0].tilt if not out.is_empty() else NAN
-	TestFixtures.check(res, "T22 case 1 tower tilt", absf(t1 - 0.02325702372672991) <= 1e-12, str(t1))
+	TestFixtures.check(res, "de_overlap case 1 tower tilt", absf(t1 - 0.02325702372672991) <= 1e-12, str(t1))
 	var a: Dictionary = {"kind": "box", "x": 2, "z": 2, "y": 0, "w": 2, "d": 2, "h": 10}
 	var b: Dictionary = {"kind": "box", "x": 6, "z": 2, "y": 0, "w": 2, "d": 2, "h": 10, "tilt": 1.0, "piv": [6, 0, 2]}
 	var parts2: Array[PixelPart] = _parts_of([a, b])
 	var out2: Array[PixelPart] = PixelKitRuinsOverlap.de_overlap(parts2)
 	var t2: float = parts2[1].tilt
-	TestFixtures.check(res, "T22 case 2 keeps both", out2.size() == 2, "kept %d" % out2.size())
-	TestFixtures.check(res, "T22 case 2 settles with tilt", absf(t2 - 0.1897906171230793) <= 1e-12, str(t2))
-	TestFixtures.check(res, "T22 case 2 is step 13", absf(t2 - pow(0.88, 13.0)) <= 1e-12, str(t2))
+	TestFixtures.check(res, "de_overlap case 2 keeps both", out2.size() == 2, "kept %d" % out2.size())
+	TestFixtures.check(res, "de_overlap case 2 settles with tilt", absf(t2 - 0.1897906171230793) <= 1e-12, str(t2))
+	TestFixtures.check(res, "de_overlap case 2 is step 13", absf(t2 - pow(0.88, 13.0)) <= 1e-12, str(t2))
 
-static func _t23(res: Dictionary) -> void:
+static func _ring_heights(res: Dictionary) -> void:
 	var parts: Array[PixelPart] = PixelKitRuins.build(&"cy_b10").parts
 	var want: Array[float] = [5.739469, 3.794936, 4.593266, 3.108787, 3.939228, 4.67923]
 	var got: Array[String] = []
@@ -166,12 +140,11 @@ static func _t23(res: Dictionary) -> void:
 		if parts.size() > 1 + i:
 			got.append(str(parts[1 + i].h))
 			ok = ok and absf(parts[1 + i].h - want[i]) <= 5e-6
-	TestFixtures.check(res, "T23 cy_b10 ring heights", ok, ", ".join(got))
+	TestFixtures.check(res, "cy_b10 ring heights", ok, ", ".join(got))
 
-static func _t24(res: Dictionary) -> void:
-	var src: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCATTER_PATH))
+static func _cyf_weights(res: Dictionary, src: Variant) -> void:
 	if not (src is Dictionary) or not (src as Dictionary).has("CYF"):
-		TestFixtures.check(res, "T24 CYF loads", false, "missing CYF in " + SCATTER_PATH)
+		TestFixtures.check(res, "CYF loads", false, "missing CYF in " + SCATTER_PATH)
 		return
 	var tot: float = 0.0
 	var sb: float = 0.0
@@ -183,11 +156,11 @@ static func _t24(res: Dictionary) -> void:
 			sb += w
 		elif String(row[0]).begins_with("cy_s"):
 			ss += w
-	TestFixtures.check(res, "T24 CYF tot 25.75", _same(tot, 25.75), str(tot))
-	TestFixtures.check(res, "T24 cy_b weights 9.0", _same(sb, 9.0), str(sb))
-	TestFixtures.check(res, "T24 cy_s weights 6.75", _same(ss, 6.75), str(ss))
+	TestFixtures.check(res, "CYF tot 25.75", _same(tot, 25.75), str(tot))
+	TestFixtures.check(res, "cy_b weights 9.0", _same(sb, 9.0), str(sb))
+	TestFixtures.check(res, "cy_s weights 6.75", _same(ss, 6.75), str(ss))
 
-static func _t25(res: Dictionary, models: Dictionary) -> void:
+static func _build_matches_models(res: Dictionary, models: Dictionary) -> void:
 	var bad: Array[String] = []
 	var count: int = 0
 	for id: StringName in PixelKitRuins.IDS:
@@ -203,13 +176,12 @@ static func _t25(res: Dictionary, models: Dictionary) -> void:
 		var why: String = _parts_diff(String(id), want["parts"], m.parts)
 		if not why.is_empty():
 			bad.append(why)
-	_flag(res, "T25 build equals models.json", bad, count)
-	TestFixtures.check(res, "T25 44 ruin ids", count == 44, str(count))
+	_flag(res, "build equals models.json", bad, count)
+	TestFixtures.check(res, "44 ruin ids", count == 44, str(count))
 
 #Posed sunken variants: same W, D and part count, pose inside SUNKEN tilt and pitch, pivot at the kit centre.
-static func _t_posed(res: Dictionary) -> void:
-	var d2: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://Art/Map/Source/map-scatter.json"))
-	var sk: Dictionary = (d2 as Dictionary).get("SUNKEN", {}) if d2 is Dictionary else {}
+static func _t_posed(res: Dictionary, src: Variant) -> void:
+	var sk: Dictionary = (src as Dictionary).get("SUNKEN", {}) if src is Dictionary else {}
 	var bad: Array[String] = []
 	var ids: PackedStringArray = BakeSunken.kit_ids({"SUNKEN": sk})
 	for base: String in ids:
@@ -231,19 +203,19 @@ static func _t_posed(res: Dictionary) -> void:
 						or p.pivot != Vector3(m.W / 2.0, 0.0, m.D / 2.0) or p.y != q.y or p.h != q.h:
 					bad.append("%s part %d" % [pid, i])
 					break
-	_flag(res, "T28 posed sunken variants", bad, ids.size() * PixelKitRuins.POSES)
-	TestFixtures.check(res, "T28 34 sunken kits", ids.size() == 34, str(ids.size()))
+	_flag(res, "posed sunken variants", bad, ids.size() * PixelKitRuins.POSES)
+	TestFixtures.check(res, "34 sunken kits", ids.size() == 34, str(ids.size()))
 
-static func _t26(res: Dictionary, raw: Dictionary, models: Dictionary) -> void:
+static func _de_overlap_matches(res: Dictionary, raw: Dictionary, models: Dictionary) -> void:
 	var bad: Array[String] = []
 	for id: String in raw:
 		var kept: Array[PixelPart] = PixelKitRuinsOverlap.de_overlap(_parts_of(raw[id]))
 		var why: String = _parts_diff(id, models[id]["parts"], kept)
 		if not why.is_empty():
 			bad.append(why)
-	_flag(res, "T26 de_overlap of ruins_raw equals models.json", bad, raw.size())
+	_flag(res, "de_overlap of ruins_raw equals models.json", bad, raw.size())
 
-static func _t27(res: Dictionary) -> void:
+static func _posts_reach_planks(res: Dictionary) -> void:
 	var parts: Array[PixelPart] = PixelKitRuins.build(&"cy_b19").parts
 	var bad: Array[String] = []
 	var posts: int = 0
@@ -259,4 +231,4 @@ static func _t27(res: Dictionary) -> void:
 			bad.append("post (%s, %s) top %s" % [str(p.x), str(p.z), str(p.y + p.h)])
 	if posts != 4:
 		bad.append("%d posts found" % posts)
-	_flag(res, "T27 cy_b19 posts reach the planks", bad, 4)
+	_flag(res, "cy_b19 posts reach the planks", bad, 4)

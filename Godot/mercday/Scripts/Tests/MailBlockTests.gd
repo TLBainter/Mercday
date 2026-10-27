@@ -1,12 +1,10 @@
 class_name MailBlockTests
 
-#Mail blocks and the sender card on a MailReader: tests 40, 46 and 51, the client opinion lock, the reader's own
+#Mail blocks and the sender card on a MailReader, the client opinion lock, the reader's own
 #answer path, the bill chip repaint and every authored row inside the reader at 1280 x 720. Run under gui-mail-tests.
 
 const READER_SCENE: PackedScene = preload("res://Scenes/GUI/Mail/MailReader.tscn")
 const RENT_RAISE: int = 650
-const VAC_START: int = 50
-const VAC_DAYS: int = 3
 
 
 static func run(res: Dictionary, host: Node) -> void:
@@ -25,28 +23,11 @@ static func _reader(host: Node, compact: bool) -> MailReader:
 	return reader
 
 
-static func _blocks_of(reader: MailReader) -> Array[MailBlock]:
-	var out: Array[MailBlock] = []
-	for kid: Node in reader.thread_box.get_children():
-		if kid is MailBlock:
-			out.append(kid as MailBlock)
-	return out
-
-
-#A PENDING request of the first merc on the book, VAC_START days out.
-static func _request() -> VacationRequest:
-	var req: VacationRequest = GuiVacationTests._row(GameState.mercs[0].merc_uid, GameState.day() + VAC_START,
-		VAC_DAYS, VacationRequest.State.PENDING)
-	BenefitsManager.book.rows.append(req)
-	return req
-
-
 static func _case_blocks(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_with([GuiMailTests._cells("B9", "landlord", {"Folder": "Bills", "Bill Id": "rent",
+	MailFixtures.boot_quiet([MailFixtures.cells("B9", "landlord", {"Folder": "Bills", "Bill Id": "rent",
 		"Amount": str(RENT_RAISE), "Due": "14"})])
-	MailCenter._due.clear()
 	if GameState.mercs.is_empty():
-		TestFixtures.check(res, "40 MailReader instances BillBlock and VacationRequestBlock", false, "no merc")
+		TestFixtures.check(res, "MailReader instances BillBlock and VacationRequestBlock", false, "no merc")
 		return
 	var reader: MailReader = await _reader(host, false)
 	var days: Array[int] = []
@@ -54,20 +35,20 @@ static func _case_blocks(res: Dictionary, host: Node) -> void:
 	GameState.open_calendar_requested.connect(listen)
 	var bill: MailInstance = MailCenter.deliver(&"B1")
 	reader.show_mail(bill.id)
-	var bill_blocks: Array[MailBlock] = _blocks_of(reader)
+	var bill_blocks: Array[MailBlock] = MailFixtures.blocks_of(reader)
 	var bill_link: bool = not bill_blocks.is_empty() and bill_blocks[0].calendar_link.visible
 	if bill_blocks.size() == 1 and bill_blocks[0] is BillBlock:
 		_check_bill(res, bill_blocks[0] as BillBlock)
 		bill_blocks[0].calendar_link.pressed.emit()
-	var req: VacationRequest = _request()
+	var req: VacationRequest = MailFixtures.request()
 	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", req)
 	var nudge: MailInstance = MailCenter.deliver(MailCatalog.VAC_REMIND, ask.id, req)
 	reader.show_mail(nudge.id)
-	var thread: Array[MailBlock] = _blocks_of(reader)
+	var thread: Array[MailBlock] = MailFixtures.blocks_of(reader)
 	reader.compact = true
 	reader.show_mail(nudge.id)
-	var compact: Array[MailBlock] = _blocks_of(reader)
-	TestFixtures.check(res, "40 MailReader instances BillBlock for a bill and VacationRequestBlock for each request mail",
+	var compact: Array[MailBlock] = MailFixtures.blocks_of(reader)
+	TestFixtures.check(res, "MailReader instances BillBlock for a bill and VacationRequestBlock for each request mail",
 		bill_blocks.size() == 1 and bill_blocks[0] is BillBlock and bill_blocks[0].mail == bill
 		and thread.size() == 2 and thread.all(func(b: MailBlock) -> bool: return b is VacationRequestBlock)
 		and thread[0].mail == ask and thread[1].mail == nudge and compact.size() == 1 and compact[0].mail == nudge,
@@ -79,11 +60,11 @@ static func _case_blocks(res: Dictionary, host: Node) -> void:
 	GameState.open_calendar_requested.disconnect(listen)
 	_close_calendars(host)
 	var want: Array[int] = [bill.bill.due_day, req.start_day]
-	TestFixtures.check(res, "46 View in Calendar on BillBlock and VacationRequestBlock emits open_calendar_requested",
+	TestFixtures.check(res, "View in Calendar on BillBlock and VacationRequestBlock emits open_calendar_requested",
 		days == want and bill_link and vac_link, "days %s want %s links %s %s" % [days, want, bill_link, vac_link])
 	var notice: MailInstance = MailCenter.deliver(&"I1")
 	reader.show_mail(notice.id)
-	var auto: Array[MailBlock] = _blocks_of(reader)
+	var auto: Array[MailBlock] = MailFixtures.blocks_of(reader)
 	var auto_text: String = (auto[0] as BillBlock).status_label.text if auto.size() == 1 and auto[0] is BillBlock else ""
 	TestFixtures.check(res, "an AUTO bill block reads Auto-paid", notice.bill != null
 		and notice.bill.status == Bill.Status.AUTO and auto_text == "Auto-paid", "status text '%s'" % auto_text)
@@ -120,7 +101,7 @@ static func _check_vacation(res: Dictionary, vac: VacationRequestBlock, req: Vac
 		"'%s' '%s' '%s' '%s'" % [vac.merc_label.text, vac.span_label.text, vac.left_label.text, vac.state_label.text])
 
 
-#Item 4: a later mail of the same bill thread replaces the shared amount; the earlier mail's chip follows.
+#A later mail of the same bill thread replaces the shared amount; the earlier mail's chip follows.
 static func _check_chip_repaint(res: Dictionary, host: Node, reader: MailReader, bill: MailInstance) -> void:
 	reader.show_mail(bill.id)
 	var before: Array[BevelButton] = reader.options.buttons()
@@ -136,13 +117,12 @@ static func _check_chip_repaint(res: Dictionary, host: Node, reader: MailReader,
 
 
 static func _case_card(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_with([])
-	MailCenter._due.clear()
+	MailFixtures.boot_quiet([])
 	if GameState.mercs.is_empty():
-		TestFixtures.check(res, "51 SenderCard for a merc sender", false, "no merc")
+		TestFixtures.check(res, "SenderCard for a merc sender", false, "no merc")
 		return
 	var reader: MailReader = await _reader(host, false)
-	var req: VacationRequest = _request()
+	var req: VacationRequest = MailFixtures.request()
 	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", req)
 	var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
 	reader.show_mail(ask.id)
@@ -151,10 +131,10 @@ static func _case_card(res: Dictionary, host: Node) -> void:
 	var card: SenderCard = reader.sender_card
 	var want: Array[String] = [SenderCard.LEVEL_TEXT % ExperienceSystem.current_level(merc),
 		GuiTypes.merc_status_text(int(GameState.merc_status(merc)["status"])),
-		SenderCard.LEFT_TEXT % BenefitsManager.vacation_days_left(merc.merc_uid),
+		VacationRequestBlock.LEFT_TEXT % BenefitsManager.vacation_days_left(merc.merc_uid),
 		"Guild Opinion: requires Mercday Enterprise"]
 	var buttons: Array[Node] = card.find_children("*", "BaseButton", true, false)
-	TestFixtures.check(res, "51 SenderCard for a merc shows level, status, days left and Guild Opinion locked as text",
+	TestFixtures.check(res, "SenderCard for a merc shows level, status, days left and Guild Opinion locked as text",
 		card.visible and card.title_label.text == merc.merc_name and card.row_texts() == want and buttons.is_empty(),
 		"rows %s buttons %d" % [card.row_texts(), buttons.size()])
 	reader.from_label.mouse_exited.emit()
@@ -177,7 +157,7 @@ static func _case_card(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
-#M4 late item 7: an open card follows show_mail to the new sender; no mail hides it.
+#An open card follows show_mail to the new sender; no mail hides it.
 static func _check_follow(res: Dictionary, reader: MailReader, ask: MailInstance, merc: MercenaryData) -> void:
 	var card: SenderCard = reader.sender_card
 	var was_open: bool = card.visible and card.title_label.text != merc.merc_name
@@ -189,7 +169,7 @@ static func _check_follow(res: Dictionary, reader: MailReader, ask: MailInstance
 		% [was_open, followed, card.title_label.text, card.visible])
 
 
-#M4 late item 5: on Enterprise a lock with an upgrade names that upgrade, not the plan the guild already has.
+#On Enterprise a lock with an upgrade names that upgrade, not the plan the guild already has.
 static func _check_upgrade_locks(res: Dictionary, reader: MailReader, ask: MailInstance, client_id: StringName) -> void:
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	var card: SenderCard = reader.sender_card
@@ -208,16 +188,16 @@ static func _check_upgrade_locks(res: Dictionary, reader: MailReader, ask: MailI
 		and not merc_lock.contains("Mercday"), "client '%s' merc '%s'" % [client_lock, merc_lock])
 
 
-#M4 late item 6: a Mail Senders row has no opinion or lock row on any plan; a blank Km prints no distance.
+#A Mail Senders row has no opinion or lock row on any plan; a blank Km prints no distance.
 static func _check_mail_senders(res: Dictionary, card: SenderCard) -> void:
-	var mercday: Object = MailCatalog.sender("mercday")
+	var mercday: Object = MailSenders.sender("mercday")
 	SubscriptionManager.reset()
 	card.set_sender(mercday)
 	var free_rows: Array[String] = card.row_texts()
 	SubscriptionManager.max_out()
 	card.set_sender(mercday)
 	var max_rows: Array[String] = card.row_texts()
-	var healer: ClientData = MailCatalog.sender("healer") as ClientData
+	var healer: ClientData = MailSenders.sender("healer") as ClientData
 	card.set_sender(healer)
 	var healer_rows: Array[String] = card.row_texts()
 	var no_km: bool = free_rows.all(func(row: String) -> bool: return not row.contains("km"))
@@ -238,7 +218,7 @@ static func _check_mail_senders(res: Dictionary, card: SenderCard) -> void:
 
 static func _check_client_card(res: Dictionary, reader: MailReader) -> void:
 	var mail: MailInstance = MailCenter.deliver(&"I2")
-	var client: ClientData = MailCatalog.sender(mail.sender_id) as ClientData
+	var client: ClientData = MailSenders.sender(mail.sender_id) as ClientData
 	reader.show_mail(mail.id)
 	SubscriptionManager.reset()
 	reader.show_sender_card()
@@ -260,17 +240,16 @@ static func _check_client_card(res: Dictionary, reader: MailReader) -> void:
 		"locked %s open %s" % [locked, open])
 
 
-#Late item 5: a reader alone answers through MailCenter itself.
+#A reader alone answers through MailCenter itself.
 static func _case_answer(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_with([])
-	MailCenter._due.clear()
+	MailFixtures.boot_quiet([])
 	var reader: MailReader = await _reader(host, true)
 	var bill: MailInstance = MailCenter.deliver(&"B1")
 	reader.show_mail(bill.id)
 	var shown: bool = reader.options.visible and not reader.options.buttons().is_empty()
 	var first: int = reader.options.indices()[0] if shown else -2
 	if shown:
-		await MailViewTests._press(host, reader.options.buttons()[0])
+		await MailFixtures.press(host, reader.options.buttons()[0])
 	reader.show_mail(bill.id)
 	TestFixtures.check(res, "a compact MailReader alone answers with the pressed option and then shows its reply row",
 		shown and bill.choice == first and not reader.options.visible and reader.reply_row(bill) != null,
@@ -279,14 +258,10 @@ static func _case_answer(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
-#Late item 6b: every authored row a test can deliver fits inside the reader with no clipped text.
+#Every authored row a test can deliver fits inside the reader with no clipped text.
 static func _case_authored(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_real()
-	MailCenter._due.clear()
-	var hud: GameHUD = GuiHudTests.spawn_hud(host)
-	await host.get_tree().process_frame
-	hud.open_viewer(&"mail")
-	await host.get_tree().process_frame
+	MailFixtures.boot_real()
+	var hud: GameHUD = await MailFixtures.open_view(host)
 	var view: MailViewer = hud.popup().current() as MailViewer
 	var ids: Array = MailCatalog._rows.keys()
 	ids.sort()
@@ -294,31 +269,31 @@ static func _case_authored(res: Dictionary, host: Node) -> void:
 	var skipped: Array[String] = []
 	var shown: int = 0
 	for id: StringName in ids:
-		var req: VacationRequest = _request() if String(id).begins_with("R1") and not GameState.mercs.is_empty() else null
+		var vac: bool = String(id).begins_with("R1") and not GameState.mercs.is_empty()
+		var req: VacationRequest = MailFixtures.request() if vac else null
 		var mail: MailInstance = MailCenter.deliver(id, &"", req) if view != null else null
 		if mail == null:
 			skipped.append(String(id))
 			continue
 		view.select_mail(mail.id)
-		await host.get_tree().process_frame
-		await host.get_tree().process_frame
+		await TestFixtures.frames(host, 2)
 		shown += 1
 		var miss: String = _miss(view.reader, mail)
 		if miss != "":
 			misses.append("%s: %s" % [id, miss])
 	TestFixtures.check(res, "every authored mail row fits inside the reader at 1280 x 720 with no clipped text",
 		view != null and shown > 0 and misses.is_empty(), "shown %d skipped %s misses %s" % [shown, skipped, misses])
-	await MailViewTests._close(host, hud)
+	await MailFixtures.close_view(host, hud)
 
 
 static func _miss(reader: MailReader, mail: MailInstance) -> String:
-	var spill: String = GuiFrameTests._outside(reader, reader, reader.get_global_rect())
+	var spill: String = GuiFrameTests.outside(reader, reader, reader.get_global_rect())
 	if spill != "":
 		return spill
-	var clipped: String = MailViewTests._clipped(reader, reader)
+	var clipped: String = MailFixtures.clipped(reader, reader)
 	if clipped != "":
 		return clipped
 	var want: int = 0 if mail.kind() == MailInstance.KIND_PLAIN else 1
-	if _blocks_of(reader).size() != want:
-		return "%d blocks for kind %s" % [_blocks_of(reader).size(), mail.kind()]
+	if MailFixtures.blocks_of(reader).size() != want:
+		return "%d blocks for kind %s" % [MailFixtures.blocks_of(reader).size(), mail.kind()]
 	return ""

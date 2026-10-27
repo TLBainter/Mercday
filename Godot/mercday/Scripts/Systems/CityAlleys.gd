@@ -97,10 +97,10 @@ static func _rings(area: BattlefieldArea) -> Array[Dictionary]:
 #The cells exactly d Paces from rect, in row then column order.
 static func _band(area: BattlefieldArea, rect: Rect2i, d: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var outer: Rect2i = rect.grow(d)
+	var outer: Rect2i = CityGrid.clip(area, rect.grow(d))
 	var inner: Rect2i = rect.grow(d - 1)
-	for y: int in range(maxi(outer.position.y, 0), mini(outer.end.y, area.length)):
-		for x: int in range(maxi(outer.position.x, 0), mini(outer.end.x, area.width)):
+	for y: int in range(outer.position.y, outer.end.y):
+		for x: int in range(outer.position.x, outer.end.x):
 			if inner.has_point(Vector2i(x, y)):
 				continue
 			out.append(Vector2i(x, y))

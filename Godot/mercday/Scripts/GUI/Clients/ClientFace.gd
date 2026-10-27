@@ -28,5 +28,5 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	custom_minimum_size = Vector2(face_size, face_size)
-	fill.texture = ClientGlyphs.hatch(face_size, band)
+	fill.texture = GuiGlyphs.hatch(GuiColors.BLUE_LO, GuiColors.ROW_FILL, band, Vector2i(face_size, face_size))
 	frame.add_theme_stylebox_override(&"panel", GuiStyle.flat(GuiColors.CLEAR, frame_px, GuiColors.BLUE_HI))

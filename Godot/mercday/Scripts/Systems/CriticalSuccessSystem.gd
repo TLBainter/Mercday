@@ -45,9 +45,10 @@ static func build_option_pool(result: Dictionary, merc: MercenaryData, check_def
 				continue
 		elif not formula.contains(formula_req):
 			continue
-		if entry["frequency"] == "Once" and (merc.acquired_critical_successes.has(_once_key(entry))
-				or _is_pending(merc, _once_key(entry))):
-			continue
+		if entry["frequency"] == "Once":
+			var once_key := _once_key(entry)
+			if merc.acquired_critical_successes.has(once_key) or _is_pending(merc, once_key):
+				continue
 		if not _is_effect_feasible(merc, entry["effect_dsl"], check_def):
 			continue
 		pool.append(entry)
@@ -170,12 +171,13 @@ static func _apply_critical_effect(merc: MercenaryData, dsl: String, weapon: Wea
 			var op: float = 1.0 if val_str.begins_with("+") else -1.0
 			var amount: float = float(val_str.substr(1)) * op
 			var label: String = stat_key.replace("_", " ").capitalize()
+			var shown := String.num(amount, 4).rstrip("0").rstrip(".")
 			if is_pct:
 				#A percent reward is a percent of the computed value, never flat points.
 				StatCalculator.add_percent(merc, stat_key, amount / 100.0)
-				return "+%s%% %s" % [String.num(amount, 4).rstrip("0").rstrip("."), label]
+				return "+%s%% %s" % [shown, label]
 			StatCalculator.add_flat(merc, stat_key, amount)
-			return "+%s %s" % [String.num(amount, 4).rstrip("0").rstrip("."), label]
+			return "+%s %s" % [shown, label]
 	elif dsl.begins_with("grant:random:circumstance:"):
 		var parts: PackedStringArray = dsl.split(":")
 		if parts.size() == 5:

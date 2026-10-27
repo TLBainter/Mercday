@@ -18,7 +18,16 @@ static func merc_to_string(merc: MercenaryData) -> String:
 	lines.append(sep)
 	lines.append("  %s" % merc.merc_name.to_upper())
 	lines.append(sep)
+	_identity(merc, lines)
+	_equipment(merc, lines)
+	_traits(merc, lines)
+	_stats(merc, lines)
+	lines.append(sep)
+	lines.append("")
+	return "\n".join(lines)
 
+
+static func _identity(merc: MercenaryData, lines: Array[String]) -> void:
 	var loc_line := "(none)"
 	if merc.starting_location:
 		var loc := merc.starting_location
@@ -30,7 +39,10 @@ static func merc_to_string(merc: MercenaryData) -> String:
 		]
 	lines.append("Location:     %s" % loc_line)
 	if merc.is_hybrid:
-		lines.append("Ancestry:     %s / %s" % [merc.ancestry.ancestry_name, merc.recessive_ancestry.ancestry_name])
+		lines.append("Ancestry:     %s / %s" % [
+			(merc.ancestry.ancestry_name if merc.ancestry else "(none)"),
+			(merc.recessive_ancestry.ancestry_name if merc.recessive_ancestry else "(none)")
+		])
 		lines.append("Bloodline:    %s / %s" % [
 			(merc.bloodline.ancestry_name if merc.bloodline else "Core"),
 			(merc.recessive_bloodline.ancestry_name if merc.recessive_bloodline else "Core")
@@ -53,9 +65,11 @@ static func merc_to_string(merc: MercenaryData) -> String:
 	lines.append("Knowledges:   %s" % _name_list(merc.knowledges, "utility_name", ", "))
 	lines.append("Tools:        %s" % _name_list(merc.tools, "utility_name", ", "))
 	lines.append("Lifepath:     %s" % _name_list(merc.lifepaths, "event_name", ", "))
-	lines.append("Level Ups:    %s" % LevelUpSystem.summary(merc))
-	lines.append("Skill Points: %s" % LevelUpSystem.counters(merc))
+	lines.append("Level Ups:    %s" % TestFixtures.level_up_summary(merc))
+	lines.append("Skill Points: %s" % TestFixtures.level_up_counters(merc))
 
+
+static func _equipment(merc: MercenaryData, lines: Array[String]) -> void:
 	lines.append("====EQUIPMENT====")
 
 	var armor_str := "(none)"
@@ -100,11 +114,13 @@ static func merc_to_string(merc: MercenaryData) -> String:
 	lines.append("Weight:       %s" % Encumbrance.detail_text(merc))
 
 	var item_parts: Array[String] = []
-	for item in merc.items:
+	for item: Variant in merc.items:
 		if item is Dictionary:
 			item_parts.append(item.get("item_name", "?") as String)
 	lines.append("Items:        %s" % (", ".join(item_parts) if not item_parts.is_empty() else "(none)"))
 
+
+static func _traits(merc: MercenaryData, lines: Array[String]) -> void:
 	lines.append("Tradition:    %s" % (merc.tradition.tradition_name if merc.tradition else "(none)"))
 
 	lines.append("Perks:        %s" % _name_list(merc.perks, "trait_name", " | "))
@@ -120,6 +136,8 @@ static func merc_to_string(merc: MercenaryData) -> String:
 
 	lines.append("Descriptors:  %s" % _name_list(merc.descriptors, "trait_name", " | "))
 
+
+static func _stats(merc: MercenaryData, lines: Array[String]) -> void:
 	lines.append("")
 	lines.append("======== STATS ===========================")
 	var hp_now: int = maxi(0, merc.current_hp)
@@ -133,21 +151,17 @@ static func merc_to_string(merc: MercenaryData) -> String:
 	for stat_def: Dictionary in DataManager.stat_definitions:
 		var var_name: String = stat_def["var_name"]
 		var stat_type: String = stat_def["type"]
-		var raw_val = merc.stats.get(var_name, 0)
+		var raw_val: Variant = merc.stats.get(var_name, 0)
 		var label: String = stat_def["stat"]
 
 		match stat_type:
 			"core":
-				var raw_max = merc.stats.get("max_" + var_name, 0)
+				var raw_max: Variant = merc.stats.get("max_" + var_name, 0)
 				lines.append((label + ":").rpad(30) + " " + fmt_val(raw_val) + " / " + fmt_val(raw_max))
 			"boolean":
 				lines.append((label + ":").rpad(30) + " " + ("TRUE" if float(raw_val) > 0.0 else "FALSE"))
 			_:
 				lines.append((label + ":").rpad(30) + " " + fmt_val(raw_val))
-
-	lines.append(sep)
-	lines.append("")
-	return "\n".join(lines)
 
 
 static func _excess_note(pool: int) -> String:
@@ -185,7 +199,7 @@ static func fmt(value: float) -> String:
 	return s.left(dot).lpad(3, "0") + s.substr(dot)
 
 
-static func fmt_val(val) -> String:
+static func fmt_val(val: Variant) -> String:
 	if val is int:
 		if val < 0:
 			return "-" + str(-val).lpad(3, "0")

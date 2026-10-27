@@ -86,6 +86,8 @@ func _ensure_grid() -> void:
 	grid.add_theme_constant_override(&"separation", GAP)
 	add_child(grid)
 	badge = BADGE_SCENE.instantiate() as PanelContainer
+	#The badge's XP tip hides itself only when its non-tool script runs; the editor shows it and it swells the badge.
+	(badge.get_node(^"Tip") as Control).hide()
 	_badge_box = badge.get(&"theme_override_styles/panel") as StyleBoxFlat
 	badge.custom_minimum_size = Vector2(BADGE_WIDTH, 0.0)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER

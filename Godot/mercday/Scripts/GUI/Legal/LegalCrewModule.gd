@@ -8,7 +8,6 @@ const TOOLTIP_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/CrewToolt
 const PORTRAIT_PX: int = 48
 const COLUMN_WIDTH: int = 72
 const BOX_RING_WIDTH: int = 2
-const DEFAULT_FIT: float = 2.5
 const EMPTY_TEXT: String = "No mercs on record."
 
 var caption: String = "Crew":
@@ -77,19 +76,13 @@ func hover(i: int) -> void:
 	if holder == null or tooltip == null:
 		return
 	tooltip.set_member(BenefitsManager.view_of(member_uid(i)), member_role(i),
-		_fit_of(member_uid(i)))
+		LegalStyle.fit_of(member_uid(i)))
 	tooltip.show_at(holder)
 
 
 func unhover() -> void:
 	if tooltip != null:
 		tooltip.hide_tip()
-
-
-func press_member(i: int) -> void:
-	var holder: Button = _holder(i) as Button
-	if holder != null:
-		holder.pressed.emit()
 
 
 func _holder(i: int) -> Control:
@@ -171,10 +164,3 @@ func _make_column(i: int) -> Control:
 	holder.mouse_entered.connect(hover.bind(i))
 	holder.mouse_exited.connect(unhover)
 	return holder
-
-
-#The design names no match source for a legal case, so the finance fit stands in for the stars.
-func _fit_of(uid: int) -> float:
-	if GameState.merc_by_uid(uid) == null:
-		return DEFAULT_FIT
-	return FinanceManager.merc_fit(uid)

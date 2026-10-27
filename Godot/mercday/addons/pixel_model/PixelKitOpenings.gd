@@ -9,7 +9,7 @@ class_name PixelKitOpenings extends RefCounted
 const WIN: Dictionary = {
 	&"wall_window": {"tile": Vector2i(4, 5), "cells": [Rect2i(1, 1, 2, 2)], "phase": true, "plain": Rect2i(0, 1, 1, 1)},
 	&"pise_wall": {"tile": Vector2i(8, 5), "cells": [Rect2i(1, 1, 1, 2), Rect2i(5, 1, 1, 2)], "phase": true,
-		"plain": Rect2i(3, 3, 1, 1)},
+		"plain": PixelAtlas.PISE_SUB},
 	&"brick_red": {"tile": Vector2i(4, 8), "cells": [Rect2i(1, 3, 2, 2)], "phase": true, "plain": Rect2i(1, 5, 1, 1)},
 	&"minaret_sebka": {"tile": Vector2i(3, 12), "cells": [Rect2i(1, 9, 1, 2)], "phase": true, "plain": Rect2i(1, 8, 1, 1)},
 	&"strip_window": {"tile": Vector2i(4, 4), "cells": [Rect2i(0, 1, 4, 2)], "phase": false, "plain": Rect2i(0, 0, 1, 1)},
@@ -301,5 +301,5 @@ static func _rotated(p: PixelPart) -> bool:
 
 static func _set_extra(p: PixelPart, key: String, v: Variant) -> void:
 	p.extra[key] = v
-	if not p.js_keys.is_empty() and not p.js_keys.has(key):
-		p.js_keys.append(key)
+	if not p.js_keys.is_empty():
+		PixelKitHelpers.add_keys(p, [key])

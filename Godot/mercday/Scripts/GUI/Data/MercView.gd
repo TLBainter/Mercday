@@ -2,12 +2,12 @@ class_name MercView extends RefCounted
 
 #Everything the Merc Viewer, the lists and the Dispatch Window read about one merc, flattened off
 #MercenaryData so no scene walks the engine resources. Rebuilt by GameState.refresh_views().
-#Sample rows fill only the design prototype fields and leave merc null. Beside the flat traits names the
+#Sample rows fill only the sample_data.json fields and leave merc null. Beside the flat traits names the
 #viewer tabs read perks, drawbacks, descriptors and skills, and the overview reads the lifepath chips.
 
 #Relationship thresholds, low to high; the face is the index of the highest one reached.
 const FACE_THRESHOLDS: Array[int] = [0, 3, 5, 8, 10]
-#A pair that never served together reads as the middle face (G9).
+#A pair that never served together reads as the middle face.
 const NEUTRAL_RELATION: int = 5
 
 const ATTRIBUTE_KEYS: Array[String] = ["cognition", "dexterity", "vigor", "wile"]
@@ -22,7 +22,7 @@ var age_group: String = ""
 var appearance_seed: int = 0
 #The merc's rolled look (shared reference); null falls back to appearance_seed.
 var appearance: CharacterAppearance = null
-#PLACEHOLDER: no roster criminality record exists, so an employed merc reads blank; an
+#No roster criminality record exists, so an employed merc reads blank; an
 #applicant carries the value the hiring pool drew.
 var criminality: String = ""
 #The lineage of a view with no engine merc behind it: an applicant carries one of each.
@@ -45,20 +45,20 @@ var ep_max: int = 0
 var mp: int = 0
 var mp_max: int = 0
 var xp: int = 0
-#Attribute key -> {"current": int, "max": int}; the maximum only shows in the tooltip (Q16).
+#Attribute key -> {"current": int, "max": int}; the maximum only shows in the tooltip.
 var attributes: Dictionary = {}
 var traits: Array[String] = []
 #{"name", "description", "category", "acquired"}; acquired names the lifepath event that gave it, else "".
 var perks: Array[Dictionary] = []
 var drawbacks: Array[Dictionary] = []
 var descriptors: Array[Dictionary] = []
-#Placeholder until a skills system exists; always empty today.
+#Always empty; no skills system exists.
 var skills: Array[Dictionary] = []
 #{"name", "description", "kind"} in lifepath order, at most LifepathProgression.MAX_EVENTS.
 var lifepaths: Array[Dictionary] = []
-#{"name", "times_used", "description"}; times_used reads merc.action_uses, the description is blank (Q19).
+#{"name", "times_used", "description"}; times_used reads merc.action_uses, the description is blank.
 var actions: Array[Dictionary] = []
-#{"slot": String, "name": String, "kind": String} in the Q18 order.
+#{"slot": String, "name": String, "kind": String}: Armor, the two hands, Carried, then Quiver.
 var equipment: Array[Dictionary] = []
 var weight: float = 0.0
 var weight_limit: float = 0.0
@@ -232,6 +232,10 @@ func face_for(other_uid: int) -> int:
 
 func status_text() -> String:
 	return GuiTypes.merc_status_text(status)
+
+
+func status_minutes() -> int:
+	return int(round(status_time_left_hours * 60.0))
 
 
 func tradition_color() -> Color:

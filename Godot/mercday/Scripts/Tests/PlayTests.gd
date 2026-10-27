@@ -131,7 +131,7 @@ static func _saved_names() -> Array[String]:
 	return out
 
 
-#An auto-play run writes no contract file, while the other _run_saved callers still save one (#704).
+#An auto-play run writes no contract file, while the other _run_saved callers still save one.
 static func _case_no_save(res: Dictionary) -> void:
 	var config: ContractConfig = ContractLibrary.config()
 	var kept_flag: bool = config.save_generated_contracts

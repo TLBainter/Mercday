@@ -44,10 +44,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(11)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game(11)
 	SubscriptionManager.max_out()
 	GuiFrameStack.clear()
 
@@ -66,7 +63,7 @@ static func _record(level: int, fanfare: bool, spec: Dictionary) -> Dictionary:
 	for text: String in spec.get("notes", []) as Array:
 		GainRecord.note(merc, text)
 	GainRecord.close(merc)
-	return merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+	return TestFixtures.first_gain(merc)
 
 
 #One stat change, the row every fanfare record carries.
@@ -423,7 +420,7 @@ static func _case_locked_row(res: Dictionary, host: Node) -> void:
 		not carried.contains("37") and not carried.contains("38"), carried.substr(0, 120))
 	var gate: FeatureLock = dialog.row_lock(MercLocks.K_WILE)
 	var copy: String = "" if gate == null else " ".join(gate.copy_lines())
-	TestFixtures.check(res, "the locked row's own lock carries the copy the notice used to carry",
+	TestFixtures.check(res, "the locked row's own lock carries the upgrade copy",
 		gate != null and copy.contains(MercLocks.feature_of(MercLocks.K_WILE)), copy)
 	await _drop(host, dialog)
 	SubscriptionManager.max_out()
@@ -538,7 +535,7 @@ static func _long(word: String) -> String:
 
 
 #Pro and Enterprise locks look the same on the row, so the copy is what names the plan. The row's
-#own lock carries it now that the notice is gone.
+#own lock carries it.
 static func _case_lock_copy(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.reset()
 	SubscriptionManager.set_entitlements({MercLocks.K_WILE: false})

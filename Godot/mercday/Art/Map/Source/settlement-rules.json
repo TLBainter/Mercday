@@ -1,5 +1,5 @@
 {
- "description": "MercSettlements config (map-settlements.js). TIERS = size rules, STYLES = per-style kit weights + landmarks + small (infill), RULES = per-kit zone weights / street / max (missing → inner 1, outer 1, any), NATION_STYLE = nation → style (Cyfrolaef none), MIN_BUILD / GROW = minimum size + growth steps, STN = train-station rule, DOCKS = dock rules.",
+ "description": "MercSettlements config (map-settlements.js). TIERS = size rules, STYLES = per-style kit weights + landmarks + small (infill), RULES = per-kit zone weights / street / max (missing -> inner 1, outer 1, any), NATION_STYLE = nation -> style (Cyfrolaef none), MIN_BUILD / GROW = minimum size + growth steps, STN = train-station rule, DOCKS = dock rules.",
  "TIERS": {
   "city": {
    "radius": 46,

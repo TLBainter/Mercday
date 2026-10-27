@@ -33,10 +33,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(11)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game(11)
 	SubscriptionManager.max_out()
 
 
@@ -190,7 +187,7 @@ static func _case_dialog_chrome(res: Dictionary, host: Node) -> void:
 	var dim: StyleBoxFlat = dialog.backdrop.get_theme_stylebox("panel") as StyleBoxFlat
 	TestFixtures.check(res, "the backdrop dims the screen behind the box",
 		dim != null and dim.bg_color.a >= 0.69
-			and dim.bg_color.is_equal_approx(Color(6.0 / 255.0, 10.0 / 255.0, 20.0 / 255.0,
+			and dim.bg_color.is_equal_approx(Color(10.0 / 255.0, 15.0 / 255.0, 28.0 / 255.0,
 				dim.bg_color.a)),
 		"dim %s" % [dim.bg_color if dim != null else Color.BLACK])
 	await host.get_tree().process_frame
@@ -211,7 +208,7 @@ static func _case_dialog_chrome(res: Dictionary, host: Node) -> void:
 
 static func _case_dialog_groups(res: Dictionary, host: Node) -> void:
 	var dialog: CoachDialog = await _open_dialog(host)
-	TestFixtures.check(res, "the three groups sit in the prototype order",
+	TestFixtures.check(res, "the three groups sit in the design order",
 		dialog.group_names() == [PipDefs.GROUP_STANDARD, PipDefs.GROUP_COMBAT,
 			PipDefs.GROUP_SKILL],
 		"got %s" % str(dialog.group_names()))
@@ -301,8 +298,8 @@ static func _case_module_states(res: Dictionary, host: Node) -> void:
 			box_style.bg_color if box_style != null else Color.BLACK])
 	var span: float = module.icon_rect.offset_right - module.icon_rect.offset_left
 	TestFixtures.check(res, "the eight px art is drawn at three px a pixel",
-		PipModule.ICON_PX == 3 and is_equal_approx(span, 24.0) and module.icon_rect.texture != null,
-		"scale %d span %f texture %s" % [PipModule.ICON_PX, span, module.icon_rect.texture])
+		MercGlyphs.PIP_SCALE == 3 and is_equal_approx(span, 24.0) and module.icon_rect.texture != null,
+		"scale %d span %f texture %s" % [MercGlyphs.PIP_SCALE, span, module.icon_rect.texture])
 	TestFixtures.check(res, "the name reads the mode in Silkscreen 11 px",
 		module.name_label.text == "Support"
 			and module.name_label.get_theme_font_size("font_size") == 11,
@@ -434,7 +431,7 @@ static func _case_confirm_gate(res: Dictionary, host: Node) -> void:
 			and not dialog.confirm_button.disabled
 			and is_equal_approx(dialog.confirm_button.modulate.a, 1.0),
 		"draft '%s' disabled %s" % [dialog.draft_mode, dialog.confirm_button.disabled])
-	TestFixtures.check(res, "Confirm is the deep prototype green through the shared BevelButton",
+	TestFixtures.check(res, "Confirm is the deep design green through the shared BevelButton",
 		dialog.confirm_button is BevelButton and dialog.confirm_button.fill == GuiColors.GO_FILL,
 		"fill %s" % [dialog.confirm_button.fill])
 	TestFixtures.check(res, "Cancel and Confirm are both the shared BevelButton scene",
@@ -574,7 +571,7 @@ static func _case_lock_hover(res: Dictionary, host: Node) -> void:
 
 static func _case_on_page(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
-	var screen: MercViewer = await GuiMercTests._open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	var uid: int = _first().uid
 	screen.show_merc(uid)
 	await host.get_tree().process_frame

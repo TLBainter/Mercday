@@ -31,8 +31,6 @@ const SPELLCAST_PREFIX := "Spellcast ("
 #Events.tsv knowledge names and tool name prefixes; built once and reused.
 static var _event_knowledges: Dictionary = {}
 static var _event_tools: Array[String] = []
-#Option keys with no handler, reported once each.
-static var _warned_options: Dictionary = {}
 
 
 static func is_experience_level(level: int) -> bool:
@@ -73,17 +71,12 @@ static func on_level(merc: MercenaryData, level: int) -> Array[String]:
 		merc.banked_experience_points = 0
 		_refresh_lifepath_pool(merc, level)
 		for _i: int in range(picks):
-			var pool: Array[Dictionary] = build_pool(merc, level)
-			if pool.is_empty():
+			var row: Dictionary = _draw_entry(build_pool(merc, level)).get("row", {}) as Dictionary
+			if row.is_empty():
 				merc.banked_experience_points += picks - _i
 				lines.append("EXPERIENCE POINT BANKED: %s L%d no option, banked %d"
 					% [merc.merc_name, level, merc.banked_experience_points])
 				GainRecord.note(merc, BANKED_NOTE)
-				break
-			var drawn: Dictionary = _draw_entry(pool)
-			var row: Dictionary = drawn.get("row", {}) as Dictionary
-			if row.is_empty():
-				merc.banked_experience_points += picks - _i
 				break
 			var option: String = str(row.get("option", ""))
 			var outcome: Dictionary = _apply(merc, row)
@@ -173,9 +166,7 @@ static func _usefulness(merc: MercenaryData, row: Dictionary) -> float:
 			return 1.0
 		"pace":
 			return LOW_POOL_FACTOR if int(merc.stats.get("pace", 0)) <= 3 else 1.0
-	if not _warned_options.has(option):
-		_warned_options[option] = true
-		push_warning("LevelUpSystem: Level Ups.tsv option '%s' has no handler" % option)
+	WarnOnce.warn("LevelUpSystem:" + option, "LevelUpSystem: Level Ups.tsv option '%s' has no handler" % option)
 	return 0.0
 
 
@@ -623,20 +614,3 @@ static func _draw_entry(entries: Array[Dictionary]) -> Dictionary:
 		if roll <= acc:
 			return entry
 	return entries[entries.size() - 1]
-
-
-static func summary(merc: MercenaryData) -> String:
-	if merc == null or merc.level_up_log.is_empty():
-		return "(none)"
-	var parts: PackedStringArray = PackedStringArray()
-	for entry: Dictionary in merc.level_up_log:
-		parts.append("L%d %s: %s" % [int(entry.get("level", 0)), str(entry.get("option", "")),
-			str(entry.get("detail", ""))])
-	return ", ".join(parts)
-
-
-static func counters(merc: MercenaryData) -> String:
-	if merc == null:
-		return ""
-	return "skill %d, tradition %d, class trees %d, banked XP %d" % [merc.skill_points,
-		merc.tradition_skill_points, merc.class_skill_trees, merc.banked_experience_points]

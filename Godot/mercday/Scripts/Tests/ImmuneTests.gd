@@ -13,10 +13,7 @@ static func run() -> bool:
 
 
 static func _merc(name: String, tokens: Array[String], speed: float) -> MercenaryData:
-	var m := MercenaryData.new()
-	m.merc_name = name
-	m.stats = {"size": 1, "maximum_hit_points": 20, "maximum_endurance_points": 5, "speed": speed,
-		"dexterity": 2, "vigor": 2, "pain_limit": 0}
+	var m: MercenaryData = TestFixtures.fixed_merc(name, {"speed": speed})
 	m.passive_effects.assign(tokens)
 	BattleState.restore_pools(m, false)
 	return m
@@ -29,13 +26,13 @@ static func _ranged() -> WeaponData:
 
 
 static func _case_tokens(res: Dictionary) -> void:
-	TestFixtures.check(res, "token deposed allowed", ConstStates.immune_token_allowed("immune:deposed", "test"), "immune:deposed")
-	TestFixtures.check(res, "token fire allowed", ConstStates.immune_token_allowed("immune:fire", "test"), "immune:fire")
-	TestFixtures.check(res, "token dying refused", not ConstStates.immune_token_allowed("immune:dying", "test"), "immune:dying")
-	TestFixtures.check(res, "token climbing refused", not ConstStates.immune_token_allowed("immune:climbing", "test"), "immune:climbing")
+	TestFixtures.check(res, "token deposed allowed", StateEffects.immune_token_allowed("immune:deposed", "test"), "immune:deposed")
+	TestFixtures.check(res, "token fire allowed", StateEffects.immune_token_allowed("immune:fire", "test"), "immune:fire")
+	TestFixtures.check(res, "token dying refused", not StateEffects.immune_token_allowed("immune:dying", "test"), "immune:dying")
+	TestFixtures.check(res, "token climbing refused", not StateEffects.immune_token_allowed("immune:climbing", "test"), "immune:climbing")
 	var forced: Array[String] = ["immune:dying"]
 	var m := _merc("Never", forced, 1.0)
-	TestFixtures.check(res, "dying never immune", not ConstStates.is_immune(m, ConstStates.DYING), "is_immune false with a forced token")
+	TestFixtures.check(res, "dying never immune", not StateEffects.is_immune(m, ConstStates.DYING), "is_immune false with a forced token")
 	var applied := StateCascade.apply_state(m, ConstStates.DYING)
 	TestFixtures.check(res, "dying applies", applied and ConstStates.has_state(m, ConstStates.DYING), "apply_state Dying true")
 

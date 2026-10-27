@@ -1,8 +1,9 @@
 'use strict';
-//node addons/pixel_model/tools/extract_models.js <handoff baseline_snapshot dir> <project root>
-//Writes Scripts/Tests/Map/Fixtures/models.json (D1) and Art/Map/Source/map-scatter.json (D2); contract C2.
+//node addons/pixel_model/tools/extract_models.js <baseline_snapshot dir> <project root> [--full]
+//Writes Scripts/Tests/Map/Fixtures/models_vehicles.json; models.json and Art/Map/Source/map-scatter.json
+//only when absent or with --full.
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const SNAP = process.argv[2], ROOT = process.argv[3];
+const SNAP = process.argv[2], ROOT = process.argv[3], FULL = process.argv[4] === '--full';
 if (!SNAP || !ROOT) { console.error('usage: node extract_models.js <baseline_snapshot> <project root>'); process.exit(1); }
 const fail = msg => { console.error('FAIL ' + msg); process.exit(1); };
 const SRC = ['map-elements.js', 'map-settlements.js', 'map-core.js'];
@@ -29,7 +30,7 @@ const STUBS = 'globalThis.window = globalThis; globalThis.document = { createEle
 const context = stubs => { const c = vm.createContext({ __create: create }); vm.runInContext(MATH_TRAP, c);
 	if (stubs) vm.runInContext(STUBS, c); return c; };
 
-//6a: n exported from the IIFE scope; a second context replaces deOverlap by identity
+//n exported from the IIFE scope; a second context replaces deOverlap by identity
 const ME_N = patch(ME_T, 'root.MercElements = { make, LIGHT_COLORS };', 'root.MercElements = { make, LIGHT_COLORS, n };');
 const ME_RAW = patch(ME_N, 'k.parts = deOverlap(k.parts)', 'k.parts = k.parts');
 const load = meText => { const c = context(true);
@@ -57,7 +58,7 @@ const partOut = p => { const q = {}; for (const [k, v] of Object.entries(p))
 	q[k] = k === 'tex' && v ? Object.fromEntries(Object.entries(v).map(([f, t]) => [f, texOut(t)])) : v; return q; };
 const modelOut = k => ({ W: k.W, D: k.D, parts: k.parts.map(partOut) });
 
-//stage 3 ids: ED 2 sources plus the 41 ruin ids
+//kit ids: the foliage, water scatter and ice mountain sources plus the 41 ruin ids
 const pad2 = i => String(i).padStart(2, '0');
 const RUIN_B = Array.from({ length: 26 }, (_, i) => 'cy_b' + pad2(i + 1));
 const RUIN_S = Array.from({ length: 15 }, (_, i) => 'cy_s' + pad2(i + 1));
@@ -66,13 +67,13 @@ Object.values(ME.FOLIAGE).forEach(c => addK(c.k));
 ME.FOLIAGE_ZONES.forEach(z => { addK(z.k); addK(z.fill && z.fill.k); });
 const WS = ME.WATER_SCATTER;
 [WS.k, WS.kIcy, WS.kViolet, WS.river.kits, ME.ICE_MOUNTAIN.kits].forEach(addK);
-//JK 0: w_lily (MC:991) and the five defined but unreferenced kits complete the 95
+//w_lily and five defined but unreferenced kits are added by hand to reach 95 kits
 ['w_lily', 'f_haystack', 'f_sheaf', 'p_dune', 'p_dune2', 'p_wheat'].forEach(i => ids.add(i));
 const edIds = [...ids].filter(i => !/^cy_[bs]\d\d$/.test(i)).length;
 [...RUIN_B, ...RUIN_S].forEach(i => ids.add(i));
 const stage3 = [...ids].sort();
 
-//3: base models with the palette proxy and r counter
+//Base models with the palette proxy and r counter
 const PAL0 = ME.PALS.buern, palRead = new Set();
 ME.PALS.buern = new Proxy(PAL0, { get: (o, k) => { palRead.add(String(k)); return o[k]; } });
 const models = {}, rawKits = {}, variants = {}, errors = {};
@@ -81,7 +82,7 @@ for (const id of stage3) { palRead.clear(); let rc = 0; const r = () => { rc++; 
 	try { const k = ME.kit(id, 'buern', r); rawKits[id] = k;
 		models[id] = { ...modelOut(k), rCalls: rc, palKeys: [...palRead] }; } catch (e) { errors[id] = msg(e); } }
 ME.PALS.buern = PAL0;
-//4: tree variants
+//Tree variants
 const TREES = [...ME.TREES];
 let nVariants = 0;
 for (const id of TREES) { variants[id] = {};
@@ -91,7 +92,7 @@ for (const id of TREES) { variants[id] = {};
 const atlases = {};
 for (const name of [...ME.atlas.names, 'styles']) { try { atlases[name] = ME.atlas(name).rects; } catch (e) { atlases[name] = null; } }
 
-//6a: raw ruin parts and n samples
+//Raw ruin parts and n samples
 const ruins_raw = {};
 for (const id of RUIN_B) {
 	try { ruins_raw[id] = B.ME.kit(id, 'buern', () => 0.4).parts.map(partOut); } catch (e) { errors['raw:' + id] = msg(e); } }
@@ -99,7 +100,7 @@ const nf = A.EX.n, n_samples = [];
 for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) n_samples.push([x, y, nf(x, y)]);
 n_samples.push([3, 101, nf(3, 101)], [12, 11, nf(12, 11)]);
 
-//6: MC slice for GS and GV; SCAT and FLAT_KIT literals from MC text; BUSH literal from ME text
+//MC slice for GS and GV; SCAT and FLAT_KIT literals from MC text; BUSH literal from ME text
 const gsA = once(MC_T, 'const GS = {', 'GS start');
 const GV_END = 'V[kd].push(P); } }); return V; })();';
 const gsB = once(MC_T, GV_END, 'GV end') + GV_END.length;
@@ -112,7 +113,7 @@ const cyRow = ME.FOLIAGE_ZONES.find(z => z.id === 'cyfrolaef_ruins');
 if (!cyRow) fail('FOLIAGE_ZONES row cyfrolaef_ruins missing');
 const CYF = cyRow.k, cyfTot = CYF.reduce((a, q) => a + q[1], 0);
 
-//6b: geometry oracle from the MC part emitter
+//Geometry oracle from the MC part emitter
 const pickGeo = () => { const out = [], has = (id, f) => rawKits[id] && rawKits[id].parts.some(f);
 	for (const f of [p => p.kind === 'box', p => p.kind === 'gable' || p.kind === 'pyr', p => !!(p.tilt || p.pitch)]) {
 		const id = stage3.find(i => !out.includes(i) && has(i, f)); if (id) out.push(id); }
@@ -132,7 +133,7 @@ try {
 		geometry[id] = rec; }
 } catch (e) { geometry = null; geometry_error = msg(e); }
 
-//7: sequences, generators re-declared from the PR 6 snippet
+//Sequences: seeded generators, string hashes and value noise, re-declared here
 const M = 4294967296;
 const mul = seed => { let a = seed; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
 	t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / M; }; };
@@ -159,7 +160,7 @@ for (const [x, z] of [[0, 0], [-1, -1], [5695, 2959], [-2147483648, 2147483647],
 for (let i = 0; i < 200; i++) sequences.vn.push([i * 3.37, i * 1.91, vn(i * 3.37, i * 1.91)]);
 const nSeq = Object.values(sequences).reduce((a, v) => a + (Array.isArray(v) ? v.length : Object.keys(v).length), 0);
 
-//8: JSON with indent 1; RegExp as {re, flags}, Set as array; ASCII escapes
+//JSON with indent 1; RegExp as {re, flags}, Set as array; ASCII escapes
 let nonFinite = 0;
 const replacer = (k, v) => { const t = kind(v);
 	if (t === '[object RegExp]') return { re: v.source, flags: v.flags };
@@ -174,10 +175,39 @@ if (geometry) modelsOut.geometry = geometry; else modelsOut.geometry_error = geo
 const scatterOut = { FOLIAGE: ME.FOLIAGE, FOLIAGE_ZONES: ME.FOLIAGE_ZONES, WATER_SCATTER: ME.WATER_SCATTER,
 	ICE_MOUNTAIN: ME.ICE_MOUNTAIN, TREES, BUSH, SCAT, FLAT_KIT, GS: GSV.GS, GV: GSV.GV, CYF,
 	spread_ids: { re: '^cy_b', flags: '' } };
+//Vehicle fixture: cars, coach, puff and horses from map-vehicles.js; campfire from the raw ME kit
+const VC = context(false), VSRC = fs.readFileSync(path.join(SNAP, 'map-vehicles.js'), 'utf8');
+vm.runInContext(VSRC, VC, { filename: 'map-vehicles.js' });
+const MV = VC.MercVehicles.make(create);
+const atlasRects = f => {
+	const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'Art/Map/Atlases', f), 'utf8'));
+	return Object.fromEntries(j.textures.map(t => [t.id, [t.x, t.y, t.w, t.h]]));
+};
+const VRECT = atlasRects('atlas_vehicles.json'), ERECT = atlasRects('atlas_map_elements.json');
+const rnd = v => Math.round(v * 1e6) / 1e6;
+const vTris = p => p.kind === 'lathe' ? 24 * (p.prof.length - 1) : p.kind === 'gable' ? 8 : 12;
+const vPart = (p, i, rects, dz) => {
+	const t = p.tex.front || p.tex.side || p.tex.s || p.tex.top, r = rects[t && (t.s ? t.s.id : t.id)] || [0, 0, 0, 0];
+	return { name: p.kind + i, kind: p.kind, [p.kind]: [rnd(p.w), rnd(p.d), rnd(p.h)], pos: [rnd(p.x), rnd(p.z + dz), rnd(p.y)],
+		tex: t ? t.id : null, rect: t && t.r ? [r[0] + t.r[0], r[1] + t.r[1], t.r[2], t.r[3]] : r };
+};
+const vRow = (parts, rects, dz) => ({
+	parts: parts.map((p, i) => vPart(p, i, rects, dz)), tris: parts.reduce((a, p) => a + vTris(p), 0) });
+const spec = { a: 0, b: 0, sa: 0, sb: 0, ba: 0, bb: 0 }, vehicles = {};
+for (const k of ['engine', 'boxcar', 'flatcar', 'passenger', 'caboose']) for (const wf of [0, 1])
+	vehicles['vh_' + k + '#' + wf] = vRow(MV.car(k, wf), VRECT, 0);
+for (const fr of [0, 1, 2]) vehicles['vh_horse#' + fr] = vRow(MV.team(spec, fr).slice(0, 13), VRECT, 0.85);
+vehicles.vh_team_bar = vRow(MV.team(spec, 0).slice(26), VRECT, 0);
+vehicles.vh_coach = vRow(MV.coach(0), VRECT, 0);
+vehicles.vh_puff = vRow(MV.puff(4, 0), VRECT, 0);
+vehicles.campfire = vRow(B.ME.kit('p_campfire', 'buern', () => 0.4).parts, ERECT, 0);
+if (Object.keys(vehicles).length !== 17) fail('vehicle rows ' + Object.keys(vehicles).length + ' != 17');
 const mj = toJson(modelsOut), sj = toJson(scatterOut);
 const write = (rel, s) => { const p = path.join(ROOT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
-write('Scripts/Tests/Map/Fixtures/models.json', mj);
-write('Art/Map/Source/map-scatter.json', sj);
+const keep = rel => !FULL && fs.existsSync(path.join(ROOT, rel));
+for (const [rel, s] of [['Scripts/Tests/Map/Fixtures/models.json', mj], ['Art/Map/Source/map-scatter.json', sj]])
+	if (keep(rel)) console.error('info kept ' + rel + ' (pass --full to rewrite)'); else write(rel, s);
+write('Scripts/Tests/Map/Fixtures/models_vehicles.json', toJson(vehicles));
 const nErr = Object.keys(errors).length, nModels = Object.keys(models).length;
 console.error('info ed_ids ' + edIds + ' stage3 ' + stage3.length + ' trees ' + TREES.length + ' textures ' +
 	Object.keys(textures).length + ' subs ' + Object.keys(subs).length + ' null_faces ' + nullFaces + ' zones ' +

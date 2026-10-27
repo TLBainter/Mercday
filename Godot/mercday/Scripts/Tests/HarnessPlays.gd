@@ -44,6 +44,18 @@ static func make_team(size: int, level: int) -> Array[MercenaryData]:
 	return team
 
 
+#Resets the generator rolls, the clock and the guild and issuer records, then seats make_team(size, level) as the roster.
+static func fresh_team(size: int, level: int) -> Array[MercenaryData]:
+	TestFixtures.reset_generator_rolls()
+	CampaignClock.reset()
+	GuildRecord.reset()
+	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
+	var team: Array[MercenaryData] = make_team(size, level)
+	GameState.mercs.assign(team)
+	TestFixtures.set_roster(team)
+	return team
+
+
 static func run_auto_play(host: Node, count: int, row: String, level: int, team_size: int, seed_base: int) -> void:
 	var tap := ErrorTap.new()
 	OS.add_logger(tap)
@@ -76,19 +88,13 @@ static func restore_state(kept: Dictionary) -> void:
 
 static func _play(i: int, row: String, level: int, team_size: int, seed_base: int) -> Dictionary:
 	var result: Dictionary = {"posted": false, "anomalies": []}
-	TestFixtures.reset_generator_rolls()
-	CampaignClock.reset()
-	GuildRecord.reset()
-	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
 	var rng := RandomNumberGenerator.new()
 	if seed_base >= 0:
 		rng.seed = seed_base + i
 		seed(seed_base + i)
 	else:
 		rng.randomize()
-	var team: Array[MercenaryData] = make_team(team_size, level)
-	GameState.mercs.assign(team)
-	TestFixtures.set_roster(team)
+	var team: Array[MercenaryData] = fresh_team(team_size, level)
 	var now: int = CampaignClock.now()
 	var board := ContractBoard.new()
 	var ctx: Dictionary = DailyContractRound.context(board, now)
@@ -122,6 +128,8 @@ static func _play(i: int, row: String, level: int, team_size: int, seed_base: in
 		(result["anomalies"] as Array).append("run did not start")
 		return result
 	_note_run(result, run, team, levels_before)
+	result["mishaps"] = contract.rolled_mishaps.size()
+	result["mishap_names"] = ", ".join(PackedStringArray(contract.rolled_mishaps))
 	print("PLAY %d RESULT: %s" % [i, result_line(result)])
 	return result
 
@@ -172,23 +180,13 @@ static func _note_generate(result: Dictionary, entry: BoardEntry, ctx: Dictionar
 
 static func _note_run(result: Dictionary, run: ContractRun, team: Array[MercenaryData],
 		levels_before: Array[int]) -> void:
-	var check: Dictionary = {}
-	for outcome: Dictionary in run.outcomes:
-		if outcome.has("check"):
-			check = outcome
+	var check: Dictionary = last_check(run)
 	if check.is_empty() and not (run.contract != null and run.contract.style == "timeline"):
 		(result["anomalies"] as Array).append("no check outcome")
-	result["verdict"] = run.verdict
-	result["success"] = run.verdict == "Succeeded"
-	result["attempts"] = int(check.get("attempts", 0))
-	result["successes"] = int(check.get("successes", 0))
-	result["needed"] = int(check.get("needed", 0))
-	result["roller"] = int(check.get("roller", -1))
+	result.merge(check_outcome(run, check), true)
 	result["first_pass"] = bool(check.get("success", false)) and int(check.get("attempts", 0)) == 1
 	result["retry"] = int(check.get("attempts", 0)) > 1
 	result["consequences"] = ", ".join(PackedStringArray(check.get("consequences", [])))
-	result["reward"] = run.reward_paid
-	result["casualties"] = run.casualties.size()
 	result["triggered"] = ", ".join(PackedStringArray(run.triggered_events))
 	var level_ups: int = 0
 	var xp_parts: Array[String] = []
@@ -198,6 +196,29 @@ static func _note_run(result: Dictionary, run: ContractRun, team: Array[Mercenar
 		xp_parts.append("%s xp %d L%d" % [team[k].merc_name, team[k].xp, now_level])
 	result["level_ups"] = level_ups
 	result["xp"] = "; ".join(PackedStringArray(xp_parts))
+
+
+#The run's last check outcome; {} when no event rolled a check.
+static func last_check(run: ContractRun) -> Dictionary:
+	var check: Dictionary = {}
+	for outcome: Dictionary in run.outcomes:
+		if outcome.has("check"):
+			check = outcome
+	return check
+
+
+#The verdict, check counts, reward and casualties both play and sim records carry for one run.
+static func check_outcome(run: ContractRun, check: Dictionary) -> Dictionary:
+	return {
+		"verdict": run.verdict,
+		"success": run.verdict == "Succeeded",
+		"attempts": int(check.get("attempts", 0)),
+		"successes": int(check.get("successes", 0)),
+		"needed": int(check.get("needed", 0)),
+		"roller": int(check.get("roller", -1)),
+		"reward": run.reward_paid,
+		"casualties": run.casualties.size(),
+	}
 
 
 static func generate_lines(i: int, r: Dictionary, contract: ContractData) -> Array[String]:
@@ -283,10 +304,6 @@ static func histogram_text(counts: Dictionary) -> String:
 	return " ".join(PackedStringArray(parts))
 
 
-static func _bump(counts: Dictionary, key: Variant) -> void:
-	counts[key] = int(counts.get(key, 0)) + 1
-
-
 #"min/mean/max" over one numeric key of the posted results.
 static func spread(results: Array[Dictionary], key: String) -> String:
 	var lo: float = INF
@@ -338,11 +355,11 @@ static func summary_lines(results: Array[Dictionary]) -> Array[String]:
 		for a: Variant in r.get("anomalies", []):
 			anomalies.append("play %d: %s" % [i, str(a)])
 	for r: Dictionary in posted:
-		_bump(diff_hist, "%.1f" % float(r["difficulty"]))
-		_bump(level_hist, int(r["level"]))
-		_bump(places, str(r["location"]))
-		_bump(issuers, str(r["issuer_type"]))
-		_bump(variants, str(r["description"]).substr(0, DESC_KEY_CHARS))
+		TestFixtures.bump(diff_hist, "%.1f" % float(r["difficulty"]))
+		TestFixtures.bump(level_hist, int(r["level"]))
+		TestFixtures.bump(places, str(r["location"]))
+		TestFixtures.bump(issuers, str(r["issuer_type"]))
+		TestFixtures.bump(variants, str(r["description"]).substr(0, DESC_KEY_CHARS))
 		mishaps += int(r["mishaps"])
 		odds_sum += int(r["odds"])
 	for r: Dictionary in ran:
@@ -361,7 +378,7 @@ static func summary_lines(results: Array[Dictionary]) -> Array[String]:
 			drain_sum += loss
 		casualties += int(r["casualties"])
 		for name: String in str(r.get("triggered", "")).split(", ", false):
-			_bump(triggered, name)
+			TestFixtures.bump(triggered, name)
 		level_ups += int(r["level_ups"])
 	var n_ran: int = ran.size()
 	var trad_parts: Array[String] = []

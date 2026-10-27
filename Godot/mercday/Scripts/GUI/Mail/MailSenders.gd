@@ -9,6 +9,7 @@ const MERC_PREFIX: String = "merc"
 const MAIL_KIND: StringName = &"mail"
 
 static var _senders: Dictionary = {}
+static var _loaded: bool = false
 
 
 #A seat sender's ClientData, a merc sender's live MercenaryData (by the uid fixed at delivery), else the
@@ -32,18 +33,22 @@ static func is_known(id: String) -> bool:
 
 #The issuer seat of orgN, personN or placeN; -1 for anything else or a seat off the layout.
 static func seat_of(id: String) -> int:
-	for prefix: String in SEAT_KINDS:
-		var tail: String = id.trim_prefix(prefix)
-		if id.begins_with(prefix) and tail.is_valid_int():
-			return ContractIssuer.seat_id(String(SEAT_KINDS[prefix]), int(tail) - 1)
-	return -1
+	var prefix: String = _seat_prefix(id)
+	if prefix == "":
+		return -1
+	return ContractIssuer.seat_id(String(SEAT_KINDS[prefix]), int(id.trim_prefix(prefix)) - 1)
 
 
 static func is_seat_like(id: String) -> bool:
+	return _seat_prefix(id) != ""
+
+
+#The seat prefix id starts with when a whole number follows it; empty otherwise.
+static func _seat_prefix(id: String) -> String:
 	for prefix: String in SEAT_KINDS:
 		if id.begins_with(prefix) and id.trim_prefix(prefix).is_valid_int():
-			return true
-	return false
+			return prefix
+	return ""
 
 
 static func is_merc(id: String) -> bool:
@@ -60,8 +65,9 @@ static func merc_uid_for(id: String) -> int:
 
 
 static func _table() -> Dictionary:
-	if not _senders.is_empty():
+	if _loaded:
 		return _senders
+	_loaded = true
 	for cells: Dictionary in TsvReader.load_header_rows(SENDERS_TSV):
 		var client := ClientData.new()
 		client.kind = MAIL_KIND

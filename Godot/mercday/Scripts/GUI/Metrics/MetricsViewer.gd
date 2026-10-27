@@ -264,7 +264,7 @@ func window_days() -> int:
 #True while the subscription keeps the graph on show shut.
 func graph_locked() -> bool:
 	if _locked_uid >= 0:
-		return not MetricsLocks.embed_unlocked()
+		return not MetricsLocks.can_pick_merc()
 	return MetricsLocks.graph_locked(_source)
 
 
@@ -545,10 +545,8 @@ func _title() -> String:
 
 
 func _merc_name(uid: int) -> String:
-	for view: MercView in GameState.roster:
-		if view.uid == uid:
-			return view.name
-	return "Merc"
+	var view: MercView = GameState.view_by_uid(uid)
+	return view.name if view != null else "Merc"
 
 
 #The rows behind one metric over the window on show: every checked contract type added together,

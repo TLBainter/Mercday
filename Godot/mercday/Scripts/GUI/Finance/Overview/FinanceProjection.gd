@@ -52,15 +52,8 @@ func _ready() -> void:
 	_fit_dropdown()
 	_build_options()
 	horizon_pick.option_selected.connect(_on_horizon_selected)
-	_tip = TIP_SCENE.instantiate() as TooltipPanel
-	get_tree().root.add_child(_tip)
+	_tip = TooltipPanel.rooted(TIP_SCENE, self)
 	refresh()
-
-
-#The income tip is rooted on the viewport like the FinanceExpenses one, so it is freed by hand.
-func _exit_tree() -> void:
-	if is_instance_valid(_tip):
-		_tip.queue_free()
 
 
 #The tooltip the Expected Income row shows on hover, so a test can read it without a mouse.
@@ -182,7 +175,7 @@ func _make_row(key: String, row: Dictionary) -> ValueRow:
 	return line
 
 
-#The Expected Income row lists the ledger income of the last 30 days by category (Mail plan 3.2, N5).
+#The Expected Income row lists the ledger income of the last 30 days by category.
 func _on_income_hover(anchor: Control, title_text: String) -> void:
 	_tip.set_lines(title_text, FinanceLedger.income_lines(), INCOME_TIP_SUB % FinanceLedger.RATE_DAYS)
 	_tip.show_at(anchor)
@@ -234,10 +227,7 @@ func _fit_dropdown() -> void:
 	var box: PanelContainer = null if rows == null else (rows.get_parent() as PanelContainer)
 	if box != null:
 		var ring: StyleBoxFlat = box.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-		ring.border_width_left = 4
-		ring.border_width_top = 4
-		ring.border_width_right = 4
-		ring.border_width_bottom = 4
+		ring.set_border_width_all(4)
 		box.add_theme_stylebox_override("panel", ring)
 	if menu == null or rows == null:
 		return

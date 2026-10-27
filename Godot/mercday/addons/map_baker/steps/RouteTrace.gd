@@ -1,21 +1,18 @@
 @tool
 class_name RouteTrace extends MapBakeStep
 
-#Routes every pair over route_cost, then bridge links, orphan towns, detours, prune and runs (R1 rules 15-25).
+#Routes every pair over route_cost, then bridge links, orphan towns, detours, prune and runs.
 
 const STAGE := 5
 const HELPER_REV := 3
 const CORRIDOR_CELLS: int = 5
-const NATIONS_KEY := "src/map-nations.json"
 const RW: int = MapConst.BLOCKS_X
 const RH: int = MapConst.BLOCKS_Y
 const MANUAL_SNAP_CELLS: int = RouteNodes.MANUAL_SNAP_PX >> 1
 
 func _init() -> void:
-	step_name = &"RouteTrace"
-	stage = STAGE
 	inputs = PackedStringArray(["route_pairs", "route_cost", "block_level", "settle_level", "occupancy", "settle_owner",
-		"settlements", "bridge_list", "block_nation", "river_mask", NATIONS_KEY, "fort_layout"])
+		"settlements", "bridge_list", "block_nation", "river_mask", BakeBridges.NATIONS_KEY, "fort_layout"])
 	outputs = PackedStringArray(["route_raw", "route_trace_report"])
 
 func run(ctx: MapBakeContext) -> bool:
@@ -63,7 +60,7 @@ func run(ctx: MapBakeContext) -> bool:
 		if bool(p.get("manual", false)):
 			t["anchors"][path[0]] = 1
 			t["anchors"][path[path.size() - 1]] = 1
-		RouteLinks.add_run(t, path, int(p["index"]))
+		RouteLinks.add(t, path, int(p["index"]))
 	var links: int = RouteLinks.unused_bridges(t)
 	var orphans: int = RouteLinks.orphans(t)
 	var detours: int = RouteLinks.detours(t)
@@ -163,8 +160,8 @@ static func _state(ctx: MapBakeContext, cost: PackedFloat32Array, bridges: Array
 		"anchors": used.duplicate(), "no_auto": PackedInt32Array(), "net": net, "streets": streets,
 		"mask": used.duplicate(), "gm": used.duplicate(), "bridge_used": used.slice(0, bridges.size()), "nd": nd, "orphan_fail": [],
 		"levels": levels, "nat": SettlementGrid.bytes_of(ctx.get_image("block_nation")), "skip": false,
-		"river": SettlementGrid.bytes_of(ctx.get_image("river_mask")), "bad": BakeBridges.bad_nation(ctx.get_value(NATIONS_KEY)),
-		"sq_n": 0}
+		"river": SettlementGrid.bytes_of(ctx.get_image("river_mask")),
+		"bad": BakeBridges.bad_nation(ctx.get_value(BakeBridges.NATIONS_KEY)), "sq_n": 0}
 
 #Snaps every node (towns, and pois inside a settlement rect such as Marida, prefer its streets); counts pair uses.
 #Temples take their ring edge cell (RouteTemples), else the snap.
@@ -224,7 +221,7 @@ static func _town(t: Dictionary, nd: Dictionary) -> int:
 	var own: int = int(nd.get("owner", 0))
 	return own if String(nd.get("kind", "")) == "town" and (t["towns"] as Dictionary).has(own) else 0
 
-#Mask of cells within CORRIDOR_CELLS (Euclidean) of the clamped segment a to b (MC:716-717).
+#Mask of cells within CORRIDOR_CELLS (Euclidean) of the clamped segment a to b.
 static func _corridor(a: int, b: int) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(RW * RH)
@@ -239,7 +236,7 @@ static func _corridor(a: int, b: int) -> PackedByteArray:
 #Search over RouteGrid.squeeze cost, built on first use.
 static func _squeeze_search(t: Dictionary) -> RouteSearch:
 	if not t.has("sq"):
-		var sq: PackedFloat32Array = RouteGrid.squeeze(t["cost"], t["levels"], t["nat"], t["river"], t["occ"],
+		var sq: PackedFloat32Array = RouteGrid.squeeze(t["cost"], t["levels"], t["nat"], t["river"],
 			int(t["bad"]))
 		RouteTemples.block(sq, (t.get("temples", {}) as Dictionary).values(), RW, RH)
 		var s: RouteSearch = RouteSearch.new(sq, t["terr"], RW, RH)

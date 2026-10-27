@@ -5,15 +5,8 @@ class_name OverviewPage extends BuilderPage
 #The issuer is a check list within the picked issuer type; several names store as one comma list.
 #load_draft fills the widgets with _loading set, so only the edits of the user reach notify_changed.
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
 const PICKER_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolStarRangePicker.tscn")
-const CAPTION_WIDTH: float = 150.0
-const ROW_HEIGHT: float = 30.0
-const ROW_GAP: int = 10
-const ITEM_GAP: int = 8
 const FLOW_GAP: int = 6
-const TEXT_WIDTH: float = 260.0
 const LEVEL_EDIT_WIDTH: float = 56.0
 const LEVEL_SLIDER_WIDTH: float = 320.0
 const LEVEL_MIN: int = 0
@@ -22,40 +15,26 @@ const LEVEL_DIGITS: int = 3
 const MERC_SLIDER_WIDTH: float = 160.0
 const MERC_TEXT: String = "%d to %d"
 const UNSAVORY_TEXT: String = "%d%%"
-const RADIO_SIZE: Vector2 = Vector2(150.0, 30.0)
 const SUGGESTION_MAX: int = 8
 const SUGGESTION_SIZE: Vector2 = Vector2(0.0, 26.0)
 const ADD_SIZE: Vector2 = Vector2(80.0, 30.0)
 const ISSUER_LIST_HEIGHT: float = 120.0
-const LIST_PANEL_WIDTH: float = 460.0
-const LIST_TITLE: String = "Existing contracts"
-const LIST_SORT_WIDTH: float = 180.0
 const COLUMN_GAP: int = 16
-const LIST_BAR_GAP: int = 8
-const LEGEND_SWATCH: Vector2 = Vector2(10.0, 10.0)
-const SUMMARY_LABELS: Dictionary = {"name": "Name", "level": "Avg Level", "difficulty": "Avg Difficulty",
-	"issuer_type": "Issuer Type", "type": "Contract Type"}
-const DESC_TEXT: String = "Descending"
 const NEW_LABEL: String = "(new contract)"
 const NEW_TYPE_TEXT: String = "New type: %s"
 const COUNT_TEXT: String = "%d / %d"
 const STORY_TEXT: String = "Story contract"
 const LOCAL_TEXT: String = "Local (no travel, no respite)"
 const ORG_KEY: String = "org"
-const ISSUER_KEYS: Array[String] = ["person", "place", "org"]
+const ISSUER_KEYS: Array[String] = ContractBuilderData.ISSUER_TYPES
 const ISSUER_TEXTS: Array[String] = ["Person", "Place", "Organization"]
 const ISSUER_ICONS: Array[String] = ["person", "house", "building"]
-const STYLE_KEYS: Array[String] = ["check", "event", "timeline"]
+const STYLE_KEYS: Array[String] = ContractDataValidator.STYLES
 const STYLE_TEXTS: Array[String] = ["Single check", "Single event", "Multi-event"]
 #Every team offers these roles; only Leader has a fixed row, Support is a paired role that is never off.
 const FIXED_ROLES: Array[String] = ["Leader", "Support"]
 const PAIRED_ROLES: Array[String] = ["Support", "Driver", "Assassin", "Guide", "Escort", "Investigator"]
 const ROLE_NAME_WIDTH: float = 90.0
-const FIRST_CHAR: int = 32
-const LAST_CHAR: int = 126
-const QUOTE_CHAR: int = 34
-const DIGIT_FIRST: int = 48
-const DIGIT_LAST: int = 57
 
 var load_dropdown: ToolOptionDropdown = null
 var name_edit: LineEdit = null
@@ -77,14 +56,7 @@ var issuer_rows: Array[ToolFilterCheckRow] = []
 var org_row: HBoxContainer = null
 var org_edit: LineEdit = null
 var org_add: BevelButton = null
-var list_panel: PanelContainer = null
-var list_sort: ToolOptionDropdown = null
-var list_desc: ToolFilterCheckRow = null
-var list_scroll: ScrollContainer = null
-var list_box: VBoxContainer = null
-var legend: HFlowContainer = null
-var list_key: String = "name"
-var list_descending: bool = false
+var list_panel: ContractListPanel = null
 var difficulty_picker: ToolStarRangePicker = null
 var unsavory_slider: ToolPixelSlider = null
 var unsavory_label: Label = null
@@ -170,7 +142,7 @@ func load_draft(draft: ContractDraft) -> void:
 	_pending_clear = false
 	_type_names = ContractBuilderData.contract_type_names()
 	_refresh_load_options(draft.source_name)
-	_refresh_list()
+	list_panel.refresh(_load_key)
 	_name_text = draft.contract_name
 	name_edit.text = draft.contract_name
 	_refresh_count()
@@ -255,103 +227,21 @@ func store_draft(draft: ContractDraft) -> void:
 	draft.required_roles = _picked_required()
 
 
-#Printable ASCII without the double quote: the rule for a contract name, a type and an organization name.
-static func clean_text(text: String) -> String:
-	return _keep(text, false)
-
-
-#An organization name also refuses a comma, the separator of the Issuer cell list.
-static func org_name_valid(text: String) -> bool:
-	return text != "" and clean_text(text) == text and not text.contains(",")
-
-
 func _build_load_row() -> void:
-	var row: HBoxContainer = _row("Load existing")
+	var row: HBoxContainer = _row(_rows, "Load existing")
 	load_dropdown = _dropdown(row)
 	load_dropdown.option_selected.connect(_on_load_selected)
 
 
-#Read-only Contracts.tsv rows in a framed panel right of the form: sort and Descending on top, one ContractModule per
-#row, and the Contract Type legend under the list. A click on a module loads that contract like the Load pick.
+#The Existing contracts panel right of the form; a click on a module loads that contract like the Load pick.
 func _build_list_panel(columns: HBoxContainer) -> void:
-	list_panel = PanelContainer.new()
-	list_panel.name = "ListPanel"
-	list_panel.theme_type_variation = &"InsetPanel"
-	list_panel.custom_minimum_size = Vector2(LIST_PANEL_WIDTH, 0.0)
-	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_panel = ContractListPanel.new()
 	columns.add_child(list_panel)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", ITEM_GAP)
-	list_panel.add_child(column)
-	column.add_child(_label(LIST_TITLE, &"CaptionLabel"))
-	var sort_row: HBoxContainer = HBoxContainer.new()
-	sort_row.add_theme_constant_override(&"separation", ITEM_GAP)
-	column.add_child(sort_row)
-	list_sort = _dropdown(sort_row, LIST_SORT_WIDTH)
-	var opts: Array[Dictionary] = []
-	for key: String in ContractBuilderData.SUMMARY_KEYS:
-		opts.append({"key": StringName(key), "label": String(SUMMARY_LABELS[key])})
-	list_sort.options = opts
-	list_sort.selected = StringName(list_key)
-	list_sort.option_selected.connect(_on_list_sort)
-	list_desc = ToolFilterCheckRow.make_row(DESC_TEXT, false)
-	list_desc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	list_desc.toggled.connect(_on_list_desc)
-	sort_row.add_child(list_desc)
-	list_scroll = ScrollContainer.new()
-	list_scroll.name = "ListScroll"
-	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(list_scroll)
-	var list_pad: MarginContainer = MarginContainer.new()
-	list_pad.name = "ListPad"
-	list_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_pad.add_theme_constant_override(&"margin_right", LIST_BAR_GAP)
-	list_scroll.add_child(list_pad)
-	list_box = VBoxContainer.new()
-	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_box.add_theme_constant_override(&"separation", FLOW_GAP)
-	list_pad.add_child(list_box)
-	legend = HFlowContainer.new()
-	legend.add_theme_constant_override(&"h_separation", ITEM_GAP)
-	column.add_child(legend)
-	for kind: String in ContractModule.TYPE_COLORS:
-		legend.add_child(_legend_entry(kind, ContractModule.type_color(kind)))
-
-
-func _legend_entry(text: String, tint: Color) -> HBoxContainer:
-	var entry: HBoxContainer = HBoxContainer.new()
-	entry.add_theme_constant_override(&"separation", FLOW_GAP)
-	var swatch: ColorRect = ColorRect.new()
-	swatch.color = tint
-	swatch.custom_minimum_size = LEGEND_SWATCH
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	entry.add_child(swatch)
-	entry.add_child(_label(text, &"DescriptionLabel"))
-	return entry
-
-
-#Modules are reused in place, so a re-sort keeps the nodes and only the rows past the summary count are freed.
-func _refresh_list() -> void:
-	var summaries: Array[Dictionary] = ContractBuilderData.sorted_summaries(list_key, list_descending)
-	while list_box.get_child_count() > summaries.size():
-		var spare: Node = list_box.get_child(list_box.get_child_count() - 1)
-		list_box.remove_child(spare)
-		spare.queue_free()
-	for i: int in range(summaries.size()):
-		var module: ContractModule = null
-		if i < list_box.get_child_count():
-			module = list_box.get_child(i) as ContractModule
-		else:
-			module = ContractModule.make_module()
-			module.pressed.connect(_on_module_pressed.bind(module))
-			list_box.add_child(module)
-		module.show_summary(summaries[i])
-		module.selected = module.summary_name() != "" and StringName(module.summary_name()) == _load_key
+	list_panel.contract_picked.connect(_on_contract_picked)
 
 
 func _build_name_row() -> void:
-	var row: HBoxContainer = _row("Name")
+	var row: HBoxContainer = _row(_rows, "Name")
 	name_edit = _edit(row, TEXT_WIDTH, "Contract name")
 	name_edit.text_changed.connect(_on_name_changed)
 	name_count = _label("", &"DescriptionLabel")
@@ -360,40 +250,22 @@ func _build_name_row() -> void:
 
 
 func _build_level_row() -> void:
-	var row: HBoxContainer = _row("Level Range")
+	var row: HBoxContainer = _row(_rows, "Level Range")
 	level_min_edit = _level_edit(row, true)
-	level_slider = ToolDualSlider.make()
-	level_slider.min_value = float(LEVEL_MIN)
-	level_slider.max_value = float(LEVEL_MAX)
-	level_slider.step = 1.0
-	level_slider.custom_minimum_size.x = LEVEL_SLIDER_WIDTH
-	level_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	level_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	level_slider.set_range_silent(float(LEVEL_MIN), float(LEVEL_MAX))
-	level_slider.range_changed.connect(_on_level_slid)
-	row.add_child(level_slider)
+	level_slider = _dual_slider(row, LEVEL_MIN, LEVEL_MAX, LEVEL_SLIDER_WIDTH, _on_level_slid)
 	level_max_edit = _level_edit(row, false)
 
 
 func _build_merc_row() -> void:
-	var row: HBoxContainer = _row("Merc Range")
-	merc_slider = ToolDualSlider.make()
-	merc_slider.min_value = 1.0
-	merc_slider.max_value = float(ContractDataValidator.MERC_CAP)
-	merc_slider.step = 1.0
-	merc_slider.custom_minimum_size.x = MERC_SLIDER_WIDTH
-	merc_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	merc_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	merc_slider.set_range_silent(1.0, float(ContractDataValidator.MERC_CAP))
-	merc_slider.range_changed.connect(_on_merc_slid)
-	row.add_child(merc_slider)
+	var row: HBoxContainer = _row(_rows, "Merc Range")
+	merc_slider = _dual_slider(row, 1, ContractDataValidator.MERC_CAP, MERC_SLIDER_WIDTH, _on_merc_slid)
 	merc_label = _label("", &"DescriptionLabel")
 	merc_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(merc_label)
 
 
 func _build_local_row() -> void:
-	var row: HBoxContainer = _row("Local")
+	var row: HBoxContainer = _row(_rows, "Local")
 	local_row = ToolFilterCheckRow.make_row(LOCAL_TEXT, false)
 	local_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	local_row.toggled.connect(_on_check_toggled)
@@ -401,7 +273,7 @@ func _build_local_row() -> void:
 
 
 func _build_type_row() -> void:
-	var row: HBoxContainer = _row("Type")
+	var row: HBoxContainer = _row(_rows, "Type")
 	var column: VBoxContainer = VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override(&"separation", FLOW_GAP)
@@ -417,21 +289,21 @@ func _build_type_row() -> void:
 	suggestion_box.add_theme_constant_override(&"v_separation", FLOW_GAP)
 	column.add_child(suggestion_box)
 	for i: int in range(SUGGESTION_MAX):
-		var pick: BevelButton = _button("", &"neutral", SUGGESTION_SIZE)
+		var pick: BevelButton = ToolBevelButton.make_tool("", &"neutral", SUGGESTION_SIZE)
 		pick.visible = false
 		pick.pressed.connect(_on_suggestion_pressed.bind(pick))
 		suggestion_box.add_child(pick)
 
 
 func _build_issuer_rows() -> void:
-	var kinds: HBoxContainer = _row("Issuer Type")
+	var kinds: HBoxContainer = _row(_rows, "Issuer Type")
 	issuer_group = ButtonGroup.new()
 	for i: int in range(ISSUER_KEYS.size()):
 		var radio: BevelButton = _radio(kinds, ISSUER_TEXTS[i], issuer_group)
 		radio.icon = Icons.tex(ISSUER_ICONS[i])
 		radio.toggled.connect(_on_issuer_type_toggled.bind(ISSUER_KEYS[i]))
 		issuer_buttons.append(radio)
-	var row: HBoxContainer = _row("Issuer")
+	var row: HBoxContainer = _row(_rows, "Issuer")
 	issuer_scroll = ScrollContainer.new()
 	issuer_scroll.name = "IssuerScroll"
 	issuer_scroll.custom_minimum_size = Vector2(TEXT_WIDTH, ISSUER_LIST_HEIGHT)
@@ -442,11 +314,11 @@ func _build_issuer_rows() -> void:
 	issuer_list.name = "Rows"
 	issuer_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	issuer_scroll.add_child(issuer_list)
-	org_row = _row("New organization")
+	org_row = _row(_rows, "New organization")
 	org_edit = _edit(org_row, TEXT_WIDTH, "Organization name")
 	org_edit.text_changed.connect(_on_org_typed)
 	org_edit.text_submitted.connect(_on_org_submitted)
-	org_add = _button("Add", &"blue", ADD_SIZE)
+	org_add = ToolBevelButton.make_tool("Add", &"blue", ADD_SIZE)
 	org_add.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	org_add.pressed.connect(_on_org_add_pressed)
 	org_row.add_child(org_add)
@@ -455,7 +327,7 @@ func _build_issuer_rows() -> void:
 
 
 func _build_difficulty_row() -> void:
-	var row: HBoxContainer = _row("Difficulty Range")
+	var row: HBoxContainer = _row(_rows, "Difficulty Range")
 	difficulty_picker = PICKER_SCENE.instantiate() as ToolStarRangePicker
 	difficulty_picker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	difficulty_picker.range_changed.connect(_on_difficulty_changed)
@@ -463,14 +335,10 @@ func _build_difficulty_row() -> void:
 
 
 func _build_unsavory_row() -> void:
-	var row: HBoxContainer = _row("Unsavory")
-	unsavory_slider = ToolPixelSlider.make()
-	unsavory_slider.min_value = 0.0
-	unsavory_slider.max_value = 100.0
-	unsavory_slider.step = 1.0
+	var row: HBoxContainer = _row(_rows, "Unsavory")
+	unsavory_slider = ToolPixelSlider.make(0.0, 100.0, 1.0,
+		Vector2(LEVEL_SLIDER_WIDTH, ToolPixelSlider.MAKE_SIZE.y), Control.SIZE_SHRINK_BEGIN)
 	unsavory_slider.curve = UnsavoryCurve.new()
-	unsavory_slider.custom_minimum_size.x = LEVEL_SLIDER_WIDTH
-	unsavory_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	unsavory_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	unsavory_slider.value_changed.connect(_on_unsavory_slid)
 	row.add_child(unsavory_slider)
@@ -481,7 +349,7 @@ func _build_unsavory_row() -> void:
 
 
 func _build_story_row() -> void:
-	var row: HBoxContainer = _row("Story")
+	var row: HBoxContainer = _row(_rows, "Story")
 	story_row = ToolFilterCheckRow.make_row(STORY_TEXT, false)
 	story_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	story_row.toggled.connect(_on_check_toggled)
@@ -489,7 +357,7 @@ func _build_story_row() -> void:
 
 
 func _build_style_row() -> void:
-	var row: HBoxContainer = _row("Style")
+	var row: HBoxContainer = _row(_rows, "Style")
 	style_group = ButtonGroup.new()
 	for i: int in range(STYLE_KEYS.size()):
 		var radio: BevelButton = _radio(row, STYLE_TEXTS[i], style_group)
@@ -498,7 +366,7 @@ func _build_style_row() -> void:
 
 
 func _build_roles_row() -> void:
-	var row: HBoxContainer = _row("Special Roles")
+	var row: HBoxContainer = _row(_rows, "Special Roles")
 	var lines: VBoxContainer = VBoxContainer.new()
 	row.add_child(lines)
 	leader_row = ToolFilterCheckRow.make_row("Leader", true)
@@ -531,27 +399,6 @@ func _pair_box(line: HBoxContainer, text: String, is_on: bool, role: String, req
 	return box
 
 
-func _row(caption: String) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", ITEM_GAP)
-	_rows.add_child(row)
-	var label: Label = _label(caption, &"CaptionLabel")
-	label.custom_minimum_size = Vector2(CAPTION_WIDTH, ROW_HEIGHT)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(label)
-	return row
-
-
-func _edit(parent: Control, width: float, hint: String) -> LineEdit:
-	var edit: LineEdit = LineEdit.new()
-	edit.custom_minimum_size = Vector2(width, ROW_HEIGHT)
-	edit.placeholder_text = hint
-	edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	parent.add_child(edit)
-	return edit
-
-
 func _level_edit(row: HBoxContainer, is_min: bool) -> LineEdit:
 	var edit: LineEdit = _edit(row, LEVEL_EDIT_WIDTH, "")
 	edit.max_length = LEVEL_DIGITS
@@ -560,34 +407,6 @@ func _level_edit(row: HBoxContainer, is_min: bool) -> LineEdit:
 	edit.text_submitted.connect(_on_level_submitted.bind(is_min))
 	edit.focus_exited.connect(_commit_level.bind(is_min))
 	return edit
-
-
-func _button(text: String, look: StringName, wanted: Vector2) -> BevelButton:
-	var button: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	button.text = text
-	button.kind = look
-	button.min_size = wanted
-	button.custom_minimum_size = wanted
-	return button
-
-
-func _radio(row: HBoxContainer, text: String, group: ButtonGroup) -> BevelButton:
-	var radio: BevelButton = _button(text, &"blue", RADIO_SIZE)
-	radio.toggle_mode = true
-	radio.button_group = group
-	radio.active_kind = &"orange"
-	radio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(radio)
-	return radio
-
-
-#The toggle is widened before the dropdown enters the tree; its scene minimum is 92 px with clipped text.
-func _dropdown(row: HBoxContainer, width: float = TEXT_WIDTH) -> ToolOptionDropdown:
-	var dropdown: ToolOptionDropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
-	(dropdown.get_node(^"Toggle") as Control).custom_minimum_size = Vector2(width, ROW_HEIGHT)
-	dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(dropdown)
-	return dropdown
 
 
 func _refresh_load_options(source: String) -> void:
@@ -653,7 +472,7 @@ func _refresh_issuer() -> void:
 
 
 func _refresh_org_add() -> void:
-	org_add.disabled = not org_name_valid(org_edit.text.strip_edges())
+	org_add.disabled = not ContractDraft.org_name_valid(org_edit.text.strip_edges())
 
 
 #Paired roles with a box on, in PAIRED_ROLES order; Support only when required, since optional Support is implied.
@@ -675,30 +494,6 @@ func _picked_required() -> Array[String]:
 	return out
 
 
-#Drops the characters the rule refuses and keeps the caret after the same typed character.
-func _filter_edit(edit: LineEdit, new_text: String, digits_only: bool) -> String:
-	var kept: String = _keep(new_text, digits_only)
-	if kept == new_text:
-		return new_text
-	var caret: int = edit.caret_column
-	var before: String = new_text.left(caret)
-	edit.text = kept
-	edit.caret_column = caret - (before.length() - _keep(before, digits_only).length())
-	return kept
-
-
-static func _keep(text: String, digits_only: bool) -> String:
-	var out: String = ""
-	for i: int in range(text.length()):
-		var code: int = text.unicode_at(i)
-		var ok: bool = code >= DIGIT_FIRST and code <= DIGIT_LAST
-		if not digits_only:
-			ok = code >= FIRST_CHAR and code <= LAST_CHAR and code != QUOTE_CHAR
-		if ok:
-			out += text[i]
-	return out
-
-
 static func _common_head(a: String, b: String) -> int:
 	var count: int = 0
 	var most: int = mini(a.length(), b.length())
@@ -715,26 +510,13 @@ static func _common_tail(a: String, b: String, head: int) -> int:
 	return count
 
 
-func _on_list_sort(key: StringName) -> void:
-	list_key = String(key)
-	_refresh_list()
-
-
-func _on_list_desc(now_on: bool) -> void:
-	list_descending = now_on
-	_refresh_list()
-
-
-#Picks the module's contract in the Load dropdown, which runs _on_load_selected; a name the sheet cannot load keeps
-#the current pick and frame.
-func _on_module_pressed(module: ContractModule) -> void:
-	if _loading or module.summary_name() == "":
+#Picks the contract in the Load dropdown, which runs _on_load_selected; a name the sheet cannot load keeps the
+#current pick and frame.
+func _on_contract_picked(title: String) -> void:
+	if _loading:
 		return
-	load_dropdown.select(StringName(module.summary_name()), true)
-	var picked: StringName = _load_key if _pending_row.is_empty() else StringName(module.summary_name())
-	for child: Node in list_box.get_children():
-		var other: ContractModule = child as ContractModule
-		other.selected = other.summary_name() != "" and StringName(other.summary_name()) == picked
+	load_dropdown.select(StringName(title), true)
+	list_panel.frame(_load_key if _pending_row.is_empty() else StringName(title))
 
 
 func _on_load_selected(key: StringName) -> void:
@@ -868,7 +650,7 @@ func _on_org_submitted(_text: String) -> void:
 
 func _on_org_add_pressed() -> void:
 	var title: String = org_edit.text.strip_edges()
-	if _issuer_type != ORG_KEY or not org_name_valid(title):
+	if _issuer_type != ORG_KEY or not ContractDraft.org_name_valid(title):
 		return
 	if not _issuers.has(title):
 		_issuers.append(title)

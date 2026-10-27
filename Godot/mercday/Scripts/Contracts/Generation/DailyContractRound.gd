@@ -1,8 +1,8 @@
 class_name DailyContractRound
-#The 8:00 round: generate into the pool, sweep it, then provision the roster in priority order (proposal 3.2, 5.4).
+#The 8:00 round: generate into the pool, sweep it, then provision the roster in priority order.
 
 
-static func context(_board: ContractBoard, now: int) -> Dictionary:
+static func context(board: ContractBoard, now: int) -> Dictionary:
 	var living: Array[MercenaryData] = []
 	var available: Array[MercenaryData] = []
 	var resting: Array[MercenaryData] = []
@@ -18,12 +18,14 @@ static func context(_board: ContractBoard, now: int) -> Dictionary:
 	for type_name: String in ContractLibrary.contract_type_names():
 		rows_by_type[type_name] = ContractLibrary.contracts_for_type(type_name)
 	var rates: Dictionary = GenRecord.rates(GuildRecord.guild, now)
+	var trains: Dictionary = {"runs": GameState.active_contracts.values(), "board": board}
+	var access: Dictionary = GenAccess.today(GameState.bank_notes, LegalManager.tele_held_at, GenAccess.train_free.bind(trains))
 	return {"roster_max": SubscriptionManager.max_contracts(), "living": living, "available": available,
 		"resting": resting, "level_centre": GenLevel.centre(living, available, resting),
 		"diff_centre": GenDifficulty.centre(float(rates["blended"])), "bank": GameState.bank_notes,
 		"campaigns": PromotionsManager.contract_campaigns(), "rates": rates, "rows_by_type": rows_by_type,
-		"places": GenLocation.places(LegalManager.ops_held_at, LegalManager.tele_held_at),
-		"tele_fn": GameState.tele_permit_for,
+		"places": GenAccess.stamp(GenLocation.places(LegalManager.ops_held_at, LegalManager.tele_held_at), access),
+		"tele_fn": GameState.tele_permit_for, "access": access, "runs": trains["runs"], "board": board,
 		"ramp": GenLikelihood.ramp(int(rates["streak"]), available.size(), IssuerOpinion.mean_satisfaction())}
 
 

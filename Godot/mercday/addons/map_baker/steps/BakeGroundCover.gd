@@ -1,7 +1,7 @@
 @tool
 class_name BakeGroundCover extends MapBakeStep
 
-#Ground clumps and sea ice (C13, MC:1262-1301) into place_ground; KIND and DENS fixed here, ice from gs_ice (E40).
+#Ground clumps and sea ice into place_ground; KIND and DENS fixed here, ice from gs_ice.
 
 const STAGE := 3
 const HELPER_REV := 1
@@ -26,12 +26,10 @@ var _water_img: Image
 
 
 func _init() -> void:
-	step_name = &"BakeGroundCover"
-	stage = STAGE
 	inputs = PackedStringArray([BakeCellColor.LAND_KEY, BakeCellColor.WATER_KEY, "palette_table", "block_level",
-		"block_nation", "river_mask", "scatter_occ", "scatter_rules", "src/map-region.png", "src/map-region.json",
+		"river_mask", "scatter_occ", "scatter_rules", "src/map-region.png", "src/map-region.json",
 		"rail_mask"])
-	optional = PackedStringArray(["occupancy", "paint", "settle_level", "trail_mask", "trail_occ", "route_level"])
+	optional = PackedStringArray(["occupancy", "paint", "settle_level", "trail_mask", "trail_occ", "route_level", "wall_occ"])
 	outputs = PackedStringArray(["place_ground"])
 
 
@@ -55,7 +53,7 @@ func run(ctx: MapBakeContext) -> bool:
 		return ctx.fail("BakeGroundCover: image sizes do not match block_level")
 	_grid = ScatterGrid.new()
 	var occ: Image = ctx.get_image("occupancy")
-	for key: String in ["trail_mask", "trail_occ"]:
+	for key: String in ["trail_mask", "trail_occ", "wall_occ"]:
 		occ = BakeScatter.merge_occ(occ, ctx.get_image(key), levels.get_size())
 	_grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), occ, ctx.get_image("paint"), rules,
 		MapPlacementSet.new())
@@ -122,7 +120,7 @@ func ground(land: PackedByteArray, rgb: Dictionary, meadow: PackedByteArray, ski
 	return n
 
 
-#Sea ice (MC:1289-1293); y is WATER_H * hs - 0.4 as MC:1289; when water is empty, _water_img is read per sample.
+#Sea ice; y is WATER_H * hs - 0.4; when water is empty, _water_img is read per sample.
 func ice(water: PackedByteArray, table: Dictionary) -> int:
 	var g: ScatterGrid = _grid
 	var gi: Dictionary = g.rules.get("gs_ice", {})
@@ -183,7 +181,7 @@ static func _land_rgb(table: Dictionary) -> Dictionary:
 	return out
 
 
-#Region colours (rgb int) whose category is in meadow_cat (array per E20; a {re, flags} dict also works).
+#Region colours (rgb int) whose category is in meadow_cat (an array; a {re, flags} dict also works).
 static func _meadow(region: Dictionary, rules: Dictionary) -> Dictionary:
 	var cats: Variant = rules.get("meadow_cat", [])
 	var re: RegEx = ScatterGrid.regex_of(cats)

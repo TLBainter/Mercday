@@ -1,7 +1,5 @@
 class_name WeaponActionExecutor
 
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
-
 
 #Bare hands need one empty hand; Two-Handed needs both; One-Handed, Protean and unmarked weapons need one.
 static func hands_needed(w: WeaponData, merc: MercenaryData = null) -> int:
@@ -97,7 +95,7 @@ static func get_swap_cost(merc: MercenaryData, weapon: WeaponData, state: Battle
 		return 0
 	if not needs_free_hands(merc, weapon) and not grip_frees_main(merc, weapon, state.get_enemies(merc), state):
 		return state.get_cost(merc, "Draw", get_draw_cost(merc, weapon))
-	var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, _CONFIG.attack_base_ap)
+	var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, AutoBattle.ATTACK_BASE_AP)
 	if not bool(plan.get("ok", false)):
 		return -1
 	var draw := state.get_cost_after(merc, "Draw", get_draw_cost(merc, weapon), int(plan.get("stows", 0)))
@@ -211,14 +209,29 @@ static func apply_free_hands(
 		if str(step.get("mode", "drop")) == "stow" and state.can_afford(merc, cost):
 			_release_hand(merc, held)
 			merc.inventory.append({"type": "weapon", "data": held})
-			state.spend_ap(merc, cost)
-			state.record_action(merc, "Draw")
-			if EncounterLogger.is_active():
-				EncounterLogger.log_verbose("DRAW: %s stows %s [%dAP]" % [merc.merc_name, held.item_name, cost])
-			lines.append("  %s stows %s [%dAP]" % [BattleState.colored_name(merc, state), held.item_name, cost])
+			lines.append(_pay_stow(merc, held, cost, state))
 		else:
 			lines.append_array(_drop_from_hand(merc, held, state, cause))
 	return lines
+
+
+static func _pay_stow(merc: MercenaryData, weapon: WeaponData, cost: int, state: BattleState) -> String:
+	state.spend_ap(merc, cost)
+	state.record_action(merc, "Draw")
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("DRAW: %s stows %s [%dAP]" % [merc.merc_name, weapon.item_name, cost])
+	return "  %s stows %s [%dAP]" % [BattleState.colored_name(merc, state), weapon.item_name, cost]
+
+
+static func _switch_line(merc: MercenaryData, weapon: WeaponData, state: BattleState) -> String:
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("HANDS: %s switches to %s" % [merc.merc_name, weapon.item_name])
+	return "  %s switches to %s" % [BattleState.colored_name(merc, state), weapon.item_name]
+
+
+static func _drop_line(merc: MercenaryData, weapon: WeaponData, pos: Vector2i, cause: String, state: BattleState) -> String:
+	var cause_str := (" (%s)" % cause) if cause != "" else ""
+	return "  %s drops %s at (%d,%d)%s" % [BattleState.colored_name(merc, state), weapon.item_name, pos.x, pos.y, cause_str]
 
 
 static func _release_hand(merc: MercenaryData, held: WeaponData) -> void:
@@ -242,8 +255,7 @@ static func _drop_from_hand(
 	merc.offhand_weapon = null
 	var pos := state.get_position(merc)
 	DroppedItemStore.push(state, pos, state.get_floor(merc), held, 0, "")
-	var cause_str := (" (%s)" % cause) if cause != "" else ""
-	return ["  %s drops %s at (%d,%d)%s" % [BattleState.colored_name(merc, state), held.item_name, pos.x, pos.y, cause_str]]
+	return [_drop_line(merc, held, pos, cause, state)]
 
 
 #A weapon already held in the off hand only changes hands, which costs nothing.
@@ -258,9 +270,7 @@ static func _switch_to_offhand(merc: MercenaryData, state: BattleState, enhancem
 	merc.equipped_weapon = weapon
 	merc.weapon_drawn = true
 	WeaponArmorPerkLibrary.refresh_held_bonuses(merc)
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("HANDS: %s switches to %s" % [merc.merc_name, weapon.item_name])
-	var lines: Array[String] = ["  %s switches to %s" % [BattleState.colored_name(merc, state), weapon.item_name]]
+	var lines: Array[String] = [_switch_line(merc, weapon, state)]
 	lines.append_array(_on_draw_triggers(merc, state, enhancements))
 	return lines
 
@@ -308,7 +318,7 @@ static func execute_draw(merc: MercenaryData, weapon: WeaponData, state: BattleS
 				return []
 	#hands are freed by the stow-or-drop economics; nothing is ever stowed for free
 	if needs_free_hands(merc, weapon) or grip_frees_main(merc, weapon, state.get_enemies(merc), state):
-		var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, _CONFIG.attack_base_ap, true)
+		var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, AutoBattle.ATTACK_BASE_AP, true)
 		if not bool(plan.get("ok", false)):
 			if not weapon.is_virtual and merc.equipped_weapon != weapon:
 				merc.inventory.append({"type": "weapon", "data": weapon})
@@ -345,11 +355,7 @@ static func execute_holster(merc: MercenaryData, state: BattleState) -> Array[St
 	merc.inventory.append({"type": "weapon", "data": weapon})
 	merc.equipped_weapon = null
 	merc.weapon_drawn = false
-	state.spend_ap(merc, cost)
-	state.record_action(merc, "Draw")
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("DRAW: %s stows %s [%dAP]" % [merc.merc_name, weapon.item_name, cost])
-	var lines: Array[String] = ["  %s stows %s [%dAP]" % [BattleState.colored_name(merc, state), weapon.item_name, cost]]
+	var lines: Array[String] = [_pay_stow(merc, weapon, cost, state)]
 	lines.append_array(promote_offhand(merc, state))
 	WeaponArmorPerkLibrary.refresh_held_bonuses(merc)
 	return lines
@@ -364,9 +370,7 @@ static func promote_offhand(merc: MercenaryData, state: BattleState) -> Array[St
 	merc.equipped_weapon = oh
 	merc.weapon_drawn = true
 	WeaponArmorPerkLibrary.refresh_held_bonuses(merc)
-	if EncounterLogger.is_active():
-		EncounterLogger.log_verbose("HANDS: %s switches to %s" % [merc.merc_name, oh.item_name])
-	return ["  %s switches to %s" % [BattleState.colored_name(merc, state), oh.item_name]]
+	return [_switch_line(merc, oh, state)]
 
 
 #Clears the main hand; the off hand takes over, or bare hands when nothing is held there.
@@ -386,11 +390,8 @@ static func _swap_from_bare_hands(merc: MercenaryData, state: BattleState) -> Ar
 	var enemies: Array = state.get_enemies(merc)
 	var best: WeaponData = null
 	var best_score := -9999.0
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type") != "weapon":
-			continue
-		var w: WeaponData = entry.get("data")
-		if w == null or w.is_virtual:
+	for w: WeaponData in merc.inventory_weapons():
+		if w.is_virtual:
 			continue
 		var s := WeaponEvaluator.score_weapon(w, merc, enemies, state)
 		if s > best_score:
@@ -408,9 +409,7 @@ static func execute_drop(merc: MercenaryData, state: BattleState, cause: String 
 		return []
 	var pos := state.get_position(merc)
 	DroppedItemStore.drop_weapon(state, merc)
-	var cause_str := (" (%s)" % cause) if cause != "" else ""
-	var lines: Array[String] = ["  %s drops %s at (%d,%d)%s" % [
-		BattleState.colored_name(merc, state), weapon.item_name, pos.x, pos.y, cause_str]]
+	var lines: Array[String] = [_drop_line(merc, weapon, pos, cause, state)]
 	lines.append_array(empty_main_hand(merc, state))
 	StatCalculator.refresh(merc)
 	return lines
@@ -425,14 +424,14 @@ static func execute_pickup(
 	if weapon == null:
 		return []
 	var still_there := false
-	for e: Dictionary in state.get_dropped_weapons_at(weapon_pos, state.get_floor(merc)):
+	for e: Dictionary in DroppedItemStore.get_dropped_weapons_at(state, weapon_pos, state.get_floor(merc)):
 		if e.get("weapon") == weapon:
 			still_there = true
 			break
 	if not still_there:
 		return []
 	var pickup_cost := state.get_cost(merc, "Interact", 2)
-	var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, _CONFIG.attack_base_ap, true)
+	var plan := plan_free_hands(merc, weapon, state.get_enemies(merc), state, AutoBattle.ATTACK_BASE_AP, true)
 	if not bool(plan.get("ok", false)):
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("PICKUP SKIP: %s  -  keeps %s in hand (hands_full)" % [

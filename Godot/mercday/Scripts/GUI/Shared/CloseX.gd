@@ -7,10 +7,9 @@ const ID: String = "x_sm"
 const ART: int = 10
 const SCALE_WINDOW: int = 3
 const SCALE_MINI: int = 1
-#The red art multiplied lands on the prototype hover #ff6a55; the ink outline stays ink.
+#The red art multiplied lands on the hover red #ff6a55; the ink outline stays ink.
 const HOVER: Color = Color(1.0, 1.8, 1.8, 1.0)
 const PRESSED: Color = Color(0.72, 0.72, 0.72, 1.0)
-const BOX_STATES: Array[String] = ["normal", "hover", "pressed", "focus", "disabled"]
 const TEXT_COLORS: Array[String] = ["font_color", "font_outline_color"]
 const OVERLAY: StringName = &"CloseOverlay"
 
@@ -24,7 +23,7 @@ static func size(scale: int = SCALE_WINDOW) -> Vector2:
 	return Vector2(side, side)
 
 
-#Restyles a close button in place and drops the overrides a scene set for the old font "X".
+#Restyles a close button in place and drops any overrides a scene set for a text "X".
 static func style(button: Button, scale: int = SCALE_WINDOW) -> void:
 	if button == null:
 		return
@@ -35,8 +34,7 @@ static func style(button: Button, scale: int = SCALE_WINDOW) -> void:
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.custom_minimum_size = size(scale)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state: String in BOX_STATES:
-		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	GuiStyle.set_all_boxes(button, StyleBoxEmpty.new(), GuiStyle.ALL_BOX_STATES)
 	button.add_theme_color_override("icon_normal_color", Color.WHITE)
 	button.add_theme_color_override("icon_hover_color", HOVER)
 	button.add_theme_color_override("icon_pressed_color", PRESSED)

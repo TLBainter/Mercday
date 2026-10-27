@@ -89,15 +89,12 @@ static func run(host: Node) -> bool:
 	await _case_fee_floor(res, host)
 	await _case_glyphs(res, host)
 	InvestChart.instant_reveal = false
-	_reset()
+	reset()
 	return TestFixtures.summarize(res, "GUI INVEST")
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	CampaignClock.reset()
 	NotificationCenter.reset()
 	StockMarket.reset()
@@ -124,7 +121,7 @@ static func _lay_holdings() -> void:
 	StockMarket.changed.emit()
 
 
-static func _reset() -> void:
+static func reset() -> void:
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	NotificationCenter.reset()
 	CampaignClock.reset()
@@ -133,19 +130,27 @@ static func _reset() -> void:
 
 
 #One unread stock-move alert for the company.
-static func _push_move(k: int) -> void:
+static func push_move(k: int) -> void:
 	NotificationCenter.push(NotificationData.TYPE_STOCK_MOVE, k,
 		{"company_id": k, "company": "Company", "pct": 5.0, "band": 1})
 
 
-static func _mount(host: Node) -> InvestTab:
+static func _mount(host: Node, parent: Node = null) -> InvestTab:
 	var page: InvestTab = (load(PAGE_SCENE) as PackedScene).instantiate() as InvestTab
-	host.add_child(page)
+	(parent if parent != null else host).add_child(page)
 	page.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	page.size = PAGE_SIZE
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	return page
+
+
+#Picks company k on side and, for a qty above 0, that quantity, then waits one frame.
+static func _trade(host: Node, page: InvestTab, k: int, side: StringName, qty: int = 0) -> void:
+	page.select_company(k)
+	page.set_side(side)
+	if qty > 0:
+		page.set_quantity(qty)
+	await host.get_tree().process_frame
 
 
 static func _drop(host: Node, page: Node) -> void:
@@ -177,8 +182,7 @@ static func _force_change(k: int, from_price: float, to_price: float) -> void:
 static func _case_fit(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
 	page.select_company(HELD_K)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	var need: float = page.right_column.get_combined_minimum_size().y
 	TestFixtures.check(res, "the right column with a position open fits the page host",
 		need <= PAGE_HOST_HEIGHT, "%.1f of %.1f: %s" % [need, PAGE_HOST_HEIGHT,
@@ -216,15 +220,13 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "no confirm dialog until a trade", page.confirm_node() == null,
 		"%s" % page.confirm_node())
 	page.hide_roster = true
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "hide_roster hides the roster", not page.roster_shown(), "hidden")
 	var wide: PackedFloat32Array = page.column_widths()
 	TestFixtures.check(res, "hidden roster widens the centre",
 		_near(wide[1], PAGE_SIZE.x - RIGHT_WIDTH - COLUMN_GAP), "%.1f" % wide[1])
 	page.hide_roster = false
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "hide_roster false shows it again", page.roster_shown(), "visible")
 	TestFixtures.check(res, "default company is the first", page.company_id == 0,
 		"%d" % page.company_id)
@@ -336,7 +338,7 @@ static func _dot_rows(res: Dictionary, host: Node, page: InvestTab,
 		list: InvestCompanyList) -> void:
 	var row7: InvestCompanyItem = list.item(OTHER_FREE_K)
 	TestFixtures.check(res, "no unread row leaves the dot off", not row7.has_dot(), "dot off")
-	_push_move(OTHER_FREE_K)
+	push_move(OTHER_FREE_K)
 	page.mark_dirty()
 	TestFixtures.check(res, "an unread row lights the dot", row7.has_dot(), "dot on")
 	page.select_company(OTHER_FREE_K)
@@ -348,7 +350,7 @@ static func _dot_rows(res: Dictionary, host: Node, page: InvestTab,
 #page_shown marks the open company viewed; _ready does not
 
 static func _case_viewed(res: Dictionary, host: Node) -> void:
-	_push_move(0)
+	push_move(0)
 	var page: InvestTab = await _mount(host)
 	TestFixtures.check(res, "_ready leaves the alert unread", StockMarket.has_unread(0),
 		"still unread")
@@ -560,17 +562,14 @@ static func _case_hover(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
 	var chart: InvestChart = page.chart_node()
 	var n: int = chart.sample_count()
-	var hits: Array[int] = [0]
-	var counter: Callable = func(_sample: int) -> void:
-		hits[0] += 1
-	chart.hover_changed.connect(counter)
+	var hits := TestFixtures.count_signal(chart.hover_changed)
 	chart.hover_at(0.0)
 	TestFixtures.check(res, "a hover at the left edge takes the first sample",
 		chart.hovered() == 0, "%d" % chart.hovered())
-	TestFixtures.check(res, "the hover reports itself", hits[0] == 1, "%d hits" % hits[0])
+	TestFixtures.check(res, "the hover reports itself", hits.count == 1, "%d hits" % hits.count)
 	chart.hover_at(0.0)
-	TestFixtures.check(res, "the same hover reports nothing new", hits[0] == 1,
-		"%d hits" % hits[0])
+	TestFixtures.check(res, "the same hover reports nothing new", hits.count == 1,
+		"%d hits" % hits.count)
 	chart.hover_at(0.5)
 	TestFixtures.check(res, "a hover halfway takes the middle sample",
 		chart.hovered() == int(round(0.5 * float(n - 1))), "%d" % chart.hovered())
@@ -603,15 +602,15 @@ static func _case_hover(res: Dictionary, host: Node) -> void:
 		move_tint == InvestText.gain_color(pct), "%s" % move_tint)
 	TestFixtures.check(res, "the hover price is the live price at the last sample",
 		is_equal_approx(px, StockMarket.price(page.company_id)), "%.2f" % px)
-	var before: int = hits[0]
+	var before: int = hits.count
 	chart.clear_hover()
 	TestFixtures.check(res, "clear_hover drops the sample", chart.hovered() == -1,
 		"%d" % chart.hovered())
 	TestFixtures.check(res, "clear_hover empties the card", chart.hover_texts().is_empty(),
 		"%s" % chart.hover_texts())
-	TestFixtures.check(res, "clear_hover reports itself", hits[0] == before + 1,
-		"%d hits" % hits[0])
-	chart.hover_changed.disconnect(counter)
+	TestFixtures.check(res, "clear_hover reports itself", hits.count == before + 1,
+		"%d hits" % hits.count)
+	hits.stop()
 	_event_rows(res, page)
 	await _drop(host, page)
 
@@ -912,10 +911,7 @@ static func _case_switch(res: Dictionary, host: Node) -> void:
 	page.select_company(HELD_K)
 	await host.get_tree().process_frame
 	var panel: InvestTradePanel = page.panel_node()
-	var sides: Array[int] = [0]
-	var watcher: Callable = func(_new_side: StringName) -> void:
-		sides[0] += 1
-	panel.side_changed.connect(watcher)
+	var sides := TestFixtures.count_signal(panel.side_changed)
 	TestFixtures.check(res, "the switch opens on Buy", panel.side() == InvestTradePanel.SIDE_BUY,
 		"%s" % panel.side())
 	TestFixtures.check(res, "Buy tops out at what the bank can buy",
@@ -925,27 +921,25 @@ static func _case_switch(res: Dictionary, host: Node) -> void:
 	panel.press_side(InvestTradePanel.SIDE_SELL)
 	TestFixtures.check(res, "pressing Sell flips the switch",
 		panel.side() == InvestTradePanel.SIDE_SELL, "%s" % panel.side())
-	TestFixtures.check(res, "the flip reports itself once", sides[0] == 1, "%d" % sides[0])
+	TestFixtures.check(res, "the flip reports itself once", sides.count == 1, "%d" % sides.count)
 	TestFixtures.check(res, "Sell tops out at the shares held", panel.max_quantity() == 25,
 		"%d" % panel.max_quantity())
 	TestFixtures.check(res, "Sell labels one share", panel.confirm_label() == "Sell 1 Share",
 		panel.confirm_label())
 	panel.press_side(InvestTradePanel.SIDE_SELL)
-	TestFixtures.check(res, "pressing the live side reports nothing", sides[0] == 1,
-		"%d" % sides[0])
+	TestFixtures.check(res, "pressing the live side reports nothing", sides.count == 1,
+		"%d" % sides.count)
 	panel.press_swap()
 	TestFixtures.check(res, "the swap button goes back to Buy",
-		panel.side() == InvestTradePanel.SIDE_BUY and sides[0] == 2, "%s" % panel.side())
+		panel.side() == InvestTradePanel.SIDE_BUY and sides.count == 2, "%s" % panel.side())
 	panel.press_swap()
 	TestFixtures.check(res, "the swap button goes to Sell again",
 		panel.side() == InvestTradePanel.SIDE_SELL, "%s" % panel.side())
 	page.set_side(InvestTradePanel.SIDE_BUY)
 	TestFixtures.check(res, "the page passes the side through",
 		page.side() == InvestTradePanel.SIDE_BUY, "%s" % page.side())
-	panel.side_changed.disconnect(watcher)
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_SELL)
-	await host.get_tree().process_frame
+	sides.stop()
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_SELL)
 	TestFixtures.check(res, "Sell on nothing held tops out at 0", page.max_quantity() == 0,
 		"%d" % page.max_quantity())
 	TestFixtures.check(res, "Sell on nothing held is invalid", not page.trade_valid(),
@@ -961,10 +955,7 @@ static func _case_switch(res: Dictionary, host: Node) -> void:
 
 static func _case_captions(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
-	page.select_company(HELD_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	page.set_quantity(1)
-	await host.get_tree().process_frame
+	await _trade(host, page, HELD_K, InvestTradePanel.SIDE_BUY, 1)
 	var panel: InvestTradePanel = page.panel_node()
 	var field: InvestQuantityField = panel.quantity_field
 	_caption_row(res, panel.confirm_button, "Buy 1 Share", InvestText.INK, "the confirm button")
@@ -980,6 +971,13 @@ static func _case_captions(res: Dictionary, host: Node) -> void:
 			and field.max_button.custom_minimum_size == Vector2(56.0, 28.0)
 			and field.field.custom_minimum_size == Vector2(0.0, 28.0),
 		"%s" % [field.minus_button.custom_minimum_size])
+	await _captions_inset_and_dialog(res, host, page)
+	await _drop(host, page)
+
+
+static func _captions_inset_and_dialog(res: Dictionary, host: Node, page: InvestTab) -> void:
+	var panel: InvestTradePanel = page.panel_node()
+	var field: InvestQuantityField = panel.quantity_field
 	var bazaar_scene: PackedScene = load(STEPPER_SCENE) as PackedScene
 	var bazaar: QuantityStepper = bazaar_scene.instantiate() as QuantityStepper
 	var bazaar_box: StyleBox = (bazaar.get_node("ValueBox") as Control).get_theme_stylebox("panel")
@@ -1025,7 +1023,6 @@ static func _case_captions(res: Dictionary, host: Node) -> void:
 	_caption_row(res, box.confirm_button, "Confirm", InvestText.INK, "the dialog Confirm")
 	page.press_confirm_cancel()
 	_range_captions(res, page)
-	await _drop(host, page)
 
 
 #One painted button: no built-in text, the caption in a visible child Label of the scene colour.
@@ -1082,9 +1079,7 @@ static func _range_captions(res: Dictionary, page: InvestTab) -> void:
 
 static func _case_quantity(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	await host.get_tree().process_frame
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_BUY)
 	var field: InvestQuantityField = page.panel_node().quantity_field
 	var top: int = page.max_quantity()
 	var half: int = maxi(2, int(floor(float(top) / 2.0)))
@@ -1175,16 +1170,13 @@ static func _hold_steps(res: Dictionary, field: InvestQuantityField) -> void:
 	field.step_hold(1.0)
 	TestFixtures.check(res, "the bound stops the hold", field.value == 1, "%d" % field.value)
 	field.end_reject()
-	var hits: Array[int] = [0]
-	var watcher: Callable = func(_n: int) -> void:
-		hits[0] += 1
-	field.value_changed.connect(watcher)
+	var hits := TestFixtures.count_signal(field.value_changed)
 	field.press_plus()
-	TestFixtures.check(res, "a change reports itself once", hits[0] == 1, "%d" % hits[0])
+	TestFixtures.check(res, "a change reports itself once", hits.count == 1, "%d" % hits.count)
 	field.set_value_silent(field.ceiling())
 	field.press_plus()
-	TestFixtures.check(res, "a rejected press reports nothing", hits[0] == 1, "%d" % hits[0])
-	field.value_changed.disconnect(watcher)
+	TestFixtures.check(res, "a rejected press reports nothing", hits.count == 1, "%d" % hits.count)
+	hits.stop()
 	field.end_reject()
 	field.set_value_silent(1)
 
@@ -1211,9 +1203,7 @@ static func _shake_base_holds(res: Dictionary, field: InvestQuantityField) -> vo
 static func _case_quantity_press(res: Dictionary, host: Node) -> void:
 	const PINNED_DELAY: float = 60.0
 	var page: InvestTab = await _mount(host)
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	await host.get_tree().process_frame
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_BUY)
 	var field: InvestQuantityField = page.panel_node().quantity_field
 	var top: int = field.ceiling()
 	var heard: CueLog = CueLog.new()
@@ -1222,8 +1212,7 @@ static func _case_quantity_press(res: Dictionary, host: Node) -> void:
 		bounces[0] += 1
 	AudioManager.played.connect(heard.record)
 	field.rejected.connect(watcher)
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "the press cases have room to step", top >= 4, "%d" % top)
 	field.hold_delay = PINNED_DELAY
 	field.set_value_silent(1)
@@ -1347,11 +1336,15 @@ static func _hold_into_ceiling(res: Dictionary, host: Node, field: InvestQuantit
 
 static func _case_rows(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	page.set_quantity(3)
-	await host.get_tree().process_frame
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_BUY, 3)
 	var panel: InvestTradePanel = page.panel_node()
+	_rows_buy(res, panel)
+	await _rows_sell(res, host, page, panel)
+	await _rows_confirm_state(res, host, page, panel)
+	await _drop(host, page)
+
+
+static func _rows_buy(res: Dictionary, panel: InvestTradePanel) -> void:
 	var px: float = StockMarket.price(FREE_K)
 	var rows: PackedStringArray = panel.row_texts()
 	TestFixtures.check(res, "the price row reads the share price",
@@ -1361,7 +1354,7 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the total row reads the buy cost",
 		rows[2] == "-%s" % InvestText.notes_text(StockMarket.buy_cost(FREE_K, 3)), rows[2])
 	TestFixtures.check(res, "the total row is named for a buy",
-		_row_name(panel.total_row) == "Total Cost", _row_name(panel.total_row))
+		panel.total_row.caption == "Total Cost", panel.total_row.caption)
 	var cells: PackedStringArray = panel.cell_texts()
 	var held: int = panel.shares_held()
 	TestFixtures.check(res, "the share cell counts the shares after the buy",
@@ -1386,6 +1379,9 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 			and _same_color((cell_fill as StyleBoxFlat).bg_color, InvestText.NAVY2)
 			and (cell_fill as StyleBoxFlat).bg_color.get_luminance()
 				> (panel_fill as StyleBoxFlat).bg_color.get_luminance(), "%s" % cell_fill)
+
+
+static func _rows_sell(res: Dictionary, host: Node, page: InvestTab, panel: InvestTradePanel) -> void:
 	page.select_company(HELD_K)
 	page.set_quantity(5)
 	await host.get_tree().process_frame
@@ -1405,7 +1401,7 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 		sell_rows[2] == "+%s" % InvestText.notes_text(StockMarket.sell_value(HELD_K, 4)),
 		sell_rows[2])
 	TestFixtures.check(res, "the total row is named for a sale",
-		_row_name(panel.total_row) == "Total Received", _row_name(panel.total_row))
+		panel.total_row.caption == "Total Received", panel.total_row.caption)
 	var sell_cells: PackedStringArray = panel.cell_texts()
 	TestFixtures.check(res, "the share cell counts the shares after the sale",
 		sell_cells[0] == InvestText.notes_text(panel.shares_held() - 4), sell_cells[0])
@@ -1431,30 +1427,25 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 	panel.quantity_field.set_value_silent(1200)
 	TestFixtures.check(res, "a large trade groups its shares",
 		panel.confirm_label() == "Sell 1,200 Shares", panel.confirm_label())
+
+
+static func _rows_confirm_state(res: Dictionary, host: Node, page: InvestTab, panel: InvestTradePanel) -> void:
 	page.set_quantity(1)
 	page.select_company(OTHER_FREE_K)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an invalid trade dims the confirm button",
 		panel.confirm_button.disabled and is_equal_approx(panel.confirm_button.modulate.a,
 			InvestTradePanel.INVALID_ALPHA), "%.2f" % panel.confirm_button.modulate.a)
-	var presses: Array[int] = [0]
-	var watcher: Callable = func() -> void:
-		presses[0] += 1
-	panel.confirm_pressed.connect(watcher)
+	var presses := TestFixtures.count_signal(panel.confirm_pressed)
 	panel.press_confirm()
-	TestFixtures.check(res, "an invalid trade reports no press", presses[0] == 0,
-		"%d" % presses[0])
+	TestFixtures.check(res, "an invalid trade reports no press", presses.count == 0,
+		"%d" % presses.count)
 	page.set_side(InvestTradePanel.SIDE_BUY)
 	await host.get_tree().process_frame
 	panel.press_confirm()
-	TestFixtures.check(res, "a valid trade reports its press", presses[0] == 1,
-		"%d" % presses[0])
-	panel.confirm_pressed.disconnect(watcher)
-	await _drop(host, page)
-
-
-static func _row_name(row: ValueRow) -> String:
-	return row.caption
+	TestFixtures.check(res, "a valid trade reports its press", presses.count == 1,
+		"%d" % presses.count)
+	presses.stop()
 
 
 static func _cell_name(cell: PanelContainer) -> String:
@@ -1478,10 +1469,7 @@ static func _lit_box(button: Button, lit: bool) -> bool:
 
 static func _case_confirm(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	page.set_quantity(2)
-	await host.get_tree().process_frame
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_BUY, 2)
 	var bank_before: int = GameState.bank_notes
 	var cost: int = StockMarket.buy_cost(FREE_K, 2)
 	page.press_confirm()
@@ -1532,10 +1520,7 @@ static func _case_confirm(res: Dictionary, host: Node) -> void:
 #The sell side of the confirmation, and a buy the bank cannot cover any more.
 static func _confirm_sell(res: Dictionary, host: Node, page: InvestTab,
 		box: InvestTradeConfirm) -> void:
-	page.select_company(HELD_K)
-	page.set_side(InvestTradePanel.SIDE_SELL)
-	page.set_quantity(5)
-	await host.get_tree().process_frame
+	await _trade(host, page, HELD_K, InvestTradePanel.SIDE_SELL, 5)
 	var pay: int = StockMarket.sell_value(HELD_K, 5)
 	var bank_before: int = GameState.bank_notes
 	page.press_confirm()
@@ -1552,10 +1537,7 @@ static func _confirm_sell(res: Dictionary, host: Node, page: InvestTab,
 		"%s" % StockMarket.holding(HELD_K))
 	TestFixtures.check(res, "a sale credits the bank once",
 		GameState.bank_notes == bank_before + pay, "%d" % GameState.bank_notes)
-	page.select_company(OTHER_FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	page.set_quantity(2)
-	await host.get_tree().process_frame
+	await _trade(host, page, OTHER_FREE_K, InvestTradePanel.SIDE_BUY, 2)
 	var saved_bank: int = GameState.bank_notes
 	page.press_confirm()
 	GameState.bank_notes = 0
@@ -1574,9 +1556,7 @@ static func _confirm_sell(res: Dictionary, host: Node, page: InvestTab,
 
 static func _case_sell_all(res: Dictionary, host: Node) -> void:
 	var page: InvestTab = await _mount(host)
-	page.select_company(HELD_K)
-	page.set_side(InvestTradePanel.SIDE_SELL)
-	await host.get_tree().process_frame
+	await _trade(host, page, HELD_K, InvestTradePanel.SIDE_SELL)
 	TestFixtures.check(res, "the held company opens with its position widget",
 		page.position_widget() != null, "%s" % page.position_widget())
 	page.set_quantity(page.max_quantity())
@@ -1736,12 +1716,7 @@ static func _case_modal_host(res: Dictionary, host: Node) -> void:
 	var layer := Control.new()
 	layer.name = String(FinanceViewer.MODAL_LAYER)
 	shell.add_child(layer)
-	var page: InvestTab = (load(PAGE_SCENE) as PackedScene).instantiate() as InvestTab
-	shell.add_child(page)
-	page.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	page.size = PAGE_SIZE
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	var page: InvestTab = await _mount(host, shell)
 	TestFixtures.check(res, "a layer outside the group is not the host",
 		page.modal_host() == page, "%s" % page.modal_host())
 	layer.add_to_group(FinanceViewer.MODAL_GROUP)
@@ -1751,10 +1726,7 @@ static func _case_modal_host(res: Dictionary, host: Node) -> void:
 	shell.add_to_group(FinanceViewer.MODAL_GROUP)
 	TestFixtures.check(res, "a grouped ancestor gives its layer", page.modal_host() == layer,
 		"%s" % page.modal_host())
-	page.select_company(FREE_K)
-	page.set_side(InvestTradePanel.SIDE_BUY)
-	page.set_quantity(1)
-	await host.get_tree().process_frame
+	await _trade(host, page, FREE_K, InvestTradePanel.SIDE_BUY, 1)
 	page.press_confirm()
 	TestFixtures.check(res, "the confirmation opens inside the layer",
 		page.confirm_node() != null and page.confirm_node().get_parent() == layer,
@@ -1795,9 +1767,7 @@ static func _case_fee_floor(res: Dictionary, host: Node) -> void:
 	StockMarket.buy(OTHER_FREE_K, 1)
 	_force_change(OTHER_FREE_K, 3.0, 3.0)
 	var page: InvestTab = await _mount(host)
-	page.select_company(OTHER_FREE_K)
-	page.set_side(InvestTradePanel.SIDE_SELL)
-	await host.get_tree().process_frame
+	await _trade(host, page, OTHER_FREE_K, InvestTradePanel.SIDE_SELL)
 	var panel: InvestTradePanel = page.panel_node()
 	TestFixtures.check(res, "the one share under the fee is the sell ceiling",
 		page.max_quantity() == 1, "%d" % page.max_quantity())

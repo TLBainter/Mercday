@@ -13,7 +13,7 @@ static func parse_cell(cell: String, verbs: Array[String], state_name: String, c
 			continue
 		if not verbs.has(token.get_slice(":", 0)):
 			push_warning("ConstStates: %s %s unknown token '%s'" % [state_name, column, token])
-		if token.begins_with("immune:") and not ConstStates.immune_token_allowed(token, "States.tsv " + state_name):
+		if token.begins_with("immune:") and not StateEffects.immune_token_allowed(token, "States.tsv " + state_name):
 			continue
 		out.append(token)
 	return out
@@ -70,7 +70,7 @@ static func parse_apply_token(token: String) -> Dictionary:
 	else:
 		error = "unreadable duration"
 	if has_until:
-		if ConstStates.UNTIL_VERBS.has(verb):
+		if ConstStates.UNTIL_REMOVAL.has(verb):
 			removal = StateCascade.until_removal(verb)
 		else:
 			error = "unknown until"

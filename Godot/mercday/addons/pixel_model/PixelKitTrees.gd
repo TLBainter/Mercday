@@ -3,7 +3,6 @@ class_name PixelKitTrees extends RefCounted
 
 #Tree kits: conifer, broad, droop, palm and dead builders draw from the VR source in JS order.
 
-const KH = preload("res://addons/pixel_model/PixelKitHelpers.gd")
 const CONTACT_TOL: float = 0.02
 const TREES: Array[String] = ["f_pine", "f_fir", "f_spruce", "f_snowpine", "f_snowfir", "f_juniper", "f_violetfir",
 	"f_zpine", "f_oak", "f_beech", "f_maple", "f_birch", "f_cherry", "f_jacaranda", "f_wisteria", "f_wisteria_w",
@@ -55,94 +54,93 @@ static func ids() -> Array[String]:
 	return TREES.duplicate()
 
 static func conifer(wd: float, ht: float, t0: int, cols: Array, tc: String = "#5e4430", snow: bool = false) -> PixelModel:
-	var tiers: int = maxi(2, t0 + int(MapRng.jround(KH.vv(-1.0, 1.4))))
-	var tp: float = KH.vv(0.52, 0.72)
+	var tiers: int = maxi(2, t0 + int(MapRng.jround(PixelKitHelpers.vv(-1.0, 1.4))))
+	var tp: float = PixelKitHelpers.vv(0.52, 0.72)
 	var c: float = wd / 2.0
-	var base: float = ht * KH.vv(0.08, 0.18)
-	var o: Array[PixelPart] = [KH.trk(c, c, base + 0.6, maxf(0.6, wd * 0.16), tc)]
+	var base: float = ht * PixelKitHelpers.vv(0.08, 0.18)
+	var o: Array[PixelPart] = [PixelKitHelpers.trk(c, c, base + 0.6, maxf(0.6, wd * 0.16), tc)]
 	var step: float = (ht - base) / float(tiers)
-	var th: float = step * KH.vv(1.3, 1.6)
+	var th: float = step * PixelKitHelpers.vv(1.3, 1.6)
 	for i: int in tiers:
-		var w: float = wd * (1.0 - tp * float(i) / float(tiers)) * KH.vv(0.92, 1.06)
+		var w: float = wd * (1.0 - tp * float(i) / float(tiers)) * PixelKitHelpers.vv(0.92, 1.06)
 		var y: float = base + step * float(i) * 0.92
-		o.append(KH.pyr(c, c, y, w, th, cols[mini(cols.size() - 1, i)]))
+		o.append(PixelKitHelpers.pyr(c, c, y, w, th, cols[mini(cols.size() - 1, i)]))
 		if snow:
-			o.append(KH.pyr(c, c, y + th * 0.5, w * 0.54, th * 0.52, "#eef2f4"))
-	return KH.model(wd, wd, o, true)
+			o.append(PixelKitHelpers.pyr(c, c, y + th * 0.5, w * 0.54, th * 0.52, "#eef2f4"))
+	return PixelKitHelpers.model(wd, wd, o, true)
 
 static func broad(wd: float, ht: float, cols: Array, tc: String = "#6e5032", tr: float = 0.34) -> PixelModel:
 	var c: float = wd / 2.0
-	var y0: float = ht * tr * KH.vv(0.85, 1.15)
+	var y0: float = ht * tr * PixelKitHelpers.vv(0.85, 1.15)
 	var ch: float = ht - y0
-	var o: Array[PixelPart] = [KH.trk(c, c, y0 + ch * 0.2, maxf(0.6, wd * 0.14), tc),
-		KH.can(c, c, y0, wd * 0.78, wd * 0.78, ch * 0.3, cols[0])]
-	var a: float = wd * KH.vv(0.9, 1.0)
-	var b: float = wd * KH.vv(0.86, 0.98)
-	o.append(KH.can(c, c, y0 + ch * 0.22, a, b, ch * 0.42, cols[1]))
-	a = c + KH.vv(-0.1, 0.1) * wd
-	b = wd * KH.vv(0.6, 0.78)
-	o.append(KH.can(a, c, y0 + ch * 0.6, b, wd * 0.66, ch * 0.28, cols[2]))
-	a = c + KH.vv(-0.16, 0.12) * wd
-	o.append(KH.can(a, c, y0 + ch * 0.85, wd * 0.38, wd * 0.36, ch * 0.15, cols[3]))
-	var lobes: int = int(floor(KH.vv(0.0, 3.0)))
+	var o: Array[PixelPart] = [PixelKitHelpers.trk(c, c, y0 + ch * 0.2, maxf(0.6, wd * 0.14), tc),
+		PixelKitHelpers.can(c, c, y0, wd * 0.78, wd * 0.78, ch * 0.3, cols[0])]
+	var a: float = wd * PixelKitHelpers.vv(0.9, 1.0)
+	var b: float = wd * PixelKitHelpers.vv(0.86, 0.98)
+	o.append(PixelKitHelpers.can(c, c, y0 + ch * 0.22, a, b, ch * 0.42, cols[1]))
+	a = c + PixelKitHelpers.vv(-0.1, 0.1) * wd
+	b = wd * PixelKitHelpers.vv(0.6, 0.78)
+	o.append(PixelKitHelpers.can(a, c, y0 + ch * 0.6, b, wd * 0.66, ch * 0.28, cols[2]))
+	a = c + PixelKitHelpers.vv(-0.16, 0.12) * wd
+	o.append(PixelKitHelpers.can(a, c, y0 + ch * 0.85, wd * 0.38, wd * 0.36, ch * 0.15, cols[3]))
+	var lobes: int = int(floor(PixelKitHelpers.vv(0.0, 3.0)))
 	for k: int in lobes:
-		a = KH.vv(0.0, 6.283)
+		a = PixelKitHelpers.vv(0.0, 6.283)
 		var r: float = wd * 0.36
-		var yy: float = y0 + ch * KH.vv(0.2, 0.5)
-		o.append(KH.can(c + cos(a) * r, c + sin(a) * r * 0.8, yy, wd * 0.42, wd * 0.4, ch * 0.32, cols[1]))
-	return KH.model(wd, wd, o, true)
+		var yy: float = y0 + ch * PixelKitHelpers.vv(0.2, 0.5)
+		o.append(PixelKitHelpers.can(c + cos(a) * r, c + sin(a) * r * 0.8, yy, wd * 0.42, wd * 0.4, ch * 0.32, cols[1]))
+	return PixelKitHelpers.model(wd, wd, o, true)
 
 static func droop(wd: float, ht: float, cols: Array, tc: String) -> PixelModel:
 	var c: float = wd / 2.0
-	var o: Array[PixelPart] = [KH.trk(c, c, ht * 0.55, maxf(0.6, wd * 0.12), tc),
-		KH.can(c, c, ht * 0.48, wd * 0.92, wd * 0.92, ht * 0.28, cols[1]),
-		KH.can(c, c, ht * 0.74, wd * 0.62, wd * 0.6, ht * 0.2, cols[2])]
-	var ns: int = 6 + int(floor(KH.vv(0.0, 5.0)))
-	var a0: float = KH.vv(0.0, 1.0)
+	var o: Array[PixelPart] = [PixelKitHelpers.trk(c, c, ht * 0.55, maxf(0.6, wd * 0.12), tc),
+		PixelKitHelpers.can(c, c, ht * 0.48, wd * 0.92, wd * 0.92, ht * 0.28, cols[1]),
+		PixelKitHelpers.can(c, c, ht * 0.74, wd * 0.62, wd * 0.6, ht * 0.2, cols[2])]
+	var ns: int = 6 + int(floor(PixelKitHelpers.vv(0.0, 5.0)))
+	var a0: float = PixelKitHelpers.vv(0.0, 1.0)
 	for k: int in ns:
 		var a: float = float(k) * 6.283 / float(ns) + a0
-		var r: float = wd * KH.vv(0.32, 0.42)
-		var h: float = ht * KH.vv(0.24, 0.48)
-		o.append(KH.can(c + cos(a) * r, c + sin(a) * r, ht * 0.5 - h + 0.2, 0.7, 0.7, h, cols[0]))
-	return KH.model(wd, wd, o, true)
+		var r: float = wd * PixelKitHelpers.vv(0.32, 0.42)
+		var h: float = ht * PixelKitHelpers.vv(0.24, 0.48)
+		o.append(PixelKitHelpers.can(c + cos(a) * r, c + sin(a) * r, ht * 0.5 - h + 0.2, 0.7, 0.7, h, cols[0]))
+	return PixelKitHelpers.model(wd, wd, o, true)
 
 static func palm(l0: float, h0: float) -> PixelModel:
-	var ln: float = l0 + KH.vv(-0.22, 0.22)
-	var ht: float = h0 * KH.vv(0.85, 1.2)
+	var ln: float = l0 + PixelKitHelpers.vv(-0.22, 0.22)
+	var ht: float = h0 * PixelKitHelpers.vv(0.85, 1.2)
 	var x: float = 3.0
 	var seg: float = ht / 6.0
 	var o: Array[PixelPart] = []
 	for i: int in 6:
-		o.append(KH.tb(x, 3.0, seg * float(i), 0.6 - i * 0.025, 0.6 - i * 0.025, seg, "bark_g", "#9a7a52", "bark_g"))
+		var w: float = 0.6 - i * 0.025
+		o.append(PixelKitHelpers.tb(x, 3.0, seg * float(i), w, w, seg, "bark_g", "#9a7a52", "bark_g"))
 		x += ln * 0.5
-	o.append_array([KH.can(x, 3.0, ht, 6.0, 1.0, 0.35, "#4e9a40"), KH.can(x, 3.0, ht, 1.0, 6.0, 0.35, "#4e9a40"),
-		KH.can(x, 3.0, ht + 0.3, 1.6, 1.6, 0.6, "#5aa848"),
-		KH.tb(x + 0.5, 3.4, ht - 0.4, 0.5, 0.5, 0.4, "plain_white", "#6a4a2a", "plain_white")])
+	o.append_array([PixelKitHelpers.can(x, 3.0, ht, 6.0, 1.0, 0.35, "#4e9a40"),
+		PixelKitHelpers.can(x, 3.0, ht, 1.0, 6.0, 0.35, "#4e9a40"),
+		PixelKitHelpers.can(x, 3.0, ht + 0.3, 1.6, 1.6, 0.6, "#5aa848"),
+		PixelKitHelpers.tb(x + 0.5, 3.4, ht - 0.4, 0.5, 0.5, 0.4, "plain_white", "#6a4a2a", "plain_white")])
 	for dd: Vector2 in [Vector2(-2.8, 0.0), Vector2(2.8, 0.0), Vector2(0.0, -2.8), Vector2(0.0, 2.8)]:
-		o.append(KH.can(x + dd.x, 3.0 + dd.y, ht - 0.6, 0.9, 0.9, 0.6, "#468e3a"))
-	return KH.model(6.0, 6.0, o, true)
+		o.append(PixelKitHelpers.can(x + dd.x, 3.0 + dd.y, ht - 0.6, 0.9, 0.9, 0.6, "#468e3a"))
+	return PixelKitHelpers.model(6.0, 6.0, o, true)
 
 static func dead(c: String) -> PixelModel:
-	var ht: float = KH.vv(5.0, 7.5)
-	var o: Array[PixelPart] = [KH.trk(2.5, 2.5, ht, 0.7, c)]
-	var n: int = 2 + int(floor(KH.vv(0.0, 3.0)))
+	var ht: float = PixelKitHelpers.vv(5.0, 7.5)
+	var o: Array[PixelPart] = [PixelKitHelpers.trk(2.5, 2.5, ht, 0.7, c)]
+	var n: int = 2 + int(floor(PixelKitHelpers.vv(0.0, 3.0)))
 	for k: int in n:
 		var sd: float = 1.0 if (k & 1) == 1 else -1.0
-		var y: float = ht * KH.vv(0.45, 0.85)
-		var ln: float = KH.vv(1.2, 2.0)
-		var ax: bool = k > 1 and KH.vr() > 0.5
+		var y: float = ht * PixelKitHelpers.vv(0.45, 0.85)
+		var ln: float = PixelKitHelpers.vv(1.2, 2.0)
+		var ax: bool = k > 1 and PixelKitHelpers.vr() > 0.5
 		if ax:
-			o.append(KH.tb(2.5, 2.5 + sd * ln / 2.0, y, 0.4, ln, 0.4, "bark_g", c, "bark_g"))
-			o.append(KH.tb(2.5, 2.5 + sd * ln, y, 0.4, 0.4, KH.vv(0.8, 1.6), "bark_g", c, "bark_g"))
+			o.append(PixelKitHelpers.tb(2.5, 2.5 + sd * ln / 2.0, y, 0.4, ln, 0.4, "bark_g", c, "bark_g"))
+			o.append(PixelKitHelpers.tb(2.5, 2.5 + sd * ln, y, 0.4, 0.4, PixelKitHelpers.vv(0.8, 1.6), "bark_g", c, "bark_g"))
 		else:
-			o.append(KH.tb(2.5 + sd * ln / 2.0, 2.5, y, ln, 0.4, 0.4, "bark_g", c, "bark_g"))
-			o.append(KH.tb(2.5 + sd * ln, 2.5, y, 0.4, 0.4, KH.vv(0.8, 1.6), "bark_g", c, "bark_g"))
-	return KH.model(5.0, 5.0, o, true)
+			o.append(PixelKitHelpers.tb(2.5 + sd * ln / 2.0, 2.5, y, ln, 0.4, 0.4, "bark_g", c, "bark_g"))
+			o.append(PixelKitHelpers.tb(2.5 + sd * ln, 2.5, y, 0.4, 0.4, PixelKitHelpers.vv(0.8, 1.6), "bark_g", c, "bark_g"))
+	return PixelKitHelpers.model(5.0, 5.0, o, true)
 
-#varyTree in place: height step by v, drawn width and lean, crown parts jittered. A crown part with w and d of 1 or
-#more draws its own x/z/w/d jitter; every thin crown part (w or d under 1) shares one x/z offset drawn on the first
-#thin part and keeps its size, so branches, tips and the parts they touch do not drift apart. Parts touching before
-#the change are moved back into contact after it (_restore_contacts); no extra draws.
+#varyTree in place: height step by v, drawn width and lean, crown parts jittered.
 static func vary_tree(m: PixelModel, v: int) -> void:
 	var pairs: Array[Vector2i] = []
 	for i: int in m.parts.size():
@@ -150,8 +148,8 @@ static func vary_tree(m: PixelModel, v: int) -> void:
 			if _touching(m.parts[i], m.parts[j], CONTACT_TOL):
 				pairs.append(Vector2i(i, j))
 	var hs: float = [0.82, 0.92, 1.0, 1.1, 1.24][v % 5]
-	var ws: float = KH.vv(0.86, 1.14)
-	var ln: float = KH.vv(-0.1, 0.1)
+	var ws: float = PixelKitHelpers.vv(0.86, 1.14)
+	var ln: float = PixelKitHelpers.vv(-0.1, 0.1)
 	var cx: float = m.W / 2.0
 	var cz: float = m.D / 2.0
 	var top: float = 0.0
@@ -172,14 +170,14 @@ static func vary_tree(m: PixelModel, v: int) -> void:
 		if y <= top * 0.3:
 			continue
 		if wide:
-			p.x += KH.vv(-1.0, 1.0) * 0.06 * m.W
-			p.z += KH.vv(-1.0, 1.0) * 0.06 * m.D
-			p.w *= KH.vv(0.9, 1.1)
-			p.d *= KH.vv(0.9, 1.1)
+			p.x += PixelKitHelpers.vv(-1.0, 1.0) * 0.06 * m.W
+			p.z += PixelKitHelpers.vv(-1.0, 1.0) * 0.06 * m.D
+			p.w *= PixelKitHelpers.vv(0.9, 1.1)
+			p.d *= PixelKitHelpers.vv(0.9, 1.1)
 			continue
 		if not shared:
-			jx = KH.vv(-1.0, 1.0) * 0.06 * m.W
-			jz = KH.vv(-1.0, 1.0) * 0.06 * m.D
+			jx = PixelKitHelpers.vv(-1.0, 1.0) * 0.06 * m.W
+			jz = PixelKitHelpers.vv(-1.0, 1.0) * 0.06 * m.D
 			shared = true
 		p.x += jx
 		p.z += jz
@@ -187,9 +185,7 @@ static func vary_tree(m: PixelModel, v: int) -> void:
 	m.D = m.D * ws
 	_restore_contacts(m, pairs)
 
-#Each recorded pair that drifted apart on x or z moves the part with fewer recorded contacts (a root, branch or cap
-#rather than the trunk or canopy) back to an overlap of min(0.1, half the smaller size); every later part joined to the
-#moved one through recorded pairs moves with it, so tips and fruit follow.
+#Moves drifted parts back into contact; parts joined to a moved part follow it.
 static func _restore_contacts(m: PixelModel, pairs: Array[Vector2i]) -> void:
 	var links: PackedInt32Array = PackedInt32Array()
 	links.resize(m.parts.size())
@@ -245,15 +241,15 @@ static func build(id: String) -> PixelModel:
 		"f_dead": return dead("#7a7068")
 		"f_jungle":
 			var m: PixelModel = broad(7.0, 10.0, ["#226a32", "#2a7a3a", "#32883e", "#3a9646"], "#5a4430", 0.32)
-			m.parts.append_array([KH.can(1.2, 1.4, 0.0, 2.0, 2.0, 1.2, "#3a9040"),
-				KH.can(5.8, 5.4, 0.0, 1.6, 1.6, 0.9, "#2e8438")])
+			m.parts.append_array([PixelKitHelpers.can(1.2, 1.4, 0.0, 2.0, 2.0, 1.2, "#3a9040"),
+				PixelKitHelpers.can(5.8, 5.4, 0.0, 1.6, 1.6, 0.9, "#2e8438")])
 			return m
 		"f_deadc":
 			var m: PixelModel = dead("#3a3038")
 			var fruit: Array[PixelPart] = []
 			for p: PixelPart in m.parts:
 				if fruit.size() < 2 and is_equal_approx(p.w, 0.4) and is_equal_approx(p.d, 0.4) and p.h >= 0.8:
-					fruit.append(KH.can(p.x, p.z, p.y + p.h - 0.1, 0.5, 0.5, 0.4, "#9a5ac0"))
+					fruit.append(PixelKitHelpers.can(p.x, p.z, p.y + p.h - 0.1, 0.5, 0.5, 0.4, "#9a5ac0"))
 			m.parts.append_array(fruit)
 			return m
-	return KH.from_rows(STATIC[id], true)
+	return PixelKitHelpers.from_rows(STATIC[id], true)

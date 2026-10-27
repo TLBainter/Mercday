@@ -1,7 +1,7 @@
 class_name TraitFilterDefs
 
-#Every trait a campaign or the Hiring list can target, one row each: the merc filters of
-#mercDefs() and the contract filters of contractDefs() in promo-core.js. One renderer per kind
+#Every trait a campaign or the Hiring list can target, one row each: the merc filters and the
+#contract filters. One renderer per kind
 #reads these rows, so no screen holds a per-trait branch. field says where the value sits on an
 #ApplicantData ("stats/" reads the stats dictionary), options are the labels and values what a
 #chip stores, lock names the entitlement key that hides the row and lock_tier the tier that key
@@ -27,8 +27,7 @@ const GUILD_PROMO_ID: String = "guildpromo"
 const MIN_STARS: float = 0.5
 const MAX_STARS: float = 5.0
 
-#PLACEHOLDER
-#Placeholder option counts, the picker history and the location relationships, per the design prototype.
+#Stand-in option counts, picker history and location relationships; untuned.
 const BLOODLINE_COUNT: int = 6
 const HERITAGE_COUNT: int = 6
 const CRIMINALITY_COUNT: int = 4
@@ -50,7 +49,7 @@ const SALARY_STEP: float = SalaryCurve.FINE_STEP
 const CURVE_SALARY: String = "salary"
 
 
-#The merc filters, in design prototype order. hiring adds the Applied Via chips and the rows only applicant
+#The merc filters, in display order. hiring adds the Applied Via chips and the rows only applicant
 #review narrows by (bloodline, heritage, criminality, age, knowledges, tools), none of which the campaign
 #builder offers; job_campaigns are the Advertise Job campaigns those chips list.
 static func merc_defs(hiring: bool = false,
@@ -80,18 +79,18 @@ static func merc_defs(hiring: bool = false,
 		out.append(_chips(&"heritage", "Heritage", "Identity", "Heritage", HERITAGE_COUNT,
 			"background"))
 		out.append(_chips(&"criminality", "Criminality", "Identity", "Criminality",
-			CRIMINALITY_COUNT, "criminal"))
+			CRIMINALITY_COUNT, "criminality"))
 		out.append(_def(&"age", "Age", "Physical", KIND_RANGE, "age",
 			{"min": AGE_MIN, "max": AGE_MAX, "step": 1.0, "lock": "hiringDiscrim"}))
-	out.append(_stat(&"vigor", "Min Vigor", "Physical", "brawn"))
+	out.append(_stat(&"vigor", "Min Vigor", "Physical", "vigor"))
 	out.append(_stat(&"speed", "Min Speed", "Physical", "plan"))
-	out.append(_stat(&"dexterity", "Min Dexterity", "Physical", "readiness"))
-	out.append(_stat(&"cognition", "Min Cognition", "Mental", "aptitude"))
-	out.append(_stat(&"wile", "Min Wile", "Mental", "personality"))
+	out.append(_stat(&"dexterity", "Min Dexterity", "Physical", "dexterity"))
+	out.append(_stat(&"cognition", "Min Cognition", "Mental", "cognition"))
+	out.append(_stat(&"wile", "Min Wile", "Mental", "wile"))
 	if hiring:
 		out.append(_chips(&"knowledges", "Knowledges", "Mental", "Knowledge", KNOWLEDGE_COUNT,
-			"education"))
-		out.append(_chips(&"tools", "Tools", "Mental", "Tool", TOOL_COUNT, "skilltest"))
+			"knowledges"))
+		out.append(_chips(&"tools", "Tools", "Mental", "Tool", TOOL_COUNT, "tools"))
 	return out
 
 
@@ -266,21 +265,13 @@ static func history(index: int, salt: int) -> Array[int]:
 
 
 #The campaign places (the first nine Legal rows) LegalManager holds, or those nine from
-#CampaignTypeDefs direct when the build carries no Legal autoload.
+#CampaignTypeDefs direct when LegalManager holds none.
 static func location_names() -> Array[String]:
-	var legal: Node = legal_manager()
-	if legal == null or not legal.has_method("locations"):
-		return CampaignTypeDefs.locations()
 	var out: Array[String] = []
-	var rows: Array = legal.call("locations")
+	var rows: Array[LegalLocationData] = LegalManager.locations()
 	for i: int in range(mini(rows.size(), CampaignTypeDefs.LOCATION_COUNT)):
 		out.append(_loc_name(rows[i], i))
 	return out if not out.is_empty() else CampaignTypeDefs.locations()
-
-
-#The Legal autoload when the build carries one; screens and defs fall back without it.
-static func legal_manager() -> Node:
-	return ClientRegistry.autoload_node(&"LegalManager")
 
 
 static func _stat(key: StringName, label: String, group: String, lock: String) -> Dictionary:

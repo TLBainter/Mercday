@@ -87,14 +87,6 @@ func selected_key() -> String:
 	return chosen
 
 
-func cost_of(key: String) -> int:
-	for child: Node in buttons.get_children():
-		var button: TravelButton = child as TravelButton
-		if button != null and button.mode_key() == key:
-			return button.cost_value()
-	return 0
-
-
 func button_for(key: String) -> TravelButton:
 	for child: Node in buttons.get_children():
 		var button: TravelButton = child as TravelButton

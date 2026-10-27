@@ -4,8 +4,7 @@ extends PanelContainer
 #The Monthly Expenses box of the Overview: one row per line FinanceLedger.expense_breakdown()
 #returns, each with its bar of twenty cells. The ledger decides how many cells are lit and which
 #rows exist, so the Ads row shows up here as soon as the ledger lists it. Each row is a single
-#line; its description text no longer pushes the bar out of line, it shows as a hover tooltip,
-#under the row's line items when the ledger lists any.
+#line; its description text shows as a hover tooltip, under the row's line items when the ledger lists any.
 
 const ROW_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/ValueRow.tscn")
 const TIP_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/TooltipPanel.tscn")
@@ -25,7 +24,7 @@ const BAR_GAP: int = 2
 @onready var title: Label = $Pad/Rows/Title
 @onready var list: VBoxContainer = $Pad/Rows/List
 
-var _rows: Dictionary = {}
+var _rows: Dictionary[String, Row] = {}
 var _order: Array[String] = []
 var _tip: TooltipPanel = null
 
@@ -33,16 +32,8 @@ var _tip: TooltipPanel = null
 func _ready() -> void:
 	title.text = TITLE
 	GuiStyle.paint(title, GuiStyle.SILK, TITLE_SIZE, GuiColors.ORANGE)
-	_tip = TIP_SCENE.instantiate() as TooltipPanel
-	get_tree().root.add_child(_tip)
+	_tip = TooltipPanel.rooted(TIP_SCENE, self)
 	refresh()
-
-
-#The tip is rooted on the viewport, not on this box, so it floats free of the panel's clip
-#and stays out of the window's own no-floating-node count; it is freed by hand here instead.
-func _exit_tree() -> void:
-	if is_instance_valid(_tip):
-		_tip.queue_free()
 
 
 func row_count() -> int:
@@ -55,64 +46,48 @@ func row_keys() -> Array[String]:
 
 #The amount text of one expense row; "" when the key is not listed.
 func row_text(key: String) -> String:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return ""
-	return (row["notes"] as NotesLabel).value_text()
+	var row: Row = _rows.get(key, null)
+	return "" if row == null else row.line.notes_label.value_text()
 
 
 func row_cells(key: String) -> int:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return 0
-	return (row["bar"] as CellBar).filled
+	var row: Row = _rows.get(key, null)
+	return 0 if row == null else row.line.bar().filled
 
 
 func row_label(key: String) -> String:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return ""
-	return (row["label"] as Label).text
+	var row: Row = _rows.get(key, null)
+	return "" if row == null else row.line.caption_label.text
 
 
-#The description text of one row; also the text its hover tooltip shows, since the row no
-#longer carries this text as a child of its own.
+#The description text of one row; also the text its hover tooltip shows, since the row carries
+#no child for this text.
 func row_sub(key: String) -> String:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return ""
-	return String(row["sub"])
+	var row: Row = _rows.get(key, null)
+	return "" if row == null else row.sub
 
 
 #The tooltip lines of one row as the ledger listed them; empty when the key is not listed.
 func row_lines(key: String) -> Array:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return []
-	return (row["lines"] as Array).duplicate(true)
+	var row: Row = _rows.get(key, null)
+	return [] if row == null else row.lines.duplicate(true)
 
 
 func row_color(key: String) -> Color:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return GuiColors.CREAM
-	return (row["notes"] as NotesLabel).value_color
+	var row: Row = _rows.get(key, null)
+	return GuiColors.CREAM if row == null else row.line.notes_label.value_color
 
 
 #The row's own container, so a test can read its children in the order they are laid out.
 func row_line(key: String) -> HBoxContainer:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return null
-	return row["line"] as HBoxContainer
+	var row: Row = _rows.get(key, null)
+	return null if row == null else row.line
 
 
 #The x position of one row's bar in global space, so a test can prove every bar starts flush.
 func row_bar_x(key: String) -> float:
-	var row: Dictionary = _rows.get(key, {}) as Dictionary
-	if row.is_empty():
-		return 0.0
-	return (row["bar"] as CellBar).global_position.x
+	var row: Row = _rows.get(key, null)
+	return 0.0 if row == null else row.line.bar().global_position.x
 
 
 #The tooltip instance this box shows on hover, so a test can read it without a mouse.
@@ -133,7 +108,7 @@ func refresh() -> void:
 		_rows[key] = _make_row(row)
 
 
-func _make_row(row: Dictionary) -> Dictionary:
+func _make_row(row: Dictionary) -> Row:
 	var line: ValueRow = ROW_SCENE.instantiate() as ValueRow
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
 	line.add_theme_constant_override("separation", COLUMN_GAP)
@@ -160,8 +135,7 @@ func _make_row(row: Dictionary) -> Dictionary:
 	var items: Array = (row.get("lines", []) as Array).duplicate(true)
 	line.mouse_entered.connect(_on_row_hover.bind(line, title_text, sub_text, items))
 	line.mouse_exited.connect(_on_row_exit)
-	return {"line": line, "label": line.caption_label, "bar": line.bar(), "notes": line.notes_label,
-		"sub": sub_text, "lines": items}
+	return Row.new(line, sub_text, items)
 
 
 #Shows the tooltip for one row: its lines over the sub text, or the sub text alone. A row with
@@ -178,3 +152,15 @@ func _on_row_hover(line: Control, title_text: String, sub_text: String, items: A
 
 func _on_row_exit() -> void:
 	_tip.hide_tip()
+
+
+#One listed row: its line node plus the tooltip text and items the ledger gave it.
+class Row:
+	var line: ValueRow
+	var sub: String
+	var lines: Array
+
+	func _init(row_line: ValueRow, sub_text: String, items: Array) -> void:
+		line = row_line
+		sub = sub_text
+		lines = items

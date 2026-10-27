@@ -8,8 +8,6 @@ const STAGE := 4
 const LAYERS: Dictionary = {"settlements": "place_settlement", "forts": "place_fort"}
 
 func _init() -> void:
-	step_name = &"BakeSettlementMerge"
-	stage = STAGE
 	inputs = PackedStringArray(["kits/*", "place_settlement", "place_fort", "block_nation"])
 	outputs = PackedStringArray(["props/settlements/*", "props/settlements/index", "props/forts/*", "props/forts/index"])
 	run_last = true
@@ -24,10 +22,8 @@ func run(ctx: MapBakeContext) -> bool:
 		if src == null: return ctx.fail("BakeSettlementMerge: %s missing" % LAYERS[layer])
 		var work: MapPlacementSet = src.duplicate() as MapPlacementSet
 		work.sort_by_chunk()
-		var dir: String = ctx.path_of("props/%s/*" % layer).trim_suffix("/*") + "/"
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
-		var idx: MapChunkIndex = MapChunkIndex.new()
-		idx.layer = StringName(layer)
+		var dir: String = BakeChunkMerge.layer_dir(ctx, layer)
+		var idx: MapChunkIndex = BakeChunkMerge.new_index(StringName(layer))
 		if not BakeChunkMerge._foliage(ctx, work, kdir, dir, idx, nation, MapConst.STRUCT_CHUNK_VERTS, true) \
 				or not BakeChunkMerge._finish(ctx, idx, dir):
 			return false

@@ -81,10 +81,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	NotificationCenter.reset()
 	PromotionsManager.reset()
@@ -92,10 +89,13 @@ static func _fresh() -> void:
 
 
 #One window with every page of another screen pointed at one path of this suite.
-static func _make(host: Node, solo: bool, start: FinanceViewer.Tab, path: String) -> FinanceViewer:
+static func _make(host: Node, solo: bool, start: FinanceViewer.Tab, path: String, hiring_only: bool = false,
+		campaign: int = FinanceViewer.NO_FIXED) -> FinanceViewer:
 	var viewer: FinanceViewer = VIEWER.instantiate() as FinanceViewer
 	viewer.start_tab = start
 	viewer.invest_only = solo
+	viewer.hiring_only = hiring_only
+	viewer.fixed_campaign = campaign
 	for key: StringName in PAGE_KEYS:
 		viewer.set_page_path(key, path)
 	host.add_child(viewer)
@@ -161,7 +161,7 @@ static func _count_scrolls(node: Node) -> int:
 	return found
 
 
-#A closed DropPanel (a dropdown's list, top level since D3c in place of a PopupPanel window) is not counted.
+#A closed DropPanel (a top-level dropdown list) is not counted.
 static func _count_floating(node: Node) -> int:
 	var found: int = 0
 	if node is CanvasLayer:
@@ -175,7 +175,7 @@ static func _count_floating(node: Node) -> int:
 	return found
 
 
-#Case 1: the frame the window draws, before any page is asked for.
+#The frame the window draws, before any page is asked for.
 static func _case_frame(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
@@ -183,7 +183,7 @@ static func _case_frame(res: Dictionary, host: Node) -> void:
 	var style: StyleBoxFlat = null
 	if frame != null:
 		style = frame.get_theme_stylebox("panel") as StyleBoxFlat
-	TestFixtures.check(res, "the frame paints the dark blue of the prototype",
+	TestFixtures.check(res, "the frame paints the dark blue of the design",
 		style != null and style.bg_color.is_equal_approx(FRAME_BG),
 		"style %s" % ["none" if style == null else str(style.bg_color)])
 	TestFixtures.check(res, "an orange line runs over the content panel",
@@ -208,7 +208,7 @@ static func _case_frame(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 2: the five tabs, their texts and their icons.
+#The five tabs, their texts and their icons.
 static func _case_tabs(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
@@ -228,7 +228,7 @@ static func _case_tabs(res: Dictionary, host: Node) -> void:
 	for i: int in FinanceViewer.TAB_KEYS.size():
 		if viewer.tab_button(FinanceViewer.TAB_KEYS[i]).description != TIPS[i]:
 			bad.append(String(FinanceViewer.TAB_KEYS[i]))
-	TestFixtures.check(res, "every tab carries the tooltip of the design prototype", bad.is_empty(),
+	TestFixtures.check(res, "every tab carries the tooltip of the design", bad.is_empty(),
 		TestFixtures.detail(bad, TIPS.size(), "tooltips"))
 	bad = []
 	for i: int in FinanceViewer.TAB_KEYS.size():
@@ -272,7 +272,7 @@ static func _case_tabs(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 3: the tab the owner of the window asks for.
+#The tab the owner of the window asks for.
 static func _case_start_tab(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.PAYROLL, STUB_PATH)
 	await host.get_tree().process_frame
@@ -288,7 +288,7 @@ static func _case_start_tab(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 4: moving between the tabs.
+#Moving between the tabs.
 static func _case_open_tab(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
@@ -339,7 +339,7 @@ static func _case_open_tab(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 5: the page host, the placeholder and the pinned paths.
+#The page host, the placeholder and the pinned paths.
 static func _case_pages(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, MISSING_PATH)
 	await host.get_tree().process_frame
@@ -389,7 +389,7 @@ static func _case_pages(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 6: the three ways the rest of the window comes in.
+#The three ways the rest of the window comes in.
 static func _case_entries(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
@@ -427,7 +427,7 @@ static func _case_entries(res: Dictionary, host: Node) -> void:
 	_drop(bare)
 
 
-#Case 7: the invest only window ViewerPopup opens.
+#The invest only window ViewerPopup opens.
 static func _case_invest_only(res: Dictionary, host: Node) -> void:
 	var plain: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	var solo: FinanceViewer = _make(host, true, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
@@ -479,16 +479,10 @@ static func _case_invest_only(res: Dictionary, host: Node) -> void:
 	_drop(plain)
 
 
-#Case 7b: the hiring only window the View Applicants button opens.
+#The hiring only window the View Applicants button opens.
 static func _case_hiring_only(res: Dictionary, host: Node) -> void:
 	var plain: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
-	var solo: FinanceViewer = VIEWER.instantiate() as FinanceViewer
-	solo.start_tab = FinanceViewer.Tab.LOANS
-	solo.hiring_only = true
-	solo.fixed_campaign = CAMPAIGN_ID
-	for key: StringName in PAGE_KEYS:
-		solo.set_page_path(key, STUB_PATH)
-	host.add_child(solo)
+	var solo: FinanceViewer = _make(host, false, FinanceViewer.Tab.LOANS, STUB_PATH, true, CAMPAIGN_ID)
 	plain.open_tab(&"loans")
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
@@ -537,7 +531,7 @@ static func _case_hiring_only(res: Dictionary, host: Node) -> void:
 	_drop(plain)
 
 
-#Case 8: the dots on the tabs.
+#The dots on the tabs.
 static func _case_dots(res: Dictionary, host: Node) -> void:
 	_fresh()
 	PromotionsManager.mark_seen()
@@ -604,7 +598,7 @@ static func _case_dots(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 9: the four cards over the Projection panel.
+#The four cards over the Projection panel.
 static func _case_stats(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -664,7 +658,7 @@ static func _case_stats(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 10: the Projection panel over the three horizons of the books.
+#The Projection panel over the three horizons of the books.
 static func _case_projection(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -703,7 +697,7 @@ static func _case_projection(res: Dictionary, host: Node) -> void:
 		await host.get_tree().process_frame
 		var data: Dictionary = FinanceLedger.projection(h)
 		var rows: Array[Dictionary] = data["rows"]
-		if proj.row_keys() != GuiFinanceDataTests._keys_of(rows) or proj.row_count() != rows.size():
+		if proj.row_keys() != GuiFixtures.keys_of(rows) or proj.row_count() != rows.size():
 			bad_rows.append(str(h))
 		for row: Dictionary in rows:
 			var key: String = String(row["key"])
@@ -771,7 +765,7 @@ static func _case_projection(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 10b: a campaign-free guild projects an ads row of 0, which still leads with a minus.
+#A campaign-free guild projects an ads row of 0, which still leads with a minus.
 static func _case_projection_zero_expense(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -790,7 +784,7 @@ static func _case_projection_zero_expense(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 11: the Monthly Expenses box and its bars.
+#The Monthly Expenses box and its bars.
 static func _case_expenses(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -893,7 +887,7 @@ static func _case_expenses(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 12: the Recent Transactions list.
+#The Recent Transactions list.
 static func _case_transactions(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -960,7 +954,7 @@ static func _case_transactions(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#Case 13: the layer the pages put their windows on.
+#The layer the pages put their windows on.
 static func _case_modal_layer(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
@@ -1003,12 +997,7 @@ static func _opaque(tex: Texture2D) -> int:
 	var img: Image = tex.get_image()
 	if img == null:
 		return 0
-	var n: int = 0
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			if img.get_pixel(x, y).a > 0.0:
-				n += 1
-	return n
+	return TestFixtures.count_pixels(img, TestFixtures.is_opaque)
 
 
 #The Hiring tab carries a drawn icon, idle and active, clear of the close X, and every tab fits the band.
@@ -1039,23 +1028,36 @@ static func _case_hiring_icon(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
-#The books the reopen cases read: the hiring board, the loan fixture and every tier unlocked.
-static func _reopen_books() -> void:
-	GuiHiringTests._fresh()
+#The books the reopen cases read: the hiring board, the loan fixture and every tier unlocked; returns the HUD.
+static func _reopen_hud(host: Node) -> GameHUD:
+	GuiHiringTests.fresh()
 	FinanceManager.reset()
-	GuiLoanTests._seed_fixture()
+	LoanFixtures.seed_fixture()
 	SubscriptionManager.max_out()
+	var hud: GameHUD = GuiHudTests.spawn_hud(host)
+	await host.get_tree().process_frame
+	return hud
 
 
 #Opens the Finance window from its tile and shows one page; returns [viewer, page, first tab].
 static func _reopen_open(host: Node, hud: GameHUD, key: StringName) -> Array:
-	var viewer: FinanceViewer = await GuiClickDTests._press_tile(host, hud, &"finance") as FinanceViewer
+	var viewer: FinanceViewer = await GuiFixtures.press_tile(host, hud, &"finance") as FinanceViewer
 	if viewer == null:
 		return [null, null, &""]
 	var tab0: StringName = viewer.current_tab()
 	viewer.open_tab(key)
 	await host.get_tree().process_frame
 	return [viewer, viewer.page(key), tab0]
+
+
+#_reopen_open, or [] after failing label and dropping the HUD when no page opens.
+static func _reopen_page(res: Dictionary, host: Node, hud: GameHUD, key: StringName, label: String) -> Array:
+	var opened: Array = await _reopen_open(host, hud, key)
+	if opened[1] == null:
+		TestFixtures.check(res, label, false, "no page")
+		await _reopen_done(host, hud)
+		return []
+	return opened
 
 
 static func _reopen_close(res: Dictionary, host: Node, hud: GameHUD, viewer: FinanceViewer) -> void:
@@ -1067,22 +1069,18 @@ static func _reopen_close(res: Dictionary, host: Node, hud: GameHUD, viewer: Fin
 
 
 static func _reopen_done(host: Node, hud: GameHUD) -> void:
-	await GuiClickDTests._drop(host, hud)
+	await GuiFixtures.drop_hud(host, hud)
 	_fresh()
 	FinanceManager.reset()
 
 
-#Designer rule 2026-10-04: the picks reset once the Finance window is fully closed.
+#The picks reset once the Finance window is fully closed.
 static func _case_reopen_finance_loans(res: Dictionary, host: Node) -> void:
-	_reopen_books()
-	var hud: GameHUD = GuiHudTests.spawn_hud(host)
-	await host.get_tree().process_frame
-	var opened: Array = await _reopen_open(host, hud, &"loans")
-	var page: LoansTab = opened[1] as LoansTab
-	if page == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Loans page", false, "no page")
-		await _reopen_done(host, hud)
+	var hud: GameHUD = await _reopen_hud(host)
+	var opened: Array = await _reopen_page(res, host, hud, &"loans", "reopen: the Finance tile opens the Loans page")
+	if opened.is_empty():
 		return
+	var page: LoansTab = opened[1] as LoansTab
 	var viewer: FinanceViewer = opened[0] as FinanceViewer
 	var tab0: StringName = opened[2]
 	var view0: StringName = page.view()
@@ -1117,12 +1115,11 @@ static func _case_reopen_finance_loans(res: Dictionary, host: Node) -> void:
 		"view %s sort %s desc %s ranges kept %s rows %s against %s" % [page.view(), page.sort_key(),
 		str(page.descending()), str(still), str(page.row_ids()), str(ids0)])
 	await _reopen_close(res, host, hud, viewer)
-	var again: Array = await _reopen_open(host, hud, &"loans")
-	var page2: LoansTab = again[1] as LoansTab
-	if page2 == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Loans page again", false, "no page")
-		await _reopen_done(host, hud)
+	var again: Array = await _reopen_page(res, host, hud, &"loans",
+		"reopen: the Finance tile opens the Loans page again")
+	if again.is_empty():
 		return
+	var page2: LoansTab = again[1] as LoansTab
 	TestFixtures.check(res, "reopen: the Finance window opens again on its first tab",
 		StringName(again[2]) == tab0, "%s against %s" % [str(again[2]), tab0])
 	TestFixtures.check(res, "reopen: the Loans view, sort and direction read their first values",
@@ -1139,17 +1136,13 @@ static func _case_reopen_finance_loans(res: Dictionary, host: Node) -> void:
 	await _reopen_done(host, hud)
 
 
-#Designer rule 2026-10-04: the picks reset once the Finance window is fully closed.
+#The picks reset once the Finance window is fully closed.
 static func _case_reopen_finance_hiring(res: Dictionary, host: Node) -> void:
-	_reopen_books()
-	var hud: GameHUD = GuiHudTests.spawn_hud(host)
-	await host.get_tree().process_frame
-	var opened: Array = await _reopen_open(host, hud, &"hiring")
-	var page: HiringTab = opened[1] as HiringTab
-	if page == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Hiring page", false, "no page")
-		await _reopen_done(host, hud)
+	var hud: GameHUD = await _reopen_hud(host)
+	var opened: Array = await _reopen_page(res, host, hud, &"hiring", "reopen: the Finance tile opens the Hiring page")
+	if opened.is_empty():
 		return
+	var page: HiringTab = opened[1] as HiringTab
 	var viewer: FinanceViewer = opened[0] as FinanceViewer
 	var tab0: StringName = opened[2]
 	var panel: TraitFilterPanel = page.filter_panel()
@@ -1176,12 +1169,11 @@ static func _case_reopen_finance_hiring(res: Dictionary, host: Node) -> void:
 		"%d of %d filters moved %s, sort %s, shown %d of %d" % [moved.size(), panel.defs().size(),
 		str(moved), page.sort_key(), page.shown_count(), shown0])
 	await _reopen_close(res, host, hud, viewer)
-	var again: Array = await _reopen_open(host, hud, &"hiring")
-	var page2: HiringTab = again[1] as HiringTab
-	if page2 == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Hiring page again", false, "no page")
-		await _reopen_done(host, hud)
+	var again: Array = await _reopen_page(res, host, hud, &"hiring",
+		"reopen: the Finance tile opens the Hiring page again")
+	if again.is_empty():
 		return
+	var page2: HiringTab = again[1] as HiringTab
 	var filters2: Dictionary = page2.filter_panel().filters()
 	var stuck: Array[String] = []
 	for key: Variant in filters0:
@@ -1215,17 +1207,13 @@ static func _reopen_pick(def: Dictionary) -> Variant:
 	return null
 
 
-#Designer rule 2026-10-04: the picks reset once the Finance window is fully closed.
+#The picks reset once the Finance window is fully closed.
 static func _case_reopen_finance_payroll(res: Dictionary, host: Node) -> void:
-	_reopen_books()
-	var hud: GameHUD = GuiHudTests.spawn_hud(host)
-	await host.get_tree().process_frame
-	var opened: Array = await _reopen_open(host, hud, &"payroll")
-	var page: PayrollTab = opened[1] as PayrollTab
-	if page == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Payroll page", false, "no page")
-		await _reopen_done(host, hud)
+	var hud: GameHUD = await _reopen_hud(host)
+	var opened: Array = await _reopen_page(res, host, hud, &"payroll", "reopen: the Finance tile opens the Payroll page")
+	if opened.is_empty():
 		return
+	var page: PayrollTab = opened[1] as PayrollTab
 	var viewer: FinanceViewer = opened[0] as FinanceViewer
 	var tab0: StringName = opened[2]
 	var states0: Dictionary = page.filter_button.states()
@@ -1244,12 +1232,11 @@ static func _case_reopen_finance_payroll(res: Dictionary, host: Node) -> void:
 		"states %s sort %s rows %d of %d" % [str(page.filter_button.states()), page.sort_key(),
 		page.row_count(), rows0])
 	await _reopen_close(res, host, hud, viewer)
-	var again: Array = await _reopen_open(host, hud, &"payroll")
-	var page2: PayrollTab = again[1] as PayrollTab
-	if page2 == null:
-		TestFixtures.check(res, "reopen: the Finance tile opens the Payroll page again", false, "no page")
-		await _reopen_done(host, hud)
+	var again: Array = await _reopen_page(res, host, hud, &"payroll",
+		"reopen: the Finance tile opens the Payroll page again")
+	if again.is_empty():
 		return
+	var page2: PayrollTab = again[1] as PayrollTab
 	TestFixtures.check(res, "reopen: the Payroll status filter reads its first rows",
 		page2.filter_button.states() == states0 and not page2.filter_active(),
 		"%s against %s" % [str(page2.filter_button.states()), str(states0)])

@@ -12,27 +12,9 @@ const PRISON_EVENT := "Prison Break"
 static var pending_records: Dictionary = {}
 
 
-#Every held captive plus every pooled merc, newest pool entries last.
-static func candidates() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for entry: Dictionary in MercPool.captives():
-		out.append(entry)
-	for merc: MercenaryData in MercPool.list():
-		out.append(record_for(merc, KIND_FLED))
-	return out
-
-
 static func record_for(merc: MercenaryData, kind: String) -> Dictionary:
 	var crew: Array[MercenaryData] = []
-	return {
-		"merc": merc,
-		"kind": kind,
-		"contract_type": "",
-		"location": "",
-		"stamp": "",
-		"crew": crew,
-		"crew_source": "",
-	}
+	return MercPool.make_record(merc, kind, "", "", "", crew, "")
 
 
 static func build(record: Dictionary) -> ContractData:
@@ -129,7 +111,7 @@ static func captors(event: EventData, run: ContractRun, record: Dictionary,
 			crew.append(member)
 	var built: Array[MercenaryData] = []
 	if event != null:
-		built.assign(EnemyTeamBuilder.build(event, run, 0))
+		built = EnemyTeamBuilder.build(event, run, 0)
 	if kind != KIND_KIDNAPPED or crew.is_empty():
 		return built
 	for member: MercenaryData in crew:

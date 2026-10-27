@@ -36,10 +36,7 @@ func _resolve_draw_weapon(merc: MercenaryData) -> WeaponData:
 	if merc.offhand_weapon != null and not merc.offhand_weapon.is_ranged:
 		return merc.offhand_weapon
 	var fallback: WeaponData = null
-	for entry in merc.inventory:
-		if entry.get("type") != "weapon":
-			continue
-		var w: WeaponData = entry.get("data")
+	for w: WeaponData in merc.inventory_weapons():
 		if w == current:
 			continue
 		if not w.is_ranged:

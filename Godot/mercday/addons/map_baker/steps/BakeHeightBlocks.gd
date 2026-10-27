@@ -8,11 +8,9 @@ const STAGE := 1
 const HEIGHT_KEY := "src/map-height.png"
 const SEA_KEY := "sea_frac"
 const RIVER_KEY := "river_mask"
-const SEA_BYTE: int = 128
 
 
 func _init() -> void:
-	step_name = &"BakeHeightBlocks"
 	inputs = PackedStringArray([HEIGHT_KEY, SEA_KEY, RIVER_KEY])
 	outputs = PackedStringArray(["block_raw"])
 
@@ -39,7 +37,7 @@ func run(ctx: MapBakeContext) -> bool:
 		for bx: int in bw:
 			var b: int = by * bw + bx
 			var level: int = MapConst.LEVEL_SEA
-			if sea[b] < SEA_BYTE:
+			if sea[b] < MapConst.SEA_BYTE:
 				var o: int = (by * 2 * w + bx * 2) * 4
 				level = block_level(_land_mean(rgba, o, w, sea[b] > 0), river[b] != 0)
 				rivers += 1 if river[b] != 0 else 0

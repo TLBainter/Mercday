@@ -1,5 +1,5 @@
 class_name GenPick
-#The daily round's row draw and the promo criteria a hit can still meet (proposal 5.6, 5.7, 5.15).
+#The daily round's row draw and the promo criteria a hit can still meet.
 
 
 #The hit's criteria, each unmeetable one swapped for a meetable unused one; empty when it had some and none hold.

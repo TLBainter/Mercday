@@ -3,17 +3,13 @@ class_name FormulaEventResolver
 #Stub resolver for non-battle events: target and location terms read as zero until those systems exist.
 
 
-static var _team_rx: RegEx = null
-static var _other_rx: RegEx = null
+static var _token_rx: RegEx = null
 
 
+#One EventSheet.FORMULA_TOKEN regex: group 1 is team, target or location and group 2 the stat.
 static func _ensure_rx() -> void:
-	if _team_rx != null:
-		return
-	_team_rx = RegEx.new()
-	_team_rx.compile(r"team\.([a-z_]+)")
-	_other_rx = RegEx.new()
-	_other_rx.compile(r"(target|location)\.([a-z_]+)")
+	if _token_rx == null:
+		_token_rx = RegEx.create_from_string(EventSheet.FORMULA_TOKEN)
 
 
 #Every team.<stat> the formula names, in order of appearance; these are the event's check kinds.
@@ -22,39 +18,43 @@ static func check_kinds(formula: String) -> Array[String]:
 	if formula.strip_edges() == "":
 		return out
 	_ensure_rx()
-	for m: RegExMatch in _team_rx.search_all(formula):
-		var kind: String = m.get_string(1)
-		if not out.has(kind):
+	for m: RegExMatch in _token_rx.search_all(formula):
+		var kind: String = m.get_string(2)
+		if m.get_string(1) == "team" and not out.has(kind):
 			out.append(kind)
 	return out
 
 
+#team.<stat> reads the merc's stat; target and location terms read as 0.
 static func evaluate(formula: String, merc: MercenaryData) -> float:
 	if formula.strip_edges() == "":
 		return 0.0
 	_ensure_rx()
-	var team_value := func(m: RegExMatch) -> String:
-		var value: float = float(merc.stats.get(m.get_string(1), 0.0)) if merc != null else 0.0
-		return "%.4f" % value
-	var zero_value := func(_m: RegExMatch) -> String:
-		return "0.0"
-	var processed: String = _substitute(formula, _team_rx, team_value)
-	processed = _substitute(processed, _other_rx, zero_value)
-	var result: Variant = ContractLibrary.eval_expression(processed,
-		"FormulaEventResolver: bad formula '%s'" % formula)
+	var processed: String = formula
+	var matches: Array[RegExMatch] = _token_rx.search_all(processed)
+	for i: int in range(matches.size() - 1, -1, -1):
+		var m: RegExMatch = matches[i]
+		var text: String = "0.0"
+		if m.get_string(1) == "team":
+			text = "%.4f" % (float(merc.stats.get(m.get_string(2), 0.0)) if merc != null else 0.0)
+		processed = processed.substr(0, m.get_start()) + text + processed.substr(m.get_end())
+	var result: Variant = _eval_expression(processed, "FormulaEventResolver: bad formula '%s'" % formula)
 	if result == null:
 		return 0.0
 	return float(result)
 
 
-#Replaces every match of rx in text, last match first, with what text_for returns for it.
-static func _substitute(text: String, rx: RegEx, text_for: Callable) -> String:
-	var out: String = text
-	var matches: Array[RegExMatch] = rx.search_all(out)
-	for i: int in range(matches.size() - 1, -1, -1):
-		var m: RegExMatch = matches[i]
-		out = out.substr(0, m.get_start()) + str(text_for.call(m)) + out.substr(m.get_end())
-	return out
+#Runs one fully substituted expression; null with the pushed message when it fails to parse or run.
+static func _eval_expression(expr: String, message: String) -> Variant:
+	var e := Expression.new()
+	if e.parse(expr) != OK:
+		push_error(message)
+		return null
+	var result: Variant = e.execute([])
+	if e.has_execute_failed():
+		push_error(message)
+		return null
+	return result
 
 
 static func resolve(event: EventData, run: ContractRun) -> Dictionary:

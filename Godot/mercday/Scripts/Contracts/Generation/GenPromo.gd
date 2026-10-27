@@ -1,5 +1,5 @@
 class_name GenPromo
-#Campaign rolls: how many postings a campaign brings in a round and which of its criteria each meets (proposal 5.4).
+#Campaign rolls: how many postings a campaign brings in a round and which of its criteria each meets.
 
 const CRITERIA: Array[String] = ["types", "places", "difficulty", "issuers"]
 
@@ -30,10 +30,6 @@ static func active(campaign: Dictionary) -> Array[String]:
 	if not (campaign.get("issuers", []) as Array).is_empty():
 		out.append("issuers")
 	return out
-
-
-static func chance(campaign: Dictionary) -> float:
-	return chance_of(float(campaign.get("effect", 0.0)))
 
 
 static func hits(campaign: Dictionary, rng: RandomNumberGenerator) -> Array[Dictionary]:

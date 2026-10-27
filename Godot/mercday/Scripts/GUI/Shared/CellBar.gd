@@ -62,18 +62,14 @@ func _draw() -> void:
 
 
 func _even_width() -> float:
-	if cells <= 0:
-		return 0.0
 	return maxf(1.0, (size.x - float(gap) * float(cells - 1)) / float(cells))
 
 
 func set_ratio(value: float) -> void:
-	filled = clampi(roundi(value * float(cells)), 0, cells)
+	filled = cells_for(value, cells)
 
 
 func ratio() -> float:
-	if cells <= 0:
-		return 0.0
 	return float(filled) / float(cells)
 
 

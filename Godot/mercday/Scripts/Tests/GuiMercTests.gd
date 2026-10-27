@@ -3,7 +3,6 @@ class_name GuiMercTests
 #Merc Viewer: the roster list, the merc header, the eight tabs and the salary dialog.
 #Run: godot --headless --path . with the user arg --gui-merc-tests
 
-const MERC_VIEWER := preload("res://Scenes/GUI/Mercs/MercViewer.tscn")
 const SUBWINDOW_SCENE := preload("res://Scenes/GUI/Shared/SubWindow.tscn")
 const TRAIT_CARD_SCENE := preload("res://Scenes/GUI/Mercs/TraitCard.tscn")
 const CENTRE_WIDTH: int = 228
@@ -19,6 +18,8 @@ static func run(host: Node) -> bool:
 	await _case_overview(res, host)
 	await _case_header(res, host)
 	await _case_salary(res, host)
+	await _case_salary_escape(res, host)
+	await _case_salary_fire_select(res, host)
 	await _case_equipment(res, host)
 	await _case_relationships(res, host)
 	await _case_actions(res, host)
@@ -43,25 +44,8 @@ static func run(host: Node) -> bool:
 	return TestFixtures.summarize(res, "GUI MERC")
 
 
-static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-	SubscriptionManager.max_out()
-
-
 static func _tradition_text(view: MercView) -> String:
 	return view.tradition if view.tradition != "" else OverviewTab.EMPTY_TEXT
-
-
-static func _open(host: Node, extra: int = 0) -> MercViewer:
-	_fresh()
-	TestFixtures.add_mercs(extra)
-	var screen: MercViewer = MERC_VIEWER.instantiate()
-	host.add_child(screen)
-	await host.get_tree().process_frame
-	return screen
 
 
 #Puts one merc on furlough, the status that locks a wage while the guild still employs them.
@@ -73,6 +57,25 @@ static func _vacation(uid: int) -> void:
 	merc.rest_lockout_start = CampaignClock.now()
 	merc.rest_lockout_until = CampaignClock.now() + CampaignClock.MINUTES_PER_DAY
 	GameState.refresh_views()
+
+
+#The first roster merc that is not uid.
+static func _other_on_roster(uid: int) -> MercView:
+	for view: MercView in GameState.roster:
+		if view.uid != uid:
+			return view
+	return null
+
+
+static func _close_hud(host: Node, hud: GameHUD) -> void:
+	await GuiFixtures.close(host, hud)
+	MetricsHistory.clear_preview()
+	GuiFixtures.fresh_game()
+
+
+#Greyed the way a candidate's locked controls are: faded and taking no pointer.
+static func _greyed(c: Control) -> bool:
+	return is_equal_approx(c.modulate.a, 0.4) and c.mouse_filter == Control.MOUSE_FILTER_IGNORE
 
 
 static func _salary_of(uid: int) -> int:
@@ -90,7 +93,7 @@ static func _names(list: Array[MercView]) -> Array[String]:
 
 
 static func _case_list(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host, LIST_EXTRA)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host, LIST_EXTRA)
 	var roster: Array[MercView] = GameState.roster
 	TestFixtures.check(res, "the list holds one row per roster merc",
 		screen.list.row_count() == roster.size(),
@@ -179,7 +182,7 @@ static func _case_list(res: Dictionary, host: Node) -> void:
 
 
 static func _case_tabs(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var tabs: Array[TabButton] = screen.tabs()
 	var content: VBoxContainer = screen.get_node("Margin/Columns/Content") as VBoxContainer
@@ -229,7 +232,7 @@ static func _case_tabs(res: Dictionary, host: Node) -> void:
 
 
 static func _case_overview(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	var view: MercView = screen.selected()
 	var tab: OverviewTab = screen.overview()
 	var boxes: Array[AttributeBox] = tab.attribute_boxes()
@@ -313,12 +316,26 @@ static func _case_overview(res: Dictionary, host: Node) -> void:
 			and OverviewTab.MP_COLOR == GuiColors.LIGHT_BLUE,
 		"hp %s ep %s mp %s" % [tab.hp_bar.fill_color, tab.ep_bar.fill_color,
 			tab.mp_bar.fill_color])
+	var gear: EquipmentTab = screen.page(MercViewer.TAB_EQUIPMENT) as EquipmentTab
+	var ties: RelationshipsTab = screen.page(MercViewer.TAB_RELATIONSHIPS) as RelationshipsTab
+	gear.set_view(view)
+	ties.set_view(view)
 	tab.set_view(null)
 	TestFixtures.check(res, "set_view(null) clears the overview title row and badge",
 		tab.tradition_label.text == OverviewTab.EMPTY_TEXT and tab.sigil.tradition == ""
 			and tab.badge.level == 1,
 		"tradition '%s' sigil '%s' level %d" % [tab.tradition_label.text, tab.sigil.tradition,
 			tab.badge.level])
+	gear.set_view(null)
+	ties.set_view(null)
+	var null_chips: int = tab.filled_count(tab.lifepath_chips()) + tab.filled_count(tab.knowledge_chips())
+	null_chips += tab.filled_count(tab.tool_chips())
+	TestFixtures.check(res, "a null view empties the overview chips and fields, the gear slots and the guild card",
+		null_chips == 0 and tab.status_field.value == "" and tab.ep_bar.current == 0
+			and gear.filled_count() == 0 and is_zero_approx(gear.weight_bar.current_wt)
+			and ties.guild_card().opinion == 0,
+		"chips %d status '%s' ep %d gear %d wt %.2f guild %d" % [null_chips, tab.status_field.value,
+			tab.ep_bar.current, gear.filled_count(), gear.weight_bar.current_wt, ties.guild_card().opinion])
 	screen.queue_free()
 
 
@@ -356,7 +373,7 @@ static func _check_chip_palettes(res: Dictionary, tab: OverviewTab) -> void:
 
 
 static func _case_header(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	var view: MercView = screen.selected()
 	var head: MercHeader = screen.header
 	var merc: MercenaryData = view.merc
@@ -434,7 +451,7 @@ static func _case_header(res: Dictionary, host: Node) -> void:
 		"chip %s row %s icon %s caption %s wage %s"
 			% [chip_rect, chip_row, icon_rect, cap_rect, wage_rect])
 	var portrait_holder: Control = head.get_node("Rows/PortraitHolder") as Control
-	TestFixtures.check(res, "item 39 the enlarged portrait fills its 196 px holder",
+	TestFixtures.check(res, "the enlarged portrait fills its 196 px holder",
 		head.portrait.pixel_size == 192 and int(portrait_holder.custom_minimum_size.y) == 196,
 		"pixel_size %d holder %d"
 			% [head.portrait.pixel_size, int(portrait_holder.custom_minimum_size.y)])
@@ -453,7 +470,7 @@ static func _case_header(res: Dictionary, host: Node) -> void:
 		"strip %s holder %s" % [head_strip, head_holder])
 	GuiFrameStack.clear()
 	screen.select_tab(MercViewer.TAB_PERKS)
-	head.salary_chip().clicked.emit()
+	head.salary_chip().pressed.emit()
 	await host.get_tree().process_frame
 	var dialog: SalaryDialog = screen.salary_dialog()
 	TestFixtures.check(res, "the header chip opens the wage dialog from any tab",
@@ -473,7 +490,7 @@ static func _case_header(res: Dictionary, host: Node) -> void:
 
 
 static func _case_salary(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	BenefitsManager.reset()
 	GameState.bank_notes = 10000
 	var view: MercView = screen.selected()
@@ -481,7 +498,6 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 	var opening: int = view.monthly_salary
 	var opinion: int = view.guild_opinion
 	var dialog: SalaryDialog = screen.salary_dialog()
-	var confirm: ConfirmDialog = screen.confirm
 	var got: Array = []
 	dialog.confirmed.connect(func(v: int, d: int) -> void: got.append([v, d]))
 	GuiFrameStack.clear()
@@ -521,13 +537,12 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 		got.size() == 1 and int(got[0][0]) == raise_wage and int(got[0][1]) == want_shift,
 		"emitted %s" % str(got))
 	var after: MercView = screen.selected()
-	TestFixtures.check(res, "confirm writes the wage and moves the opinion with no second ask",
-		not confirm.visible and not dialog.visible and after.uid == uid
+	TestFixtures.check(res, "confirm writes the wage and moves the opinion",
+		not dialog.visible and after.uid == uid
 			and after.monthly_salary == raise_wage
 			and after.guild_opinion == clampi(opinion + want_shift, SalarySystem.OPINION_MIN,
 				SalarySystem.OPINION_MAX),
-		"asking %s salary %d opinion %d from %d"
-			% [confirm.visible, after.monthly_salary, after.guild_opinion, opinion])
+		"salary %d opinion %d from %d" % [after.monthly_salary, after.guild_opinion, opinion])
 	TestFixtures.check(res, "the closed dialog leaves the frame stack",
 		GuiFrameStack.depth() == 0, "depth %d" % GuiFrameStack.depth())
 	var raised: int = after.monthly_salary
@@ -539,9 +554,8 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 		"delta %d sub '%s'" % [cut_delta, dialog.text("sub")])
 	dialog.press_confirm()
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "confirming the cut writes the lower wage with no second ask",
-		not confirm.visible and _salary_of(uid) == opening,
-		"asking %s salary %d wanted %d" % [confirm.visible, _salary_of(uid), opening])
+	TestFixtures.check(res, "confirming the cut writes the lower wage",
+		_salary_of(uid) == opening, "salary %d wanted %d" % [_salary_of(uid), opening])
 	got.clear()
 	dialog.open_for(screen.selected())
 	dialog.press_confirm()
@@ -580,11 +594,7 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 		"cancels %d salary %d wanted %d"
 			% [cancels.size(), screen.selected().monthly_salary, held])
 	GameState.bank_notes = 10000
-	var uid_b: int = 0
-	for other: MercView in GameState.roster:
-		if other.uid != uid:
-			uid_b = other.uid
-			break
+	var uid_b: int = _other_on_roster(uid).uid
 	var b_before: int = _salary_of(uid_b)
 	var swap_wage: int = b_before + 7
 	dialog.open_for_uid(uid_b)
@@ -622,10 +632,10 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "confirming the fire marks the merc, drops the opinion and reports it",
 		fires.size() == 1 and int(fires[0]) == uid_b and BenefitsManager.is_fired(uid_b)
-			and GuiPayrollTests._left_opinion(uid_b) == b_opinion - want_drop
+			and GuiFixtures.left_opinion(uid_b) == b_opinion - want_drop
 			and not dialog.visible,
 		"fires %s fired %s opinion %d wanted %d wage %s"
-			% [str(fires), BenefitsManager.is_fired(uid_b), GuiPayrollTests._left_opinion(uid_b),
+			% [str(fires), BenefitsManager.is_fired(uid_b), GuiFixtures.left_opinion(uid_b),
 				b_opinion - want_drop, dialog.visible])
 	dialog.open_for_uid(uid_b)
 	TestFixtures.check(res, "a fired merc has no wage box left to open",
@@ -656,8 +666,6 @@ static func _case_salary(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.clear()
 	screen.queue_free()
 	await host.get_tree().process_frame
-	await _case_salary_escape(res, host)
-	await _case_salary_fire_select(res, host)
 
 
 #The wage dialog is a frame like the rest, so Esc closes it and stops at the window under
@@ -667,14 +675,14 @@ static func _case_salary_escape(res: Dictionary, host: Node) -> void:
 	var win: SubWindow = SUBWINDOW_SCENE.instantiate()
 	host.add_child(win)
 	await host.get_tree().process_frame
-	var screen: MercViewer = win.open(MERC_VIEWER) as MercViewer
+	var screen: MercViewer = win.open(GuiFixtures.MERC_VIEWER) as MercViewer
 	await host.get_tree().process_frame
 	var dialog: SalaryDialog = screen.salary_dialog()
 	dialog.open_for(screen.selected())
 	TestFixtures.check(res, "the wage dialog stacks above the window it opened in",
 		GuiFrameStack.top() == dialog and GuiFrameStack.depth() == 2,
 		"top %s depth %d" % [GuiFrameStack.top(), GuiFrameStack.depth()])
-	GuiContractTests._push_escape(host)
+	TestFixtures.push_cancel(host)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "escape closes the wage dialog and leaves the viewer open",
 		not dialog.visible and win.is_open() and GuiFrameStack.top() == win,
@@ -689,7 +697,7 @@ static func _case_salary_escape(res: Dictionary, host: Node) -> void:
 #the same minute, so the viewer takes the first row of the rebuilt list and the card empties when
 #that merc was the last row.
 static func _case_salary_fire_select(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	BenefitsManager.reset()
 	GameState.bank_notes = 10000
 	var uid: int = screen.selected().uid
@@ -735,11 +743,11 @@ static func _case_salary_fire_select(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.clear()
 	screen.queue_free()
 	await host.get_tree().process_frame
-	_fresh()
+	GuiFixtures.fresh_game()
 
 
 static func _case_equipment(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	screen.select_tab(MercViewer.TAB_EQUIPMENT)
 	var view: MercView = screen.selected()
 	var tab: EquipmentTab = screen.page(MercViewer.TAB_EQUIPMENT) as EquipmentTab
@@ -780,7 +788,7 @@ static func _case_equipment(res: Dictionary, host: Node) -> void:
 
 
 static func _case_relationships(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host, COWORKER_EXTRA)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host, COWORKER_EXTRA)
 	screen.select_tab(MercViewer.TAB_RELATIONSHIPS)
 	var view: MercView = screen.selected()
 	var tab: RelationshipsTab = screen.page(MercViewer.TAB_RELATIONSHIPS) as RelationshipsTab
@@ -809,11 +817,7 @@ static func _case_relationships(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the highest sort runs the warmest card first",
 		order.size() < 2 or order[0].mood() >= order[order.size() - 1].mood(),
 		"first %d last %d" % [order[0].mood(), order[order.size() - 1].mood()])
-	var other: MercView = null
-	for row: MercView in GameState.roster:
-		if row.uid != view.uid:
-			other = row
-			break
+	var other: MercView = _other_on_roster(view.uid)
 	view.relationships[other.uid] = 10
 	view.relationship_known_since[other.uid] = 3
 	view.relationship_last_changed[other.uid] = 9
@@ -854,7 +858,7 @@ static func _case_relationships(res: Dictionary, host: Node) -> void:
 
 
 static func _case_actions(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	screen.select_tab(MercViewer.TAB_ACTIONS)
 	var view: MercView = screen.selected()
 	var tab: ActionsTab = screen.page(MercViewer.TAB_ACTIONS) as ActionsTab
@@ -889,7 +893,7 @@ static func _case_actions(res: Dictionary, host: Node) -> void:
 
 
 static func _case_traits(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	for row: MercView in GameState.roster:
 		if not row.perks.is_empty():
 			screen.show_merc(row.uid)
@@ -934,7 +938,7 @@ static func _case_traits(res: Dictionary, host: Node) -> void:
 	card.size.x = 176
 	host.add_child(card)
 	card.trait_name = "Legend in the Making and Beyond the Horizon"
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a long name wraps and grows its card",
 		card.name_label.get_line_count() >= 2 and card.size.y > 74.0,
 		"lines %d height %s" % [card.name_label.get_line_count(), card.size.y])
@@ -943,7 +947,7 @@ static func _case_traits(res: Dictionary, host: Node) -> void:
 
 
 static func _case_metrics(res: Dictionary, host: Node) -> void:
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	screen.select_tab(MercViewer.TAB_METRICS)
 	var tab: MetricsTab = screen.page(MercViewer.TAB_METRICS) as MetricsTab
 	TestFixtures.check(res, "the metrics tab shows when it is picked",
@@ -997,9 +1001,9 @@ static func _move_metrics_picks(viewer: MetricsViewer) -> void:
 	viewer.show_averages.set_pressed(true)
 
 
-#Designer rule 2026-10-04: the picks reset once the Merc window is fully closed.
+#The picks reset once the Merc window is fully closed.
 static func _case_metrics_picks_across_mercs(res: Dictionary, host: Node) -> void:
-	_fresh()
+	GuiFixtures.fresh_game()
 	TestFixtures.add_mercs(COWORKER_EXTRA)
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
@@ -1008,16 +1012,14 @@ static func _case_metrics_picks_across_mercs(res: Dictionary, host: Node) -> voi
 	TestFixtures.check(res, "the Merc window opens with a live metrics embed", viewer != null,
 		"screen %s" % str(screen))
 	if viewer == null:
-		await GuiClickJBTests._close(host, hud)
-		MetricsHistory.clear_preview()
-		_fresh()
+		await _close_hud(host, hud)
 		return
 	var tab: MetricsTab = screen.page(MercViewer.TAB_METRICS) as MetricsTab
-	var first: Dictionary = GuiMetricsTests._picks(viewer)
+	var first: Dictionary = GuiFixtures.picks(viewer)
 	var first_uid: int = screen.selected().uid
 	_move_metrics_picks(viewer)
 	await host.get_tree().process_frame
-	var moved: Dictionary = GuiMetricsTests._picks(viewer)
+	var moved: Dictionary = GuiFixtures.picks(viewer)
 	TestFixtures.check(res, "the metrics picks under test moved",
 		moved["period"] != first["period"] and moved["scale"] != first["scale"]
 			and moved["merc"] != first["merc"] and bool(moved["averages"]) and not bool(first["averages"]),
@@ -1036,16 +1038,14 @@ static func _case_metrics_picks_across_mercs(res: Dictionary, host: Node) -> voi
 		other != null and is_instance_valid(viewer) and tab.embed() == viewer,
 		"other %d valid %s" % [other_uid, is_instance_valid(viewer)])
 	if not is_instance_valid(viewer) or tab.embed() != viewer:
-		await GuiClickJBTests._close(host, hud)
-		MetricsHistory.clear_preview()
-		_fresh()
+		await _close_hud(host, hud)
 		return
 	TestFixtures.check(res, "the kept embed re-locks onto the merc picked and titles them",
 		screen.selected().uid == other_uid and viewer.locked_uid() == other_uid
 			and viewer.current_uid() == other_uid and viewer.title_label.text == "%s Metrics" % other_name,
 		"selected %d locked %d title '%s'" % [screen.selected().uid, viewer.locked_uid(),
 			viewer.title_label.text])
-	var held: Dictionary = GuiMetricsTests._picks(viewer)
+	var held: Dictionary = GuiFixtures.picks(viewer)
 	TestFixtures.check(res, "the metrics picks hold across a merc change while the Merc window is open",
 		held == moved, "moved %s held %s" % [str(moved), str(held)])
 	TestFixtures.check(res, "the re-locked embed plots the picked merc",
@@ -1056,7 +1056,7 @@ static func _case_metrics_picks_across_mercs(res: Dictionary, host: Node) -> voi
 	await host.get_tree().process_frame
 	screen.select_tab(MercViewer.TAB_METRICS)
 	await host.get_tree().process_frame
-	held = GuiMetricsTests._picks(viewer)
+	held = GuiFixtures.picks(viewer)
 	TestFixtures.check(res, "the metrics picks hold across a tab switch",
 		tab.embed() == viewer and held == moved, "held %s" % str(held))
 	hud.popup().close()
@@ -1066,15 +1066,15 @@ static func _case_metrics_picks_across_mercs(res: Dictionary, host: Node) -> voi
 		not is_instance_valid(screen), "valid %s" % is_instance_valid(screen))
 	var again: MercViewer = await _open_hud(host, hud)
 	var fresh: MetricsViewer = _metrics_embed(again)
-	var picks: Dictionary = {} if fresh == null else GuiMetricsTests._picks(fresh)
+	var picks: Dictionary = {} if fresh == null else GuiFixtures.picks(fresh)
 	TestFixtures.check(res, "a fully closed Merc window opens again with its metrics picks reset",
 		fresh != null and picks == first, "first %s again %s" % [str(first), str(picks)])
 	MetricsHistory.clear_preview()
-	await GuiClickJBTests._close(host, hud)
-	_fresh()
+	await GuiFixtures.close(host, hud)
+	GuiFixtures.fresh_game()
 
 
-#The picks of every page of the Merc window that the designer rule resets.
+#The picks of every page of the Merc window that a full close resets.
 static func _merc_picks(screen: MercViewer) -> Dictionary:
 	var list: MercList = screen.list
 	var out: Dictionary = {"sort": list.sort_button.selected, "descending": list.dir_toggle.descending,
@@ -1103,17 +1103,17 @@ static func _move_merc_picks(screen: MercViewer) -> void:
 	screen.select_tab(MercViewer.TAB_SKILLS)
 
 
-#Designer rule 2026-10-04: the picks reset once the Merc window is fully closed.
+#The picks reset once the Merc window is fully closed.
 static func _case_reopen_mercs(res: Dictionary, host: Node) -> void:
-	_fresh()
+	GuiFixtures.fresh_game()
 	TestFixtures.add_mercs(LIST_EXTRA)
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	var screen: MercViewer = await _open_hud(host, hud)
 	TestFixtures.check(res, "the HUD opens the Merc window", screen != null, "screen %s" % str(screen))
 	if screen == null:
-		await GuiClickJBTests._close(host, hud)
-		_fresh()
+		await GuiFixtures.close(host, hud)
+		GuiFixtures.fresh_game()
 		return
 	var first: Dictionary = _merc_picks(screen)
 	_move_merc_picks(screen)
@@ -1145,14 +1145,14 @@ static func _case_reopen_mercs(res: Dictionary, host: Node) -> void:
 			and bool(picks.get("descending", false)) and picks.get("tab", -1) == MercViewer.TAB_OVERVIEW,
 		"sort %s descending %s tab %s" % [str(picks.get("sort")), str(picks.get("descending")),
 			str(picks.get("tab"))])
-	await GuiClickJBTests._close(host, hud)
-	_fresh()
+	await GuiFixtures.close(host, hud)
+	GuiFixtures.fresh_game()
 
 
 #Every FeatureLock the screen is actually showing, by the feature it names.
 static func _visible_lock_features(root: Node) -> Array[String]:
 	var out: Array[String] = []
-	for node: Node in GuiAcceptTests._collect(root, FeatureLock):
+	for node: Node in GuiFixtures.collect(root, FeatureLock):
 		if (node as FeatureLock).is_visible_in_tree():
 			out.append((node as FeatureLock).feature)
 	return out
@@ -1173,8 +1173,7 @@ static func _tab_of_key(key: String) -> StringName:
 
 
 static func _case_locks(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var clean: Array[String] = _visible_lock_features(screen)
 	TestFixtures.check(res, "nothing is locked while every upgrade is held",
@@ -1220,16 +1219,15 @@ static func _check_lock(res: Dictionary, host: Node, screen: MercViewer, key: St
 static func _case_locked_page_fit(res: Dictionary, host: Node) -> void:
 	for tab: Variant in MercLocks.TAB_KEYS:
 		var key: String = String(MercLocks.TAB_KEYS[tab])
-		_fresh()
-		SubscriptionManager.max_out()
+		GuiFixtures.fresh_game()
 		SubscriptionManager.set_entitlements({key: _shut_value(key)})
 		GuiFrameStack.clear()
 		var win: SubWindow = SUBWINDOW_SCENE.instantiate()
 		host.add_child(win)
-		var screen: MercViewer = win.open(MERC_VIEWER) as MercViewer
-		await GuiHiringTests._frames(host, 2)
+		var screen: MercViewer = win.open(GuiFixtures.MERC_VIEWER) as MercViewer
+		await TestFixtures.frames(host)
 		screen.press_tab(StringName(tab))
-		await GuiHiringTests._frames(host, 2)
+		await TestFixtures.frames(host)
 		var page: LockedPage = screen.locked_page()
 		var box: Rect2 = Rect2(page.panel.position, page.panel.size)
 		TestFixtures.check(res, "the %s lock panel sits inside its page" % tab,
@@ -1238,7 +1236,7 @@ static func _case_locked_page_fit(res: Dictionary, host: Node) -> void:
 				and Rect2(Vector2.ZERO, page.size).encloses(box)
 				and box.size.y <= page.panel.get_combined_minimum_size().y + 1.0,
 			"page %s panel %s min %s line2 %s" % [page.size, box,
-				page.panel.get_combined_minimum_size(), page.line2_label.size])
+				page.panel.get_combined_minimum_size(), page.lock_panel.line2_label.size])
 		win.close()
 		win.queue_free()
 		await host.get_tree().process_frame
@@ -1246,8 +1244,7 @@ static func _case_locked_page_fit(res: Dictionary, host: Node) -> void:
 
 
 static func _case_lock_fields(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var tab: OverviewTab = screen.overview()
 	SubscriptionManager.set_entitlements({MercLocks.K_HERITAGE: false, MercLocks.K_AGE: false,
@@ -1298,8 +1295,7 @@ static func _case_lock_fields(res: Dictionary, host: Node) -> void:
 
 
 static func _case_lifepath(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var tab: OverviewTab = screen.overview()
 	var view: MercView = screen.selected()
@@ -1343,8 +1339,7 @@ static func _case_lifepath(res: Dictionary, host: Node) -> void:
 
 
 static func _case_open_tab(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var bad: Array[String] = []
 	for i: int in MercViewer.TAB_NAMES.size():
@@ -1393,8 +1388,7 @@ static func _sample_applicant() -> ApplicantData:
 
 
 static func _case_applicant(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var candidate: ApplicantData = _sample_applicant()
 	screen.show_applicant(candidate)
@@ -1428,20 +1422,17 @@ static func _case_applicant(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the Coaching box is greyed and out of reach",
 		tab.coaching.greyed and not tab.coaching.can_coach()
 			and tab.coaching.button.disabled
-			and is_equal_approx(tab.coaching.modulate.a, 0.4)
-			and tab.coaching.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			and _greyed(tab.coaching),
 		"greyed %s alpha %f" % [tab.coaching.greyed, tab.coaching.modulate.a])
 	TestFixtures.check(res, "the wage chip is greyed and takes no pointer",
-		is_equal_approx(screen.header.salary.modulate.a, 0.4)
-			and screen.header.salary.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		_greyed(screen.header.salary),
 		"alpha %f filter %d" % [screen.header.salary.modulate.a,
 			screen.header.salary.mouse_filter])
 	var metrics: TabButton = screen.tabs()[MercViewer.TAB_METRICS]
 	TestFixtures.check(res, "the metrics tab is greyed and takes no pointer",
-		is_equal_approx(metrics.modulate.a, 0.4)
-			and metrics.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		_greyed(metrics),
 		"alpha %f filter %d" % [metrics.modulate.a, metrics.mouse_filter])
-	screen.header.salary_chip().clicked.emit()
+	screen.header.salary_chip().pressed.emit()
 	tab.coaching.press_coach()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "neither the wage dialog nor the coach dialog opens for a candidate",
@@ -1477,9 +1468,8 @@ static func _resource_lineage(source: MercView, blood_field: String, stock_field
 
 #The hiring screen may hand the candidate over before the card enters the tree.
 static func _case_applicant_early(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	_fresh()
-	var screen: MercViewer = MERC_VIEWER.instantiate()
+	GuiFixtures.fresh_game()
+	var screen: MercViewer = GuiFixtures.MERC_VIEWER.instantiate()
 	var candidate: ApplicantData = _sample_applicant()
 	screen.show_applicant(candidate)
 	host.add_child(screen)
@@ -1493,13 +1483,11 @@ static func _case_applicant_early(res: Dictionary, host: Node) -> void:
 			screen.header.first_name(), screen.header.surname(), screen.header.status_line()])
 	TestFixtures.check(res, "the early candidate greys the Coaching box and the wage chip",
 		tab.coaching.greyed and not tab.coaching.can_coach()
-			and is_equal_approx(screen.header.salary.modulate.a, 0.4)
-			and screen.header.salary.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			and _greyed(screen.header.salary),
 		"greyed %s alpha %f" % [tab.coaching.greyed, screen.header.salary.modulate.a])
 	var metrics: TabButton = screen.tabs()[MercViewer.TAB_METRICS]
 	TestFixtures.check(res, "the early candidate drops the roster and puts Metrics out of reach",
-		is_equal_approx(metrics.modulate.a, 0.4)
-			and metrics.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		_greyed(metrics)
 			and not screen.list.visible
 			and screen.custom_minimum_size.x == MercViewer.NO_ROSTER_WIDTH,
 		"alpha %f filter %d list %s" % [metrics.modulate.a, metrics.mouse_filter,
@@ -1509,8 +1497,7 @@ static func _case_applicant_early(res: Dictionary, host: Node) -> void:
 
 #A null candidate is no candidate: the employee view and its roster column come back.
 static func _case_applicant_cleared(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	screen.show_applicant(null)
 	await host.get_tree().process_frame
@@ -1540,8 +1527,7 @@ static func _case_applicant_cleared(res: Dictionary, host: Node) -> void:
 
 #The two lineage rows of a candidate, who carries one ancestry and one bloodline and no resource.
 static func _case_applicant_lineage(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	await host.get_tree().process_frame
 	var wanted: String = _resource_lineage(screen.selected(), "bloodline", "ancestry")
 	TestFixtures.check(res, "an employed merc still reads the lineage off their merc resource",
@@ -1577,13 +1563,12 @@ static func _case_applicant_lineage(res: Dictionary, host: Node) -> void:
 #With every tab unlocked, each page fits the 1280 x 644 band, no page
 #root scrolls and no tab lies under the close X.
 static func _case_window_fit(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	screen.position = Vector2.ZERO
 	screen.size = GuiAcceptTests.BAND_SIZE
 	for i: int in MercViewer.TAB_NAMES.size():
 		screen.select_tab(i)
-		await GuiHiringTests._frames(host, 2)
+		await TestFixtures.frames(host)
 		var bad: PackedStringArray = GuiAcceptTests.window_report(screen)
 		if screen.page(i) is ScrollContainer:
 			bad.append("the page root scrolls")
@@ -1595,28 +1580,11 @@ static func _case_window_fit(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
-#Lays applicants on the board without a campaign: the arrival roll keyed to one posted id.
-static func _seed_applicants(count: int) -> void:
-	var campaign := CampaignData.new()
-	campaign.id = 1
-	for i: int in count:
-		PromotionsManager._spawn_applicant(campaign)
-	PromotionsManager.applicants_changed.emit()
-
-
-#Fills every free merc slot by seating the first merc again, the way the Hiring page case does.
-static func _fill_roster() -> void:
-	while PromotionsManager.free_slots() > 0 and not GameState.mercs.is_empty():
-		GameState.mercs.append(GameState.mercs[0])
-	GameState.roster_changed.emit()
-
-
 #The Hire tile under the roster: where it sits, the two gates it reads and the window it opens.
 static func _case_hire(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
-	var screen: MercViewer = await _open(host)
+	var screen: MercViewer = await GuiFixtures.open_mercs(host)
 	PromotionsManager.reset()
-	_seed_applicants(3)
+	GuiFixtures.seed_applicants(3)
 	await host.get_tree().process_frame
 	var tile: HireButton = screen.list.hire_button()
 	var list_items: VBoxContainer = screen.list.items()
@@ -1681,9 +1649,9 @@ static func _case_hire(res: Dictionary, host: Node) -> void:
 		tile.disabled and tile.block_reason() == HireButton.NO_APPLICANTS,
 		"disabled %s, reason '%s'" % [tile.disabled, tile.block_reason()])
 	PromotionsManager.reset()
-	_seed_applicants(3)
+	GuiFixtures.seed_applicants(3)
 	await host.get_tree().process_frame
-	_fill_roster()
+	GuiFixtures.fill_roster(true)
 	TestFixtures.check(res, "a full roster greys the tile ahead of the pool",
 		tile.disabled and tile.tooltip_text == HireButton.NO_SLOTS
 			and tile.sub_text() == HireButton.NO_SLOTS,

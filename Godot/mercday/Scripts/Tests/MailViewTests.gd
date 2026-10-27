@@ -1,11 +1,11 @@
 class_name MailViewTests
 
-#Mail views on the fixture rows: MailViewer through GameHUD, MailRow, MailList, MailReader and MailOptions. Tests 34,
-#36-39 and 41, the view halves of 28 and 49, the closed-request rule, the folder tab icons, the reply date and time and
+#Mail views on the fixture rows: MailViewer through GameHUD, MailRow, MailList, MailReader and MailOptions,
+#the closed-request rule, the folder tab icons, the reply date and time and
 #the 1280 x 720 layout. Run under gui-mail-tests.
 
 const RAW_WORDS: Array[String] = ["rel", "person", "face", "+1"]
-#Spam borrows the Rejected status icon until the atlas has a spam icon (card 669).
+#Spam borrows the Rejected status icon until the atlas has a spam icon.
 const TAB_ICONS: Array[String] = ["mail", "request", "bill", "news", "spam"]
 #The 460 px left column less the tab row's 4 px margin on each side.
 const TAB_ROW_WIDTH: float = 452.0
@@ -16,28 +16,6 @@ const ANSWER_DELAY: int = 95
 static func run(res: Dictionary, host: Node) -> void:
 	await _case_viewer(res, host)
 	await _case_options(res, host)
-
-
-#A booted fixture campaign with the start rows dropped and a HUD showing the mail viewer.
-static func _open(host: Node, extra: Array[Dictionary]) -> GameHUD:
-	MailEffectsTests._boot_with(extra)
-	MailCenter._due.clear()
-	var hud: GameHUD = GuiHudTests.spawn_hud(host)
-	await host.get_tree().process_frame
-	hud.open_viewer(&"mail")
-	await host.get_tree().process_frame
-	return hud
-
-
-static func _close(host: Node, hud: GameHUD) -> void:
-	hud.popup().close()
-	hud.queue_free()
-	await host.get_tree().process_frame
-
-
-static func _press(host: Node, button: BaseButton) -> void:
-	button.pressed.emit()
-	await host.get_tree().process_frame
 
 
 static func _ids(rows: Array[MailRow]) -> Array[StringName]:
@@ -52,13 +30,14 @@ static func _case_options(res: Dictionary, host: Node) -> void:
 		"Option 3": "Skip"}
 	var wide: Dictionary = {"Option 1": "Ask for Later Dates", "Fx 1": "money:5", "Option 2": "Dispute the Charge",
 		"Fx 2": "money:-5", "Option 3": "We're Interested"}
-	var rows: Array[Dictionary] = [GuiMailTests._cells("OT", "landlord", tones),
-		MailEffectsTests._one("RL", "rel:person5:1"), GuiMailTests._cells("WL", "landlord", wide)]
-	var hud: GameHUD = await _open(host, rows)
+	var rows: Array[Dictionary] = [MailFixtures.cells("OT", "landlord", tones),
+		MailFixtures.one("RL", "rel:person5:1"), MailFixtures.cells("WL", "landlord", wide)]
+	MailFixtures.boot_quiet(rows)
+	var hud: GameHUD = await MailFixtures.open_view(host)
 	var view: MailViewer = hud.popup().current() as MailViewer
 	if view == null:
-		TestFixtures.check(res, "34 the mail viewer opens for the options case", false, "no view")
-		await _close(host, hud)
+		TestFixtures.check(res, "the mail viewer opens for the options case", false, "no view")
+		await MailFixtures.close_view(host, hud)
 		return
 	var ot: MailInstance = MailCenter.deliver(&"OT")
 	view.select_mail(ot.id)
@@ -74,17 +53,17 @@ static func _case_options(res: Dictionary, host: Node) -> void:
 	var want_labels: Array[String] = ["Pay", "Skip", "Gain"]
 	var want_kinds: Array[StringName] = [&"danger", &"neutral", &"go"]
 	var want_chips: Array[bool] = [true, false, true]
-	TestFixtures.check(res, "34 options run negative to positive, left to right, with a chip only where notes move",
+	TestFixtures.check(res, "options run negative to positive, left to right, with a chip only where notes move",
 		labels == want_labels and kinds == want_kinds and chips == want_chips,
 		"labels %s kinds %s chips %s" % [labels, kinds, chips])
 	view.select_mail(MailCenter.deliver(&"WL").id)
 	await _check_layout(res, host, view, "with the longest authored option labels showing")
 	await _check_rel(res, host, view)
 	await _check_closed_request(res, host, view)
-	await _close(host, hud)
+	await MailFixtures.close_view(host, hud)
 
 
-#Ruling 1: a rel-only option shows no rel token, person name or face count anywhere in the view.
+#A rel-only option shows no rel token, person name or face count anywhere in the view.
 static func _check_rel(res: Dictionary, host: Node, view: MailViewer) -> void:
 	var rl: MailInstance = MailCenter.deliver(&"RL")
 	view.select_mail(rl.id)
@@ -95,7 +74,7 @@ static func _check_rel(res: Dictionary, host: Node, view: MailViewer) -> void:
 		seen.append(button.tooltip_text)
 	var chip_hidden: bool = options.chips().size() == 1 and not options.chips()[0].visible
 	if not options.buttons().is_empty():
-		await _press(host, options.buttons()[0])
+		await MailFixtures.press(host, options.buttons()[0])
 	var reply: ValueRow = view.reader.reply_row(rl)
 	if reply != null:
 		seen.append_array([reply.caption, reply.sub_text, reply.value_text])
@@ -104,19 +83,19 @@ static func _check_rel(res: Dictionary, host: Node, view: MailViewer) -> void:
 		for word: String in RAW_WORDS:
 			if text.to_lower().contains(word):
 				raw = "'%s' in '%s'" % [word, text]
-	TestFixtures.check(res, "28 a rel-only option shows no rel, person or face count on button, chip, tooltip or reply",
+	TestFixtures.check(res, "a rel-only option shows no rel, person or face count on button, chip, tooltip or reply",
 		chip_hidden and rl.choice == 0 and reply != null and raw == "", "chip hidden %s choice %d raw %s"
 		% [chip_hidden, rl.choice, raw])
 
 
-#Ruling 3: once the request is answered through R1, the reminder R1M offers no options.
+#Once the request is answered through R1, the reminder R1M offers no options.
 static func _check_closed_request(res: Dictionary, host: Node, view: MailViewer) -> void:
 	if GameState.mercs.is_empty():
 		TestFixtures.check(res, "options on a vacation mail hide once its request is no longer PENDING", false,
 			"no merc on the roster")
 		return
 	var asker: MercenaryData = GameState.mercs[0]
-	var req: VacationRequest = GuiVacationTests._row(asker.merc_uid, GameState.day() + 50, 3,
+	var req: VacationRequest = MailFixtures.vac_row(asker.merc_uid, GameState.day() + 50, 3,
 		VacationRequest.State.PENDING)
 	BenefitsManager.book.rows.append(req)
 	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", req)
@@ -126,7 +105,7 @@ static func _check_closed_request(res: Dictionary, host: Node, view: MailViewer)
 	view.select_mail(ask.id)
 	var at: int = view.reader.options.indices().find(1)
 	if at >= 0:
-		await _press(host, view.reader.options.buttons()[at])
+		await MailFixtures.press(host, view.reader.options.buttons()[at])
 	view.select_mail(nudge.id)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "options on a vacation mail hide once its request is no longer PENDING",
@@ -136,16 +115,17 @@ static func _check_closed_request(res: Dictionary, host: Node, view: MailViewer)
 
 
 static func _case_viewer(res: Dictionary, host: Node) -> void:
-	var hud: GameHUD = await _open(host, [])
+	MailFixtures.boot_quiet([])
+	var hud: GameHUD = await MailFixtures.open_view(host)
 	var view: MailViewer = hud.popup().current() as MailViewer
 	var keys: Array[StringName] = []
 	if view != null:
 		for tab: TabButton in view.tabs():
 			keys.append(StringName(tab.name))
-	TestFixtures.check(res, "36 MailViewer opens through GameHUD.open_viewer(&\"mail\") with five folder tabs",
+	TestFixtures.check(res, "MailViewer opens through GameHUD.open_viewer(&\"mail\") with five folder tabs",
 		view != null and keys == MailCatalog.FOLDERS, "view %s keys %s" % [view, keys])
 	if view == null:
-		await _close(host, hud)
+		await MailFixtures.close_view(host, hud)
 		return
 	await _check_tabs(res, host, view)
 	var f1: MailInstance = MailCenter.deliver(&"F1")
@@ -159,34 +139,34 @@ static func _case_viewer(res: Dictionary, host: Node) -> void:
 	for key: StringName in MailCatalog.FOLDERS:
 		badges.append(view.tab_button(key).badge)
 		live.append(MailCenter.unread(key))
-	TestFixtures.check(res, "38 TabStrip badge equals live unread per folder", badges == live and badges[0] == 1
+	TestFixtures.check(res, "TabStrip badge equals live unread per folder", badges == live and badges[0] == 1
 		and badges[2] == 1, "badges %s unread %s" % [badges, live])
 	_check_lit(res, view)
 	var row: MailRow = view.list.row_for(f1.id)
 	var read_row: MailRow = view.list.row_for(i1.id)
 	var marked: bool = row != null and row.unread_dot.on and row.unread_dot.color == GuiColors.ORANGE
-	TestFixtures.check(res, "37 MailRow shows the orange unread mark on unread mail only", marked and read_row != null
+	TestFixtures.check(res, "MailRow shows the orange unread mark on unread mail only", marked and read_row != null
 		and not read_row.unread_dot.on, "row %s read row %s" % [row, read_row])
 	if row != null:
-		await _press(host, row)
-	TestFixtures.check(res, "37 selecting the row marks it read and clears the mark", row != null and f1.read
+		await MailFixtures.press(host, row)
+	TestFixtures.check(res, "selecting the row marks it read and clears the mark", row != null and f1.read
 		and not row.unread_dot.on and row.selected and view.selected_id() == f1.id
 		and view.tab_button(&"inbox").badge == 0, "read %s selected %s" % [f1.read, view.selected_id()])
-	TestFixtures.check(res, "38 the inbox tab goes plain once its last unread mail is read",
+	TestFixtures.check(res, "the inbox tab goes plain once its last unread mail is read",
 		not view.tab_button(&"inbox").lit, "lit %s" % view.tab_button(&"inbox").lit)
 	await _check_answer(res, host, view, f1)
 	view.select_mail(i1.id)
 	var reply: ValueRow = view.reader.reply_row(i1)
-	TestFixtures.check(res, "49 a Read row with one option shows no options and its answer in the reply row",
+	TestFixtures.check(res, "a Read row with one option shows no options and its answer in the reply row",
 		i1.choice == 0 and not view.reader.options.visible and reply != null and reply.sub_text == "Ok"
 		and reply.caption == "You to %s" % MailText.fill("{sender}", i1), "reply %s" % [reply])
 	await _check_layout(res, host, view, "on a read mail")
 	await _check_archive(res, host, view, f1, i2)
 	_check_redraw(res, view)
-	await _close(host, hud)
+	await MailFixtures.close_view(host, hud)
 
 
-#Card 679: the lit flag follows live unread; only an idle lit tab tints its icon orange.
+#The lit flag follows live unread; only an idle lit tab tints its icon orange.
 static func _check_lit(res: Dictionary, view: MailViewer) -> void:
 	var ok: bool = true
 	var idle_lit: int = 0
@@ -199,11 +179,11 @@ static func _check_lit(res: Dictionary, view: MailViewer) -> void:
 		if unread and not tab.active:
 			idle_lit += 1
 		seen.append("%s lit %s tint %s" % [key, tab.lit, tab.icon_rect.tint])
-	TestFixtures.check(res, "38 a folder with unread mail lights its tab; the active tab and empty folders stay plain",
+	TestFixtures.check(res, "a folder with unread mail lights its tab; the active tab and empty folders stay plain",
 		ok and idle_lit > 0 and view.tab_button(view.current_tab()).active, "%s" % [seen])
 
 
-#Card 670: an atlas icon on every folder tab, the label on the open tab only, and the row fits whichever tab is open.
+#An atlas icon on every folder tab, the label on the open tab only, and the row fits whichever tab is open.
 static func _check_tabs(res: Dictionary, host: Node, view: MailViewer) -> void:
 	var ids: Array[String] = []
 	var shown: Array[bool] = []
@@ -263,10 +243,10 @@ static func _check_answer(res: Dictionary, host: Node, view: MailViewer, f1: Mai
 	var at: int = options.indices().find(1)
 	var minute: int = CampaignClock.advance(ANSWER_DELAY)
 	if at >= 0:
-		await _press(host, options.buttons()[at])
+		await MailFixtures.press(host, options.buttons()[at])
 	options.chosen.disconnect(spy)
 	var reply: ValueRow = view.reader.reply_row(f1)
-	TestFixtures.check(res, "41 MailOptions emits chosen(index) and hides once answered", open and heard.size() == 1
+	TestFixtures.check(res, "MailOptions emits chosen(index) and hides once answered", open and heard.size() == 1
 		and heard[0] == 1 and f1.choice == 1 and not options.visible and reply != null and reply.sub_text == "Range",
 		"open %s heard %s choice %d visible %s" % [open, heard, f1.choice, options.visible])
 	var stamp: String = GuiDates.short_text(TrynnCalendar.day_index(minute)) + " " + TrynnCalendar.time_text(minute)
@@ -279,21 +259,21 @@ static func _check_archive(res: Dictionary, host: Node, view: MailViewer, f1: Ma
 	view.select_mail(f1.id)
 	var live_text: String = view.reader.archive_button.text
 	var live_icon: Texture2D = view.reader.archive_button.icon
-	await _press(host, view.reader.archive_button)
+	await MailFixtures.press(host, view.reader.archive_button)
 	view.list.archived_button.button_pressed = true
 	await host.get_tree().process_frame
 	var shown: Array[StringName] = _ids(view.list.rows())
 	var want: Array[StringName] = _ids_of(MailCenter.mail_in(&"inbox", true))
-	TestFixtures.check(res, "39 the Archived toggle lists the current folder's archived mail",
+	TestFixtures.check(res, "the Archived toggle lists the current folder's archived mail",
 		view.showing_archived() and f1.archived and shown == want and shown.has(f1.id) and shown.has(i2.id)
 		and shown.size() == 2, "shown %s want %s" % [shown, want])
 	var row: MailRow = view.list.row_for(f1.id)
 	if row != null:
-		await _press(host, row)
+		await MailFixtures.press(host, row)
 	var archived_text: String = view.reader.archive_button.text
 	var archived_icon: Texture2D = view.reader.archive_button.icon
-	await _press(host, view.reader.archive_button)
-	TestFixtures.check(res, "39 the reader button reads Archive on live mail and Restore on archived mail",
+	await MailFixtures.press(host, view.reader.archive_button)
+	TestFixtures.check(res, "the reader button reads Archive on live mail and Restore on archived mail",
 		live_text == "Archive" and archived_text == "Restore" and not f1.archived
 		and view.list.rows().size() == 1 and view.list.row_for(i2.id) != null,
 		"live '%s' archived '%s'" % [live_text, archived_text])
@@ -318,32 +298,10 @@ static func _check_layout(res: Dictionary, host: Node, view: MailViewer, what: S
 	await host.get_tree().process_frame
 	var screen: Rect2 = host.get_viewport().get_visible_rect()
 	var box: Rect2 = view.get_global_rect()
-	var spill: String = GuiFrameTests._outside(view, view, box)
-	var clipped: String = _clipped(view, view)
+	var spill: String = GuiFrameTests.outside(view, view, box)
+	var clipped: String = MailFixtures.clipped(view, view)
 	var shown: int = view.reader.options.buttons().size() if view.reader.options.visible else 0
 	TestFixtures.check(res, "the mail viewer fits 1280 x 720 with no spill and no clipped text " + what,
 		screen.size == Vector2(1280, 720) and screen.encloses(box) and spill == "" and clipped == "",
 		"screen %s box %s buttons %d spill %s clipped %s" % [screen, box, shown, spill, clipped])
 
-
-#The first visible label or button whose one-line text is wider than its box; "" when none is.
-static func _clipped(root: Control, node: Node) -> String:
-	for kid: Node in node.get_children():
-		var part: Control = kid as Control
-		if part == null or not part.is_visible_in_tree():
-			continue
-		var text: String = ""
-		if part is Label and (part as Label).autowrap_mode == TextServer.AUTOWRAP_OFF:
-			text = (part as Label).text
-		elif part is Button:
-			text = (part as Button).text
-		if text != "" and not text.contains("\n"):
-			var font: Font = part.get_theme_font(&"font")
-			var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				part.get_theme_font_size(&"font_size")).x
-			if width > part.size.x + 1.0:
-				return "%s '%s' %.0f > %.0f" % [str(root.get_path_to(part)), text, width, part.size.x]
-		var deeper: String = _clipped(root, part)
-		if deeper != "":
-			return deeper
-	return ""

@@ -11,7 +11,7 @@ const BUILDING_VARIANTS: int = 2
 static var last_r_calls: int = 0
 #Guards the process-wide VR statics; the editor dock and a bake thread may build at once.
 static var _lock: Mutex = Mutex.new()
-#Building id to its C24 kit script, filled on first use.
+#Building id to its kit script, filled on first use.
 static var _bkit: Dictionary = {}
 
 
@@ -39,41 +39,10 @@ static func _kits() -> Array[Script]:
 	return [PixelKitBuern, PixelKitCores, PixelKitForts, PixelKitStylesA, PixelKitStylesB, PixelKitCivic, PixelKitTemples]
 
 
-static func _ids_of(k: Script) -> PackedStringArray:
-	match k:
-		PixelKitBuern: return PixelKitBuern.ids()
-		PixelKitCores: return PixelKitCores.ids()
-		PixelKitForts: return PixelKitForts.ids()
-		PixelKitStylesA: return PixelKitStylesA.ids()
-		PixelKitStylesB: return PixelKitStylesB.ids()
-		PixelKitCivic: return PixelKitCivic.ids()
-		PixelKitTemples: return PixelKitTemples.ids()
-	return PackedStringArray()
-
-
-static func _build_with(k: Script, sid: String, style: StringName, rng: MapRng, v: int) -> PixelModel:
-	match k:
-		PixelKitBuern:
-			return PixelKitBuern.build(sid, style, rng, v)
-		PixelKitCores:
-			return PixelKitCores.build(sid, style, rng, v)
-		PixelKitForts:
-			return PixelKitForts.build(sid, style, rng, v)
-		PixelKitStylesA:
-			return PixelKitStylesA.build(sid, style, rng, v)
-		PixelKitStylesB:
-			return PixelKitStylesB.build(sid, style, rng, v)
-		PixelKitCivic:
-			return PixelKitCivic.build(sid, style, rng, v)
-		PixelKitTemples:
-			return PixelKitTemples.build(sid, style, rng, v)
-	return null
-
-
 static func _building_map() -> Dictionary:
 	if _bkit.is_empty():
 		for k: Script in _kits():
-			for bid: String in _ids_of(k):
+			for bid: String in k.call("ids"):
 				_bkit[bid] = k
 	return _bkit
 
@@ -88,16 +57,16 @@ static func variant_count(id: StringName) -> int:
 
 static func build(id: StringName, style: StringName = &"buern", _r: float = 0.4, v: int = -1) -> PixelModel:
 	_lock.lock()
-	var m: PixelModel = _build_building(String(id), style, v) if _building_map().has(String(id)) else _build_locked(String(id), v)
+	var m: PixelModel = _build_building(String(id), style, v) if _building_map().has(String(id)) else _build_body(String(id), v)
 	_lock.unlock()
 	return m
 
 
 static func _build_building(sid: String, style: StringName, v: int) -> PixelModel:
 	last_r_calls = 0
-	#ME:938 kit r never depends on the style, so "<id>@<style>" draws the same numbers as "<id>"
+	#Kit r never depends on the style, so "<id>@<style>" draws the same numbers as "<id>"
 	var rng: MapRng = MapRng.mulberry32(MapRng.hstr(sid.get_slice("@", 0) + "#" + str(maxi(v, 0))))
-	var m: PixelModel = _build_with(_bkit[sid] as Script, sid, style, rng, v)
+	var m: PixelModel = (_bkit[sid] as Script).call("build", sid, style, rng, v)
 	if m == null:
 		push_error("PixelKitBuilder: building kit returned null for " + sid)
 		return null
@@ -107,7 +76,7 @@ static func _build_building(sid: String, style: StringName, v: int) -> PixelMode
 	return m
 
 
-static func _build_locked(sid: String, v: int) -> PixelModel:
+static func _build_body(sid: String, v: int) -> PixelModel:
 	last_r_calls = 0
 	if sid.begins_with("cy_"):
 		return PixelKitRuins.build(StringName(sid))
@@ -133,10 +102,6 @@ static func _build_locked(sid: String, v: int) -> PixelModel:
 	m.id = StringName(sid if v < 0 or not tree else "%s#%d" % [sid, v])
 	m.set_parts(m.parts)
 	return m
-
-
-static func build_one(id: StringName) -> PixelModel:
-	return build(id)
 
 
 #Writes <id>.tres and the tree variants <id>#<v>.tres; a file whose content_hash matches is left alone.

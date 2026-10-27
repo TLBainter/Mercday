@@ -11,7 +11,6 @@ const TITLE_TEXT: String = "Employee Benefits"
 const BONUS_TEXT: String = "Bonuses"
 const VACATION_TEXT: String = "Vacation Days"
 const EDIT_TEXT: String = "Edit"
-const BUTTON_HEIGHT: float = 26.0
 
 signal adjust_pressed(key: String)
 signal edit_pressed
@@ -94,15 +93,8 @@ func press_edit() -> void:
 
 
 func _build_rows() -> void:
-	while _items.size() > _rows.size():
-		var last: BenefitRow = _items.pop_back()
-		bonus_list.remove_child(last)
-		last.queue_free()
-	while _items.size() < _rows.size():
-		var made: BenefitRow = ROW_SCENE.instantiate() as BenefitRow
-		bonus_list.add_child(made)
-		made.adjust_pressed.connect(press_adjust)
-		_items.append(made)
+	GuiNodes.resize_pool(_items, bonus_list, ROW_SCENE, _rows.size(),
+		func(made: BenefitRow) -> void: made.adjust_pressed.connect(press_adjust))
 	for i: int in _items.size():
 		_items[i].set_row(_rows[i])
 
@@ -134,8 +126,4 @@ func _style() -> void:
 	GuiStyle.paint(bonus_head, GuiStyle.SILK, 10, GuiColors.SKY)
 	vacation_head.text = VACATION_TEXT
 	GuiStyle.paint(vacation_head, GuiStyle.SILK, 10, GuiColors.SKY)
-	edit_button.text = EDIT_TEXT
-	edit_button.custom_minimum_size = Vector2(0.0, BUTTON_HEIGHT)
-	edit_button.add_theme_font_override("font", GuiStyle.SILK)
-	edit_button.add_theme_font_size_override("font_size", 10)
-	edit_button.text_color = GuiColors.CREAM
+	BenefitRow.style_button(edit_button, EDIT_TEXT)

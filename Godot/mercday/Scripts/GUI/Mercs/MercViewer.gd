@@ -43,7 +43,6 @@ const LOCKED_PAGE_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/LockedPa
 @onready var list: MercList = $Margin/Columns/List
 @onready var header: MercHeader = $Margin/Columns/Centre/Header
 @onready var body: PanelContainer = $Margin/Columns/Content/Body
-@onready var confirm: ConfirmDialog = $Confirm
 @onready var salary: SalaryDialog = $Salary
 @onready var coach: CoachDialog = $Coach
 

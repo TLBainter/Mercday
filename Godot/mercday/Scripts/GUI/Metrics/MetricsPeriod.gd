@@ -1,8 +1,7 @@
 class_name MetricsPeriod
 
 #Period and scale rules of the Metrics Viewer. They live apart from the scene so a suite can read
-#them without a viewer. Day counts follow the game calendar (33 days a month, 330 days a year)
-#instead of the prototype's 30 and 360.
+#them without a viewer. Day counts follow the game calendar (33 days a month, 330 days a year).
 
 enum Period {ALL_TIME, YTD, M6, Y1, Y3, Y5}
 enum Scale {DAY, WEEK, MONTH, QUARTER}

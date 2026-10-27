@@ -148,11 +148,7 @@ static func _case_xp_tooltip_mouse(res: Dictionary, host: Node) -> void:
 	var tip: XPTooltip = XP_TOOLTIP.instantiate()
 	host.add_child(tip)
 	await host.get_tree().process_frame
-	var stoppers: Array[String] = []
-	for node: Node in _all_nodes(tip):
-		var control: Control = node as Control
-		if control != null and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-			stoppers.append(control.name)
+	var stoppers: Array[String] = GuiFixtures.pointer_takers(tip)
 	TestFixtures.check(res, "every node of the xp tooltip ignores the mouse",
 		tip.passes_mouse() and stoppers.is_empty(), "blockers %s" % str(stoppers))
 	TestFixtures.check(res, "the tooltip rows and the xp bar ignore the mouse",
@@ -174,19 +170,12 @@ static func _case_xp_tooltip_mouse(res: Dictionary, host: Node) -> void:
 	badge.show_tip()
 	badge.notification(Control.NOTIFICATION_MOUSE_EXIT)
 	TestFixtures.check(res, "the tip closes the moment the pointer leaves the badge",
-		not badge.tip().visible, "visible was %s" % badge.tip().visible)
+		not badge.tip_node.visible, "visible was %s" % badge.tip_node.visible)
 	badge.show_tip()
 	badge.notification(Control.NOTIFICATION_MOUSE_EXIT_SELF)
 	TestFixtures.check(res, "leaving the plate itself closes the tip as well",
-		not badge.tip().visible, "visible was %s" % badge.tip().visible)
+		not badge.tip_node.visible, "visible was %s" % badge.tip_node.visible)
 	badge.queue_free()
-
-
-static func _all_nodes(root: Node) -> Array[Node]:
-	var out: Array[Node] = [root]
-	for child: Node in root.get_children():
-		out.append_array(_all_nodes(child))
-	return out
 
 
 static func _case_scroll_bar(res: Dictionary, host: Node) -> void:
@@ -196,7 +185,7 @@ static func _case_scroll_bar(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var v_thick: float = scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	var h_thick: float = scroll.get_h_scroll_bar().get_combined_minimum_size().y
-	TestFixtures.check(res, "item 9 every scroll bar is 12 px thick",
+	TestFixtures.check(res, "every scroll bar is 12 px thick",
 		v_thick >= 12.0 and h_thick >= 12.0,
 		"vertical %f horizontal %f" % [v_thick, h_thick])
 	scroll.queue_free()
@@ -211,11 +200,11 @@ static func _case_level_badge(res: Dictionary, host: Node) -> void:
 		badge.number_label.text == "7", "got '%s'" % badge.number_label.text)
 	badge.show_tip()
 	TestFixtures.check(res, "show_tip opens the XP tooltip with the default fraction",
-		badge.tip().visible and badge.tip().body_label.text == "0 / 1",
-		"visible %s body '%s'" % [badge.tip().visible, badge.tip().body_label.text])
+		badge.tip_node.visible and badge.tip_node.body_label.text == "0 / 1",
+		"visible %s body '%s'" % [badge.tip_node.visible, badge.tip_node.body_label.text])
 	badge.hide_tip()
 	TestFixtures.check(res, "hide_tip closes it",
-		not badge.tip().visible, "visible was %s" % badge.tip().visible)
+		not badge.tip_node.visible, "visible was %s" % badge.tip_node.visible)
 	badge.size_mode = LevelBadge.SizeMode.TILE
 	await host.get_tree().process_frame
 	var tile_ok: bool = (badge.custom_minimum_size == Vector2(48, 56)
@@ -233,7 +222,7 @@ static func _case_level_badge(res: Dictionary, host: Node) -> void:
 	badge.queue_free()
 
 
-#Item: an owner that mutes the badge's mouse input gets no tip even though Row still forwards hover.
+#An owner that mutes the badge's mouse input gets no tip even though Row still forwards hover.
 static func _case_level_badge_mouse_filter(res: Dictionary, host: Node) -> void:
 	var badge: LevelBadge = LEVEL_BADGE.instantiate()
 	host.add_child(badge)
@@ -241,11 +230,11 @@ static func _case_level_badge_mouse_filter(res: Dictionary, host: Node) -> void:
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.show_tip()
 	TestFixtures.check(res, "show_tip is a no-op when mouse_filter is IGNORE",
-		not badge.tip().visible, "visible was %s" % badge.tip().visible)
+		not badge.tip_node.visible, "visible was %s" % badge.tip_node.visible)
 	badge.mouse_filter = Control.MOUSE_FILTER_PASS
 	badge.show_tip()
 	TestFixtures.check(res, "show_tip opens the tip again once mouse_filter is PASS",
-		badge.tip().visible, "visible was %s" % badge.tip().visible)
+		badge.tip_node.visible, "visible was %s" % badge.tip_node.visible)
 	badge.queue_free()
 
 
@@ -265,7 +254,7 @@ static func _case_merc_portrait(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "pixel_size sizes the container and the shrink factor",
 		portrait.custom_minimum_size == Vector2(96, 96) and portrait.stretch_shrink == 2,
 		"got size %s shrink %d" % [portrait.custom_minimum_size, portrait.stretch_shrink])
-	portrait.set_frame(2)
+	portrait.frame = 2
 	TestFixtures.check(res, "set_frame shows that idle frame on the sheet sprite",
 		portrait.character.sheet.frame == 2, "got %d" % portrait.character.sheet.frame)
 	TestFixtures.check(res, "a change rearms the viewport for one more render",
@@ -419,7 +408,7 @@ static func _case_mood_meter(res: Dictionary, host: Node) -> void:
 	for i: int in range(meter.faces.size()):
 		if meter.faces[i].filled != (i == 3):
 			filled_ok = false
-	TestFixtures.check(res, "mood 3 fills only the third face", filled_ok,
+	TestFixtures.check(res, "mood 3 fills only the fourth face", filled_ok,
 		"a face did not match the expected filled state")
 	TestFixtures.check(res, "the tooltip names the mood",
 		meter.tooltip_text == "Okay", "got '%s'" % meter.tooltip_text)
@@ -432,7 +421,7 @@ static func _case_mood_meter(res: Dictionary, host: Node) -> void:
 	meter.queue_free()
 
 
-#S13: the one tradition panel, in its title size, its list row size and the compact slot size.
+#The one tradition panel, in its title size, its list row size and the compact slot size.
 static func _case_tradition_module(res: Dictionary, host: Node) -> void:
 	var title: TraditionModule = TRADITION_MODULE.instantiate()
 	title.custom_minimum_size = Vector2(260, 0)
@@ -538,7 +527,7 @@ static func _case_tradition_module(res: Dictionary, host: Node) -> void:
 	compact.queue_free()
 
 
-#S14: a tab button driven by an atlas id instead of a loose texture.
+#A tab button driven by an atlas id instead of a loose texture.
 static func _case_tab_button_atlas(res: Dictionary, host: Node) -> void:
 	var tab: TabButton = TAB_BUTTON.instantiate()
 	host.add_child(tab)
@@ -683,8 +672,7 @@ static func _case_box_padding(res: Dictionary) -> void:
 		if style == null:
 			bad.append("%s %s has no panel style" % [scene_path, node_path])
 		else:
-			var sides: Array[float] = [style.content_margin_left, style.content_margin_top,
-				style.content_margin_right, style.content_margin_bottom]
+			var sides: Array[float] = _style_sides(style)
 			if sides != [14.0, 14.0, 14.0, 14.0]:
 				bad.append("%s %s style is %s" % [scene_path, node_path, str(sides)])
 		inst.free()
@@ -693,13 +681,17 @@ static func _case_box_padding(res: Dictionary) -> void:
 		if not (style is StyleBoxFlat):
 			bad.append("%s did not load" % style_path)
 			continue
-		var flat: StyleBoxFlat = style
-		var sides: Array[float] = [flat.content_margin_left, flat.content_margin_top,
-			flat.content_margin_right, flat.content_margin_bottom]
+		var sides: Array[float] = _style_sides(style)
 		if sides != [14.0, 14.0, 14.0, 14.0]:
 			bad.append("%s is %s" % [style_path, str(sides)])
 	TestFixtures.check(res, "every census window pads its content 14 px on every side",
 		bad.is_empty(), TestFixtures.detail(bad, total, "census entries"))
+
+
+#The left, top, right and bottom content margins of style.
+static func _style_sides(style: StyleBoxFlat) -> Array[float]:
+	return [style.content_margin_left, style.content_margin_top, style.content_margin_right,
+		style.content_margin_bottom]
 
 
 #The Portfolio Value title sits 14 px from the widget's top and bottom.

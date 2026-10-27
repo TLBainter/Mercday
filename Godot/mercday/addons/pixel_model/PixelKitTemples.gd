@@ -1,8 +1,8 @@
 @tool
 class_name PixelKitTemples extends RefCounted
 
-#Temple kits (ME:808-835, one per temple POI) and the landmarks lm_cave, lm_cave_snow, lm_college (ME:677-691).
-#Fixed colours; style is ignored. An exact landmark (ME:741 flag) is built at EXACT_SCALE, as MC:556 scales it.
+#Temple kits (one per temple POI) and the landmarks lm_cave, lm_cave_snow, lm_college.
+#Fixed colours; style is ignored. An exact landmark is built at EXACT_SCALE.
 
 const IDS: PackedStringArray = ["lm_cave", "lm_cave_snow", "lm_college", "t_dead", "t_dragons", "t_elements",
 	"t_knowledge", "t_life", "t_monk", "t_night", "t_roserun", "t_shadows", "t_stars", "t_war"]
@@ -72,7 +72,7 @@ static func gb(x: float, z: float, y: float, w: float, d: float, h: float, t: St
 	return PixelKitHelpers.gb(x, z, y, w, d, h, t, tint)
 
 
-#MC:556: every x, z, y, w, d and h times s.
+#Every x, z, y, w, d and h times s.
 static func scaled(parts: Array[PixelPart], s: float) -> Array[PixelPart]:
 	for p: PixelPart in parts:
 		p.x *= s
@@ -87,7 +87,7 @@ static func scaled(parts: Array[PixelPart], s: float) -> Array[PixelPart]:
 static func t_stars() -> Array[PixelPart]:
 	var o: Array[PixelPart] = [st(6.0, 6.0, 0.0, 12.0, 12.0, 1.0, "#d8dce8"),
 		PixelKitCores.cyl(6.0, 6.5, 1.0, 7.0, 5.0, WIN, "#e8ecf4"),
-		PixelKitCores.lathe(6.0, 6.5, 6.0, 7.6, 4.0, PixelKitCores.DOME, "dome_rib", "#3a4a8a"),
+		PixelKitCores.lathe(6.0, 6.5, 6.0, 7.6, 4.0, PixelKitBuildingHelpers.DOME, "dome_rib", "#3a4a8a"),
 		PixelKitCores.fin(6.0, 6.5, 9.8)]
 	for c: Array in [[1.5, 1.5], [10.5, 1.5], [1.5, 10.5], [10.5, 10.5]]:
 		o.append_array([st(c[0], c[1], 1.0, 0.8, 0.8, 6.0, "#e0e4f0"), py(c[0], c[1], 7.0, 0.9, 0.9, 1.0, PW, "#f2d33d")])
@@ -100,7 +100,7 @@ static func t_roserun() -> Array[PixelPart]:
 		var a: float = float(k) / 8.0 * PI * 2.0
 		o.append(tb(6.0 + cos(a) * 3.4, 5.5 + sin(a) * 3.4, 0.8, 0.6, 0.6, 4.0, "", "#f4e4e4"))
 	o.append_array([PixelKitCores.cyl(6.0, 5.5, 4.8, 8.4, 0.8, "", "#f0d8d8"),
-		PixelKitCores.lathe(6.0, 5.5, 5.6, 6.0, 2.6, PixelKitCores.DOME, "dome_rib", "#d86a8a"),
+		PixelKitCores.lathe(6.0, 5.5, 5.6, 6.0, 2.6, PixelKitBuildingHelpers.DOME, "dome_rib", "#d86a8a"),
 		PixelKitCores.fin(6.0, 5.5, 8.0)])
 	for c: Array in [[1.2, 1.2], [10.8, 1.2], [1.2, 9.8], [10.8, 9.8], [1.2, 5.5], [10.8, 5.5]]:
 		o.append(PixelKitHelpers.can(c[0], c[1], 0.8, 1.6, 1.4, 1.0, "#c84a6a"))
@@ -198,14 +198,15 @@ static func t_night() -> Array[PixelPart]:
 static func t_elements() -> Array[PixelPart]:
 	var o: Array[PixelPart] = [st(6.0, 6.0, 0.0, 12.0, 12.0, 0.5, "#c8c0b0"),
 		PixelKitCores.cyl(6.0, 6.0, 0.5, 5.0, 4.0, WIN, "#e8e0d0"),
-		PixelKitCores.lathe(6.0, 6.0, 4.5, 5.6, 3.0, PixelKitCores.DOME, "dome_rib", "#d8c890"), PixelKitCores.fin(6.0, 6.0, 7.4)]
+		PixelKitCores.lathe(6.0, 6.0, 4.5, 5.6, 3.0, PixelKitBuildingHelpers.DOME, "dome_rib", "#d8c890"),
+		PixelKitCores.fin(6.0, 6.0, 7.4)]
 	for c: Array in [[1.6, 1.6, "#c84a2a"], [10.4, 1.6, "#3a7ac8"], [1.6, 10.4, "#7a6a3a"], [10.4, 10.4, "#e8eef4"]]:
 		o.append_array([PixelKitCores.cyl(c[0], c[1], 0.5, 2.4, 8.0, STN, c[2]),
 			PixelKitCores.cone(c[0], c[1], 8.5, 2.8, 3.0, ROOF, c[2])])
 	return o
 
 
-#Unscaled ME:677-679; the R helper is rk with a default tint.
+#Unscaled; the R helper is rk with a default tint.
 static func lm_cave() -> Array[PixelPart]:
 	var o: Array[PixelPart] = []
 	for r: Array in [[1.4, 3.0, 0.0, 2.8, 5.0, 3.6, "#5e5650"], [8.6, 3.0, 0.0, 2.8, 5.0, 3.4, "#5e5650"],
@@ -221,7 +222,7 @@ static func lm_cave() -> Array[PixelPart]:
 	return o
 
 
-#ME:680 snow caps pushed onto lm_cave.
+#Snow caps pushed onto lm_cave.
 static func lm_cave_snow_caps() -> Array[PixelPart]:
 	return [tb(1.4, 3.2, 3.6, 2.6, 4.4, 0.4, PW, "#eef2f6", PW), tb(8.6, 3.2, 3.4, 2.6, 4.4, 0.4, PW, "#eef2f6", PW),
 		tb(5.0, 4.6, 4.4, 4.2, 2.4, 0.4, PW, "#e4eaf0", PW), tb(5.0, 1.6, 4.6, 5.4, 2.2, 0.35, PW, "#f4f7fa", PW),

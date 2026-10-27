@@ -3,7 +3,7 @@ class_name GameHUD extends CanvasLayer
 #Root of the Game HUD: the 3 x 3 menu grid, the top-right cluster (mail, bell slot and settings), the
 #bottom bar, the shared popup window and the money fly overlay. open_viewer is the one routing
 #entry point for every viewer; open_menu and open_notification both go through it.
-#autostart = true is the real launch path; tests set it false and call wire_for_test() instead.
+#autostart = true is the real launch path; tests set it false and call wire() instead.
 
 const VIEWER_SCENES: Dictionary = {
 	&"mercs": "res://Scenes/GUI/Mercs/MercViewer.tscn",
@@ -43,41 +43,16 @@ const GRID_ENTRIES: Array[Dictionary] = [
 		"description": "Review your guild's history"},
 ]
 
-#Lock rows by grid key: the entitlement that unlocks the tile and the copy for both locked states.
+#Lock rows by grid key, which is also the entitlement and the upgrade id: the copy for both locked states.
 #feature_plan fills "Upgrade to <plan> to use <x>."; feature_upgrade opens "<x> is locked.".
 const LOCK_DEFS: Dictionary = {
-	&"promotions": {"entitlement": "promotions", "feature_plan": "Promotions",
-		"feature_upgrade": "Promotions", "upgrade_id": "promotions",
+	&"promotions": {"feature_plan": "Promotions", "feature_upgrade": "Promotions",
 		"tier": 1, "verb": "use", "upgrade_end": ".",
 		"tip": "Locked. Requires the Promotions upgrade (%s > Customize)." % PLAN_NAME},
-	&"bazaar": {"entitlement": "bazaar", "feature_plan": "the Bazaar",
-		"feature_upgrade": "The Bazaar", "upgrade_id": "bazaar",
+	&"bazaar": {"feature_plan": "the Bazaar", "feature_upgrade": "The Bazaar",
 		"tier": 1, "verb": "use", "upgrade_end": "!",
 		"tip": "Locked. Requires the Bazaar upgrade (%s > Customize)." % PLAN_NAME},
 }
-
-#One dot per tile, no counts. kind "any" reads a non-empty array, kind "flag" reads a bool.
-const DOT_SOURCES: Dictionary = {
-	&"contracts": [{"node": "/root/GameState", "method": "unclaimed_ids", "kind": "any"},
-		{"node": "/root/GameState", "method": "unseen_posting_ids", "kind": "any"}],
-	&"finance": [{"node": "/root/FinanceManager", "method": "has_offers", "kind": "flag"},
-		{"node": "/root/PromotionsManager", "method": "has_unseen", "kind": "flag"}],
-	&"legal": [{"node": "/root/LegalManager", "method": "has_unread_fine", "kind": "flag"},
-		{"node": "/root/LegalManager", "method": "has_unread_capture", "kind": "flag"}],
-}
-
-#Manager signals that can change a dot; args is how many values the signal carries.
-const DOT_SIGNALS: Array[Dictionary] = [
-	{"node": "/root/GameState", "signal": "contracts_changed", "args": 0},
-	{"node": "/root/GameState", "signal": "postings_seen", "args": 0},
-	{"node": "/root/GameState", "signal": "results_recorded", "args": 1},
-	{"node": "/root/GameState", "signal": "results_seen", "args": 1},
-	{"node": "/root/FinanceManager", "signal": "offers_changed", "args": 0},
-	{"node": "/root/PromotionsManager", "signal": "applicants_changed", "args": 0},
-	{"node": "/root/PromotionsManager", "signal": "applicant_arrived", "args": 1},
-	{"node": "/root/LegalManager", "signal": "fines_changed", "args": 0},
-	{"node": "/root/LegalManager", "signal": "captures_changed", "args": 0},
-]
 
 #NotificationData.type to the viewer it opens and the entry point it calls with trigger_id. An empty
 #method opens the viewer on its default view.
@@ -123,15 +98,11 @@ func _ready() -> void:
 			return
 		GameState.start_new_game()
 		HarnessHook.seed_previews()
-	_wire()
+	wire()
 
 
-#Public alias so a test can force wiring right after add_child, without waiting on deferred _ready.
-func wire_for_test() -> void:
-	_wire()
-
-
-func _wire() -> void:
+#Public so a test can force wiring right after add_child, without waiting on deferred _ready.
+func wire() -> void:
 	GuiFrameStack.bottom_reserve = bottom_bar.custom_minimum_size.y
 	if _wired:
 		return
@@ -163,7 +134,7 @@ func _wire() -> void:
 func _wire_tips() -> void:
 	hud_tip.avoid_source = map_labels.shown_rects
 	hud_tip.cover_sink = map_labels.set_cover
-	hud_tip.attach(bottom_bar.time_menu().calendar_button_node, CalendarButton.TOOLTIP)
+	hud_tip.attach(bottom_bar.time_menu().calendar_button(), CalendarButton.TOOLTIP)
 	hud_tip.attach(mail_button, MailButton.MAIL_TIP)
 	hud_tip.attach(settings_button, SettingsButton.TOOLTIP)
 	hud_tip.attach(bell_slot, NotificationBell.BELL_TIP)
@@ -176,15 +147,11 @@ func _wire_button(btn: GridMenuButton, entry: Dictionary) -> void:
 	btn.description = String(entry["description"])
 	btn.disabled = false
 	btn.window_scene = _scene_of(key)
-	_apply_icon(btn, entry)
+	btn.icon_rect.set_id(String(entry["id"]), GRID_ICON_SCALE)
 	btn.mouse_entered.connect(_on_button_hover.bind(btn))
 	btn.mouse_exited.connect(_on_button_unhover)
 	btn.opened.connect(_on_button_opened.bind(key))
 	btn.locked_pressed.connect(_on_button_locked.bind(key))
-
-
-func _apply_icon(btn: GridMenuButton, entry: Dictionary) -> void:
-	btn.icon_rect.set_id(String(entry["id"]), GRID_ICON_SCALE)
 
 
 func _scene_of(key: StringName) -> PackedScene:
@@ -240,20 +207,21 @@ func open_viewer(key: StringName, setup: Callable = Callable()) -> Node:
 func open_notification(data: NotificationData) -> Node:
 	if data == null:
 		return null
-	var center: Node = get_node_or_null(^"/root/NotificationCenter")
-	if center != null and center.has_method("mark_read"):
-		center.call("mark_read", data.id)
+	NotificationCenter.mark_read(data.id)
 	var route: Dictionary = NOTIFICATION_ROUTES.get(StringName(String(data.type)), {})
 	if route.is_empty():
 		return null
 	var method: String = String(route["method"])
 	if method.is_empty():
 		return open_viewer(route["key"])
-	var trigger: int = data.trigger_id
-	var setup: Callable = func(view: Node) -> void:
+	return open_viewer(route["key"], _call_on(method, [data.trigger_id]))
+
+
+#A viewer setup that calls method with args on the opened view when the view has it.
+func _call_on(method: String, args: Array = []) -> Callable:
+	return func(view: Node) -> void:
 		if view.has_method(method):
-			view.call(method, trigger)
-	return open_viewer(route["key"], setup)
+			view.callv(method, args)
 
 
 #Opens the Inbox, selecting id when given; MailViewer owns the folder, archive and read handling.
@@ -287,11 +255,7 @@ func _on_mail_toggled(on: bool) -> void:
 
 
 func _on_go_to_plans_requested(target: Dictionary) -> void:
-	var props: Dictionary = target.duplicate()
-	var setup: Callable = func(view: Node) -> void:
-		if view.has_method("open_target"):
-			view.call("open_target", props)
-	var view: Node = open_viewer(&"mercday", setup)
+	var view: Node = open_viewer(&"mercday", _call_on("open_target", [target.duplicate()]))
 	if view != null:
 		view.tree_exiting.connect(_on_mercday_exiting, CONNECT_ONE_SHOT)
 
@@ -313,27 +277,18 @@ func _reopen_held_result() -> void:
 		return
 	if not GameState.is_unclaimed(entry_id):
 		return
-	var setup: Callable = func(view: Node) -> void:
-		if view.has_method("select_entry"):
-			view.call("select_entry", entry_id)
-	open_viewer(&"contracts", setup)
+	open_viewer(&"contracts", _call_on("select_entry", [entry_id]))
 
 
 func _on_open_hiring_requested(_campaign_id: int) -> void:
 	popup_window.close()
-	var setup: Callable = func(view: Node) -> void:
-		if view.has_method("open_hiring"):
-			view.call("open_hiring")
-	open_viewer(&"finance", setup)
+	open_viewer(&"finance", _call_on("open_hiring"))
 
 
 #The View Contracts button of a Guild Promo card: the contract board narrowed to that campaign's postings.
 func _on_open_contracts_requested(campaign_id: int) -> void:
 	popup_window.close()
-	var setup: Callable = func(view: Node) -> void:
-		if view.has_method("show_campaign"):
-			view.call("show_campaign", campaign_id)
-	open_viewer(&"contracts", setup)
+	open_viewer(&"contracts", _call_on("show_campaign", [campaign_id]))
 	#A locked or missing board never took the filter; the next board opened must not inherit it.
 	GameState.take_contract_filter()
 
@@ -354,9 +309,8 @@ func _on_fly_finished(_amount: int) -> void:
 func is_locked(key: StringName) -> bool:
 	if not LOCK_DEFS.has(key):
 		return false
-	var row: Dictionary = LOCK_DEFS[key]
 	var ents: Dictionary = SubscriptionManager.entitlements()
-	return not bool(ents.get(String(row["entitlement"]), false))
+	return not bool(ents.get(String(key), false))
 
 
 func lock_tooltip(key: StringName) -> String:
@@ -377,7 +331,7 @@ func lock_props(key: StringName) -> Dictionary:
 	var feature: String = String(row["feature_plan"])
 	if enterprise:
 		feature = String(row["feature_upgrade"])
-	var id: String = String(row["upgrade_id"])
+	var id: String = String(key)
 	return {
 		"feature": feature,
 		"plan": PLAN_NAME,
@@ -386,7 +340,7 @@ func lock_props(key: StringName) -> Dictionary:
 		"tier": int(row["tier"]),
 		"tiers": maxi(1, UpgradeDefs.tier_count(id)),
 		"verb": String(row["verb"]),
-		"upgrade_end": String(row.get("upgrade_end", "!")),
+		"upgrade_end": String(row["upgrade_end"]),
 	}
 
 
@@ -462,39 +416,29 @@ func refresh_dots() -> void:
 		btn.dot = dot_state(entry_key(i))
 
 
-#True when any source of this tile reports something unseen; every manager is reached by path.
+#One dot per tile, no counts: true when any source of this tile reports something unseen.
 func dot_state(key: StringName) -> bool:
-	var rows: Array = DOT_SOURCES.get(key, [])
-	for row: Dictionary in rows:
-		var node: Node = get_node_or_null(NodePath(String(row["node"])))
-		if node == null:
-			continue
-		var method: String = String(row["method"])
-		if not node.has_method(method):
-			continue
-		var value: Variant = node.call(method)
-		if String(row["kind"]) == "any":
-			if value is Array and not (value as Array).is_empty():
-				return true
-			continue
-		if bool(value):
-			return true
+	match key:
+		&"contracts":
+			return not GameState.unclaimed_ids().is_empty() or not GameState.unseen_posting_ids().is_empty()
+		&"finance":
+			return FinanceManager.has_offers() or PromotionsManager.has_unseen()
+		&"legal":
+			return LegalManager.has_unread_fine() or LegalManager.has_unread_capture()
 	return false
 
 
+#The manager signals that can change a dot.
 func _connect_dot_signals() -> void:
-	for row: Dictionary in DOT_SIGNALS:
-		var node: Node = get_node_or_null(NodePath(String(row["node"])))
-		if node == null:
-			continue
-		var sig: StringName = StringName(String(row["signal"]))
-		if not node.has_signal(sig):
-			continue
-		var args: int = int(row["args"])
-		var handler: Callable = refresh_dots
-		if args > 0:
-			handler = refresh_dots.unbind(args)
-		node.connect(sig, handler)
+	GameState.contracts_changed.connect(refresh_dots)
+	GameState.postings_seen.connect(refresh_dots)
+	GameState.results_recorded.connect(refresh_dots.unbind(1))
+	GameState.results_seen.connect(refresh_dots.unbind(1))
+	FinanceManager.offers_changed.connect(refresh_dots)
+	PromotionsManager.applicants_changed.connect(refresh_dots)
+	PromotionsManager.applicant_arrived.connect(refresh_dots.unbind(1))
+	LegalManager.fines_changed.connect(refresh_dots)
+	LegalManager.captures_changed.connect(refresh_dots)
 
 
 func bell() -> NotificationBell:

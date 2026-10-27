@@ -27,8 +27,6 @@ const SNAP_CELLS: int = 5
 const DECK_PX: int = 3
 
 func _init() -> void:
-	step_name = &"RouteShape"
-	stage = STAGE
 	inputs = PackedStringArray(["route_raw", "route_cost", "block_level", "settle_level", "occupancy", "bridge_occ",
 		"bridge_list", "river_mask", "route_pairs"])
 	outputs = PackedStringArray(["route_shaped"])
@@ -144,9 +142,7 @@ static func row_of(j: int) -> int:
 	return floori(float(j) / float(RW))
 
 static func cell_of(p: Vector2) -> int:
-	var cx: int = int(MapRng.jround(p.x)) >> 1
-	var cz: int = int(MapRng.jround(p.y)) >> 1
-	return -1 if cx < 0 or cz < 0 or cx >= RW or cz >= RH else cz * RW + cx
+	return MapConst.cell(p.x, p.y)
 
 static func is_open(g: Dictionary, j: int) -> bool:
 	if j < 0:
@@ -165,12 +161,15 @@ static func is_deck(g: Dictionary, p: Vector2) -> bool:
 
 #True when any 8-neighbour of cell j sits on another level.
 static func is_edge(g: Dictionary, j: int) -> bool:
-	if j < 0:
-		return false
-	var lv: PackedByteArray = g["levels"]
+	return j >= 0 and level_edge(g["levels"], RW, RH, j)
+
+#True when any 8-neighbour of cell j in an rw x rh level grid sits on another level.
+static func level_edge(lv: PackedByteArray, rw: int, rh: int, j: int) -> bool:
+	var x: int = j % rw
+	var z: int = floori(float(j) / float(rw))
 	for dz: int in range(-1, 2):
 		for dx: int in range(-1, 2):
-			if lv[clampi(row_of(j) + dz, 0, RH - 1) * RW + clampi(j % RW + dx, 0, RW - 1)] != lv[j]:
+			if lv[clampi(z + dz, 0, rh - 1) * rw + clampi(x + dx, 0, rw - 1)] != lv[j]:
 				return true
 	return false
 

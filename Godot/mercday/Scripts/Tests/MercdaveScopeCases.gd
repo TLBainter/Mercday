@@ -13,17 +13,24 @@ const MARK_OFFSET: Vector2 = Vector2(-17, -17)
 const HUD_HINTS: int = 18
 
 
+#Counts errors and warnings, the warnings naming watched as hits, and keeps the first message.
 class WarnLog extends Logger:
 	var watched: String = ""
-	var warnings: int = 0
 	var errors: int = 0
+	var warnings: int = 0
+	var hits: int = 0
+	var first: String = ""
 
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
 			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
 		if error_type != ERROR_TYPE_WARNING:
 			errors += 1
-		elif watched != "" and (code.contains(watched) or rationale.contains(watched)):
+		else:
 			warnings += 1
+			if watched != "" and (code.contains(watched) or rationale.contains(watched)):
+				hits += 1
+		if first == "":
+			first = "%s %s" % [code, rationale]
 
 
 static func run(res: Dictionary, host: Node) -> void:
@@ -92,7 +99,7 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	for id: StringName in HintBook.ids():
 		if (String(id).begins_with("hud_") or String(id).begins_with("menu_")) and not Mercdave.marks.has(id):
 			missing.append(id)
-	TestFixtures.check(res, "1 no frame: HUD scope, a marker on every unread HUD target, no card",
+	TestFixtures.check(res, "no frame: HUD scope, a marker on every unread HUD target, no card",
 		layer != null and layer.is_live() and GuiFrameStack.top() == null and Mercdave.scope_key == HintScope.HUD_KEY
 			and Mercdave.marks == Mercdave.unread and Mercdave.marks.size() == HUD_HINTS
 			and shown_markers(layer) == HUD_HINTS and not Mercdave.card_open and not layer.card.visible,
@@ -101,13 +108,13 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var head: StringName = Mercdave.marks[0] if not Mercdave.marks.is_empty() else &""
 	Mercdave.toggle()
 	await settle(host)
-	TestFixtures.check(res, "1 the tab opens the first HUD hint, step 1 of 18, and its mark goes",
+	TestFixtures.check(res, "the tab opens the first HUD hint, step 1 of 18, and its mark goes",
 		Mercdave.card_open and Mercdave.current == head and not Mercdave.marks.has(head)
 			and layer.card.visible and layer.card.step.text == "1 of %d" % HUD_HINTS,
 		"open %s current %s step %s" % [Mercdave.card_open, Mercdave.current, layer.card.step.text])
 	Mercdave.close()
 	await settle(host)
-	TestFixtures.check(res, "1 the HUD card stays shut after close and the read hint keeps no mark",
+	TestFixtures.check(res, "the HUD card stays shut after close and the read hint keeps no mark",
 		not Mercdave.card_open and Mercdave.marks.size() == HUD_HINTS - 1 and not layer.card.visible,
 		"open %s marks %d" % [Mercdave.card_open, Mercdave.marks.size()])
 	var modal: ModalDialog = (load(MODAL_SCENE) as PackedScene).instantiate()
@@ -119,7 +126,7 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var modal_marks: int = shown_markers(layer)
 	modal.close()
 	await settle(host)
-	TestFixtures.check(res, "1 a ModalDialog takes the scope and closing it returns to the HUD",
+	TestFixtures.check(res, "a ModalDialog takes the scope and closing it returns to the HUD",
 		modal_key == StringName(MODAL_SCENE) and modal_marks == 0 and Mercdave.scope_key == HintScope.HUD_KEY,
 		"modal %s marks %d after %s" % [modal_key, modal_marks, Mercdave.scope_key])
 	modal.queue_free()
@@ -132,19 +139,19 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var key_b: StringName = Mercdave.scope_key
 	win.close()
 	await settle(host)
-	TestFixtures.check(res, "1 an open SubWindow keys the scope by its content scene and swaps it on the next open",
+	TestFixtures.check(res, "an open SubWindow keys the scope by its content scene and swaps it on the next open",
 		key_a == StringName(PROBE_A) and key_b == StringName(PROBE_B) and Mercdave.scope_key == HintScope.HUD_KEY,
 		"a %s b %s after %s" % [key_a, key_b, Mercdave.scope_key])
 	var bell: NotificationBell = hud.bell() as NotificationBell
 	if bell == null:
-		TestFixtures.check(res, "1 the HUD has a NotificationBell", false, "no bell")
+		TestFixtures.check(res, "the HUD has a NotificationBell", false, "no bell")
 		return
 	bell.open_panel()
 	await settle(host)
 	var panel_key: StringName = Mercdave.scope_key
 	bell.close_panel()
 	await settle(host)
-	TestFixtures.check(res, "1 an open NotificationPanel is its own scope and closing it returns to the HUD",
+	TestFixtures.check(res, "an open NotificationPanel is its own scope and closing it returns to the HUD",
 		panel_key == StringName(PANEL_SCENE) and Mercdave.scope_key == HintScope.HUD_KEY,
 		"panel %s after %s" % [panel_key, Mercdave.scope_key])
 
@@ -169,11 +176,11 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var clipped: Control = target(sheet, ids[3], Rect2(10, 400, 120, 40))
 	await settle(host)
 	var two: Array[StringName] = [ids[0], ids[1]]
-	TestFixtures.check(res, "2 a hidden target is not present and a clipped one is present without a marker",
+	TestFixtures.check(res, "a hidden target is not present and a clipped one is present without a marker",
 		Mercdave.marks == two and shown_markers(layer) == 2 and Mercdave.unread.has(ids[3])
 			and not Mercdave.unread.has(ids[2]),
 		"marks %s unread %s" % [Mercdave.marks, Mercdave.unread])
-	TestFixtures.check(res, "3 markers sit centred on the target top left (-17,-17)",
+	TestFixtures.check(res, "markers sit centred on the target top left (-17,-17)",
 		layer.markers[0].global_position.is_equal_approx(first.get_global_rect().position + MARK_OFFSET)
 			and layer.markers[1].global_position.is_equal_approx(second.get_global_rect().position + MARK_OFFSET),
 		"m0 %s t0 %s" % [layer.markers[0].global_position, first.get_global_rect().position])
@@ -201,7 +208,7 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 			Icons.image("question", true).get_size()])
 	var click: SoundLibrary = UiSfx.click_library(m)
 	var hover: SoundLibrary = UiSfx.hover_library(m)
-	TestFixtures.check(res, "3 markers click and hover with the MercDave libraries",
+	TestFixtures.check(res, "markers click and hover with the MercDave libraries",
 		click == UiSfx.config.mercdave_click and hover == UiSfx.config.mercdave_hover,
 		"click %s hover %s" % [click.resource_path.get_file() if click != null else "null",
 			hover.resource_path.get_file() if hover != null else "null"])
@@ -239,28 +246,28 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var aim: Rect2 = first.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)
 	var start: Rect2 = layer.focus.ring_rect()
 	var start_dim: float = layer.focus.dim_alpha()
-	TestFixtures.check(res, "6 the focus starts at 1.5x the target with a lighter dim",
+	TestFixtures.check(res, "the focus starts at 1.5x the target with a lighter dim",
 		layer.focus.visible and start.size.x > aim.size.x and start.size.y > aim.size.y
 			and start_dim > 0.0 and start_dim < HintFocus.DIM_ALPHA,
 		"ring %s target %s dim %.3f" % [start, aim, start_dim])
 	await _settle_focus(host)
 	var end: Rect2 = layer.focus.ring_rect()
-	TestFixtures.check(res, "6 the focus settles on the target in 0.5 s",
+	TestFixtures.check(res, "the focus settles on the target in 0.5 s",
 		_near(end, aim) and absf(layer.focus.dim_alpha() - HintFocus.DIM_ALPHA) < 0.001,
 		"ring %s target %s dim %.3f" % [end, aim, layer.focus.dim_alpha()])
 	var wrap: Rect2 = Rect2(layer.outline.global_position, layer.outline.size)
-	TestFixtures.check(res, "3 the outline wraps the current target",
+	TestFixtures.check(res, "the outline wraps the current target",
 		Mercdave.current == ids[0] and layer.outline.visible
 			and wrap.is_equal_approx(first.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
 		"current %s ring %s" % [Mercdave.current, wrap])
 	layer.markers[0].pressed.emit()
 	await TestFixtures.frames(host, 1)
 	var again_dim: float = layer.focus.dim_alpha()
-	TestFixtures.check(res, "6 a second hint restarts the focus",
+	TestFixtures.check(res, "a second hint restarts the focus",
 		Mercdave.current == ids[1] and again_dim < HintFocus.DIM_ALPHA, "dim %.3f" % again_dim)
 	await _settle_focus(host)
 	wrap = Rect2(layer.outline.global_position, layer.outline.size)
-	TestFixtures.check(res, "3 pressing a marker opens its hint and the outline follows",
+	TestFixtures.check(res, "pressing a marker opens its hint and the outline follows",
 		Mercdave.current == ids[1] and wrap.is_equal_approx(second.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
 		"current %s ring %s" % [Mercdave.current, wrap])
 	var third: Control = target(content, ids[5], Rect2(480, 40, 120, 40))
@@ -276,19 +283,19 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	layer.markers[0]._gui_input(poke)
 	await _settle_focus(host)
 	wrap = Rect2(layer.outline.global_position, layer.outline.size)
-	TestFixtures.check(res, "3 a click in the hit box corner, off the glyph, opens that hint",
+	TestFixtures.check(res, "a click in the hit box corner, off the glyph, opens that hint",
 		Mercdave.current == ids[5] and layer.card.visible
 			and wrap.is_equal_approx(third.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
 		"current %s card %s ring %s" % [Mercdave.current, layer.card.visible, wrap])
 	Mercdave.close()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "6 the dim leaves with the card",
+	TestFixtures.check(res, "the dim leaves with the card",
 		not layer.focus.visible and layer.focus.dim_alpha() == 0.0,
 		"visible %s dim %.3f" % [layer.focus.visible, layer.focus.dim_alpha()])
 	await _case_dialog_over(res, host, layer)
 	scroll.scroll_vertical = 350
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "12 scrolling the clipped target into view marks it after one scan",
+	TestFixtures.check(res, "scrolling the clipped target into view marks it after one scan",
 		Mercdave.marks.has(ids[3]) and shown_markers(layer) == 2, "marks %s" % [Mercdave.marks])
 	Mercdave.show_hint(ids[3])
 	await TestFixtures.frames(host, 2)
@@ -298,7 +305,7 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var ring_out: bool = layer.outline.visible
 	scroll.scroll_vertical = 350
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "12 the outline hides when the current target scrolls out of its clip and returns with it",
+	TestFixtures.check(res, "the outline hides when the current target scrolls out of its clip and returns with it",
 		ring_in and not ring_out and layer.card.visible and Mercdave.current == ids[3] and layer.outline.visible,
 		"in %s out %s back %s current %s" % [ring_in, ring_out, layer.outline.visible, Mercdave.current])
 	#Opening ids[3] read it; a reset brings its mark back so the resize has a mark to drop.
@@ -309,7 +316,7 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	var stale: bool = Mercdave.marks.has(ids[3])
 	host.get_viewport().size_changed.emit()
 	await TestFixtures.frames(host, 3)
-	TestFixtures.check(res, "12 a viewport resize rescans (a target moved out of the clip drops its mark)",
+	TestFixtures.check(res, "a viewport resize rescans (a target moved out of the clip drops its mark)",
 		stale and not Mercdave.marks.has(ids[3]), "stale %s marks %s" % [stale, Mercdave.marks])
 	await _case_bad_links(res, host, content, ids[4])
 	win.close()
@@ -328,7 +335,7 @@ static func _case_dialog_over(res: Dictionary, host: Node, layer: MercdaveLayer)
 	modal.close()
 	modal.queue_free()
 	await settle(host)
-	TestFixtures.check(res, "2 a dialog over the window hides the window markers and closing it brings them back",
+	TestFixtures.check(res, "a dialog over the window hides the window markers and closing it brings them back",
 		before > 0 and over == 0 and over_marks == 0 and shown_markers(layer) == before,
 		"before %d over %d back %d" % [before, over, shown_markers(layer)])
 
@@ -342,8 +349,8 @@ static func _case_bad_links(res: Dictionary, host: Node, content: Control, id: S
 	bare.size = Vector2(120, 40)
 	bare.add_child(HelpTarget.new())
 	content.add_child(bare)
-	var no_hint: int = sink.warnings
-	sink.warnings = 0
+	var no_hint: int = sink.hits
+	sink.hits = 0
 	sink.watched = "is not a Control"
 	var lost: HelpTarget = HelpTarget.new()
 	lost.hint = HintBook.hint(id)
@@ -353,10 +360,10 @@ static func _case_bad_links(res: Dictionary, host: Node, content: Control, id: S
 	holder.size = Vector2(120, 40)
 	holder.add_child(lost)
 	content.add_child(holder)
-	var no_target: int = sink.warnings
+	var no_target: int = sink.hits
 	OS.remove_logger(sink)
 	await settle(host)
-	TestFixtures.check(res, "14 a null hint and an unresolvable target push one warning each and add no mark",
+	TestFixtures.check(res, "a null hint and an unresolvable target push one warning each and add no mark",
 		no_hint == 1 and no_target == 1 and not Mercdave.unread.has(id) and not Mercdave.marks.has(&""),
 		"no hint %d no target %d unread %s" % [no_hint, no_target, Mercdave.unread])
 

@@ -20,15 +20,11 @@ var run: ContractRun = null
 var phase: int = Phase.TRAVEL_OUT
 var next_minute: int = 0
 var travel_minutes: int = CampaignClock.TRAVEL_MINUTES
-var all_dead: bool = false
 var resume_phase: int = Phase.EVENT
 var resume_minutes: int = 0
 var mishap_index: int = 0
 var events_run: int = 0
 var gap_kind: String = ""
-var night_active: bool:
-	get:
-		return phase == Phase.NIGHT
 
 #Whether the camp now running takes its respite roll and its rest; false for a camp under two hours.
 var night_rests: bool = true
@@ -208,7 +204,6 @@ func _head_home() -> void:
 
 #Nobody left standing: the survivors never march back, so the return settles on the spot.
 func _died() -> void:
-	all_dead = true
 	ContractManager.arrive_home(run)
 	phase = Phase.DONE
 	next_minute = CampaignClock.now()

@@ -333,18 +333,18 @@ static func _case_contract_view(res: Dictionary) -> void:
 		empty.contract == null and empty.entry_id == -1, "entry_id %d" % empty.entry_id)
 
 
-#Card 736: ContractView.local follows the ContractData and the sample key "local", false by default.
+#ContractView.local follows the ContractData and the sample key "local", false by default.
 static func _case_local_view(res: Dictionary) -> void:
 	var data := ContractData.new()
 	data.contract_name = "TEST Local"
 	data.local = true
-	var near: ContractView = ContractView.from_entry(_entry_for(data), 0)
+	var near: ContractView = ContractView.from_entry(ContractFixtures.entry_for(data), 0)
 	var plain := ContractData.new()
 	plain.contract_name = "TEST Away"
-	var away: ContractView = ContractView.from_entry(_entry_for(plain), 0)
+	var away: ContractView = ContractView.from_entry(ContractFixtures.entry_for(plain), 0)
 	var sample_on: ContractView = ContractView.from_sample({"local": true})
 	var sample_off: ContractView = ContractView.from_sample({})
-	TestFixtures.check(res, "card736_view_local", near.local and not away.local and sample_on.local
+	TestFixtures.check(res, "a local contract reads local in every view", near.local and not away.local and sample_on.local
 		and not sample_off.local and not ContractView.new().local,
 		"entry %s, plain %s, sample %s, sample default %s" % [near.local, away.local, sample_on.local,
 			sample_off.local])
@@ -370,19 +370,19 @@ static func _case_check_row_lists(res: Dictionary) -> void:
 	var data := ContractData.new()
 	data.style = "check"
 	data.completion = "check:Get Cat from Tree"
-	var view: ContractView = ContractView.from_entry(_entry_for(data), 0)
+	var view: ContractView = ContractView.from_entry(ContractFixtures.entry_for(data), 0)
 	var knowledges: Array[String] = _entry_names(view.recommended_knowledges)
-	TestFixtures.check(res, "#721 empty contract knowledges fill from the Checks.tsv row, Zoology first",
+	TestFixtures.check(res, "empty contract knowledges fill from the Checks.tsv row, Zoology first",
 		knowledges == ["Zoology", "Diplomacy", "Hunting", "Psychology", "Salesmanship", "Tactics"]
 			and view.recommended_knowledges[0].hidden_bonus == 15 and _sorted_desc(view.recommended_knowledges),
 		"got %s" % str(knowledges))
 	var tools: Array[String] = _entry_names(view.recommended_tools)
-	TestFixtures.check(res, "#721 empty contract tools fill from the row with the short names, Trapper's first",
+	TestFixtures.check(res, "empty contract tools fill from the row with the short names, Trapper's first",
 		tools == ["Trapper's", "Tracker's", "Scout's", "Survivalist's"]
 			and view.recommended_tools[0].hidden_bonus == 15 and _sorted_desc(view.recommended_tools),
 		"got %s" % str(tools))
 	var traditions: Array[String] = _entry_names(view.recommended_traditions)
-	TestFixtures.check(res, "#721 the row fills traditions with positive values only",
+	TestFixtures.check(res, "the row fills traditions with positive values only",
 		traditions == ["Hellion", "Performer", "Chymist", "Divine", "Honorable"]
 			and view.recommended_traditions[0].hidden_bonus == 15
 			and view.recommended_traditions.back().hidden_bonus == 5,
@@ -395,12 +395,12 @@ static func _case_check_row_lists(res: Dictionary) -> void:
 		for name: String in names:
 			if circumstances.has(name):
 				leaked.append(name)
-	TestFixtures.check(res, "#721 circumstances are not shown in any list",
+	TestFixtures.check(res, "circumstances are not shown in any list",
 		circumstances.size() == 4 and leaked.is_empty(),
 		"%d circumstances, leaked %s" % [circumstances.size(), str(leaked)])
 	data.knowledge_boosts = {"TEST Lore": 10}
-	var own: ContractView = ContractView.from_entry(_entry_for(data), 0)
-	TestFixtures.check(res, "#721 contract knowledge boosts win and the empty lists still fill per list",
+	var own: ContractView = ContractView.from_entry(ContractFixtures.entry_for(data), 0)
+	TestFixtures.check(res, "contract knowledge boosts win and the empty lists still fill per list",
 		_entry_names(own.recommended_knowledges) == ["TEST Lore"] and own.recommended_tools.size() == 4
 			and own.recommended_traditions.size() == 5,
 		"got %s, %d tools" % [str(_entry_names(own.recommended_knowledges)), own.recommended_tools.size()])
@@ -410,14 +410,14 @@ static func _case_check_row_lists(res: Dictionary) -> void:
 	var missing := ContractData.new()
 	missing.style = "check"
 	missing.completion = "check:TEST No Row"
-	var event_view: ContractView = ContractView.from_entry(_entry_for(event), 0)
-	var missing_view: ContractView = ContractView.from_entry(_entry_for(missing), 0)
-	TestFixtures.check(res, "#721 an event style posting or a missing row leaves the lists empty",
+	var event_view: ContractView = ContractView.from_entry(ContractFixtures.entry_for(event), 0)
+	var missing_view: ContractView = ContractView.from_entry(ContractFixtures.entry_for(missing), 0)
+	TestFixtures.check(res, "an event style posting or a missing row leaves the lists empty",
 		_lists_empty(event_view) and _lists_empty(missing_view), "event %d, missing %d knowledges" % [
 			event_view.recommended_knowledges.size(), missing_view.recommended_knowledges.size()])
 	var sample: ContractView = ContractView.from_sample(
 		{"recommended": {"knowledges": [{"name": "TEST Lore", "hidden_bonus": 5}]}})
-	TestFixtures.check(res, "#721 a sample view never reads the Checks.tsv row",
+	TestFixtures.check(res, "a sample view never reads the Checks.tsv row",
 		_entry_names(sample.recommended_knowledges) == ["TEST Lore"] and sample.recommended_tools.is_empty()
 			and sample.recommended_traditions.is_empty(),
 		"got %s, %d tools, %d traditions" % [str(_entry_names(sample.recommended_knowledges)),
@@ -441,7 +441,7 @@ static func _case_entry_status(res: Dictionary) -> void:
 				or ContractView.outcome_from_text(text) != String(c[2]):
 			bad.append("%s gave %d/%s" % [text, ContractView.status_from_text(text),
 				ContractView.outcome_from_text(text)])
-	TestFixtures.check(res, "the Q31 status map", bad.is_empty(),
+	TestFixtures.check(res, "the entry status texts map to status and outcome", bad.is_empty(),
 		TestFixtures.detail(bad, cases.size(), "entry statuses"))
 	var entry := BoardEntry.new()
 	entry.expires_minute = 0
@@ -461,7 +461,7 @@ static func _case_sample_data(res: Dictionary) -> void:
 	if mercs.is_empty() or contracts.is_empty():
 		return
 	var first: MercView = mercs[0]
-	TestFixtures.check(res, "the first sample merc reads its design prototype fields",
+	TestFixtures.check(res, "the first sample merc reads its sample fields",
 		first.uid == 0 and first.name == "Merc 1 Name" and first.level == 7
 			and first.tradition == "Brave" and first.age_group == "Adult"
 			and first.monthly_salary == 60 and first.employment_months == 14
@@ -485,7 +485,7 @@ static func _case_sample_data(res: Dictionary) -> void:
 			and first.status == GuiTypes.MercStatus.AVAILABLE,
 		"status %d hours %s" % [first.status, str(first.status_time_left_hours)])
 	var c0: ContractView = contracts[0]
-	TestFixtures.check(res, "the first sample contract reads its design prototype fields",
+	TestFixtures.check(res, "the first sample contract reads its sample fields",
 		c0.entry_id == 0 and c0.name == "Contract 1 Name" and is_equal_approx(c0.difficulty, 3.0)
 			and c0.contract_level == 10 and c0.reward == 800 and c0.distance_km == 48
 			and c0.completion_hours == 48 and c0.location == "Location 1",
@@ -559,10 +559,7 @@ static func _case_run_resources(res: Dictionary) -> void:
 
 static func _generate_merc(level: int) -> MercenaryData:
 	TestFixtures.reset_generator_rolls()
-	MercGenerator.forced_level = level
-	var merc: MercenaryData = MercGenerator.generate(0)
-	MercGenerator.forced_level = -1
-	return merc
+	return TestFixtures.merc_at_level(level)
 
 
 static func _uid_merc(name: String) -> MercenaryData:
@@ -649,14 +646,10 @@ static func _acquired_ok(view: MercView, merc: MercenaryData, credited: String) 
 
 #The first view reads an empty tally; a second reads the count the merc now carries.
 static func _check_action_uses(res: Dictionary, view: MercView, merc: MercenaryData) -> void:
-	if view.actions.is_empty():
-		TestFixtures.check(res, "actions start at zero uses with a blank description", true,
-			"the merc holds no actions")
-		TestFixtures.check(res, "times_used reads the merc's action tally", true,
-			"the merc holds no actions")
-		return
 	TestFixtures.check(res, "actions start at zero uses with a blank description",
 		_actions_blank(view.actions), "got %d actions" % view.actions.size())
+	if view.actions.is_empty():
+		return
 	var first: String = String(view.actions[0].get("name", ""))
 	merc.action_uses = {first: 3}
 	var used: MercView = MercView.from_merc(merc, GuiTypes.MercStatus.RESTING, 7.5, 3)
@@ -714,12 +707,6 @@ static func _list_matches(list: Array[BonusEntry], boosts: Dictionary, contract:
 		return list.is_empty()
 	var key: String = "value" if kind == "traditions" else "percent"
 	return list.size() == BonusEntry.from_parsed(parsed[kind], key, kind == "traditions").size()
-
-
-static func _entry_for(data: ContractData) -> BoardEntry:
-	var entry := BoardEntry.new()
-	entry.contract = data
-	return entry
 
 
 static func _entry_names(entries: Array[BonusEntry]) -> Array[String]:

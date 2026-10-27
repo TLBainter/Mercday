@@ -107,8 +107,6 @@ func _init() -> void:
 	hover_shade = ButtonFx.HoverShade.RING
 	stay_move = ButtonFx.StayMove.NONE
 	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
 
 
 func _ready() -> void:
@@ -257,23 +255,12 @@ func _refresh() -> void:
 
 
 func _apply_style() -> void:
-	var box_style: StyleBoxFlat = StyleBoxFlat.new()
+	var box_style: StyleBoxFlat = GuiStyle.flat(GuiColors.INK, 1, GuiColors.LOCK_RING, 1.0)
 	var pad: Vector2 = Vector2.ZERO
 	fill = GuiColors.LOCKED_BG if label != "" else GuiColors.CLEAR
 	if label != "":
 		pad = LABEL_PAD
-		box_style.bg_color = GuiColors.CLEAR
-	else:
-		box_style.bg_color = GuiColors.INK
-		box_style.border_width_left = 1
-		box_style.border_width_top = 1
-		box_style.border_width_right = 1
-		box_style.border_width_bottom = 1
-		box_style.border_color = GuiColors.LOCK_RING
-		box_style.content_margin_left = 1.0
-		box_style.content_margin_top = 1.0
-		box_style.content_margin_right = 1.0
-		box_style.content_margin_bottom = 1.0
+		box_style = GuiStyle.flat(GuiColors.CLEAR)
 	#The base shares one box across its states; its margins carry the padding of the mode.
 	var own: StyleBox = get_theme_stylebox(&"normal")
 	own.content_margin_left = pad.x

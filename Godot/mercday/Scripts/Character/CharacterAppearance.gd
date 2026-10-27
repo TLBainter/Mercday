@@ -189,8 +189,8 @@ static func _pick_part(rng: RandomNumberGenerator, slot: String, options: Array[
 	return String(options[rng.randi_range(0, options.size() - 1)]["id"])
 
 
-#Weighted among the pool rows inside the palette, from table (an equipment table) first, then the group; uniform as
-#before when the pool has none, except eye whites, which stay row 0 (plain white) unless the pool sets them. A
+#Weighted among the pool rows inside the palette, from table (an equipment table) first, then the group; uniform
+#when the pool has none, except eye whites, which stay row 0 (plain white) unless the pool sets them. A
 #uniform draw for an equipment table redraws while near a color in avoid.
 static func _pick_row(rng: RandomNumberGenerator, group: String, count: int, pool: ResolvedPool,
 		table: String = "", avoid: PackedColorArray = PackedColorArray()) -> int:

@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Payroll/PayrollStepper.gd" id="1"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/NotesLabel.tscn" id="2"]
 [ext_resource type="Script" path="res://Scripts/GUI/Shared/GlyphBevelButton.gd" id="3"]
-[ext_resource type="Script" path="res://Scripts/GUI/Shared/IconRect.gd" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/GlyphRect.tscn" id="4"]
 
 [node name="PayrollStepper" type="Control"]
 custom_minimum_size = Vector2(0, 124)
@@ -29,19 +29,9 @@ custom_minimum_size = Vector2(56, 56)
 layout_mode = 2
 script = ExtResource("3")
 
-[node name="Glyph" type="TextureRect" parent="Shell/Display/Minus"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("4")
+[node name="Glyph" parent="Shell/Display/Minus" instance=ExtResource("4")]
 icon_id = "minus"
 pixel_scale = 4
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)
 
 [node name="Middle" type="PanelContainer" parent="Shell/Display"]
 layout_mode = 2
@@ -81,19 +71,9 @@ custom_minimum_size = Vector2(56, 56)
 layout_mode = 2
 script = ExtResource("3")
 
-[node name="Glyph" type="TextureRect" parent="Shell/Display/Plus"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("4")
+[node name="Glyph" parent="Shell/Display/Plus" instance=ExtResource("4")]
 icon_id = "plus"
 pixel_scale = 4
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)
 
 [node name="Compact" type="HBoxContainer" parent="Shell"]
 layout_mode = 2
@@ -106,19 +86,9 @@ custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
 script = ExtResource("3")
 
-[node name="Glyph" type="TextureRect" parent="Shell/Compact/MinusSmall"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("4")
+[node name="Glyph" parent="Shell/Compact/MinusSmall" instance=ExtResource("4")]
 icon_id = "minus"
 pixel_scale = 2
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)
 
 [node name="ValueBox" type="PanelContainer" parent="Shell/Compact"]
 custom_minimum_size = Vector2(0, 28)
@@ -138,16 +108,6 @@ custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
 script = ExtResource("3")
 
-[node name="Glyph" type="TextureRect" parent="Shell/Compact/PlusSmall"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("4")
+[node name="Glyph" parent="Shell/Compact/PlusSmall" instance=ExtResource("4")]
 icon_id = "plus"
 pixel_scale = 2
-trimmed = true
-tint = Color(0.952941, 0.917647, 0.843137, 1)

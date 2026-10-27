@@ -2,9 +2,6 @@ class_name CapturedRow extends LegalRow
 
 #One line of the Bailout tab: the held merc, where and what, how much of the sentence is served
 #and left, the bail owed now and the Review button.
-
-signal review_pressed(id: int)
-
 #The bars art at x3 plus the cell margins, so the header column lines up with the face cell.
 const COL_FACE: int = 68
 const COL_SERVED: int = 120
@@ -110,7 +107,3 @@ func _refresh() -> void:
 	left_label.text = remaining_text()
 	bail_label.amount = bail_amount()
 	dot.on = entry != null and entry.unread
-
-
-func _on_review() -> void:
-	review_pressed.emit(row_id())

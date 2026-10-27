@@ -14,6 +14,7 @@ var symbiosis: String
 var symbiosis_requirement: String
 var fuel_type: String
 var fuel_amount: int
+var is_metal: bool
 
 var halve_swim: bool
 var halve_fly: bool

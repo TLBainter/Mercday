@@ -389,7 +389,11 @@ func odds_color() -> Color:
 
 
 func odds_cells() -> int:
-	return clampi(floori(float(odds() + ODDS_ROUND) / ODDS_PER_CELL), 0, CELLS)
+	return _cells_for(odds())
+
+
+static func _cells_for(pct: int) -> int:
+	return clampi(floori(float(pct + ODDS_ROUND) / ODDS_PER_CELL), 0, CELLS)
 
 
 func action_text() -> String:
@@ -516,12 +520,15 @@ func _refresh() -> void:
 		_crew.max_mercs = _tier_of(ODD_JOBS_KEY)
 		_crew.money = GameState.bank_notes
 	_lock_row.visible = not live
-	_odds_value.text = "%d%%" % odds()
-	_odds_value.add_theme_color_override(&"font_color", odds_color())
-	_bar.fill_color = odds_color()
-	_bar.filled = odds_cells()
+	var pct: int = odds()
+	var tint: Color = GuiTypes.odds_color(pct)
+	_odds_value.text = "%d%%" % pct
+	_odds_value.add_theme_color_override(&"font_color", tint)
+	_bar.fill_color = tint
+	_bar.filled = _cells_for(pct)
 	confirm_text = action_text()
-	HiringStyle.dim(confirm_button, block_reason() != "", block_reason())
+	var reason: String = block_reason()
+	HiringStyle.dim(confirm_button, reason != "", reason)
 
 
 func _on_stepper_changed(new_value: int) -> void:

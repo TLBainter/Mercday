@@ -19,6 +19,8 @@ size = Vector2(40000, 40000)
 
 [node name="World" type="Node3D" unique_id=1683532360]
 script = ExtResource("script")
+show_railroads = false
+time_of_day = 1268
 
 [node name="Env" type="WorldEnvironment" parent="." unique_id=2015195265]
 environment = SubResource("Environment_map")
@@ -68,6 +70,12 @@ metadata/_edit_lock_ = true
 [node name="Rail" type="Node3D" parent="." unique_id=1666777888]
 script = ExtResource("layer")
 index_path = "res://Resources/Map/Baked/props/rail/index.tres"
+material = ExtResource("prop_mat")
+metadata/_edit_lock_ = true
+
+[node name="Structures" type="Node3D" parent="." unique_id=1777888999]
+script = ExtResource("layer")
+index_path = "res://Resources/Map/Baked/props/structures/index.tres"
 material = ExtResource("prop_mat")
 metadata/_edit_lock_ = true
 

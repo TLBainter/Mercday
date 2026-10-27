@@ -4,6 +4,8 @@ class_name LegalRow extends PanelContainer
 #dot on the top right corner. NotificationDot.attach repins the dot after each sort of the panel,
 #so no row keeps its own sort hook. A row builds its columns in _build and fills them in _refresh.
 
+signal review_pressed(id: int)
+
 const REVIEW_TEXT: String = "Review"
 const REVIEW_WIDTH: int = 96
 const REVIEW_HEIGHT: int = 30
@@ -11,7 +13,7 @@ const REVIEW_FONT: int = 11
 const COL_ACTION: int = 150
 const DOT_INSET: Vector2 = Vector2(2, 2)
 
-var review_button: Button = null
+var review_button: BevelButton = null
 var dot: NotificationDot = null
 
 
@@ -49,7 +51,7 @@ func _mount(content: Control) -> void:
 func _review(width: int = REVIEW_WIDTH, font_size: int = REVIEW_FONT) -> Button:
 	review_button = LegalStyle.button(REVIEW_TEXT, &"neutral", REVIEW_HEIGHT, font_size)
 	review_button.name = "Review"
-	(review_button as BevelButton).min_size = Vector2(float(width), float(REVIEW_HEIGHT))
+	review_button.min_size = Vector2(float(width), float(REVIEW_HEIGHT))
 	review_button.pressed.connect(_on_review)
 	return review_button
 
@@ -65,6 +67,5 @@ func _action_column() -> Control:
 	return action
 
 
-#Each row reports its Review through its own review_pressed signal.
 func _on_review() -> void:
-	pass
+	review_pressed.emit(row_id())

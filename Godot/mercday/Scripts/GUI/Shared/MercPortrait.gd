@@ -211,10 +211,5 @@ func badge_hovered() -> bool:
 	return _badge_hover
 
 
-#Test probe: sets the idle (motion 0) frame the sprite shows.
-func set_frame(f: int) -> void:
-	frame = f
-
-
 static func shrink_for(size_px: int, whole: bool = false) -> int:
 	return maxi(1, int(size_px / float(FULL_SIZE if whole else CROP_SIZE)))

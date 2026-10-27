@@ -34,6 +34,8 @@ const RATE_STEP: float = 0.001
 const RATE_ROUND: float = 1000.0
 const TERM_HEAT_CAP: float = 0.9
 const EMPTY_TEXT: String = "--"
+const PREVIEW_COLORS: Array[Color] = [GuiColors.AMBER, GuiColors.CREAM, GuiColors.CREAM, GuiColors.CREAM,
+	GuiColors.RED, GuiColors.CREAM]
 
 var _lender: String = ""
 var _draft: Dictionary = {}
@@ -44,7 +46,7 @@ var _list: VBoxContainer = null
 var _config: Dictionary = {}
 var _texts: Dictionary = {}
 var _colors: Dictionary = {}
-var _preview: Array[Dictionary] = []
+var _preview: Array[Control] = []
 var _lender_label: Label = null
 var _rate_label: Label = null
 var _odds_label: Label = null
@@ -166,26 +168,6 @@ func set_rate(rate: float) -> void:
 func set_first_due(month: int) -> void:
 	_draft["first_due"] = month
 	_refresh()
-
-
-func preview_count() -> int:
-	return _preview.size()
-
-
-func preview_caption(index: int) -> String:
-	if index < 0 or index >= _preview.size():
-		return ""
-	return String(_preview[index]["caption"])
-
-
-func preview_text(index: int) -> String:
-	if index < 0 or index >= _preview.size():
-		return ""
-	return String(_preview[index]["text"])
-
-
-func lender_text() -> String:
-	return _lender_label.text if _lender_label != null else ""
 
 
 func rate_text() -> String:
@@ -310,10 +292,8 @@ func _column(caption: String) -> PanelContainer:
 func _lender_column() -> PanelContainer:
 	var shell: PanelContainer = _column(LENDER_CAPTION)
 	var col: VBoxContainer = shell.get_child(0) as VBoxContainer
-	var scroll := ScrollContainer.new()
+	var scroll: ScrollContainer = GuiStyle.scroll()
 	scroll.custom_minimum_size = Vector2(0.0, LIST_HEIGHT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list = GuiStyle.vbox(ROW_GAP)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
@@ -361,12 +341,8 @@ func _preview_column() -> PanelContainer:
 	top.add_child(_rate_label)
 	top_box.add_child(top)
 	col.add_child(top_box)
-	col.add_child(_preview_row("Amount", true, GuiColors.AMBER))
-	col.add_child(_preview_row("Term", false, GuiColors.CREAM))
-	col.add_child(_preview_row("Monthly", true, GuiColors.CREAM))
-	col.add_child(_preview_row("First Payment Due", false, GuiColors.CREAM))
-	col.add_child(_preview_row("Interest", true, GuiColors.RED))
-	col.add_child(_preview_row("Total Repaid", true, GuiColors.CREAM))
+	for i: int in LoanStyle.TERM_CAPTIONS.size():
+		col.add_child(_preview_row(LoanStyle.TERM_CAPTIONS[i], LoanStyle.TERM_NOTES[i], PREVIEW_COLORS[i]))
 	return shell
 
 
@@ -378,7 +354,7 @@ func _preview_row(caption: String, notes: bool, color: Color) -> PanelContainer:
 	var value: Control = LoanStyle.value_cell(notes, 13, color)
 	line.add_child(value)
 	shell.add_child(line)
-	_preview.append({"caption": caption, "node": value, "notes": notes, "text": ""})
+	_preview.append(value)
 	return shell
 
 
@@ -528,18 +504,10 @@ func _write_slider(key: String, lo: float, hi: float, step: float, fair: float, 
 
 
 func _write_preview() -> void:
-	var amount: int = int(_calc["amount"])
-	var interest: int = int(_calc["interest"])
 	_lender_label.text = _lender
-	var rate: float = float(_calc["rate"])
-	_rate_label.text = LoanLogic.percent_text(rate)
-	_rate_label.add_theme_color_override("font_color", LoanLogic.rate_color(rate))
-	_set_preview(0, TransactionData.grouped(amount), amount)
-	_set_preview(1, LoanLogic.term_label(int(_calc["months"])), 0)
-	_set_preview(2, TransactionData.grouped(int(_calc["monthly"])), int(_calc["monthly"]))
-	_set_preview(3, LoanLogic.months_label(int(_calc["first_due"])), 0)
-	_set_preview(4, TransactionData.grouped(interest), interest)
-	_set_preview(5, TransactionData.grouped(amount + interest), amount + interest)
+	LoanStyle.set_rate(_rate_label, float(_calc["rate"]))
+	LoanStyle.write_terms(_preview, int(_calc["amount"]), int(_calc["months"]), int(_calc["monthly"]),
+		int(_calc["first_due"]), int(_calc["interest"]))
 
 
 func _write_request() -> void:
@@ -557,8 +525,8 @@ func _clear() -> void:
 		if node != null:
 			node.disabled = true
 		_set_value(key, EMPTY_TEXT, GuiColors.MUTED, 0)
-	for i: int in _preview.size():
-		_set_preview(i, EMPTY_TEXT, 0)
+	for node: Control in _preview:
+		LoanStyle.set_value(node, EMPTY_TEXT, 0)
 	if _lender_label != null:
 		_lender_label.text = ""
 	if _rate_label != null:
@@ -586,14 +554,6 @@ func _set_value(key: String, text: String, color: Color, amount: int) -> void:
 		var label: Label = row["value"] as Label
 		label.text = text
 		label.add_theme_color_override("font_color", color)
-
-
-func _set_preview(index: int, text: String, amount: int) -> void:
-	if index < 0 or index >= _preview.size():
-		return
-	var row: Dictionary = _preview[index]
-	row["text"] = text
-	LoanStyle.set_value(row["node"] as Control, text, amount)
 
 
 func _expenses() -> int:

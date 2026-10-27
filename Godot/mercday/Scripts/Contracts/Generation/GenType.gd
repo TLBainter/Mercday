@@ -27,22 +27,26 @@ static func type_weights(types: Array[String], open_types: Array[String], cooldo
 
 #"" when no type has weight.
 static func pick_type(weights: Dictionary, rng: RandomNumberGenerator) -> String:
+	var names: Array[String] = []
+	var kept: Array[float] = []
+	for type_name: String in weights:
+		if float(weights[type_name]) > 0.0:
+			names.append(type_name)
+			kept.append(float(weights[type_name]))
+	return names[pick_index(kept, rng)] if not names.is_empty() else ""
+
+
+#One randf over the summed weights: the first index the roll drops below 0 on, else the last index.
+static func pick_index(weights: Array[float], rng: RandomNumberGenerator) -> int:
 	var total: float = 0.0
-	for type_name: String in weights:
-		total += maxf(0.0, float(weights[type_name]))
-	if total <= 0.0:
-		return ""
+	for w: float in weights:
+		total += w
 	var roll: float = rng.randf() * total
-	var last: String = ""
-	for type_name: String in weights:
-		var w: float = maxf(0.0, float(weights[type_name]))
-		if w <= 0.0:
-			continue
-		last = type_name
-		roll -= w
+	for i: int in range(weights.size()):
+		roll -= weights[i]
 		if roll < 0.0:
-			return type_name
-	return last
+			return i
+	return weights.size() - 1
 
 
 #Forced rows replace rows; a long share above BALANCE_SHARE prefers short rows, below it long rows.

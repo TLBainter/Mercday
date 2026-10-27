@@ -1,11 +1,11 @@
 class_name GuiCalendarMailSourceCases
 extends RefCounted
 
-#Calendar plan source cases 6 and 7: VacationSource and BillSource over stub rows in the live VacationBook and
-#MailCenter. Run under --gui-calsource-tests.
+#VacationSource and BillSource over stub rows in the live VacationBook and MailCenter.
+#Run under --gui-calsource-tests.
 
 
-#Case 6: live rows are bars, auto rows included; closed rows are not.
+#Live rows are bars, auto rows included; closed rows are not.
 static func vacation(res: Dictionary) -> void:
 	var saved: VacationBook = BenefitsManager.book
 	var book := VacationBook.new()
@@ -29,7 +29,7 @@ static func vacation(res: Dictionary) -> void:
 		"%d spans" % refs.size())
 
 
-#Case 7: a mail-native bill is an event on its due day with its status; an AUTO notice is not.
+#A mail-native bill is an event on its due day with its status; an AUTO notice is not.
 static func bill(res: Dictionary) -> void:
 	var due: int = GameState.day() + 3
 	var unpaid: Bill = _bill(&"cal_unpaid", due, Bill.Status.UNPAID)

@@ -46,7 +46,7 @@ static func _seeded(seed_i: int, d: float) -> BattlefieldArea:
 	seed(seed_i)
 	var ctx := GenerationContext.new()
 	ctx.difficulty = d
-	return BattlefieldArea.generate_random(null, ctx, "Dungeon")
+	return MapFactory.generate_random(null, ctx, "Dungeon")
 
 
 #SEEDS dungeons per Difficulty in D_LIST, ordered Difficulty first, so every case sees the same maps.
@@ -133,7 +133,7 @@ static func _case_floors(res: Dictionary, fields: Array[BattlefieldArea]) -> voi
 		if f.dungeon_difficulty < DEEP_D:
 			continue
 		seen += 1
-		var floors: Array[int] = _floor_nums(f)
+		var floors: Array[int] = GenFixtures.floor_nums(f)
 		if floors.size() < 2:
 			thin += 1
 			continue
@@ -151,7 +151,7 @@ static func _case_floors(res: Dictionary, fields: Array[BattlefieldArea]) -> voi
 				bare += 1
 			if fl != deepest and not runs_on.has(fl):
 				missing_run += 1
-		if _masks_equal(_mask_of(f, floors[0]), _mask_of(f, deepest)):
+		if GenFixtures.masks_equal(GenFixtures.mask_of(f, floors[0]), GenFixtures.mask_of(f, deepest)):
 			same_mask += 1
 	TestFixtures.check(res, "a D=3.0 sample exists to measure", seen > 0, "no deep field")
 	TestFixtures.check(res, "deep dungeons carry more than one floor", thin == 0,
@@ -168,8 +168,8 @@ static func _case_masks(res: Dictionary, fields: Array[BattlefieldArea]) -> void
 	var split: int = 0
 	var edge_carved: int = 0
 	for f: BattlefieldArea in fields:
-		for fl: int in _floor_nums(f):
-			var mask: Dictionary = _mask_of(f, fl)
+		for fl: int in GenFixtures.floor_nums(f):
+			var mask: Dictionary = GenFixtures.mask_of(f, fl)
 			if not _one_region8(mask):
 				split += 1
 			for key: Variant in f.building_interiors.keys():
@@ -231,7 +231,7 @@ static func _case_entrance(res: Dictionary, fields: Array[BattlefieldArea]) -> v
 	var gaps: int = 0
 	for f: BattlefieldArea in fields:
 		var doors: int = 0
-		for fl: int in _floor_nums(f):
+		for fl: int in GenFixtures.floor_nums(f):
 			for cell: Vector3i in _shell_cells(f, fl):
 				var ct: String = f.cell_type_at(cell)
 				if ct == "door":
@@ -354,7 +354,7 @@ static func _case_reach(res: Dictionary, fields: Array[BattlefieldArea]) -> void
 					locked_chamber += 1
 				else:
 					gated_chamber += 1
-			if not InteriorGenerator.room_accessible_from_doors(f, r, fl2):
+			if not FurniturePlacer.room_accessible_from_doors(f, r, fl2):
 				blind_room += 1
 	TestFixtures.check(res, "every carved cell reaches the Foyer", cut_off == 0,
 		"%d orphan cell(s)" % cut_off)
@@ -435,7 +435,7 @@ static func _case_lock_routing(res: Dictionary, lock: Dictionary) -> void:
 	var gate: Dictionary = lock["gate"]
 	var field: BattlefieldArea = lock["field"]
 	var cell: Vector3i = lock["cell"]
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	TestFixtures.check(res, "a locked gate is not interactable", not PathCost.is_interactable_door(gate),
 		"is_interactable_door true")
 	TestFixtures.check(res, "a locked gate is no shut door route",
@@ -444,18 +444,18 @@ static func _case_lock_routing(res: Dictionary, lock: Dictionary) -> void:
 		PathCost.shut_door_cost(gate) == -1, "cost %d" % PathCost.shut_door_cost(gate))
 	TestFixtures.check(res, "a locked gate blocks the ground pass", not PathCost.is_ground_pass(gate),
 		"is_ground_pass true")
-	PathCost.lock_mode = PathCost.LOCK_PICK
-	PathCost.lock_pace_penalty = 4
+	MoverRouting.lock_mode = MoverRouting.LOCK_PICK
+	MoverRouting.lock_pace_penalty = 4
 	TestFixtures.check(res, "an unwanted locked gate stays a wall to a picker",
 		not PathCost.is_interactable_door(gate), "is_interactable_door true")
-	PathCost.wanted_locks = [gate]
+	MoverRouting.wanted_locks = [gate]
 	TestFixtures.check(res, "a picker routes through a locked gate",
 		PathCost.is_interactable_door(gate) and PathCost.is_ground_pass(gate),
 		"is_interactable_door %s" % str(PathCost.is_interactable_door(gate)))
 	TestFixtures.check(res, "the pick surcharge prices the locked gate",
 		PathCost.shut_door_cost(gate) == 5, "cost %d" % PathCost.shut_door_cost(gate))
-	PathCost.lock_mode = PathCost.LOCK_KEYS
-	PathCost.lock_pace_penalty = 0
+	MoverRouting.lock_mode = MoverRouting.LOCK_KEYS
+	MoverRouting.lock_pace_penalty = 0
 	var keyed_ok: bool = PathCost.is_interactable_door(gate)
 	gate[DungeonLocks.KEEP_SHUT_KEY] = true
 	var shut_ok: bool = PathCost.is_interactable_door(gate)
@@ -516,13 +516,13 @@ static func _case_lock_key(res: Dictionary, lock: Dictionary, state: BattleState
 	field.bump_path_version()
 	TestFixtures.check(res, "an unlocked gate opens and prices like a door", reopened,
 		"opened %s cost %d" % [str(opened2), PathCost.shut_door_cost(gate)])
-	PathCost.set_door_penalty(-1)
+	MoverRouting.set_door_penalty(-1)
 	TestFixtures.check(res, "the door penalty clears the mover's lock mode",
-		PathCost.lock_mode == PathCost.LOCK_NONE and PathCost.lock_pace_penalty == 0,
-		"mode %d penalty %d" % [PathCost.lock_mode, PathCost.lock_pace_penalty])
+		MoverRouting.lock_mode == MoverRouting.LOCK_NONE and MoverRouting.lock_pace_penalty == 0,
+		"mode %d penalty %d" % [MoverRouting.lock_mode, MoverRouting.lock_pace_penalty])
 	TestFixtures.check(res, "the door penalty clears the wanted set",
-		PathCost.wanted_locks.is_empty() and PathCost.wanted_sig == "",
-		"%d wanted, sig %s" % [PathCost.wanted_locks.size(), PathCost.wanted_sig])
+		MoverRouting.wanted_locks.is_empty() and MoverRouting.wanted_sig == "",
+		"%d wanted, sig %s" % [MoverRouting.wanted_locks.size(), MoverRouting.wanted_sig])
 
 
 #Every locked door names the room it guards, and the field lists them all.
@@ -539,14 +539,14 @@ static func _case_door_rooms(res: Dictionary, fields: Array[BattlefieldArea]) ->
 				continue
 			by_hand += 1
 			var p: Vector3i = key as Vector3i
-			var room: Dictionary = DungeonLocks.room_of(f, obs)
+			var room: Dictionary = LockRoutes.room_of(f, obs)
 			if room.is_empty():
 				roomless += 1
 				continue
 			var r: Rect2i = room["rect"] as Rect2i
 			if int(room["floor"]) != p.z or not r.grow(1).has_point(Vector2i(p.x, p.y)):
 				off_room += 1
-		var listed: int = DungeonLocks.locked_doors(f).size()
+		var listed: int = LockRoutes.locked_doors(f).size()
 		counted += listed
 		if listed != by_hand:
 			miscount += 1
@@ -556,9 +556,9 @@ static func _case_door_rooms(res: Dictionary, fields: Array[BattlefieldArea]) ->
 		"%d door(s) outside their room" % off_room)
 	TestFixtures.check(res, "the locked door list matches a hand count", miscount == 0,
 		"%d field(s) off, %d door(s) listed" % [miscount, counted])
-	var again: Array[Dictionary] = DungeonLocks.locked_doors(fields[0])
+	var again: Array[Dictionary] = LockRoutes.locked_doors(fields[0])
 	TestFixtures.check(res, "the locked door list is cached per field",
-		is_same(again, DungeonLocks.locked_doors(fields[0])), "a second call rebuilt the list")
+		is_same(again, LockRoutes.locked_doors(fields[0])), "a second call rebuilt the list")
 
 
 #Rule A: a locked door is a wall to a party merc unless it owes that merc a way through.
@@ -573,29 +573,29 @@ static func _case_wanted_reasons(res: Dictionary) -> void:
 	TestFixtures.place(state, picker, Vector2i(1, 1))
 	TestFixtures.place(state, warden, Vector2i(1, 2))
 	TestFixtures.check(res, "a quiet locked room is a wall",
-		DungeonLocks.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state) == "",
-		"reason %s" % DungeonLocks.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state))
+		LockRoutes.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state) == "",
+		"reason %s" % LockRoutes.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state))
 	TestFixtures.check(res, "a roomless locked door is worth opening",
-		DungeonLocks.wanted_reason(picker, stray, Vector3i(20, 20, 0), state)
-			== DungeonLocks.REASON_UNKNOWN_ROOM,
-		"reason %s" % DungeonLocks.wanted_reason(picker, stray, Vector3i(20, 20, 0), state))
+		LockRoutes.wanted_reason(picker, stray, Vector3i(20, 20, 0), state)
+			== LockRoutes.REASON_UNKNOWN_ROOM,
+		"reason %s" % LockRoutes.wanted_reason(picker, stray, Vector3i(20, 20, 0), state))
 	TestFixtures.place(state, warden, Vector2i(5, 5))
 	TestFixtures.check(res, "an enemy inside the room is worth opening for",
-		DungeonLocks.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state)
-			== DungeonLocks.REASON_ENEMY_INSIDE,
-		"reason %s" % DungeonLocks.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state))
+		LockRoutes.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state)
+			== LockRoutes.REASON_ENEMY_INSIDE,
+		"reason %s" % LockRoutes.wanted_reason(picker, a_door, Vector3i(3, 5, 0), state))
 	TestFixtures.check(res, "the enemy next door changes nothing",
-		DungeonLocks.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state) == "",
-		"reason %s" % DungeonLocks.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state))
+		LockRoutes.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state) == "",
+		"reason %s" % LockRoutes.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state))
 	TestFixtures.place(state, picker, Vector2i(13, 5))
 	TestFixtures.place(state, warden, Vector2i(1, 2))
 	TestFixtures.check(res, "a merc shut in a room may pick its way out",
-		DungeonLocks.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state)
-			== DungeonLocks.REASON_WAY_OUT,
-		"reason %s" % DungeonLocks.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state))
+		LockRoutes.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state)
+			== LockRoutes.REASON_WAY_OUT,
+		"reason %s" % LockRoutes.wanted_reason(picker, b_door, Vector3i(11, 5, 0), state))
 	TestFixtures.check(res, "a captor never picks",
-		DungeonLocks.wanted_reason(warden, a_door, Vector3i(3, 5, 0), state) == "",
-		"reason %s" % DungeonLocks.wanted_reason(warden, a_door, Vector3i(3, 5, 0), state))
+		LockRoutes.wanted_reason(warden, a_door, Vector3i(3, 5, 0), state) == "",
+		"reason %s" % LockRoutes.wanted_reason(warden, a_door, Vector3i(3, 5, 0), state))
 	TestFixtures.check(res, "can_open follows the wanted reason",
 		not DungeonLocks.can_open(picker, a_door, state)
 			and DungeonLocks.can_open(picker, b_door, state),
@@ -613,19 +613,19 @@ static func _case_wanted_routing(res: Dictionary) -> void:
 	var warden: MercenaryData = _lead(state, 1)
 	TestFixtures.place(state, picker, Vector2i(1, 1))
 	TestFixtures.place(state, warden, Vector2i(5, 5))
-	PathCost.set_mover_doors(picker, state)
-	TestFixtures.check(res, "the picker's lock mode is set", PathCost.lock_mode == PathCost.LOCK_PICK,
-		"mode %d" % PathCost.lock_mode)
+	MoverRouting.set_mover_doors(picker, state)
+	TestFixtures.check(res, "the picker's lock mode is set", MoverRouting.lock_mode == MoverRouting.LOCK_PICK,
+		"mode %d" % MoverRouting.lock_mode)
 	TestFixtures.check(res, "only the wanted locked door is routed through",
 		PathCost.lock_passable(a_door) and not PathCost.lock_passable(b_door),
 		"a %s b %s" % [str(PathCost.lock_passable(a_door)), str(PathCost.lock_passable(b_door))])
 	TestFixtures.check(res, "an unwanted locked door prices out",
 		PathCost.shut_door_cost(b_door) == -1, "cost %d" % PathCost.shut_door_cost(b_door))
-	PathCost.set_mover_doors(warden, state)
+	MoverRouting.set_mover_doors(warden, state)
 	TestFixtures.check(res, "a key holder still routes through both locked doors",
 		PathCost.lock_passable(a_door) and PathCost.lock_passable(b_door),
-		"mode %d" % PathCost.lock_mode)
-	PathCost.set_door_penalty(-1)
+		"mode %d" % MoverRouting.lock_mode)
+	MoverRouting.set_door_penalty(-1)
 
 
 #The wanted set keys the reach cache, so a door that turns wanted rebuilds the flood.
@@ -637,17 +637,17 @@ static func _case_wanted_cache(res: Dictionary) -> void:
 	var warden: MercenaryData = _lead(state, 1)
 	TestFixtures.place(state, picker, Vector2i(1, 1))
 	TestFixtures.place(state, warden, Vector2i(1, 2))
-	PathCost.set_mover_doors(picker, state)
-	var quiet: String = PathCost.wanted_sig
+	MoverRouting.set_mover_doors(picker, state)
+	var quiet: String = MoverRouting.wanted_sig
 	TestFixtures.place(state, warden, Vector2i(5, 5))
-	PathCost.set_mover_doors(picker, state)
-	var busy: String = PathCost.wanted_sig
+	MoverRouting.set_mover_doors(picker, state)
+	var busy: String = MoverRouting.wanted_sig
 	TestFixtures.check(res, "the wanted signature names the wanted door",
 		quiet == "" and busy == "3,5,0", "quiet '%s' busy '%s'" % [quiet, busy])
 	TestFixtures.check(res, "the wanted door is in the routed set",
-		PathCost.wanted_locks.size() == 1 and is_same(PathCost.wanted_locks[0], a_door),
-		"%d wanted" % PathCost.wanted_locks.size())
-	PathCost.set_door_penalty(-1)
+		MoverRouting.wanted_locks.size() == 1 and is_same(MoverRouting.wanted_locks[0], a_door),
+		"%d wanted" % MoverRouting.wanted_locks.size())
+	MoverRouting.set_door_penalty(-1)
 
 
 #The spawn warm-up plans without the lock branch, so it draws no RNG and the battle's first roll stands.
@@ -666,12 +666,12 @@ static func _case_warm_rng(res: Dictionary) -> void:
 	var after: String = "%d|%d|%d" % [randi(), randi(), randi()]
 	TestFixtures.check(res, "warm-up draws no RNG", jumpers == 2 and bare == after,
 		"%d jumper(s), %s then %s" % [jumpers, bare, after])
-	PathCost.set_mover_doors(picker, state, true)
-	var warm_mode: int = PathCost.lock_mode
-	PathCost.set_mover_doors(picker, state)
+	MoverRouting.set_mover_doors(picker, state, true)
+	var warm_mode: int = MoverRouting.lock_mode
+	MoverRouting.set_mover_doors(picker, state)
 	TestFixtures.check(res, "warm-up plans without locks",
-		warm_mode == PathCost.LOCK_NONE and PathCost.lock_mode == PathCost.LOCK_PICK,
-		"warm %d, turn %d" % [warm_mode, PathCost.lock_mode])
+		warm_mode == MoverRouting.LOCK_NONE and MoverRouting.lock_mode == MoverRouting.LOCK_PICK,
+		"warm %d, turn %d" % [warm_mode, MoverRouting.lock_mode])
 	ReachCache.clear_caches()
 	ReachCache.reachable_for(picker, state, true)
 	var warm_key: Array = ((ReachCache.reach_slots[picker] as Dictionary)["key"] as Array).duplicate()
@@ -680,10 +680,10 @@ static func _case_warm_rng(res: Dictionary) -> void:
 	var wm: int = int(warm_key[warm_key.size() - 2])
 	var tm: int = int(turn_key[turn_key.size() - 2])
 	TestFixtures.check(res, "warm slot is not reused by the lock turn",
-		wm == PathCost.LOCK_NONE and tm == PathCost.LOCK_PICK and warm_key != turn_key,
+		wm == MoverRouting.LOCK_NONE and tm == MoverRouting.LOCK_PICK and warm_key != turn_key,
 		"warm mode %d, turn mode %d" % [wm, tm])
 	ReachCache.clear_caches()
-	PathCost.set_door_penalty(-1)
+	MoverRouting.set_door_penalty(-1)
 
 
 #Rule D: a wall, an unbroken window or a shut door on the line stops a leap.
@@ -747,8 +747,8 @@ static func _lock_field() -> BattlefieldArea:
 
 #A Lockpick against a Warden on f; a jump of zero or more is set on both before the battle is built.
 static func _lock_state(f: BattlefieldArea, jump: int = -1) -> BattleState:
-	var team_a: Array[MercenaryData] = [_merc("Lockpick")]
-	var team_b: Array[MercenaryData] = [_merc("Warden")]
+	var team_a: Array[MercenaryData] = [TestFixtures.flat_merc("Lockpick")]
+	var team_b: Array[MercenaryData] = [TestFixtures.flat_merc("Warden")]
 	if jump >= 0:
 		team_a[0].stats["jump"] = jump
 		team_b[0].stats["jump"] = jump
@@ -895,19 +895,11 @@ static func _case_routing(res: Dictionary) -> void:
 		locks.size() == 1 and locks.has(2), "lock values %s" % str(locks.keys()))
 	TestFixtures.check(res, "the Dungeon area is drawable",
 		ContractTerrain.drawable(DataManager.get_area_by_name("Dungeon")), "drawable false")
-	var warnings := ContractDataValidator.validate_event(event, {"_row": 2})
-	var map_warnings: int = 0
-	for w: String in warnings:
-		if w.contains("column Map"):
-			map_warnings += 1
+	var map_warnings: int = TestFixtures.count_lines(ContractDataValidator.validate_event(event, {"_row": 2}), "column Map")
 	TestFixtures.check(res, "the validator accepts the Dungeon map rule", map_warnings == 0,
 		"%d warning(s)" % map_warnings)
 	event.map_rule = "Oubliette"
-	var bad_warnings := ContractDataValidator.validate_event(event, {"_row": 2})
-	var bad_count: int = 0
-	for w2: String in bad_warnings:
-		if w2.contains("column Map"):
-			bad_count += 1
+	var bad_count: int = TestFixtures.count_lines(ContractDataValidator.validate_event(event, {"_row": 2}), "column Map")
 	TestFixtures.check(res, "the validator still rejects an unknown map", bad_count > 0,
 		"%d warning(s)" % bad_count)
 	var area: Dictionary = DataManager.get_random_area("Dungeon")
@@ -962,17 +954,6 @@ static func _case_transparent(res: Dictionary, fields: Array[BattlefieldArea]) -
 		not bars.is_empty() and not PathCost.is_ground_pass(bars), "is_ground_pass true")
 
 
-static func _rect_ring(fp: Rect2i, f: int) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
-	for x: int in range(fp.position.x, fp.end.x):
-		out.append(Vector3i(x, fp.position.y, f))
-		out.append(Vector3i(x, fp.end.y - 1, f))
-	for y: int in range(fp.position.y + 1, fp.end.y - 1):
-		out.append(Vector3i(fp.position.x, y, f))
-		out.append(Vector3i(fp.end.x - 1, y, f))
-	return out
-
-
 #Mask cells of one floor with a 4-neighbour outside that floor's mask.
 static func _shell_cells(field: BattlefieldArea, f: int) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
@@ -994,34 +975,6 @@ static func _on_mask_edge(field: BattlefieldArea, p: Vector2i, f: int) -> bool:
 		if not field.footprint_cells.has(Vector3i(p.x + d.x, p.y + d.y, f)):
 			return true
 	return false
-
-
-#Floor numbers of one field, F0 first and the deepest last.
-static func _floor_nums(field: BattlefieldArea) -> Array[int]:
-	var out: Array[int] = []
-	for k: Variant in field.interior_floor_elevations.keys():
-		out.append(k as int)
-	out.sort()
-	out.reverse()
-	return out
-
-
-static func _mask_of(field: BattlefieldArea, f: int) -> Dictionary:
-	var out: Dictionary = {}
-	for key: Variant in field.footprint_cells.keys():
-		var c: Vector3i = key as Vector3i
-		if c.z == f:
-			out[Vector2i(c.x, c.y)] = true
-	return out
-
-
-static func _masks_equal(a: Dictionary, b: Dictionary) -> bool:
-	if a.size() != b.size():
-		return false
-	for key: Variant in a.keys():
-		if not b.has(key):
-			return false
-	return true
 
 
 static func _ring8_in(mask: Dictionary, p: Vector2i) -> bool:
@@ -1075,11 +1028,11 @@ static func _gates_in_line(field: BattlefieldArea, cells: Array, f: int) -> bool
 
 
 static func _gate_of(field: BattlefieldArea, r: Rect2i, f: int) -> Vector2i:
-	for cell: Vector3i in _rect_ring(r.grow(1), f):
-		var obs: Dictionary = field._obs_map.get(cell, {}) as Dictionary
-		if obs.get("cell_type", "") == "door":
-			return Vector2i(cell.x, cell.y)
-	return Vector2i(-1, -1)
+	var doors: Array[Dictionary] = DungeonGenerator._ring_doors(field, r, f)
+	if doors.is_empty():
+		return Vector2i(-1, -1)
+	var pos: Vector3i = doors[0].get("pos", Vector3i.ZERO) as Vector3i
+	return Vector2i(pos.x, pos.y)
 
 
 #The interior_rooms entry of the Foyer; empty when the field has none.
@@ -1132,7 +1085,3 @@ static func _stats_text(field: BattlefieldArea) -> String:
 	var copy: Dictionary = field.dungeon_stats.duplicate(true)
 	copy.erase("ms")
 	return str(copy)
-
-
-static func _merc(merc_name: String) -> MercenaryData:
-	return TestFixtures.flat_merc(merc_name)

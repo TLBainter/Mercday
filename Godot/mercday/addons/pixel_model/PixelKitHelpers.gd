@@ -1,14 +1,13 @@
 @tool
 class_name PixelKitHelpers extends RefCounted
 
-#JS kit part makers (ME:58, 155-159, 389-411) with the JS key order in js_keys, the kit row interpreter,
-#lean and R2, and the VR draw source (ME:410, ME:938): null VR returns the constant 0.5 and is not counted.
+#JS kit part makers with the JS key order in js_keys, the kit row interpreter,
+#lean and R2, and the VR draw source: null VR returns the constant 0.5 and is not counted.
 
 const BOX_KEYS: Array[String] = ["kind", "x", "z", "y", "w", "d", "h", "tex", "tint"]
 const PYR_KEYS: Array[String] = ["kind", "x", "z", "y", "w", "d", "h", "tint", "tex"]
 const R2_KEYS: Array[String] = ["tilt", "pitch", "piv"]
-const PISE_SUB: Rect2i = Rect2i(3, 3, 1, 1)
-#Ruin tile makers tw, cc, mt, sc (ME:403-404): side texture, default tint, top texture.
+#Ruin tile makers tw, cc, mt, sc: side texture, default tint, top texture.
 const CYF: Dictionary = {
 	"tw": ["tower_glass", "#7484ac", "tower_conc"], "cc": ["tower_conc", "#a09a94", "tower_conc"],
 	"mt": ["metal_panel", "#8a8ea0", "metal_panel"], "sc": ["tower_scorch", "#6a5e66", "tower_scorch"],
@@ -34,10 +33,10 @@ static func vv(a: float, b: float) -> float:
 	return a + (b - a) * vr()
 
 
-#"" is pisePlain(), the pise_plain sub of pise_wall (ME:102).
+#"" is pisePlain(), the pise_plain sub of pise_wall.
 static func tex(id: String) -> Dictionary:
 	if id.is_empty():
-		return {"id": &"pise_wall", "sub": &"pise_plain", "r": PISE_SUB}
+		return {"id": &"pise_wall", "sub": &"pise_plain", "r": PixelAtlas.PISE_SUB}
 	return {"id": StringName(id)}
 
 
@@ -127,7 +126,7 @@ static func make(r: Array) -> PixelPart:
 	return cyf(maker, n[0], n[1], n[2], n[3], n[4], n[5], s)
 
 
-#ME:408 R2: rotate a group about piv; a box standing at the pivot height gets 2 units of foot.
+#Rotate a group about piv; a box standing at the pivot height gets 2 units of foot.
 static func r2(parts: Array[PixelPart], tilt: float, pitch: float, piv: Vector3) -> Array[PixelPart]:
 	for p: PixelPart in parts:
 		if p.kind == &"box" and absf(p.y - piv.y) < 0.01:
@@ -137,13 +136,20 @@ static func r2(parts: Array[PixelPart], tilt: float, pitch: float, piv: Vector3)
 		p.pitch = pitch
 		p.pivot = piv
 		p.has_pivot = true
-		for k: String in R2_KEYS:
-			if not p.js_keys.has(k):
-				p.js_keys.append(k)
+		add_keys(p, R2_KEYS)
 	return parts
 
 
-#ME:406 lean: segments stacked straight, then tilted as one body. Row ["lean", x, z, y, w, d, segs, sh, dx, dz, maker, tint].
+#Appends each key p.js_keys lacks, in the order given.
+static func add_keys(p: PixelPart, keys: Array[String]) -> void:
+	var ks: PackedStringArray = p.js_keys.duplicate()
+	for k: String in keys:
+		if not ks.has(k):
+			ks.append(k)
+	p.js_keys = ks
+
+
+#lean: segments stacked straight, then tilted as one body. Row ["lean", x, z, y, w, d, segs, sh, dx, dz, maker, tint].
 static func lean(r: Array) -> Array[PixelPart]:
 	var x: float = float(r[1])
 	var z: float = float(r[2])

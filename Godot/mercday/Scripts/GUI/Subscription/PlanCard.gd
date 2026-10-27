@@ -1,7 +1,7 @@
 class_name PlanCard extends Control
 
-#One Mercday plan card. Every label, colour and disabled rule comes from the design prototype's
-#planCards table: the card is dead while it is the current plan, while the roster is over the
+#One Mercday plan card with its labels, colours and disabled rule: the card is dead while it is
+#the current plan, while the roster is over the
 #plan's cap, or while the bank cannot cover one month of the fee. Enterprise is the exception; as
 #the current plan its button opens the Customize tab instead.
 
@@ -83,7 +83,7 @@ func _ready() -> void:
 	reason_label.add_theme_color_override(&"font_color", RED)
 	name_label.add_theme_color_override(&"font_color", CREAM)
 	SubscriptionManager.changed.connect(refresh)
-	GameState.money_changed.connect(_on_money_changed)
+	GameState.money_changed.connect(refresh.unbind(1))
 	GameState.roster_changed.connect(refresh)
 	resized.connect(_place_pill)
 	refresh()
@@ -207,10 +207,6 @@ func _plan_name() -> String:
 	return String(_data().get("name", ""))
 
 
-func _on_money_changed(_bank_notes: int) -> void:
-	refresh()
-
-
 func _build_features() -> void:
 	GuiNodes.clear(features_box)
 	for line: String in features():
@@ -220,7 +216,7 @@ func _build_features() -> void:
 		row.text = line
 
 
-#The prototype's 3 px plan ring with the 5 px ink edge around it, both outside the card body.
+#A 3 px plan ring with the 5 px ink edge around it, both outside the card body.
 func _draw_ring() -> void:
 	var box: Vector2 = ring.size
 	var edge: Color = RING_CURRENT if _current else RING_IDLE

@@ -9,11 +9,11 @@ const STYLE_CHECK: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/payr
 
 const KICKER_TEXT: String = "Employee Benefits"
 const TITLE_TEXT: String = "Vacation Days"
-const APPROVAL_TEXT: String = "Vacations require approval."
 const BOX_WIDTH: float = 760.0
 const CHECK_SIZE: float = 22.0
 const MENU_SIZE: Vector2 = Vector2(96.0, 28.0)
 const TEXT_SIZE: int = 15
+const BOX_NAMES: Array[String] = ["Box1", "Box2", "Box3", "Box4"]
 const MAX_AT_MIN: int = 1
 
 @onready var start_step: PayrollStepper = $Box/Pad/Rows/Box1/Lines/L1/StartStep
@@ -77,7 +77,7 @@ func set_field(key: String, value: Variant) -> void:
 		"max_unit":
 			_draft.max_unit = String(value)
 		"max_at":
-			_draft.max_at = maxi(MAX_AT_MIN, int(value))
+			_draft.max_at = int(value)
 		"gap":
 			_draft.gap = int(value)
 		"gap_unit":
@@ -224,30 +224,23 @@ func _fill_menu(menu: OptionDropdown, keys: Array[String], picked: String, count
 
 
 func _style() -> void:
-	GuiStyle.paint(kicker_label, GuiStyle.SILK, 11, GuiColors.SKY)
-	GuiStyle.paint(title_label, GuiStyle.SILK_BOLD, 18, GuiColors.ORANGE)
-	for name_key: String in ["Box1", "Box2", "Box3", "Box4"]:
+	paint_head(GuiColors.ORANGE)
+	for name_key: String in BOX_NAMES:
 		var field: PanelContainer = rows.get_node_or_null(NodePath(name_key)) as PanelContainer
 		if field != null:
 			field.add_theme_stylebox_override("panel", STYLE_FIELD)
-	for node: Node in _sentence_labels():
-		var body: Label = node as Label
-		if body == null:
-			continue
+	for body: Label in _sentence_labels():
 		GuiStyle.paint(body, GuiStyle.BODY, TEXT_SIZE, GuiColors.CREAM)
 	check_button.text = ""
 	check_button.custom_minimum_size = Vector2(CHECK_SIZE, CHECK_SIZE)
 	check_button.expand_icon = false
 	GuiStyle.set_all_boxes(check_button, STYLE_CHECK)
 	check_button.add_theme_stylebox_override(&"hover", GuiStyle.lifted(STYLE_CHECK))
-	for button: BevelButton in [cancel_button, confirm_button]:
-		button.add_theme_font_override("font", GuiStyle.SILK)
-		button.add_theme_font_size_override("font_size", 12)
 
 
-func _sentence_labels() -> Array[Node]:
-	var out: Array[Node] = []
-	for name_key: String in ["Box1", "Box2", "Box3", "Box4"]:
+func _sentence_labels() -> Array[Label]:
+	var out: Array[Label] = []
+	for name_key: String in BOX_NAMES:
 		var field: Node = rows.get_node_or_null(NodePath(name_key))
 		if field == null:
 			continue
@@ -255,8 +248,8 @@ func _sentence_labels() -> Array[Node]:
 	return out
 
 
-func _collect_labels(node: Node, out: Array[Node]) -> void:
+func _collect_labels(node: Node, out: Array[Label]) -> void:
 	for child: Node in node.get_children():
 		if child is Label:
-			out.append(child)
+			out.append(child as Label)
 		_collect_labels(child, out)

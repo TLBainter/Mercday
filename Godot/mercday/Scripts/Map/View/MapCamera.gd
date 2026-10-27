@@ -54,18 +54,14 @@ var _saved: Dictionary = {}
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		_saved = MapWorldBind.capture(self, PackedStringArray(["transform", "fov", "near", "far"]))
-		_editor_pose()
+		_apply_lens()
 		return
-	fov = MapConst.CAM_FOV
-	near = NEAR
-	far = MapConst.FAR_PLANE
 	current = true
-	field = MapData.cam_field()
-	settle()
+	_apply_lens()
 
 
-#The first camera in the viewport is current in the editor already, so current is not written.
-func _editor_pose() -> void:
+#Lens, field and pose; current is not written here because the editor already makes the first camera current.
+func _apply_lens() -> void:
 	fov = MapConst.CAM_FOV
 	near = NEAR
 	far = MapConst.FAR_PLANE
@@ -79,7 +75,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_EDITOR_PRE_SAVE:
 		MapWorldBind.restore(self, _saved)
 	elif what == NOTIFICATION_EDITOR_POST_SAVE:
-		_editor_pose.call_deferred()
+		_apply_lens.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -243,16 +239,21 @@ func _ground_rect(eye: Vector3, p: float) -> Rect2:
 		view = get_viewport().get_visible_rect().size
 	var ty: float = tan(deg_to_rad(MapConst.CAM_FOV) * 0.5)
 	var tx: float = ty * view.x / maxf(view.y, 1.0)
-	var fw: Vector3 = Vector3(0.0, -sin(p), -cos(p))
-	var up: Vector3 = Vector3(0.0, cos(p), -sin(p))
 	var r: Rect2 = Rect2()
 	for i: int in CORNERS.size():
 		var c: Vector2 = CORNERS[i]
-		var d: Vector3 = (fw + Vector3(c.x * tx, 0.0, 0.0) + up * (c.y * ty)).normalized()
+		var d: Vector3 = frustum_ray(p, c.x * tx, c.y * ty).normalized()
 		var s: float = RAY_MAX if d.y >= -0.0001 else minf(RAY_MAX, (_y - eye.y) / d.y)
 		var q: Vector2 = MapSpace.world_to_img(eye + d * s)
 		r = Rect2(q, Vector2.ZERO) if i == 0 else r.expand(q)
 	return r
+
+
+#Unnormalized view ray at pitch p; sx and sy are the tan-scaled right and up offsets from the view centre.
+static func frustum_ray(p: float, sx: float, sy: float) -> Vector3:
+	var fw: Vector3 = Vector3(0.0, -sin(p), -cos(p))
+	var up: Vector3 = Vector3(0.0, cos(p), -sin(p))
+	return fw + Vector3(sx, 0.0, 0.0) + up * sy
 
 
 #MapView injects its gate after this camera readies; a World.tscn opened alone has none.
@@ -262,14 +263,9 @@ func set_gate(g: MapRenderGate) -> void:
 		g.acquire(TOKEN)
 
 
-func _gate() -> MapRenderGate:
-	return _gate_ref
-
-
 func _mark_dirty() -> void:
-	var g: MapRenderGate = _gate()
-	if g != null:
-		g.mark_dirty()
+	if _gate_ref != null:
+		_gate_ref.mark_dirty()
 
 
 #Processing stops once settled; set_target, zoom_step and fly_to wake it.
@@ -279,13 +275,4 @@ func _set_holding(v: bool) -> void:
 		_holding = v
 		return
 	set_process(v)
-	if v == _holding:
-		return
-	_holding = v
-	var g: MapRenderGate = _gate()
-	if g == null:
-		return
-	if v:
-		g.acquire(TOKEN)
-	else:
-		g.release(TOKEN)
+	_holding = MapRenderGate.hold(_gate_ref, TOKEN, _holding, v)

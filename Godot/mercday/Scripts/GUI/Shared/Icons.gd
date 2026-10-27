@@ -36,7 +36,7 @@ const MOOD_LEVELS: Array[int] = [-5, -3, 0, 3, 5]
 const LUMA_R: float = 0.299
 const LUMA_G: float = 0.587
 const LUMA_B: float = 0.114
-#tabOn thresholds read off the prototype reader.
+#Spread and luma thresholds of the tab-on recolour pass.
 const TAB_SPREAD: int = 40
 const TAB_DARK: float = 90.0
 const TAB_LIGHT: float = 200.0
@@ -102,29 +102,25 @@ static func has(id: String) -> bool:
 
 
 static func cell(id: String) -> Vector2i:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return Vector2i.ZERO
 	return _cells[id] as Vector2i
 
 
 static func offset(id: String) -> Vector2i:
-	if not _offsets.has(id):
-		_unknown(id)
+	if not _known(id):
 		return Vector2i.ZERO
 	return _offsets[id] as Vector2i
 
 
 static func size(id: String) -> Vector2i:
-	if not _sizes.has(id):
-		_unknown(id)
+	if not _known(id):
 		return Vector2i.ZERO
 	return _sizes[id] as Vector2i
 
 
 static func is_mono(id: String) -> bool:
-	if not _monos.has(id):
-		_unknown(id)
+	if not _known(id):
 		return false
 	return bool(_monos[id])
 
@@ -150,8 +146,7 @@ static func atlas_image() -> Image:
 
 
 static func tex(id: String, trimmed: bool = false) -> AtlasTexture:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return null
 	var key: String = id + ("|t" if trimmed else "")
 	if _tex_cache.has(key):
@@ -176,8 +171,7 @@ static func centered_box(w: int, h: int) -> Rect2i:
 
 
 static func window(id: String, box: Rect2i) -> AtlasTexture:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return null
 	if not Rect2i(Vector2i.ZERO, span(id) * CELL).encloses(box) or box.size.x <= 0 or box.size.y <= 0:
 		push_error("Icons: window %s outside the span of %s" % [box, id])
@@ -220,8 +214,7 @@ static func source_image(source: Texture2D) -> Image:
 
 
 static func image(id: String, trimmed: bool = false, box: Rect2i = Rect2i()) -> Image:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	if box.size != Vector2i.ZERO:
 		return source_image(window(id, box))
@@ -270,11 +263,7 @@ static func bake(source: Texture2D, scale: int, mode: StringName = MODE_PLAIN) -
 		img = gray_image(img)
 	elif mode == MODE_TWO_TONE:
 		img = two_tone_image(img)
-	if steps > 1:
-		img.resize(img.get_width() * steps, img.get_height() * steps, Image.INTERPOLATE_NEAREST)
-	var out: ImageTexture = ImageTexture.create_from_image(img)
-	_bake_cache[key] = out
-	return out
+	return _store(_bake_cache, key, img, steps)
 
 
 static func baked(id: String, scale: int, mode: StringName = MODE_PLAIN, trimmed: bool = false,
@@ -286,63 +275,39 @@ static func baked(id: String, scale: int, mode: StringName = MODE_PLAIN, trimmed
 #The art of a mono id painted one colour: every rgb is multiplied by the tint and alpha is kept.
 static func tinted(id: String, tint: Color, scale: int = 1, trimmed: bool = false,
 		box: Rect2i = Rect2i()) -> ImageTexture:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return null
 	var steps: int = maxi(1, scale)
 	var key: String = "%s|%s|%d|%s|%s" % [id, tint.to_html(), steps, trimmed, box]
 	if _tint_cache.has(key):
 		return _tint_cache[key] as ImageTexture
-	var out: Image = _rgba(image(id, trimmed, box))
-	for y: int in out.get_height():
-		for x: int in out.get_width():
-			var px: Color = out.get_pixel(x, y)
-			if px.a <= 0.0:
-				continue
-			out.set_pixel(x, y, Color(px.r * tint.r, px.g * tint.g, px.b * tint.b, px.a))
-	if steps > 1:
-		out.resize(out.get_width() * steps, out.get_height() * steps, Image.INTERPOLATE_NEAREST)
-	var made: ImageTexture = ImageTexture.create_from_image(out)
-	_tint_cache[key] = made
-	return made
+	return _store(_tint_cache, key, _tinted(_rgba(image(id, trimmed, box)), tint), steps)
 
 
 #Every opaque pixel becomes fill and the ring around it outline; the art grows one pixel a side
 #so the ring never clips.
 static func solid_outlined(id: String, fill: Color, outline: Color, scale: int = 1,
 		trimmed: bool = false) -> ImageTexture:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return null
 	var steps: int = maxi(1, scale)
 	var key: String = "%s|%s|%s|%d|%s" % [id, fill.to_html(true), outline.to_html(true), steps,
 		trimmed]
 	if _solid_cache.has(key):
 		return _solid_cache[key] as ImageTexture
-	var out: Image = _ringed(image(id, trimmed), fill, true, outline)
-	if steps > 1:
-		out.resize(out.get_width() * steps, out.get_height() * steps, Image.INTERPOLATE_NEAREST)
-	var made: ImageTexture = ImageTexture.create_from_image(out)
-	_solid_cache[key] = made
-	return made
+	return _store(_solid_cache, key, _ringed(image(id, trimmed), fill, true, outline), steps)
 
 
 #Every opaque pixel keeps its own colour and gains the same 1 art px ring.
 static func outlined(id: String, outline: Color, scale: int = 1,
 		trimmed: bool = false) -> ImageTexture:
-	if not _cells.has(id):
-		_unknown(id)
+	if not _known(id):
 		return null
 	var steps: int = maxi(1, scale)
 	var key: String = "%s|%s|%d|%s" % [id, outline.to_html(true), steps, trimmed]
 	if _outline_cache.has(key):
 		return _outline_cache[key] as ImageTexture
-	var out: Image = _ringed(image(id, trimmed), Color.WHITE, false, outline)
-	if steps > 1:
-		out.resize(out.get_width() * steps, out.get_height() * steps, Image.INTERPOLATE_NEAREST)
-	var made: ImageTexture = ImageTexture.create_from_image(out)
-	_outline_cache[key] = made
-	return made
+	return _store(_outline_cache, key, _ringed(image(id, trimmed), Color.WHITE, false, outline), steps)
 
 
 #Grows the art by one pixel a side, paints the body and rings it. use_fill drops the source colour.
@@ -401,12 +366,7 @@ static func star(fill: float, color: Color, empty: Color = UNUSED_STAR,
 	var key: String = "%.1f|%s|%s|%d" % [step, color.to_html(true), empty.to_html(true), steps]
 	if _star_cache.has(key):
 		return _star_cache[key] as ImageTexture
-	var img: Image = star_image(step, color, empty)
-	if steps > 1:
-		img.resize(img.get_width() * steps, img.get_height() * steps, Image.INTERPOLATE_NEAREST)
-	var out: ImageTexture = ImageTexture.create_from_image(img)
-	_star_cache[key] = out
-	return out
+	return _store(_star_cache, key, star_image(step, color, empty), steps)
 
 
 static func star_color(value: float, positive: bool = false) -> Color:
@@ -535,5 +495,18 @@ static func _rgba(img: Image) -> Image:
 	return out
 
 
-static func _unknown(id: String) -> void:
+#True for an id in the atlas index; an unknown id pushes an error.
+static func _known(id: String) -> bool:
+	if _cells.has(id):
+		return true
 	push_error("Icons: unknown id %s" % id)
+	return false
+
+
+#Scales img up by whole steps, nearest neighbour, and keeps the texture under key in cache.
+static func _store(cache: Dictionary, key: String, img: Image, steps: int) -> ImageTexture:
+	if steps > 1:
+		img.resize(img.get_width() * steps, img.get_height() * steps, Image.INTERPOLATE_NEAREST)
+	var out: ImageTexture = ImageTexture.create_from_image(img)
+	cache[key] = out
+	return out

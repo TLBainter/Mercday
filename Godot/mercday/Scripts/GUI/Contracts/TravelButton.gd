@@ -57,10 +57,6 @@ func mode_key() -> String:
 	return str(mode.get("key", ""))
 
 
-func mode_label() -> String:
-	return str(mode.get("label", ""))
-
-
 func cost_value() -> int:
 	return cost
 

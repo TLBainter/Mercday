@@ -1,5 +1,5 @@
 class_name GenPriority
-#Provision order of the pool (proposal 5.15).
+#Provision order of the pool.
 
 
 #Types allowed x places allowed x difficulty band width; an inactive criterion counts as the full set.

@@ -60,7 +60,7 @@ static func _hold_mask(area: BattlefieldArea) -> PackedByteArray:
 		for x: int in range(area.width):
 			if area.surface_grid[row + x] != BattlefieldArea.SURF_NATURE:
 				continue
-			if CityAccess.can_hold(area, Vector2i(x, y)):
+			if CityGates.can_hold(area, Vector2i(x, y)):
 				mask[row + x] = 1
 	return mask
 
@@ -186,7 +186,7 @@ static func _vegetation(area: BattlefieldArea, area_data: Dictionary, idx: int,
 			if area.surface_grid[row + x] != BattlefieldArea.SURF_NATURE:
 				continue
 			var c := Vector2i(x, y)
-			if skip.has(c) or not CityAccess.can_hold(area, c):
+			if skip.has(c) or not CityGates.can_hold(area, c):
 				continue
 			cells.append(c)
 			open[c] = true

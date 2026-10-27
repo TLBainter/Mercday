@@ -1,11 +1,11 @@
 @tool
 class_name BakeSettlementKits extends MapBakeStep
 
-#Town, standalone station and fort placements (yaw 0, scale 1, D35, D36) and settlements.json from settle_layout.
+#Town, standalone station and fort placements (yaw 0, scale 1) and settlements.json from settle_layout.
 #y is the settle_level (else block_level) level at (x, z - 1), docks the plot ground (plot_ground), an exact (nf) landmark
-#its structure_footprints level (the MC:559 35% footprint quantile; its cells are never flattened).
+#its structure_footprints level (the 35% footprint quantile; its cells are never flattened).
 #Temples and landmarks place their t_* and lm_* kits as forts (an exact landmark kit is built at 2x). The mound is not placed.
-#Temples, landmarks and standalone stations get their own rows after the sites (MC:616-620), up to MAX_ROWS.
+#Temples, landmarks and standalone stations get their own rows after the sites, up to MAX_ROWS.
 
 const STAGE := 4
 const RW: int = SettlementGrid.RW
@@ -16,8 +16,6 @@ const POI_KINDS: PackedStringArray = ["temple", "landmark"]
 const MAX_ROWS := 255
 
 func _init() -> void:
-	step_name = &"BakeSettlementKits"
-	stage = STAGE
 	inputs = PackedStringArray(["settle_layout", "fort_layout", "structure_footprints", "settle_level", "block_level",
 		"block_nation", "kits/*"])
 	outputs = PackedStringArray(["place_settlement", "place_fort", "settlements"])
@@ -100,7 +98,7 @@ func run(ctx: MapBakeContext) -> bool:
 static func model_id(kit: String, style: StringName, variant: int, dir: String) -> StringName:
 	return _model(kit, style, variant, dir, 0)
 
-#A dock on a plot level >= DOCK_LEVEL_MIN picks its "_l<level>" copy (D35, ME:1171).
+#A dock on a plot level >= DOCK_LEVEL_MIN picks its "_l<level>" copy.
 static func _model(kit: String, style: StringName, variant: int, dir: String, level: int) -> StringName:
 	var st: String = String(style)
 	var id: String = kit
@@ -160,7 +158,7 @@ static func _place(ctx: MapBakeContext, ps: MapPlacementSet, b: Dictionary, styl
 	if known[id]:
 		ps.add(StringName(id), Vector3(x, MapSpace.level_to_y(level), z), 0.0, 1.0, t)
 
-#Section 2 settlements.json row; rect spans the building footprints (the site point when it has none).
+#settlements.json row; rect spans the building footprints (the site point when it has none).
 static func _row(i: int, own: int, s: Dictionary, blds: Array) -> Dictionary:
 	var rect: Array[int] = [int(s["x"]), int(s["z"]), int(s["x"]), int(s["z"])]
 	if not blds.is_empty():
@@ -175,7 +173,7 @@ static func _row(i: int, own: int, s: Dictionary, blds: Array) -> Dictionary:
 		"label_x": int(s.get("label_x", s["x"])), "label_z": int(s.get("label_z", s["z"])), "buildings": blds.size(),
 		"ruin": bool(s.get("ruin", false)), "rect": rect}
 
-#Temple or landmark row; rect is the fort_layout keep cells in px (MC:618 fpOf).
+#Temple or landmark row; rect is the fort_layout keep cells in px.
 static func _poi_row(i: int, e: Dictionary) -> Dictionary:
 	var k: Array = e.get("keep", [])
 	var x: int = int(e["x"])

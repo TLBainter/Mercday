@@ -9,10 +9,9 @@ const WALL_SZ: int = 4
 const WING_LEN_MIN := 5
 const REGION_PASSES := 12
 const DIRS4: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
-const OFF4: Array[Vector3i] = [Vector3i(-1, 0, 0), Vector3i(1, 0, 0), Vector3i(0, -1, 0), Vector3i(0, 1, 0)]
 
 
-#Legacy rows keep the original generator; every Buildings.tsv row goes through the planned path.
+#Legacy rows (BuildingRules.is_legacy) take the legacy body; every other row takes the planned path.
 static func generate_interior(area: BattlefieldArea, area_data: Dictionary, ctx: GenerationContext,
 		front: String = "", fh_forced: int = 0, site: Dictionary = {}) -> void:
 	if BuildingRules.is_legacy(area_data):
@@ -91,7 +90,7 @@ static func _generate_legacy(area: BattlefieldArea, area_data: Dictionary, ctx: 
 
 	_place_windows(area, fp, window_data, stairwell_xs, fh)
 	_fix_blind_doors(area)
-	place_furniture_in_rooms(area, all_rooms)
+	FurniturePlacer.place_furniture_in_rooms(area, all_rooms)
 	_assign_spawns(area, ctx, bld_x, floor_w, floor_d, top_y)
 
 	var legacy_b: Dictionary = area_data.get("building", {}) as Dictionary
@@ -134,7 +133,7 @@ static func _generate_planned(area: BattlefieldArea, area_data: Dictionary, ctx:
 	if state.has("wings"):
 		wings.assign(state["wings"] as Array)
 	var geo: FloorGeo = state.get("geo") as FloorGeo
-	place_furniture_in_rooms(area, all_rooms)
+	FurniturePlacer.place_furniture_in_rooms(area, all_rooms)
 	_assign_spawns_planned(area, ctx, plan, geo)
 	_finalize(area, String(area.building_plan.get("roof", "Flat")), String(area.building_plan.get("front", "")),
 		area.building_plan.get("roof_objects", []) as Array)
@@ -213,7 +212,6 @@ static func _build_planned(area: BattlefieldArea, area_data: Dictionary, plan: D
 	geo.rows = stair_run_rows(top_y, floor_d, fh)
 	geo.top_floor = fp
 	geo.ent_row = _entrance_row(area, top_y, floor_d, fh, num_floors)
-	geo.street = street
 	geo.t0 = iy0 if we else ux0
 	geo.t1 = iy1 if we else ux1
 	geo.s_size = (ux1 - ux0 + 1) if we else (iy1 - iy0 + 1)
@@ -309,13 +307,8 @@ static func _setup_floors(area: BattlefieldArea, area_data: Dictionary, fp: int,
 	area.interior_floor_height = fh
 	area.interior_floor_depth = floor_d
 	area.area_name = String(area_data.get("name", "Unknown"))
-	#floors sorted from lowest to highest: -fm, ..., 0, ..., fp
-	var floor_list: Array[int] = []
 	for f: int in range(-fm, fp + 1):
-		floor_list.append(f)
-	floor_list.sort()
-	for fi: int in range(floor_list.size()):
-		area.interior_floor_elevations[floor_list[fi]] = fi * fh
+		area.interior_floor_elevations[f] = (f + fm) * fh
 
 
 #Partner column of a stair well: west of an odd column with room, else east unless that passes the east wall.
@@ -367,15 +360,14 @@ static func _partition_wings(area: BattlefieldArea, f: int, wings: Array[Diction
 		all_rooms.append_array(_partition_rooms(area, f, wing_frame, data))
 
 
-#Stair and drop links, the cover caches, then the roof and its objects.
+#Stair links, the cover caches, the roof and its objects, then drop links.
 static func _finalize(area: BattlefieldArea, roof: String, front: String, roof_objects: Array) -> void:
 	NavLinkBuilder.build_stair_links(area)
-	NavLinkBuilder.build_drop_links(area)
 	area._rebuild_cover_obstacles()
 	area._rebuild_droppable_obs_map()
 	RoofBuilder.build(area, roof, front)
 	RoofObjects.place_objects(area, roof_objects)
-	#Roof edges carry drop links, so the table is rebuilt once the roof exists.
+	#Roof edges carry drop links, so the table is built once the roof exists.
 	NavLinkBuilder.build_drop_links(area)
 
 
@@ -485,9 +477,7 @@ static func _assign_spawns_planned(area: BattlefieldArea, ctx: GenerationContext
 		return
 	var floor_w: int = geo.floor_w
 	var floor_d: int = geo.floor_d
-	var max_team: int = 4 if ctx == null else maxi(ctx.team_size_a, ctx.team_size_b)
-	area.spawn_radius = maxf(3.0, float(max_team))
-	area.spawn_radius = minf(area.spawn_radius, minf(float(floor_w), float(floor_d)) / 2.0)
+	_spawn_radius(area, ctx, floor_w, floor_d)
 	var front: String = String(plan.get("front", "W"))
 	var ix0: int = geo.ix0
 	var ix1: int = geo.ix1
@@ -508,15 +498,8 @@ static func _assign_spawns_planned(area: BattlefieldArea, ctx: GenerationContext
 		far = Vector2i(mid_x, iy0 + (floor_d >> 2))
 	area.spawn_center_a = near
 	area.spawn_center_b = far
-	for key: Variant in area.building_interiors.keys():
-		var c: Vector3i = key as Vector3i
-		if c.z != 0 or area._obs_map.has(c):
-			continue
-		var flat := Vector2i(c.x, c.y)
-		if flat.distance_squared_to(near) <= flat.distance_squared_to(far):
-			area.spawn_zone_a[flat] = true
-		else:
-			area.spawn_zone_b[flat] = true
+	var nearer_a := func(flat: Vector2i) -> bool: return flat.distance_squared_to(near) <= flat.distance_squared_to(far)
+	_split_floor0_zones(area, nearer_a)
 	var span: Vector2i = BuildingLayouts.wall_t_range(geo, front)
 	var t_mid: int = (span.x + span.y) >> 1
 	var door: Vector3i = area.building_plan.get("front_door", Vector3i(-1, -1, 0))
@@ -1100,28 +1083,16 @@ static func _emit_strip_rooms(area: BattlefieldArea, f: int, sx0: int, sy0: int,
 
 static func place_door_at(area: BattlefieldArea, pos: Vector3i, door_data: ObstacleData, fh: int,
 		orientation: String = "v") -> void:
-	_clear_cell(area, pos)
+	area.clear_cell(pos)
 	area.building_interiors.erase(pos)
 	var door_obs := {"pos": pos, "size": 2, "data": door_data, "cell_type": "door", OpenCloseState.KEY: false,
 		"orientation": orientation, "height": float(fh), "floor": pos.z}
 	area.add_obstacle(door_obs, pos)
 
 
-#Highest floor in the building; the run parity is measured down from it.
-static func _top_floor(area: BattlefieldArea) -> int:
-	var best: int = 0
-	var first: bool = true
-	for k: Variant in area.interior_floor_elevations.keys():
-		var f: int = k as int
-		if first or f > best:
-			best = f
-			first = false
-	return best
-
-
-#Climb direction of the run on floor f: +1 rises with y, -1 rises against it. Alternates by floor.
+#Climb direction of the run on floor f: +1 rises with y, -1 rises against it. Alternates down from the top floor.
 static func _run_up(area: BattlefieldArea, f: int) -> int:
-	return 1 if ((_top_floor(area) - f) % 2) == 0 else -1
+	return 1 if ((area.top_floor() - f) % 2) == 0 else -1
 
 
 #Row of the street doors: the level corridor at the floor 0 end of the well; the middle row without a well.
@@ -1228,16 +1199,16 @@ static func place_stairwells(area: BattlefieldArea, fp: int, fm: int, bld_x: int
 		var bot_row: int = lower_y if up > 0 else upper_y
 		var top_cell := Vector3i(col, top_row, f)
 		if area.ceiling_cells.has(top_cell):
-			_clear_cell(area, top_cell)
+			area.clear_cell(top_cell)
 			area.ceiling_cells.erase(top_cell)
 		for cy: int in range(lower_y, upper_y + 1):
 			var sv := Vector3i(col, cy, f)
-			_clear_cell(area, sv)
+			area.clear_cell(sv)
 			area.building_interiors[sv] = true
 			area.stair_run_cells[sv] = true
 		if area.interior_floor_elevations.has(f - 1):
 			var landing := Vector3i(col, bot_row, f - 1)
-			_clear_cell(area, landing)
+			area.clear_cell(landing)
 			area.building_interiors[landing] = true
 			area.stair_run_cells[landing] = true
 		#stairwell at floor f connects f to f-1; cell is on floor f at the run top
@@ -1248,614 +1219,45 @@ static func place_stairwells(area: BattlefieldArea, fp: int, fm: int, bld_x: int
 			area.stairwell_connections[upper] = lower
 			area.stairwell_connections[lower] = upper
 			if area.building_interiors.has(upper):
-				_clear_cell(area, upper)
+				area.clear_cell(upper)
 				area.building_interiors[upper] = true
 				var up_obs := {"pos": upper, "size": stairs_data.size, "data": stairs_data, "cell_type": "stairs", "floor": f}
 				area.add_obstacle(up_obs, upper)
 			if area.building_interiors.has(lower):
-				_clear_cell(area, lower)
+				area.clear_cell(lower)
 				area.building_interiors[lower] = true
 				var lo_obs := {"pos": lower, "size": stairs_data.size, "data": stairs_data, "cell_type": "stairs", "floor": f - 1}
 				area.add_obstacle(lo_obs, lower)
 
 
-#Cell flags of one room for the furniture pass; index = (x - rect.position.x) * h + (y - rect.position.y).
-class FurnGrid:
-	var rect: Rect2i = Rect2i()
-	var f: int = 0
-	var w: int = 0
-	var h: int = 0
-	var walk: PackedByteArray = PackedByteArray()
-	var free: PackedByteArray = PackedByteArray()
-	var entry: PackedByteArray = PackedByteArray()
-	var ap: PackedByteArray = PackedByteArray()
-	var walk_count: int = 0
-	var free_count: int = 0
-	var ap_fresh: bool = false
-	var accessible: bool = false
-
-
-#Builds the flags from _obs_map; the furniture pass keeps them in step through _grid_mark.
-static func _furn_grid(area: BattlefieldArea, rect: Rect2i, f: int) -> FurnGrid:
-	var g := FurnGrid.new()
-	g.rect = rect
-	g.f = f
-	g.w = maxi(0, rect.size.x)
-	g.h = maxi(0, rect.size.y)
-	var n: int = g.w * g.h
-	var walk := _zeroed(n)
-	var free := _zeroed(n)
-	var entry := _zeroed(n)
-	var ap := _zeroed(n)
-	var i: int = 0
-	for ix: int in range(rect.position.x, rect.end.x):
-		for iy: int in range(rect.position.y, rect.end.y):
-			var p3 := Vector3i(ix, iy, f)
-			var ct: String = area.cell_type_at(p3)
-			var near_door: bool = false
-			for off: Vector3i in OFF4:
-				if area.cell_type_at(p3 + off) == "door" \
-						or area.gate_cells.has(p3 + off):
-					near_door = true
-					break
-			if not ct in ["wall", "fence", "furniture", "reserved"]:
-				walk[i] = 1
-				g.walk_count += 1
-				if near_door:
-					entry[i] = 1
-			if not near_door and not area._obs_map.has(p3) and not area.reserved_corridor_cells.has(Vector2i(ix, iy)):
-				free[i] = 1
-				g.free_count += 1
-			i += 1
-	g.walk = walk
-	g.free = free
-	g.entry = entry
-	g.ap = ap
-	return g
-
-
-#A byte array of n zeros.
-static func _zeroed(n: int) -> PackedByteArray:
-	var a := PackedByteArray()
-	a.resize(n)
-	a.fill(0)
-	return a
-
-
-#Free cells in x then y order, the order the furniture shuffles depend on.
-static func _grid_free_list(g: FurnGrid, skip_ap: bool) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
-	var free: PackedByteArray = g.free
-	var ap: PackedByteArray = g.ap
-	var i: int = 0
-	for ix: int in range(g.rect.position.x, g.rect.end.x):
-		for iy: int in range(g.rect.position.y, g.rect.end.y):
-			if free[i] == 1 and not (skip_ap and ap[i] == 1):
-				out.append(Vector3i(ix, iy, g.f))
-			i += 1
-	return out
-
-
-#Sets or clears a furniture footprint; every cell of it was free, so it was walkable too.
-static func _grid_mark(g: FurnGrid, pos: Vector3i, pw: int, ph: int, value: int) -> void:
-	var walk: PackedByteArray = g.walk
-	var free: PackedByteArray = g.free
-	for dx: int in range(pw):
-		for dy: int in range(ph):
-			var i: int = (pos.x + dx - g.rect.position.x) * g.h + (pos.y + dy - g.rect.position.y)
-			walk[i] = value
-			free[i] = value
-	g.walk = walk
-	g.free = free
-	var cells: int = pw * ph
-	if value == 1:
-		g.walk_count += cells
-		g.free_count += cells
-	else:
-		g.walk_count -= cells
-		g.free_count -= cells
-
-
-#Walk cells reached from the seeds over 4-neighbours.
-static func _grid_flood(g: FurnGrid, seeds: PackedInt32Array) -> int:
-	var n: int = g.w * g.h
-	var h: int = g.h
-	var walk: PackedByteArray = g.walk
-	var seen := PackedByteArray()
-	seen.resize(n)
-	seen.fill(0)
-	var stack := PackedInt32Array()
-	var reached: int = 0
-	for s: int in seeds:
-		if seen[s] == 0:
-			seen[s] = 1
-			stack.push_back(s)
-			reached += 1
-	var push := func(v: int) -> int:
-		if walk[v] == 1 and seen[v] == 0:
-			seen[v] = 1
-			stack.push_back(v)
-			return 1
-		return 0
-	while not stack.is_empty():
-		var top: int = stack.size() - 1
-		var u: int = stack[top]
-		stack.remove_at(top)
-		var row: int = u % h
-		if u + h < n:
-			reached += push.call(u + h) as int
-		if u - h >= 0:
-			reached += push.call(u - h) as int
-		if row != h - 1:
-			reached += push.call(u + 1) as int
-		if row != 0:
-			reached += push.call(u - 1) as int
-	return reached
-
-
-#Every walk cell is reached from the door cells, and parts touching only a shared door force one region.
-static func _grid_accessible(g: FurnGrid) -> bool:
-	if g.walk_count == 0:
-		return true
-	var walk: PackedByteArray = g.walk
-	var entry: PackedByteArray = g.entry
-	var first: int = -1
-	var entries := PackedInt32Array()
-	for i: int in range(g.w * g.h):
-		if walk[i] == 0:
-			continue
-		if first < 0:
-			first = i
-		if entry[i] == 1:
-			entries.push_back(i)
-	var one := PackedInt32Array([first])
-	if entries.is_empty():
-		return _grid_flood(g, one) == g.walk_count
-	if _grid_flood(g, entries) != g.walk_count:
-		return false
-	return _grid_flood(g, one) == g.walk_count
-
-
-#Articulation points of the walk cells, written to g.ap.
-static func _grid_articulation(g: FurnGrid) -> void:
-	var n: int = g.w * g.h
-	var h: int = g.h
-	var walk: PackedByteArray = g.walk
-	var ap := PackedByteArray()
-	ap.resize(n)
-	ap.fill(0)
-	var disc := PackedInt32Array()
-	disc.resize(n)
-	disc.fill(-1)
-	var low := PackedInt32Array()
-	low.resize(n)
-	low.fill(0)
-	var parent := PackedInt32Array()
-	parent.resize(n)
-	parent.fill(-1)
-	var next_dir := PackedByteArray()
-	next_dir.resize(n)
-	next_dir.fill(0)
-	var stack := PackedInt32Array()
-	var timer: int = 0
-	for root: int in range(n):
-		if walk[root] == 0 or disc[root] != -1:
-			continue
-		disc[root] = timer
-		low[root] = timer
-		timer += 1
-		var root_children: int = 0
-		stack.push_back(root)
-		while not stack.is_empty():
-			var top: int = stack.size() - 1
-			var u: int = stack[top]
-			var dir: int = next_dir[u]
-			if dir < 4:
-				next_dir[u] = dir + 1
-				var v: int = -1
-				if dir == 0:
-					if u + h < n:
-						v = u + h
-				elif dir == 1:
-					if u - h >= 0:
-						v = u - h
-				elif dir == 2:
-					if u % h != h - 1:
-						v = u + 1
-				elif u % h != 0:
-					v = u - 1
-				if v < 0 or walk[v] == 0:
-					continue
-				if disc[v] == -1:
-					parent[v] = u
-					disc[v] = timer
-					low[v] = timer
-					timer += 1
-					if u == root:
-						root_children += 1
-					stack.push_back(v)
-				elif v != parent[u] and disc[v] < low[u]:
-					low[u] = disc[v]
-			else:
-				stack.remove_at(top)
-				var p: int = parent[u]
-				if p >= 0:
-					if low[u] < low[p]:
-						low[p] = low[u]
-					if p != root and low[u] >= disc[p]:
-						ap[p] = 1
-		if root_children > 1:
-			ap[root] = 1
-	g.ap = ap
-	g.ap_fresh = true
-
-
-static func place_furniture_in_rooms(area: BattlefieldArea, room_list: Array[Dictionary]) -> void:
-	var total_cells: int = 0
-	for entry: Dictionary in room_list:
-		total_cells += (entry["rect"] as Rect2i).size.x * (entry["rect"] as Rect2i).size.y
-	var s_min: int = maxi(1, floori(float(total_cells) / 40.0))
-	var s_max: int = maxi(s_min + 1, floori(float(total_cells) / 15.0))
-	var scatter_left: int = randi_range(s_min, s_max)
-
-	for entry: Dictionary in room_list:
-		var room: ObstacleData = entry["room"] as ObstacleData
-		var rect: Rect2i = entry["rect"] as Rect2i
-		var f: int = entry.get("floor", 0) as int
-
-		var g: FurnGrid = _furn_grid(area, rect, f)
-		g.accessible = _grid_accessible(g)
-
-		var base_free: Array[Vector3i] = _grid_free_list(g, false)
-		var wadj: Dictionary = _wall_adj_set(area, base_free)
-		var corners: Dictionary = _corner_set(area, base_free, wadj)
-		var wadjwin: Dictionary = _window_adj_set(area, base_free)
-
-		var obj_adj: Dictionary = {}
-		var placed_alike: Dictionary = {}
-
-		for sname: String in room.guaranteed_structures:
-			var pfree: Array[Vector3i] = _free_non_articulation(g)
-			pfree.shuffle()
-			_place_pref(area, sname, pfree, g, wadj, corners, wadjwin, obj_adj, placed_alike)
-
-		if not room.possible_structures.is_empty():
-			var avail: int = g.free_count
-			for _i: int in range(maxi(0, floori(float(avail) / 3.0))):
-				var pfree: Array[Vector3i] = _free_non_articulation(g)
-				pfree.shuffle()
-				var sname: String = room.possible_structures[randi() % room.possible_structures.size()]
-				_place_pref(area, sname, pfree, g, wadj, corners, wadjwin, obj_adj, placed_alike)
-
-		if room.possible_scatter.is_empty() or scatter_left <= 0:
-			continue
-
-		var free2_init: Array[Vector3i] = _free_non_articulation(g)
-		if free2_init.is_empty():
-			continue
-
-		var room_total: int = rect.size.x * rect.size.y
-		var free_ratio: float = float(free2_init.size()) / float(maxi(1, room_total))
-		var room_max: int = maxi(0, roundi(float(free2_init.size()) * free_ratio * 0.4))
-		var count: int = mini(room_max, scatter_left)
-		if count <= 0:
-			continue
-
-		var wadj2: Dictionary = _wall_adj_set(area, free2_init)
-		var corners2: Dictionary = _corner_set(area, free2_init, wadj2)
-		var wadjwin2: Dictionary = _window_adj_set(area, free2_init)
-
-		for _s: int in range(count):
-			var free2: Array[Vector3i] = _free_non_articulation(g)
-			if free2.is_empty():
-				break
-			free2.shuffle()
-			var sname: String = room.possible_scatter[randi() % room.possible_scatter.size()]
-			if _place_pref(area, sname, free2, g, wadj2, corners2, wadjwin2, obj_adj, placed_alike):
-				scatter_left -= 1
-			if scatter_left <= 0:
-				break
-
-
-#Free cells minus the articulation points; the point set is reused until a placement changes the room.
-static func _free_non_articulation(g: FurnGrid) -> Array[Vector3i]:
-	if not g.ap_fresh:
-		_grid_articulation(g)
-	return _grid_free_list(g, true)
-
-
-static func _wall_adj_set(area: BattlefieldArea, free: Array[Vector3i]) -> Dictionary:
-	var result: Dictionary = {}
-	for p: Vector3i in free:
-		for off: Vector3i in OFF4:
-			if area.cell_type_at(p + off) == "wall":
-				result[p] = true
-				break
-	return result
-
-
-static func _corner_set(area: BattlefieldArea, free: Array[Vector3i], wadj: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for p: Vector3i in free:
-		if not wadj.has(p):
-			continue
-		var has_nx: bool = area.cell_type_at(p + Vector3i(-1, 0, 0)) == "wall"
-		var has_px: bool = area.cell_type_at(p + Vector3i(1, 0, 0)) == "wall"
-		var has_ny: bool = area.cell_type_at(p + Vector3i(0, -1, 0)) == "wall"
-		var has_py: bool = area.cell_type_at(p + Vector3i(0, 1, 0)) == "wall"
-		if (has_nx or has_px) and (has_ny or has_py):
-			result[p] = true
-	return result
-
-
-static func _window_adj_set(area: BattlefieldArea, free: Array[Vector3i]) -> Dictionary:
-	var result: Dictionary = {}
-	for p: Vector3i in free:
-		for off: Vector3i in OFF4:
-			var e: Dictionary = area._obs_map.get(p + off, {}) as Dictionary
-			var d2: ObstacleData = e.get("data", null)
-			if d2 != null and d2.obstacle_name == "Window":
-				result[p] = true
-				break
-	return result
-
-
-static func room_accessible_from_doors(area: BattlefieldArea, rect: Rect2i, f: int) -> bool:
-	return _grid_accessible(_furn_grid(area, rect, f))
-
-
-static func _footprint_free(g: FurnGrid, origin: Vector3i, pw: int, ph: int) -> bool:
-	for dx: int in range(pw):
-		for dy: int in range(ph):
-			var lx: int = origin.x + dx - g.rect.position.x
-			var ly: int = origin.y + dy - g.rect.position.y
-			if lx < 0 or ly < 0 or lx >= g.w or ly >= g.h:
-				return false
-			var i: int = lx * g.h + ly
-			if g.free[i] == 0 or g.ap[i] == 1:
-				return false
-	return true
-
-
-#Wall hugging footprints for one furniture size; restrict, when non empty, limits the cells scanned.
-static func _wall_candidates(area: BattlefieldArea, g: FurnGrid, free: Array[Vector3i], ceil_x: int,
-		ceil_y: int, kinds: Array, restrict: Dictionary) -> Array:
-	var out: Array = []
-	var pw_wide: int = maxi(ceil_x, ceil_y)
-	var ph_wide: int = mini(ceil_x, ceil_y)
-	var limited: bool = not restrict.is_empty()
-	for p: Vector3i in free:
-		if limited and not restrict.has(p):
-			continue
-		var has_ny: bool = area.cell_type_at(p + Vector3i(0, -1, 0)) in kinds
-		var has_py: bool = area.cell_type_at(p + Vector3i(0, 1, 0)) in kinds
-		var has_nx: bool = area.cell_type_at(p + Vector3i(-1, 0, 0)) in kinds
-		var has_px: bool = area.cell_type_at(p + Vector3i(1, 0, 0)) in kinds
-		if has_ny:
-			var o := Vector3i(p.x, p.y, p.z)
-			if _footprint_free(g, o, pw_wide, ph_wide):
-				out.append([o, pw_wide, ph_wide])
-		if has_py:
-			var o := Vector3i(p.x, p.y - ph_wide + 1, p.z)
-			if _footprint_free(g, o, pw_wide, ph_wide):
-				out.append([o, pw_wide, ph_wide])
-		if has_nx:
-			var o := Vector3i(p.x, p.y, p.z)
-			if _footprint_free(g, o, ph_wide, pw_wide):
-				out.append([o, ph_wide, pw_wide])
-		if has_px:
-			var o := Vector3i(p.x - ph_wide + 1, p.y, p.z)
-			if _footprint_free(g, o, ph_wide, pw_wide):
-				out.append([o, ph_wide, pw_wide])
-	return out
-
-
-#Every free cell whose w by h footprint is clear, as [origin, w, h] in the order of free.
-static func _any_footprint(free: Array[Vector3i], g: FurnGrid, w: int, h: int) -> Array:
-	var out: Array = []
-	for p: Vector3i in free:
-		if _footprint_free(g, p, w, h):
-			out.append([p, w, h])
-	return out
-
-
-#Footprints [origin, pw, ph] that suit one preferred position, before the any cell fallback.
-static func _candidates_for(pref: String, area: BattlefieldArea, obs_name: String, free: Array[Vector3i], g: FurnGrid,
-		ceil_x: int, ceil_y: int, force_wall: bool, wadj: Dictionary, corners: Dictionary, wadjwin: Dictionary,
-		obj_adj: Dictionary, placed_alike: Dictionary) -> Array:
-	var rect: Rect2i = g.rect
-	var orient_list: Array = [[ceil_x, ceil_y]] if ceil_x == ceil_y else [[ceil_x, ceil_y], [ceil_y, ceil_x]]
-	var candidates: Array = []
-
-	match pref:
-		"Corner":
-			for p: Vector3i in free:
-				if not corners.has(p):
-					continue
-				var has_nx: bool = area.cell_type_at(p + Vector3i(-1, 0, 0)) == "wall"
-				var has_ny: bool = area.cell_type_at(p + Vector3i(0, -1, 0)) == "wall"
-				for orient in orient_list:
-					var pw: int = orient[0] as int
-					var ph: int = orient[1] as int
-					var ox: int = p.x if has_nx else (p.x - pw + 1)
-					var oy: int = p.y if has_ny else (p.y - ph + 1)
-					var origin := Vector3i(ox, oy, p.z)
-					if _footprint_free(g, origin, pw, ph):
-						candidates.append([origin, pw, ph])
-		"Any Wall":
-			candidates = _wall_candidates(area, g, free, ceil_x, ceil_y, ["wall"], wadj)
-		"Window":
-			for p: Vector3i in free:
-				if not wadjwin.has(p):
-					continue
-				for orient in orient_list:
-					var pw: int = orient[0] as int
-					var ph: int = orient[1] as int
-					if _footprint_free(g, p, pw, ph):
-						candidates.append([p, pw, ph])
-						break
-		"By Object", "On Object":
-			for p: Vector3i in free:
-				if not obj_adj.has(p):
-					continue
-				var src: Dictionary = obj_adj[p] as Dictionary if obj_adj[p] is Dictionary else {}
-				var src_pw: int = src.get("pw", 1) as int
-				var src_ph: int = src.get("ph", 1) as int
-				var orders: Array
-				if ceil_x == ceil_y:
-					orders = [[ceil_x, ceil_y]]
-				elif src_pw > src_ph:
-					orders = [[maxi(ceil_x, ceil_y), mini(ceil_x, ceil_y)], [mini(ceil_x, ceil_y), maxi(ceil_x, ceil_y)]]
-				elif src_ph > src_pw:
-					orders = [[mini(ceil_x, ceil_y), maxi(ceil_x, ceil_y)], [maxi(ceil_x, ceil_y), mini(ceil_x, ceil_y)]]
-				else:
-					orders = [[ceil_x, ceil_y], [ceil_y, ceil_x]]
-				for orient in orders:
-					var pw: int = orient[0] as int
-					var ph: int = orient[1] as int
-					if _footprint_free(g, p, pw, ph):
-						candidates.append([p, pw, ph])
-						break
-		"Align Alike":
-			if not placed_alike.has(obs_name):
-				candidates = _any_footprint(free, g, ceil_x, ceil_y)
-			else:
-				var cset: Dictionary = {}
-				for entry in (placed_alike[obs_name] as Array):
-					var pp: Vector3i = (entry as Array)[0] as Vector3i
-					var epw: int = (entry as Array)[1] as int
-					var eph: int = (entry as Array)[2] as int
-					var mx: int = rect.position.x + rect.end.x - pp.x - epw
-					var my: int = rect.position.y + rect.end.y - pp.y - eph
-					cset[Vector3i(mx, pp.y, pp.z)] = [epw, eph]
-					cset[Vector3i(pp.x, my, pp.z)] = [epw, eph]
-					cset[Vector3i(mx, my, pp.z)] = [epw, eph]
-				for p: Vector3i in free:
-					if cset.has(p):
-						var dims: Array = cset[p] as Array
-						var pw: int = dims[0] as int
-						var ph: int = dims[1] as int
-						if _footprint_free(g, p, pw, ph):
-							candidates.append([p, pw, ph])
-		_:
-			if force_wall:
-				candidates = _wall_candidates(area, g, free, ceil_x, ceil_y, ["wall", "fence"], {})
-			else:
-				candidates = _any_footprint(free, g, ceil_x, ceil_y)
-	return candidates
-
-
-static func _place_pref(
-	area: BattlefieldArea,
-	obs_name: String,
-	free: Array[Vector3i],
-	g: FurnGrid,
-	wadj: Dictionary,
-	corners: Dictionary,
-	wadjwin: Dictionary,
-	obj_adj: Dictionary,
-	placed_alike: Dictionary
-) -> bool:
-	var d: ObstacleData = DataManager.get_obstacle_by_name(obs_name)
-	if d == null:
-		return false
-	var rect: Rect2i = g.rect
-	var pref: String = d.preferred_position
-	var ceil_x: int = ceili(d.size_x)
-	var ceil_y: int = ceili(d.size_y)
-	var no_fallback: bool = pref == "Align Alike" and placed_alike.has(obs_name)
-	var narrow_short: int = mini(rect.size.x, rect.size.y) - 2
-	var force_wall: bool = (pref == "Anywhere" or pref == "") and (mini(ceil_x, ceil_y) >= maxi(1, narrow_short))
-	#An open shell has no wall to hug.
-	if force_wall and String(area.building_plan.get("shell", "")) == "Open":
-		force_wall = false
-	var candidates: Array = _candidates_for(pref, area, obs_name, free, g, ceil_x, ceil_y, force_wall, wadj, corners,
-		wadjwin, obj_adj, placed_alike)
-
-	if candidates.is_empty():
-		if no_fallback or force_wall:
-			return false
-		candidates = _any_footprint(free, g, ceil_x, ceil_y)
-		if candidates.is_empty():
-			return false
-
-	candidates.shuffle()
-	for cand: Array in candidates:
-		if not _try_place(area, g, cand, d):
-			continue
-		var pos: Vector3i = cand[0] as Vector3i
-		var pw: int = cand[1] as int
-		var ph: int = cand[2] as int
-		_mark_adjacent(obj_adj, pos, pw, ph)
-		if pref == "Align Alike":
-			if not placed_alike.has(obs_name):
-				placed_alike[obs_name] = []
-			(placed_alike[obs_name] as Array).append([pos, pw, ph])
-		return true
-	return false
-
-
-#Adds one furniture piece at cand and keeps it only while every free cell of the room stays reachable.
-static func _try_place(area: BattlefieldArea, g: FurnGrid, cand: Array, d: ObstacleData) -> bool:
-	var pos: Vector3i = cand[0] as Vector3i
-	var pw: int = cand[1] as int
-	var ph: int = cand[2] as int
-	var obs := {"pos": pos, "size": pw * ph, "data": d, "cell_type": "furniture", "pw": pw, "ph": ph, "floor": pos.z}
-	area.add_obstacle(obs, pos)
-	var extra_cells: Array[Vector3i] = []
-	for dx: int in range(pw):
-		for dy: int in range(ph):
-			if dx == 0 and dy == 0:
-				continue
-			var extra := Vector3i(pos.x + dx, pos.y + dy, pos.z)
-			if not area._obs_map.has(extra):
-				area._obs_map[extra] = {"cell_type": "reserved", "floor": pos.z}
-				extra_cells.append(extra)
-	_grid_mark(g, pos, pw, ph, 0)
-	var fits: bool = true
-	#A lone cell that is no articulation point cannot split a room that was whole.
-	if pw * ph > 1 or not g.accessible:
-		fits = _grid_accessible(g)
-	if not fits:
-		_grid_mark(g, pos, pw, ph, 1)
-		area.obstacles.pop_back()
-		area._obs_map.erase(pos)
-		for ep: Vector3i in extra_cells:
-			area._obs_map.erase(ep)
-		return false
-	g.accessible = true
-	g.ap_fresh = false
-	return true
-
-
-#Records the size of a placed footprint on every cell bordering it, corners included, for By Object pieces.
-static func _mark_adjacent(obj_adj: Dictionary, pos: Vector3i, pw: int, ph: int) -> void:
-	for dx: int in range(-1, pw + 1):
-		obj_adj[Vector3i(pos.x + dx, pos.y - 1, pos.z)] = {"pw": pw, "ph": ph}
-		obj_adj[Vector3i(pos.x + dx, pos.y + ph, pos.z)] = {"pw": pw, "ph": ph}
-	for dy: int in range(ph):
-		obj_adj[Vector3i(pos.x - 1, pos.y + dy, pos.z)] = {"pw": pw, "ph": ph}
-		obj_adj[Vector3i(pos.x + pw, pos.y + dy, pos.z)] = {"pw": pw, "ph": ph}
-
-
 static func _assign_spawns(area: BattlefieldArea, ctx: GenerationContext, bld_x: int, floor_w: int, floor_d: int, top_y: int) -> void:
-	var max_team: int = maxi(ctx.team_size_a, ctx.team_size_b)
-	area.spawn_radius = maxf(3.0, float(max_team))
-	area.spawn_radius = minf(area.spawn_radius, minf(float(floor_w), float(floor_d)) / 2.0)
+	_spawn_radius(area, ctx, floor_w, floor_d)
 
 	var half: int = maxi(1, floor_w >> 1)
 	area.spawn_center_a = Vector2i(bld_x + 1 + (half >> 1), top_y + 1 + (floor_d >> 1))
 	area.spawn_center_b = Vector2i(bld_x + 1 + half + ((floor_w - half) >> 1), top_y + 1 + (floor_d >> 1))
 	var split: int = bld_x + 1 + half
+	_split_floor0_zones(area, func(flat: Vector2i) -> bool: return flat.x < split)
+
+
+#Spawn radius from the larger team (4 without a context), capped at half the shorter floor side.
+static func _spawn_radius(area: BattlefieldArea, ctx: GenerationContext, floor_w: int, floor_d: int) -> void:
+	var max_team: int = 4 if ctx == null else maxi(ctx.team_size_a, ctx.team_size_b)
+	area.spawn_radius = maxf(3.0, float(max_team))
+	area.spawn_radius = minf(area.spawn_radius, minf(float(floor_w), float(floor_d)) / 2.0)
+
+
+#Open floor 0 interior cells go to spawn zone a when in_a(cell) is true, else to zone b.
+static func _split_floor0_zones(area: BattlefieldArea, in_a: Callable) -> void:
 	for key: Variant in area.building_interiors.keys():
 		var c: Vector3i = key as Vector3i
 		if c.z != 0 or area._obs_map.has(c):
 			continue
-		var p := Vector2i(c.x, c.y)
-		if c.x < split:
-			area.spawn_zone_a[p] = true
+		var flat := Vector2i(c.x, c.y)
+		if bool(in_a.call(flat)):
+			area.spawn_zone_a[flat] = true
 		else:
-			area.spawn_zone_b[p] = true
+			area.spawn_zone_b[flat] = true
 
 
 static func _place_exterior_rooms(area: BattlefieldArea, f: int, frame: BuildingFrame, area_data: Dictionary,
@@ -1932,10 +1334,10 @@ static func _place_exterior_rooms(area: BattlefieldArea, f: int, frame: Building
 	all_rooms.append({"room": room, "rect": rect, "floor": f})
 
 
-static func _place_fence_if_empty(area: BattlefieldArea, pos: Vector3i, fence_data: ObstacleData, floor_num: int = -999, orientation: String = "v") -> void:
+static func _place_fence_if_empty(area: BattlefieldArea, pos: Vector3i, fence_data: ObstacleData, floor_num: int, orientation: String = "v") -> void:
 	if area._obs_map.has(pos):
 		return
-	var obs := {"pos": pos, "size": fence_data.size if fence_data != null else 2, "data": fence_data, "cell_type": "fence", "floor": floor_num, "orientation": orientation}
+	var obs := {"pos": pos, "size": fence_data.size, "data": fence_data, "cell_type": "fence", "floor": floor_num, "orientation": orientation}
 	area.add_obstacle(obs, pos)
 
 
@@ -1961,7 +1363,7 @@ static func _fix_blind_doors(area: BattlefieldArea) -> void:
 			var door_data: ObstacleData = door.get("data") as ObstacleData
 			var wall_data: ObstacleData = wall.get("data") as ObstacleData
 			var wall_sz: int = wall.get("size", 1) as int
-			_clear_cell(area, pos)
+			area.clear_cell(pos)
 			place_wall_if_empty(area, pos, wall_sz, wall_data, fh)
 			area.building_interiors.erase(pos)
 			place_door_at(area, cand, door_data, fh, orientation)
@@ -2038,7 +1440,7 @@ static func _open_wing_cell(area: BattlefieldArea, pos: Vector3i) -> void:
 	var ct: String = area.cell_type_at(pos)
 	if ct != "" and ct != "wall":
 		return
-	_clear_cell(area, pos)
+	area.clear_cell(pos)
 	area.building_interiors[pos] = true
 
 
@@ -2138,21 +1540,11 @@ static func place_wall_if_empty(area: BattlefieldArea, pos: Vector3i, wall_sz: i
 	area.add_obstacle(obs, pos)
 
 
-static func _clear_cell(area: BattlefieldArea, pos: Vector3i) -> void:
-	if not area._obs_map.has(pos):
-		return
-	area._obs_map.erase(pos)
-	for i: int in range(area.obstacles.size() - 1, -1, -1):
-		if (area.obstacles[i]["pos"] as Vector3i) == pos:
-			area.obstacles.remove_at(i)
-			break
-
-
 static func _replace_wall_with(area: BattlefieldArea, pos: Vector3i, obs: Dictionary) -> void:
 	if area._obs_map.has(pos):
 		if area.cell_type_at(pos) != "wall":
 			return
-		_clear_cell(area, pos)
+		area.clear_cell(pos)
 	area.add_obstacle(obs, pos)
 
 
@@ -2290,10 +1682,10 @@ static func _place_entrance_doors(area: BattlefieldArea, bld_x: int, top_y: int,
 	var ent_y: int = _entrance_row(area, top_y, floor_d, fh, num_floors)
 	var ent_door: ObstacleData = DataManager.door_data()
 	place_door_at(area, Vector3i(bld_x, ent_y, 0), ent_door, fh)
-	_clear_cell(area, Vector3i(bld_x + 1, ent_y, 0))
+	area.clear_cell(Vector3i(bld_x + 1, ent_y, 0))
 	var exit_x: int = bld_x + floor_w + 1
 	place_door_at(area, Vector3i(exit_x, ent_y, 0), ent_door, fh)
-	_clear_cell(area, Vector3i(exit_x - 1, ent_y, 0))
+	area.clear_cell(Vector3i(exit_x - 1, ent_y, 0))
 	return ent_y
 
 
@@ -2335,7 +1727,7 @@ static func _open_entrance_cell(area: BattlefieldArea, pos: Vector3i, door_data:
 	if area.cell_type_at(pos) == "wall":
 		place_door_at(area, pos, door_data, fh, "h")
 	else:
-		_clear_cell(area, pos)
+		area.clear_cell(pos)
 		area.building_interiors[pos] = true
 
 
@@ -2358,5 +1750,5 @@ static func _log_generation(area: BattlefieldArea, total_ms: int, num_floors: in
 		num_floors, floor_w, fh, floor_d, area.width, area.length])
 	area.generation_log.append("[GEN] wings=%d north=%d south=%d mask_f0=%d" % [
 		wings.size(), north, south, mask_f0])
-	area.log_total(total_ms)
+	MapFactory.log_total(area, total_ms)
 

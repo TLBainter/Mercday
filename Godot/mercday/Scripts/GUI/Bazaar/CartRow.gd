@@ -3,10 +3,6 @@ class_name CartRow extends PanelContainer
 #One line of the cart: the image, the name block with Remove, the stepper and the line total.
 #The row writes the quantity to BazaarManager and reports it; the page rebuilds from the manager.
 
-signal qty_changed(new_qty: int)
-signal removed
-
-const QUANTITY_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/QuantityStepper.tscn")
 const IMAGE_PX: float = 64.0
 const NAME_SIZE: int = 12
 const META_SIZE: int = 11
@@ -94,9 +90,7 @@ func _build() -> void:
 	var right: VBoxContainer = GuiStyle.vbox(TEXT_GAP)
 	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(right)
-	_stepper = QUANTITY_SCENE.instantiate() as QuantityStepper
-	_stepper.min_value = 0
-	_stepper.value_changed.connect(_on_qty_changed)
+	_stepper = BazaarUi.stepper(_on_qty_changed)
 	right.add_child(BazaarUi.ringed_stepper(_stepper))
 	_total = GuiStyle.notes(0, TOTAL_SIZE, GuiColors.CREAM)
 	_total.bold = true
@@ -120,7 +114,7 @@ func _refresh() -> void:
 	_name.text = item.name
 	_meta.text = "%s - %s - %s" % [BazaarUi.rarity_name(item.rarity), item.subtype,
 		item.department_label]
-	_eta.text = "Arrives %s" % BazaarUi.eta_text(BazaarManager.delivery_days(), GameState.day())
+	_eta.text = BazaarUi.arrives_text()
 	_stepper.set_value_silent(qty)
 	_total.amount = line_total()
 	_each.text = "%s each" % TransactionData.grouped(item.price)
@@ -130,14 +124,9 @@ func _on_remove_pressed() -> void:
 	if item == null:
 		return
 	BazaarManager.remove_from_cart(item.id)
-	removed.emit()
 
 
 func _on_qty_changed(new_value: int) -> void:
 	if item == null:
 		return
 	BazaarManager.set_qty(item.id, new_value)
-	if new_value <= 0:
-		removed.emit()
-	else:
-		qty_changed.emit(new_value)

@@ -65,10 +65,10 @@ func band_to_img(band_px: Vector2) -> Vector2:
 	if d.y >= -0.0001:
 		return miss
 	var y: float = _start_y()
-	var p: Vector2 = _hit(o, d, y)
+	var p: Vector2 = MapSpace.plane_hit(o, d, y)
 	for _i: int in REFINE_PASSES:
 		y = surface_y(p)
-		p = _hit(o, d, y)
+		p = MapSpace.plane_hit(o, d, y)
 	return p
 
 
@@ -87,10 +87,6 @@ static func sample(mask: Image, p: Vector2) -> int:
 	if x < 0 or y < 0 or x >= mask.get_width() or y >= mask.get_height():
 		return 0
 	return mask.get_pixel(x, y).r8
-
-
-func _hit(o: Vector3, d: Vector3, y: float) -> Vector2:
-	return MapSpace.world_to_img(o + d * ((y - o.y) / d.y))
 
 
 func _start_y() -> float:

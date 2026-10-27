@@ -1,13 +1,13 @@
 class_name GuiClickHTests
 extends RefCounted
 
-#Click-through suite for README Part H, steps H1 to H9. Every case drives the real GameHUD and
+#Click-through suite for the nine HUD, Legal, Promotions, Finance and Customize steps. Every case drives the real GameHUD and
 #the real viewer scenes through the press helpers the screens expose, because a synthetic click
 #never reaches a button headless. Flag --gui-click-h-tests.
 
 const RICH: int = 40000
 
-#README E1, row-major: the nine tiles of the 3 x 3 grid.
+#Row-major: the nine tiles of the 3 x 3 grid.
 const GRID_LABELS: Array[String] = ["My Mercs", "My Contracts", "My Clients", "My Promotions",
 	"My Mercday", "My Finance", "My Legal", "My Bazaar", "My Metrics"]
 const GRID_KEYS: Array[StringName] = [&"mercs", &"contracts", &"clients", &"promotions",
@@ -15,10 +15,10 @@ const GRID_KEYS: Array[StringName] = [&"mercs", &"contracts", &"clients", &"prom
 const PROMO_KEY: StringName = &"promotions"
 const PROMO_TIP: String = "Run ad campaigns and hire mercs who apply"
 
-#README 301 asks z_index 25 for a hovered tile; the fx rig now owns z_index and lifts it one layer. Grid z_index 3.
+#The grid's z_index; the fx rig lifts a hovered tile one layer above it.
 const GRID_Z_INDEX: int = 3
 
-#The rows GuiLegalTests._lay_legal files: fines 1 and 3 and capture 1 arrive unread, fines 2 and 4 and capture 2
+#The rows GuiFixtures.lay_legal files: fines 1 and 3 and capture 1 arrive unread, fines 2 and 4 and capture 2
 #arrive read. Fine 2 is five days past due, fine 1 carries the contract the crew worked.
 const FINE_UNREAD: int = 1
 const FINE_READ: int = 2
@@ -28,48 +28,45 @@ const CAPTURE_UNREAD: int = 1
 const CAPTURE_READ: int = 2
 #GuiLegalTests.LAY_CAPTURES row 1: the merc uid held by the unread capture.
 const CAPTURE_UID: int = 4
-#README 388: the Bailout column heads.
+#The Bailout column heads.
 const HEAD_SERVED_TEXT: String = "Time Served"
 const HEAD_LEFT_TEXT: String = "Time Remaining"
-const HOME_LOC: int = 0
+#The guild home lies outside the campaign locations; the builder case grants this one an ops permit.
+const PERMIT_LOC: int = 0
 const NEAR_LOC: int = 1
 const SHORT_LOC: int = 5
 const SHORT_TIER: int = 1
 const PERMIT_PLACE_COUNT: int = 13
 
-#README G1: the campaign name field takes 64 characters at most.
+#The campaign name field takes 64 characters at most.
 const NAME_MAX: int = 64
 const OVER_NAME: int = 84
 const IDENTITY_GROUP: String = "Identity"
 const VALUE_GROUP: String = "Value"
 const LOCKED_TRAITS: Array[String] = ["ancestry"]
-#Everything the builder needs except the trait viewers, so the locked traits stay locked.
-const BUILD_ENT: Dictionary = {"promotions": true, "oddJobs": 2, "adDirect": true,
-	"adRadio": true, "adSponsor": true, "maxPromoDays": 30, "jobPostings": true,
-	"guildPromo": true}
 
-#README E2: with Odd Jobs at tier 0 the Send Mercs box shows one locked 150 x 40 "Add Merc".
+#With Odd Jobs at tier 0 the Send Mercs box shows one locked 150 x 40 "Add Merc".
 const ADD_MERC_TEXT: String = "Add Merc"
 const ADD_MERC_SIZE: Vector2 = Vector2(150.0, 40.0)
 #SendMercsPanel.gd sets the lock's upgrade_id to oddjobs; Take Me There sends it as the target.
 const ODD_JOBS_UPGRADE: String = "oddjobs"
-#README 306: envoy slots = entitlements.oddJobs; the two tiers H8 proves the cap against.
+#Envoy slots = entitlements.oddJobs; the two tiers the loan request case proves the cap against.
 const ODD_JOBS_MID_TIER: int = 2
 const ODD_JOBS_TOP_TIER: int = 3
 
-#README 432: the Hiring applicant count line.
+#The Hiring applicant count line.
 const COUNT_FMT_TEXT: String = "%d of %d applicants shown"
-#Hiring.dc.html 263; README 435: the message an applicant card shows with no free merc slots.
+#The message an applicant card shows with no free merc slots.
 const BLOCK_SLOTS_TEXT: String = "No free merc slots."
-#README 310: greyed applicant fields read grayscale at opacity 0.4.
+#Greyed applicant fields read grayscale at opacity 0.4.
 const GREY_ALPHA: float = 0.4
-#README 362: the six engine icon names a horizontal scroll bar's pixel arrow buttons carry.
+#The six engine icon names a horizontal scroll bar's pixel arrow buttons carry.
 const ARROW_KEY_NAMES: Array[StringName] = [&"decrement", &"decrement_highlight",
 	&"decrement_pressed", &"increment", &"increment_highlight", &"increment_pressed"]
-#README 362: the permits row overflows past three cards of this width before it scrolls.
+#The permits row overflows past three cards of this width before it scrolls.
 const CARD_WIDTH_PX: float = 330.0
 
-#README E4: the three category boxes of the left column and the two bottom branches.
+#The three category boxes of the left column and the two bottom branches.
 const LEFT_COLUMN: Array[String] = ["limits", "promoCat", "bazaarCat"]
 const BOTTOM_LEFT: Array[String] = ["legalCat", "lessLegal"]
 const BOTTOM_RIGHT: String = "insights"
@@ -88,15 +85,15 @@ static func run(host: Node) -> bool:
 	var board: Array[ContractView] = GameState.contracts.duplicate()
 	var bank: int = GameState.bank_notes
 	await host.get_tree().process_frame
-	await _case_h01_hud_grid(res, host)
-	await _case_h02_hud_dots(res, host)
-	await _case_h03_permits(res, host)
-	await _case_h04_fines(res, host)
-	await _case_h05_bailout(res, host)
-	await _case_h06_builder(res, host)
-	await _case_h07_hiring(res, host)
-	await _case_h08_loan(res, host)
-	await _case_h09_customize(res, host)
+	await _case_hud_grid(res, host)
+	await _case_hud_dots(res, host)
+	await _case_permits(res, host)
+	await _case_fines(res, host)
+	await _case_bailout(res, host)
+	await _case_builder(res, host)
+	await _case_hiring(res, host)
+	await _case_crew_locks(res, host)
+	await _case_customize(res, host)
 	GuiFrameStack.clear()
 	GameState.mercs = roster
 	GameState.contracts = board
@@ -114,10 +111,7 @@ static func run(host: Node) -> bool:
 
 #A fresh campaign with reset managers, a full plan and a bank that can pay for anything.
 static func _fresh(ent: Dictionary = {}) -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	if not ent.is_empty():
 		SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
@@ -198,16 +192,7 @@ static func _lock_dialog_of(lock: FeatureLock) -> FeatureLockDialog:
 	return null
 
 
-#Only the digits of text, plus the minus sign when keep_sign is set, so a case never copies a money format.
-static func digits(text: String, keep_sign: bool = false) -> String:
-	var out: String = ""
-	for c: String in text:
-		if c.is_valid_int() or (keep_sign and c == "-"):
-			out += c
-	return out
-
-
-#README 310: an applicant field greys to alpha 0.4, red == green == blue.
+#An applicant field greys to alpha 0.4, red == green == blue.
 static func _is_greyed(c: Color) -> bool:
 	return absf(c.a - GREY_ALPHA) <= 0.01 and is_equal_approx(c.r, c.g) and is_equal_approx(c.g, c.b)
 
@@ -221,10 +206,10 @@ static func _wheel(pos: Vector2, up: bool) -> InputEventMouseButton:
 	return event
 
 
-#H1 "HUD: 3x3 order matches E1; hover each button - tooltip always on top. My Promotions greyed +
+#HUD: the 3x3 order matches the grid order; hover each button; tooltip always on top. My Promotions greyed +
 #lock until the Promotions upgrade (plan copy on Free/Pro, upgrade copy on Enterprise); click ->
-#lock dialog. Unlocked: opens Promotions."
-static func _case_h01_hud_grid(res: Dictionary, host: Node) -> void:
+#lock dialog. Unlocked: opens Promotions.
+static func _case_hud_grid(res: Dictionary, host: Node) -> void:
 	_fresh()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.PRO, {})
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
@@ -235,9 +220,9 @@ static func _case_h01_hud_grid(res: Dictionary, host: Node) -> void:
 		order.append(hud.label_of(GRID_KEYS[i]))
 		if hud.button(i).tooltip_text != "":
 			tips += 1
-	TestFixtures.check(res, "H1 the 3 x 3 order is the order of README E1", order == GRID_LABELS,
+	TestFixtures.check(res, "the 3 x 3 order is the grid order", order == GRID_LABELS,
 		", ".join(order))
-	TestFixtures.check(res, "H1 every tile carries a tooltip", tips == 9, str(tips))
+	TestFixtures.check(res, "every tile carries a tooltip", tips == 9, str(tips))
 	var promo: GridMenuButton = hud.button_of(PROMO_KEY)
 	promo.mouse_entered.emit()
 	await TestFixtures.frames(host, 2)
@@ -246,108 +231,108 @@ static func _case_h01_hud_grid(res: Dictionary, host: Node) -> void:
 	promo.mouse_exited.emit()
 	await TestFixtures.frames(host, 2)
 	await host.get_tree().create_timer(0.2).timeout
-	TestFixtures.check(res, "H1 hover lifts the tile above its row",
+	TestFixtures.check(res, "hover lifts the tile above its row",
 		lifted > 0, str(lifted))
-	TestFixtures.check(res, "H1 the grid sits at z_index 3",
+	TestFixtures.check(res, "the grid sits at z_index 3",
 		hud.menu_grid.z_index == GRID_Z_INDEX, str(hud.menu_grid.z_index))
-	TestFixtures.check(res, "H1 the tile drops back when the hover ends", promo.z_index == 0,
+	TestFixtures.check(res, "the tile drops back when the hover ends", promo.z_index == 0,
 		str(promo.z_index))
-	TestFixtures.check(res, "H1 My Promotions is locked on Pro", hud.is_locked(PROMO_KEY), "")
-	TestFixtures.check(res, "H1 the locked tile is greyed",
+	TestFixtures.check(res, "My Promotions is locked on Pro", hud.is_locked(PROMO_KEY), "")
+	TestFixtures.check(res, "the locked tile is greyed",
 		promo.icon_rect.tint.is_equal_approx(GridMenuButton.GRAY_TINT),
 		str(promo.icon_rect.tint))
-	TestFixtures.check(res, "H1 the Pro tooltip names the plan", promo.tooltip_text == GuiHudTests.PLAN_TIP,
+	TestFixtures.check(res, "the Pro tooltip names the plan", promo.tooltip_text == GuiHudTests.PLAN_TIP,
 		promo.tooltip_text)
 	hud.open_viewer(PROMO_KEY)
 	await TestFixtures.frames(host, 2)
 	var plan_copy: Array[String] = GuiHudTests.lock_lines(hud)
-	TestFixtures.check(res, "H1 the plan copy first line", plan_copy[0] == GuiHudTests.PLAN_LINE1, plan_copy[0])
-	TestFixtures.check(res, "H1 the plan copy second line", plan_copy[1] == GuiHudTests.PROMO_PLAN_LINE2,
+	TestFixtures.check(res, "the plan copy first line", plan_copy[0] == GuiHudTests.PLAN_LINE1, plan_copy[0])
+	TestFixtures.check(res, "the plan copy second line", plan_copy[1] == GuiHudTests.PROMO_PLAN_LINE2,
 		plan_copy[1])
 	hud.popup().close()
 	await TestFixtures.frames(host, 1)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	hud.refresh_locks()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H1 the Enterprise tooltip names the upgrade instead of the plan",
+	TestFixtures.check(res, "the Enterprise tooltip names the upgrade instead of the plan",
 		promo.tooltip_text != GuiHudTests.PLAN_TIP and promo.tooltip_text.contains("upgrade"),
 		promo.tooltip_text)
 	hud.open_viewer(PROMO_KEY)
 	await TestFixtures.frames(host, 2)
 	var up_copy: Array[String] = GuiHudTests.lock_lines(hud)
-	TestFixtures.check(res, "H1 the upgrade copy first line", up_copy[0] == GuiHudTests.PROMO_UP_LINE1,
+	TestFixtures.check(res, "the upgrade copy first line", up_copy[0] == GuiHudTests.PROMO_UP_LINE1,
 		up_copy[0])
-	TestFixtures.check(res, "H1 the upgrade copy second line", up_copy[1] == GuiHudTests.PROMO_UP_LINE2,
+	TestFixtures.check(res, "the upgrade copy second line", up_copy[1] == GuiHudTests.PROMO_UP_LINE2,
 		up_copy[1])
 	hud.popup().close()
 	await TestFixtures.frames(host, 1)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"promotions": 1})
 	hud.refresh_locks()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H1 the unlocked tile shows its own description",
+	TestFixtures.check(res, "the unlocked tile shows its own description",
 		promo.tooltip_text == PROMO_TIP, promo.tooltip_text)
 	var view: Node = hud.open_viewer(PROMO_KEY)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H1 the unlocked tile opens the Promotions viewer",
+	TestFixtures.check(res, "the unlocked tile opens the Promotions viewer",
 		view is PromotionsViewer, str(view))
 	hud.popup().close()
 	await _drop(host, hud)
 
 
-#H2 "HUD dots: My Legal (unread fine/capture), My Finance (loan offer or unseen applicant)."
-static func _case_h02_hud_dots(res: Dictionary, host: Node) -> void:
+#HUD dots: My Legal (unread fine/capture), My Finance (loan offer or unseen applicant).
+static func _case_hud_dots(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H2 the unread legal rows light My Legal",
+	TestFixtures.check(res, "the unread legal rows light My Legal",
 		_dots_on(hud).has(&"legal"), str(_dots_on(hud)))
 	_quiet(hud)
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H2 every dot clears once each source is seen",
+	TestFixtures.check(res, "every dot clears once each source is seen",
 		_dots_on(hud).is_empty(), str(_dots_on(hud)))
 	var none: Array[int] = []
 	LegalManager.add_fine(NEAR_LOC, "Trespass", none, -1, 50, 10)
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 an unread fine lights My Legal alone", _only_dot(hud, &"legal"),
+	TestFixtures.check(res, "an unread fine lights My Legal alone", _only_dot(hud, &"legal"),
 		str(_dots_on(hud)))
 	LegalManager.mark_fines_seen()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 reading the fine clears My Legal", _dots_on(hud).is_empty(),
+	TestFixtures.check(res, "reading the fine clears My Legal", _dots_on(hud).is_empty(),
 		str(_dots_on(hud)))
 	LegalManager.add_capture(GuiManagerTests.free_uid(), NEAR_LOC, "Brawling", -1, 10, 120)
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 an unread capture lights My Legal alone",
+	TestFixtures.check(res, "an unread capture lights My Legal alone",
 		_only_dot(hud, &"legal"), str(_dots_on(hud)))
 	LegalManager.mark_captures_seen()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 reading the capture clears My Legal", _dots_on(hud).is_empty(),
+	TestFixtures.check(res, "reading the capture clears My Legal", _dots_on(hud).is_empty(),
 		str(_dots_on(hud)))
 	FinanceManager.reset()
-	GuiLoanTests._seed_fixture()
+	LoanFixtures.seed_fixture()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 a loan offer lights My Finance alone",
+	TestFixtures.check(res, "a loan offer lights My Finance alone",
 		_only_dot(hud, &"finance"), str(_dots_on(hud)))
 	FinanceManager.mark_offers_seen()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 seeing the offer clears My Finance", _dots_on(hud).is_empty(),
+	TestFixtures.check(res, "seeing the offer clears My Finance", _dots_on(hud).is_empty(),
 		str(_dots_on(hud)))
 	PromotionsManager.reset()
-	GuiHiringTests._lay_board()
+	GuiHiringTests.lay_board()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 an unseen applicant lights My Finance alone",
+	TestFixtures.check(res, "an unseen applicant lights My Finance alone",
 		_only_dot(hud, &"finance"), str(_dots_on(hud)))
 	PromotionsManager.mark_seen()
 	hud.refresh_dots()
-	TestFixtures.check(res, "H2 seeing the applicants clears My Finance",
+	TestFixtures.check(res, "seeing the applicants clears My Finance",
 		_dots_on(hud).is_empty(), str(_dots_on(hud)))
 	await _drop(host, hud)
 
 
-#H3 "Legal > Permits: cards scroll horizontally (wheel + pixel arrow buttons). Request -> dialog
+#Legal > Permits: cards scroll horizontally (wheel + pixel arrow buttons). Request -> dialog
 #-> Request -> confirm -> permit becomes Active; notes deducted. Low tier -> locked label button
-#opens lock dialog."
-static func _case_h03_permits(res: Dictionary, host: Node) -> void:
+#opens lock dialog.
+static func _case_permits(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
@@ -355,9 +340,9 @@ static func _case_h03_permits(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	legal.press_tab(&"permits")
 	await TestFixtures.frames(host, 2)
-	var page: PermitsPage = legal.permits_page()
+	var page: PermitsPage = legal.permits
 	var scroll: ScrollContainer = page.scroll_node()
-	TestFixtures.check(res, "H3 the card row scrolls sideways and never down",
+	TestFixtures.check(res, "the card row scrolls sideways and never down",
 		scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
 		and scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
 		str(scroll.horizontal_scroll_mode) + "/" + str(scroll.vertical_scroll_mode))
@@ -365,49 +350,49 @@ static func _case_h03_permits(res: Dictionary, host: Node) -> void:
 	for key: StringName in ARROW_KEY_NAMES:
 		if scroll.get_h_scroll_bar().has_theme_icon_override(key):
 			arrows += 1
-	TestFixtures.check(res, "H3 the row carries its pixel arrow buttons",
+	TestFixtures.check(res, "the row carries its pixel arrow buttons",
 		arrows == ARROW_KEY_NAMES.size(), str(arrows))
-	TestFixtures.check(res, "H3 one card per location", page.card_count() == PERMIT_PLACE_COUNT,
+	TestFixtures.check(res, "one card per location", page.card_count() == PERMIT_PLACE_COUNT,
 		str(page.card_count()))
-	TestFixtures.check(res, "H3 the row is wider than three cards of its frame",
+	TestFixtures.check(res, "the row is wider than three cards of its frame",
 		page.strip.size.x > 3.0 * CARD_WIDTH_PX, str(page.strip.size.x))
 	#get_global_rect() is in canvas space, so push_input needs in_local_coords=true.
 	var wheel_pos: Vector2 = scroll.get_global_rect().get_center()
 	host.get_viewport().push_input(_wheel(wheel_pos, false), true)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H3 a wheel down event scrolls the row horizontally",
+	TestFixtures.check(res, "a wheel down event scrolls the row horizontally",
 		scroll.scroll_horizontal > 0 and scroll.scroll_vertical == 0,
 		str(scroll.scroll_horizontal) + "/" + str(scroll.scroll_vertical))
 	var after_down: int = scroll.scroll_horizontal
 	host.get_viewport().push_input(_wheel(wheel_pos, true), true)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H3 a wheel up event scrolls the row back",
+	TestFixtures.check(res, "a wheel up event scrolls the row back",
 		scroll.scroll_horizontal < after_down and scroll.scroll_vertical == 0,
 		str(scroll.scroll_horizontal) + "/" + str(scroll.scroll_vertical))
 	var before: int = GameState.bank_notes
 	var cost: int = LegalManager.permit_cost(NEAR_LOC, &"ops")
 	page.press_request(NEAR_LOC)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H3 Request opens the permit dialog", legal.request_dialog().visible,
+	TestFixtures.check(res, "Request opens the permit dialog", legal.request.visible,
 		"")
-	legal.request_dialog().press_permit(&"ops")
+	legal.request.press_permit(&"ops")
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H3 the dialog Request asks for a confirm", legal.confirm().visible,
+	TestFixtures.check(res, "the dialog Request asks for a confirm", legal.confirm_dialog.visible,
 		"")
-	legal.confirm().press(legal.confirm().button_count() - 1)
+	legal.confirm_dialog.press(legal.confirm_dialog.button_count() - 1)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H3 the permit is held after the confirm",
+	TestFixtures.check(res, "the permit is held after the confirm",
 		LegalManager.has_permit(NEAR_LOC, &"ops"), "")
-	TestFixtures.check(res, "H3 the notes are deducted",
+	TestFixtures.check(res, "the notes are deducted",
 		GameState.bank_notes == before - cost, str(before - GameState.bank_notes))
 	legal.press_tab(&"permits")
 	await TestFixtures.frames(host, 2)
-	legal.permits_page().press_request(NEAR_LOC)
+	legal.permits.press_request(NEAR_LOC)
 	await TestFixtures.frames(host, 2)
-	var row: PermitRow = legal.request_dialog().permit_row(&"ops")
-	TestFixtures.check(res, "H3 the permit now reads Active", row.owned_text() == "Active",
+	var row: PermitRow = legal.request.permit_row(&"ops")
+	TestFixtures.check(res, "the permit now reads Active", row.owned_text() == "Active",
 		row.owned_text())
-	legal.request_dialog().press_close()
+	legal.request.press_close()
 	hud.popup().close()
 	await TestFixtures.frames(host, 2)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"opspermit": SHORT_TIER})
@@ -415,27 +400,27 @@ static func _case_h03_permits(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	legal.press_tab(&"permits")
 	await TestFixtures.frames(host, 2)
-	var card: LocationCard = legal.permits_page().card_for(SHORT_LOC)
+	var card: LocationCard = legal.permits.card_for(SHORT_LOC)
 	var marks: int = 0
 	for i: int in card.permission_count():
 		if card.permission_locked(i):
 			marks += 1
-	TestFixtures.check(res, "H3 a location beyond the tier shows a locked mark", marks > 0,
+	TestFixtures.check(res, "a location beyond the tier shows a locked mark", marks > 0,
 		str(marks))
 	card.press_request()
 	await TestFixtures.frames(host, 2)
-	var short_row: PermitRow = legal.request_dialog().permit_row(&"ops")
-	TestFixtures.check(res, "H3 the short row shows the locked label button",
+	var short_row: PermitRow = legal.request.permit_row(&"ops")
+	TestFixtures.check(res, "the short row shows the locked label button",
 		short_row.lock_visible(), "")
 	var lock: FeatureLock = short_row.lock_node()
 	lock.open_dialog()
 	await TestFixtures.frames(host, 2)
 	var dialog: FeatureLockDialog = _lock_dialog_of(lock)
-	TestFixtures.check(res, "H3 the locked label button opens the lock dialog",
+	TestFixtures.check(res, "the locked label button opens the lock dialog",
 		dialog != null and dialog.visible, str(dialog))
 	if dialog != null:
 		dialog.press_close()
-	legal.request_dialog().press_close()
+	legal.request.press_close()
 	hud.popup().close()
 	await _drop(host, hud)
 
@@ -450,12 +435,12 @@ static func _post_fined_contract() -> void:
 	GameState.contracts.append(entry)
 
 
-#H4 "Legal > Fines: each unread row has a dot; Review marks read. Review shows merc modules
+#Legal > Fines: each unread row has a dot; Review marks read. Review shows merc modules
 #(hover card), contract module + link, relationship (or lock), late fees. Pay Fine -> rich confirm
-#-> paid (moves to Paid). Renegotiate -> OddJobCrew; Odd Jobs 0 -> locked."
-static func _case_h04_fines(res: Dictionary, host: Node) -> void:
+#-> paid (moves to Paid). Renegotiate -> OddJobCrew; Odd Jobs 0 -> locked.
+static func _case_fines(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	_post_fined_contract()
 	SubscriptionManager.set_tier("whoknows", 0)
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
@@ -464,61 +449,61 @@ static func _case_h04_fines(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	legal.press_tab(&"fines")
 	await TestFixtures.frames(host, 2)
-	var page: FinesPage = legal.fines_page()
-	TestFixtures.check(res, "H4 an unread fine row carries a dot",
+	var page: FinesPage = legal.fines
+	TestFixtures.check(res, "an unread fine row carries a dot",
 		page.row_for(FINE_UNREAD).dot.on, "")
-	TestFixtures.check(res, "H4 a read fine row carries none",
+	TestFixtures.check(res, "a read fine row carries none",
 		not page.row_for(FINE_READ).dot.on, "")
 	page.press_review(FINE_UNREAD)
 	await TestFixtures.frames(host, 2)
-	var review: ReviewDialog = legal.review_dialog()
-	TestFixtures.check(res, "H4 Review opens the review dialog", review.visible, "")
-	TestFixtures.check(res, "H4 Review marks the row read",
+	var review: ReviewDialog = legal.review
+	TestFixtures.check(res, "Review opens the review dialog", review.visible, "")
+	TestFixtures.check(res, "Review marks the row read",
 		not page.row_for(FINE_UNREAD).dot.on, "")
-	TestFixtures.check(res, "H4 the review lists the mercs on record",
+	TestFixtures.check(res, "the review lists the mercs on record",
 		review.crew_module().member_count() > 0, str(review.crew_module().member_count()))
-	TestFixtures.check(res, "H4 the review names the contract",
+	TestFixtures.check(res, "the review names the contract",
 		review.contract_entry_id() == CONTRACT_ENTRY, str(review.contract_entry_id()))
-	TestFixtures.check(res, "H4 the contract link opens the contract",
+	TestFixtures.check(res, "the contract link opens the contract",
 		review.press_view_contract() != null, "")
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H4 the relationship is readable on a full plan",
+	TestFixtures.check(res, "the relationship is readable on a full plan",
 		not review.opinion_locked(), "")
-	TestFixtures.check(res, "H4 the money rows are base, late fees and total",
+	TestFixtures.check(res, "the money rows are base, late fees and total",
 		review.money_row_count() == 3, str(review.money_row_count()))
-	TestFixtures.check(res, "H4 the middle money row is the late fee",
+	TestFixtures.check(res, "the middle money row is the late fee",
 		review.money_label(1).begins_with("Late Fees"), review.money_label(1))
-	TestFixtures.check(res, "H4 Renegotiate is open at the top Odd Jobs tier",
+	TestFixtures.check(res, "Renegotiate is open at the top Odd Jobs tier",
 		not review.odd_locked(), "")
 	review.press_odd_job()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H4 Renegotiate opens the Odd Job crew",
-		legal.odd_job_window().visible, "")
-	legal.odd_job_window().hide()
+	TestFixtures.check(res, "Renegotiate opens the Odd Job crew",
+		legal.odd_job.visible, "")
+	legal.odd_job.hide()
 	await TestFixtures.frames(host, 2)
 	var owed: int = review.total_due()
 	var purse: int = GameState.bank_notes
 	review.press_pay()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H4 Pay Fine asks for a rich confirm", legal.confirm().visible, "")
-	var labels: Array[String] = legal.confirm().button_labels()
-	TestFixtures.check(res, "H4 the confirm button names the sum",
+	TestFixtures.check(res, "Pay Fine asks for a rich confirm", legal.confirm_dialog.visible, "")
+	var labels: Array[String] = legal.confirm_dialog.button_labels()
+	TestFixtures.check(res, "the confirm button names the sum",
 		labels[labels.size() - 1].begins_with("Pay ")
-		and digits(labels[labels.size() - 1]) == str(owed),
+		and GuiFixtures.digits(labels[labels.size() - 1]) == str(owed),
 		labels[labels.size() - 1])
-	legal.confirm().press(legal.confirm().button_count() - 1)
+	legal.confirm_dialog.press(legal.confirm_dialog.button_count() - 1)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H4 the fine is paid out of the bank",
+	TestFixtures.check(res, "the fine is paid out of the bank",
 		GameState.bank_notes == purse - owed, str(purse - GameState.bank_notes))
 	legal.press_tab(&"fines")
 	await TestFixtures.frames(host, 2)
-	legal.fines_page().pick_filter(FinesPage.FILTER_PAID)
+	legal.fines.pick_filter(FinesPage.FILTER_PAID)
 	await TestFixtures.frames(host, 2)
-	var paid_row: FineRow = legal.fines_page().row_for(FINE_UNREAD)
-	TestFixtures.check(res, "H4 the paid fine moves under Paid",
+	var paid_row: FineRow = legal.fines.row_for(FINE_UNREAD)
+	TestFixtures.check(res, "the paid fine moves under Paid",
 		paid_row != null and paid_row.is_paid(), str(paid_row))
-	var seeded_paid: FineRow = legal.fines_page().row_for(FINE_PAID)
-	TestFixtures.check(res, "H4 the paid fine sits in the Paid list",
+	var seeded_paid: FineRow = legal.fines.row_for(FINE_PAID)
+	TestFixtures.check(res, "the paid fine sits in the Paid list",
 		seeded_paid != null and seeded_paid.is_paid(), str(seeded_paid))
 	hud.popup().close()
 	await TestFixtures.frames(host, 2)
@@ -527,83 +512,83 @@ static func _case_h04_fines(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	legal.press_tab(&"fines")
 	await TestFixtures.frames(host, 2)
-	legal.fines_page().press_review(FINE_READ)
+	legal.fines.press_review(FINE_READ)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H4 Renegotiate is locked at Odd Jobs tier 0",
-		legal.review_dialog().odd_locked(), "")
+	TestFixtures.check(res, "Renegotiate is locked at Odd Jobs tier 0",
+		legal.review.odd_locked(), "")
 	hud.popup().close()
 	await _drop(host, hud)
 
 
-#H5 "Legal > Bailout: Time Served / Time Remaining; Pay Bail confirm -> merc released; Break Out
-#= Odd Job."
-static func _case_h05_bailout(res: Dictionary, host: Node) -> void:
+#Legal > Bailout: Time Served / Time Remaining; Pay Bail confirm -> merc released; Break Out
+#= Odd Job.
+static func _case_bailout(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
 	var legal: LegalViewer = hud.open_viewer(&"legal") as LegalViewer
 	await TestFixtures.frames(host, 2)
 	legal.press_tab(&"bail")
 	await TestFixtures.frames(host, 2)
-	var page: BailoutPage = legal.bailout_page()
-	TestFixtures.check(res, "H5 an unread capture row carries a dot",
+	var page: BailoutPage = legal.bailout
+	TestFixtures.check(res, "an unread capture row carries a dot",
 		page.row_for(CAPTURE_UNREAD).dot.on, "")
-	TestFixtures.check(res, "H5 a read capture row carries none",
+	TestFixtures.check(res, "a read capture row carries none",
 		not page.row_for(CAPTURE_READ).dot.on, "")
 	var served_head: Label = page.column_head.get_child(2) as Label
 	var left_head: Label = page.column_head.get_child(3) as Label
-	TestFixtures.check(res, "H5 the page names the Time Served column",
+	TestFixtures.check(res, "the page names the Time Served column",
 		served_head != null and served_head.text == HEAD_SERVED_TEXT,
 		"" if served_head == null else served_head.text)
-	TestFixtures.check(res, "H5 the page names the Time Remaining column",
+	TestFixtures.check(res, "the page names the Time Remaining column",
 		left_head != null and left_head.text == HEAD_LEFT_TEXT,
 		"" if left_head == null else left_head.text)
 	var row: CapturedRow = page.row_for(CAPTURE_UNREAD)
-	TestFixtures.check(res, "H5 the held merc shows the days served",
+	TestFixtures.check(res, "the held merc shows the days served",
 		row.served_days() >= 0 and row.served_text() != "", row.served_text())
-	TestFixtures.check(res, "H5 the held merc shows the days remaining",
+	TestFixtures.check(res, "the held merc shows the days remaining",
 		row.remaining_days() > 0 and row.remaining_text() != "", row.remaining_text())
 	page.press_review(CAPTURE_UNREAD)
 	await TestFixtures.frames(host, 2)
-	var review: ReviewDialog = legal.review_dialog()
-	TestFixtures.check(res, "H5 the review offers Break Out as an Odd Job",
+	var review: ReviewDialog = legal.review
+	TestFixtures.check(res, "the review offers Break Out as an Odd Job",
 		review.odd_button.text == ReviewDialog.BREAKOUT_TEXT, review.odd_button.text)
-	TestFixtures.check(res, "H5 the review names the held merc",
+	TestFixtures.check(res, "the review names the held merc",
 		review.crew_module().member_count() > 0
 		and review.crew_module().member_uid(0) == CAPTURE_UID,
 		str(review.crew_module().member_count()))
 	review.press_odd_job()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H5 Break Out opens the Odd Job crew",
-		legal.odd_job_window().visible, "")
-	legal.odd_job_window().hide()
+	TestFixtures.check(res, "Break Out opens the Odd Job crew",
+		legal.odd_job.visible, "")
+	legal.odd_job.hide()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H5 the pay button reads Pay Bail",
+	TestFixtures.check(res, "the pay button reads Pay Bail",
 		review.pay_button.text == ReviewDialog.PAY_BAIL_TEXT, review.pay_button.text)
 	var bail: int = review.total_due()
 	var purse: int = GameState.bank_notes
 	review.press_pay()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H5 Pay Bail asks for a confirm", legal.confirm().visible, "")
-	legal.confirm().press(legal.confirm().button_count() - 1)
+	TestFixtures.check(res, "Pay Bail asks for a confirm", legal.confirm_dialog.visible, "")
+	legal.confirm_dialog.press(legal.confirm_dialog.button_count() - 1)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H5 the bail is paid out of the bank",
+	TestFixtures.check(res, "the bail is paid out of the bank",
 		GameState.bank_notes == purse - bail, str(purse - GameState.bank_notes))
 	legal.press_tab(&"bail")
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H5 the released merc leaves the custody list",
-		legal.bailout_page().row_for(CAPTURE_UNREAD) == null, "")
+	TestFixtures.check(res, "the released merc leaves the custody list",
+		legal.bailout.row_for(CAPTURE_UNREAD) == null, "")
 	hud.popup().close()
 	await _drop(host, hud)
 
 
-#H6 "Promotions builder: name field opens keyboard (64 max); groups collapse/expand with counts;
+#Promotions builder: name field opens keyboard (64 max); groups collapse/expand with counts;
 #locked traits show lock buttons; Direct Sale disabled on Job Ads; guild difficulty half-stars
 #with contract colors; Contract Type / Locations boxes scroll independently, no page scroll;
-#no-permit locations greyed. Launch deducts cost."
-static func _case_h06_builder(res: Dictionary, host: Node) -> void:
-	_fresh(BUILD_ENT)
+#no-permit locations greyed. Launch deducts cost.
+static func _case_builder(res: Dictionary, host: Node) -> void:
+	_fresh(GuiFixtures.FULL_ENT)
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
 	var promo: PromotionsViewer = hud.open_viewer(PROMO_KEY) as PromotionsViewer
@@ -613,42 +598,42 @@ static func _case_h06_builder(res: Dictionary, host: Node) -> void:
 	promo.press_new()
 	await TestFixtures.frames(host, 2)
 	var builder: CampaignBuilder = promo.builder()
-	TestFixtures.check(res, "H6 New opens the builder on Job Ads",
+	TestFixtures.check(res, "New opens the builder on Job Ads",
 		builder.is_open() and builder.mode() == CampaignData.MODE_JOB, builder.mode())
 	builder.press_name()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H6 the name field opens the on screen keyboard", builder.naming(), "")
+	TestFixtures.check(res, "the name field opens the on screen keyboard", builder.naming(), "")
 	builder.name_dialog.press_cancel()
 	await TestFixtures.frames(host, 2)
 	builder.set_campaign_name("A".repeat(OVER_NAME))
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H6 the campaign name stops at 64 characters",
+	TestFixtures.check(res, "the campaign name stops at 64 characters",
 		builder.campaign_name().length() == NAME_MAX, str(builder.campaign_name().length()))
-	TestFixtures.check(res, "H6 the counter reads the cap",
+	TestFixtures.check(res, "the counter reads the cap",
 		builder.count_text() == "%d / %d" % [NAME_MAX, NAME_MAX], builder.count_text())
 	var panel: TraitFilterPanel = builder.job_panel()
 	var group: FilterGroup = panel.group_for(IDENTITY_GROUP)
 	var opened: bool = group.is_open()
 	group.toggle()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H6 a filter group collapses and expands",
+	TestFixtures.check(res, "a filter group collapses and expands",
 		group.is_open() != opened, str(group.is_open()))
 	group.toggle()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H6 the group returns to where it started",
+	TestFixtures.check(res, "the group returns to where it started",
 		group.is_open() == opened, str(group.is_open()))
-	TestFixtures.check(res, "H6 an untouched group shows no count", group.count() == 0,
+	TestFixtures.check(res, "an untouched group shows no count", group.count() == 0,
 		str(group.count()))
 	var picks: Array = [TraitFilterDefs.traditions()[0]]
 	panel.section_for("tradition").press_value(picks)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H6 the group counts the filter that narrows",
+	TestFixtures.check(res, "the group counts the filter that narrows",
 		group.count() == 1 and panel.active_in(IDENTITY_GROUP) == 1,
 		str(group.count()) + "/" + str(panel.active_in(IDENTITY_GROUP)))
 	var value_group: FilterGroup = panel.group_for(VALUE_GROUP)
 	panel.section_for("salary").press_value([TraitFilterDefs.SALARY_MIN, TraitFilterDefs.SALARY_MAX * 0.5])
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H6 a second group counts its own filter independently",
+	TestFixtures.check(res, "a second group counts its own filter independently",
 		value_group.count() == 1 and panel.active_in(VALUE_GROUP) == 1 and group.count() == 1,
 		str(value_group.count()) + "/" + str(group.count()))
 	var locks: int = 0
@@ -656,85 +641,87 @@ static func _case_h06_builder(res: Dictionary, host: Node) -> void:
 		var section: FilterSection = panel.section_for(key)
 		if section != null and section.is_locked() and section.section_lock() != null:
 			locks += 1
-	TestFixtures.check(res, "H6 every locked trait shows a lock button",
+	TestFixtures.check(res, "every locked trait shows a lock button",
 		locks == LOCKED_TRAITS.size(), str(locks))
 	var direct: TypeRow = builder.type_row(&"direct")
-	TestFixtures.check(res, "H6 Direct Sale is disabled on Job Ads",
+	TestFixtures.check(res, "Direct Sale is disabled on Job Ads",
 		direct.is_blocked() and not direct.is_pickable(), "")
-	TestFixtures.check(res, "H6 Direct Sale says why it is disabled",
+	TestFixtures.check(res, "Direct Sale says why it is disabled",
 		direct.tooltip_text == TypeRow.BLOCKED_TIP, direct.tooltip_text)
 	var was: StringName = builder.type_key()
 	builder.pick_type(&"direct")
-	TestFixtures.check(res, "H6 pressing Direct Sale on Job Ads changes nothing",
+	TestFixtures.check(res, "pressing Direct Sale on Job Ads changes nothing",
 		builder.type_key() == was, String(builder.type_key()))
 	builder.pick_type(&"flyers")
 	builder.set_campaign_name("Bill Run")
 	await TestFixtures.frames(host, 2)
 	var cost: int = builder.cost()
 	var purse: int = GameState.bank_notes
-	TestFixtures.check(res, "H6 the campaign is ready to launch", builder.launch_enabled(),
+	TestFixtures.check(res, "the campaign is ready to launch", builder.launch_enabled(),
 		builder.reason_text())
 	builder.press_launch()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H6 Launch deducts the cost",
+	TestFixtures.check(res, "Launch deducts the cost",
 		GameState.bank_notes == purse - cost, str(purse - GameState.bank_notes))
 	promo.open_tab(PromotionsViewer.PROMO_KEY)
 	await TestFixtures.frames(host, 2)
 	SubscriptionManager.set_entitlements({"gpMinDifficulty": 1, "gpMaxDifficulty": 1,
 		"gpContractType": 1})
+	LegalManager.permits[PERMIT_LOC] = {"ops": true, "tele": false}
 	promo.press_new()
 	await TestFixtures.frames(host, 2)
 	var guild: GuildTargeting = builder.guild_panel()
 	var diff_section: FilterSection = guild.section_for(GuildTargeting.DIFF_KEY)
 	var stars: StarRangePicker = diff_section.star_picker()
-	TestFixtures.check(res, "H6 the difficulty rows draw 32 px stars in the top column",
+	TestFixtures.check(res, "the difficulty rows draw 32 px stars in the top column",
 		diff_section.star_scale == GuildTargeting.DIFF_STAR_SCALE and stars.star_scale == 2,
 		"section %d picker %d" % [diff_section.star_scale, stars.star_scale])
 	stars.press_star(StarRangePicker.ROW_MIN, 2.5)
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "H6 the difficulty picker takes half stars",
+	TestFixtures.check(res, "the difficulty picker takes half stars",
 		is_equal_approx(stars.row_value(StarRangePicker.ROW_MIN), 2.5),
 		str(stars.row_value(StarRangePicker.ROW_MIN)))
-	TestFixtures.check(res, "H6 the half star carries the contract colour",
+	TestFixtures.check(res, "the half star carries the contract colour",
 		stars.row_color(StarRangePicker.ROW_MIN).is_equal_approx(Icons.star_color(2.5, false)),
 		str(stars.row_color(StarRangePicker.ROW_MIN)))
 	var type_box: Array[ScrollContainer] = _scrolls_in(guild.section_for(GuildTargeting.TYPE_KEY))
 	var loc_box: Array[ScrollContainer] = _scrolls_in(guild.section_for(GuildTargeting.LOC_KEY))
-	TestFixtures.check(res, "H6 Contract Type and Locations each own one scroll box",
+	TestFixtures.check(res, "Contract Type and Locations each own one scroll box",
 		type_box.size() == 1 and loc_box.size() == 1 and type_box[0] != loc_box[0],
 		str(type_box.size()) + "/" + str(loc_box.size()))
-	TestFixtures.check(res, "H6 the page behind the two boxes never scrolls",
+	TestFixtures.check(res, "the page behind the two boxes never scrolls",
 		_scroll_above(guild, builder) == null, "")
-	TestFixtures.check(res, "H6 a location with an Operations Permit is pickable",
-		not guild.tile_for(GuildTargeting.LOC_KEY, HOME_LOC).is_blocked(), "")
+	TestFixtures.check(res, "a location with an Operations Permit is pickable",
+		LegalManager.has_permit(PERMIT_LOC, &"ops") and not LegalManager.has_permit(NEAR_LOC, &"ops")
+		and not guild.tile_for(GuildTargeting.LOC_KEY, PERMIT_LOC).is_blocked(), "")
 	var tile: ModuleTile = guild.tile_for(GuildTargeting.LOC_KEY, NEAR_LOC)
-	TestFixtures.check(res, "H6 a location with no permit is greyed and unpickable",
+	TestFixtures.check(res, "a location with no permit is greyed and unpickable",
 		tile.is_blocked() and tile.modulate.a < 1.0, str(tile.modulate.a))
 	builder.press_close()
 	hud.popup().close()
 	await _drop(host, hud)
 
 
-#H7 "Finance > Hiring: tab dot while unseen applicants; filters (incl. Walk-In) and sort dropdown
+#Finance > Hiring: tab dot while unseen applicants; filters (incl. Walk-In) and sort dropdown
 #work; View opens applicant Merc Viewer with Coaching/Salary/Metrics greyed; Offer at asking ->
 #confirm -> hired (+1 opinion, slot used); below asking -> counter-offer with odds + crew; no free
-#slot -> Offer disabled."
-static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
+#slot -> Offer disabled.
+static func _case_hiring(res: Dictionary, host: Node) -> void:
 	_fresh()
-	GuiHiringTests._lay_board()
+	GuiHiringTests.lay_board()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
 	var finance: FinanceViewer = hud.open_viewer(&"finance") as FinanceViewer
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 the Hiring tab shows a dot while an applicant is unseen",
+	TestFixtures.check(res, "the Hiring tab shows a dot while an applicant is unseen",
 		finance.has_dot(FinanceViewer.HIRING_KEY), "")
 	finance.press_tab(FinanceViewer.HIRING_KEY)
 	await TestFixtures.frames(host, 2)
 	var page: HiringTab = finance.page(FinanceViewer.HIRING_KEY) as HiringTab
 	var total: int = page.total_count()
-	TestFixtures.check(res, "H7 the unfiltered list holds every applicant",
+	TestFixtures.check(res, "the unfiltered list holds every applicant",
 		total > 0 and page.shown_count() == total, str(page.shown_count()) + "/" + str(total))
-	TestFixtures.check(res, "H7 the count line reads shown of total",
+	TestFixtures.check(res, "the count line reads shown of total",
 		page.count_text() == COUNT_FMT_TEXT % [total, total], page.count_text())
 	var walk_ids: Array[int] = []
 	for a: ApplicantData in PromotionsManager.applicants:
@@ -742,23 +729,23 @@ static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
 			walk_ids.append(a.id)
 	page.filter_panel().press_value("from", [ApplicantData.WALK_IN])
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 the Walk-In filter leaves the walk-in applicants",
-		same_set(page.card_ids(), walk_ids),
+	TestFixtures.check(res, "the Walk-In filter leaves the walk-in applicants",
+		GuiFixtures.same_set(page.card_ids(), walk_ids),
 		str(page.card_ids().size()) + "/" + str(walk_ids.size()))
 	page.press_clear()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 Clear brings the whole list back",
+	TestFixtures.check(res, "Clear brings the whole list back",
 		page.shown_count() == total, str(page.shown_count()))
 	page.set_sort(&"salary")
 	page.set_descending(false)
 	await TestFixtures.frames(host, 2)
 	var rising: bool = _asks_ordered(page.card_ids(), true)
-	TestFixtures.check(res, "H7 the sort dropdown follows the salary sort",
+	TestFixtures.check(res, "the sort dropdown follows the salary sort",
 		page.sort_dropdown().selected == &"salary", String(page.sort_dropdown().selected))
 	page.set_descending(true)
 	await TestFixtures.frames(host, 2)
 	var falling: bool = _asks_ordered(page.card_ids(), false)
-	TestFixtures.check(res, "H7 the salary sort orders the list both ways", rising and falling,
+	TestFixtures.check(res, "the salary sort orders the list both ways", rising and falling,
 		str(rising) + "/" + str(falling))
 	page.set_sort(&"fit")
 	page.set_descending(true)
@@ -767,17 +754,17 @@ static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
 	page.press_view(first)
 	await TestFixtures.frames(host, 2)
 	var popup: ViewerPopup = page.applicant_popup()
-	TestFixtures.check(res, "H7 View opens the applicant popup",
+	TestFixtures.check(res, "View opens the applicant popup",
 		popup != null and popup.is_open(), "")
 	var merc: MercViewer = popup.current() as MercViewer
-	TestFixtures.check(res, "H7 the popup is the Merc Viewer in applicant mode",
+	TestFixtures.check(res, "the popup is the Merc Viewer in applicant mode",
 		merc != null and merc.applicant_mode(), str(merc))
-	TestFixtures.check(res, "H7 Coaching is greyed for an applicant",
+	TestFixtures.check(res, "Coaching is greyed for an applicant",
 		merc.overview().coaching_box().greyed, "")
-	TestFixtures.check(res, "H7 Salary is greyed for an applicant",
+	TestFixtures.check(res, "Salary is greyed for an applicant",
 		_is_greyed(merc.header.salary_chip().modulate),
 		str(merc.header.salary_chip().modulate))
-	TestFixtures.check(res, "H7 Metrics is greyed for an applicant",
+	TestFixtures.check(res, "Metrics is greyed for an applicant",
 		_is_greyed(merc.tabs()[MercViewer.TAB_METRICS].modulate),
 		str(merc.tabs()[MercViewer.TAB_METRICS].modulate))
 	popup.close()
@@ -786,17 +773,17 @@ static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
 	page.press_offer(first)
 	await TestFixtures.frames(host, 2)
 	var offer: HireOfferDialog = page.offer_dialog()
-	TestFixtures.check(res, "H7 the offer opens at the asking salary",
+	TestFixtures.check(res, "the offer opens at the asking salary",
 		offer.is_open() and offer.amount() == ask and not offer.is_counter(), str(offer.amount()))
 	offer.set_amount(maxi(1, roundi(float(ask) * 0.6)))
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 below asking the offer becomes a counter offer",
+	TestFixtures.check(res, "below asking the offer becomes a counter offer",
 		offer.is_counter() and offer.action_text() == HireOfferDialog.ACTION_COUNTER,
 		offer.action_text())
-	TestFixtures.check(res, "H7 the counter offer shows its odds",
+	TestFixtures.check(res, "the counter offer shows its odds",
 		offer.odds() == PromotionsManager.counter_odds(first, offer.amount(), offer.team()),
 		str(offer.odds()))
-	TestFixtures.check(res, "H7 the counter offer carries its crew",
+	TestFixtures.check(res, "the counter offer carries its crew",
 		offer.crew() != null and not offer.crew_locked(), "")
 	offer.set_amount(ask)
 	await TestFixtures.frames(host, 2)
@@ -808,16 +795,16 @@ static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
 	var roster: int = GameState.mercs.size()
 	offer.press_action()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 an offer at the asking salary asks for a confirm",
+	TestFixtures.check(res, "an offer at the asking salary asks for a confirm",
 		page.confirm_dialog().visible, "")
 	page.confirm_dialog().press(page.confirm_dialog().button_count() - 1)
 	await TestFixtures.frames(host, 2)
 	PromotionsManager.applicant_hired.disconnect(catcher)
-	TestFixtures.check(res, "H7 the confirm hires the applicant",
+	TestFixtures.check(res, "the confirm hires the applicant",
 		GameState.mercs.size() == roster + 1, str(GameState.mercs.size() - roster))
-	TestFixtures.check(res, "H7 the hire lifts the guild opinion by one",
+	TestFixtures.check(res, "the hire lifts the guild opinion by one",
 		deltas.size() == 1 and deltas[0] == 1, str(deltas))
-	TestFixtures.check(res, "H7 the hire uses one merc slot",
+	TestFixtures.check(res, "the hire uses one merc slot",
 		PromotionsManager.free_slots() == slots - 1, str(PromotionsManager.free_slots()))
 	var guard: int = 0
 	while PromotionsManager.free_slots() > 0 and not GameState.mercs.is_empty() and guard < 200:
@@ -826,23 +813,15 @@ static func _case_h07_hiring(res: Dictionary, host: Node) -> void:
 	page.refresh()
 	await TestFixtures.frames(host, 2)
 	var next_id: int = page.card_ids()[0]
-	TestFixtures.check(res, "H7 with no free slot the card names the block",
+	TestFixtures.check(res, "with no free slot the card names the block",
 		page.card_of(next_id).offer_block() == BLOCK_SLOTS_TEXT,
 		page.card_of(next_id).offer_block())
 	page.press_offer(next_id)
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H7 with no free slot Offer opens nothing",
+	TestFixtures.check(res, "with no free slot Offer opens nothing",
 		not page.offer_dialog().is_open(), "")
 	hud.popup().close()
 	await _drop(host, hud)
-
-
-#True when both lists hold the same applicant ids, in any order.
-static func same_set(left: Array[int], right: Array[int]) -> bool:
-	for id: int in left:
-		if not right.has(id):
-			return false
-	return left.size() == right.size()
 
 
 #True when the asking salaries of these applicants rise (or fall) from the first card to the last.
@@ -858,8 +837,8 @@ static func _asks_ordered(ids: Array[int], rising: bool) -> bool:
 	return ids.size() > 1
 
 
-#H8 "Finance > Request a Loan: Odd Jobs tier caps envoy slots; 0 -> locked Add Merc."
-static func _case_h08_loan(res: Dictionary, host: Node) -> void:
+#Finance > Request a Loan: Odd Jobs tier caps envoy slots; 0 -> locked Add Merc.
+static func _case_crew_locks(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var free_need: int = ODD_JOBS_TOP_TIER + 1
 	TestFixtures.add_mercs(free_need - GuiManagerTests.idle_uids(free_need, true).size())
@@ -873,27 +852,27 @@ static func _case_h08_loan(res: Dictionary, host: Node) -> void:
 	loans.press_request()
 	await TestFixtures.frames(host, 2)
 	var window: LoanRequestWindow = loans.request_window()
-	TestFixtures.check(res, "H8 an open crew is not locked",
+	TestFixtures.check(res, "an open crew is not locked",
 		not window.locked_crew() and not window.crew().locked, "")
-	TestFixtures.check(res, "H8 an open crew hides the lock",
+	TestFixtures.check(res, "an open crew hides the lock",
 		not window.crew().send_panel.lock.is_visible_in_tree(), "")
 	for tier: int in [ODD_JOBS_MID_TIER, ODD_JOBS_TOP_TIER]:
 		SubscriptionManager.set_entitlements({"oddJobs": tier})
 		loans.press_request()
 		await TestFixtures.frames(host, 2)
-		TestFixtures.check(res, "H8 Odd Jobs tier %d sets the envoy cap" % [tier],
+		TestFixtures.check(res, "Odd Jobs tier %d sets the envoy cap" % [tier],
 			window.odd_job_cap() == tier, str(window.odd_job_cap()))
-		TestFixtures.check(res, "H8 Odd Jobs tier %d opens that many crew slots" % [tier],
+		TestFixtures.check(res, "Odd Jobs tier %d opens that many crew slots" % [tier],
 			window.crew().max_mercs == tier, str(window.crew().max_mercs))
 		var envoys: Array[int] = GuiManagerTests.idle_uids(tier + 1, true)
-		TestFixtures.check(res, "H8 tier %d has more free mercs than the envoy cap" % [tier],
+		TestFixtures.check(res, "tier %d has more free mercs than the envoy cap" % [tier],
 			envoys.size() == tier + 1, str(envoys.size()))
 		for uid: int in envoys:
 			window.crew().add_merc(uid)
 		await TestFixtures.frames(host, 2)
-		TestFixtures.check(res, "H8 tier %d caps the envoys taken" % [tier],
+		TestFixtures.check(res, "tier %d caps the envoys taken" % [tier],
 			window.crew().team.size() == tier, str(window.crew().team.size()))
-		TestFixtures.check(res, "H8 tier %d shows one slot per envoy" % [tier],
+		TestFixtures.check(res, "tier %d shows one slot per envoy" % [tier],
 			window.crew().send_panel.slot_count() == tier,
 			str(window.crew().send_panel.slot_count()))
 	window.press_cancel()
@@ -901,16 +880,16 @@ static func _case_h08_loan(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.set_entitlements({"oddJobs": 0})
 	loans.press_request()
 	await TestFixtures.frames(host, 2)
-	TestFixtures.check(res, "H8 Odd Jobs tier 0 locks the envoy crew",
+	TestFixtures.check(res, "Odd Jobs tier 0 locks the envoy crew",
 		window.odd_job_cap() == 0 and window.locked_crew(), str(window.odd_job_cap()))
 	var lock: FeatureLock = window.crew().send_panel.lock
-	TestFixtures.check(res, "H8 the locked slot reads Add Merc",
+	TestFixtures.check(res, "the locked slot reads Add Merc",
 		lock.visible and lock.label == ADD_MERC_TEXT, lock.label)
-	TestFixtures.check(res, "H8 the locked slot is 150 by 40",
+	TestFixtures.check(res, "the locked slot is 150 by 40",
 		is_equal_approx(lock.custom_minimum_size.x, ADD_MERC_SIZE.x)
 		and is_equal_approx(lock.height, ADD_MERC_SIZE.y),
 		str(lock.custom_minimum_size.x) + "x" + str(lock.height))
-	TestFixtures.check(res, "H8 no envoy slot stands beside the lock",
+	TestFixtures.check(res, "no envoy slot stands beside the lock",
 		not window.crew().send_panel.slots_row.visible, "")
 	var take_lock: FeatureLock = _lock_in(window.crew().send_panel, ADD_MERC_TEXT)
 	if take_lock != null:
@@ -918,7 +897,7 @@ static func _case_h08_loan(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	var take_dialog: FeatureLockDialog = _lock_dialog_of(take_lock)
 	var target: Dictionary = GuiHudTests.press_take_me_there(take_dialog)
-	TestFixtures.check(res, "H8 Take Me There sends the Odd Jobs upgrade",
+	TestFixtures.check(res, "Take Me There sends the Odd Jobs upgrade",
 		String(target.get("upgrade", "")) == ODD_JOBS_UPGRADE, str(target))
 	if take_dialog != null:
 		take_dialog.press_close()
@@ -927,10 +906,10 @@ static func _case_h08_loan(res: Dictionary, host: Node) -> void:
 	await _drop(host, hud)
 
 
-#H9 "Customize: first open shows Base + all categories; Limits (up) / Promotions / Bazaar (down)
+#Customize: first open shows Base + all categories; Limits (up) / Promotions / Bazaar (down)
 #share one column; Legal/Less Legal/Insights hang from the two bottom branches; every merge leg
-#fades only on its last segment; Aptitude has two parallel exits."
-static func _case_h09_customize(res: Dictionary, host: Node) -> void:
+#fades only on its last segment; Aptitude has two parallel exits.
+static func _case_customize(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
@@ -939,19 +918,19 @@ static func _case_h09_customize(res: Dictionary, host: Node) -> void:
 	mercday.open_tab(SubscriptionViewer.CUSTOMIZE_TAB)
 	await TestFixtures.frames(host, 2)
 	var page: CustomizePage = mercday.customize_page()
-	TestFixtures.check(res, "H9 Customize is open on an Enterprise plan", not page.is_locked(), "")
-	TestFixtures.check(res, "H9 the page carries the tree", page.has_tree(), "")
+	TestFixtures.check(res, "Customize is open on an Enterprise plan", not page.is_locked(), "")
+	TestFixtures.check(res, "the page carries the tree", page.has_tree(), "")
 	var tree: SkillTree = page.tree_node() as SkillTree
 	var canvas: TreeCanvas = tree.canvas()
 	var home: Vector2 = TreeLayout.clamp_pan(TreeLayout.home_pan(tree.view()), tree.view())
-	TestFixtures.check(res, "H9 the first open centres Base and every category in the frame",
+	TestFixtures.check(res, "the first open centres Base and every category in the frame",
 		tree.view() == tree.size and (tree.pan() - home).length() <= SLACK,
 		str(tree.pan()) + " vs " + str(home) + " view " + str(tree.view()) + " size " + str(tree.size))
-	TestFixtures.check(res, "H9 the home view holds the Base block",
+	TestFixtures.check(res, "the home view holds the Base block",
 		canvas.block("base") != null and canvas.block("base").visible, "")
 	var frame: Rect2 = Rect2(Vector2.ZERO, tree.view())
 	var lift: Vector2 = tree.pan() + Vector2(0.0, TreeLayout.OY)
-	TestFixtures.check(res, "H9 the first open frames the Base block",
+	TestFixtures.check(res, "the first open frames the Base block",
 		frame.has_point(TreeLayout.block_center("base") + lift),
 		str(TreeLayout.block_center("base") + lift))
 	var pad: float = maxf(0.0, (H9_FULL_VIEW - tree.view().y) / 2.0)
@@ -967,37 +946,37 @@ static func _case_h09_customize(res: Dictionary, host: Node) -> void:
 		var cx: float = (TreeLayout.cat_center(cat) + lift).x
 		if cx >= 0.0 and cx <= tree.view().x:
 			across += 1
-	TestFixtures.check(res, "H9 the home view holds every category box",
+	TestFixtures.check(res, "the home view holds every category box",
 		boxes == TreeLayout.cat_ids().size(), str(boxes) + "/" + str(TreeLayout.cat_ids().size()))
-	TestFixtures.check(res, "H9 the first open holds the centre of every category box",
+	TestFixtures.check(res, "the first open holds the centre of every category box",
 		framed == TreeLayout.cat_ids().size(),
 		str(framed) + "/" + str(TreeLayout.cat_ids().size()))
-	TestFixtures.check(res, "H9 every category centre is inside the frame from side to side",
+	TestFixtures.check(res, "every category centre is inside the frame from side to side",
 		across == TreeLayout.cat_ids().size(),
 		str(across) + "/" + str(TreeLayout.cat_ids().size()))
 	var column: Array[float] = []
 	for cat: String in LEFT_COLUMN:
 		column.append(TreeLayout.cat_center(cat).x)
-	TestFixtures.check(res, "H9 Limits, Promotions and Bazaar share one column",
+	TestFixtures.check(res, "Limits, Promotions and Bazaar share one column",
 		is_equal_approx(column[0], column[1]) and is_equal_approx(column[1], column[2]),
 		str(column))
-	TestFixtures.check(res, "H9 Limits sits above Promotions and Bazaar below it",
+	TestFixtures.check(res, "Limits sits above Promotions and Bazaar below it",
 		TreeLayout.cat_center(LEFT_COLUMN[0]).y < TreeLayout.cat_center(LEFT_COLUMN[1]).y
 		and TreeLayout.cat_center(LEFT_COLUMN[1]).y < TreeLayout.cat_center(LEFT_COLUMN[2]).y, "")
 	var bottom: Array[float] = []
 	for cat: String in BOTTOM_LEFT:
 		bottom.append(TreeLayout.cat_center(cat).y)
 	bottom.append(TreeLayout.cat_center(BOTTOM_RIGHT).y)
-	TestFixtures.check(res, "H9 Legal, Less Legal and Insights stand on one bottom row",
+	TestFixtures.check(res, "Legal, Less Legal and Insights stand on one bottom row",
 		is_equal_approx(bottom[0], bottom[1]) and is_equal_approx(bottom[1], bottom[2]),
 		str(bottom))
-	TestFixtures.check(res, "H9 the bottom row hangs below the base row",
+	TestFixtures.check(res, "the bottom row hangs below the base row",
 		bottom[0] > TreeLayout.cat_center("testing").y, str(bottom[0]))
-	TestFixtures.check(res, "H9 the two bottom branches carry the three boxes apart",
+	TestFixtures.check(res, "the two bottom branches carry the three boxes apart",
 		TreeLayout.cat_center(BOTTOM_LEFT[0]).x < TreeLayout.cat_center(BOTTOM_LEFT[1]).x
 		and TreeLayout.cat_center(BOTTOM_LEFT[1]).x < TreeLayout.cat_center(BOTTOM_RIGHT).x, "")
 	var lines: Array[Dictionary] = canvas.connectors()
-	TestFixtures.check(res, "H9 the tree draws its connectors", not lines.is_empty(),
+	TestFixtures.check(res, "the tree draws its connectors", not lines.is_empty(),
 		str(lines.size()))
 	var box: Rect2 = TreeLayout.block_rect("aptitude")
 	var right: float = box.position.x + box.size.x
@@ -1011,7 +990,7 @@ static func _case_h09_customize(res: Dictionary, host: Node) -> void:
 			continue
 		exits.append(pts[0].y)
 	exits.sort()
-	TestFixtures.check(res, "H9 Aptitude leaves by two parallel exits",
+	TestFixtures.check(res, "Aptitude leaves by two parallel exits",
 		exits.size() == 2 and absf(exits[0] - (middle - APTITUDE_DY)) <= SLACK
 		and absf(exits[1] - (middle + APTITUDE_DY)) <= SLACK, str(exits))
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, FADE_TIERS)
@@ -1021,13 +1000,13 @@ static func _case_h09_customize(res: Dictionary, host: Node) -> void:
 	for line: Dictionary in half:
 		if not (line["color_a"] as Color).is_equal_approx(line["color_b"] as Color):
 			faded.append(line)
-	TestFixtures.check(res, "H9 a merge leg ends in the merged colour", not faded.is_empty(),
+	TestFixtures.check(res, "a merge leg ends in the merged colour", not faded.is_empty(),
 		str(faded.size()))
 	var carried: int = 0
 	for line: Dictionary in faded:
 		if _merge_follows(half, line):
 			carried += 1
-	TestFixtures.check(res, "H9 a leg fades only where it merges",
+	TestFixtures.check(res, "a leg fades only where it merges",
 		carried == faded.size(), str(carried) + "/" + str(faded.size()))
 	hud.popup().close()
 	await _drop(host, hud)

@@ -3,7 +3,6 @@ class_name RescueTests
 #The rescue battle: the attach, stealth, the chest, the gate, the exit, the outcome and the contract.
 
 
-const CREW := "Bandit Leader, Bandit Melee, Bandit Ranged"
 const DEEP_D := 3.0
 const SEED_TRIES := 12
 
@@ -19,18 +18,8 @@ class RescueFx extends RefCounted:
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	ContractResourceBuilder.build_all()
-	var config: ContractConfig = ContractLibrary.config()
-	var saved_mode: String = config.rescue_mode
-	var saved_level: int = MercGenerator.forced_level
-	var saved_logs: bool = EncounterLogger.suppressed
-	var saved_policy: String = RescueTactics.policy
-	var saved_withdraw: bool = RescueTactics.withdraw_enabled
-	var saved_melee: String = RescueTactics.melee_rule
-	var saved_careful: bool = RescueTactics.careful
-	var saved_caged: bool = RescueTactics.caged_wounded_leave
-	var saved_shelter: bool = RescueTactics.shelter_los
-	var saved_tune: Dictionary = RescueTune.tune.duplicate()
-	config.rescue_mode = "auto"
+	var kept: Dictionary = RescueFixtures.save_globals()
+	ContractLibrary.config().rescue_mode = "auto"
 	MercPool.clear()
 	RescueContractBuilder.pending_records.clear()
 	CheckSystem.forced_rolls.clear()
@@ -74,7 +63,7 @@ static func run() -> bool:
 	var post_fx: RescueFx = _fixture(151, RescueSystem.MODE_COMBAT, 3, 2, 5)
 	_case_postures(res, post_fx)
 	_case_captive_postures(res, post_fx)
-	_case_shelter_v2(res, _fixture(181, RescueSystem.MODE_COMBAT, 3, 2, 5))
+	_case_shelter_sight(res, _fixture(181, RescueSystem.MODE_COMBAT, 3, 2, 5))
 	_case_redirect(res, post_fx)
 	_case_leaving(res, post_fx)
 	_case_battle_continues(res, _fixture(161, RescueSystem.MODE_COMBAT, 2, 2, 5))
@@ -84,37 +73,19 @@ static func run() -> bool:
 	_case_ambush_abort(res, _fixture(201, RescueSystem.MODE_STEALTH, 3, 3, 5))
 	_case_untargetable(res, _fixture(211, RescueSystem.MODE_COMBAT, 3, 2, 5))
 	_case_tune(res, _fixture(221, RescueSystem.MODE_COMBAT, 3, 3, 5))
+	LifepathTally.clear()
+	_case_role_kills(res, _fixture(141, RescueSystem.MODE_COMBAT, 3, 3, 5))
 	MercPool.clear()
 	RescueContractBuilder.pending_records.clear()
 	CheckSystem.forced_rolls.clear()
-	MercGenerator.forced_level = saved_level
-	EncounterLogger.suppressed = saved_logs
-	config.rescue_mode = saved_mode
-	RescueTactics.policy = saved_policy
-	RescueTactics.withdraw_enabled = saved_withdraw
-	RescueTactics.melee_rule = saved_melee
-	RescueTactics.careful = saved_careful
-	RescueTactics.caged_wounded_leave = saved_caged
-	RescueTactics.shelter_los = saved_shelter
-	RescueTune.tune = saved_tune
+	RescueFixtures.restore_globals(kept)
 	randomize()
 	return TestFixtures.summarize(res, "RESCUE")
 
 
-static func leveled_party(level: int, n: int, start: int) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
-	MercGenerator.forced_level = level
-	for i: int in range(n):
-		var merc: MercenaryData = MercGenerator.generate(start + i)
-		if merc != null:
-			out.append(merc)
-	MercGenerator.forced_level = -1
-	return out
-
-
 static func _enemies(n: int, level: int, party: Array[MercenaryData]) -> Array[MercenaryData]:
 	var req := OpponentRequest.new()
-	req.source = CREW
+	req.source = RescueFixtures.CREW
 	req.count = n
 	req.fixed_level = level
 	req.party = party
@@ -141,7 +112,7 @@ static func _dungeon_field(seed_i: int, d: float, size_b: int, min_blocks: int =
 	ctx.team_size_a = 5
 	ctx.team_size_b = size_b
 	ctx.min_cell_blocks = min_blocks
-	return BattlefieldArea.generate_random(null, ctx, "Dungeon")
+	return MapFactory.generate_random(null, ctx, "Dungeon")
 
 
 static func _cell_rooms(field: BattlefieldArea) -> Array[Dictionary]:
@@ -154,27 +125,14 @@ static func _cell_rooms(field: BattlefieldArea) -> Array[Dictionary]:
 	return out
 
 
-static func rescue_state(party: Array[MercenaryData], captive: MercenaryData,
-		enemies: Array[MercenaryData], field: BattlefieldArea, mode: String,
-		d: float = DEEP_D) -> BattleState:
-	var side_a: Array[MercenaryData] = []
-	side_a.assign(party)
-	side_a.append(captive)
-	var side_b: Array[MercenaryData] = []
-	side_b.assign(enemies)
-	var state: BattleState = BattleState.create(side_a, side_b, field)
-	RescueSetup.attach(state, captive, mode, d)
-	return state
-
-
 #One attached rescue battle; null when no dungeon has a cell.
 static func _fixture(seed_i: int, mode: String, party_n: int, enemy_n: int, level: int) -> RescueFx:
 	TestFixtures.reset_generator_rolls()
 	var field: BattlefieldArea = _dungeon(seed_i, DEEP_D, enemy_n)
 	if field == null:
 		return null
-	var party: Array[MercenaryData] = leveled_party(level, party_n, 0)
-	var held: Array[MercenaryData] = leveled_party(level, 1, party_n)
+	var party: Array[MercenaryData] = RescueFixtures.leveled_party(level, party_n, 0)
+	var held: Array[MercenaryData] = RescueFixtures.leveled_party(level, 1, party_n)
 	var foes: Array[MercenaryData] = _enemies(enemy_n, level, party)
 	if party.size() < party_n or held.is_empty() or foes.is_empty():
 		return null
@@ -183,7 +141,7 @@ static func _fixture(seed_i: int, mode: String, party_n: int, enemy_n: int, leve
 	fx.party = party
 	fx.captive = held[0]
 	fx.enemies = foes
-	fx.state = rescue_state(party, held[0], foes, field, mode)
+	fx.state = RescueFixtures.rescue_state(party, held[0], foes, field, mode, DEEP_D)
 	return fx
 
 
@@ -229,7 +187,7 @@ static func _stat_block(merc: MercenaryData, dex: int, cog: int, luck: float) ->
 static func _geared_merc(start: int) -> MercenaryData:
 	var last: MercenaryData = null
 	for i: int in range(8):
-		var mercs: Array[MercenaryData] = leveled_party(5, 1, start + i)
+		var mercs: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, start + i)
 		if mercs.is_empty():
 			continue
 		last = mercs[0]
@@ -302,20 +260,6 @@ static func _entries_of(entries: Array, kind: String) -> int:
 	return total
 
 
-static func _line_with(lines: Array[String], prefix: String) -> bool:
-	for line: String in lines:
-		if line.begins_with(prefix):
-			return true
-	return false
-
-
-static func _line_holding(lines: Array[String], text: String) -> bool:
-	for line: String in lines:
-		if line.contains(text):
-			return true
-	return false
-
-
 #Unlocks the gate, stands the picker beside it and lets the rescue turn open the cell.
 static func free_captive(fx: RescueFx) -> bool:
 	var state: BattleState = fx.state
@@ -372,8 +316,8 @@ static func _case_attach(res: Dictionary, fx: RescueFx) -> void:
 			captive.ammo_inventory.size(), captive.inventory.size()])
 	var lines: Array[String] = state.pre_battle_lines
 	TestFixtures.check(res, "the attach reports the cell, the gate and the exit",
-		_line_with(lines, "RESCUE:") and _line_with(lines, "CAPTIVE:")
-		and _line_with(lines, "GATE:") and _line_with(lines, "EXIT:"),
+		TestFixtures.count_lines(lines, "RESCUE:", true) > 0 and TestFixtures.count_lines(lines, "CAPTIVE:", true) > 0
+		and TestFixtures.count_lines(lines, "GATE:", true) > 0 and TestFixtures.count_lines(lines, "EXIT:", true) > 0,
 		"%d pre battle line(s)" % lines.size())
 
 
@@ -575,7 +519,7 @@ static func _case_pick_lock(res: Dictionary, fx: RescueFx) -> void:
 	TestFixtures.check(res, "a captor's key never opens the captive's gate",
 		not keyed and DungeonLocks.is_locked(gate)
 		and int(state.rescue.get("picks", 0)) == picks_before
-		and _line_holding(foe_lines, "locked"),
+		and TestFixtures.has_line(foe_lines, "locked"),
 		"opened %s picks %d of %d lines %d" % [str(keyed), int(state.rescue.get("picks", 0)),
 			picks_before, foe_lines.size()])
 	state.set_pos3(enemy, enemy_home)
@@ -588,7 +532,7 @@ static func _case_pick_lock(res: Dictionary, fx: RescueFx) -> void:
 
 #The pick check reads the Locksmith's tool and the Espionage knowledges.
 static func _case_pick_def(res: Dictionary) -> void:
-	var mercs: Array[MercenaryData] = leveled_party(5, 1, 110)
+	var mercs: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 110)
 	if mercs.is_empty():
 		TestFixtures.check(res, "the pick def case generates a merc", false, "no merc generated")
 		return
@@ -746,7 +690,7 @@ static func _case_loot_round_trip(res: Dictionary) -> void:
 
 static func _case_loot_interaction(res: Dictionary) -> void:
 	var donor: MercenaryData = _geared_merc(70)
-	var takers: Array[MercenaryData] = leveled_party(5, 1, 79)
+	var takers: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 79)
 	if donor == null or takers.is_empty():
 		TestFixtures.check(res, "the chest case generates mercs", false, "no merc generated")
 		return
@@ -846,9 +790,19 @@ static func _case_end_combat(res: Dictionary, fx: RescueFx) -> void:
 	for enemy: MercenaryData in fx.enemies:
 		enemy.is_dead = true
 		enemy.current_hp = 0
+	var loaded: int = _loaded_chests(fx.field)
+	var empty_chest: Dictionary = {"data": chest.get("data")}
+	fx.field.obstacles.append(empty_chest)
 	var lines: Array[String] = []
 	RescueOutcome.on_battle_end(state, lines)
+	fx.field.obstacles.erase(empty_chest)
 	var ro: Dictionary = RescueOutcome.outcome(state)
+	var loot_line: String = ""
+	for line: String in lines:
+		if line.begins_with("LOOT:"):
+			loot_line = line
+	TestFixtures.check(res, "the LOOT line counts only the chests that held items",
+		loot_line.ends_with("from %d chest(s)." % loaded), "%d loaded chest(s): %s" % [loaded, loot_line])
 	TestFixtures.check(res, "a cleared dungeon frees the captive",
 		bool(ro.get("freed", false)) and bool(ro.get("enemies_dead", false)),
 		"freed %s enemies dead %s" % [str(ro.get("freed", false)),
@@ -972,26 +926,36 @@ static func _post_guards(fx: RescueFx) -> void:
 		(state.rescue["patrol_goals"] as Dictionary).erase(enemy)
 
 
+#Every held captive plus every pooled merc, newest pool entries last.
+static func _candidates() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry: Dictionary in MercPool.captives():
+		out.append(entry)
+	for merc: MercenaryData in MercPool.list():
+		out.append(RescueContractBuilder.record_for(merc, RescueContractBuilder.KIND_FLED))
+	return out
+
+
 static func _case_pool(res: Dictionary) -> void:
 	MercPool.clear()
-	var held: Array[MercenaryData] = leveled_party(5, 1, 90)
-	var gone: Array[MercenaryData] = leveled_party(5, 1, 91)
+	var held: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 90)
+	var gone: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 91)
 	if held.is_empty() or gone.is_empty():
 		TestFixtures.check(res, "the pool case generates mercs", false, "no merc generated")
 		return
 	var captive: MercenaryData = held[0]
 	var crew: Array[MercenaryData] = _enemies(2, 3, held)
-	MercPool.add_captive(captive, "Escort", "Aerdis", "Day 1", crew, CREW)
+	MercPool.add_captive(captive, "Escort", "Aerdis", "Day 1", crew, RescueFixtures.CREW)
 	MercPool.add(gone[0])
 	var record: Dictionary = MercPool.captive_record(captive.merc_uid)
 	TestFixtures.check(res, "a captive keeps its captors and its source",
 		not record.is_empty() and (record.get("crew", []) as Array).size() == crew.size()
-		and String(record.get("crew_source", "")) == CREW,
+		and String(record.get("crew_source", "")) == RescueFixtures.CREW,
 		"crew %d source %s" % [(record.get("crew", []) as Array).size(),
 			String(record.get("crew_source", ""))])
 	var kidnapped: int = 0
 	var fled: int = 0
-	for entry: Dictionary in RescueContractBuilder.candidates():
+	for entry: Dictionary in _candidates():
 		if String(entry.get("kind", "")) == RescueContractBuilder.KIND_KIDNAPPED:
 			kidnapped += 1
 		elif String(entry.get("kind", "")) == RescueContractBuilder.KIND_FLED:
@@ -1006,7 +970,7 @@ static func _case_pool(res: Dictionary) -> void:
 
 
 static func _case_builder(res: Dictionary) -> void:
-	var mercs: Array[MercenaryData] = leveled_party(5, 1, 95)
+	var mercs: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 95)
 	if mercs.is_empty():
 		TestFixtures.check(res, "the builder case generates a merc", false, "no merc generated")
 		return
@@ -1063,8 +1027,8 @@ static func _case_contract(res: Dictionary) -> void:
 	MercPool.clear()
 	RescueContractBuilder.pending_records.clear()
 	CampaignClock.reset()
-	var team: Array[MercenaryData] = leveled_party(20, 3, 100)
-	var held: Array[MercenaryData] = leveled_party(20, 1, 103)
+	var team: Array[MercenaryData] = RescueFixtures.leveled_party(20, 3, 100)
+	var held: Array[MercenaryData] = RescueFixtures.leveled_party(20, 1, 103)
 	if team.size() < 3 or held.is_empty():
 		TestFixtures.check(res, "the contract case generates a team", false, "no merc generated")
 		return
@@ -1162,8 +1126,8 @@ static func _case_notice_scan(res: Dictionary, fx: RescueFx) -> void:
 
 
 static func _case_ally_crossing(res: Dictionary) -> void:
-	var crew: Array[MercenaryData] = leveled_party(5, 2, 200)
-	var foes: Array[MercenaryData] = leveled_party(5, 1, 210)
+	var crew: Array[MercenaryData] = RescueFixtures.leveled_party(5, 2, 200)
+	var foes: Array[MercenaryData] = RescueFixtures.leveled_party(5, 1, 210)
 	if crew.size() < 2 or foes.is_empty():
 		TestFixtures.check(res, "the crossing case generates mercs", false, "no mercs generated")
 		return
@@ -1219,18 +1183,18 @@ static func _case_door_reasons(res: Dictionary, fx: RescueFx) -> void:
 	rescue["mode"] = RescueSystem.MODE_STEALTH
 	rescue["gate_go"] = false
 	TestFixtures.check(res, "the cell is wanted before any fighting starts",
-		DungeonLocks.wanted_reason(lead, gate, gate_cell, state) == RescueDoors.CAPTIVE_CELL,
-		"reason %s" % DungeonLocks.wanted_reason(lead, gate, gate_cell, state))
+		LockRoutes.wanted_reason(lead, gate, gate_cell, state) == RescueDoors.CAPTIVE_CELL,
+		"reason %s" % LockRoutes.wanted_reason(lead, gate, gate_cell, state))
 	rescue["mode"] = RescueSystem.MODE_COMBAT
 	TestFixtures.check(res, "a gate nobody wants open is no door at all",
 		RescueDoors.reason(lead, gate, state) == RescueDoors.BLOCKED_GATE
-		and DungeonLocks.wanted_reason(lead, gate, gate_cell, state) == ""
+		and LockRoutes.wanted_reason(lead, gate, gate_cell, state) == ""
 		and RescueSystem.gate_target(lead, state) == PathTargeter.NO_CELL,
 		"reason %s" % RescueDoors.reason(lead, gate, state))
 	rescue["gate_go"] = true
 	TestFixtures.check(res, "a Go decision makes the gate the captive's cell again",
-		DungeonLocks.wanted_reason(lead, gate, gate_cell, state) == RescueDoors.CAPTIVE_CELL,
-		"reason %s" % DungeonLocks.wanted_reason(lead, gate, gate_cell, state))
+		LockRoutes.wanted_reason(lead, gate, gate_cell, state) == RescueDoors.CAPTIVE_CELL,
+		"reason %s" % LockRoutes.wanted_reason(lead, gate, gate_cell, state))
 	var far := Vector3i(-5, -5, gate_cell.z)
 	var chest_room: Dictionary = {"rect": Rect2i(chest_cell.x - 1, chest_cell.y - 1, 3, 3),
 		"floor": chest_cell.z, "name": RescueSystem.STORAGE_ROOM}
@@ -1244,8 +1208,8 @@ static func _case_door_reasons(res: Dictionary, fx: RescueFx) -> void:
 	if not RescueTactics._weapon_in_chest(state):
 		ChestLoot.add(rescue["chest_obs"], {"type": "weapon", "data": WeaponData.new()})
 	TestFixtures.check(res, "the captive wants the door that guards its own gear",
-		DungeonLocks.wanted_reason(captive, chest_door, far, state) == RescueDoors.GEAR_CHEST,
-		"reason %s" % DungeonLocks.wanted_reason(captive, chest_door, far, state))
+		LockRoutes.wanted_reason(captive, chest_door, far, state) == RescueDoors.GEAR_CHEST,
+		"reason %s" % LockRoutes.wanted_reason(captive, chest_door, far, state))
 	captive.equipped_weapon = held
 	rescue["freed"] = false
 	state.teams[0].erase(captive)
@@ -1255,25 +1219,25 @@ static func _case_door_reasons(res: Dictionary, fx: RescueFx) -> void:
 		"name": RescueSystem.FOYER_ROOM}
 	var out_door: Dictionary = _locked_door(far, out_room)
 	TestFixtures.check(res, "a merc shut inside a room wants its way out",
-		DungeonLocks.wanted_reason(lead, out_door, far, state) == DungeonLocks.REASON_WAY_OUT,
-		"reason %s" % DungeonLocks.wanted_reason(lead, out_door, far, state))
+		LockRoutes.wanted_reason(lead, out_door, far, state) == LockRoutes.REASON_WAY_OUT,
+		"reason %s" % LockRoutes.wanted_reason(lead, out_door, far, state))
 	var pen := Vector3i(own.x + 30, own.y + 30, own.z)
 	state.set_pos3(enemies[0], pen)
 	var pen_room: Dictionary = {"rect": Rect2i(pen.x - 1, pen.y - 1, 3, 3), "floor": pen.z,
 		"name": RescueSystem.FOYER_ROOM}
 	var pen_door: Dictionary = _locked_door(far, pen_room)
 	TestFixtures.check(res, "a room with an enemy in it is worth opening",
-		DungeonLocks.wanted_reason(lead, pen_door, far, state) == DungeonLocks.REASON_ENEMY_INSIDE,
-		"reason %s" % DungeonLocks.wanted_reason(lead, pen_door, far, state))
+		LockRoutes.wanted_reason(lead, pen_door, far, state) == LockRoutes.REASON_ENEMY_INSIDE,
+		"reason %s" % LockRoutes.wanted_reason(lead, pen_door, far, state))
 	var empty_room: Dictionary = {"rect": Rect2i(own.x + 60, own.y + 60, 3, 3), "floor": own.z,
 		"name": RescueSystem.FOYER_ROOM}
 	var empty_door: Dictionary = _locked_door(far, empty_room)
 	var blank_door: Dictionary = _locked_door(far)
 	TestFixtures.check(res, "an empty room is left shut and a nameless one is opened",
-		DungeonLocks.wanted_reason(lead, empty_door, far, state) == ""
-		and DungeonLocks.wanted_reason(lead, blank_door, far, state) == DungeonLocks.REASON_UNKNOWN_ROOM,
-		"empty %s blank %s" % [DungeonLocks.wanted_reason(lead, empty_door, far, state),
-			DungeonLocks.wanted_reason(lead, blank_door, far, state)])
+		LockRoutes.wanted_reason(lead, empty_door, far, state) == ""
+		and LockRoutes.wanted_reason(lead, blank_door, far, state) == LockRoutes.REASON_UNKNOWN_ROOM,
+		"empty %s blank %s" % [LockRoutes.wanted_reason(lead, empty_door, far, state),
+			LockRoutes.wanted_reason(lead, blank_door, far, state)])
 	rescue["gate_go"] = false
 
 
@@ -1425,6 +1389,58 @@ static func _case_escort(res: Dictionary, fx: RescueFx) -> void:
 	rescue["gate_go"] = false
 	rescue["escort"] = null
 
+
+#The picker and the escort each count one kill; a second escort or picker in the same fight earns no second one.
+static func _case_role_kills(res: Dictionary, fx: RescueFx) -> void:
+	if not _has_fx(res, fx, "the role kill case builds a dungeon"):
+		return
+	var state: BattleState = fx.state
+	var party: Array[MercenaryData] = fx.party
+	var rescue: Dictionary = state.rescue
+	var gate_cell: Vector3i = rescue["gate_cell"]
+	var lead: MercenaryData = RescueSystem.picker(state)
+	if gate_cell == PathTargeter.NO_CELL or lead == null or party.size() < 3 or fx.enemies.is_empty():
+		_missing(res, "the role kill case finds a gate")
+		return
+	TestFixtures.check(res, "the picker counts one kill", LifepathTally.kill_count(lead) == 1,
+		"kills %d" % LifepathTally.kill_count(lead))
+	var others: Array[MercenaryData] = []
+	for m: MercenaryData in party:
+		#A generated merc can roll 0 max HP.
+		m.current_hp = maxi(1, m.current_hp)
+		if m != lead:
+			others.append(m)
+	var lines: Array[String] = []
+	RescueTactics.policy = RescueTactics.POLICY_ALWAYS
+	(rescue["gate_obs"] as Dictionary)[DungeonLocks.LOCKED_KEY] = true
+	state.set_pos3(lead, Vector3i(gate_cell.x + 1, gate_cell.y, gate_cell.z))
+	state.set_pos3(others[0], Vector3i(gate_cell.x + 3, gate_cell.y, gate_cell.z))
+	state.set_pos3(others[1], Vector3i(gate_cell.x + 5, gate_cell.y, gate_cell.z))
+	for i: int in range(fx.enemies.size()):
+		state.set_pos3(fx.enemies[i], Vector3i(gate_cell.x - 2, gate_cell.y + i, gate_cell.z))
+	rescue["gate_eval_round"] = -1
+	RescueTactics.evaluate_gate(state, lines)
+	var first: MercenaryData = RescueTactics.escort(state)
+	state.set_pos3(others[0], Vector3i(gate_cell.x + 5, gate_cell.y, gate_cell.z))
+	state.set_pos3(others[1], Vector3i(gate_cell.x + 3, gate_cell.y, gate_cell.z))
+	rescue["gate_eval_round"] = -1
+	RescueTactics.evaluate_gate(state, lines)
+	var guard: MercenaryData = RescueTactics.escort(state)
+	TestFixtures.check(res, "the escort counts one kill once", first == others[0] and guard == others[1]
+		and LifepathTally.kill_count(first) == 1 and LifepathTally.kill_count(guard) == 0,
+		"escort %s then %s, kills %d then %d" % [str(first == others[0]), str(guard == others[1]),
+			LifepathTally.kill_count(first), LifepathTally.kill_count(guard)])
+	lead.current_hp = 0
+	lead.is_dead = true
+	var heir: MercenaryData = RescueSystem.picker(state)
+	var total: int = 0
+	for m: MercenaryData in party:
+		total += LifepathTally.kill_count(m)
+	TestFixtures.check(res, "a second picker earns no second kill", heir != null and heir != lead and total == 2,
+		"heir %s, party kills %d" % [str(heir != null), total])
+	RescueTactics.policy = RescueTactics.POLICY_SMART
+	rescue["gate_go"] = false
+	rescue["escort"] = null
 
 static func _case_order(res: Dictionary, fx: RescueFx) -> void:
 	if not _has_fx(res, fx, "the action order case builds a dungeon"):
@@ -1593,14 +1609,14 @@ static func _check_captive_careful(res: Dictionary, state: BattleState, merc: Me
 		_missing(res, "the captive posture case finds a walk to the exit")
 	else:
 		TestFixtures.check(res, "an emptied dungeon leaves the captive a safe way out",
-			RescueTactics.route_safe(captive, state, exit_cell),
+			RescueGrid.route_safe(captive, state, exit_cell),
 			"%d cell(s) on the walk" % path.size())
 		var safe_out: String = _posture_call(captive, state)
 		TestFixtures.check(res, "a safe way out sends the freed captive walking",
 			safe_out == RescueTactics.POSTURE_WITHDRAW + "/8", safe_out)
 	state.set_pos3(foe, seen)
 	TestFixtures.check(res, "one enemy beside the captive spoils its route",
-		not RescueTactics.route_safe(captive, state, exit_cell), "the route still read safe")
+		not RescueGrid.route_safe(captive, state, exit_cell), "the route still read safe")
 	var fetched: String = _posture_call(captive, state)
 	TestFixtures.check(res, "a freed captive fetches its gear while that is worth doing",
 		fetched == RescueTactics.POSTURE_FIGHT + "/7", fetched)
@@ -1689,7 +1705,7 @@ static func _check_captive_abandon(res: Dictionary, state: BattleState,
 	var call_name: String = RescueTactics.set_posture(merc, state, quit_lines)
 	TestFixtures.check(res, "hopeless odds pull the whole party out",
 		bool(rescue["abandoned"]) and call_name == RescueTactics.POSTURE_WITHDRAW
-		and _line_holding(quit_lines, "gives up on the rescue"),
+		and TestFixtures.has_line(quit_lines, "gives up on the rescue"),
 		"posture %s abandoned %s" % [call_name, str(rescue["abandoned"])])
 
 
@@ -1720,7 +1736,7 @@ static func _check_captive_shelter(res: Dictionary, state: BattleState,
 	var hold_lines: Array[String] = []
 	RescueDirector.hold_turn(captive, state, hold_lines)
 	TestFixtures.check(res, "a sheltering captive keeps out of sight",
-		_line_holding(hold_lines, "keeps out of sight")
+		TestFixtures.has_line(hold_lines, "keeps out of sight")
 		and int(rescue.get("shelter_turns", 0)) == shelter + 1,
 		"%d line(s), shelter turns %d" % [hold_lines.size(), int(rescue.get("shelter_turns", 0))])
 
@@ -1823,8 +1839,8 @@ static func _check_open_pending(res: Dictionary, fx: RescueFx, merc: MercenaryDa
 	MovementExecutor.clear_caches()
 
 
-#Shelter patch v2: sight, not distance, decides the threat, and a seen captive moves to cover.
-static func _case_shelter_v2(res: Dictionary, fx: RescueFx) -> void:
+#Shelter: sight, not distance, decides the threat, and a seen captive moves to cover.
+static func _case_shelter_sight(res: Dictionary, fx: RescueFx) -> void:
 	if not _has_fx(res, fx, "the shelter case builds a dungeon"):
 		return
 	var state: BattleState = fx.state
@@ -1856,13 +1872,13 @@ static func _case_shelter_v2(res: Dictionary, fx: RescueFx) -> void:
 	var blind: Vector3i = _ring_spot(state, captive, foe, inside, false)
 	state.set_pos3(foe, Vector3i(inside.x + 1, inside.y, inside.z))
 	TestFixtures.check(res, "an enemy at the captive's elbow threatens it through anything",
-		RescueTactics.threatened(state, captive, inside), "the neighbour read safe")
+		RescueGrid.threatened(state, captive, inside), "the neighbour read safe")
 	if blind == PathTargeter.NO_CELL:
 		_missing(res, "the shelter case finds a wall two cells from the captive")
 	else:
 		state.set_pos3(foe, blind)
 		TestFixtures.check(res, "an enemy two cells off with no sight line is no threat",
-			not RescueTactics.threatened(state, captive, inside),
+			not RescueGrid.threatened(state, captive, inside),
 			"enemy at (%d,%d) F%d" % [blind.x, blind.y, blind.z])
 		_check_shelter_rules(res, state, captive, foe, inside, blind)
 	_check_hide_posture(res, state, captive, foe, stand)
@@ -1921,11 +1937,11 @@ static func _check_hide_posture(res: Dictionary, state: BattleState, captive: Me
 		return
 	state.set_pos3(foe, seen)
 	TestFixtures.check(res, "an enemy in sight within SHELTER_SIGHT threatens the cell",
-		RescueTactics.threatened(state, captive, stand),
+		RescueGrid.threatened(state, captive, stand),
 		"enemy at (%d,%d) F%d" % [seen.x, seen.y, seen.z])
 	state.set_pos3(foe, Vector3i(stand.x + 30, stand.y + 30, stand.z))
 	TestFixtures.check(res, "the same enemy past SHELTER_SIGHT leaves the cell alone",
-		not RescueTactics.threatened(state, captive, stand), "the far enemy still threatened it")
+		not RescueGrid.threatened(state, captive, stand), "the far enemy still threatened it")
 	state.set_pos3(foe, seen)
 	var call_row: Dictionary = RescueTactics._decide(captive, state)
 	if str(call_row["posture"]) == RescueTactics.POSTURE_WITHDRAW:
@@ -1934,7 +1950,7 @@ static func _check_hide_posture(res: Dictionary, state: BattleState, captive: Me
 	var goal: Vector3i = state.rescue.get("hide_goal", PathTargeter.NO_CELL)
 	TestFixtures.check(res, "a captive under enemy eyes moves to cover instead of running",
 		str(call_row["posture"]) == RescueTactics.POSTURE_HIDE and int(call_row["rule"]) == 13
-		and goal != PathTargeter.NO_CELL and not RescueTactics.threatened(state, captive, goal),
+		and goal != PathTargeter.NO_CELL and not RescueGrid.threatened(state, captive, goal),
 		"%s/%d goal (%d,%d) F%d" % [str(call_row["posture"]), int(call_row["rule"]),
 			goal.x, goal.y, goal.z])
 
@@ -2208,7 +2224,7 @@ static func _case_blocked_walk(res: Dictionary, fx: RescueFx) -> void:
 	else:
 		TestFixtures.check(res, "a blocker at the elbow makes an unseen merc wait",
 			wait_call == RescueSystem.CALL_WAIT and int(counts.get(lead, 0)) == 1
-			and _line_holding(lines, "waits for the way to clear (1/3)"),
+			and TestFixtures.has_line(lines, "waits for the way to clear (1/3)"),
 			"call %s waiting %d" % [wait_call, int(counts.get(lead, 0))])
 	for e: MercenaryData in enemies:
 		state.set_pos3(e, home[e] as Vector3i)
@@ -2241,7 +2257,7 @@ static func _case_ambush_abort(res: Dictionary, fx: RescueFx) -> void:
 			hidden += 1
 	TestFixtures.check(res, "a sprung ambush rouses the dungeon and ends every hiding place",
 		bool(rescue["alarm"]) and int(rescue["alarm_round"]) == state.round_number
-		and int(rescue["ambushes"]) == 1 and hidden == 0 and _line_with(lines, "AMBUSH:"),
+		and int(rescue["ambushes"]) == 1 and hidden == 0 and TestFixtures.count_lines(lines, "AMBUSH:", true) > 0,
 		"alarm %s hidden %d ambushes %d" % [str(rescue["alarm"]), hidden, int(rescue["ambushes"])])
 	var said: int = lines.size()
 	RescueStealth.spring_ambush(state, lead, foe, lines)
@@ -2251,7 +2267,7 @@ static func _case_ambush_abort(res: Dictionary, fx: RescueFx) -> void:
 	rescue["alarm"] = false
 	RescueWalk.abort(state, lines)
 	TestFixtures.check(res, "a shut way and poor odds pull the party out",
-		bool(rescue["aborted"]) and _line_holding(lines, "the party pulls out"),
+		bool(rescue["aborted"]) and TestFixtures.has_line(lines, "the party pulls out"),
 		"aborted %s" % str(rescue["aborted"]))
 	said = lines.size()
 	RescueWalk.abort(state, lines)
@@ -2269,7 +2285,7 @@ static func _case_ambush_abort(res: Dictionary, fx: RescueFx) -> void:
 	var caged_lines: Array[String] = []
 	TestFixtures.check(res, "a caged captive still spends its turn under the director",
 		RescueSystem.run_turn(captive, state, caged_lines, 0)
-		and _line_holding(caged_lines, "waits behind the bars"),
+		and TestFixtures.has_line(caged_lines, "waits behind the bars"),
 		"%d line(s)" % caged_lines.size())
 	for m: MercenaryData in party:
 		RescueDirector.leave(m, state, lines)
@@ -2297,7 +2313,7 @@ static func _check_cell_shelter(res: Dictionary, state: BattleState, merc: Merce
 		captive, Vector2i.ZERO, Vector2i.ZERO, state)
 	TestFixtures.check(res, "the sheltering captive draws no reactions", reactions.is_empty(),
 		"%d reaction(s)" % reactions.size())
-	if RescueTactics.route_safe(captive, state, rescue["exit_cell"] as Vector3i) \
+	if RescueGrid.route_safe(captive, state, rescue["exit_cell"] as Vector3i) \
 			or RescueTactics.party_leaving(state):
 		_missing(res, "the untargetable case spoils the captive's way out")
 	else:
@@ -2334,7 +2350,7 @@ static func _check_cell_gear(res: Dictionary, state: BattleState, merc: Mercenar
 		"acted %s line(s) %d" % [str(rescue["captive_acted"]), lines.size()])
 	RescueSystem.on_gear_taken(captive, state, lines)
 	TestFixtures.check(res, "gear in the captive's hands makes it a target where it stands",
-		bool(rescue["captive_acted"]) and _line_holding(lines, "can be targeted")
+		bool(rescue["captive_acted"]) and TestFixtures.has_line(lines, "can be targeted")
 		and not RescueSystem.shelters(state, captive), "acted %s" % str(rescue["captive_acted"]))
 
 

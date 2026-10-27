@@ -9,8 +9,6 @@ const HELPER_REV := 1
 
 
 func _init() -> void:
-	step_name = &"BakeCamField"
-	stage = STAGE
 	inputs = PackedStringArray(["block_level"])
 	optional = PackedStringArray(["settle_level", "route_level"])
 	outputs = PackedStringArray(["cam_field"])

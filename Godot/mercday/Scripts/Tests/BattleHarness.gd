@@ -1,7 +1,7 @@
 class_name BattleHarness
 extends RefCounted
 
-#Splits the roster into teams, starts one autobattle and drives its round loop.
+#Splits the roster into teams, starts one autobattle with its --auto-state test and drives its round loop.
 
 static var team_mix: bool = false
 #Test flag --betrayal-fresh: clears the campaign betrayal gate before each contract or ambush event.
@@ -35,33 +35,24 @@ static func _run_battle_loop() -> void:
 			battle_state = null
 
 
-#The probe scripts read the harness command line flags through these two names.
-static func probe_levels(fallback: Array[int]) -> Array[int]:
-	return HarnessFlags.probe_levels(fallback)
-
-
-static func arg_int(flag: String, fallback: int) -> int:
-	return HarnessFlags.arg_int(flag, fallback)
-
-
 #Field for one harness battle kind; an unknown kind rolls a plain exterior map.
 static func _kind_field(kind: String) -> BattlefieldArea:
 	if kind == "Dungeon":
 		var ctx := GenerationContext.new()
 		ctx.difficulty = HarnessFlags.auto_difficulty()
-		return BattlefieldArea.generate_random(null, ctx, kind)
+		return MapFactory.generate_random(null, ctx, kind)
 	if kind == "Interior":
 		var ictx := GenerationContext.new()
 		ictx.building_front = HarnessFlags.auto_spec("--building-front")
-		return BattlefieldArea.generate_random(null, ictx, kind, HarnessFlags.auto_building_data())
+		return MapFactory.generate_random(null, ictx, kind, HarnessFlags.auto_building_data())
 	if kind == "Cavern":
-		return BattlefieldArea.generate_random(null, null, kind)
+		return MapFactory.generate_random(null, null, kind)
 	#An empty or unknown tier leaves CityGenerator to roll one from its weights.
 	if kind == "City":
 		var cctx := GenerationContext.new()
 		cctx.city_tier = city_tier
-		return BattlefieldArea.generate_random(null, cctx, kind, DataManager.get_area_by_name("City Block"))
-	return BattlefieldArea.generate_random()
+		return MapFactory.generate_random(null, cctx, kind, DataManager.get_area_by_name("City Block"))
+	return MapFactory.generate_random()
 
 
 #Splits the roster, builds the field for kind and runs the autobattle loop; "" rolls a plain exterior map.
@@ -92,7 +83,7 @@ static func start_battle(mercs: Array[MercenaryData], kind: String = "") -> void
 	if mode == "":
 		mode = "rotate"
 	#A mixed shuffle already chose the halves; keep its result.
-	if enclosed and team_mix and mixed_ok:
+	if mixed_ok:
 		mode = "plain"
 	var halves: Array = HarnessRoster.split_teams(mercs, mode, _battle_index)
 	battle_team_a.clear()
@@ -130,9 +121,68 @@ static func start_battle(mercs: Array[MercenaryData], kind: String = "") -> void
 	else:
 		AutoBattle.setup(battle_state, battle_line_fn)
 	if enclosed:
-		HarnessRoster.log_auto_immune()
-		HarnessRoster.inflict_auto_state()
+		log_auto_immune()
+		inflict_auto_state()
 	_run_battle_loop()
+
+
+#"AUTO IMMUNE: <token> <names>" lists the mercs carrying the auto-immune token this encounter.
+static func log_auto_immune() -> void:
+	var name := HarnessFlags.auto_immune_name()
+	if name == "" or not EncounterLogger.is_active():
+		return
+	var token := HarnessRoster.immune_token(name)
+	var names: Array[String] = []
+	for merc: MercenaryData in _battle_mercs():
+		if merc.passive_effects.has(token):
+			names.append(merc.merc_name)
+	EncounterLogger.log_verbose("AUTO IMMUNE: %s %s" % [token, ",".join(names)])
+
+
+#"--auto-state=Name": every merc rolls to resist Name from a random living enemy before round 1.
+static func inflict_auto_state() -> void:
+	var name := HarnessFlags.auto_state_name()
+	if name == "":
+		return
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("STATE TEST: %s" % name)
+	var remove_spec := "Resist:Vigor:2:Interact" if name == ConstStates.BURNING else "Resist:Vigor:2:End Turn"
+	var inflict_spec := "Resist:Vigor:2"
+	var remove_flag := HarnessFlags.auto_spec("--auto-remove")
+	if remove_flag != "":
+		remove_spec = remove_flag
+	var inflict_flag := HarnessFlags.auto_spec("--auto-inflict")
+	if inflict_flag != "":
+		inflict_spec = inflict_flag
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("STATE TEST SPECS: inflict=%s remove=%s" % [inflict_spec, remove_spec])
+	var immune_names: Array[String] = []
+	for im_merc: MercenaryData in _battle_mercs():
+		if StateEffects.is_immune(im_merc, name):
+			immune_names.append(im_merc.merc_name)
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("STATE TEST IMMUNE: %s" % ",".join(immune_names))
+	for merc: MercenaryData in _battle_mercs():
+		var foes := battle_state.get_enemies(merc)
+		if foes.is_empty():
+			continue
+		var source: MercenaryData = foes[randi() % foes.size()]
+		var lines := StateInfliction.inflict(
+			merc, name, inflict_spec, "1 Minute", remove_spec, source, battle_state)
+		for line: String in lines:
+			EncounterLogger.log_line(line)
+		if battle_line_fn.is_valid() and not lines.is_empty():
+			battle_line_fn.call("\n".join(lines))
+	EncounterLogger.flush()
+
+
+#Team A then team B of the running harness battle.
+static func _battle_mercs() -> Array[MercenaryData]:
+	var out: Array[MercenaryData] = []
+	out.append_array(battle_team_a)
+	out.append_array(battle_team_b)
+	return out
+
 
 
 static func _print_battle_result(winner_idx: int) -> void:

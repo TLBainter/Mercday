@@ -3,6 +3,9 @@ class_name RescueGrid extends RefCounted
 #Cell geometry and sight queries the rescue scripts share.
 
 const FLOOR_PENALTY := 8
+const ROUTE_RADIUS := 8
+const SHELTER_SIGHT := 12
+const HIDE_SCAN := 80
 
 
 static func cell_free(field: BattlefieldArea, state: BattleState, cell: Vector3i,
@@ -79,4 +82,105 @@ static func adjacent_free_cell(state: BattleState, target: Vector3i, merc: Merce
 		if dist < best_dist:
 			best_dist = dist
 			best = cell
+	return best
+
+
+static func enemy_near(cell: Vector3i, state: BattleState, r: int) -> int:
+	var n: int = 0
+	for e: MercenaryData in RescueSystem.enemy_team(state):
+		if BattleState._is_alive(e) and RescueGrid.near(state.pos3(e), cell, r):
+			n += 1
+	return n
+
+
+#Walk steps from a cell to the exit, -1 when the map never reached it.
+static func exit_steps(state: BattleState, cell: Vector3i) -> int:
+	return int((state.rescue["exit_dist"] as Dictionary).get(cell, -1))
+
+
+static func gate_steps(state: BattleState, cell: Vector3i) -> int:
+	return int((state.rescue["gate_dist"] as Dictionary).get(cell, -1))
+
+
+static func adjacent_enemies(merc: MercenaryData, state: BattleState) -> int:
+	var own: Vector3i = state.pos3(merc)
+	var n: int = 0
+	for e: MercenaryData in RescueSystem.enemy_team(state):
+		if BattleState._is_alive(e) and RescueGrid.is_adjacent(state.pos3(e), own):
+			n += 1
+	return n
+
+
+#True when no living enemy stands within ROUTE_RADIUS of the merc or of any cell on its walk to the goal.
+static func route_safe(merc: MercenaryData, state: BattleState, goal: Vector3i) -> bool:
+	if merc == null or goal == PathTargeter.NO_CELL:
+		return false
+	var own: Vector3i = state.pos3(merc)
+	if enemy_near(own, state, ROUTE_RADIUS) > 0:
+		return false
+	if own == goal:
+		return true
+	var path: Array[Vector3i] = ReachCache.walk_path_for(merc, state, own, goal)
+	if path.is_empty():
+		return false
+	for cell: Vector3i in path:
+		if enemy_near(cell, state, ROUTE_RADIUS) > 0:
+			return false
+	return true
+
+
+#True when a living enemy stands beside the cell or sees it from within SHELTER_SIGHT.
+static func threatened(state: BattleState, merc: MercenaryData, cell: Vector3i) -> bool:
+	if enemy_near(cell, state, 1) > 0:
+		return true
+	for key: Variant in RescueGrid.cell_seers(state, cell, merc).keys():
+		var e: MercenaryData = key as MercenaryData
+		if e != null and RescueGrid.spread(state.pos3(e), cell) <= SHELTER_SIGHT:
+			return true
+	return false
+
+
+#Nearest walkable free cell no enemy threatens; NO_CELL when the scan finds none.
+static func hide_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
+	var reach: Dictionary = ReachCache.reachable_for(merc, state)
+	#Packed as (cost, floor, x, y) so the plain sort ranks by walk cost and settles ties the same every run.
+	var order: Array[Vector4i] = []
+	for key: Variant in reach.keys():
+		var cell: Vector3i = key as Vector3i
+		var cost: int = int(reach[key])
+		if cost > 0 and cost < PathTargeter.JUMP_COST_OFFSET:
+			order.append(Vector4i(cost, cell.z, cell.x, cell.y))
+	order.sort()
+	var scanned: int = 0
+	for packed: Vector4i in order:
+		if scanned >= HIDE_SCAN:
+			break
+		var cell := Vector3i(packed.z, packed.w, packed.y)
+		if not RescueGrid.cell_free(state.battlefield, state, cell, merc):
+			continue
+		scanned += 1
+		if not threatened(state, merc, cell):
+			return cell
+	return PathTargeter.NO_CELL
+
+
+#Free cell inside the prison cell when the walk there is safe; NO_CELL otherwise or when already inside.
+static func cell_refuge(merc: MercenaryData, state: BattleState, safe_cell: bool = false) -> Vector3i:
+	var rescue: Dictionary = state.rescue
+	var rect: Rect2i = rescue["cell_rect"] as Rect2i
+	var f: int = int(rescue["cell_floor"])
+	var own: Vector3i = state.pos3(merc)
+	if own.z == f and rect.has_point(Vector2i(own.x, own.y)):
+		return PathTargeter.NO_CELL
+	var best: Vector3i = PathTargeter.NO_CELL
+	var best_dist: int = 1 << 24
+	for cell: Vector3i in RescueGrid.free_cells(state.battlefield, state, rect, f, merc):
+		var dist: int = RescueGrid.spread(own, cell)
+		if dist < best_dist:
+			best_dist = dist
+			best = cell
+	if best == PathTargeter.NO_CELL or not route_safe(merc, state, best):
+		return PathTargeter.NO_CELL
+	if not safe_cell and threatened(state, merc, best):
+		return PathTargeter.NO_CELL
 	return best

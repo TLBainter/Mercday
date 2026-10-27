@@ -1,7 +1,7 @@
 @tool
 class_name RouteThin extends RefCounted
 
-#MC trace rules 24-25 on trace state T: dead-end prune by simple-point removal, then run emission (MC:796-809).
+#Trace thinning on trace state T: dead-end prune by simple-point removal, then run emission.
 
 const RUN_EXTEND: int = 4
 const CENTRE_SNAP_CELLS: int = 5

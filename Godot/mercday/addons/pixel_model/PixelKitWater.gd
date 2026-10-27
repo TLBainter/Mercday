@@ -3,7 +3,6 @@ class_name PixelKitWater extends RefCounted
 
 #Water, river, ice and pond kits as data rows: [W, D, rows] per id.
 
-const KH = preload("res://addons/pixel_model/PixelKitHelpers.gd")
 const KITS: Dictionary = {
 	"r_rock1": [2, 2, [["rk", 1, 1, 0, 1.6, 1.4, 1.1, "#8a8680"]]],
 	"r_rock2": [3, 2, [["rk", 0.9, 1, 0, 1.4, 1.2, 0.9, "#7a7670"], ["rk", 2.2, 1, 0, 1.1, 1, 1.2, "#9a968e"]]],
@@ -74,4 +73,4 @@ static func ids() -> Array[String]:
 
 
 static func build(id: String) -> PixelModel:
-	return KH.from_rows(KITS[id], false)
+	return PixelKitHelpers.from_rows(KITS[id], false)

@@ -17,7 +17,6 @@ var band_x0: int = -1
 var rows: Vector2i = Vector2i.ZERO
 var top_floor: int = 0
 var ent_row: int = 0
-var street: int = 0
 var t0: int = 0
 var t1: int = 0
 var s_size: int = 0

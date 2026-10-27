@@ -16,9 +16,6 @@ const LOCKED_ALPHA := 0.6
 const LOCKED_TIP := "At least one type must stay selected"
 const ALL_CAPTION := "All Contract Types"
 const ALL_SUB := "Showing totals across every type"
-#The Margin around the popup list, top and bottom together.
-const POPUP_PAD := 16
-
 signal types_changed(names: Array[String])
 
 var _names: Array[String] = []
@@ -167,8 +164,7 @@ static func _box_style(on: bool) -> StyleBoxFlat:
 
 
 func _popup_size() -> Vector2:
-	return Vector2(maxi(popup_width, int(get_global_rect().size.x)),
-		int(list.get_combined_minimum_size().y) + POPUP_PAD)
+	return _list_popup_size(list)
 
 
 func _on_row_pressed(type_name: String) -> void:

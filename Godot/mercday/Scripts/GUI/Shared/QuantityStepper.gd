@@ -16,6 +16,8 @@ const HOLD_RAMP_SECONDS: float = 2.0
 const HOLD_DELAY_SECONDS: float = 0.25
 const DISABLED_ALPHA: float = 0.4
 const REJECT_SECONDS: float = 0.4
+#Offsets in pixels a reject shake steps through.
+const SHAKE_STEPS: PackedFloat32Array = [-5.0, 5.0, -3.0, 3.0, 0.0]
 const VALUE_BEVEL: float = 2.0
 const STYLE_REST: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/stepper_value_box.tres")
 const STYLE_REJECT: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/filter_check_reject.tres")
@@ -42,12 +44,7 @@ const STYLE_REJECT: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/fil
 @export var hold_step_max: int = 1
 @export var reject_seconds: float = REJECT_SECONDS
 #Offsets in pixels the value box steps through over one reject.
-@export var shake_steps: PackedFloat32Array = PackedFloat32Array([-5.0, 5.0, -3.0, 3.0, 0.0])
-#Tooltip for a MaxButton child that jumps to the ceiling; the base scene has no such button.
-@export var ceiling_tooltip: String = "":
-	set(v):
-		ceiling_tooltip = v
-		_refresh()
+@export var shake_steps: PackedFloat32Array = SHAKE_STEPS
 @export var disabled: bool = false:
 	set(v):
 		disabled = v
@@ -69,8 +66,9 @@ var _shake_base: float = 0.0
 
 func _ready() -> void:
 	#Each real move plays the step click itself, so the release click of the two buttons stays silent.
-	UiSfx.override_click(minus_button, null)
-	UiSfx.override_click(plus_button, null)
+	if _sounds_on():
+		UiSfx.override_click(minus_button, null)
+		UiSfx.override_click(plus_button, null)
 	minus_button.button_down.connect(_on_hold.bind(-1))
 	minus_button.button_up.connect(hold_stop)
 	plus_button.button_down.connect(_on_hold.bind(1))
@@ -172,11 +170,16 @@ func reject_style() -> StyleBoxFlat:
 
 
 func shake_offset() -> float:
-	if _reject_left <= 0.0 or shake_steps.is_empty():
+	return shake_at(_reject_left, reject_seconds, shake_steps)
+
+
+#The shake offset with left of a reject lasting seconds still to run; 0 once it has ended.
+static func shake_at(left: float, seconds: float, steps: PackedFloat32Array) -> float:
+	if left <= 0.0 or steps.is_empty():
 		return 0.0
-	var done: float = 1.0 - _reject_left / maxf(0.001, reject_seconds)
-	var index: int = clampi(int(done * float(shake_steps.size())), 0, shake_steps.size() - 1)
-	return shake_steps[index]
+	var done: float = 1.0 - left / maxf(0.001, seconds)
+	var index: int = clampi(int(done * float(steps.size())), 0, steps.size() - 1)
+	return steps[index]
 
 
 #Advances a live reject by hand; nothing happens when no reject runs.
@@ -210,7 +213,7 @@ func _move(amount: int) -> void:
 	var target: int = value + amount
 	var clamped: int = clampi(target, min_value, ceiling())
 	if clamped != value:
-		if clamped == target or reject_seconds <= 0.0:
+		if (clamped == target or reject_seconds <= 0.0) and _sounds_on():
 			UiSfx.play_step(self)
 		value = clamped
 		value_changed.emit(value)
@@ -222,7 +225,8 @@ func _reject(side: int) -> void:
 	if reject_seconds <= 0.0:
 		return
 	hold_stop()
-	GameSfx.play_reject()
+	if _sounds_on():
+		GameSfx.play_reject()
 	if not is_rejecting() and is_node_ready():
 		_shake_base = value_box.position.x
 	_reject_side = side
@@ -245,9 +249,6 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	value_label.text = str(value)
-	var ceiling_button: Control = get_node_or_null(^"MaxButton") as Control
-	if ceiling_button != null:
-		ceiling_button.tooltip_text = ceiling_tooltip
 
 
 func _apply_disabled() -> void:
@@ -281,3 +282,8 @@ func _process(delta: float) -> void:
 static func hold_rate(held_seconds: float, peak: float, ramp: float = HOLD_RAMP_SECONDS) -> float:
 	var t: float = clampf(held_seconds / ramp, 0.0, 1.0)
 	return lerpf(HOLD_START_RATE, peak, t)
+
+
+#Tool subclasses turn the sounds off in the editor, which has no UiSfx or GameSfx autoload.
+func _sounds_on() -> bool:
+	return true

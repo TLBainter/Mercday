@@ -75,10 +75,7 @@ static func unlocked(mode: StringName, ent: Dictionary) -> bool:
 	var data: Dictionary = find(mode)
 	if data.is_empty():
 		return false
-	var gate: String = String(data.get("gate", ""))
-	if gate == "":
-		return true
-	return bool(ent.get(gate, false))
+	return CampaignTypeDefs.gate_met(ent, String(data.get("gate", "")))
 
 
 static func modes_in(group: String) -> Array[StringName]:

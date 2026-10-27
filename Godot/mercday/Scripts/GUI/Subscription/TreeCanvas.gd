@@ -7,11 +7,8 @@ class_name TreeCanvas extends Control
 
 signal block_pressed(id: String)
 #kind is "block", "cat" or "gate"; an empty kind means the pointer left.
-signal hover_changed(kind: String, key: String, at: Rect2)
+signal hover_changed(kind: String, key: String)
 
-const BLOCK_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/CustomizeBlock.tscn")
-const CAT_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/CategoryBox.tscn")
-const GATE_SCENE: PackedScene = preload("res://Scenes/GUI/Subscription/RequirementGate.tscn")
 const HALF: float = TreeLayout.LINE_WIDTH / 2.0
 
 var _lines: Array[Dictionary] = []
@@ -68,7 +65,7 @@ func block_position(id: String) -> Vector2:
 func refresh() -> void:
 	var tiers: Dictionary = SubscriptionManager.tiers()
 	var enterprise: bool = SubscriptionManager.plan() == SubscriptionManager.Plan.ENTERPRISE
-	var built: Dictionary = TreeLayout.build(tiers, enterprise)
+	var built: Dictionary = TreeConnectors.build(tiers, enterprise)
 	_lines = built["lines"]
 	for row: Dictionary in built["gates"]:
 		var node: RequirementGate = gate(String(row["id"]))
@@ -83,43 +80,43 @@ func refresh() -> void:
 
 func _build() -> void:
 	for cat: String in TreeLayout.cat_ids():
-		var box: CategoryBox = CAT_SCENE.instantiate() as CategoryBox
+		var box: CategoryBox = CategoryBox.new()
 		box.name = "Cat_" + cat
 		add_child(box)
 		box.setup(cat)
 		box.position = TreeLayout.cat_rect(cat).position + Vector2(0.0, TreeLayout.OY)
-		box.mouse_entered.connect(_on_enter.bind("cat", cat, box))
+		box.mouse_entered.connect(_on_enter.bind("cat", cat))
 		box.mouse_exited.connect(_on_exit)
 		_boxes[cat] = box
-	for row: Dictionary in TreeLayout.gates_for({}):
+	for row: Dictionary in TreeConnectors.gates_for({}):
 		var id: String = String(row["id"])
-		var node: RequirementGate = GATE_SCENE.instantiate() as RequirementGate
+		var node: RequirementGate = RequirementGate.new()
 		node.name = "Gate_" + id
 		add_child(node)
 		node.setup(id, 0, int(row["need"]))
 		var lane: Rect2 = row["rect"]
 		node.position = lane.position + Vector2(0.0, TreeLayout.OY)
-		node.mouse_entered.connect(_on_enter.bind("gate", id, node))
+		node.mouse_entered.connect(_on_enter.bind("gate", id))
 		node.mouse_exited.connect(_on_exit)
 		_gates[id] = node
 	for id: String in TreeLayout.block_ids():
-		var mod: CustomizeBlock = BLOCK_SCENE.instantiate() as CustomizeBlock
+		var mod: CustomizeBlock = CustomizeBlock.new()
 		mod.name = "Block_" + id
 		add_child(mod)
 		mod.setup(id)
 		mod.position = block_position(id)
 		mod.pressed_block.connect(block_pressed.emit)
-		mod.mouse_entered.connect(_on_enter.bind("block", id, mod))
+		mod.mouse_entered.connect(_on_enter.bind("block", id))
 		mod.mouse_exited.connect(_on_exit)
 		_blocks[id] = mod
 
 
-func _on_enter(kind: String, key: String, node: Control) -> void:
-	hover_changed.emit(kind, key, Rect2(node.position, node.size))
+func _on_enter(kind: String, key: String) -> void:
+	hover_changed.emit(kind, key)
 
 
 func _on_exit() -> void:
-	hover_changed.emit("", "", Rect2())
+	hover_changed.emit("", "")
 
 
 func _draw() -> void:

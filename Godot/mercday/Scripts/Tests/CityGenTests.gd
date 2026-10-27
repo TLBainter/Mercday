@@ -113,7 +113,7 @@ static func _case_dispatch(res: Dictionary) -> void:
 	seed(DISPATCH_SEED)
 	var ctx := GenerationContext.new()
 	ctx.city_tier = "Small"
-	var f: BattlefieldArea = BattlefieldArea.generate_random(null, ctx, "City")
+	var f: BattlefieldArea = MapFactory.generate_random(null, ctx, "City")
 	var n: int = f.width * f.length
 	TestFixtures.check(res, "citygen_dispatch",
 		f.is_city and f.is_interior_map and f.surface_grid.size() == n and f.street_grid.size() == n,
@@ -375,7 +375,7 @@ static func _case_cuts(res: Dictionary) -> void:
 		for s: int in range(1, 26):
 			seed(s)
 			total += 1
-			var cuts: Array[int] = CityPlots._cuts(0, size, 26)
+			var cuts: Array[int] = CityPlots._cuts_with(0, size, 26)
 			for i: int in range(1, cuts.size()):
 				var piece: int = cuts[i] - cuts[i - 1]
 				if piece < CityPlots.PLOT_MIN or piece > CityPlots.PLOT_MAX:
@@ -673,10 +673,10 @@ static func _case_reset(res: Dictionary) -> void:
 		"city %s, grids %d and %d, model %d key(s)" % [str(map.is_city), map.surface_grid.size(),
 			map.street_grid.size(), map.city.size()])
 	seed(BUILDING_SEED)
-	var shop: BattlefieldArea = BattlefieldArea.generate_random(null, GenerationContext.new(),
+	var shop: BattlefieldArea = MapFactory.generate_random(null, GenerationContext.new(),
 		"Interior", DataManager.get_area_by_name("Cobbler"))
 	seed(EXTERIOR_SEED)
-	var field: BattlefieldArea = BattlefieldArea.generate_random(null, GenerationContext.new(),
+	var field: BattlefieldArea = MapFactory.generate_random(null, GenerationContext.new(),
 		"Exterior", DataManager.get_random_area("Exterior"))
 	TestFixtures.check(res, "citygen_other_maps",
 		not shop.is_city and shop.surface_grid.is_empty() and shop.street_grid.is_empty()

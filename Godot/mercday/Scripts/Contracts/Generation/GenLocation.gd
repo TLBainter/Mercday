@@ -1,6 +1,13 @@
 class_name GenLocation
 #Where a generated posting takes place: permitted, reachable places, the distance band and the jittered distance.
 
+const CAPITALS: Dictionary = {"Aerdis": "Cathistii", "Aldurstein": "Austyg", "Miliim": "Makaliim", "Zukei": "Chein",
+	"Kathaya": "Kahfald", "Copari": "Rausa", "Suorr": "Cidmolha", "Rossade": "Flykst", "Buern": "Beldapor",
+	"Vaernebo": "Okun", "Kahfald": "Kahfald", "Cipex": "Cipex"}
+
+#Country -> measured caravan km from the guild hall to its capital label.
+static var _km_cache: Dictionary = {}
+
 
 #The first of countries_of(), or "".
 static func country_of(place: String) -> String:
@@ -32,10 +39,26 @@ static func countries_of(place: String) -> Array[String]:
 	return out
 
 
+#Caravan route km from the guild hall to the capital label; DISTANCE_KM (else FAR_KM) when it cannot be measured.
 static func base_km(country: String) -> int:
 	if country == GenConstants.OPEN_WATER:
 		return GenConstants.OPEN_WATER_KM
-	return int(GenConstants.DISTANCE_KM[country])
+	if country == GenConstants.GUILD_HOME or country == GenConstants.GUILD_HOME_NATION:
+		return 0
+	if _km_cache.has(country):
+		return int(_km_cache[country])
+	if CAPITALS.has(country):
+		var capital: ResolvedLocation = LocationPoint.resolve(str(CAPITALS[country]), RandomNumberGenerator.new())
+		if capital != null:
+			var route: Dictionary = RouteMeasure.measure(LocationPoint.home().img_px, capital.img_px, "caravan")
+			if bool(route["ok"]):
+				_km_cache[country] = roundi(float(route["km"]))
+				return int(_km_cache[country])
+	return int(GenConstants.DISTANCE_KM.get(country, GenConstants.FAR_KM))
+
+
+static func reset_cache() -> void:
+	_km_cache.clear()
 
 
 #One {"name", "km", "ops", "tele"} per DISTANCE_KM row, the callables taking the country name, then OPEN_WATER,
@@ -45,7 +68,7 @@ static func places(ops_held: Callable, tele_held: Callable) -> Array[Dictionary]
 	var any_ops: bool = false
 	var any_tele: bool = false
 	for place: String in GenConstants.DISTANCE_KM:
-		var ops: bool = place == GenConstants.GUILD_HOME or bool(ops_held.call(place))
+		var ops: bool = place == GenConstants.GUILD_HOME_NATION or bool(ops_held.call(place))
 		var tele: bool = bool(tele_held.call(place))
 		any_ops = any_ops or ops
 		any_tele = any_tele or tele
@@ -57,7 +80,7 @@ static func places(ops_held: Callable, tele_held: Callable) -> Array[Dictionary]
 static func issuer_place(issuer_type: String, issuer: String) -> String:
 	if issuer_type == "place":
 		return issuer.strip_edges()
-	#Organization homes come later.
+	#An organization issuer has no place.
 	return ""
 
 
@@ -95,7 +118,8 @@ static func candidates(row: ContractData, places: Array[Dictionary], issuer: Str
 	for shown: String in wanted:
 		for country: String in countries_of(shown):
 			var place: Dictionary = by_name.get(country, {})
-			if place.is_empty() or not bool(place["ops"]) or not _reachable(int(place["km"]), bool(place["tele"])):
+			if place.is_empty() or not bool(place["ops"]) or not _reachable(int(place["km"]), bool(place["tele"])) \
+					or float(place.get("w", 1.0)) <= 0.0:
 				continue
 			var cand: Dictionary = place.duplicate()
 			cand["shown"] = shown
@@ -120,15 +144,15 @@ static func pick(row: ContractData, places: Array[Dictionary], near_share: float
 	var pool: Array[Dictionary] = []
 	for cand: Dictionary in all:
 		var km: int = int(cand["km"])
-		if want == "any" or (want == "near" and km <= GenConstants.NEAR_KM) \
-				or (want == "far" and km >= GenConstants.FAR_KM):
+		if want == "any" or (want == "near" and km < GenConstants.NEAR_KM) \
+				or (want == "far" and km > GenConstants.FAR_KM):
 			pool.append(cand)
 	if pool.is_empty():
 		pool = all
 	var shown: String = GenConstants.GUILD_HOME
 	var country: String = GenConstants.GUILD_HOME
 	if not pool.is_empty():
-		var cand: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var cand: Dictionary = GenAccess.draw(pool, rng)
 		shown = str(cand["shown"])
 		country = str(cand["name"])
 	var base: float = float(base_km(country))

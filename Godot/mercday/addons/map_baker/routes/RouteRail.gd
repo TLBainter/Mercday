@@ -1,12 +1,14 @@
 @tool
 class_name RouteRail extends RefCounted
-#TRAIN edge specs: each aligned rail line joined to its two station nodes by straight 1 px connectors.
+#TRAIN edge specs: each aligned rail line from track end to track end; station nodes join by key.
+#A spur follows its joined trunk to the far station.
 
-const LINES: int = 14
+const LINES: int = 15
 
 
 #{"specs": [{"a", "b": station keys, "line": line id, "pts": PackedVector2Array}], "error": "" or the failure text}
 static func edges(aligned: Array, stations: Array) -> Dictionary:
+	aligned = RailJunction.trunks(aligned)
 	var by_id: Dictionary = {}
 	for st: Dictionary in stations:
 		by_id[String(st.get("id", ""))] = st
@@ -24,23 +26,13 @@ static func edges(aligned: Array, stations: Array) -> Dictionary:
 		var track: PackedVector2Array = flat_pts(line.get("pts", []))
 		if track.is_empty():
 			return {"specs": [], "error": "rail line %s has no samples" % String(line.get("id", ""))}
-		var pts: PackedVector2Array = connector(_node(ends[0]), track[0])
-		pts.append_array(track.slice(1))
-		pts.append_array(connector(track[track.size() - 1], _node(ends[1])).slice(1))
+		var tail: PackedVector2Array = _tail(aligned, line.get("join", {}), String(line.get("to", "")))
+		if line.has("join") and tail.is_empty():
+			return {"specs": [], "error": "rail spur %s join %s does not reach %s" % [line["id"], line["join"]["line"], line["to"]]}
+		track.append_array(tail)
 		specs.append({"a": String(ends[0]["key"]), "b": String(ends[1]["key"]), "line": String(line.get("id", "")),
-			"pts": pts})
+			"pts": track})
 	return {"specs": specs, "error": "" if specs.size() == LINES else "rail lines %d of %d" % [specs.size(), LINES]}
-
-
-#Coincident ends (p == q) give the one point p.
-static func connector(p: Vector2, q: Vector2) -> PackedVector2Array:
-	var n: int = ceili(p.distance_to(q))
-	var out: PackedVector2Array = PackedVector2Array([p])
-	for k: int in range(1, n):
-		out.append(p.lerp(q, float(k) / float(n)))
-	if n > 0:
-		out.append(q)
-	return out
 
 
 static func flat_pts(flat: Array) -> PackedVector2Array:
@@ -50,5 +42,13 @@ static func flat_pts(flat: Array) -> PackedVector2Array:
 	return out
 
 
-static func _node(rec: Dictionary) -> Vector2:
-	return Vector2(float(rec.get("x", 0.0)), float(rec.get("z", 0.0)))
+static func _tail(aligned: Array, join: Dictionary, to: String) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	for tr: Dictionary in aligned:
+		var p: PackedVector2Array = flat_pts(tr["pts"]) if tr["id"] == join.get("line", "") else PackedVector2Array()
+		var dir: int = 0 if p.is_empty() else (-1 if tr["from"] == to else (1 if tr["to"] == to else 0))
+		var k: int = int(join.get("i", 0)) + dir
+		while dir != 0 and k >= 0 and k < p.size():
+			out.append(p[k])
+			k += dir
+	return out

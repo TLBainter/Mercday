@@ -156,16 +156,9 @@ static func apply(lock: FeatureLock, key: String, height: float = LOCK_HEIGHT,
 		label: String = "") -> void:
 	if lock == null or not has(key):
 		return
-	lock.feature = feature_of(key)
-	lock.plan = plan_of(key)
+	lock.apply_props(props(key))
 	lock.entitlement = key
 	lock.entitlement_tier = min_of(key)
-	lock.required_plan = plan_rank_of(key)
-	lock.upgrade = upgrade_name_of(key)
-	lock.upgrade_id = upgrade_id_of(key)
-	lock.tier = tier_of(key)
-	lock.tiers = tiers_of(key)
-	lock.verb = "view"
 	lock.label = label
 	lock.height = height
 	lock.always_visible = true
@@ -175,11 +168,13 @@ static func apply(lock: FeatureLock, key: String, height: float = LOCK_HEIGHT,
 static func apply_page(page: LockedPage, key: String) -> void:
 	if page == null or not has(key):
 		return
-	page.feature = feature_of(key)
-	page.plan = plan_of(key)
-	page.required_plan = plan_rank_of(key)
-	page.upgrade = upgrade_name_of(key)
-	page.upgrade_id = upgrade_id_of(key)
-	page.tier = tier_of(key)
-	page.tiers = tiers_of(key)
-	page.verb = "view"
+	var copy: Dictionary = props(key)
+	for field: String in copy:
+		page.set(field, copy[field])
+
+
+#The copy a lock or a locked page of key shows, by FeatureLock and LockedPage property name.
+static func props(key: String) -> Dictionary:
+	return {"feature": feature_of(key), "plan": plan_of(key), "required_plan": plan_rank_of(key),
+		"upgrade": upgrade_name_of(key), "upgrade_id": upgrade_id_of(key), "tier": tier_of(key),
+		"tiers": tiers_of(key), "verb": "view"}

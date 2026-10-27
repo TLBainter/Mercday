@@ -15,7 +15,6 @@ const DISABLED_ALPHA: float = 0.45
 const DOT_PX: int = 8
 const DOT_RING: Color = GuiColors.INK
 const GAP_PX: int = 6
-const STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus", &"disabled"]
 const STYLE_ON: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/filter_chip_on.tres")
 const STYLE_OFF: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/filter_chip_off.tres")
 const CHIP_FONT: Font = GuiStyle.BODY
@@ -73,16 +72,20 @@ func press_chip(key: Variant) -> void:
 	var idx: int = index_of(key)
 	if idx < 0 or not bool(options[idx].get("enabled", true)):
 		return
-	var next: Array = selected.duplicate()
-	if next.has(key):
-		next.erase(key)
-	elif multi:
-		next.append(key)
-	else:
-		next = [key]
-	selected = next
+	selected = toggled(selected.duplicate(), key, multi)
 	_mark()
 	selection_changed.emit(selected.duplicate())
+
+
+#A press on key: drops it when picked, else adds it, or makes it the only pick when multi_pick is off.
+static func toggled(picked: Array, key: Variant, multi_pick: bool) -> Array:
+	if picked.has(key):
+		picked.erase(key)
+	elif multi_pick:
+		picked.append(key)
+	else:
+		picked = [key]
+	return picked
 
 
 func rebuild() -> void:
@@ -141,8 +144,7 @@ func _mark() -> void:
 		var chip: Button = _chips[i]
 		var on: bool = is_on(_key_at(i))
 		var enabled: bool = bool(row.get("enabled", true))
-		for state: StringName in STATES:
-			chip.add_theme_stylebox_override(state, STYLE_ON if on else STYLE_OFF)
+		GuiStyle.set_all_boxes(chip, STYLE_ON if on else STYLE_OFF, GuiStyle.ALL_BOX_STATES)
 		chip.add_theme_color_override(&"font_color", ON_TEXT if on else OFF_TEXT_IDLE)
 		chip.add_theme_color_override(&"font_hover_color", ON_TEXT if on else OFF_TEXT)
 		chip.add_theme_color_override(&"font_pressed_color", ON_TEXT if on else OFF_TEXT)

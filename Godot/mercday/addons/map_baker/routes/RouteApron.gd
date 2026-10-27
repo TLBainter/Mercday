@@ -1,7 +1,7 @@
 @tool
 class_name RouteApron extends RefCounted
 
-#Bridge end pads, a graded road bed apron and a map-wide despike on the RouteRamp levels (review 1, D76-D78).
+#Bridge end pads, a graded road bed apron and a map-wide despike on the RouteRamp levels.
 
 const PAD_LEN: int = 12
 const PAD_HALF: int = 5
@@ -49,7 +49,7 @@ static func pad(levels: PackedByteArray, block: PackedByteArray, settle: PackedB
 			var sg: float = -1.0 if e == 0 else 1.0
 			for d: int in range(-PAD_ONTO, PAD_LEN + 1):
 				for w: int in range(-PAD_HALF, PAD_HALF + 1):
-					var j: int = _cell(float(p[0]) + sg * ux * d - uz * w, float(p[1]) + sg * uz * d + ux * w, rw, rh)
+					var j: int = BridgeFit.cell(float(p[0]) + sg * ux * d - uz * w, float(p[1]) + sg * uz * d + ux * w, rw, rh)
 					if j < 0 or (block[j] != 0 and block[j] != BLOCK_PAD) or settle[j] != 0:
 						continue
 					if lv[j] == 0:
@@ -74,7 +74,7 @@ static func pad_reach(levels: PackedByteArray, pads: PackedInt32Array, rw: int, 
 	return {"level": lv, "dist": dist}
 
 #Centre-line cells in line order (wet and deck cells skipped), then pad cells; duplicates keep the first. A line cell
-#PADSTEP_MIN+ terraces off its reach level is dropped (#889); reach["dropped"] = distinct cells dropped.
+#PADSTEP_MIN+ terraces off its reach level is dropped; reach["dropped"] = distinct cells dropped.
 static func _seeds(levels: PackedByteArray, lines: Array, block: PackedByteArray, river: PackedByteArray,
 		pads: PackedInt32Array, reach: Dictionary, rw: int, rh: int) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
@@ -209,8 +209,3 @@ static func _near_wet(levels: PackedByteArray, river: PackedByteArray, j: int, r
 			if levels[nb] < MapConst.LEVEL_SHORE or river[nb] != 0:
 				return true
 	return false
-
-static func _cell(x: float, z: float, rw: int, rh: int) -> int:
-	var cx: int = floori(x + 0.5) >> 1
-	var cz: int = floori(z + 0.5) >> 1
-	return -1 if cx < 0 or cz < 0 or cx >= rw or cz >= rh else cz * rw + cx

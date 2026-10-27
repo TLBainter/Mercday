@@ -129,17 +129,44 @@ static func _case_round_trip(res: Dictionary) -> void:
 	p.part_weights = {HAIR: {"hair_a": 1.5, "hair_b": 3.0}}
 	p.color_weights = {"skin": {2: 1.0, 5: 0.5}}
 	p.gear_weights = {"weapon": {"Dagger": 1.0}, "armor": {"Leather": 2.0}}
-	var err: Error = ResourceSaver.save(p, SAVE_PATH)
-	var loaded: AppearanceProfile = null
-	if err == OK:
-		loaded = ResourceLoader.load(SAVE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as AppearanceProfile
+	var trip: Dictionary = _round_trip(p)
+	var err: Error = trip["err"]
+	var loaded: AppearanceProfile = trip["loaded"] as AppearanceProfile
 	var same: bool = loaded != null and loaded.kind == p.kind and loaded.profile_name == p.profile_name \
 		and loaded.body_weights == p.body_weights and loaded.slot_odds == p.slot_odds \
 		and loaded.part_weights == p.part_weights and loaded.color_weights == p.color_weights \
 		and loaded.gear_weights == p.gear_weights
 	TestFixtures.check(res, "a profile keeps its kind, name and five dicts through ResourceSaver", same,
 		"err %d, loaded %s" % [err, loaded != null])
+
+
+#Saves profile to SAVE_PATH, reloads it past the cache and removes the file; returns err and loaded.
+static func _round_trip(profile: AppearanceProfile) -> Dictionary:
+	var err: Error = ResourceSaver.save(profile, SAVE_PATH)
+	var loaded: AppearanceProfile = null
+	if err == OK:
+		loaded = ResourceLoader.load(SAVE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as AppearanceProfile
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	return {"err": err, "loaded": loaded}
+
+
+#A color page bound to a blank profile and built, added to parent first when one is given.
+static func _color_page(parent: Node = null) -> PoolColorPage:
+	var page := PoolColorPage.new()
+	if parent != null:
+		parent.add_child(page)
+	page.bind(AppearanceProfile.new())
+	page.ensure_built()
+	return page
+
+
+static func _gear_page(parent: Node = null) -> PoolGearPage:
+	var page := PoolGearPage.new()
+	if parent != null:
+		parent.add_child(page)
+	page.bind(AppearanceProfile.new())
+	page.ensure_built()
+	return page
 
 
 static func _case_empty(res: Dictionary) -> void:
@@ -231,7 +258,6 @@ static func _case_kid(res: Dictionary) -> void:
 
 
 static func _case_null_pool(res: Dictionary) -> void:
-	CharacterTests._case_log(res)
 	var empty := ResolvedPool.new()
 	var bad: Array[String] = []
 	for seed_i: int in range(1, EMPTY_SEEDS + 1):
@@ -426,7 +452,7 @@ static func _case_gear_budget(res: Dictionary, trad: String) -> void:
 		TestFixtures.check(res, "the starting armor pool holds two armor weights", false, "%d suits" % armor.size())
 		return
 	_profile("tradition", trad, {}, {"armor": {heavy.item_name: 1.0}})
-	StartingGear.clear_gear(merc, [] as Array[String])
+	TestFixtures.clear_gear(merc)
 	merc.inventory = []
 	merc.stats["weight_limit"] = 1 + light + StartingGear._lightest_weight(StartingGear._starting_melee_pool())
 	StartingGear.step_gear(merc)
@@ -690,9 +716,7 @@ static func _case_layout(res: Dictionary, pools: AppearancePools) -> void:
 					wrong.append((child as PartCell).part_id)
 	TestFixtures.check(res, "every part cell is PartCell.CELL_WIDTH wide", cells > 0 and wrong.is_empty(),
 		"%d cells, %s" % [cells, TestFixtures.detail(wrong, cells, "cells")])
-	var colors := PoolColorPage.new()
-	colors.bind(AppearanceProfile.new())
-	colors.ensure_built()
+	var colors: PoolColorPage = _color_page()
 	var color_scroll: ScrollContainer = _child_of(colors, "ScrollContainer") as ScrollContainer
 	TestFixtures.check(res, "the color page scroll has horizontal scrolling disabled",
 		color_scroll != null and color_scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
@@ -745,10 +769,7 @@ static func _part_weights(pools: AppearancePools, cells: Array[PartCell]) -> Arr
 
 #The slider's HSlider emits value_changed only inside the tree, so the page is parented while it is dragged.
 static func _case_balance_color(res: Dictionary, parent: Node) -> void:
-	var page := PoolColorPage.new()
-	parent.add_child(page)
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var page: PoolColorPage = _color_page(parent)
 	var folds: Array[PackedInt32Array] = page.folds(BALANCE_GROUP)
 	var count: int = mini(BALANCE_TICKS, folds.size())
 	for i: int in range(count):
@@ -771,10 +792,7 @@ static func _fold_weights(page: PoolColorPage, folds: Array[PackedInt32Array], c
 
 
 static func _case_balance_gear(res: Dictionary, parent: Node) -> void:
-	var page := PoolGearPage.new()
-	parent.add_child(page)
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var page: PoolGearPage = _gear_page(parent)
 	var items: Array[String] = []
 	items.assign(AppearancePoolsData.item_names(BALANCE_CATEGORY).slice(0, BALANCE_TICKS))
 	for item: String in items:
@@ -967,7 +985,7 @@ static func _case_strict(res: Dictionary) -> void:
 		strict_hats == 0 and open_hats > 0, "%d strict, %d open" % [strict_hats, open_hats])
 
 
-#Distinct counts the designer approved on 2026-10-10 (threshold 12); custom rows excluded.
+#Distinct counts per pool, threshold 12; custom rows excluded.
 const FOLD_COUNTS: Dictionary = {"skin": 25, "hair": 24, "eyes": 12, "common": 69, "equip1": 69}
 const CUSTOM_GROUP: String = "hair"
 const CUSTOM_TEST_COLOR: Color = Color(0.2, 0.6, 0.3)
@@ -988,9 +1006,7 @@ static func _case_fold_counts(res: Dictionary) -> void:
 
 
 static func _case_fold_tick(res: Dictionary) -> void:
-	var page := PoolColorPage.new()
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var page: PoolColorPage = _color_page()
 	var folds: Array[PackedInt32Array] = page.folds("skin")
 	var pick: int = -1
 	for i: int in range(folds.size()):
@@ -1012,12 +1028,8 @@ static func _case_fold_tick(res: Dictionary) -> void:
 
 
 static func _case_custom_swatch(res: Dictionary) -> void:
-	var path: String = CharacterParts.CUSTOM_COLORS_FILE
-	var existed: bool = FileAccess.file_exists(path)
-	var original: String = FileAccess.get_file_as_string(path) if existed else ""
-	var page := PoolColorPage.new()
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var backup: Dictionary = _backup_custom()
+	var page: PoolColorPage = _color_page()
 	var before: int = page.folds(CUSTOM_GROUP).size()
 	var added_err: Error = page.add_custom(CUSTOM_GROUP, CUSTOM_TEST_COLOR)
 	var after: int = page.folds(CUSTOM_GROUP).size()
@@ -1027,7 +1039,7 @@ static func _case_custom_swatch(res: Dictionary) -> void:
 	var restored: int = page.folds(CUSTOM_GROUP).size()
 	var erased: bool = not page.profile.color_weights.has(CUSTOM_GROUP)
 	page.free()
-	_restore_custom(path, existed, original)
+	_restore_custom(backup)
 	TestFixtures.check(res, "adding a custom hair color adds one swatch and removing it drops the swatch and its weight",
 		added_err == OK and removed_err == OK and after == before + 1 and restored == before and erased,
 		"swatches %d to %d to %d, weight erased %s, errors %d/%d" % [before, after, restored, erased, added_err,
@@ -1036,9 +1048,7 @@ static func _case_custom_swatch(res: Dictionary) -> void:
 
 static func _case_eye_white_page(res: Dictionary) -> void:
 	var group: String = CharacterParts.EYE_WHITE_GROUP
-	var page := PoolColorPage.new()
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var page: PoolColorPage = _color_page()
 	var title: String = page.section_title(group)
 	var base: int = CharacterParts.base_rows(group)
 	var built_in: int = page.folds(group).filter(func(f: PackedInt32Array) -> bool: return f[0] < base).size()
@@ -1062,9 +1072,7 @@ static func _case_highlight(res: Dictionary) -> void:
 	TestFixtures.check(res, "a part cell highlights while ticked", not start and on and not PoolPage.is_highlighted(cell),
 		"start %s, ticked %s" % [start, on])
 	cell.free()
-	var colors := PoolColorPage.new()
-	colors.bind(AppearanceProfile.new())
-	colors.ensure_built()
+	var colors: PoolColorPage = _color_page()
 	var checks: Array = colors._checks.get(BALANCE_GROUP, []) as Array
 	var fold: Control = (checks[0] as CheckBox).get_parent() as Control if not checks.is_empty() else null
 	var fold_on: bool = false
@@ -1077,9 +1085,7 @@ static func _case_highlight(res: Dictionary) -> void:
 	TestFixtures.check(res, "a color fold cell highlights while its box is ticked", fold != null and fold_on and not fold_off,
 		"ticked %s, unticked %s" % [fold_on, fold_off])
 	colors.free()
-	var gear := PoolGearPage.new()
-	gear.bind(AppearanceProfile.new())
-	gear.ensure_built()
+	var gear: PoolGearPage = _gear_page()
 	var items: Array = AppearancePoolsData.item_names(BALANCE_CATEGORY)
 	var item: String = String(items[0]) if not items.is_empty() else ""
 	var list: ItemList = gear._lists.get(BALANCE_CATEGORY) as ItemList
@@ -1277,11 +1283,9 @@ static func _case_beard_female(res: Dictionary) -> void:
 	var copied: bool = pools._copy(p).beard_female
 	var kid_copied: bool = pools._copy(p).beard_kid
 	pools.free()
-	var err: Error = ResourceSaver.save(p, SAVE_PATH)
-	var loaded: AppearanceProfile = null
-	if err == OK:
-		loaded = ResourceLoader.load(SAVE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as AppearanceProfile
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	var trip: Dictionary = _round_trip(p)
+	var err: Error = trip["err"]
+	var loaded: AppearanceProfile = trip["loaded"] as AppearanceProfile
 	TestFixtures.check(res, "beard_female survives the editor copy and ResourceSaver",
 		copied and loaded != null and loaded.beard_female, "copy %s, err %d, loaded %s" % [copied, err, loaded != null])
 	TestFixtures.check(res, "beard_kid survives the editor copy and ResourceSaver",
@@ -1316,11 +1320,9 @@ static func _case_body_age(res: Dictionary) -> void:
 	var pools := AppearancePools.new()
 	var copied: String = pools._copy(p).body_age
 	pools.free()
-	var err: Error = ResourceSaver.save(p, SAVE_PATH)
-	var loaded: AppearanceProfile = null
-	if err == OK:
-		loaded = ResourceLoader.load(SAVE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as AppearanceProfile
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	var trip: Dictionary = _round_trip(p)
+	var err: Error = trip["err"]
+	var loaded: AppearanceProfile = trip["loaded"] as AppearanceProfile
 	TestFixtures.check(res, "body_age survives the editor copy and ResourceSaver",
 		copied == AppearanceProfile.AGE_KID and loaded != null and loaded.body_age == AppearanceProfile.AGE_KID,
 		"copy '%s', err %d, loaded %s" % [copied, err, loaded != null])
@@ -1369,12 +1371,10 @@ static func _case_body_age_tab(res: Dictionary, pools: AppearancePools) -> void:
 	var items: Array[String] = []
 	for i: int in range(age.item_count):
 		items.append(age.get_item_text(i))
-	var hits: Array[int] = [0]
-	var count: Callable = func() -> void: hits[0] += 1
-	page.edited.connect(count)
+	var hits := TestFixtures.count_signal(page.edited)
 	age.select(1)
 	age.item_selected.emit(1)
-	page.edited.disconnect(count)
+	hits.stop()
 	var wrote: String = pools.profile.body_age
 	pools.profile.body_age = AppearanceProfile.AGE_ADULT
 	page.bind(pools.profile)
@@ -1382,8 +1382,8 @@ static func _case_body_age_tab(res: Dictionary, pools: AppearancePools) -> void:
 	pools.profile.body_age = AppearanceProfile.AGE_ANY
 	page.bind(pools.profile)
 	TestFixtures.check(res, "the body tab's Age picks Any, Kid only, Adult only, writes body_age and binds it back",
-		items == PoolPartPage.AGE_ITEMS and wrote == AppearanceProfile.AGE_KID and hits[0] == 1 and bound == 2,
-		"items %s, wrote '%s', edited %d, bound %d" % [items, wrote, hits[0], bound])
+		items == PoolPartPage.AGE_ITEMS and wrote == AppearanceProfile.AGE_KID and hits.count == 1 and bound == 2,
+		"items %s, wrote '%s', edited %d, bound %d" % [items, wrote, hits.count, bound])
 
 
 static func _checkbox(page: Node, text: String) -> CheckBox:
@@ -1403,20 +1403,18 @@ static func _case_beard_tab(res: Dictionary, pools: AppearancePools) -> void:
 	if box == null:
 		TestFixtures.check(res, "the beard tab has an Allow Female box", false, BEARD_UNIT)
 		return
-	var hits: Array[int] = [0]
-	var count: Callable = func() -> void: hits[0] += 1
-	page.edited.connect(count)
+	var hits := TestFixtures.count_signal(page.edited)
 	box.button_pressed = true
 	var on: bool = pools.profile.beard_female
 	box.button_pressed = false
 	var off: bool = not pools.profile.beard_female
-	page.edited.disconnect(count)
+	hits.stop()
 	TestFixtures.check(res, "the beard tab's Allow Female box writes beard_female and emits edited",
-		on and off and hits[0] == 2 and box.tooltip_text == PoolPartPage.BEARD_FEMALE_TIP,
-		"on %s, off %s, edited %d" % [on, off, hits[0]])
+		on and off and hits.count == 2 and box.tooltip_text == PoolPartPage.BEARD_FEMALE_TIP,
+		"on %s, off %s, edited %d" % [on, off, hits.count])
 	var kid_box: CheckBox = _checkbox(page, ALLOW_KID)
-	hits[0] = 0
-	page.edited.connect(count)
+	hits.count = 0
+	hits.resume()
 	var kid_on: bool = false
 	var kid_off: bool = false
 	if kid_box != null:
@@ -1424,10 +1422,10 @@ static func _case_beard_tab(res: Dictionary, pools: AppearancePools) -> void:
 		kid_on = pools.profile.beard_kid
 		kid_box.button_pressed = false
 		kid_off = not pools.profile.beard_kid
-	page.edited.disconnect(count)
+	hits.stop()
 	TestFixtures.check(res, "the beard tab's Allow Kid box writes beard_kid and emits edited",
-		kid_box != null and kid_on and kid_off and hits[0] == 2 and kid_box.tooltip_text == PoolPartPage.BEARD_KID_TIP,
-		"box %s, on %s, off %s, edited %d" % [kid_box != null, kid_on, kid_off, hits[0]])
+		kid_box != null and kid_on and kid_off and hits.count == 2 and kid_box.tooltip_text == PoolPartPage.BEARD_KID_TIP,
+		"box %s, on %s, off %s, edited %d" % [kid_box != null, kid_on, kid_off, hits.count])
 	var cell: PartCell = null
 	for c: PartCell in page._cells:
 		if "M" in c.gender.split(PoolPartPage.GENDER_JOIN):
@@ -1483,11 +1481,19 @@ static func _case_equip_sections(res: Dictionary, pools: AppearancePools) -> voi
 		anc_shown == PoolColorPage.SHARED_GROUPS, str(anc_shown))
 
 
-static func _restore_custom(path: String, existed: bool, original: String) -> void:
-	if existed:
+#The custom colors file as it stands, for _restore_custom.
+static func _backup_custom() -> Dictionary:
+	var path: String = CharacterParts.CUSTOM_COLORS_FILE
+	var existed: bool = FileAccess.file_exists(path)
+	return {"existed": existed, "original": FileAccess.get_file_as_string(path) if existed else ""}
+
+
+static func _restore_custom(backup: Dictionary) -> void:
+	var path: String = CharacterParts.CUSTOM_COLORS_FILE
+	if bool(backup["existed"]):
 		var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 		if file != null:
-			file.store_string(original)
+			file.store_string(String(backup["original"]))
 			file.close()
 	elif FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -1517,13 +1523,8 @@ static func _own_windows(page: Node) -> PackedStringArray:
 
 
 static func _case_equip_custom(res: Dictionary, host: Node) -> void:
-	var path: String = CharacterParts.CUSTOM_COLORS_FILE
-	var existed: bool = FileAccess.file_exists(path)
-	var original: String = FileAccess.get_file_as_string(path) if existed else ""
-	var page := PoolColorPage.new()
-	host.add_child(page)
-	page.bind(AppearanceProfile.new())
-	page.ensure_built()
+	var backup: Dictionary = _backup_custom()
+	var page: PoolColorPage = _color_page(host)
 	TestFixtures.check(res, "the color page holds no ColorPickerButton and no Window",
 		page.find_children("*", "ColorPickerButton", true, false).is_empty()
 		and _own_windows(page).is_empty(), ", ".join(_own_windows(page)))
@@ -1553,4 +1554,4 @@ static func _case_equip_custom(res: Dictionary, host: Node) -> void:
 		"reopened %s, %d customs" % [reopened, CharacterParts.custom_colors(COMMON).size()])
 	host.remove_child(page)
 	page.free()
-	_restore_custom(path, existed, original)
+	_restore_custom(backup)

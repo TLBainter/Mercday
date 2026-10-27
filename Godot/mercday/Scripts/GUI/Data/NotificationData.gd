@@ -1,7 +1,7 @@
 class_name NotificationData extends RefCounted
 
 #One row of the notification list: what fired it, how loud it is and whether it has been read.
-#The tables are held here as well as on the center so a panel can colour a row without the autoload.
+#The tables are held here so a panel can colour a row without the autoload.
 
 enum Urgency {INFORMATIONAL, IMPORTANT, URGENT}
 
@@ -21,14 +21,14 @@ const TYPE_ODDS_DROPPED := &"oddsDropped"
 
 #Which filter kind each known type belongs to; an unknown type keeps the kind its caller passed.
 const TYPE_KINDS: Dictionary = {
-	"contractCompleted": "Contract",
-	"contractFailed": "Contract",
-	"loanOffer": "Finance",
-	"stockMove": "Finance",
-	"newPostings": "Contract",
-	"expiryWarning": "Contract",
-	"postingExpired": "Contract",
-	"oddsDropped": "Contract",
+	String(TYPE_CONTRACT_COMPLETED): "Contract",
+	String(TYPE_CONTRACT_FAILED): "Contract",
+	String(TYPE_LOAN_OFFER): "Finance",
+	String(TYPE_STOCK_MOVE): "Finance",
+	String(TYPE_NEW_POSTINGS): "Contract",
+	String(TYPE_EXPIRY_WARNING): "Contract",
+	String(TYPE_EXPIRED): "Contract",
+	String(TYPE_ODDS_DROPPED): "Contract",
 }
 
 var id: int = 0
@@ -136,13 +136,13 @@ func when_text() -> String:
 	return TrynnCalendar.date_text(minute) + " - " + TrynnCalendar.time_text(minute)
 
 
-#The name line under the title: the contract, the lender, the company or the guild board.
 #The body line of an odds drop row: the posting, the odds shown at dispatch and the odds at departure.
 func odds_text() -> String:
 	return "%s: shown %d%%, now %d%%" % [String(snap.get("name", "")), int(snap.get("shown", 0)),
 		int(snap.get("departure", 0))]
 
 
+#The name line under the title: the contract, the lender, the company or the guild board.
 func name_text() -> String:
 	if type == TYPE_NEW_POSTINGS:
 		return BOARD_NAME

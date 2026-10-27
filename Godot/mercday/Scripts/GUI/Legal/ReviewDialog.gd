@@ -1,4 +1,4 @@
-class_name ReviewDialog extends ModalDialog
+class_name ReviewDialog extends LegalConfirmDialog
 
 #The Review modal for one fine or one captured merc: the crew on the case, the facts, what is owed
 #now, the contract behind it and the location's opinion of the guild. Paying goes through
@@ -70,8 +70,6 @@ var contract_empty: Label = null
 var mood: MoodMeter = null
 var mood_lock: FeatureLock = null
 
-var confirm: ConfirmDialog = null
-
 var _facts: Array[Dictionary] = []
 var _money: Array[Dictionary] = []
 var _pending_pay: bool = false
@@ -80,20 +78,6 @@ var _pending_pay: bool = false
 func _ready() -> void:
 	super()
 	_build()
-
-
-func set_confirm(dialog: ConfirmDialog) -> void:
-	confirm = dialog
-	if confirm == null:
-		return
-	if not confirm.shown.is_connected(_on_confirm_shown):
-		confirm.shown.connect(_on_confirm_shown)
-	if not confirm.dialog_hidden.is_connected(_on_confirm_hidden):
-		confirm.dialog_hidden.connect(_on_confirm_hidden)
-	if not confirm.confirmed.is_connected(_on_confirmed):
-		confirm.confirmed.connect(_on_confirmed)
-	if not confirm.cancelled.is_connected(_on_cancelled):
-		confirm.cancelled.connect(_on_cancelled)
 
 
 #Opening a case is what marks its row read, so the tab keeps its other dots.
@@ -629,11 +613,3 @@ func _on_confirmed() -> void:
 
 func _on_cancelled() -> void:
 	_pending_pay = false
-
-
-func _on_confirm_shown() -> void:
-	close_button.visible = false
-
-
-func _on_confirm_hidden() -> void:
-	close_button.visible = true

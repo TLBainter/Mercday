@@ -4,8 +4,6 @@ class_name GuiFlowTests
 #GameHUD/MercViewer/ContractViewer/MetricsViewer screens and the GameState autoload.
 #Every case spawns its own HUD from a fresh game and frees it when it is done.
 
-const HUD_SCENE: String = "res://Scenes/GUI/HUD/GameHUD.tscn"
-
 
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
@@ -22,20 +20,13 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 
 
 static func _spawn(host: Node) -> GameHUD:
 	_fresh()
-	var scene: PackedScene = load(HUD_SCENE)
-	var hud: GameHUD = scene.instantiate()
-	hud.autostart = false
-	host.add_child(hud)
-	hud.wire_for_test()
+	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	return hud
 
@@ -61,7 +52,7 @@ static func _cross_days(state: Variant, want_days: int) -> void:
 	state.set_speed(ClockRunner.Speed.PAUSE)
 
 
-#Case 1: open the Merc menu, select a merc, open the Metrics tab, close the popup.
+#Open the Merc menu, select a merc, open the Metrics tab, close the popup.
 static func _case_merc_flow(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	hud.open_menu(0)
@@ -104,7 +95,7 @@ static func _case_merc_flow(res: Dictionary, host: Node) -> void:
 	await _close_hud(hud, host)
 
 
-#Case 2: accept an open posting, fill and dispatch a team, then open a crew member from Active.
+#Accept an open posting, fill and dispatch a team, then open a crew member from Active.
 static func _case_contract_flow(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	hud.open_menu(1)
@@ -133,9 +124,12 @@ static func _case_contract_flow(res: Dictionary, host: Node) -> void:
 	if window == null:
 		await _close_hud(hud, host)
 		return
-	var placed: Array[int] = await GuiContractTests._ready_team(window, host)
+	var placed: Array[int] = await GuiFixtures.ready_team(window, host)
 	TestFixtures.check(res, "the dispatch window seats a crew", not placed.is_empty(),
 		"placed %s" % [placed])
+	if placed.is_empty():
+		await _close_hud(hud, host)
+		return
 	var travel_cost: int = window.travel_total()
 	var bank_before: int = GameState.bank_notes
 	var sent: bool = window.commit()
@@ -175,7 +169,7 @@ static func _case_contract_flow(res: Dictionary, host: Node) -> void:
 	await _close_hud(hud, host)
 
 
-#Case 3: open the Metrics menu unlocked, cross day boundaries live, confirm the chart fills in.
+#Open the Metrics menu unlocked, cross day boundaries live, confirm the chart fills in.
 static func _case_metrics_flow(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	MetricsHistory.clear()
@@ -207,7 +201,7 @@ static func _case_metrics_flow(res: Dictionary, host: Node) -> void:
 	await _close_hud(hud, host)
 
 
-#Case 4: the bottom bar time and money menus relay clock and bank changes live.
+#The bottom bar time and money menus relay clock and bank changes live.
 static func _case_time_and_money(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	var time_menu: TimeMenu = hud.bottom_bar.time_menu()
@@ -238,7 +232,7 @@ static func _case_time_and_money(res: Dictionary, host: Node) -> void:
 	await _close_hud(hud, host)
 
 
-#Case 5: closing a nested popup leaves the HUD popup on the screen underneath, not stacked stale.
+#Closing a nested popup leaves the HUD popup on the screen underneath, not stacked stale.
 static func _case_popup_stacking(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	hud.open_menu(1)
@@ -277,7 +271,7 @@ static func _case_popup_stacking(res: Dictionary, host: Node) -> void:
 	await _close_hud(hud, host)
 
 
-#Case 6: rejecting a posting from GameState rebuilds the contract list live under the open viewer.
+#Rejecting a posting from GameState rebuilds the contract list live under the open viewer.
 static func _case_screen_rebuild(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _spawn(host)
 	hud.open_menu(1)

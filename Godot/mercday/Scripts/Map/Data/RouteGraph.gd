@@ -29,6 +29,11 @@ func _init(net: RouteNetwork, mode: int) -> void:
 			_adj[e.b].append(e.id)
 
 
+#Edge ids at node_id in edge order; a self loop is listed once.
+func edges_at(node_id: int) -> PackedInt32Array:
+	return _adj[node_id]
+
+
 func neighbours(node_id: int) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	if node_id < 0 or node_id >= _adj.size():

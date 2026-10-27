@@ -45,7 +45,7 @@ static func thrown_ranges(merc: MercenaryData, weapon: WeaponData) -> Dictionary
 			"mode": "object", "bonus": 0}
 
 
-static func _thrown_extended_bonus_damage(merc: MercenaryData) -> int:
+static func thrown_extended_bonus_damage(merc: MercenaryData) -> int:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.begins_with("weapon_passive:thrown_extended_bonus_damage:"):
 			return int(perk.effect_dsl.get_slice(":", 2).lstrip("+"))
@@ -58,7 +58,7 @@ static func _throw_kill(merc: MercenaryData, weapon: WeaponData, target: Mercena
 	var ranges := thrown_ranges(merc, weapon)
 	var itd: int = int(ranges["intended"])
 	if itd > 0 and state.distance_to(merc, target) > itd:
-		avg += float(_thrown_extended_bonus_damage(merc))
+		avg += float(thrown_extended_bonus_damage(merc))
 	var acc := clampf(compute_thrown_accuracy(merc) / 100.0, 0.05, 0.95)
 	var hp := maxi(1, int(target.current_hp))
 	return {"lethal": avg * acc >= float(hp), "chance": acc}

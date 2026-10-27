@@ -10,6 +10,8 @@ var outcomes: Array[Dictionary] = []
 var verdict: String = ""
 var reward_paid: int = 0
 var failed_event: String = ""
+#A rolled mishap ran or a timeline mishap step occurred.
+var mishap_fired: bool = false
 #Complete-by minute copied from the entry at dispatch (0 = unbounded); the scheduler fails a late arrival from it.
 var deadline_minute: int = 0
 #Minutes the job takes after arrival, copied from the entry at dispatch; arrival plus these must land by the deadline.
@@ -79,6 +81,16 @@ func living_team() -> Array[MercenaryData]:
 	for merc: MercenaryData in team:
 		if merc != null and not merc.is_dead:
 			out.append(merc)
+	return out
+
+
+#Every merc who started the contract: the team and those it lost to death, flight, kidnapping or defection.
+func took_part() -> Array[MercenaryData]:
+	var out: Array[MercenaryData] = []
+	for pool: Array in [team, casualties, departed, kidnapped, defectors]:
+		for merc: MercenaryData in pool:
+			if merc != null and not out.has(merc):
+				out.append(merc)
 	return out
 
 

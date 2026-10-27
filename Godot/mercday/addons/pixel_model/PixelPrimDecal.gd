@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimDecal extends PixelPrim
 
-#Decal (MC:1174): one top quad just above the kit ground, ignoring the part y and h.
+#Decal: one top quad just above the kit ground, ignoring the part y and h.
 
 const LIFT: float = 0.08
 

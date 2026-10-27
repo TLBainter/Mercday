@@ -58,16 +58,6 @@ func set_id(id: String, new_scale: int = -1, new_mode: StringName = &"") -> void
 	icon_id = id
 
 
-#Test probe: sets mode.
-func set_mode(m: StringName) -> void:
-	mode = m
-
-
-#Test probe: sets pixel_scale.
-func set_pixel_scale(s: int) -> void:
-	pixel_scale = s
-
-
 #The unscaled art behind the rect: the atlas cut, or the legacy texture.
 func source() -> Texture2D:
 	if icon_id != "":

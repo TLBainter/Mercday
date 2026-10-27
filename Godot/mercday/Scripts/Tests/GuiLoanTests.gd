@@ -1,11 +1,12 @@
 class_name GuiLoanTests
 
-#The loan formulas against the prototype figures, then the FinanceManager flow: requests carried
+#The loan formulas against the design figures, then the FinanceManager flow: requests carried
 #by envoys, the offers they come back with, the payments on each loan's own bill day and the two ways
-#a loan ends. Every case starts a fresh campaign with 1000 notes, which is the money the prototype worked
-#from; a new game holds no loans and no offers, so the cases that need some build them with _fresh_seeded.
+#a loan ends. Every case starts a fresh campaign with 1000 notes, which is the money the design worked
+#from; a new game holds no loans and no offers, so the cases that need some build them with
+#LoanFixtures.fresh_seeded.
 
-const MONEY: int = 1000
+const MONEY: int = LoanFixtures.MONEY
 const HOUR: int = CampaignClock.MINUTES_PER_HOUR
 const DAY: int = CampaignClock.MINUTES_PER_DAY
 #Day indexes after the start on the 3rd of Erta (day 122); Erta and Orlin run 40 days.
@@ -24,27 +25,15 @@ const TEK_15: int = 304
 const SEED_PAY_1: int = 180
 const SEED_PAY_2: int = 150
 const SEED_BILL: int = SEED_PAY_1 + SEED_PAY_2
-#The ids the fixture loans take from FinanceManager.FIRST_LOAN_ID, in the order _seed_fixture adds them.
-const LOAN_1: int = 203
-const LOAN_2: int = 204
-const CLOSED_1: int = 205
-const CLOSED_2: int = 206
-const NEW_LOAN: int = 207
-#The fixture offers: what was asked, what came back and the hours each still stands.
-const FIXTURE_OFFERS: Array[Dictionary] = [
-	{"id": 101, "lender": "Lender 1", "amount": 1500, "rate": 0.08, "term": 6, "first_due": 2,
-		"team": [3], "odds": 71, "outcome": "exact", "approved": true, "offer_amount": 1500,
-		"offer_rate": 0.08, "offer_term": 6, "offer_first_due": 2, "hours": 90},
-	{"id": 102, "lender": "Lender 2", "amount": 1000, "rate": 0.12, "term": 6, "first_due": 2,
-		"team": [3, 8], "odds": 83, "outcome": "better", "approved": true, "offer_amount": 1200,
-		"offer_rate": 0.1, "offer_term": 6, "offer_first_due": 3, "hours": 30},
-	{"id": 103, "lender": "Lender 3", "amount": 4000, "rate": 0.25, "term": 12, "first_due": 3,
-		"team": [5], "odds": 34, "outcome": "worse", "approved": false, "offer_amount": 2800,
-		"offer_rate": 0.29, "offer_term": 12, "offer_first_due": 1, "hours": 8},
-	{"id": 104, "lender": "Lender 4", "amount": 2000, "rate": 0.14, "term": 12, "first_due": 2,
-		"team": [], "odds": 58, "outcome": "exact", "approved": true, "offer_amount": 2000,
-		"offer_rate": 0.14, "offer_term": 12, "offer_first_due": 2, "hours": 60},
-]
+const LOAN_1: int = LoanFixtures.LOAN_1
+const LOAN_2: int = LoanFixtures.LOAN_2
+const CLOSED_1: int = LoanFixtures.CLOSED_1
+const CLOSED_2: int = LoanFixtures.CLOSED_2
+const NEW_LOAN: int = LoanFixtures.NEW_LOAN
+const OFFER_1: int = LoanFixtures.OFFER_1
+const OFFER_2: int = LoanFixtures.OFFER_2
+const OFFER_3: int = LoanFixtures.OFFER_3
+const OFFER_4: int = LoanFixtures.OFFER_4
 
 
 static func run(host: Node) -> bool:
@@ -85,53 +74,6 @@ static func run(host: Node) -> bool:
 	return TestFixtures.summarize(res, "GUI LOAN")
 
 
-static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-	_set_money(MONEY)
-	NotificationCenter.reset()
-	FinanceManager.reset()
-
-
-#A fresh campaign holding the prototype books: two running loans, two closed ones and four offers.
-static func _fresh_seeded() -> void:
-	_fresh()
-	_seed_fixture()
-
-
-#Loan 1 is taken today and bills on the day bill_day_from gives (the 2nd); loan 2 is pinned to the 15th.
-#Offers outside their last day are announced the way a landed offer is; 103 is left to escalate.
-static func _seed_fixture() -> void:
-	var first: LoanData = TestFixtures.add_loan("Lender 1", 2000, 0.08, 12, -1, LoanLogic.FIRST_DUE_MIN)
-	first.paid = 4
-	var second: LoanData = TestFixtures.add_loan("Lender 2", 800, 0.12, 6, 15, LoanLogic.FIRST_DUE_MIN)
-	second.paid = 1
-	var full: LoanData = TestFixtures.add_loan("Lender 2", 600, 0.12, 6, -1, LoanLogic.FIRST_DUE_MIN)
-	full.paid = 6
-	FinanceManager._close_loan(full, "Paid in Full", 672)
-	var early: LoanData = TestFixtures.add_loan("Lender 1", 1200, 0.08, 12, -1, LoanLogic.FIRST_DUE_MIN)
-	early.paid = 7
-	FinanceManager._close_loan(early, "Paid Off Early", 1263)
-	var now: int = CampaignClock.now()
-	for source: Dictionary in FIXTURE_OFFERS:
-		FinanceManager.offers.append(FinanceManager._make_offer(int(source["id"]), source,
-			now + int(source["hours"]) * HOUR))
-	for source: Dictionary in FIXTURE_OFFERS:
-		if float(source["hours"]) > FinanceManager.OFFER_URGENT_HOURS:
-			FinanceManager._push_offer(int(source["id"]))
-	FinanceManager.offers_changed.emit()
-	FinanceManager.loans_changed.emit()
-
-
-static func _set_money(amount: int) -> void:
-	if GameState.bank_notes > amount:
-		GameState.spend(GameState.bank_notes - amount)
-	elif GameState.bank_notes < amount:
-		GameState.refund(amount - GameState.bank_notes)
-
-
 static func _near(a: float, b: float) -> bool:
 	return absf(a - b) < 0.0005
 
@@ -152,22 +94,17 @@ static func _draft(amount: int, term_idx: int, rate_mul: float, first_due: int) 
 		"first_due": first_due}
 
 
-#Moves the clock and hands the new minute to the manager, the way process_until does.
-static func _tick_at(minute: int) -> void:
-	CampaignClock.advance_to(minute)
-	FinanceManager.tick(CampaignClock.now())
+#Connects a listener that appends the trigger id of each alert, of one type when kind is set;
+#the caller disconnects the Callable it returns.
+static func _listen(alerts: Array[int], kind: StringName = &"") -> Callable:
+	var on_alert: Callable = func(alerted_row: NotificationData) -> void:
+		if kind == &"" or alerted_row.type == kind:
+			alerts.append(alerted_row.trigger_id)
+	NotificationCenter.alerted.connect(on_alert)
+	return on_alert
 
 
-static func _uids(count: int) -> Array[int]:
-	var out: Array[int] = []
-	for merc: MercenaryData in GameState.mercs:
-		if out.size() >= count:
-			break
-		out.append(merc.merc_uid)
-	return out
-
-
-#Case 1: the envoy fit and its stars.
+#The envoy fit and its stars.
 static func _case_fit(res: Dictionary) -> void:
 	TestFixtures.check(res, "a Performer counts 40 per cent of the fit",
 		_near(LoanLogic.loan_fit("Performer", 8, 9), 0.91),
@@ -189,7 +126,7 @@ static func _case_fit(res: Dictionary) -> void:
 		_near(LoanLogic.fit_stars(0.0), 0.5), "%f" % LoanLogic.fit_stars(0.0))
 
 
-#Case 2: the terms a lender offers and how they read.
+#The terms a lender offers and how they read.
 static func _case_terms(res: Dictionary) -> void:
 	var terms: Array[int] = LoanLogic.term_options()
 	TestFixtures.check(res, "there are 24 terms from 3 months to 6 years",
@@ -207,7 +144,7 @@ static func _case_terms(res: Dictionary) -> void:
 		"%s / %s" % [LoanLogic.term_label(24), LoanLogic.term_label(72)])
 
 
-#Case 3: how much a lender will lend and how long for.
+#How much a lender will lend and how long for.
 static func _case_limits(res: Dictionary) -> void:
 	TestFixtures.check(res, "a friendly lender lends its capacity and half the guild notes",
 		LoanLogic.amount_max(_lender(0), MONEY) == 4500,
@@ -237,7 +174,7 @@ static func _case_limits(res: Dictionary) -> void:
 		LoanLogic.first_due_odds(6)])
 
 
-#Case 4: three drafts to the friendliest lender.
+#Three drafts to the friendliest lender.
 static func _case_lender_1(res: Dictionary) -> void:
 	var row: Dictionary = _lender(0)
 	var fair: Dictionary = LoanLogic.fair_draft(row, MONEY)
@@ -279,7 +216,7 @@ static func _case_lender_1(res: Dictionary) -> void:
 		"%d %d %d" % [int(a["fair_idx"]), int(b["fair_idx"]), int(c["fair_idx"])])
 
 
-#Case 5: the same three drafts to a lender that dislikes the guild.
+#The same three drafts to a lender that dislikes the guild.
 static func _case_lender_3(res: Dictionary) -> void:
 	var row: Dictionary = _lender(2)
 	var fair: Dictionary = LoanLogic.fair_draft(row, MONEY)
@@ -310,7 +247,7 @@ static func _case_lender_3(res: Dictionary) -> void:
 		% [float(c["fair"]), int(c["interest"]), int(c["monthly"])])
 
 
-#Case 6: a lender with no feeling either way.
+#A lender with no feeling either way.
 static func _case_lender_5(res: Dictionary) -> void:
 	var row: Dictionary = _lender(4)
 	var fair: Dictionary = LoanLogic.fair_draft(row, MONEY)
@@ -336,7 +273,7 @@ static func _case_lender_5(res: Dictionary) -> void:
 		% [int(c["amount"]), int(c["months"]), float(c["rate"]), int(c["monthly"])])
 
 
-#Case 7: what a loan costs a month and what clearing it costs.
+#What a loan costs a month and what clearing it costs.
 static func _case_payments(res: Dictionary) -> void:
 	TestFixtures.check(res, "a 2000 loan over a year at 8 per cent pays 180 a month",
 		LoanLogic.payment(2000, 0.08, 12) == 180, "%d" % LoanLogic.payment(2000, 0.08, 12))
@@ -352,7 +289,7 @@ static func _case_payments(res: Dictionary) -> void:
 		LoanLogic.payoff(800, 6, 6) == 0, "%d" % LoanLogic.payoff(800, 6, 6))
 
 
-#Case 8: the three answers a lender can come back with.
+#The three answers a lender can come back with.
 static func _case_resolve(res: Dictionary) -> void:
 	var req: Dictionary = {"amount": 1500, "rate": 0.08, "term": 6, "first_due": 2, "odds": 71,
 		"team": [3]}
@@ -402,7 +339,7 @@ static func _case_text(res: Dictionary) -> void:
 		LoanLogic.deadline_color(90.0) == LoanLogic.DEADLINE_CALM
 		and LoanLogic.deadline_color(30.0) == LoanLogic.DEADLINE_WARN
 		and LoanLogic.deadline_color(8.0) == LoanLogic.DEADLINE_LATE, "colours differ")
-	TestFixtures.check(res, "the odds colour follows the six prototype bands",
+	TestFixtures.check(res, "the odds colour follows the six design bands",
 		LoanLogic.odds_color(95) == GuiColors.DEEP_GREEN
 		and LoanLogic.odds_color(71) == GuiColors.GREEN
 		and LoanLogic.odds_color(57) == GuiColors.LIGHT_BLUE
@@ -411,16 +348,16 @@ static func _case_text(res: Dictionary) -> void:
 		and LoanLogic.odds_color(10) == GuiColors.RED, "colours differ")
 
 
-#Case 10: a new game starts with empty books; the fixture loans, closed loans and offers read back.
+#A new game starts with empty books; the fixture loans, closed loans and offers read back.
 static func _case_seed(res: Dictionary) -> void:
-	_fresh()
+	LoanFixtures.fresh()
 	TestFixtures.check(res, "a new game holds no loans, no closed loans, no offers and no requests",
 		FinanceManager.loans.is_empty() and FinanceManager.closed_loans.is_empty()
 		and FinanceManager.offers.is_empty() and FinanceManager.requests.is_empty()
 		and not FinanceManager.has_offers() and FinanceManager.monthly_loans() == 0,
 		"%d loans, %d closed, %d offers" % [FinanceManager.loans.size(),
 		FinanceManager.closed_loans.size(), FinanceManager.offers.size()])
-	_seed_fixture()
+	LoanFixtures.seed_fixture()
 	TestFixtures.check(res, "two loans run and two are closed",
 		FinanceManager.loans.size() == 2 and FinanceManager.closed_loans.size() == 2,
 		"%d loans, %d closed" % [FinanceManager.loans.size(),
@@ -446,7 +383,7 @@ static func _case_seed(res: Dictionary) -> void:
 	TestFixtures.check(res, "four offers arrive unread",
 		FinanceManager.offers.size() == 4 and FinanceManager.has_offers(),
 		"%d offers, unread %s" % [FinanceManager.offers.size(), FinanceManager.has_offers()])
-	var offer: Dictionary = FinanceManager.offer(101)
+	var offer: Dictionary = FinanceManager.offer(OFFER_1)
 	TestFixtures.check(res, "an offer carries what was asked and what came back",
 		int(offer["amount"]) == 1500 and int(offer["offer_amount"]) == 1500
 		and String(offer["outcome"]) == "exact" and bool(offer["approved"]),
@@ -456,28 +393,28 @@ static func _case_seed(res: Dictionary) -> void:
 		"%d per cent over %d months" % [int(offer["rate_pct"]), int(offer["months"])])
 	TestFixtures.check(res, "the first offer stands for 90 hours",
 		int(offer["expires_minute"]) == CampaignClock.now() + 90 * HOUR
-		and _near(FinanceManager.hours_left(101), 90.0),
-		"%f hours" % FinanceManager.hours_left(101))
+		and _near(FinanceManager.hours_left(OFFER_1), 90.0),
+		"%f hours" % FinanceManager.hours_left(OFFER_1))
 	TestFixtures.check(res, "an offer nobody has is gone and has no hours",
 		FinanceManager.offer(999).is_empty() and _near(FinanceManager.hours_left(999), 0.0),
 		"%f hours" % FinanceManager.hours_left(999))
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(
-		NotificationData.TYPE_LOAN_OFFER, 101)
+		NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "the offer with three days left is announced once",
 		rows.size() == 1 and rows[0].urgency == NotificationData.Urgency.INFORMATIONAL
 		and rows[0].kind == "Finance", "%d rows" % rows.size())
 	TestFixtures.check(res, "an offer already inside its last day is left to escalate",
-		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).is_empty(),
-		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).size())
+		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).is_empty(),
+		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).size())
 	var announced: Array[int] = []
-	for id: int in [101, 102, 104]:
+	for id: int in [OFFER_1, OFFER_2, OFFER_4]:
 		var notice: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, id)
 		var row_count: int = NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, id).size()
 		if row_count == 1 and notice.alerted and notice.urgency == NotificationData.Urgency.INFORMATIONAL:
 			announced.append(id)
 	TestFixtures.check(res, "every offer outside its last day is announced once and alerted",
 		announced.size() == 3, "announced %s" % [announced])
-	var snap: Dictionary = FinanceManager.offer_snap(101)
+	var snap: Dictionary = FinanceManager.offer_snap(OFFER_1)
 	TestFixtures.check(res, "the snap of an offer carries every pinned key",
 		snap.has("lender") and snap.has("amount") and snap.has("rate") and snap.has("term")
 		and snap.has("first_due") and snap.has("offer_amount") and snap.has("offer_rate")
@@ -489,9 +426,9 @@ static func _case_seed(res: Dictionary) -> void:
 		not FinanceManager.has_offers(), "unread %s" % FinanceManager.has_offers())
 
 
-#Case 11: what the manager tells a lender screen.
+#What the manager tells a lender screen.
 static func _case_lenders(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var rows: Array[Dictionary] = FinanceManager.lenders()
 	TestFixtures.check(res, "eight lenders are listed with a standing, a rate, a cap and a road",
 		rows.size() == 8 and rows[0].has("name") and rows[0].has("rel") and rows[0].has("base")
@@ -517,7 +454,7 @@ static func _case_lenders(res: Dictionary) -> void:
 		int(calc["amount"]) == 2300 and int(calc["months"]) == 21 and int(calc["monthly"]) == 119
 		and int(calc["odds"]) == 57, "%d over %d at %d, odds %d" % [int(calc["amount"]),
 		int(calc["months"]), int(calc["monthly"]), int(calc["odds"])])
-	var team: Array[int] = _uids(2)
+	var team: Array[int] = LoanFixtures.uids(2)
 	var with_team: Dictionary = FinanceManager.request_calc("Lender 1", draft, team)
 	TestFixtures.check(res, "sending envoys never lowers the odds of a draft",
 		int(with_team["odds"]) >= int(calc["odds"]),
@@ -530,46 +467,37 @@ static func _case_lenders(res: Dictionary) -> void:
 		_near(FinanceManager.merc_fit(-1), 0.5), "%f stars" % FinanceManager.merc_fit(-1))
 
 
-#One request the way a lender screen would hand it over.
-static func _request(lender: String, team: Array[int], per: int) -> Dictionary:
-	var calc: Dictionary = FinanceManager.request_calc(lender,
-		FinanceManager.fair_draft(lender), team)
-	return {"lender": lender, "amount": int(calc["amount"]), "rate": float(calc["rate"]),
-		"term": int(calc["months"]), "first_due": int(calc["first_due"]), "team": team,
-		"odds": int(calc["odds"]), "per": per}
-
-
-#Case 12: the requests the manager turns down.
+#The requests the manager turns down.
 static func _case_refusals(res: Dictionary) -> void:
-	_fresh_seeded()
-	var team: Array[int] = _uids(2)
-	var unknown: Dictionary = _request("Lender 5", team, 25)
+	LoanFixtures.fresh_seeded()
+	var team: Array[int] = LoanFixtures.uids(2)
+	var unknown: Dictionary = LoanFixtures.request("Lender 5", team, 25)
 	unknown["lender"] = "Nobody"
 	TestFixtures.check(res, "a lender nobody knows takes no request",
 		not FinanceManager.request_loan(unknown) and FinanceManager.requests.is_empty(),
 		"%d requests" % FinanceManager.requests.size())
 	TestFixtures.check(res, "a lender already holding an offer takes no request",
-		not FinanceManager.request_loan(_request("Lender 1", team, 25)),
+		not FinanceManager.request_loan(LoanFixtures.request("Lender 1", team, 25)),
 		"the busy lender took it")
 	GameState.set_away(team[0], GuiTypes.MercStatus.CAPTURED)
 	TestFixtures.check(res, "an envoy who is not at the guild cannot be sent",
-		not FinanceManager.request_loan(_request("Lender 5", team, 25)), "the captive went")
+		not FinanceManager.request_loan(LoanFixtures.request("Lender 5", team, 25)), "the captive went")
 	GameState.clear_away(team[0])
-	var nobody: Dictionary = _request("Lender 5", [] as Array[int], 0)
+	var nobody: Dictionary = LoanFixtures.request("Lender 5", [] as Array[int], 0)
 	nobody["team"] = [-1] as Array[int]
 	TestFixtures.check(res, "an envoy the guild does not have cannot be sent",
 		not FinanceManager.request_loan(nobody), "a stranger went")
 	TestFixtures.check(res, "a fee over the bank turns the request down and spends nothing",
-		not FinanceManager.request_loan(_request("Lender 5", team, 600))
+		not FinanceManager.request_loan(LoanFixtures.request("Lender 5", team, 600))
 		and GameState.bank_notes == MONEY and FinanceManager.requests.is_empty(),
 		"%d notes, %d requests" % [GameState.bank_notes, FinanceManager.requests.size()])
 
 
-#Case 13: the envoys leave, the road takes 60 hours and they come back with an answer.
+#The envoys leave, the road takes 60 hours and they come back with an answer.
 static func _case_envoys(res: Dictionary) -> void:
-	_fresh_seeded()
-	var team: Array[int] = _uids(2)
-	var req: Dictionary = _request("Lender 5", team, 25)
+	LoanFixtures.fresh_seeded()
+	var team: Array[int] = LoanFixtures.uids(2)
+	var req: Dictionary = LoanFixtures.request("Lender 5", team, 25)
 	var sent: int = CampaignClock.now()
 	var arrival: int = sent + int(_lender(4)["away_hours"]) * HOUR
 	TestFixtures.check(res, "the request leaves and the fee is paid for every envoy",
@@ -590,7 +518,7 @@ static func _case_envoys(res: Dictionary) -> void:
 		FinanceManager.loan_note(team[0]) == "Requesting 1300 notes from Lender 5."
 		and FinanceManager.loan_note(-1) == "", "%s" % FinanceManager.loan_note(team[0]))
 	TestFixtures.check(res, "a lender with envoys on the road takes no second request",
-		not FinanceManager.request_loan(_request("Lender 5", _uids(3), 25)),
+		not FinanceManager.request_loan(LoanFixtures.request("Lender 5", LoanFixtures.uids(3), 25)),
 		"a second request went out")
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = FinanceManager.FIRST_OFFER_ID * FinanceManager.REQUEST_SEED_MULT + sent
@@ -598,16 +526,16 @@ static func _case_envoys(res: Dictionary) -> void:
 		"rate": float(req["rate"]), "term": int(req["term"]),
 		"first_due": int(req["first_due"]), "odds": int(req["odds"]), "team": team},
 		rng.randf(), rng.randf(), rng.randf())
-	_tick_at(arrival)
+	LoanFixtures.tick_at(arrival)
 	var row: Dictionary = FinanceManager.offer(FinanceManager.FIRST_OFFER_ID)
 	TestFixtures.check(res, "arriving turns the request into an offer of its own",
 		FinanceManager.requests.is_empty() and not row.is_empty()
 		and int(row["id"]) == FinanceManager.FIRST_OFFER_ID,
 		"%d requests, %s" % [FinanceManager.requests.size(), row])
 	TestFixtures.check(res, "the sixty hours on the road expires three seeded offers, not removes them",
-		FinanceManager.offers.size() == 5 and not FinanceManager.offer(101).is_empty()
-		and not FinanceManager.offer_expired(101)
-		and FinanceManager.offer_expired(102) and FinanceManager.offer_expired(104),
+		FinanceManager.offers.size() == 5 and not FinanceManager.offer(OFFER_1).is_empty()
+		and not FinanceManager.offer_expired(OFFER_1)
+		and FinanceManager.offer_expired(OFFER_2) and FinanceManager.offer_expired(OFFER_4),
 		"%d offers" % FinanceManager.offers.size())
 	TestFixtures.check(res, "the answer is the one the request rolls out to",
 		String(row["outcome"]) == String(want["outcome"])
@@ -626,20 +554,20 @@ static func _case_envoys(res: Dictionary) -> void:
 		and not GameState.busy_uids().has(team[0]), "%d away" % GameState.away_status(team[0]))
 
 
-#Case 14: a request sent with nobody to carry it costs nothing and never beats the ask.
+#A request sent with nobody to carry it costs nothing and never beats the ask.
 static func _case_no_envoys(res: Dictionary) -> void:
-	_fresh()
+	LoanFixtures.fresh()
 	var busy_before: Array[int] = _busy_now()
-	var req: Dictionary = _request("Lender 7", [] as Array[int], 0)
+	var req: Dictionary = LoanFixtures.request("Lender 7", [] as Array[int], 0)
 	var arrival: int = CampaignClock.now() + int(_lender(6)["away_hours"]) * HOUR
 	TestFixtures.check(res, "a request with no envoys goes out for nothing",
 		FinanceManager.request_loan(req) and GameState.bank_notes == MONEY
 		and FinanceManager.requests.size() == 1,
 		"%d notes, %d requests" % [GameState.bank_notes, FinanceManager.requests.size()])
 	TestFixtures.check(res, "nobody is away and nobody has a note",
-		_busy_now() == busy_before and FinanceManager.loan_note(_uids(1)[0]) == "",
+		_busy_now() == busy_before and FinanceManager.loan_note(LoanFixtures.uids(1)[0]) == "",
 		"busy %s was %s" % [str(_busy_now()), str(busy_before)])
-	_tick_at(arrival)
+	LoanFixtures.tick_at(arrival)
 	var row: Dictionary = FinanceManager.offer(FinanceManager.FIRST_OFFER_ID)
 	TestFixtures.check(res, "the answer comes back and is never better than the ask",
 		not row.is_empty() and String(row["outcome"]) != LoanLogic.OUTCOME_BETTER,
@@ -653,28 +581,28 @@ static func _case_no_envoys(res: Dictionary) -> void:
 		kept if exact else cut, "%s" % [row])
 
 
-#Case 15: an offer nobody answered stays in the list, grayed out and marked expired.
+#An offer nobody answered stays in the list, grayed out and marked expired.
 static func _case_expiry(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var start: int = CampaignClock.now()
-	_tick_at(start + 9 * HOUR)
+	LoanFixtures.tick_at(start + 9 * HOUR)
 	TestFixtures.check(res, "the offer with eight hours on it stays and is marked expired",
-		FinanceManager.offers.size() == 4 and not FinanceManager.offer(103).is_empty()
-		and FinanceManager.offer_expired(103), "%d offers" % FinanceManager.offers.size())
+		FinanceManager.offers.size() == 4 and not FinanceManager.offer(OFFER_3).is_empty()
+		and FinanceManager.offer_expired(OFFER_3), "%d offers" % FinanceManager.offers.size())
 	TestFixtures.check(res, "an offer that was never announced leaves no notification row",
-		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).is_empty(),
-		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).size())
+		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).is_empty(),
+		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).size())
 	TestFixtures.check(res, "the longest offer has nine hours less on it and is not expired",
-		_near(FinanceManager.hours_left(101), 81.0) and not FinanceManager.offer_expired(101),
-		"%f hours" % FinanceManager.hours_left(101))
-	_tick_at(start + 31 * HOUR)
+		_near(FinanceManager.hours_left(OFFER_1), 81.0) and not FinanceManager.offer_expired(OFFER_1),
+		"%f hours" % FinanceManager.hours_left(OFFER_1))
+	LoanFixtures.tick_at(start + 31 * HOUR)
 	var expired_count: int = 0
 	for row: Dictionary in FinanceManager.offers:
 		if bool(row.get("expired", false)):
 			expired_count += 1
 	TestFixtures.check(res, "a jump past two deadlines keeps all four offers with two marked expired",
 		FinanceManager.offers.size() == 4 and expired_count == 2
-		and FinanceManager.offer_expired(102) and not FinanceManager.offer_expired(104),
+		and FinanceManager.offer_expired(OFFER_2) and not FinanceManager.offer_expired(OFFER_4),
 		"%d offers, %d expired" % [FinanceManager.offers.size(), expired_count])
 
 
@@ -682,15 +610,15 @@ static func _case_expiry(res: Dictionary) -> void:
 #Offer 103 expires first, so ticking just past it leaves 101, 102 and 104 live. Offers 101, 102 and 104
 #are announced by the fixture and 103 is not; the notification-row checks run on 101 after its own deadline.
 static func _case_expired_offer(res: Dictionary) -> void:
-	_fresh_seeded()
-	var row_103: Dictionary = FinanceManager.offer(103)
-	_tick_at(int(row_103["expires_minute"]) + 1)
+	LoanFixtures.fresh_seeded()
+	var row_103: Dictionary = FinanceManager.offer(OFFER_3)
+	LoanFixtures.tick_at(int(row_103["expires_minute"]) + 1)
 	TestFixtures.check(res, "hours_left never goes negative on an expired offer",
-		_near(FinanceManager.hours_left(103), 0.0), "%f hours" % FinanceManager.hours_left(103))
-	FinanceManager.mark_offer_seen(101)
-	FinanceManager.mark_offer_seen(102)
-	FinanceManager.mark_offer_seen(104)
-	var forced: Dictionary = FinanceManager.offer(103)
+		_near(FinanceManager.hours_left(OFFER_3), 0.0), "%f hours" % FinanceManager.hours_left(OFFER_3))
+	FinanceManager.mark_offer_seen(OFFER_1)
+	FinanceManager.mark_offer_seen(OFFER_2)
+	FinanceManager.mark_offer_seen(OFFER_4)
+	var forced: Dictionary = FinanceManager.offer(OFFER_3)
 	forced["unseen"] = true
 	TestFixtures.check(res, "an expired offer never counts against the Finance dot, even if unseen",
 		not FinanceManager.has_offers(), "unread %s" % FinanceManager.has_offers())
@@ -699,55 +627,55 @@ static func _case_expired_offer(res: Dictionary) -> void:
 	for row: Dictionary in FinanceManager.open_offers():
 		open_ids.append(int(row["id"]))
 	TestFixtures.check(res, "open_offers leaves the expired offer off the live list",
-		not open_ids.has(103) and open_ids.has(101), "%s" % [open_ids])
+		not open_ids.has(OFFER_3) and open_ids.has(OFFER_1), "%s" % [open_ids])
 	var bank_before: int = GameState.bank_notes
 	TestFixtures.check(res, "accepting an expired offer is refused and spends nothing",
-		not FinanceManager.accept_offer(103) and FinanceManager.loans.size() == 2
+		not FinanceManager.accept_offer(OFFER_3) and FinanceManager.loans.size() == 2
 		and GameState.bank_notes == bank_before, "%d loans" % FinanceManager.loans.size())
-	FinanceManager.reject_offer(103)
+	FinanceManager.reject_offer(OFFER_3)
 	TestFixtures.check(res, "rejecting an expired offer is ignored",
-		not FinanceManager.offer(103).is_empty() and FinanceManager.offer_expired(103),
+		not FinanceManager.offer(OFFER_3).is_empty() and FinanceManager.offer_expired(OFFER_3),
 		"still there")
-	FinanceManager.dismiss_offer(102)
+	FinanceManager.dismiss_offer(OFFER_2)
 	TestFixtures.check(res, "dismissing a live offer does nothing",
-		not FinanceManager.offer(102).is_empty() and not FinanceManager.offer_expired(102),
+		not FinanceManager.offer(OFFER_2).is_empty() and not FinanceManager.offer_expired(OFFER_2),
 		"live offer untouched")
 	var ledger_before: int = FinanceLedger.transactions.size()
-	FinanceManager.dismiss_offer(103)
+	FinanceManager.dismiss_offer(OFFER_3)
 	TestFixtures.check(res, "dismissing the expired offer removes it, writing no ledger row",
-		FinanceManager.offer(103).is_empty() and FinanceManager.offers.size() == 3
+		FinanceManager.offer(OFFER_3).is_empty() and FinanceManager.offers.size() == 3
 		and GameState.bank_notes == bank_before
 		and FinanceLedger.transactions.size() == ledger_before, "%d offers" % FinanceManager.offers.size())
 	TestFixtures.check(res, "dismiss of an offer with no notice writes none of its own",
-		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).is_empty(),
-		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 103).size())
+		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).is_empty(),
+		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_3).size())
 	FinanceManager.dismiss_offer(999)
 	TestFixtures.check(res, "dismissing an offer nobody has changes nothing",
 		FinanceManager.offers.size() == 3, "%d offers" % FinanceManager.offers.size())
-	_tick_at(int(FinanceManager.offer(101)["expires_minute"]) + 1)
+	LoanFixtures.tick_at(int(FinanceManager.offer(OFFER_1)["expires_minute"]) + 1)
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(
-		NotificationData.TYPE_LOAN_OFFER, 101)
+		NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "the notification row of an announced offer is resolved at expiry",
-		FinanceManager.offer_expired(101) and rows.size() == 1 and rows[0].read,
+		FinanceManager.offer_expired(OFFER_1) and rows.size() == 1 and rows[0].read,
 		"%d rows" % rows.size())
 	var ledger_before_2: int = FinanceLedger.transactions.size()
-	FinanceManager.dismiss_offer(101)
+	FinanceManager.dismiss_offer(OFFER_1)
 	TestFixtures.check(res, "dismissing an announced expired offer writes no ledger row",
-		FinanceManager.offer(101).is_empty() and GameState.bank_notes == bank_before
+		FinanceManager.offer(OFFER_1).is_empty() and GameState.bank_notes == bank_before
 		and FinanceLedger.transactions.size() == ledger_before_2, "dismissed")
 	TestFixtures.check(res, "dismiss writes no notification of its own",
-		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 101).size() == 1,
-		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 101).size())
+		NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_1).size() == 1,
+		"%d rows" % NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_1).size())
 
 
-#Case 16: taking an offer.
+#Taking an offer.
 static func _case_accept(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	TestFixtures.check(res, "an offer nobody has cannot be taken",
 		not FinanceManager.accept_offer(999) and FinanceManager.loans.size() == 2,
 		"%d loans" % FinanceManager.loans.size())
 	TestFixtures.check(res, "taking the first offer puts 1500 notes in the bank",
-		FinanceManager.accept_offer(101) and GameState.bank_notes == MONEY + 1500,
+		FinanceManager.accept_offer(OFFER_1) and GameState.bank_notes == MONEY + 1500,
 		"%d notes" % GameState.bank_notes)
 	var loan: LoanData = FinanceManager.loan_by_id(NEW_LOAN)
 	TestFixtures.check(res, "the offer becomes a third loan on the offered terms",
@@ -764,7 +692,7 @@ static func _case_accept(res: Dictionary) -> void:
 		FinanceManager.offers.is_empty() and not FinanceManager.has_offers(),
 		"%d offers" % FinanceManager.offers.size())
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(
-		NotificationData.TYPE_LOAN_OFFER, 101)
+		NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "answering the offer closes the row that announced it",
 		rows.size() == 1 and rows[0].read, "%d rows, read %s" % [rows.size(),
 		rows[0].read if rows.size() > 0 else false])
@@ -774,18 +702,18 @@ static func _case_accept(res: Dictionary) -> void:
 		"loan %d at %d" % [loan.id, loan.start_minute])
 
 
-#Case 17: turning an offer down.
+#Turning an offer down.
 static func _case_reject(res: Dictionary) -> void:
-	_fresh_seeded()
-	FinanceManager.reject_offer(101)
+	LoanFixtures.fresh_seeded()
+	FinanceManager.reject_offer(OFFER_1)
 	TestFixtures.check(res, "turning an offer down leaves the other three standing",
-		FinanceManager.offers.size() == 3 and FinanceManager.offer(101).is_empty(),
+		FinanceManager.offers.size() == 3 and FinanceManager.offer(OFFER_1).is_empty(),
 		"%d offers" % FinanceManager.offers.size())
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(
-		NotificationData.TYPE_LOAN_OFFER, 101)
+		NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "the row about the offer turned down is closed",
 		rows.size() == 1 and rows[0].read, "%d rows" % rows.size())
-	FinanceManager.reject_offer(101)
+	FinanceManager.reject_offer(OFFER_1)
 	FinanceManager.reject_offer(999)
 	TestFixtures.check(res, "turning down an offer twice changes nothing",
 		FinanceManager.offers.size() == 3 and FinanceManager.loans.size() == 2,
@@ -794,36 +722,36 @@ static func _case_reject(res: Dictionary) -> void:
 		GameState.bank_notes == MONEY, "%d notes" % GameState.bank_notes)
 
 
-#Case 18: each loan pays on its own bill day: loan 1 on the 2nd, loan 2 on the 15th, both from Kusarra on.
+#Each loan pays on its own bill day: loan 1 on the 2nd, loan 2 on the 15th, both from Kusarra on.
 static func _case_bill_day(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager.tick(CampaignClock.now())
 	TestFixtures.check(res, "the first tick of a campaign bills nothing",
 		GameState.bank_notes == MONEY and FinanceManager.loans[0].paid == 4,
 		"%d notes, %d paid" % [GameState.bank_notes, FinanceManager.loans[0].paid])
-	_tick_at(ERTA_15 * DAY)
+	LoanFixtures.tick_at(ERTA_15 * DAY)
 	TestFixtures.check(res, "the 15th of Erta bills nothing, the first payment falls a month out",
 		GameState.bank_notes == MONEY and FinanceManager.loans[1].paid == 1,
 		"%d notes, %d paid" % [GameState.bank_notes, FinanceManager.loans[1].paid])
-	_tick_at(KUSARRA_2 * DAY)
+	LoanFixtures.tick_at(KUSARRA_2 * DAY)
 	TestFixtures.check(res, "the 2nd of Kusarra takes 180 for the loan that bills on the 2nd alone",
 		GameState.bank_notes == MONEY - SEED_PAY_1 and FinanceManager.loans[0].paid == 5
 		and FinanceManager.loans[1].paid == 1,
 		"%d notes, %d and %d paid" % [GameState.bank_notes, FinanceManager.loans[0].paid,
 		FinanceManager.loans[1].paid])
-	_tick_at(KUSARRA_2 * DAY + 8 * HOUR)
+	LoanFixtures.tick_at(KUSARRA_2 * DAY + 8 * HOUR)
 	TestFixtures.check(res, "a second tick on the same day bills nothing again",
 		GameState.bank_notes == MONEY - SEED_PAY_1 and FinanceManager.loans[0].paid == 5,
 		"%d notes, %d paid" % [GameState.bank_notes, FinanceManager.loans[0].paid])
-	_tick_at(KUSARRA_15 * DAY)
+	LoanFixtures.tick_at(KUSARRA_15 * DAY)
 	TestFixtures.check(res, "the 15th of Kusarra takes 150 for the loan that bills on the 15th only",
 		GameState.bank_notes == MONEY - SEED_BILL and FinanceManager.loans[0].paid == 5
 		and FinanceManager.loans[1].paid == 2,
 		"%d notes, %d and %d paid" % [GameState.bank_notes, FinanceManager.loans[0].paid,
 		FinanceManager.loans[1].paid])
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager.tick(CampaignClock.now())
-	_tick_at(URBAI_15 * DAY)
+	LoanFixtures.tick_at(URBAI_15 * DAY)
 	TestFixtures.check(res, "a jump to the 15th of Urbai bills two 15ths and two 2nds",
 		GameState.bank_notes == MONEY - 2 * SEED_BILL
 		and FinanceManager.loans[0].paid == 6 and FinanceManager.loans[1].paid == 3,
@@ -831,7 +759,7 @@ static func _case_bill_day(res: Dictionary) -> void:
 		FinanceManager.loans[1].paid])
 
 
-#Case 18b: the bill day a loan keeps is the farther of the 2nd and the 15th, strictly ahead of the day taken.
+#The bill day a loan keeps is the farther of the 2nd and the 15th, strictly ahead of the day taken.
 static func _case_own_bill_day(res: Dictionary) -> void:
 	var want: Dictionary = {ERTA_START: 2, ERTA_14: 2, ERTA_15: 15, KUSARRA_1: 15, KUSARRA_2: 2,
 		KUSARRA_16: 15}
@@ -840,15 +768,15 @@ static func _case_own_bill_day(res: Dictionary) -> void:
 		got[day] = FinanceManager.bill_day_from(day)
 	TestFixtures.check(res, "the bill day is the farther of the 2nd and the 15th ahead of the day taken",
 		got == want, "%s" % [got])
-	_fresh()
-	_tick_at(KUSARRA_1 * DAY)
+	LoanFixtures.fresh()
+	LoanFixtures.tick_at(KUSARRA_1 * DAY)
 	var added: LoanData = TestFixtures.add_loan("Lender 2", 800, 0.12, 6)
 	TestFixtures.check(res, "a loan taken on the 1st of Kusarra bills on the 15th",
 		added.bill_day == 15, "bill day %d" % added.bill_day)
-	_fresh()
-	_tick_at(ERTA_13 * DAY)
-	var sent: bool = FinanceManager.request_loan(_request("Lender 5", [] as Array[int], 0))
-	_tick_at(ERTA_13 * DAY + int(_lender(4)["away_hours"]) * HOUR)
+	LoanFixtures.fresh()
+	LoanFixtures.tick_at(ERTA_13 * DAY)
+	var sent: bool = FinanceManager.request_loan(LoanFixtures.request("Lender 5", [] as Array[int], 0))
+	LoanFixtures.tick_at(ERTA_13 * DAY + int(_lender(4)["away_hours"]) * HOUR)
 	var taken_day: int = TrynnCalendar.day_index(CampaignClock.now())
 	var took: bool = FinanceManager.accept_offer(FinanceManager.FIRST_OFFER_ID)
 	var loan: LoanData = FinanceManager.loan_by_id(FinanceManager.FIRST_LOAN_ID)
@@ -865,30 +793,30 @@ static func _case_own_bill_day(res: Dictionary) -> void:
 	TestFixtures.check(res, "its first payment is due on a 15th",
 		int(TrynnCalendar.date_of(due)["day"]) == 15 and due_day > taken_day,
 		"due on day %d" % due_day)
-	_tick_at((due_day - 13) * DAY)
+	LoanFixtures.tick_at((due_day - 13) * DAY)
 	TestFixtures.check(res, "the 2nd of the month it is due in bills nothing",
 		loan.paid == 0 and GameState.bank_notes == bank, "%d paid, %d notes" % [loan.paid,
 		GameState.bank_notes])
-	_tick_at(due)
+	LoanFixtures.tick_at(due)
 	TestFixtures.check(res, "its own day takes one payment",
 		loan.paid == 1 and GameState.bank_notes == bank - pay,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
 	var next_2nd: int = TrynnCalendar.next_day_on(due_day, 2)
-	_tick_at(next_2nd * DAY)
+	LoanFixtures.tick_at(next_2nd * DAY)
 	TestFixtures.check(res, "the 2nd after it bills nothing",
 		loan.paid == 1 and GameState.bank_notes == bank - pay,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
-	_tick_at(TrynnCalendar.next_day_on(next_2nd, 15) * DAY)
+	LoanFixtures.tick_at(TrynnCalendar.next_day_on(next_2nd, 15) * DAY)
 	TestFixtures.check(res, "the next 15th takes the second payment",
 		loan.paid == 2 and GameState.bank_notes == bank - 2 * pay,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
 
 
-#Case 19: five payments of each loan, two of the months 40 days long, and the loan that runs out.
+#Five payments of each loan, two of the months 40 days long, and the loan that runs out.
 static func _case_long_month(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager.tick(CampaignClock.now())
-	_tick_at(TEK_15 * DAY)
+	LoanFixtures.tick_at(TEK_15 * DAY)
 	TestFixtures.check(res, "five 15ths and five 2nds passed and five payments were taken for each loan",
 		GameState.bank_notes == MONEY - 5 * SEED_BILL, "%d notes" % GameState.bank_notes)
 	TestFixtures.check(res, "the loans keep paying after the bank runs dry",
@@ -909,12 +837,12 @@ static func _case_long_month(res: Dictionary) -> void:
 		"%d paid, %d a month" % [FinanceManager.loans[0].paid, FinanceManager.monthly_loans()])
 
 
-#Case 20: a loan with two months of grace pays nothing until its month comes, on the 2nd it keeps.
+#A loan with two months of grace pays nothing until its month comes, on the 2nd it keeps.
 static func _case_first_due(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager.tick(CampaignClock.now())
 	FinanceManager.loans.clear()
-	FinanceManager.accept_offer(101)
+	FinanceManager.accept_offer(OFFER_1)
 	var loan: LoanData = FinanceManager.loan_by_id(NEW_LOAN)
 	var bank: int = GameState.bank_notes
 	TestFixtures.check(res, "the new loan is the only one and waits two months",
@@ -923,29 +851,29 @@ static func _case_first_due(res: Dictionary) -> void:
 		"%d loans, %d notes" % [FinanceManager.loans.size(), bank])
 	if loan == null:
 		return
-	_tick_at(ERTA_15 * DAY)
+	LoanFixtures.tick_at(ERTA_15 * DAY)
 	TestFixtures.check(res, "the month it was taken in asks for nothing",
 		loan.paid == 0 and GameState.bank_notes == bank, "%d paid" % loan.paid)
-	_tick_at(KUSARRA_15 * DAY)
+	LoanFixtures.tick_at(KUSARRA_15 * DAY)
 	TestFixtures.check(res, "the next month asks for nothing either",
 		loan.paid == 0 and GameState.bank_notes == bank, "%d paid" % loan.paid)
-	_tick_at(URBAI_2 * DAY)
+	LoanFixtures.tick_at(URBAI_2 * DAY)
 	TestFixtures.check(res, "the 2nd of the third month takes the first payment of 270",
 		loan.paid == 1 and GameState.bank_notes == bank - 270,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
-	_tick_at(URBAI_15 * DAY)
+	LoanFixtures.tick_at(URBAI_15 * DAY)
 	TestFixtures.check(res, "the 15th of that month takes nothing",
 		loan.paid == 1 and GameState.bank_notes == bank - 270,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
-	_tick_at(ORLIN_2 * DAY)
+	LoanFixtures.tick_at(ORLIN_2 * DAY)
 	TestFixtures.check(res, "the months after it keep taking one payment each",
 		loan.paid == 3 and GameState.bank_notes == bank - 810,
 		"%d paid, %d notes" % [loan.paid, GameState.bank_notes])
 
 
-#Case 21: clearing a loan early.
+#Clearing a loan early.
 static func _case_pay_off(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	TestFixtures.check(res, "clearing the first loan costs 1334 notes",
 		FinanceManager.payoff_amount(LOAN_1) == 1334 and FinanceManager.payoff_amount(999) == 0,
 		"%d notes" % FinanceManager.payoff_amount(LOAN_1))
@@ -955,7 +883,7 @@ static func _case_pay_off(res: Dictionary) -> void:
 		"%d loans, %d notes" % [FinanceManager.loans.size(), GameState.bank_notes])
 	TestFixtures.check(res, "a loan nobody has cannot be cleared",
 		not FinanceManager.pay_off(999), "it cleared")
-	_set_money(2000)
+	LoanFixtures.set_money(2000)
 	TestFixtures.check(res, "paying the rest clears the loan and takes the notes",
 		FinanceManager.pay_off(LOAN_1) and GameState.bank_notes == 2000 - 1334
 		and FinanceManager.loans.size() == 1 and FinanceManager.loan_by_id(LOAN_1) == null,
@@ -970,9 +898,9 @@ static func _case_pay_off(res: Dictionary) -> void:
 		"%d a month" % FinanceManager.monthly_loans())
 
 
-#Case 22: the payment history of a loan, when the next payment lands and the unread mark.
+#The payment history of a loan, when the next payment lands and the unread mark.
 static func _case_history(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	var rows: Array[Dictionary] = FinanceManager.payment_rows(LOAN_1)
 	TestFixtures.check(res, "a running loan lists one payment row per month",
 		rows.size() == 12, "%d rows" % rows.size())
@@ -1005,34 +933,33 @@ static func _case_history(res: Dictionary) -> void:
 	TestFixtures.check(res, "an offer nobody has is never unread",
 		not FinanceManager.offer_unread(999), "it read unread")
 	TestFixtures.check(res, "an offer with an unread notice reads unread",
-		FinanceManager.offer_unread(101) and FinanceManager.offer_unread(103), "both unread")
-	FinanceManager.mark_offer_seen(103)
+		FinanceManager.offer_unread(OFFER_1) and FinanceManager.offer_unread(OFFER_3), "both unread")
+	FinanceManager.mark_offer_seen(OFFER_3)
 	TestFixtures.check(res, "marking an offer seen clears its own unread mark",
-		not FinanceManager.offer_unread(103), "still unread")
-	FinanceManager.mark_offer_seen(101)
+		not FinanceManager.offer_unread(OFFER_3), "still unread")
+	FinanceManager.mark_offer_seen(OFFER_1)
 	TestFixtures.check(res, "an unread notice keeps the offer unread anyway",
-		FinanceManager.offer_unread(101), "the notice was ignored")
+		FinanceManager.offer_unread(OFFER_1), "the notice was ignored")
 	FinanceManager.mark_offer_seen(999)
 	TestFixtures.check(res, "marking an offer nobody has changes nothing",
 		FinanceManager.offers.size() == 4, "%d offers" % FinanceManager.offers.size())
 
 
-#Case 23: a new game opens no offers, so nothing escalates, and an offer the envoys bring back alerts on arrival.
+#A new game opens no offers, so nothing escalates, and an offer the envoys bring back alerts on arrival.
 static func _case_seed_alerts(res: Dictionary) -> void:
-	_fresh()
+	LoanFixtures.fresh()
 	FinanceManager._register_rule()
 	var alerts: Array[int] = []
-	var on_alert: Callable = func(alerted_row: NotificationData) -> void: alerts.append(alerted_row.trigger_id)
-	NotificationCenter.alerted.connect(on_alert)
+	var on_alert: Callable = _listen(alerts)
 	NotificationCenter.escalate(CampaignClock.now())
 	TestFixtures.check(res, "a new game has no offer to escalate and raises no offer row",
 		FinanceManager.offers.is_empty() and alerts.is_empty()
 		and NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, FinanceManager.FIRST_OFFER_ID) == null,
 		"%d offers, alerted %s" % [FinanceManager.offers.size(), alerts])
-	var team: Array[int] = _uids(2)
+	var team: Array[int] = LoanFixtures.uids(2)
 	var arrival: int = CampaignClock.now() + int(_lender(4)["away_hours"]) * HOUR
-	var sent: bool = FinanceManager.request_loan(_request("Lender 5", team, 25))
-	_tick_at(arrival)
+	var sent: bool = FinanceManager.request_loan(LoanFixtures.request("Lender 5", team, 25))
+	LoanFixtures.tick_at(arrival)
 	var landed: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER,
 		FinanceManager.FIRST_OFFER_ID)
 	TestFixtures.check(res, "an offer the envoys bring back alerts on arrival",
@@ -1041,58 +968,54 @@ static func _case_seed_alerts(res: Dictionary) -> void:
 	NotificationCenter.alerted.disconnect(on_alert)
 
 
-#Case 24: an offer that expires leaves the escalation pass, so its read urgent row never re-fires or alerts.
+#An offer that expires leaves the escalation pass, so its read urgent row never re-fires or alerts.
 static func _case_expired_escalation(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager._register_rule()
-	var expiry: int = int(FinanceManager.offer(101)["expires_minute"])
-	_tick_at(expiry - 12 * HOUR)
+	var expiry: int = int(FinanceManager.offer(OFFER_1)["expires_minute"])
+	LoanFixtures.tick_at(expiry - 12 * HOUR)
 	NotificationCenter.escalate(CampaignClock.now())
-	var urgent: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, 101)
-	_tick_at(expiry + 1)
+	var urgent: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, OFFER_1)
+	LoanFixtures.tick_at(expiry + 1)
 	var alerts: Array[int] = []
-	var on_alert: Callable = func(alerted_row: NotificationData) -> void: alerts.append(alerted_row.trigger_id)
-	NotificationCenter.alerted.connect(on_alert)
+	var on_alert: Callable = _listen(alerts)
 	NotificationCenter.escalate(CampaignClock.now())
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(
-		NotificationData.TYPE_LOAN_OFFER, 101)
+		NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "at its deadline an expired offer keeps one read urgent row and alerts nothing",
 		urgent != null and urgent.urgency == NotificationData.Urgency.URGENT and alerts.is_empty()
 		and rows.size() == 1 and rows[0] == urgent and urgent.read,
 		"alerts %s, %d rows" % [alerts, rows.size()])
-	_tick_at(CampaignClock.now() + NotificationCenter.REFIRE_MINUTES)
+	LoanFixtures.tick_at(CampaignClock.now() + NotificationCenter.REFIRE_MINUTES)
 	NotificationCenter.escalate(CampaignClock.now())
-	rows = NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, 101)
+	rows = NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	TestFixtures.check(res, "eight hours on the expired offer is still listed and its read row never re-fires",
 		alerts.is_empty() and rows.size() == 1 and rows[0] == urgent and urgent.read
-		and FinanceManager.offers.size() == 4 and FinanceManager.offer_expired(101),
+		and FinanceManager.offers.size() == 4 and FinanceManager.offer_expired(OFFER_1),
 		"alerts %s, %d rows, %d offers" % [alerts, rows.size(), FinanceManager.offers.size()])
 	NotificationCenter.alerted.disconnect(on_alert)
 
 
-#Case 25: an offer notice goes urgent inside its last 24 hours, where other notices use 72, and that raise alerts.
+#An offer notice goes urgent inside its last 24 hours, where other notices use 72, and that raise alerts.
 static func _case_offer_urgency(res: Dictionary) -> void:
-	_fresh()
+	LoanFixtures.fresh()
 	FinanceManager._register_rule()
-	var team: Array[int] = _uids(2)
+	var team: Array[int] = LoanFixtures.uids(2)
 	var arrival: int = CampaignClock.now() + int(_lender(4)["away_hours"]) * HOUR
-	var sent: bool = FinanceManager.request_loan(_request("Lender 5", team, 25))
-	_tick_at(arrival)
+	var sent: bool = FinanceManager.request_loan(LoanFixtures.request("Lender 5", team, 25))
+	LoanFixtures.tick_at(arrival)
 	var id: int = FinanceManager.FIRST_OFFER_ID
 	var landed: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, id)
 	var expiry: int = int(FinanceManager.offer(id).get("expires_minute", arrival))
 	var alerts: Array[int] = []
-	var on_alert: Callable = func(alerted_row: NotificationData) -> void:
-		if alerted_row.type == NotificationData.TYPE_LOAN_OFFER:
-			alerts.append(alerted_row.trigger_id)
-	NotificationCenter.alerted.connect(on_alert)
-	_tick_at(expiry - 30 * HOUR)
+	var on_alert: Callable = _listen(alerts, NotificationData.TYPE_LOAN_OFFER)
+	LoanFixtures.tick_at(expiry - 30 * HOUR)
 	NotificationCenter.escalate(CampaignClock.now())
 	TestFixtures.check(res, "an offer with 30 hours left stays informational and alerts nothing",
 		sent and landed != null and landed.urgency == NotificationData.Urgency.INFORMATIONAL
 		and NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, id) == landed and alerts.is_empty(),
 		"sent %s, %.1f hours left, alerted %s" % [sent, FinanceManager.hours_left(id), alerts])
-	_tick_at(expiry - 23 * HOUR)
+	LoanFixtures.tick_at(expiry - 23 * HOUR)
 	NotificationCenter.escalate(CampaignClock.now())
 	var rows: Array[NotificationData] = NotificationCenter.rows_of(NotificationData.TYPE_LOAN_OFFER, id)
 	TestFixtures.check(res, "at 23 hours left the offer goes urgent in one row with one alert",
@@ -1101,18 +1024,15 @@ static func _case_offer_urgency(res: Dictionary) -> void:
 	NotificationCenter.alerted.disconnect(on_alert)
 
 
-#Case 26: a notice rule that sets no urgent_hours keeps the 72 hour default.
+#A notice rule that sets no urgent_hours keeps the 72 hour default.
 static func _case_default_urgency(res: Dictionary) -> void:
-	_fresh()
+	LoanFixtures.fresh()
 	var probe: StringName = &"loanTestProbe"
 	var table: Dictionary = {1: 72.0, 2: 50.0}
 	var open_fn: Callable = func() -> Array: return table.keys()
 	var hours_fn: Callable = func(trigger: int) -> float: return float(table.get(trigger, 100.0))
 	var alerts: Array[int] = []
-	var on_alert: Callable = func(alerted_row: NotificationData) -> void:
-		if alerted_row.type == probe:
-			alerts.append(alerted_row.trigger_id)
-	NotificationCenter.alerted.connect(on_alert)
+	var on_alert: Callable = _listen(alerts, probe)
 	NotificationCenter.add_rule(probe, {"open": open_fn, "hours_left": hours_fn,
 		"kind": FinanceManager.KIND_FINANCE})
 	NotificationCenter.escalate(CampaignClock.now())
@@ -1126,9 +1046,9 @@ static func _case_default_urgency(res: Dictionary) -> void:
 	NotificationCenter.remove_rule(probe)
 
 
-#Case 27: every offer goes urgent inside its last day with an alert, and a read urgent row re-fires with another.
+#Every offer goes urgent inside its last day with an alert, and a read urgent row re-fires with another.
 static func _case_seeded_raises(res: Dictionary) -> void:
-	_fresh_seeded()
+	LoanFixtures.fresh_seeded()
 	FinanceManager._register_rule()
 	var lead: int = (int(FinanceManager.OFFER_URGENT_HOURS) - 1) * HOUR
 	var raise_at: Array[int] = []
@@ -1136,29 +1056,26 @@ static func _case_seeded_raises(res: Dictionary) -> void:
 		raise_at.append(maxi(CampaignClock.now(), int(offer_row["expires_minute"]) - lead))
 	raise_at.sort()
 	var alerts: Array[int] = []
-	var on_alert: Callable = func(alerted_row: NotificationData) -> void:
-		if alerted_row.type == NotificationData.TYPE_LOAN_OFFER:
-			alerts.append(alerted_row.trigger_id)
-	NotificationCenter.alerted.connect(on_alert)
+	var on_alert: Callable = _listen(alerts, NotificationData.TYPE_LOAN_OFFER)
 	for minute: int in raise_at:
-		_tick_at(minute)
+		LoanFixtures.tick_at(minute)
 		NotificationCenter.escalate(CampaignClock.now())
 	var raised: Array[int] = []
-	for id: int in [101, 102, 103, 104]:
+	for id: int in [OFFER_1, OFFER_2, OFFER_3, OFFER_4]:
 		var row: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, id)
 		if row != null and row.alerted and row.urgency == NotificationData.Urgency.URGENT:
 			raised.append(id)
 	var sorted_alerts: Array[int] = alerts.duplicate()
 	sorted_alerts.sort()
-	var all_four: Array[int] = [101, 102, 103, 104]
+	var all_four: Array[int] = [OFFER_1, OFFER_2, OFFER_3, OFFER_4]
 	TestFixtures.check(res, "each fixture offer goes urgent inside its last day with one alert",
 		raised.size() == 4 and sorted_alerts == all_four,
 		"raised %s, alerted %s" % [raised, alerts])
-	var urgent: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, 101)
+	var urgent: NotificationData = NotificationCenter.latest(NotificationData.TYPE_LOAN_OFFER, OFFER_1)
 	if urgent != null:
 		NotificationCenter.mark_read(urgent.id)
-	_tick_at(CampaignClock.now() + NotificationCenter.REFIRE_MINUTES)
+	LoanFixtures.tick_at(CampaignClock.now() + NotificationCenter.REFIRE_MINUTES)
 	NotificationCenter.escalate(CampaignClock.now())
 	TestFixtures.check(res, "a read urgent offer row re-fires with an alert of its own",
-		alerts.size() == 5 and alerts[4] == 101, "alerted %s" % [alerts])
+		alerts.size() == 5 and alerts[4] == OFFER_1, "alerted %s" % [alerts])
 	NotificationCenter.alerted.disconnect(on_alert)

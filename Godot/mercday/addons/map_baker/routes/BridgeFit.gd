@@ -12,16 +12,16 @@ const REACH_PX: int = 48
 const RAIL_HARD_PX: float = 6.3
 const DECK_PAD_PX: int = 5
 const END_PAD_PX: int = 8
-const RW: int = 2848
-const RH: int = 1480
+const RW: int = MapConst.BLOCKS_X
+const RH: int = MapConst.BLOCKS_Y
 const WATER_T: float = MapConst.WATER_H / MapConst.TERRACE
 const END_W: float = 8.0
 const MID_W: float = 12.0
 
-static func cell(x: float, z: float) -> int:
+static func cell(x: float, z: float, rw: int = RW, rh: int = RH) -> int:
 	var cx: int = floori(x + 0.5) >> 1
 	var cz: int = floori(z + 0.5) >> 1
-	return -1 if cx < 0 or cz < 0 or cx >= RW or cz >= RH else cz * RW + cx
+	return -1 if cx < 0 or cz < 0 or cx >= rw or cz >= rh else cz * rw + cx
 
 static func ground_t(code: int) -> float:
 	if code <= MapConst.LEVEL_RIVER_FLOOR:
@@ -73,7 +73,7 @@ static func fit(b: Dictionary, lvl: PackedByteArray, rail_pts: PackedFloat32Arra
 				return _record(String(b.get("id", "")), best, wk, f)
 	return {}
 
-static func score(cand: Dictionary, _l0: float, _th0: float) -> float:
+static func score(cand: Dictionary) -> float:
 	var s: float = float(cand["s"])
 	var r: float = float(cand["r"])
 	return float(cand["e1"]) + float(cand["e2"]) + 4.0 * float(cand["rl"]) + 0.35 * sqrt(s * s + r * r) \
@@ -213,7 +213,7 @@ class Fit extends RefCounted:
 						var j: int = BridgeFit.cell(cx + ux * d, cz + uz * d)
 						near += 1 if hard.has(j) else 0
 						rl += 1 if on_rail.has(j) else 0
-					var sc: float = BridgeFit.score({"e1": e1, "e2": e2, "rl": rl, "s": s, "r": r, "dth": dth}, 0.0, th0)
+					var sc: float = BridgeFit.score({"e1": e1, "e2": e2, "rl": rl, "s": s, "r": r, "dth": dth})
 					if near <= 2 and sc < bs:
 						bs = sc
 						best = {"cx": cx, "cz": cz, "ux": ux, "uz": uz, "e1": e1, "e2": e2}

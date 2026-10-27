@@ -3,7 +3,7 @@ class_name ViolationRow extends LegalRow
 #One open case in the Good Standing block of the permit request dialog: an unpaid fine or a merc
 #held at this location. The row carries the manager's violations() entry and nothing else.
 
-signal review_pressed(kind: StringName, id: int)
+signal case_review_pressed(kind: StringName, id: int)
 
 const CHIP_WIDTH: int = 64
 const CASE_REVIEW_WIDTH: int = 78
@@ -96,7 +96,7 @@ func _refresh() -> void:
 
 
 func _on_review() -> void:
-	review_pressed.emit(kind_key(), row_id())
+	case_review_pressed.emit(kind_key(), row_id())
 
 
 #A fine reads how far past its due day it is, or the date it falls due.

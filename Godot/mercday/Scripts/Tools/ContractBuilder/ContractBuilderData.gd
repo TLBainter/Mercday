@@ -55,6 +55,7 @@ const TOOLS_RARITY_COLUMN: int = 7
 const EVENTS_NAME_COLUMN: String = "Event Name"
 const EVENTS_TYPE_COLUMN: String = "Event Type"
 const EVENTS_PRIMARY_TYPE: String = "Primary"
+const EVENTS_MISHAP_TYPE: String = "Mishap"
 #attribute_names() when Stats.tsv has no core row; the StatCalculator.CORE_STATS names, capitalized.
 const CORE_STATS_FALLBACK: Array[String] = ["Cognition", "Dexterity", "Vigor", "Wile"]
 
@@ -191,7 +192,7 @@ static func _cell_number(row: Dictionary, column: String) -> float:
 
 #The Types.tsv CONTRACT column plus every Contract Type in Contracts.tsv; distinct and sorted.
 static func contract_type_names() -> Array[String]:
-	var out: Array[String] = _type_column()
+	var out: Array[String] = _types_column(TYPES_COLUMN)
 	for row: Dictionary in contract_rows():
 		_add_unique(out, String(row.get("Contract Type", "")))
 	out.sort()
@@ -200,7 +201,7 @@ static func contract_type_names() -> Array[String]:
 
 #Only the Types.tsv CONTRACT column counts, so writing the Contracts row first does not change the answer.
 static func type_exists(name: String) -> bool:
-	return _type_column().has(name)
+	return _types_column(TYPES_COLUMN).has(name)
 
 
 static func person_issuers() -> Array[String]:
@@ -284,7 +285,7 @@ static func npc_titles() -> Array[String]:
 	return _header_column(npcs_path, NPCS_TITLE_COLUMN)
 
 
-#The Types.tsv CREATURES column, read as _type_column reads CONTRACT.
+#The Types.tsv CREATURES column, read as the CONTRACT column is read.
 static func creature_types() -> Array[String]:
 	return _types_column(CREATURES_COLUMN)
 
@@ -370,6 +371,21 @@ static func tool_names() -> Array[String]:
 
 #The Event Name of every Events.tsv row whose Event Type is Primary: distinct non-blank names in sheet order.
 static func event_names() -> Array[String]:
+	return _names_of_type(EVENTS_PRIMARY_TYPE)
+
+
+#The Event Name of every Events.tsv row whose Event Type is Mishap: distinct non-blank names in sheet order.
+static func mishap_names() -> Array[String]:
+	return _names_of_type(EVENTS_MISHAP_TYPE)
+
+
+#The Event Name of every Events.tsv row of any Event Type: distinct non-blank names in sheet order.
+static func event_names_all() -> Array[String]:
+	return _names_of_type("")
+
+
+#A blank type takes every row.
+static func _names_of_type(type: String) -> Array[String]:
 	var out: Array[String] = []
 	var rows: Array[PackedStringArray] = TsvReader.load_tsv(events_path)
 	if rows.is_empty():
@@ -381,7 +397,7 @@ static func event_names() -> Array[String]:
 			EVENTS_TYPE_COLUMN])
 		return out
 	for i: int in range(1, rows.size()):
-		if TsvReader.row_get(rows[i], type_col) == EVENTS_PRIMARY_TYPE:
+		if type == "" or TsvReader.row_get(rows[i], type_col) == type:
 			_add_unique(out, TsvReader.row_get(rows[i], name_col))
 	return out
 
@@ -411,11 +427,6 @@ static func header() -> Array[String]:
 		out.append(column.strip_edges())
 	file.close()
 	return out
-
-
-#The Types.tsv CONTRACT column: distinct names in file order.
-static func _type_column() -> Array[String]:
-	return _types_column(TYPES_COLUMN)
 
 
 #The Types.tsv column titled title: distinct non-blank names in file order.

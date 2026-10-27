@@ -117,9 +117,9 @@ func _on_add_taverngoer() -> void:
 	if template == null:
 		print("ERROR: no Taverngoer NPC template.")
 		return
-	var npc: Array[MercenaryData] = [NPCGenerator.generate(template, party)]
-	_add_and_sync(npc[0])
-	MercSheetPrinter.print_merc(npc[0])
+	var npc: MercenaryData = NPCGenerator.generate(template, party)
+	_add_and_sync(npc)
+	MercSheetPrinter.print_merc(npc)
 
 
 func _add_and_sync(merc: MercenaryData) -> void:

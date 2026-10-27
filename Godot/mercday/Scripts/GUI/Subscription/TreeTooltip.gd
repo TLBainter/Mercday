@@ -2,8 +2,7 @@ class_name TreeTooltip extends PanelContainer
 
 #The hover card of the Customize tree. A category, the Base plan and a requirement gate show the
 #plain card (kind, name, description, one closing line); an upgrade module shows the rich card with
-#its tier count, its monthly fee and the next tier. The card builds its own rows, so the scene file
-#holds nothing but the root.
+#its tier count, its monthly fee and the next tier. The card builds its own rows.
 
 const WIDTH: float = 320.0
 const PAD: int = 10
@@ -11,9 +10,6 @@ const GAP: int = 4
 const PLAIN_HEIGHT: float = 150.0
 const RICH_HEIGHT: float = 260.0
 const MAXED_HEIGHT: float = 190.0
-const EDGE_GAP: float = 2.0
-const SIDE_INSET: float = 24.0
-const RIGHT_ROOM: float = 340.0
 const TOP_MIN: float = 4.0
 #The cursor image reaches this far below and right of its hotspot; the card clears it.
 const POINTER_GAP: float = 12.0
@@ -65,7 +61,7 @@ func _ready() -> void:
 
 
 #The card of one hovered thing: kind is "cat", "base", "gate" or "block" and key names it.
-func show_for(kind: String, key: String, at: Rect2, view: Vector2) -> void:
+func show_for(kind: String, key: String, view: Vector2) -> void:
 	if kind == "":
 		hide_tip()
 		return
@@ -78,22 +74,11 @@ func show_for(kind: String, key: String, at: Rect2, view: Vector2) -> void:
 	else:
 		_fill_block(key)
 	_frame = Rect2(Vector2.ZERO, view)
-	place(at, view)
 	show()
 
 
 func hide_tip() -> void:
 	hide()
-
-
-#Below the anchor, or above it when the card would leave the frame; never past the right edge.
-func place(at: Rect2, view: Vector2) -> void:
-	var x: float = minf(at.position.x + SIDE_INSET, view.x - RIGHT_ROOM)
-	var below: float = at.end.y + EDGE_GAP
-	var y: float = below
-	if below + _height > view.y:
-		y = maxf(TOP_MIN, at.position.y - _height)
-	position = Vector2(x, y)
 
 
 #Below and right of the pointer; the card flips above or to the left where it would leave the view.
@@ -166,13 +151,13 @@ func _fill_cat(cat: String) -> void:
 	_set_icon(TreeIcons.id_of(cat), KIND_COLOR, Icons.MODE_PLAIN)
 	var def: Dictionary = TreeLayout.cat_def(cat)
 	var tiers: Dictionary = SubscriptionManager.tiers()
-	var counts: Vector2i = TreeLayout.category_counts(cat, tiers)
+	var counts: Vector2i = TreeProgress.category_counts(cat, tiers)
 	_plain(CAT_KIND, String(def.get("name", cat)), String(def.get("desc", "")),
 		str(counts.x) + "/" + str(counts.y) + TreeLayout.OWNED_SUFFIX, OWNED_COLOR)
 
 
 func _fill_base() -> void:
-	_set_icon("mercday", NAME_COLOR, Icons.MODE_GRAY)
+	_set_icon(TreeIcons.id_of("base"), NAME_COLOR, Icons.MODE_GRAY)
 	_plain(TreeLayout.BASE_KIND, TreeLayout.BASE_NAME, TreeLayout.BASE_DESC, "", BODY_COLOR)
 
 
@@ -230,9 +215,7 @@ func _plain(kind: String, label: String, body: String, closing: String, tint: Co
 func _build() -> void:
 	var pad: MarginContainer = MarginContainer.new()
 	pad.name = "Pad"
-	var sides: PackedStringArray = ["left", "right", "top", "bottom"]
-	for side: String in sides:
-		pad.add_theme_constant_override("margin_" + side, PAD)
+	GuiStyle.margins(pad, PAD)
 	add_child(pad)
 	var rows: VBoxContainer = VBoxContainer.new()
 	rows.name = "Rows"
@@ -276,21 +259,15 @@ func _money_row(rows: VBoxContainer, label: String, font: FontVariation, size_px
 	line.name = label
 	line.custom_minimum_size = Vector2(WIDTH - float(PAD * 2), 0.0)
 	line.add_theme_constant_override("separation", 2)
-	line.add_child(_cell("Amount", font, size_px, tint))
+	line.add_child(GuiStyle.label("", font, size_px, tint, "Amount"))
 	var glyph: NoteIcon = NoteIcon.new()
 	glyph.name = "Glyph"
 	glyph.pixel_scale = GLYPH_SCALE
 	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(glyph)
-	line.add_child(_cell("Suffix", font, size_px, tint))
+	line.add_child(GuiStyle.label("", font, size_px, tint, "Suffix"))
 	rows.add_child(line)
 	return line
-
-
-func _cell(label: String, font: FontVariation, size_px: int, tint: Color) -> Label:
-	var out: Label = GuiStyle.label("", font, size_px, tint)
-	out.name = label
-	return out
 
 
 func _row(rows: VBoxContainer, label: String, font: FontVariation, size_px: int, tint: Color,

@@ -5,9 +5,8 @@ class_name BazaarUi extends RefCounted
 #BazaarManager.RARITIES and DEPARTMENTS only, for the rarity name and colour and the department
 #name. Colours and the shared builders come from GuiColors and GuiStyle.
 
-const CELL_BAR_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/CellBar.tscn")
 const FEATURE_LOCK_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/FeatureLock.tscn")
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/OptionDropdown.tscn")
+const QUANTITY_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/QuantityStepper.tscn")
 
 const DIM: float = 0.4
 
@@ -87,23 +86,19 @@ static func image_slot(item: BazaarItemData, side: float) -> ContractImageBox:
 	return slot
 
 
+#The quantity stepper of a shop card or cart line: it goes down to 0 and reports to on_changed.
+static func stepper(on_changed: Callable) -> QuantityStepper:
+	var made: QuantityStepper = QUANTITY_SCENE.instantiate() as QuantityStepper
+	made.min_value = 0
+	made.value_changed.connect(on_changed)
+	return made
+
+
 #Wraps a quantity stepper in the ink box with the green ring and returns the box.
 static func ringed_stepper(stepper: QuantityStepper) -> PanelContainer:
 	var ring: PanelContainer = panel_box(GuiColors.INK, 2, GuiColors.GREEN, 2.0)
 	ring.add_child(stepper)
 	return ring
-
-
-static func cell_bar(cells: int, height: int, gap: int) -> CellBar:
-	var made: CellBar = CELL_BAR_SCENE.instantiate() as CellBar
-	made.cells = cells
-	made.cell_height = height
-	made.gap = gap
-	return made
-
-
-static func dropdown() -> OptionDropdown:
-	return DROPDOWN_SCENE.instantiate() as OptionDropdown
 
 
 #A greyed locked control that opens the FeatureLock dialog; the caller adds it to its own row.
@@ -144,6 +139,20 @@ static func dept_label(key: String) -> String:
 static func eta_text(days: int, day_index: int) -> String:
 	var tail: String = "2-Day" if days == 2 else GuiDates.days_text(days)
 	return "%s (%s)" % [GuiDates.day_text(day_index + days), tail]
+
+
+static func arrives_text() -> String:
+	return "Arrives %s" % eta_text(BazaarManager.delivery_days(), GameState.day())
+
+
+#The notes left after the cart in green, or red when short, and the checkout button gated on
+#BazaarManager.can_checkout().
+static func paint_checkout(after_label: NotesLabel, after: int, checkout: Button) -> void:
+	after_label.amount = after
+	after_label.value_color = GuiColors.GREEN if after >= 0 else GuiColors.RED
+	var open: bool = BazaarManager.can_checkout()
+	checkout.disabled = not open
+	checkout.modulate.a = 1.0 if open else DIM
 
 
 static func plural(count: int, one: String, many: String) -> String:

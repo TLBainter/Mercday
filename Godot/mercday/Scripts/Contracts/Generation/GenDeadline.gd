@@ -19,8 +19,12 @@ static func slack_minutes(expected: int, q: float, face: int, local: bool = fals
 
 #A team leaving as late as now plus the slack still makes it: travel walks the field clock as Reachability does.
 static func deadline(now: int, mode_key: String, km: int, completion_minutes: int, slack: int) -> int:
+	return deadline_from(now, Reachability.base_minutes(mode_key, km), completion_minutes, slack)
+
+
+static func deadline_from(now: int, travel_minutes: int, completion_minutes: int, slack: int) -> int:
 	var depart: int = Reachability.departure_minute(now + slack)
-	return Reachability.arrival_minute(depart, Reachability.base_minutes(mode_key, km)) + completion_minutes
+	return Reachability.arrival_minute(depart, travel_minutes) + completion_minutes
 
 
 #2 under URGENT_H hours of slack, 1 under SOON_H, else 0.

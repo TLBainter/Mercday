@@ -175,19 +175,13 @@ static func grant_random_group_perks(merc: MercenaryData, group: String, count: 
 	var gear_keys: Dictionary = WeaponArmorPerkLibrary.held_gear_keys(merc)
 	var weapon_keys: Array = gear_keys["weapon"]
 	var armor_keys: Array = gear_keys["armor"]
-	var choices: Array[TraitData] = []
-	for td: TraitData in pool:
-		if held.has(td.trait_name):
-			continue
-		if td.trait_source == "Weapon" and not weapon_keys.has(td.gear_key):
-			continue
-		if td.trait_source == "Armor" and not armor_keys.has(td.gear_key):
-			continue
-		choices.append(td)
-	if choices.is_empty():
-		log_grant_skipped(merc, token)
-		return
-	Rng.shuffle(choices)
+	var fits := func(td: TraitData) -> bool:
+		if td.trait_source == "Weapon":
+			return weapon_keys.has(td.gear_key)
+		if td.trait_source == "Armor":
+			return armor_keys.has(td.gear_key)
+		return true
+	var choices := _draw_choices(merc, token, pool, held, fits)
 	for i: int in range(mini(count, choices.size())):
 		var drawn: TraitData = choices[i]
 		match drawn.trait_source:
@@ -200,6 +194,21 @@ static func grant_random_group_perks(merc: MercenaryData, group: String, count: 
 				TraitDSL.assign_trait(merc, drawn)
 				TraitDSL.apply_dsl_to_merc(merc, drawn.effect_dsl, drawn.trait_name)
 		merc.group_perk_cells_applied[drawn.trait_name] = true
+
+
+#Unheld pool members that pass fits, shuffled; logs the skip when none is left.
+static func _draw_choices(merc: MercenaryData, token: String, pool: Array[TraitData], held: Dictionary,
+		fits: Callable) -> Array[TraitData]:
+	var choices: Array[TraitData] = []
+	for td: TraitData in pool:
+		if td == null or held.has(td.trait_name) or not fits.call(td):
+			continue
+		choices.append(td)
+	if choices.is_empty():
+		log_grant_skipped(merc, token)
+	else:
+		Rng.shuffle(choices)
+	return choices
 
 
 static func _pool_needs_gear(pool: Array[TraitData]) -> bool:
@@ -224,15 +233,7 @@ static func grant_gear_perks(merc: MercenaryData, kind: String, filter: String, 
 	for td: TraitData in owned:
 		if td != null:
 			held[td.trait_name] = true
-	var choices: Array[TraitData] = []
-	for td: TraitData in pool:
-		if td == null or held.has(td.trait_name) or not keys.has(td.gear_key):
-			continue
-		choices.append(td)
-	if choices.is_empty():
-		log_grant_skipped(merc, token)
-		return
-	Rng.shuffle(choices)
+	var choices := _draw_choices(merc, token, pool, held, func(td: TraitData) -> bool: return keys.has(td.gear_key))
 	for i: int in range(mini(count, choices.size())):
 		if kind == "weapon":
 			grant_weapon_perk(merc, choices[i], source_name)

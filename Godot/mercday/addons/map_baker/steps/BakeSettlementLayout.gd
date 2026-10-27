@@ -1,7 +1,7 @@
 @tool
 class_name BakeSettlementLayout extends MapBakeStep
 
-#Every town in MC:572-593 order on one shared grid, then owners, castle claims, standalone stations, label recentre.
+#Every town in JS order on one shared grid, then owners, castle claims, standalone stations, label recentre.
 
 const STAGE := 4
 const SR_KEY := "src/settlement-rules.json"
@@ -11,10 +11,9 @@ const ME_KEY := "src/map-elements.json"
 const RR_KEY := "src/map-paths-railroad.json"
 const BOX_PX := 260
 const SLOW_MS := 2000
+const HELPER_REV := 2
 
 func _init() -> void:
-	step_name = &"BakeSettlementLayout"
-	stage = STAGE
 	inputs = PackedStringArray([SR_KEY, SS_KEY, LP_KEY, ME_KEY, "src/map-nations.png", "block_level", "block_nation",
 		"river_mask", "rail_mask", "rail_aligned", "fort_occ", "fort_layout", "mound_level"])
 	optional = PackedStringArray([RR_KEY, "bridge_occ"])
@@ -82,7 +81,7 @@ func run(ctx: MapBakeContext) -> bool:
 	ctx.log("sites %d buildings %d streets %d ms %d" % [recs.size(), n_bld, n_st, Time.get_ticks_msec() - t0])
 	return not ctx.failed
 
-#MC:569 LMK: temple and landmark footprints dilated by one cell; town claims and castle overwrites skip them.
+#Temple and landmark footprints dilated by one cell; town claims and castle overwrites skip them.
 static func _keep_out(fl: Variant) -> PackedByteArray:
 	var k: PackedByteArray = PackedByteArray()
 	k.resize(SettlementGrid.RW * SettlementGrid.RH)
@@ -95,7 +94,7 @@ static func _keep_out(fl: Variant) -> PackedByteArray:
 				k[z * SettlementGrid.RW + x] = 1
 	return k
 
-#MC:577: castles and "mb_" bridges go to the first main site whose name starts their name.
+#Castles and "mb_" bridges go to the first main site whose name starts their name.
 static func _claim_forts(grid: SettlementGrid, fl: Variant, sites: Array[Dictionary], owners: Dictionary,
 		keep_out: PackedByteArray) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -121,18 +120,11 @@ static func _claim_forts(grid: SettlementGrid, fl: Variant, sites: Array[Diction
 		out.append({"id": id, "owner": own})
 	return out
 
-#MC:587-591: label at the midpoint of the 5% and 95% building centres (stations excluded), main sites with >= 3 only.
+#Main sites take the BakeLabels label recentre; the authored anchor stays when it does not apply.
 static func _recentre(rec: Dictionary, sub: bool) -> void:
-	var xs: Array[float] = []
-	var zs: Array[float] = []
-	for b: Dictionary in rec["buildings"]:
-		if b["gen"] != "station":
-			xs.append(float(b["x"]))
-			zs.append(float(b["z"]) - float(b["pb"]) / 2.0)
-	if sub or xs.size() < 3:
+	if sub:
 		return
-	xs.sort()
-	zs.sort()
-	var n: int = xs.size()
-	rec["label_x"] = int(MapRng.jround((xs[mini(n - 1, floori(n * 0.05))] + xs[mini(n - 1, floori(n * 0.95))]) / 2.0))
-	rec["label_z"] = int(MapRng.jround((zs[mini(n - 1, floori(n * 0.05))] + zs[mini(n - 1, floori(n * 0.95))]) / 2.0))
+	var at: Vector2i = BakeLabels.recentre(rec, Vector2i(-1, -1))
+	if at != Vector2i(-1, -1):
+		rec["label_x"] = at.x
+		rec["label_z"] = at.y

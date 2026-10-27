@@ -1,12 +1,15 @@
 @tool
 class_name RailAlign extends MapBakeStep
 
-#Shifts each railroad line sideways to flatter, drier ground. Port of the JS prepRail (MC:461-479), no grade pass.
-#rail_aligned: Array of {id, from, to, pts (flat x, z in image px), off}. Also written to Baked/rail_aligned.json.
+#Shifts each railroad line sideways to flatter, drier ground. Port of the JS prepRail, no grade pass.
+#rail_aligned: Array of {id, from, to, pts (flat x, z in image px), off}, spurs also join (RailSpur). Also rail_aligned.json.
+#Junction curves (RailJunction) follow as {id J.., from/to line ids, junction, node, ia, ib, ...}; also rail_junctions.json.
+#Each trunk is bend-relaxed (RailBend) right after align, before spurs and junctions; figures in rail_bends.json.
 
 const STAGE := 3
 const SRC_KEY := "src/map-paths-railroad.json"
-const SEA_BYTE: int = 128
+const LP_KEY := "src/map-label-points.json"
+const HELPER_REV := 4  #RailSpur, RailJunction, RailBend
 const WANDER_PX: int = 8
 const OFF_COST: float = 0.015
 const STEP_COST: float = 0.05
@@ -21,10 +24,8 @@ const BIG: float = 1e9
 
 
 func _init() -> void:
-	step_name = &"RailAlign"
-	stage = STAGE
-	inputs = PackedStringArray([SRC_KEY, "block_raw", "sea_frac", "river_mask"])
-	outputs = PackedStringArray(["rail_aligned"])
+	inputs = PackedStringArray([SRC_KEY, "block_raw", "sea_frac", "river_mask", LP_KEY])
+	outputs = PackedStringArray(["rail_aligned", "rail_junctions", "rail_bends"])
 
 
 func run(ctx: MapBakeContext) -> bool:
@@ -43,13 +44,22 @@ func run(ctx: MapBakeContext) -> bool:
 	var lvl: Callable = _level_reader(levels.get_data(), sea.get_data(), rivers.get_data(), levels.get_width(),
 		levels.get_height())
 	var out: Array = []
-	var samples: int = 0
 	var max_off: float = 0.0
+	var bends: Array = []
 	for line: Dictionary in (src as Dictionary).get("lines", []):
+		if bool(line.get("spur", false)):
+			continue
 		var pts: PackedVector2Array = PackedVector2Array()
 		for p: Array in line["points"]:
 			pts.append(Vector2(float(p[0]), float(p[1])))
-		var res: Dictionary = align(pts, lvl)
+		var al: Dictionary = align(pts, lvl)
+		var res: Dictionary = RailBend.relax(al["pts"], al["off"])
+		var fig: String = RailBend.figures(res)
+		if not String(res["error"]).is_empty():
+			return ctx.fail("RailAlign: bend %s %s (%s)" % [line["id"], res["error"], fig])
+		if int(res["passes"]) > 0:
+			ctx.log("RailAlign: bend %s %s" % [line["id"], fig])
+		bends.append(RailBend.row(String(line["id"]), res))
 		var aligned: PackedVector2Array = res["pts"]
 		var off: PackedFloat32Array = res["off"]
 		var flat: Array = []
@@ -59,8 +69,22 @@ func run(ctx: MapBakeContext) -> bool:
 			flat.append(aligned[i].y)
 			offs.append(off[i])
 			max_off = maxf(max_off, absf(off[i]))
-		samples += aligned.size()
 		out.append({"id": line["id"], "from": line["from"], "to": line["to"], "pts": flat, "off": offs})
+	ctx.put_json("rail_bends", {"version": 1, "trunks": bends})
+	ctx.log("RailAlign: " + RailBend.summary(bends))
+	var spurs: Dictionary = RailSpur.place_all(src, out, lvl, RailSpur.footprints(ctx.get_value(LP_KEY)))
+	if not String(spurs["error"]).is_empty():
+		return ctx.fail("RailAlign: " + String(spurs["error"]))
+	for note: String in spurs["log"]:
+		ctx.log("RailAlign: " + note)
+	var junc: Dictionary = RailJunction.build(out)
+	if not String(junc["error"]).is_empty():
+		return ctx.fail("RailAlign: " + String(junc["error"]))
+	for note: String in junc["log"]:
+		ctx.log("RailAlign: " + note)
+	out.append_array(junc["entries"])
+	ctx.put_json("rail_junctions", {"version": 1, "curves": junc["curves"]})
+	var samples: int = out.reduce(func(acc: int, r: Dictionary) -> int: return acc + ((r["pts"] as Array).size() >> 1), 0)
 	ctx.put_value("rail_aligned", out)
 	var file: FileAccess = FileAccess.open(ctx.path_of("rail_aligned.json"), FileAccess.WRITE)
 	if file == null:
@@ -74,14 +98,14 @@ func run(ctx: MapBakeContext) -> bool:
 	return not ctx.failed
 
 
-#"" when the source holds 15 stations and 14 lines whose ends name stations and form a tree, else the failure text.
+#"" when the source holds 16 stations and 15 lines whose ends name stations and form a tree, else the failure text.
 static func check_graph(src: Dictionary) -> String:
 	var stations: Array = src.get("stations", [])
 	var lines: Array = src.get("lines", [])
-	if stations.size() != 15:
-		return "stations %d of 15" % stations.size()
-	if lines.size() != 14:
-		return "lines %d of 14" % lines.size()
+	if stations.size() != 16:
+		return "stations %d of 16" % stations.size()
+	if lines.size() != 15:
+		return "lines %d of 15" % lines.size()
 	var key: Callable = func(d: Dictionary) -> String: return str(d.get("id", d.get("name", "")))
 	var ids: PackedStringArray = PackedStringArray(stations.map(key))
 	for line: Dictionary in lines:
@@ -108,7 +132,7 @@ static func _level_reader(codes: PackedByteArray, sea: PackedByteArray, rivers: 
 		var cx: int = clampi(int(MapRng.jround(x)) >> 1, 0, rw - 1)
 		var cz: int = clampi(int(MapRng.jround(z)) >> 1, 0, rh - 1)
 		var j: int = cz * rw + cx
-		if sea[j] >= SEA_BYTE or rivers[j] != 0:
+		if sea[j] >= MapConst.SEA_BYTE or rivers[j] != 0:
 			return -1
 		return codes[j]
 
@@ -184,27 +208,10 @@ static func align(pts: PackedVector2Array, lvl: Callable) -> Dictionary:
 	for i: int in range(n - 1, -1, -1):
 		offs[i] = kk - WANDER_PX
 		kk += back[i * s + kk]
-	offs = _smooth(offs, SMOOTH_R, SMOOTH_PASSES)
+	offs = RailGrade.smooth(offs, SMOOTH_R, SMOOTH_PASSES, false)
 	var p2: PackedVector2Array = PackedVector2Array()
 	p2.resize(n)
 	for i: int in n:
 		offs[i] *= minf(1.0, minf(i / TAPER_PX, (n - 1 - i) / TAPER_PX))
 		p2[i] = p[i] + nrm[i] * offs[i]
 	return {"pts": p2, "off": offs}
-
-
-static func _smooth(a: PackedFloat32Array, r: int, passes: int) -> PackedFloat32Array:
-	var x: PackedFloat32Array = a.duplicate()
-	var n: int = x.size()
-	for _pass: int in passes:
-		var y: PackedFloat32Array = PackedFloat32Array()
-		y.resize(n)
-		for i: int in n:
-			var sum: float = 0.0
-			var lo: int = maxi(0, i - r)
-			var hi: int = mini(n - 1, i + r)
-			for k: int in range(lo, hi + 1):
-				sum += x[k]
-			y[i] = sum / (hi - lo + 1)
-		x = y
-	return x

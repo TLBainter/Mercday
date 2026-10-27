@@ -1,5 +1,5 @@
 {
- "_doc": "Palisade walls (image px polylines, same frame as map-height.png). Rendered by map-core.js prepEls → stakes (ME.PALISADE kits pal_1–5) every PALISADE.step px; constant top height (world y = lowest ground on the line + PALISADE.top), so the wall gets shorter as the ground rises; min PALISADE.minH units. Gaps where it crosses water, trails and streets. Style \"stone\" = great wall (ME.GREATWALL): out = enemy side n/s/e/w, doors (default true) on the inner face of towers, extendA (stops at the sea) / extendB px past the ends. Palisade gates are automatic: on every bridge the wall crosses (deck level) and at short trail crossings. noLift = wall never rises with a hovered nation; nation = owning nation (info).",
+ "_doc": "Palisade walls (image px polylines, same frame as map-height.png). Rendered by map-core.js prepEls -> stakes (ME.PALISADE kits pal_1-5) every PALISADE.step px; constant top height (world y = lowest ground on the line + PALISADE.top), so the wall gets shorter as the ground rises; min PALISADE.minH units. Gaps where it crosses water, trails and streets. Style \"stone\" = great wall (ME.GREATWALL): out = enemy side n/s/e/w, doors (default true) on the inner face of towers, extendA (stops at the sea) / extendB px past the ends. Palisade gates are automatic: on every bridge the wall crosses (deck level) and at short trail crossings. noLift = wall never rises with a hovered nation; nation = owning nation (info).",
  "walls": [
   {
    "id": "buern_west",
@@ -42,7 +42,7 @@
      990
     ]
    ],
-   "note": "Buern ↔ Cyfrolaef side (user drawing)"
+   "note": "Buern <-> Cyfrolaef side (hand drawn)"
   },
   {
    "id": "buern_river",
@@ -121,13 +121,13 @@
      1054
     ]
    ],
-   "note": "Buern ↔ river (user drawing)"
+   "note": "Buern <-> river (hand drawn)"
   },
   {
    "id": "gw_buern",
    "style": "stone",
    "out": "n",
-   "note": "Buern – Cyfrolaef great wall: no gate; towers open on the Buern (south) side; culverts where the rivers pass. A end runs west to the shore, B end into the mountains.",
+   "note": "Buern - Cyfrolaef great wall: no gate; towers open on the Buern (south) side; culverts where the rivers pass. A end runs west to the shore, B end into the mountains.",
    "extendA": 320,
    "extendB": 30,
    "pts": [
@@ -191,7 +191,8 @@
      1797,
      1703
     ]
-   ]
+   ],
+   "noLift": true
   },
   {
    "id": "gw_miliim",

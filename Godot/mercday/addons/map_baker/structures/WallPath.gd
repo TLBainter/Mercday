@@ -1,7 +1,7 @@
 @tool
 class_name WallPath extends RefCounted
 
-#Great wall sampling, band flags, ground, walkway, towers and band cells (MC:925-945, R1). Static and pure.
+#Great wall sampling, band flags, ground, walkway, towers and band cells. Static and pure.
 
 const STEP: float = 2.4
 const PAL_STEP: float = 1.3
@@ -60,7 +60,7 @@ static func normals(pts: PackedFloat32Array, out_side: String) -> PackedFloat32A
 		out.append_array(PackedFloat32Array([-t.y, t.x] if Vector2(-t.y, t.x).dot(want) >= 0.0 else [t.y, -t.x]))
 	return out
 
-static func band_raw(pts: PackedFloat32Array, _nrm: PackedFloat32Array, sea: PackedByteArray,
+static func band_raw(pts: PackedFloat32Array, sea: PackedByteArray,
 		river: PackedByteArray) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	for i: int in pts.size() >> 1:
@@ -123,7 +123,7 @@ static func trace(w: Dictionary, lvl: PackedByteArray, sea: PackedByteArray, riv
 	var ea: float = float(w.get("extendA", 0.0))
 	var pts: PackedFloat32Array = resample(extend(src, ea, float(w.get("extendB", 0.0)), sea, river), STEP)
 	var nrm: PackedFloat32Array = normals(pts, String(w.get("out", "n")))
-	var raw: PackedByteArray = band_raw(pts, nrm, sea, river)
+	var raw: PackedByteArray = band_raw(pts, sea, river)
 	var flg: PackedByteArray = flags(raw)
 	var gy: PackedFloat32Array = ground(pts, lvl, flg)
 	var lv: float = walkway(gy, flg)

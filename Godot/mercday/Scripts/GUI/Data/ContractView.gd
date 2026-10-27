@@ -2,13 +2,15 @@ class_name ContractView extends RefCounted
 
 #Everything the Contract Viewer, the list and the Dispatch Window read about one board entry.
 #The expiry, the distance and the issuer live on the entry, the rest on the contract it carries.
-#Sample rows fill only the design prototype fields and leave contract null.
+#Sample rows fill only the sample_data.json fields and leave contract null.
 
-#Hard cap on the crew a contract may take (Q37).
+#Hard cap on the crew a contract may take.
 const MERC_CAP: int = 5
-#What a settled posting reads as while its results sit unopened (README I5).
+#What a settled posting reads as while its results sit unopened.
 const UNCLAIMED_TEXT: String = "Complete"
 const UNCLAIMED_COLOR: Color = GuiColors.ORANGE
+const OUTCOME_SUCCEEDED: String = "Succeeded"
+const OUTCOME_FAILED: String = "Failed"
 #Issuer type words, in ClientRegistry.KIND_LABELS order.
 const KIND_WORDS: Array[String] = ["person", "place", "org"]
 
@@ -92,7 +94,7 @@ static func from_entry(entry: BoardEntry, now: int) -> ContractView:
 	return view
 
 
-#D4 (#721): a check style posting fills each empty list from its Checks.tsv row; positive traditions only.
+#A check style posting fills each empty list from its Checks.tsv row; positive traditions only.
 static func _fill_from_check_row(view: ContractView, data: ContractData) -> void:
 	if data.style != "check" or not data.completion.begins_with(CheckStore.PREFIX):
 		return
@@ -151,19 +153,19 @@ static func kind_word(value: Variant) -> String:
 	return ""
 
 
-#Q27, D107: a posting is titled by its Contract Name alone; a blank name reads as its type.
+#A posting is titled by its Contract Name alone; a blank name reads as its type.
 static func posting_title(data: ContractData) -> String:
 	if data == null:
 		return ""
 	return data.contract_name if data.contract_name != "" else data.contract_type
 
 
-#Q31: a finished contract is Completed whichever way it went; the verdict lives in outcome.
+#A finished contract is Completed whichever way it went; the verdict lives in outcome.
 static func status_from_text(text: String) -> int:
 	match text.strip_edges():
 		"Active":
 			return GuiTypes.ContractStatus.ACTIVE
-		"Succeeded", "Failed", "Completed":
+		OUTCOME_SUCCEEDED, OUTCOME_FAILED, "Completed":
 			return GuiTypes.ContractStatus.COMPLETED
 		"Expired":
 			return GuiTypes.ContractStatus.EXPIRED
@@ -174,7 +176,7 @@ static func status_from_text(text: String) -> int:
 
 static func outcome_from_text(text: String) -> String:
 	var trimmed: String = text.strip_edges()
-	return trimmed if trimmed == "Succeeded" or trimmed == "Failed" else ""
+	return trimmed if trimmed == OUTCOME_SUCCEEDED or trimmed == OUTCOME_FAILED else ""
 
 
 static func urgency_from_text(text: String) -> int:
@@ -192,7 +194,7 @@ func status_text() -> String:
 	return GuiTypes.status_text(status)
 
 
-#A settled posting nobody has opened the results of, whichever way it went (README I5). The seen
+#A settled posting nobody has opened the results of, whichever way it went. The seen
 #set lives on GameState, so a sample row and an open posting are never unclaimed.
 func is_unclaimed() -> bool:
 	if entry_id < 0 or status != GuiTypes.ContractStatus.COMPLETED:
@@ -203,7 +205,7 @@ func is_unclaimed() -> bool:
 #The status every screen draws. The game never stores FAILED: it is the display status of a
 #posting that was failed and whose results the player has already claimed.
 func shown_status() -> int:
-	if status == GuiTypes.ContractStatus.COMPLETED and outcome == "Failed" and not is_unclaimed():
+	if status == GuiTypes.ContractStatus.COMPLETED and outcome == OUTCOME_FAILED and not is_unclaimed():
 		return GuiTypes.ContractStatus.FAILED
 	return status
 
@@ -227,3 +229,11 @@ func difficulty_name() -> String:
 
 func difficulty_color() -> Color:
 	return GuiTypes.difficulty_color(difficulty)
+
+
+func issuer_text() -> String:
+	return issuer if issuer != "" else "Unknown"
+
+
+func urgency_text() -> String:
+	return str(GuiTypes.URGENCY_NAMES.get(urgency, "Low"))

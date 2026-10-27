@@ -12,9 +12,12 @@ static func reload_ap_cost(merc: MercenaryData, weapon: WeaponData, state: Battl
 	var cost := weapon.load_time
 	if cost <= 0 or not WeaponArmorPerkLibrary.has_weapon_passive(merc, "attack_as_reload"):
 		return cost
-	var attack_cost := maxi(1, state.get_cost(merc, "Attack", _CONFIG.attack_base_ap)
-			- int(merc.active_states.get("attack_ap_reduction", 0)))
-	return mini(cost, attack_cost)
+	return mini(cost, attack_cost(merc, state, _CONFIG.attack_base_ap))
+
+
+#AP of one Attack after the merc's attack AP reduction, never below 1.
+static func attack_cost(merc: MercenaryData, state: BattleState, base_ap: int) -> int:
+	return maxi(1, state.get_cost(merc, "Attack", base_ap) - int(merc.active_states.get("attack_ap_reduction", 0)))
 
 
 #A snapped bowstring is worth repairing when the merc carries nothing better to fight with.
@@ -44,15 +47,13 @@ static func should_reload(
 	if weapon.chamber <= 0:
 		if merc.ammo_loaded > 0:
 			return false
-		var ammo_type_q := merc.ammo_loaded_type
-		if ammo_type_q == "" or merc.ammo_inventory.get(ammo_type_q, 0) <= 0:
+		if not MercenaryData.has_loaded_type_reserve(merc):
 			return false
 		return not MovementDecider.is_in_danger(merc)
 	var reload_cost := reload_ap_cost(merc, weapon, state)
 	if reload_cost <= 0 or not state.can_afford(merc, reload_cost):
 		return false
-	var ammo_type := merc.ammo_loaded_type
-	if ammo_type == "" or merc.ammo_inventory.get(ammo_type, 0) <= 0:
+	if not MercenaryData.has_loaded_type_reserve(merc):
 		return false
 
 	var in_danger := MovementDecider.is_in_danger(merc)
@@ -61,8 +62,7 @@ static func should_reload(
 	if ammo_loaded == 0:
 		if not in_danger:
 			return true
-		var max_hp := float(merc.stats.get("maximum_hit_points", 1))
-		var hp_ratio := float(merc.current_hp) / max_hp
+		var hp_ratio := merc.hp_ratio()
 		var chance := (hp_ratio / _WEIGHTS.danger_hp_ratio) * 0.25
 		if randf() < chance:
 			return true

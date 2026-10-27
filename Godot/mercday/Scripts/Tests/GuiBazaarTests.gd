@@ -59,10 +59,7 @@ static func run(host: Node) -> bool:
 #Every case starts on a fresh campaign with an Enterprise plan that holds no upgrade tier, so a
 #case that wants the Bazaar open says so with _full().
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	BazaarManager.reset()
@@ -245,8 +242,8 @@ static func _case_lock(res: Dictionary, host: Node, viewer: BazaarViewer) -> voi
 	TestFixtures.check(res, "a plan below Enterprise covers the content with the locked page",
 		not BazaarManager.unlocked() and lock.visible, "lock %s" % lock.visible)
 	TestFixtures.check(res, "the locked page names the plan the Bazaar needs",
-		lock.line1_label.text == PLAN_LINE1 and lock.line2_label.text == PLAN_LINE2,
-		"'%s'" % lock.line2_label.text)
+		lock.lock_panel.line1_label.text == PLAN_LINE1 and lock.lock_panel.line2_label.text == PLAN_LINE2,
+		"'%s'" % lock.lock_panel.line2_label.text)
 	var plan_target: Dictionary = lock.target()
 	TestFixtures.check(res, "take me there sends a plan guild to the Plans page",
 		str(plan_target.get("tab", "")) == "plans" and not plan_target.has("upgrade"),
@@ -257,8 +254,8 @@ static func _case_lock(res: Dictionary, host: Node, viewer: BazaarViewer) -> voi
 	TestFixtures.check(res, "Enterprise without the upgrade still shows the locked page",
 		not BazaarManager.unlocked() and lock.visible, "lock %s" % lock.visible)
 	TestFixtures.check(res, "the locked page names the Bazaar upgrade on Enterprise",
-		lock.line1_label.text == UPGRADE_LINE1 and lock.line2_label.text == UPGRADE_LINE2,
-		"'%s' '%s'" % [lock.line1_label.text, lock.line2_label.text])
+		lock.lock_panel.line1_label.text == UPGRADE_LINE1 and lock.lock_panel.line2_label.text == UPGRADE_LINE2,
+		"'%s' '%s'" % [lock.lock_panel.line1_label.text, lock.lock_panel.line2_label.text])
 	var up_target: Dictionary = lock.target()
 	TestFixtures.check(res, "take me there sends an Enterprise guild to the Bazaar upgrade",
 		str(up_target.get("tab", "")) == "customize"
@@ -286,7 +283,7 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 	TestFixtures.check(res, "the panel holds a row per department over an All Departments row",
 		panel.row_for("weapons") != null and panel.row_for("") != null
 		and panel.head_for("department_head") != null, "rows built")
-	shop.pick_department(&"weapons")
+	shop.filter_panel().pick_department(&"weapons")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a department narrows the grid and names itself in the breadcrumb",
 		shop.card_count() == WEAPON_ITEMS and shop.breadcrumb_text() == "Weapons"
@@ -298,7 +295,7 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 	TestFixtures.check(res, "the Type section heads with the department name",
 		panel.head_for("type_head").text == "Weapons Type",
 		"'%s'" % panel.head_for("type_head").text)
-	shop.toggle_subtype("Swords")
+	shop.filter_panel().toggle_subtype("Swords")
 	await host.get_tree().process_frame
 	var only_swords: bool = _all_shown(shop,
 		func(entry: BazaarItemData) -> bool: return entry.subtype == "Swords")
@@ -306,12 +303,12 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 		shop.card_count() == SUBTYPE_ITEMS and only_swords
 		and shop.breadcrumb_text() == "Weapons > Swords",
 		"%d cards, '%s'" % [shop.card_count(), shop.breadcrumb_text()])
-	shop.toggle_subtype("Swords")
+	shop.filter_panel().toggle_subtype("Swords")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "unchecking the subtype hands the department back",
 		shop.card_count() == WEAPON_ITEMS and panel.checked_subtypes().is_empty(),
 		"%d cards" % shop.card_count())
-	shop.pick_price(&"u50")
+	shop.filter_panel().pick_price(&"u50")
 	await host.get_tree().process_frame
 	var under_fifty: bool = _all_shown(shop,
 		func(entry: BazaarItemData) -> bool: return entry.price < 50)
@@ -320,7 +317,7 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 		under_fifty and shop.card_count() == cheap_count
 		and shop.query()["price_preset"] == &"u50",
 		"%d cards of %d" % [shop.card_count(), cheap_count])
-	shop.set_custom_price(100, 200)
+	shop.filter_panel().set_custom_price(100, 200)
 	await host.get_tree().process_frame
 	var in_range: bool = _all_shown(shop,
 		func(entry: BazaarItemData) -> bool: return entry.price >= 100 and entry.price <= 200)
@@ -328,7 +325,7 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 	TestFixtures.check(res, "a custom range beats the preset still on the panel",
 		in_range and shop.card_count() == band_count and panel.custom_active(),
 		"%d cards of %d" % [shop.card_count(), band_count])
-	shop.set_custom_price(-1, 40)
+	shop.filter_panel().set_custom_price(-1, 40)
 	await host.get_tree().process_frame
 	var under_forty: bool = _all_shown(shop,
 		func(entry: BazaarItemData) -> bool: return entry.price <= 40)
@@ -336,13 +333,13 @@ static func _case_filters(res: Dictionary, host: Node, viewer: BazaarViewer) -> 
 	TestFixtures.check(res, "a custom range with an open low end reads as a ceiling",
 		under_forty and shop.card_count() == low_count,
 		"%d cards of %d" % [shop.card_count(), low_count])
-	shop.pick_price(&"any")
+	shop.filter_panel().pick_price(&"any")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "picking a preset again drops the custom range",
 		not panel.custom_active() and shop.card_count() == WEAPON_ITEMS,
 		"%d cards, custom %s" % [shop.card_count(), panel.custom_active()])
-	shop.pick_department(&"consumables")
-	shop.toggle_subtype("Potions")
+	shop.filter_panel().pick_department(&"consumables")
+	shop.filter_panel().toggle_subtype("Potions")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "moving to another department drops the subtypes of the last one",
 		shop.breadcrumb_text() == "Consumables > Potions"
@@ -372,7 +369,7 @@ static func _case_rarity(res: Dictionary, host: Node, viewer: BazaarViewer) -> v
 	TestFixtures.check(res, "the cap keeps every item over it out of the grid",
 		shop.card_count() == _rarity_count(0) and BazaarManager.rarity_cap() == 0,
 		"%d cards of %d" % [shop.card_count(), _rarity_count(0)])
-	shop.toggle_rarity(3)
+	shop.filter_panel().toggle_rarity(3)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a rarity over the cap cannot be checked",
 		(shop.query()["rarities"] as Array).is_empty(), str(shop.query()["rarities"]))
@@ -390,14 +387,14 @@ static func _case_rarity(res: Dictionary, host: Node, viewer: BazaarViewer) -> v
 	TestFixtures.check(res, "the top tier leaves no rarity locked",
 		panel.lock_for(4) == null and panel.row_for("Very Rare") != null
 		and shop.card_count() == CATALOG_ITEMS, "%d cards" % shop.card_count())
-	shop.toggle_rarity(ALL_RARITY)
+	shop.filter_panel().toggle_rarity(ALL_RARITY)
 	await host.get_tree().process_frame
 	var only_top: bool = _all_shown(shop,
 		func(entry: BazaarItemData) -> bool: return entry.rarity == ALL_RARITY)
 	TestFixtures.check(res, "checking a rarity keeps that rarity alone",
 		only_top and shop.card_count() == _rarity_count(ALL_RARITY),
 		"%d cards of %d" % [shop.card_count(), _rarity_count(ALL_RARITY)])
-	shop.toggle_rarity(ALL_RARITY)
+	shop.filter_panel().toggle_rarity(ALL_RARITY)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "unchecking the last rarity hands every rarity back",
 		shop.card_count() == CATALOG_ITEMS and panel.clear_link() == null,
@@ -440,7 +437,7 @@ static func _case_search(res: Dictionary, host: Node, viewer: BazaarViewer) -> v
 	TestFixtures.check(res, "clearing the search hands the whole catalog back",
 		shop.card_count() == CATALOG_ITEMS and not shop.empty_visible(),
 		"%d cards" % shop.card_count())
-	shop.pick_department(&"weapons")
+	shop.filter_panel().pick_department(&"weapons")
 	shop.set_search("bomb")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a search and a department narrow together",
@@ -525,8 +522,8 @@ static func _case_cards(res: Dictionary, host: Node, viewer: BazaarViewer) -> vo
 	_reset(viewer)
 	GameState.refund(RICH)
 	var shop: ShopPage = viewer.shop
-	shop.pick_department(&"weapons")
-	shop.toggle_subtype("Swords")
+	shop.filter_panel().pick_department(&"weapons")
+	shop.filter_panel().toggle_subtype("Swords")
 	await host.get_tree().process_frame
 	var sword: BazaarItemData = _item_named("Sword 1")
 	var card: ItemCard = shop.card_for(sword.id)
@@ -947,39 +944,39 @@ static func _case_bevel_sweep(res: Dictionary, host: Node, viewer: BazaarViewer)
 	await host.get_tree().process_frame
 	var add_bevel: BevelButton = viewer.shop.first_card().add_button() as BevelButton
 	TestFixtures.check(res, "the shop card Add to Cart button is an orange BevelButton",
-		GuiKitTests.is_bevel(add_bevel, &"orange", "Add to Cart"),
+		GuiFixtures.is_bevel(add_bevel, &"orange", "Add to Cart"),
 		str(add_bevel))
 	var picked_bevel: BevelButton = viewer.orders.button_for(
 		BazaarManager.ORDER_FILTERS[0]) as BevelButton
 	TestFixtures.check(res, "the picked Orders filter button shades orange as a BevelButton",
-		GuiKitTests.is_bevel(picked_bevel, &"orange"), str(picked_bevel))
+		GuiFixtures.is_bevel(picked_bevel, &"orange"), str(picked_bevel))
 	var other_bevel: BevelButton = viewer.orders.button_for(
 		BazaarManager.ORDER_FILTERS[1]) as BevelButton
 	TestFixtures.check(res, "an unpicked Orders filter button shades neutral as a BevelButton",
-		GuiKitTests.is_bevel(other_bevel, &"neutral"), str(other_bevel))
+		GuiFixtures.is_bevel(other_bevel, &"neutral"), str(other_bevel))
 	var sword: BazaarItemData = _item_named("Sword 1")
 	BazaarManager.set_qty(sword.id, 1)
 	viewer.press_tab(&"cart")
 	await host.get_tree().process_frame
 	var checkout_bevel: BevelButton = viewer.cart.summary().checkout_button() as BevelButton
 	TestFixtures.check(res, "the cart Checkout button is a go BevelButton",
-		GuiKitTests.is_bevel(checkout_bevel, &"go", "Proceed to Checkout"), str(checkout_bevel))
+		GuiFixtures.is_bevel(checkout_bevel, &"go", "Proceed to Checkout"), str(checkout_bevel))
 	viewer.cart.press_checkout()
 	await host.get_tree().process_frame
 	var dialog: CheckoutDialog = viewer.checkout
 	var cancel_bevel: BevelButton = dialog.cancel_button
 	var place_bevel: BevelButton = dialog.confirm_button
 	TestFixtures.check(res, "the checkout dialog buttons are neutral Cancel and go Place Order",
-		GuiKitTests.is_bevel(cancel_bevel, &"neutral")
-		and GuiKitTests.is_bevel(place_bevel, &"go"), "%s %s" % [cancel_bevel, place_bevel])
+		GuiFixtures.is_bevel(cancel_bevel, &"neutral")
+		and GuiFixtures.is_bevel(place_bevel, &"go"), "%s %s" % [cancel_bevel, place_bevel])
 	dialog.press_place()
 	await host.get_tree().process_frame
 	var placed: OrderPlacedDialog = viewer.placed
 	var keep_bevel: BevelButton = placed.cancel_button
 	var view_bevel: BevelButton = placed.confirm_button
 	TestFixtures.check(res, "the order placed dialog buttons are neutral Keep and go View",
-		GuiKitTests.is_bevel(keep_bevel, &"neutral")
-		and GuiKitTests.is_bevel(view_bevel, &"go"), "%s %s" % [keep_bevel, view_bevel])
+		GuiFixtures.is_bevel(keep_bevel, &"neutral")
+		and GuiFixtures.is_bevel(view_bevel, &"go"), "%s %s" % [keep_bevel, view_bevel])
 
 
 #Every tab on the 1280 x 644 band: fits, stays on the canvas and keeps the tab row off the X.
@@ -994,7 +991,7 @@ static func _case_fit(res: Dictionary, host: Node, viewer: BazaarViewer) -> void
 		GuiAdsTests.check_fit(res, "Bazaar %s" % BazaarViewer.TAB_KEYS[i], viewer, pages[i], [viewer.tab_strip])
 
 
-#Designer rule 2026-10-04: the picks reset once the Bazaar window is fully closed.
+#The picks reset once the Bazaar window is fully closed.
 static func _case_reopen_bazaar(res: Dictionary, host: Node) -> void:
 	_fresh()
 	_full()
@@ -1004,10 +1001,10 @@ static func _case_reopen_bazaar(res: Dictionary, host: Node) -> void:
 	BazaarManager.place_order()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
-	var first: BazaarViewer = await GuiClickDTests._press_tile(host, hud, &"bazaar") as BazaarViewer
+	var first: BazaarViewer = await GuiFixtures.press_tile(host, hud, &"bazaar") as BazaarViewer
 	if first == null:
 		TestFixtures.check(res, "reopen: the Bazaar tile opens the Bazaar window", false, "no viewer")
-		await GuiClickDTests._drop(host, hud)
+		await GuiFixtures.drop_hud(host, hud)
 		_fresh()
 		return
 	var shop: ShopPage = first.shop
@@ -1025,13 +1022,13 @@ static func _case_reopen_bazaar(res: Dictionary, host: Node) -> void:
 	shop.pick_sort(&"price_desc")
 	await host.get_tree().process_frame
 	var lead_moved: int = shop.first_card().item_id() if shop.first_card() != null else -1
-	shop.pick_department(&"weapons")
-	shop.toggle_subtype("Swords")
-	shop.pick_price(&"u50")
+	shop.filter_panel().pick_department(&"weapons")
+	shop.filter_panel().toggle_subtype("Swords")
+	shop.filter_panel().pick_price(&"u50")
 	panel.type_field("min", "1")
 	panel.type_field("max", "500")
 	panel._on_go_pressed()
-	shop.toggle_rarity(0)
+	shop.filter_panel().toggle_rarity(0)
 	shop.set_search("Sword")
 	first.press_tab(&"orders")
 	first.orders.pick_filter(&"delivered")
@@ -1053,10 +1050,10 @@ static func _case_reopen_bazaar(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "reopen: closing the Bazaar window frees its content",
 		not is_instance_valid(first), "content still alive")
-	var again: BazaarViewer = await GuiClickDTests._press_tile(host, hud, &"bazaar") as BazaarViewer
+	var again: BazaarViewer = await GuiFixtures.press_tile(host, hud, &"bazaar") as BazaarViewer
 	if again == null:
 		TestFixtures.check(res, "reopen: the Bazaar tile opens the window again", false, "no viewer")
-		await GuiClickDTests._drop(host, hud)
+		await GuiFixtures.drop_hud(host, hud)
 		_fresh()
 		return
 	var shop2: ShopPage = again.shop
@@ -1081,5 +1078,5 @@ static func _case_reopen_bazaar(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "reopen: the Orders filter and its list read their first values",
 		again.orders.filter == orders0 and again.orders.card_count() == order_cards0,
 		"%s %d against %s %d" % [again.orders.filter, again.orders.card_count(), orders0, order_cards0])
-	await GuiClickDTests._drop(host, hud)
+	await GuiFixtures.drop_hud(host, hud)
 	_fresh()

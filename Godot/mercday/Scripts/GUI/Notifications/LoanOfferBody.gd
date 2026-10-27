@@ -9,9 +9,6 @@ const TERMS_COLOR: Color = GuiColors.SKY
 const URGENT_COLOR: Color = GuiColors.RED
 const HOURS_PER_DAY: int = 24
 
-#A suite or a screen may hand the body its own hours source; the autoload is used when it is unset.
-static var hours_override: Callable = Callable()
-
 @export var amount_label_path: NodePath = ^"AmountRow/AmountLabel"
 @export var note_glyph_path: NodePath = ^"AmountRow/NoteGlyph"
 @export var gap_path: NodePath = ^"AmountRow/Gap"
@@ -26,16 +23,13 @@ var _row: NotificationData = null
 
 
 func _ready() -> void:
-	_amount = get_node_or_null(amount_label_path) as Label
-	_glyph = get_node_or_null(note_glyph_path) as TextureRect
-	_terms = get_node_or_null(terms_label_path) as Label
-	_remaining = get_node_or_null(remaining_label_path) as Label
+	_amount = get_node(amount_label_path) as Label
+	_glyph = get_node(note_glyph_path) as TextureRect
+	_terms = get_node(terms_label_path) as Label
+	_remaining = get_node(remaining_label_path) as Label
 	#A STOP spacer inside the row would drop its hover and replay it on the way back.
-	var gap: Control = get_node_or_null(gap_path) as Control
-	if gap != null:
-		gap.mouse_filter = MOUSE_FILTER_IGNORE
-	if _glyph != null:
-		_glyph.texture = CrewGlyphs.note(GLYPH_COLOR)
+	(get_node(gap_path) as Control).mouse_filter = MOUSE_FILTER_IGNORE
+	_glyph.texture = CrewGlyphs.note(GLYPH_COLOR)
 	_refresh()
 
 
@@ -61,22 +55,17 @@ func terms_text() -> String:
 	return "%d%% - %d months" % [rate, term]
 
 
-#Hours left according to the override, or the live finance layer; 0.0 with no row.
+#Hours left according to the live finance layer; 0.0 with no row.
 func hours_left() -> float:
 	if _row == null:
 		return 0.0
-	if hours_override.is_valid():
-		return float(hours_override.call(_row.trigger_id))
 	return FinanceManager.hours_left(_row.trigger_id)
 
 
-#True only while the offer is still live: the override answers above 0.0, or the manager still
-#holds the offer row (FinanceManager.offer(id) not empty) and its hours are above 0.0.
+#True only while the offer is still live: the manager still holds the offer row and its hours are above 0.0.
 func remaining_visible() -> bool:
 	if _row == null:
 		return false
-	if hours_override.is_valid():
-		return hours_left() > 0.0
 	if FinanceManager.offer(_row.trigger_id).is_empty():
 		return false
 	return hours_left() > 0.0
@@ -100,12 +89,8 @@ func remaining_color() -> Color:
 
 
 func _refresh() -> void:
-	if _amount != null:
-		_amount.text = amount_text()
-	if _terms != null:
-		_terms.text = terms_text()
-	if _remaining == null:
-		return
+	_amount.text = amount_text()
+	_terms.text = terms_text()
 	_remaining.visible = remaining_visible()
 	_remaining.text = remaining_text()
 	_remaining.add_theme_color_override("font_color", remaining_color())

@@ -31,13 +31,9 @@ static func assign(
 	if spawn_floor_split and field.is_interior_map and field.interior_floor_elevations.size() >= 2:
 		_assign_split_positions(state, field, passable_cells, team_a, team_b)
 		return
-	var floor_a := 0
-	if field.is_interior_map:
-		for f: int in field.interior_floor_elevations.keys():
-			if f > floor_a:
-				floor_a = f
+	var floor_a: int = field.top_floor() if field.is_interior_map else 0
 	#A closed interactable door is a route a merc can open, so spawn reach counts it free.
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	var seed_a := Vector3i(field.width >> 1, 2, floor_a)
 	var seed_b := Vector3i(field.width >> 1, field.length - 3, 0)
 	#Exterior maps start each team at its generated centre, inside its generated zone.
@@ -160,15 +156,15 @@ static func roof_part_index(field: BattlefieldArea) -> Dictionary:
 #budget, priced with its own flight, climb links and drop links.
 static func _can_leave_roof(field: BattlefieldArea, passable_cells: Dictionary, roof: Vector3i,
 		merc: MercenaryData) -> bool:
-	var snap := PathCost.climb_snapshot()
-	PathCost.set_climb(merc)
-	var search := ReachSearch.create(roof, field, passable_cells,
-		PathTargeter.fall_tolerance(merc), PathTargeter.is_flying(merc), true,
+	var snap := MoverRouting.climb_snapshot()
+	MoverRouting.set_climb(merc)
+	var search := ReachSearch.new(roof, field, passable_cells,
+		merc.fall_tolerance(), merc.is_flying(), true,
 		int(merc.stats.get("jump", 0)),
 		int(merc.stats.get("size", 1)), 0)
 	var out: bool = search.ensure_until(ROOF_EXIT_BUDGET,
 		func(cell: Vector3i) -> bool: return cell.z == 0 and not field.roof_cells.has(cell))
-	PathCost.restore_climb(snap)
+	MoverRouting.restore_climb(snap)
 	return out
 
 
@@ -176,9 +172,9 @@ static func _can_leave_roof(field: BattlefieldArea, passable_cells: Dictionary, 
 #Returns [center_a, center_b, reach_a, reach_b, taken]; reset_water is off where the map keeps its water cost.
 static func _spawn_prologue(field: BattlefieldArea, passable_cells: Dictionary, floor_a: int,
 		floor_b: int, reset_water: bool) -> Array:
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	if reset_water:
-		PathCost.set_water_cost(null, null)
+		MoverRouting.set_water_cost(null, null)
 	var center_a := Vector3i(field.spawn_center_a.x, field.spawn_center_a.y, floor_a)
 	var center_b := Vector3i(field.spawn_center_b.x, field.spawn_center_b.y, floor_b)
 	var reach_a := PathTargeter.reachable_from(center_a, field, passable_cells, 1.0, false, true, 0, 1)
@@ -253,7 +249,7 @@ static func _assign_split_positions(state: BattleState, field: BattlefieldArea, 
 	var half: int = (levels.size() + 1) >> 1
 	var floors_a: Array = levels.slice(levels.size() - half)
 	var floors_b: Array = levels.slice(0, half)
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	var centers_a: Dictionary = {}
 	var centers_b: Dictionary = {}
 	var reach_a: Dictionary = {}

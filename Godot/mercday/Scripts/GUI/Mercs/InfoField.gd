@@ -67,13 +67,6 @@ func set_field(new_caption: String, new_value: String) -> void:
 	value = new_value
 
 
-func add_widget(node: Control) -> void:
-	if not is_node_ready():
-		return
-	slot.add_child(node)
-	slot.visible = true
-
-
 func value_text() -> String:
 	return value_label.text if is_node_ready() else value
 

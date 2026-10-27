@@ -3,8 +3,6 @@ class_name CheckTests
 #Deterministic check cases: every d100 is drawn from CheckSystem.forced_rolls, so no case depends on luck.
 #Run: godot --headless --path . -- --check-tests
 
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
-
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
@@ -33,8 +31,8 @@ static func _merc(vigor: int, luck: float, reroll: float) -> MercenaryData:
 	var m := MercenaryData.new()
 	m.merc_name = "Probe"
 	m.stats = {"vigor": vigor, "luck": luck, "level": 1}
-	m.stats[_CONFIG.reroll_stat] = reroll
-	m.stats[_CONFIG.base_success_chance_stat] = 0.0
+	m.stats[BattleConfig.REROLL_STAT] = reroll
+	m.stats[BattleConfig.BASE_SUCCESS_CHANCE_STAT] = 0.0
 	return m
 
 

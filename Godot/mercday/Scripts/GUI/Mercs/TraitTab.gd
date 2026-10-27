@@ -1,7 +1,7 @@
 class_name TraitTab extends HBoxContainer
 
 #The Perks, Drawbacks and Skills tabs share this scene; kind picks the title, the accent and the
-#rows it reads. Skills has no data source yet, so it shows the panel and no cards (Q15).
+#rows it reads. Skills has no data source yet, so it shows the panel and no cards.
 
 enum Kind {PERKS, DRAWBACKS, SKILLS}
 

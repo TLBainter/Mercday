@@ -49,7 +49,7 @@ func _ready() -> void:
 	lock.font_size = 11
 	lock.always_visible = true
 	lock.min_width = 150.0
-	lock.take_me_there.connect(func(target: Dictionary) -> void: take_me_there.emit(target))
+	lock.take_me_there.connect(take_me_there.emit)
 	_refresh_lock()
 
 
@@ -65,8 +65,8 @@ func set_slots(rows_in: Array[Dictionary]) -> void:
 		envoy.fit = float(row.get("fit", 0.5))
 		envoy.tip_kind = tip_kind
 		envoy.tip_text = tip_text
-		envoy.slot_pressed.connect(_on_slot_pressed)
-		envoy.remove_pressed.connect(_on_remove_pressed)
+		envoy.slot_pressed.connect(slot_pressed.emit)
+		envoy.remove_pressed.connect(remove_pressed.emit)
 		_slots.append(envoy)
 
 
@@ -78,14 +78,6 @@ func slot(i: int) -> EnvoySlot:
 	if i < 0 or i >= _slots.size():
 		return null
 	return _slots[i]
-
-
-func _on_slot_pressed(index: int) -> void:
-	slot_pressed.emit(index)
-
-
-func _on_remove_pressed(index: int) -> void:
-	remove_pressed.emit(index)
 
 
 func _apply_tip() -> void:

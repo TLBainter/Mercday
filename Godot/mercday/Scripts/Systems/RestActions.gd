@@ -19,6 +19,7 @@ const PUSH_HP_OFFSET := 3.0
 const PUSH_EP_COST := 2
 const PUSH_EP_FLOOR := 2
 const MEDITATE_SCALE := 12.0
+const MEDITATE_GAIN := 2
 const PREPARE_SCALE := 6.0
 const RELAX_SCALE := 8.0
 const TRAIN_BASE := 1.5
@@ -46,11 +47,6 @@ static func options(kind: String) -> Array[String]:
 
 static func is_todo(action: String) -> bool:
 	return TODO_ACTIONS.has(action)
-
-
-#The rest action this merc wants most; ties keep the list order and an all-zero table picks none.
-static func choose(kind: String, merc: MercenaryData) -> String:
-	return _pick(kind, _score_all(kind, merc, {}))
 
 
 #Every option of the kind scored once; picked takes the Train key the Train score resolved.
@@ -136,7 +132,7 @@ static func score(action: String, merc: MercenaryData, picked: Dictionary = {}) 
 				return 0.0
 			return REPAIR_SCORE
 		"Meditate":
-			var gain: int = mini(2, ExcessPool.CAP - merc.excess_hp)
+			var gain: int = mini(MEDITATE_GAIN, ExcessPool.CAP - merc.excess_hp)
 			if gain <= 0:
 				return 0.0
 			return float(gain) * clampf(MEDITATE_SCALE / float(maxi(1, max_of(merc, RestSystem.MAX_HP))), 0.6, 1.6)
@@ -151,9 +147,10 @@ static func score(action: String, merc: MercenaryData, picked: Dictionary = {}) 
 				return 0.0
 			return clampf(RELAX_SCALE / float(max_ep_now), 0.5, 2.0)
 		"Train":
-			var key: String = train_target(merc)
+			var target: Dictionary = train_target(merc)
+			var key: String = target["key"]
 			picked["train"] = key
-			return 0.0 if key == "" else TRAIN_BASE + train_score(merc, key)
+			return 0.0 if key == "" else TRAIN_BASE + float(target["score"])
 	return 0.0
 
 
@@ -181,7 +178,7 @@ static func apply(action: String, merc: MercenaryData, train_key: String = "") -
 			merc.armor_break -= 1
 			return "armor reduction %d -> %d" % [merc.armor_break + 1, merc.armor_break]
 		"Meditate":
-			return _excess(merc, "hp", 2, "HP")
+			return _excess(merc, "hp", MEDITATE_GAIN, "HP")
 		"Prepare":
 			return _excess(merc, "mp", 1, "MP")
 		"Relax":
@@ -205,8 +202,8 @@ static func realign_target(merc: MercenaryData) -> String:
 	return best
 
 
-#The Knowledge, Tool or Circumstance a Furlough should train; "" when the merc has nothing left.
-static func train_target(merc: MercenaryData) -> String:
+#The Knowledge, Tool or Circumstance a Furlough should train and its score; key "" when the merc has nothing left.
+static func train_target(merc: MercenaryData) -> Dictionary:
 	var best: String = ""
 	var best_score: float = -1.0
 	for key: String in _train_candidates(merc):
@@ -214,7 +211,7 @@ static func train_target(merc: MercenaryData) -> String:
 		if value > best_score:
 			best_score = value
 			best = key
-	return best
+	return {"key": best, "score": best_score}
 
 
 #Use share, contract demand share and a bonus when nobody else in the guild holds it.
@@ -300,7 +297,7 @@ static func _excess(merc: MercenaryData, kind: String, amount: int, label: Strin
 
 
 static func _train(merc: MercenaryData, train_key: String = "") -> String:
-	var key: String = train_key if train_key != "" else train_target(merc)
+	var key: String = train_key if train_key != "" else String(train_target(merc)["key"])
 	if key == "":
 		return ""
 	var parts: PackedStringArray = GuildRoster.split_key(key)

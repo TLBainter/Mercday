@@ -34,7 +34,7 @@ const BUILDER_GROUPS: Dictionary = {
 	MENTAL_GROUP: [&"cognition", &"wile"],
 }
 const UNKNOWN_GROUP: String = "Nowhere"
-#The prefix the old placeholder ancestry names carried; no real ancestry name starts with it.
+#The prefix a placeholder ancestry name carries; no real ancestry name starts with it.
 const PLACEHOLDER_ANCESTRY: String = "Ancestry "
 #The pad of the box a headed group draws around a section, and the rounding a layout check allows.
 const BOX_PAD: float = 8.0
@@ -93,6 +93,15 @@ static func _section(host: Node, def: Dictionary, ents: Dictionary) -> FilterSec
 	section.setup(def, FilterSection.default_value(def), ents)
 	await host.get_tree().process_frame
 	return section
+
+
+static func _panel(host: Node, defs: Array[Dictionary], held: Dictionary, ents: Dictionary) -> TraitFilterPanel:
+	var panel: TraitFilterPanel = (load(PANEL_SCENE) as PackedScene).instantiate()
+	host.add_child(panel)
+	await host.get_tree().process_frame
+	panel.set_defs(defs, held, ents)
+	await host.get_tree().process_frame
+	return panel
 
 
 #The titles of the groups a panel shows open, in draw order.
@@ -508,7 +517,7 @@ static func _case_salary_curve(res: Dictionary, host: Node) -> void:
 	dual._gui_input(GuiAtomTests._mouse_button(press, true))
 	var walk: Array[float] = [dual.high]
 	for up: bool in JOIN_RISING:
-		dual._gui_input(GuiAtomTests._key(KEY_RIGHT if up else KEY_LEFT))
+		dual._gui_input(TestFixtures.key_event(KEY_RIGHT if up else KEY_LEFT))
 		walk.append(dual.high)
 	dual._gui_input(GuiAtomTests._mouse_button(press, false))
 	TestFixtures.check(res, "arrow keys walk the high thumb from 99 to 100 to 105 and back down",
@@ -688,7 +697,7 @@ static func _case_section_mods(res: Dictionary, host: Node) -> void:
 
 static func _case_section_locks(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
-	SubscriptionManager.set_entitlements({"hiringDiscrim": false, "brawn": false})
+	SubscriptionManager.set_entitlements({"hiringDiscrim": false, "vigor": false})
 	var ents: Dictionary = SubscriptionManager.entitlements()
 	var defs: Array[Dictionary] = TraitFilterDefs.merc_defs(true)
 	var anc_def: Dictionary = TraitFilterDefs.find(defs, &"ancestry")
@@ -809,11 +818,7 @@ static func _case_section_boxes(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 	var ents: Dictionary = SubscriptionManager.entitlements()
 	var defs: Array[Dictionary] = TraitFilterDefs.merc_defs(false)
-	var panel: TraitFilterPanel = (load(PANEL_SCENE) as PackedScene).instantiate()
-	host.add_child(panel)
-	await host.get_tree().process_frame
-	panel.set_defs(defs, {}, ents)
-	await host.get_tree().process_frame
+	var panel: TraitFilterPanel = await _panel(host, defs, {}, ents)
 	var identity: FilterGroup = panel.group_for(IDENTITY_GROUP)
 	var children: Array[Node] = identity.body().get_children()
 	var boxed: int = 0
@@ -1031,11 +1036,8 @@ static func _case_panel_merc(res: Dictionary, host: Node) -> void:
 
 static func _case_panel_builder(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
-	var panel: TraitFilterPanel = (load(PANEL_SCENE) as PackedScene).instantiate()
-	host.add_child(panel)
-	await host.get_tree().process_frame
-	panel.set_defs(TraitFilterDefs.merc_defs(false), {}, SubscriptionManager.entitlements())
-	await host.get_tree().process_frame
+	var panel: TraitFilterPanel = await _panel(host, TraitFilterDefs.merc_defs(false), {},
+		SubscriptionManager.entitlements())
 	var drawn: Array[StringName] = []
 	for section: FilterSection in panel.sections():
 		drawn.append(section.def_key())
@@ -1058,11 +1060,7 @@ static func _case_panel_builder(res: Dictionary, host: Node) -> void:
 static func _case_panel_accordion(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 	var ents: Dictionary = SubscriptionManager.entitlements()
-	var panel: TraitFilterPanel = (load(PANEL_SCENE) as PackedScene).instantiate()
-	host.add_child(panel)
-	await host.get_tree().process_frame
-	panel.set_defs(TraitFilterDefs.merc_defs(false), {}, ents)
-	await host.get_tree().process_frame
+	var panel: TraitFilterPanel = await _panel(host, TraitFilterDefs.merc_defs(false), {}, ents)
 	var events: Array = []
 	panel.filters_changed.connect(func(f: Dictionary) -> void: events.append(f))
 	var none_open: Array[String] = []
@@ -1111,11 +1109,7 @@ static func _case_panel_stale(res: Dictionary, host: Node) -> void:
 	var ents: Dictionary = SubscriptionManager.entitlements()
 	var held: Dictionary = {&"salary": [100.0, 500.0], &"bloodline": ["Bloodline 2"],
 		&"age": [20.0, 40.0], "tools": ["Tool 1"]}
-	var panel: TraitFilterPanel = (load(PANEL_SCENE) as PackedScene).instantiate()
-	host.add_child(panel)
-	await host.get_tree().process_frame
-	panel.set_defs(TraitFilterDefs.merc_defs(false), held, ents)
-	await host.get_tree().process_frame
+	var panel: TraitFilterPanel = await _panel(host, TraitFilterDefs.merc_defs(false), held, ents)
 	var events: Array = []
 	panel.filters_changed.connect(func(f: Dictionary) -> void: events.append(f))
 	TestFixtures.check(res, "saved filters for rows the builder dropped stay out of the table",

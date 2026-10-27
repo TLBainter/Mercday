@@ -139,22 +139,41 @@ static func step_gear(merc: MercenaryData) -> Array[String]:
 	#Weapon weights that name melee weapons alone keep a ranged weapon from taking the hand.
 	if _has_weighted(melee_pool, weapon_weights) and not _has_weighted(ranged_pool, weapon_weights):
 		ranged_pool.clear()
-	#lightest starts at each category's lightest weighted item; floor_cost holds the lightest of the whole pool.
+	var pools: Dictionary = {"melee": melee_pool, "ranged": ranged_pool, "armor": armor_pool}
+	var weights: Dictionary = {"melee": weapon_weights, "ranged": weapon_weights, "armor": armor_weights}
 	var lightest: Dictionary = {}
+	var categories: Array[String] = _gear_reservations(pools, weights, budget, lightest)
+	Rng.shuffle(categories)
+	var picks: Dictionary = {}
+	var order: Array[String] = []
+	var carried: int = 0
+	for i: int in range(categories.size()):
+		var category: String = categories[i]
+		var room: int = budget - carried - _lightest_total(lightest, categories.slice(i + 1))
+		var added: int = _draw_category(category, pools[category], weights[category], room, picks)
+		if added < 0:
+			continue
+		carried += added
+		order.append(category)
+	_equip_gear(merc, picks.get("melee"), picks.get("ranged"), picks.get("ammo"), picks.get("armor"))
+	if categories.size() > 1 and Encumbrance.carried_weight(merc) >= limit:
+		push_warning("MercGenerator: loadout %d/%d for %s" % [carried, limit, merc.merc_name])
+	return order
+
+
+#The categories with a pool, trimmed until their reservations fit the budget; fills lightest with each reservation.
+static func _gear_reservations(pools: Dictionary, weights: Dictionary, budget: int, lightest: Dictionary) -> Array[String]:
+	#lightest starts at each category's lightest weighted item; floor_cost holds the lightest of the whole pool.
 	var floor_cost: Dictionary = {}
 	var categories: Array[String] = []
-	if not armor_pool.is_empty():
-		categories.append("armor")
-		floor_cost["armor"] = _lightest_weight(armor_pool)
-		lightest["armor"] = _lightest_weight(_weighted_only(armor_pool, armor_weights))
-	if not melee_pool.is_empty():
-		categories.append("melee")
-		floor_cost["melee"] = _lightest_weight(melee_pool)
-		lightest["melee"] = _lightest_weight(_weighted_only(melee_pool, weapon_weights))
-	if not ranged_pool.is_empty():
-		categories.append("ranged")
-		floor_cost["ranged"] = _lightest_ranged_cost(ranged_pool)
-		lightest["ranged"] = _lightest_ranged_cost(_weighted_only(ranged_pool, weapon_weights))
+	for category: String in ["armor", "melee", "ranged"]:
+		var pool: Array = pools[category]
+		if pool.is_empty():
+			continue
+		var cost: Callable = _lightest_ranged_cost if category == "ranged" else _lightest_weight
+		categories.append(category)
+		floor_cost[category] = cost.call(pool)
+		lightest[category] = cost.call(_weighted_only(pool, weights[category]))
 	#Armor and ranged weights give way before their category is dropped; melee weights give way only after both drop.
 	while _lightest_total(lightest, categories) > budget:
 		if _lower_to_floor(lightest, floor_cost, "ranged") or _lower_to_floor(lightest, floor_cost, "armor"):
@@ -165,54 +184,32 @@ static func step_gear(merc: MercenaryData) -> Array[String]:
 			categories.erase("armor")
 		elif not _lower_to_floor(lightest, floor_cost, "melee"):
 			break
-	Rng.shuffle(categories)
-	var melee_w: WeaponData = null
-	var ranged_w: WeaponData = null
-	var ammo_pick: AmmoData = null
-	var armor_pick: ArmorData = null
-	var order: Array[String] = []
-	var carried: int = 0
-	for i: int in range(categories.size()):
-		var category: String = categories[i]
-		var reserve: int = 0
-		for j: int in range(i + 1, categories.size()):
-			reserve += int(lightest.get(categories[j], 0))
-		var room: int = budget - carried - reserve
-		if category == "armor":
-			var armor_fits: Array = _items_within(armor_pool, room)
-			if armor_fits.is_empty():
-				continue
-			armor_pick = _weighted_item(armor_fits, armor_weights) as ArmorData
-			carried += armor_pick.weight
-			order.append(category)
-		elif category == "melee":
-			var melee_fits: Array = _items_within(melee_pool, room)
-			if melee_fits.is_empty():
-				melee_fits = _items_within(melee_pool, _lightest_weight(melee_pool))
-			if melee_fits.is_empty():
-				continue
-			melee_w = _weighted_item(melee_fits, weapon_weights) as WeaponData
-			carried += melee_w.weight
-			order.append(category)
-		else:
-			var ranged_fits: Array[WeaponData] = []
-			for w: WeaponData in ranged_pool:
-				if w.weight + _lightest_ammo_weight(w) <= room:
-					ranged_fits.append(w)
-			if ranged_fits.is_empty():
-				continue
-			ranged_w = _weighted_item(ranged_fits, weapon_weights) as WeaponData
-			var ammo_fits: Array = _items_within(_compatible_ammo(ranged_w), room - ranged_w.weight)
-			if not ammo_fits.is_empty():
-				ammo_pick = ammo_fits[Rng.rand_int() % ammo_fits.size()] as AmmoData
-			carried += ranged_w.weight
-			if ammo_pick != null:
-				carried += ammo_pick.weight
-			order.append(category)
-	_equip_gear(merc, melee_w, ranged_w, ammo_pick, armor_pick)
-	if categories.size() > 1 and Encumbrance.carried_weight(merc) >= limit:
-		push_warning("MercGenerator: loadout %d/%d for %s" % [carried, limit, merc.merc_name])
-	return order
+	return categories
+
+
+#Draws one category into picks within room, ranged with a bundle of ammo; the weight added, or -1 when nothing fits.
+static func _draw_category(category: String, pool: Array, weights: Dictionary, room: int, picks: Dictionary) -> int:
+	var fits: Array = []
+	if category == "ranged":
+		for w: WeaponData in pool:
+			if w.weight + _lightest_ammo_weight(w) <= room:
+				fits.append(w)
+	else:
+		fits = _items_within(pool, room)
+		if fits.is_empty() and category == "melee":
+			fits = _items_within(pool, _lightest_weight(pool))
+	if fits.is_empty():
+		return -1
+	var item: ItemData = _weighted_item(fits, weights)
+	picks[category] = item
+	if category != "ranged":
+		return item.weight
+	var ammo_fits: Array = _items_within(_compatible_ammo(item as WeaponData), room - item.weight)
+	if ammo_fits.is_empty():
+		return item.weight
+	var ammo: AmmoData = ammo_fits[Rng.rand_int() % ammo_fits.size()] as AmmoData
+	picks["ammo"] = ammo
+	return item.weight + ammo.weight
 
 
 #Puts the drawn gear on the merc; the melee weapon rides in the pack when a ranged one is held.
@@ -237,23 +234,6 @@ static func wear_armor(merc: MercenaryData, armor: ArmorData) -> void:
 		var eff: String = "protected:" + prot_type.to_lower()
 		if not merc.passive_effects.has(eff):
 			merc.passive_effects.append(eff)
-
-
-#Undoes one gear draw; only the passive effects that draw appended are erased.
-static func clear_gear(merc: MercenaryData, armor_effects: Array[String]) -> void:
-	merc.equipped_weapon = null
-	merc.offhand_weapon = null
-	var kept: Array = []
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type") != "weapon":
-			kept.append(entry)
-	merc.inventory = kept
-	merc.ammo_inventory = {}
-	merc.ammo_loaded = 0
-	merc.ammo_loaded_type = ""
-	merc.equipped_armor = null
-	for eff: String in armor_effects:
-		merc.passive_effects.erase(eff)
 
 
 #Fills the chamber from the chosen bundle and keeps the rest in reserve.
@@ -289,3 +269,84 @@ static func equip_starting_ammo(merc: MercenaryData) -> void:
 	if pool.is_empty():
 		return
 	_load_starting_ammo(merc, pool[Rng.rand_int() % pool.size()] as AmmoData)
+
+
+#An NPC's armor, then one NPCs.tsv loadout; a ranged weapon put in hand first gets its starting ammo.
+static func step_npc_gear(merc: MercenaryData, template: NPCTemplate) -> void:
+	_npc_equip_armor(merc, template)
+
+	if template.loadout_pool.is_empty():
+		return
+	var loadout: String = template.loadout_pool[Rng.rand_int() % template.loadout_pool.size()]
+	if loadout == "None":
+		return
+
+	var slots: PackedStringArray = loadout.split("|")
+	var first_ranged_equipped: bool = false
+	for slot: String in slots:
+		slot = slot.strip_edges()
+		var parts: PackedStringArray = slot.split(" ")
+		if parts.size() < 2:
+			continue
+		var slot_count: int = int(parts[0]) if parts[0].is_valid_int() else 1
+		var slot_type: String = parts[1].to_lower()
+
+		match slot_type:
+			"melee":
+				var candidates: Array[WeaponData] = _filter_weapon_pool(template.weapon_pool, false)
+				_equip_from_candidates(merc, candidates, slot_count)
+			"ranged":
+				var candidates: Array[WeaponData] = _filter_weapon_pool(template.weapon_pool, true)
+				if _equip_from_candidates(merc, candidates, slot_count):
+					first_ranged_equipped = true
+
+	if first_ranged_equipped:
+		equip_starting_ammo(merc)
+
+
+static func _filter_weapon_pool(weapon_pool: Array[String], want_ranged: bool) -> Array[WeaponData]:
+	var result: Array[WeaponData] = []
+	for w_name: String in weapon_pool:
+		if w_name == "None":
+			continue
+		var w: WeaponData = DataManager.weapons.get(w_name, null) as WeaponData
+		if w and w.is_ranged == want_ranged:
+			result.append(w)
+	return result
+
+
+#Shuffles the candidates and takes count of them; true when the first went into an empty hand.
+static func _equip_from_candidates(merc: MercenaryData, candidates: Array[WeaponData], count: int) -> bool:
+	if candidates.is_empty():
+		return false
+	Rng.shuffle(candidates)
+	var equipped_first: bool = false
+	for i: int in range(mini(count, candidates.size())):
+		var w: WeaponData = candidates[i]
+		if merc.equipped_weapon == null:
+			merc.equipped_weapon = w
+			equipped_first = true
+		else:
+			merc.inventory.append({"type": "weapon", "data": w})
+	return equipped_first
+
+
+#One draw over the armor pool with each repeated "None" entry counted once, last.
+static func _npc_equip_armor(merc: MercenaryData, template: NPCTemplate) -> void:
+	var pool: Array[String] = []
+	for a_name: String in template.armor_pool:
+		if a_name != "None":
+			pool.append(a_name)
+	if template.armor_pool.has("None"):
+		pool.append("None")
+	if pool.is_empty():
+		return
+
+	var chosen: String = pool[Rng.rand_int() % pool.size()]
+	if chosen == "None":
+		return
+
+	var armor: ArmorData = DataManager.armor.get(chosen, null) as ArmorData
+	if not armor:
+		return
+	wear_armor(merc, armor)

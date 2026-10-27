@@ -1,11 +1,8 @@
 [gd_scene load_steps=10 format=3]
 
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/FlushModalDialog.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Invest/InvestTradeConfirm.gd" id="2"]
-[ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/invest_confirm_row.tres" id="4"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ValueRow.tscn" id="5"]
-[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/PixelifyRegular.tres" id="6"]
-[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="7"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Finance/Invest/InvestConfirmRow.tscn" id="5"]
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Invest/InvestBevelButton.gd" id="8"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="3"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_InvestTradeConfirm.tres" id="9"]
@@ -17,12 +14,6 @@ backdrop_closes = false
 box_width = 440.0
 edge_px = 0
 show_close = false
-
-[node name="Pad" parent="Box"]
-theme_override_constants/margin_left = 0
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 0
-theme_override_constants/margin_bottom = 0
 
 [node name="Head" parent="Box/Pad/Rows"]
 theme_override_constants/separation = 14
@@ -58,75 +49,18 @@ hover_shade = 7
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="SharesRow" type="PanelContainer" parent="Box/Pad/Rows/Lines"]
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Box/Pad/Rows/Lines/SharesRow" instance=ExtResource("5")]
+[node name="SharesRow" parent="Box/Pad/Rows/Lines" instance=ExtResource("5")]
 layout_mode = 2
 
-[node name="Caption" parent="Box/Pad/Rows/Lines/SharesRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("6")
-theme_override_font_sizes/font_size = 14
-
-[node name="Value" parent="Box/Pad/Rows/Lines/SharesRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 13
-
-[node name="PriceRow" type="PanelContainer" parent="Box/Pad/Rows/Lines"]
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Box/Pad/Rows/Lines/PriceRow" instance=ExtResource("5")]
+[node name="PriceRow" parent="Box/Pad/Rows/Lines" instance=ExtResource("5")]
 layout_mode = 2
 
-[node name="Caption" parent="Box/Pad/Rows/Lines/PriceRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("6")
-theme_override_font_sizes/font_size = 14
-
-[node name="Value" parent="Box/Pad/Rows/Lines/PriceRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 13
-
-[node name="FeeRow" type="PanelContainer" parent="Box/Pad/Rows/Lines"]
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Box/Pad/Rows/Lines/FeeRow" instance=ExtResource("5")]
+[node name="FeeRow" parent="Box/Pad/Rows/Lines" instance=ExtResource("5")]
 layout_mode = 2
 
-[node name="Caption" parent="Box/Pad/Rows/Lines/FeeRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("6")
-theme_override_font_sizes/font_size = 14
-
-[node name="Value" parent="Box/Pad/Rows/Lines/FeeRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 13
-
-[node name="TotalRow" type="PanelContainer" parent="Box/Pad/Rows/Lines"]
+[node name="TotalRow" parent="Box/Pad/Rows/Lines" instance=ExtResource("5")]
 layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Box/Pad/Rows/Lines/TotalRow" instance=ExtResource("5")]
-layout_mode = 2
-
-[node name="Caption" parent="Box/Pad/Rows/Lines/TotalRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("6")
-theme_override_font_sizes/font_size = 14
-
-[node name="Value" parent="Box/Pad/Rows/Lines/TotalRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 13
 
 [node name="HelpTarget" type="Node" parent="Box"]
 script = ExtResource("3")
 hint = ExtResource("9")
-
-[editable path="Box/Pad/Rows/Lines/SharesRow/Row"]
-[editable path="Box/Pad/Rows/Lines/PriceRow/Row"]
-[editable path="Box/Pad/Rows/Lines/FeeRow/Row"]
-[editable path="Box/Pad/Rows/Lines/TotalRow/Row"]

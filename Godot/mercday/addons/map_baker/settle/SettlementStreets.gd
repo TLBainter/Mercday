@@ -1,7 +1,7 @@
 @tool
 class_name SettlementStreets extends RefCounted
 
-#Plaza, core ring road, main roads, alleys, station street and prune (C6; MS:186-221, 283-288).
+#Plaza, core ring road, main roads, alleys, station street and prune.
 #Street = {"pts": [x0, z0, x1, z1, ...], "dirs": heading per point, "main", "w", "ring", "cells": [j, point index,
 #...], "used", "need", "parent": index in the site street list or -1, "pidx", "keep"}.
 #field keys: dir, as, ax, az, rlim (tier radius), nbrs (filtered), ox, oz, nat, cut (cell -> true), grow.
@@ -23,7 +23,7 @@ static func ev(v: float) -> int:
 static func hyp(dx: float, dz: float) -> float:
 	return sqrt(dx * dx + dz * dz)
 
-#MS:192 candidate order: square rings of radius d around (cx, cz), each point snapped to even px.
+#Candidate order: square rings of radius d around (cx, cz), each point snapped to even px.
 static func spiral_pts(cx: float, cz: float, max_d: int, step: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for d: int in range(0, max_d + 1, step):
@@ -52,13 +52,13 @@ static func inside(field: Dictionary, x: float, z: float) -> bool:
 static func land(g: SettlementGrid, j: int, nat: int) -> bool:
 	return j >= 0 and g.dry_land(j) and g.nat[j] == nat
 
-#Only occ 1 (buildings, forts, temples, landmarks) blocks roads; occ 3 cells take streets, as MS:171.
-static func blocked(g: SettlementGrid, j: int, _field: Dictionary) -> bool:
+#Only occ 1 (buildings, forts, temples, landmarks) blocks roads; occ 3 cells take streets.
+static func blocked(g: SettlementGrid, j: int) -> bool:
 	return g.occ[j] == SettlementGrid.OCC_BLD
 
 static func road_cell(g: SettlementGrid, x: int, z: int, field: Dictionary, code: int, rd: Dictionary) -> bool:
 	var j: int = g.idx(x, z)
-	if not land(g, j, int(field["nat"])) or blocked(g, j, field):
+	if not land(g, j, int(field["nat"])) or blocked(g, j):
 		return false
 	if not rd.is_empty() and g.occ[j] != SettlementGrid.OCC_STREET:
 		(rd["cells"] as Array[int]).append_array([j, (rd["pts"] as Array[int]).size() >> 1])
@@ -66,8 +66,8 @@ static func road_cell(g: SettlementGrid, x: int, z: int, field: Dictionary, code
 	g.paint[j] = code
 	return true
 
-#Returns [centre, top-left, size] in image px, or [] when no spot fits (MS:203-204).
-static func plaza(g: SettlementGrid, site: Dictionary, tier: Dictionary, code: int, _r: MapRng) -> Array[Vector2i]:
+#Returns [centre, top-left, size] in image px, or [] when no spot fits.
+static func plaza(g: SettlementGrid, site: Dictionary, tier: Dictionary, code: int) -> Array[Vector2i]:
 	var pl: int = int(tier.get("plaza", 3)) * 2
 	pl = 6 if pl == 0 else pl
 	var max_d: int = int(MapRng.jround(40.0 * float(tier.get("grow", 1.0))))
@@ -78,7 +78,7 @@ static func plaza(g: SettlementGrid, site: Dictionary, tier: Dictionary, code: i
 			return [p, Vector2i(p.x - pl, p.y - pl), Vector2i(pl * 2 + 2, pl * 2 + 2)]
 	return []
 
-#Ring road around the capital core (MS:199-201); "sides" holds the four streets in MS order bot, lef, rig, top.
+#Ring road around the capital core; "sides" holds the four streets in MS order bot, lef, rig, top.
 static func ring(g: SettlementGrid, rect: Rect2i, code: int) -> Dictionary:
 	var c: Vector2i = rect.get_center()
 	var f: Dictionary = {"nat": int(g.nat[maxi(0, g.idx(c.x, c.y))]), "cut": {}}
@@ -96,7 +96,7 @@ static func ring(g: SettlementGrid, rect: Rect2i, code: int) -> Dictionary:
 		sides.append(sd)
 	return {"w": 2, "ring": true, "pts": [], "sides": sides}
 
-#MS:186-191; returns the street, or {} when it had <= 2 points (its new cells are erased).
+#Returns the street, or {} when it had <= 2 points (its new cells are erased).
 static func trace(g: SettlementGrid, sx: float, sz: float, d0: int, len_px: float, main: bool, parent: int,
 		pidx: int, tier: Dictionary, field: Dictionary, code: int, r: MapRng) -> Dictionary:
 	var rd: Dictionary = street(main, 4 if main else 2, false, parent, pidx)
@@ -109,7 +109,7 @@ static func trace(g: SettlementGrid, sx: float, sz: float, d0: int, len_px: floa
 	var s: int = 0
 	while float(s) < len_px / 2.0:
 		var j: int = g.idx(x, z)
-		if not land(g, j, int(field["nat"])) or blocked(g, j, field) or not inside(field, x, z):
+		if not land(g, j, int(field["nat"])) or blocked(g, j) or not inside(field, x, z):
 			break
 		if pl >= 0 and absi(g.lvl[j] - pl) > 1:
 			break
@@ -142,8 +142,8 @@ static func rr(r: MapRng, ab: Array) -> float:
 static func ri(r: MapRng, ab: Array) -> int:
 	return floori(float(ab[0]) + r.next() * (float(ab[1]) + 1.0 - float(ab[0])))
 
-#starts: [x, z, d] each (MS:216).
-static func mains(g: SettlementGrid, _site: Dictionary, tier: Dictionary, starts: Array, field: Dictionary,
+#starts: [x, z, d] each.
+static func mains(g: SettlementGrid, tier: Dictionary, starts: Array, field: Dictionary,
 		code: int, r: MapRng) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for st: Array in starts:
@@ -154,8 +154,8 @@ static func mains(g: SettlementGrid, _site: Dictionary, tier: Dictionary, starts
 			out.append(rd)
 	return out
 
-#MS:219-221; parent indices count mains_in first, then the returned alleys in order.
-static func alleys(g: SettlementGrid, _site: Dictionary, tier: Dictionary, mains_in: Array[Dictionary],
+#Parent indices count mains_in first, then the returned alleys in order.
+static func alleys(g: SettlementGrid, tier: Dictionary, mains_in: Array[Dictionary],
 		field: Dictionary, code: int, r: MapRng) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
 	_branch(g, mains_in, 0, float(tier["branchP"][0]), 1.0, tier, field, code, r, made)
@@ -182,8 +182,8 @@ static func _branch(g: SettlementGrid, list: Array[Dictionary], base: int, p: fl
 					if not al.is_empty():
 						made.append(al)
 
-#MS:210-215: BFS over own dry land to the nearest street cell; from is snapped to even px.
-static func connect_street(g: SettlementGrid, from: Vector2i, _to_any: Array[Dictionary], max_px: int, code: int) -> Dictionary:
+#BFS over own dry land to the nearest street cell; from is snapped to even px.
+static func connect_street(g: SettlementGrid, from: Vector2i, max_px: int, code: int) -> Dictionary:
 	var s: int = g.idx(ev(from.x), ev(from.y))
 	if s < 0 or not land(g, s, g.nat[s]) or g.occ[s] != 0:
 		return {}
@@ -226,7 +226,7 @@ static func connect_street(g: SettlementGrid, from: Vector2i, _to_any: Array[Dic
 		(rd["dirs"] as Array[int]).append(0 if dd == rw else (1 if dd == 1 else (2 if dd == -rw else 3)))
 	return rd
 
-#MS:285-286, children first; sets "keep" on every street and returns the kept ones. Cell clearing is the caller's.
+#Children first; sets "keep" on every street and returns the kept ones. Cell clearing is the caller's.
 static func prune(streets: Array[Dictionary], used: PackedInt32Array) -> Array[Dictionary]:
 	for k: int in range(streets.size() - 1, -1, -1):
 		var rd: Dictionary = streets[k]

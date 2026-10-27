@@ -58,15 +58,13 @@ func apply_rect(ur: Object, id: StringName, r: Rect2i) -> void:
 
 
 func split(ur: Object, id: StringName, at: int, vertical: bool) -> void:
-	var e: PixelAtlasEntry = _atlas.entry(id) if _atlas != null else null
-	if e == null or at <= 0 or at >= (e.rect.size.x if vertical else e.rect.size.y):
+	var sid: StringName = _atlas.split_id(id, at, vertical) if _atlas != null else &""
+	if sid == &"":
 		return
-	var n: int = 1
-	while _atlas.entries.has(StringName("%s_s%d" % [id, n])):
-		n += 1
+	var e: PixelAtlasEntry = _atlas.entry(id)
 	ur.create_action("Split atlas rect " + id)
 	_add(ur, false, _atlas, &"split", [id, at, vertical])
-	_add(ur, true, _atlas, &"remove_entry", [StringName("%s_s%d" % [id, n])])
+	_add(ur, true, _atlas, &"remove_entry", [sid])
 	_add(ur, true, self, &"_set_rect", [id, e.rect, e.edited])
 	ur.commit_action()
 	_refresh()

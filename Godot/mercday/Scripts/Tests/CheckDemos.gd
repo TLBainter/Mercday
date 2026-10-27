@@ -55,9 +55,7 @@ static func named_check(label: String, mercs: Array[MercenaryData]) -> void:
 	if not CHECK_DEFS.has(label):
 		print("Unknown check: %s" % label)
 		return
-	print("
-====== %s ======
-" % label)
+	print("\n====== %s ======\n" % label)
 	var check_def: Dictionary = (CHECK_DEFS[label] as Dictionary).duplicate(true)
 	for merc: MercenaryData in mercs:
 		_run_check(merc, check_def)
@@ -65,23 +63,32 @@ static func named_check(label: String, mercs: Array[MercenaryData]) -> void:
 
 static func _run_check(merc: MercenaryData, check_def: Dictionary) -> void:
 	var result: Dictionary = CheckSystem.make_check(merc, check_def)
-	var rerolls := int(result["rerolls"])
 	var threshold := float(result["threshold"])
 	print("%s" % merc.merc_name)
 	var bonus_str := _bonus_str(result)
 	print("  Stat: %-12s Threshold: %.1f%%%s" % [str(result["stat_used"]), threshold, bonus_str])
-	print_rich("  Roll 1:  %s" % MercSheetPrinter.fmt_rolls(result["roll1"] as Array, threshold))
-	if rerolls > 0:
-		print("  Rerolls: %d" % rerolls)
-		print_rich("  Roll 2:  %s" % MercSheetPrinter.fmt_rolls(result["roll2"] as Array, threshold))
+	_print_rolls(result, threshold, 9)
+	print_rich("  Result:  %s\n" % _tally(result))
+	if bool(result.get("critical", false)):
+		print_rich("  [color=yellow]** CRITICAL SUCCESS! **[/color]  %s gained: %s\n" % [
+			merc.merc_name, str(result.get("crit_reward", ""))])
+
+
+#The roll lines of a check result, each label padded to width.
+static func _print_rolls(result: Dictionary, threshold: float, width: int) -> void:
+	print_rich("  %s%s" % ["Roll 1:".rpad(width), MercSheetPrinter.fmt_rolls(result["roll1"] as Array, threshold)])
+	if int(result["rerolls"]) > 0:
+		print("  %s%d" % ["Rerolls:".rpad(width), int(result["rerolls"])])
+		print_rich("  %s%s" % ["Roll 2:".rpad(width), MercSheetPrinter.fmt_rolls(result["roll2"] as Array, threshold)])
+
+
+#"N successes / M failures" with nonzero counts in green and red.
+static func _tally(result: Dictionary) -> String:
 	var successes := int(result["successes"])
 	var failures := int(result["failures"])
 	var s_str := "[color=green]%d[/color]" % successes if successes > 0 else str(successes)
 	var f_str := "[color=red]%d[/color]" % failures if failures > 0 else str(failures)
-	print_rich("  Result:  %s successes / %s failures\n" % [s_str, f_str])
-	if bool(result.get("critical", false)):
-		print_rich("  [color=yellow]** CRITICAL SUCCESS! **[/color]  %s gained: %s\n" % [
-			merc.merc_name, str(result.get("crit_reward", ""))])
+	return "%s successes / %s failures" % [s_str, f_str]
 
 
 #The " [K+1, T+1]" tag for the knowledge and tool bonuses a check result carries, or "".
@@ -129,7 +136,6 @@ static func _run_attack_check(merc: MercenaryData) -> void:
 	var core_successes: int = int(core_result["successes"])
 	var threshold: float = float(core_result["threshold"])
 	var stat_used: String = str(core_result["stat_used"])
-	var rerolls: int = int(core_result["rerolls"])
 
 	var dice: Dictionary = _roll_weapon_dice(weapon, threshold)
 	var weapon_die_successes: int = dice["successes"]
@@ -147,13 +153,8 @@ static func _run_attack_check(merc: MercenaryData) -> void:
 	print("%s" % merc.merc_name)
 	print("  Weapon:     %s  (%s)" % [weapon_name, weapon_type_str])
 	print("  Stat:       %-12s  Threshold: %.1f%%%s" % [stat_used, threshold, bonus_str])
-	print_rich("  Roll 1:     %s" % MercSheetPrinter.fmt_rolls(core_result["roll1"] as Array, threshold))
-	if rerolls > 0:
-		print("  Rerolls:    %d" % rerolls)
-		print_rich("  Roll 2:     %s" % MercSheetPrinter.fmt_rolls(core_result["roll2"] as Array, threshold))
-	var core_s_str: String = "[color=green]%d[/color]" % core_successes if core_successes > 0 else str(core_successes)
-	var core_f_str: String = "[color=red]%d[/color]" % int(core_result["failures"]) if int(core_result["failures"]) > 0 else str(int(core_result["failures"]))
-	print_rich("  Core:       %s successes / %s failures" % [core_s_str, core_f_str])
+	_print_rolls(core_result, threshold, 12)
+	print_rich("  Core:       %s" % _tally(core_result))
 	print_rich("  Weapon Die: %s  (formula: %s)" % [weapon_die_label, dmg_formula])
 	if weapon_flat_bonus > 0:
 		print("  Flat Bonus: +%d" % weapon_flat_bonus)

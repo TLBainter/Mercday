@@ -12,8 +12,6 @@ const WATER_FLAG := 1 << 16
 
 
 func _init() -> void:
-	step_name = &"BakeTerrainGreedy"
-	stage = STAGE
 	inputs = PackedStringArray(["block_level", "block_nation"])
 	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level"])
 	outputs = PackedStringArray(["terrain_tops"])
@@ -21,28 +19,12 @@ func _init() -> void:
 
 
 func run(ctx: MapBakeContext) -> bool:
-	var level: Image = ctx.get_image("block_level")
-	var nation: Image = ctx.get_image("block_nation")
-	if level == null or nation == null:
-		return ctx.fail("terrain tops need block_level and block_nation")
-	if level.get_size() != nation.get_size():
-		return ctx.fail("block_level and block_nation sizes differ")
-	level = Image.create_from_data(level.get_width(), level.get_height(), false, level.get_format(),
-		RouteLand.levels(ctx, true))
-	var river: Image = ctx.get_image("river_mask")
-	if river != null and river.get_size() != level.get_size():
-		ctx.log("river_mask size differs from block_level; river tops get no water flag")
-		river = null
-	var pond: Image = ctx.get_image("pond_mask")
-	if pond != null and pond.get_size() != level.get_size():
-		return ctx.fail("pond_mask and block_level sizes differ")
-	var trail: Image = ctx.get_image("trail_mask")
-	if trail != null and trail.get_size() != level.get_size():
-		return ctx.fail("trail_mask and block_level sizes differ")
-	var carve: PackedByteArray = trail.get_data() if trail != null else PackedByteArray()
+	var t: Inputs = load_inputs(ctx, "tops", "tops get no water flag")
+	if t == null:
+		return false
 	var job: Callable = func(c: Vector2i) -> PackedInt32Array:
-		return merge_chunk(level, nation, c, river, pond, carve)
-	var tops: Dictionary = per_chunk(level, job)
+		return merge_chunk(t.level, t.nation, c, t.river, t.pond, t.carve)
+	var tops: Dictionary = per_chunk(t.level, job)
 	var quads: int = 0
 	var blocks: int = 0
 	var levels: Dictionary = {}
@@ -53,15 +35,62 @@ func run(ctx: MapBakeContext) -> bool:
 			blocks += q[i + 2] * q[i + 3]
 			levels[q[i + 4] & 0xff] = true
 	ctx.put_value("terrain_tops", tops)
-	var census: Variant = ctx.get_value(MapBakeManifest.CENSUS_KEY)
-	var counts: Dictionary = census if census is Dictionary else {}
-	counts["blocks_total"] = level.get_width() * level.get_height()
-	counts["blocks_top"] = blocks
-	counts["top_quads"] = quads
-	counts["levels"] = levels.size()
-	ctx.put_value(MapBakeManifest.CENSUS_KEY, counts)
+	census_add(ctx, {"blocks_total": t.level.get_width() * t.level.get_height(), "blocks_top": blocks, "top_quads": quads,
+		"levels": levels.size()})
 	ctx.log("terrain tops: %d quads over %d blocks in %d chunks" % [quads, blocks, tops.size()])
 	return true
+
+
+#Terrain step inputs: carved levels, nation, river (null when absent or of another size), pond and trail carve bytes.
+class Inputs:
+	var level: Image
+	var nation: Image
+	var river: Image
+	var pond: Image
+	var carve: PackedByteArray
+
+
+#Null after ctx.fail; what names the product in the fail text, river_note ends the river size log line.
+static func load_inputs(ctx: MapBakeContext, what: String, river_note: String) -> Inputs:
+	var t: Inputs = Inputs.new()
+	t.level = ctx.get_image("block_level")
+	t.nation = ctx.get_image("block_nation")
+	if t.level == null or t.nation == null:
+		ctx.fail("terrain %s need block_level and block_nation" % what)
+		return null
+	if t.level.get_size() != t.nation.get_size():
+		ctx.fail("block_level and block_nation sizes differ")
+		return null
+	t.level = Image.create_from_data(t.level.get_width(), t.level.get_height(), false, t.level.get_format(),
+		RouteLand.levels(ctx, true))
+	t.river = ctx.get_image("river_mask")
+	if t.river != null and t.river.get_size() != t.level.get_size():
+		ctx.log("river_mask size differs from block_level; river " + river_note)
+		t.river = null
+	t.pond = ctx.get_image("pond_mask")
+	if t.pond != null and t.pond.get_size() != t.level.get_size():
+		ctx.fail("pond_mask and block_level sizes differ")
+		return null
+	var trail: Image = ctx.get_image("trail_mask")
+	if trail != null and trail.get_size() != t.level.get_size():
+		ctx.fail("trail_mask and block_level sizes differ")
+		return null
+	t.carve = trail.get_data() if trail != null else PackedByteArray()
+	return t
+
+
+#Merges values into the manifest census, keeping key order.
+static func census_add(ctx: MapBakeContext, values: Dictionary) -> void:
+	var census: Variant = ctx.get_value(MapBakeManifest.CENSUS_KEY)
+	var counts: Dictionary = census if census is Dictionary else {}
+	counts.merge(values, true)
+	ctx.put_value(MapBakeManifest.CENSUS_KEY, counts)
+
+
+#Sets POND_BIT on each level byte whose pond byte is nonzero.
+static func mark_pond(lv: PackedByteArray, pb: PackedByteArray) -> void:
+	for i: int in lv.size():
+		lv[i] |= MapConst.POND_BIT if pb[i] != 0 else 0
 
 
 #river may be null; then no top carries WATER_FLAG. A pond block keys as its level | POND_BIT, a block with trail != 0
@@ -75,10 +104,8 @@ static func merge_chunk(level: Image, nation: Image, c: Vector2i, river: Image =
 	var lv: PackedByteArray = chunk_bytes(level, rect)
 	var nb: PackedByteArray = chunk_bytes(nation, rect)
 	if pond != null:
-		var pb: PackedByteArray = chunk_bytes(pond, rect)
-		for i: int in lv.size():
-			lv[i] |= MapConst.POND_BIT if pb[i] != 0 else 0
-	RouteTrailColor.mark_carve(lv, trail, level.get_width(), rect, 0)
+		mark_pond(lv, chunk_bytes(pond, rect))
+	RouteLand.mark_carve(lv, trail, level.get_width(), rect, 0)
 	var keys: PackedInt32Array = _keys(lv, nb, chunk_bytes(river, rect) if river != null else PackedByteArray())
 	var solid: PackedByteArray = top_levels()
 	var w: int = rect.size.x

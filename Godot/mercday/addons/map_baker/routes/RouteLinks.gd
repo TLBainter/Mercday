@@ -1,7 +1,7 @@
 @tool
 class_name RouteLinks extends RefCounted
 
-#MC trace rules 19-22 on trace state T: pieces split at bridge jumps, unused bridges, orphans, detours (MC:704-749).
+#Trace links on trace state T: pieces split at bridge jumps, unused bridges, orphans, detours.
 
 const ORPHAN_PASSES: int = 3
 const HUB_CELLS: int = 2
@@ -14,8 +14,6 @@ const DETOUR_PAD: int = 6
 const DETOUR_SECTORS: int = 8
 const RW: int = MapConst.BLOCKS_X
 const RH: int = MapConst.BLOCKS_Y
-const DX: Array[int] = [1, -1, 0, 0, 1, 1, -1, -1]
-const DZ: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
 const CAPS: Dictionary = {"streets": RouteSearch.PROBE_EXPANSIONS, "net": RouteSearch.LINK_EXPANSIONS}
 const UNION_DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]
 
@@ -39,7 +37,7 @@ static func unused_bridges(t: Dictionary) -> int:
 				if not path.is_empty():
 					break
 			if not path.is_empty():
-				_add(t, path, -1, k, _end_of(t, q, e))
+				add(t, path, -1, k, _end_of(t, q, e))
 				made += 1
 	return made
 
@@ -100,7 +98,7 @@ static func orphans(t: Dictionary) -> int:
 			for k: int in marked:
 				mask[k] = 0
 			if not path.is_empty():
-				_add(t, path, -1, -1, 0)
+				add(t, path, -1)
 				made += 1
 			elif pass_i == ORPHAN_PASSES - 1:
 				(t["orphan_fail"] as Array).append(owner)
@@ -130,8 +128,8 @@ static func detours(t: Dictionary) -> int:
 			var j: int = q[h]
 			h += 1
 			for k: int in 8 if nd[j] < ceili(DETOUR_MAX * DETOUR_RATIO) else 0:
-				var n: int = j + DX[k] + DZ[k] * RW
-				if j % RW + DX[k] >= 0 and j % RW + DX[k] < RW and n >= 0 and n < nd.size() and nd[n] < 0 and net[n] != 0:
+				var n: int = j + RouteSearch.DX[k] + RouteSearch.DZ[k] * RW
+				if j % RW + RouteSearch.DX[k] >= 0 and j % RW + RouteSearch.DX[k] < RW and n >= 0 and n < nd.size() and nd[n] < 0 and net[n] != 0:
 					nd[n] = nd[j] + 1
 					q.append(n)
 		var cx: int = int(MapRng.jround(float(sum.x) / tc.size()))
@@ -156,17 +154,14 @@ static func detours(t: Dictionary) -> int:
 			var path: PackedInt32Array = _search(t, tc, c[1], mask, RouteSearch.LINK_EXPANSIONS, -1)
 			mask[c[1]] = 0
 			if not path.is_empty() and path.size() <= DETOUR_KEEP * float(c[0]) + DETOUR_PAD:
-				_add(t, path, -1, -1, 0)
+				add(t, path, -1)
 				made += 1
 				break
 	return made
 
 #Appends cells to T.pieces split at bridge jumps (tail stub before, head stub after) and marks them used.
-static func add_run(t: Dictionary, cells: PackedInt32Array, pair: int) -> void:
-	_add(t, cells, pair, -1, 0)
-
 #Piece = {"pair", "cells", "old" (used before this path), "head"/"tail" (bridge index or -1), "head_end"/"tail_end"}.
-static func _add(t: Dictionary, cells: PackedInt32Array, pair: int, head_k: int, head_end: int) -> void:
+static func add(t: Dictionary, cells: PackedInt32Array, pair: int, head_k: int = -1, head_end: int = 0) -> void:
 	if cells.is_empty():
 		return
 	var used: PackedByteArray = t["used"]

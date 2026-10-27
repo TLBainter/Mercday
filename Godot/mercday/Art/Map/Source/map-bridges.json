@@ -1,5 +1,5 @@
 {
- "_doc": "Universal bridges. a, b = authored endpoints (image px, from the user's marks). On load each is snapped to the narrowest water crossing near its mark (±30°, ±12 px) and its ends pushed out to the bank rims.",
+ "_doc": "Universal bridges. a, b = authored endpoints (image px, from the authored marks). On load each is snapped to the narrowest water crossing near its mark (+-30 deg, +-12 px) and its ends pushed out to the bank rims.",
  "bridges": [
   {
    "id": "br_s9_1",

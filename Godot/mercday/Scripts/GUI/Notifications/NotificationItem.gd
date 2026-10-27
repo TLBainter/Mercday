@@ -4,7 +4,6 @@ class_name NotificationItem extends PanelContainer
 #the footer. An unread row asks the bell to open it; the X marks it read and never opens it.
 
 signal item_pressed(data: NotificationData)
-signal mark_read_pressed(data: NotificationData)
 #UiSfx hooks the row through these; only an unread row clicks and hovers.
 signal pressed
 signal sfx_hovered
@@ -52,33 +51,32 @@ var _hovered: bool = false
 
 
 func _ready() -> void:
-	_stripes = get_node_or_null(stripes_path) as TextureRect
-	_ring = get_node_or_null(icon_ring_path) as Panel
-	_center = get_node_or_null(icon_center_path) as CenterContainer
-	_title = get_node_or_null(title_label_path) as Label
-	_name = get_node_or_null(name_label_path) as Label
-	_col = get_node_or_null(text_col_path) as VBoxContainer
-	_footer = get_node_or_null(footer_path) as NotificationFooter
-	_mark = get_node_or_null(mark_button_path) as Button
-	if _stripes != null:
-		_stripes.texture = GuiGlyphs.hatch(STRIPE_FILL, STRIPE_BACK, NotifyGlyphs.STRIPE_BAND,
-			Vector2i(NotifyGlyphs.STRIPE_TILE, NotifyGlyphs.STRIPE_TILE))
-	if _ring != null:
-		_ring.add_theme_stylebox_override("panel", _ring_box())
-	if _mark != null:
-		CloseX.style(_mark, CloseX.SCALE_MINI)
-		if not _mark.pressed.is_connected(press_mark_read):
-			_mark.pressed.connect(press_mark_read)
+	_stripes = get_node(stripes_path) as TextureRect
+	_ring = get_node(icon_ring_path) as Panel
+	_center = get_node(icon_center_path) as CenterContainer
+	_title = get_node(title_label_path) as Label
+	_name = get_node(name_label_path) as Label
+	_col = get_node(text_col_path) as VBoxContainer
+	_footer = get_node(footer_path) as NotificationFooter
+	_mark = get_node(mark_button_path) as Button
+	_stripes.texture = GuiGlyphs.hatch(STRIPE_FILL, STRIPE_BACK, NotifyGlyphs.STRIPE_BAND,
+		Vector2i(NotifyGlyphs.STRIPE_TILE, NotifyGlyphs.STRIPE_TILE))
+	_ring.add_theme_stylebox_override("panel", GuiStyle.flat(GuiColors.CLEAR, RING_WIDTH, ICON_RING))
+	CloseX.style(_mark, CloseX.SCALE_MINI)
+	if not _mark.pressed.is_connected(press_mark_read):
+		_mark.pressed.connect(press_mark_read)
 	if not mouse_entered.is_connected(_on_enter):
 		mouse_entered.connect(_on_enter)
 		mouse_exited.connect(_on_exit)
 	_refresh()
+	_fill_icon()
 
 
 func apply(row_data: NotificationData) -> void:
 	_row = row_data
 	_build_body()
 	_refresh()
+	_fill_icon()
 
 
 func data() -> NotificationData:
@@ -105,7 +103,7 @@ func footer() -> NotificationFooter:
 
 #The glyph plate inside the striped icon box, or null when the type has no icon.
 func icon_glyph() -> Control:
-	if _center == null or _center.get_child_count() == 0:
+	if _center.get_child_count() == 0:
 		return null
 	return _center.get_child(0) as Control
 
@@ -156,7 +154,6 @@ func press_mark_read() -> void:
 	if _row == null or _row.read:
 		return
 	NotificationCenter.mark_read(_row.id)
-	mark_read_pressed.emit(_row)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -182,46 +179,21 @@ func _refresh() -> void:
 	var read: bool = _row != null and _row.read
 	modulate.a = READ_OPACITY if read else 1.0
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if read else Control.CURSOR_POINTING_HAND
-	if _mark != null:
-		_mark.visible = _row != null and not read
-	if _title != null:
-		_title.text = title_text()
-		var tint: Color = RING_HOVER if _row == null else _row.title_color()
-		_title.add_theme_color_override("font_color", tint)
-	if _name != null:
-		_name.text = name_text()
-	if _footer != null:
-		_footer.apply(_row)
+	_mark.visible = _row != null and not read
+	_title.text = title_text()
+	var tint: Color = RING_HOVER if _row == null else _row.title_color()
+	_title.add_theme_color_override("font_color", tint)
+	_name.text = name_text()
+	_footer.apply(_row)
 	if _body != null and _body.has_method("apply"):
 		_body.call("apply", _row)
-	_fill_icon()
 
 
 func _panel_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = bg_color()
-	box.border_color = ring_color()
-	box.set_border_width_all(RING_WIDTH)
-	box.set_corner_radius_all(0)
-	box.content_margin_left = PAD
-	box.content_margin_top = PAD
-	box.content_margin_right = PAD
-	box.content_margin_bottom = PAD
-	return box
-
-
-func _ring_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = GuiColors.CLEAR
-	box.border_color = ICON_RING
-	box.set_border_width_all(RING_WIDTH)
-	box.set_corner_radius_all(0)
-	return box
+	return GuiStyle.flat(bg_color(), RING_WIDTH, ring_color(), PAD)
 
 
 func _build_body() -> void:
-	if _col == null:
-		return
 	if _body != null:
 		_col.remove_child(_body)
 		_body.queue_free()
@@ -243,9 +215,8 @@ func _body_scene() -> PackedScene:
 	if _row == null:
 		return null
 	match _row.type:
-		NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED:
-			return CONTRACT_BODY
-		NotificationData.TYPE_EXPIRY_WARNING, NotificationData.TYPE_EXPIRED:
+		NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED, \
+				NotificationData.TYPE_EXPIRY_WARNING, NotificationData.TYPE_EXPIRED:
 			return CONTRACT_BODY
 		NotificationData.TYPE_LOAN_OFFER:
 			return LOAN_BODY
@@ -255,8 +226,6 @@ func _body_scene() -> PackedScene:
 
 
 func _fill_icon() -> void:
-	if _center == null:
-		return
 	GuiNodes.clear(_center)
 	var tex: Texture2D = _icon_texture()
 	if tex == null:
@@ -270,9 +239,8 @@ func _icon_texture() -> Texture2D:
 	if _row == null:
 		return null
 	match _row.type:
-		NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED:
-			return Icons.baked("alert", MARK_SCALE, Icons.MODE_PLAIN)
-		NotificationData.TYPE_EXPIRY_WARNING, NotificationData.TYPE_ODDS_DROPPED:
+		NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED, \
+				NotificationData.TYPE_EXPIRY_WARNING, NotificationData.TYPE_ODDS_DROPPED:
 			return Icons.baked("alert", MARK_SCALE, Icons.MODE_PLAIN)
 		NotificationData.TYPE_EXPIRED:
 			return Icons.baked("scroll", MARK_SCALE, Icons.MODE_GRAY, true)

@@ -3,8 +3,6 @@ class_name CheckoutDialog extends ModalDialog
 #The confirmation before the spend: the lines of the cart, the four stats and Place Order. This is
 #the only place the Bazaar calls BazaarManager.place_order(), and it calls it once per press.
 
-signal placed(order: OrderData)
-
 const DELIVERY_FREE: String = "Free"
 const STAT_LABELS: Array[String] = ["Subtotal", "Delivery", "Estimated Arrival",
 	"Notes After Purchase"]
@@ -54,12 +52,7 @@ func refresh() -> void:
 	var total: int = BazaarManager.cart_total()
 	_subtotal.amount = total
 	_arrival.text = BazaarUi.eta_text(BazaarManager.delivery_days(), GameState.day())
-	var after: int = GameState.bank_notes - total
-	_after.amount = after
-	_after.value_color = GuiColors.GREEN if after >= 0 else GuiColors.RED
-	var open_now: bool = BazaarManager.can_checkout()
-	confirm_button.disabled = not open_now
-	confirm_button.modulate.a = 1.0 if open_now else BazaarUi.DIM
+	BazaarUi.paint_checkout(_after, GameState.bank_notes - total, confirm_button)
 
 
 #The cart list and the four stats sit between the head and the buttons of the base scene.
@@ -98,10 +91,8 @@ func _stat_row(caption: String, value: Control) -> HBoxContainer:
 func _on_confirm() -> bool:
 	if not visible:
 		return false
-	var order: OrderData = BazaarManager.place_order()
-	if order == null:
+	if BazaarManager.place_order() == null:
 		UiSfx.reject_press(confirm_button)
 		refresh()
 		return false
-	placed.emit(order)
 	return true

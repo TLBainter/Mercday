@@ -36,7 +36,6 @@ static var _index: Dictionary = {}      #MercenaryData -> {n, on, while}
 static var _reverts: Dictionary = {}    #MercenaryData -> Array of revert records
 static var _while_on: Dictionary = {}   #MercenaryData -> {clause_id: bool}
 static var _enc_started: Dictionary = {} #MercenaryData -> true once encounter_start has fired
-static var _warned: Dictionary = {}
 static var _depth: int = 0
 
 
@@ -45,15 +44,13 @@ static func has(merc: MercenaryData, trigger: String) -> bool:
 	if merc == null:
 		return false
 	var on: Dictionary = _index_for(merc)["on"]
-	return not on.is_empty() and on.has(trigger)
+	return on.has(trigger)
 
 
 static func fire(trigger: String, merc: MercenaryData, ctx: Dictionary) -> void:
 	if merc == null:
 		return
 	var on: Dictionary = _index_for(merc)["on"]
-	if on.is_empty():
-		return
 	if not on.has(trigger):
 		return
 	var bucket: Array = on[trigger]
@@ -602,11 +599,7 @@ static func _emit(ctx: Dictionary, lines: Array[String]) -> void:
 
 
 static func _warn_once(key: String, message: String) -> void:
-	if _warned.has(key):
-		return
-	_warned[key] = true
-	push_warning("TraitRuntime: " + message)
-	if EncounterLogger.is_active():
+	if WarnOnce.warn("TraitRuntime:" + key, "TraitRuntime: " + message) and EncounterLogger.is_active():
 		EncounterLogger.log_verbose("TRAIT UNIMPLEMENTED: " + message)
 
 

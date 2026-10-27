@@ -62,7 +62,6 @@ static func run(host: Node) -> bool:
 	await _case_new_postings(res, host)
 	_case_postings_sync(res)
 	await _case_postings_route(res, host)
-	LoanOfferBody.hours_override = Callable()
 	NotificationCenter.reset()
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	TestFixtures.reset_campaign()
@@ -71,19 +70,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-
-
-static func _bell(host: Node, parent: Node = null) -> NotificationBell:
-	NotificationCenter.reset()
-	var scene: PackedScene = load(BELL_SCENE) as PackedScene
-	var bell: NotificationBell = scene.instantiate() as NotificationBell
-	(parent if parent != null else host).add_child(bell)
-	await host.get_tree().process_frame
-	return bell
+	TestFixtures.new_game()
 
 
 #The Face layer of a glyph plate, the second child after the Shadow; a bare TextureRect is its own face.
@@ -123,6 +110,13 @@ static func _lay_offer(id: int) -> void:
 	FinanceManager.offers_changed.emit()
 
 
+#Moves the expiry of a filed offer so it has exactly hours left from now.
+static func _set_offer_hours(id: int, hours: float) -> void:
+	for row: Dictionary in FinanceManager.offers:
+		if int(row["id"]) == id:
+			row["expires_minute"] = CampaignClock.now() + roundi(hours * CampaignClock.MINUTES_PER_HOUR)
+
+
 static func _stock_row(pct: float, band: int) -> NotificationData:
 	return NotificationCenter.push(NotificationData.TYPE_STOCK_MOVE, 7,
 		{"company_id": 7, "company": STOCK_COMPANY, "pct": pct, "band": band})
@@ -135,7 +129,7 @@ static func _box_fill(btn: Button) -> Color:
 
 #The bell frame, the two faces, the glyph and where the panel hangs.
 static func _case_bell_face(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	TestFixtures.check(res, "the bell is 56 x 56 and leaves the engine tooltip empty",
 		bell.size == NotificationBell.BELL_SIZE and bell.tooltip_text == "",
@@ -165,7 +159,7 @@ static func _case_bell_face(res: Dictionary, host: Node) -> void:
 		str(panel.position))
 	TestFixtures.check(res, "the panel draws above the HUD at z 40",
 		panel.z_index == NotificationBell.PANEL_Z, "z %d" % panel.z_index)
-	var title_lbl: Label = panel.get_node_or_null(panel.title_path) as Label
+	var title_lbl: Label = panel.get_node_or_null(^"Pad/Col/Title") as Label
 	var title_font: FontVariation = title_lbl.get_theme_font("font") as FontVariation \
 		if title_lbl != null else null
 	TestFixtures.check(res, "the panel title carries 1 px of glyph spacing",
@@ -206,7 +200,7 @@ static func _case_bell_face(res: Dictionary, host: Node) -> void:
 
 #The bell plays the settings button fx: a hover tilts it shut, an open panel rings it in place, a press toggles.
 static func _case_bell_fx(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var gear: SettingsButton = (load(SETTINGS_SCENE) as PackedScene).instantiate() as SettingsButton
 	host.add_child(gear)
 	await host.get_tree().process_frame
@@ -260,7 +254,7 @@ static func _case_bell_fx(res: Dictionary, host: Node) -> void:
 
 #The unread dot follows the store and sits on the bell corner.
 static func _case_bell_dot(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var dot: NotificationDot = bell.dot()
 	TestFixtures.check(res, "the bell carries a NotificationDot that ignores the mouse",
 		dot != null and dot.mouse_filter == Control.MOUSE_FILTER_IGNORE,
@@ -285,7 +279,7 @@ static func _case_bell_dot(res: Dictionary, host: Node) -> void:
 
 #The tab texts, the tab switch and the two empty texts.
 static func _case_tabs(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var first: NotificationData = _contract_row(CONTRACT_NAME)
 	var second: NotificationData = _contract_row(SECOND_NAME)
@@ -340,7 +334,7 @@ static func _case_tabs(res: Dictionary, host: Node) -> void:
 
 #The two sort orders and the sort button text.
 static func _case_sort(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var quiet: NotificationData = _contract_row(CONTRACT_NAME)
 	var loud: NotificationData = _loan_row(NotificationData.Urgency.URGENT)
@@ -378,7 +372,7 @@ static func _case_sort(res: Dictionary, host: Node) -> void:
 
 #Every filter option, the button text and the orange style while a kind is picked.
 static func _case_filter(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var contract: NotificationData = _contract_row(CONTRACT_NAME)
 	var loan: NotificationData = _loan_row()
@@ -439,7 +433,7 @@ static func _case_filter(res: Dictionary, host: Node) -> void:
 
 #The two popups, their boxes, where they hang and how a pick closes them.
 static func _case_popups(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	_contract_row(CONTRACT_NAME)
 	bell.open_panel()
@@ -518,9 +512,9 @@ static func _case_popups(res: Dictionary, host: Node) -> void:
 	await _drop(bell, host)
 
 
-#Designer rule 2026-10-04: the picks reset once the bell window is fully closed.
+#The picks reset once the bell window is fully closed.
 static func _case_reopen_bell(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var loan: NotificationData = _loan_row()
 	var contract: NotificationData = _contract_row(CONTRACT_NAME)
@@ -653,7 +647,7 @@ static func _row_fill(popup: NotificationFilterPanel, option: String) -> Color:
 
 #Pressing an item routes the row out of the bell and never marks it read.
 static func _case_open_item(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var row: NotificationData = _contract_row(CONTRACT_NAME)
 	bell.open_panel()
@@ -685,7 +679,7 @@ static func _case_open_item(res: Dictionary, host: Node) -> void:
 
 #The X marks the row read inside the panel and opens nothing.
 static func _case_mark_read(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var first: NotificationData = _contract_row(CONTRACT_NAME)
 	var second: NotificationData = _loan_row()
@@ -729,7 +723,7 @@ static func _case_mark_read(res: Dictionary, host: Node) -> void:
 
 #The unread, hover and read styles of one card.
 static func _case_item_style(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var row: NotificationData = _contract_row(CONTRACT_NAME)
 	bell.open_panel()
@@ -777,7 +771,7 @@ static func _case_item_style(res: Dictionary, host: Node) -> void:
 
 #The contract body, with the same title for a completed and a failed run.
 static func _case_contract_body(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var done: NotificationData = _contract_row(CONTRACT_NAME)
 	bell.open_panel()
@@ -822,8 +816,7 @@ static func _loan_body(panel: NotificationPanel, id: int) -> LoanOfferBody:
 
 #The loan offer body and its live countdown.
 static func _case_loan_body(res: Dictionary, host: Node) -> void:
-	LoanOfferBody.hours_override = Callable()
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var row: NotificationData = _loan_row()
 	bell.open_panel()
@@ -858,14 +851,14 @@ static func _case_loan_body(res: Dictionary, host: Node) -> void:
 			and live_offer_body.remaining_text() != "",
 		"body %s" % ("null" if live_offer_body == null else live_offer_body.remaining_text()))
 	#The push above rebuilt the list, so the card and body from before it are gone; refetch.
-	body = _loan_body(panel, row.id)
-	LoanOfferBody.hours_override = func(_id: int) -> float: return HOURS_PLURAL
-	body.apply(row)
+	body = _loan_body(panel, live_row.id)
+	_set_offer_hours(LIVE_OFFER_ID, HOURS_PLURAL)
+	body.apply(live_row)
 	TestFixtures.check(res, "a live offer prints the days and hours left",
 		body.remaining_visible() and body.remaining_text() == "2 Days, 2 Hours to accept",
 		body.remaining_text())
-	LoanOfferBody.hours_override = func(_id: int) -> float: return HOURS_SINGULAR
-	body.apply(row)
+	_set_offer_hours(LIVE_OFFER_ID, HOURS_SINGULAR)
+	body.apply(live_row)
 	TestFixtures.check(res, "one day and one hour print in the singular",
 		body.remaining_text() == "1 Day, 1 Hour to accept", body.remaining_text())
 	TestFixtures.check(res, "an important row prints the countdown in sky blue",
@@ -876,27 +869,26 @@ static func _case_loan_body(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "an urgent row prints the countdown in red",
 		urgent_body != null and urgent_body.remaining_color() == LoanOfferBody.URGENT_COLOR,
 		"body %s" % str(urgent_body != null))
-	LoanOfferBody.hours_override = func(_id: int) -> float: return -1.0
 	var live: LoanOfferBody = _loan_body(panel, row.id)
 	if live != null:
 		live.apply(row)
 	TestFixtures.check(res, "an offer that is gone hides the countdown instead of lying",
 		live != null and not live.remaining_visible() and live.remaining_text() == "",
 		"body %s" % str(live != null))
-	LoanOfferBody.hours_override = func(_id: int) -> float: return 0.0
-	var zero_live: LoanOfferBody = _loan_body(panel, row.id)
+	_set_offer_hours(LIVE_OFFER_ID, 0.0)
+	var zero_live: LoanOfferBody = _loan_body(panel, live_row.id)
 	if zero_live != null:
-		zero_live.apply(row)
-	TestFixtures.check(res, "a stub with zero hours also hides the countdown",
+		zero_live.apply(live_row)
+	TestFixtures.check(res, "a live offer with zero hours left also hides the countdown",
 		zero_live != null and not zero_live.remaining_visible() and zero_live.remaining_text() == "",
 		"body %s" % str(zero_live != null))
-	LoanOfferBody.hours_override = Callable()
+	_set_offer_hours(LIVE_OFFER_ID, FinanceManager.OFFER_HOURS)
 	await _drop(bell, host)
 
 
 #The stock move body on a rise and on a fall.
 static func _case_stock_body(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var up: NotificationData = _stock_row(STOCK_UP_PCT, 2)
 	bell.open_panel()
@@ -946,7 +938,7 @@ static func _case_stock_body(res: Dictionary, host: Node) -> void:
 
 #A type the panel does not know renders without a body and never errors.
 static func _case_unknown_type(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var row: NotificationData = NotificationCenter.push(UNKNOWN_TYPE, 3,
 		{"name": UNKNOWN_NAME}, NotificationData.Urgency.IMPORTANT, "Metrics")
@@ -972,7 +964,7 @@ static func _case_unknown_type(res: Dictionary, host: Node) -> void:
 
 #The footer date, time and urgency.
 static func _case_footer(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var row: NotificationData = _contract_row(CONTRACT_NAME)
 	var urgent: NotificationData = _loan_row(NotificationData.Urgency.URGENT)
@@ -1072,7 +1064,7 @@ static func _case_frame_fit(res: Dictionary, host: Node) -> void:
 	var frame := Control.new()
 	frame.size = FRAME_SIZE
 	host.add_child(frame)
-	var bell: NotificationBell = await _bell(host, frame)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host, frame)
 	bell.position = BELL_AT
 	_contract_row(CONTRACT_NAME)
 	bell.open_panel()
@@ -1094,7 +1086,7 @@ static func _case_frame_fit(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
-#The dot geometry and the paint constants the prototype fixes.
+#The dot geometry and the paint constants.
 static func _case_dot_shape(res: Dictionary) -> void:
 	TestFixtures.check(res, "the dot art is the 8 x 8 atlas cell",
 		Icons.size("dot") == Vector2i(8, 8)
@@ -1112,13 +1104,13 @@ static func _case_dot_shape(res: Dictionary) -> void:
 		NotificationDot.DOT_SIZE == Vector2(10, 10) and NotificationDot.FRAME_SIZE == Vector2(28, 28)
 			and NotificationDot.CELL == 2, "dot %s frame %s cell %d"
 			% [str(NotificationDot.DOT_SIZE), str(NotificationDot.FRAME_SIZE), NotificationDot.CELL])
-	TestFixtures.check(res, "the fill, outline and outline width match the prototype",
+	TestFixtures.check(res, "the fill, outline and outline width are red, ink and 2 px",
 		NotificationDot.DOT_COLOR == GuiColors.RED
 			and NotificationDot.OUTLINE_COLOR == GuiColors.INK
 			and NotificationDot.OUTLINE_WIDTH == 2.0,
 		"fill %s outline %s width %.1f" % [str(NotificationDot.DOT_COLOR),
 			str(NotificationDot.OUTLINE_COLOR), NotificationDot.OUTLINE_WIDTH])
-	TestFixtures.check(res, "the four ring sizes and their peaks come straight off the prototype",
+	TestFixtures.check(res, "the four ring sizes run 8 to 14 cells with peaks 0.9 down to 0.35",
 		NotificationDot.RING_CELLS == PackedInt32Array([8, 10, 12, 14])
 			and NotificationDot.RING_PEAKS == PackedFloat32Array([0.9, 0.75, 0.55, 0.35]),
 		"cells %s peaks %s" % [str(NotificationDot.RING_CELLS), str(NotificationDot.RING_PEAKS)])
@@ -1130,7 +1122,7 @@ static func _case_dot_shape(res: Dictionary) -> void:
 			and dot.frame_rect().encloses(dot.dot_rect()), str(dot.frame_rect()))
 
 
-#The ring and blink timing the prototype's keyframes give in CSS percents.
+#The ring and blink timing, as keyframe percents of one cycle.
 static func _case_dot_pulse_math(res: Dictionary) -> void:
 	TestFixtures.check(res, "a ring is dark at phase 0 and peaks right at its 8 percent rise",
 		is_equal_approx(NotificationDot.ring_alpha(0, 0.0), 0.0)
@@ -1226,7 +1218,7 @@ static func _check_row_dot(res: Dictionary, host: Node, row: Control, lit_label:
 	await host.get_tree().process_frame
 
 
-#Every fixed caller puts its dot on the corner the prototype draws it on.
+#Every fixed caller puts its dot on its own top right corner; the applicant card dot keeps its 28 x 28 box.
 static func _case_dot_placements(res: Dictionary, host: Node) -> void:
 	await _check_row_dot(res, host, FineRow.new(),
 		"an unread fine row centres its dot on the top right corner",
@@ -1269,13 +1261,16 @@ static func _case_dot_placements(res: Dictionary, host: Node) -> void:
 			item.dot().offset_right])
 	item.queue_free()
 	await host.get_tree().process_frame
-	var hiring := NotificationDot.new()
-	host.add_child(hiring)
+	var card_scene: PackedScene = load("res://Scenes/GUI/Finance/Hiring/ApplicantCard.tscn") as PackedScene
+	var card: ApplicantCard = card_scene.instantiate() as ApplicantCard
+	host.add_child(card)
 	await host.get_tree().process_frame
+	var hiring: NotificationDot = card.dot()
 	TestFixtures.check(res, "the applicant card dot keeps its own 28 x 28 box",
-		hiring.custom_minimum_size == NotificationDot.FRAME_SIZE and hiring.size == Vector2(28, 28),
-		"box %s" % str(hiring.custom_minimum_size))
-	hiring.queue_free()
+		hiring != null and hiring.custom_minimum_size == NotificationDot.FRAME_SIZE
+			and hiring.size == Vector2(28, 28),
+		"box %s size %s" % [str(hiring.custom_minimum_size), str(hiring.size)] if hiring != null else "no dot")
+	card.queue_free()
 	await host.get_tree().process_frame
 
 
@@ -1292,7 +1287,7 @@ static func _stop_controls(node: Node, found: Array[String]) -> void:
 
 #Only a button inside a contract or loan row may stop the pointer; any other STOP control would replay the card's hover.
 static func _case_body_hover(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var contract_row: NotificationData = _contract_row(CONTRACT_NAME)
 	var loan_row: NotificationData = _loan_row()
@@ -1326,7 +1321,7 @@ static func _postings_rows() -> Array[NotificationData]:
 #One postings row per day: a same day posting raises its count in silence and unreads it, the next
 #day's postings replace it with a fresh alert, and its card is a bodiless contract row with a scroll.
 static func _case_new_postings(res: Dictionary, host: Node) -> void:
-	var bell: NotificationBell = await _bell(host)
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
 	var panel: NotificationPanel = bell.panel()
 	var alerts: Array[NotificationData] = []
 	var on_alert: Callable = func(row: NotificationData) -> void: alerts.append(row)

@@ -20,13 +20,9 @@ const STAT_SUBJECTS: Dictionary = {
 const HOME_TOKEN: String = "[MERC HOME]"
 const ENVIRON_TOKEN: String = "[ENVIRON]"
 const TYPE_TOKEN: String = "[Type]"
-const BASE_SUBJECTS: Array[String] = ["State Immune", "Contract Success", "Contract Type",
-	"Contract Location", "Contract Event", "Merc Relationship", "Betrayer Relationship", "Succeeded Check",
-	"Success Count", "Failed Check", "Dead Mercs", "Damage Dealt", "Used Item Type",
-	"Surviving Mercs", "Knowledge Count",
-	"Has Knowledge", "Lifepath", "Weapon Perk Count", "Damage Taken", "Damage Type",
-	"Reroll", "Target Creature", "Target Failed Check", "State Inflicted", "Count", "Age"]
-#Every subject a requirement cell may name; the stat subjects are added from STAT_SUBJECTS.
+#Each subject a requirement cell may name -> [value check (op, value), answer (merc, op, value, ctx)].
+static var _table: Dictionary = _subject_table()
+#Every subject a requirement cell may name, the stat subjects last.
 static var SUBJECTS: Array[String] = _all_subjects()
 
 #The three age bands merc.age_category may hold; MercGenerator writes it once at generation.
@@ -37,9 +33,122 @@ static var _stat_tokens: Dictionary = {}
 
 
 static func _all_subjects() -> Array[String]:
-	var out: Array[String] = BASE_SUBJECTS.duplicate()
+	var out: Array[String] = []
+	out.assign(_table.keys())
+	return out
+
+
+static func _subject_table() -> Dictionary:
+	var is_int := func(_op: String, value: String) -> bool: return value.is_valid_int()
+	var filled := func(_op: String, value: String) -> bool: return value != ""
+	var checks := func(_op: String, value: String) -> bool: return _all_check_tokens(value)
+	var is_or_not := func(op: String, _value: String) -> bool: return op == "IS" or op == "IS NOT"
+	var out: Dictionary = {
+		"State Immune": [is_or_not, func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+			return _state_immune(merc, op, value)],
+		"Contract Success": [func(_op: String, value: String) -> bool: return _is_bool(value),
+			func(_merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+				return _contract_success(ctx) == (value.strip_edges().to_lower() == "true")],
+		"Contract Type": [filled, func(_merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+			var crun := _run(ctx)
+			if crun == null or crun.contract == null:
+				return false
+			return StateTokens.normalize_token(crun.contract.contract_type) \
+				== StateTokens.normalize_token(value)],
+		"Contract Location": [filled, func(merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+			return _contract_location(merc, ctx, value)],
+		"Contract Event": [filled, func(merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+			return _contract_event(merc, ctx, value)],
+		"Merc Relationship": [is_int, func(merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+			return _compare_int(_best_relationship(merc, ctx), op, value.to_int())],
+		"Betrayer Relationship": [is_int, func(merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+			return _betrayer_relationship(merc, op, value, ctx)],
+		"Succeeded Check": [checks, func(merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+			return _succeeded_check(merc, value, ctx)],
+		"Success Count": [func(_op: String, value: String) -> bool:
+				return value.is_valid_int() or _all_check_tokens(value),
+			func(merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+				return _success_count(merc, value, ctx)],
+		"Failed Check": [func(op: String, value: String) -> bool:
+				if op == "IS >=":
+					return value.is_valid_int()
+				return _is_bool(value) or _all_check_tokens(value),
+			func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+				return _failed_check(merc, op, value)],
+		"Dead Mercs": [is_int, func(_merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+			var drun := _run(ctx)
+			return drun != null and _compare_int(drun.casualties.size(), op, value.to_int())],
+		"Damage Dealt": [func(_op: String, value: String) -> bool:
+				if StateTokens.normalize_token(value) == "tolerance":
+					return true
+				if value.begins_with("self."):
+					return value.length() > 5
+				return value.is_valid_int(),
+			func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+				return _damage_dealt(merc, op, value)],
+		"Used Item Type": [func(_op: String, value: String) -> bool: return _all_tokens_in(value, ITEM_TYPES),
+			func(merc: MercenaryData, _op: String, value: String, _ctx: Dictionary) -> bool:
+				for t: String in _tokens(value):
+					if LifepathTally.damage_met_tolerance(merc, t):
+						return true
+				return false],
+		"Surviving Mercs": [is_int, func(_merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+			var srun := _run(ctx)
+			return srun != null and _compare_int(srun.living_team().size(), op, value.to_int())],
+		"Knowledge Count": [is_int, func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+			return _compare_int(merc.knowledges.size(), op, value.to_int())],
+		"Has Knowledge": [func(op: String, value: String) -> bool: return (op == "IS" or op == "ONE OF") and value != "",
+			func(merc: MercenaryData, _op: String, value: String, _ctx: Dictionary) -> bool:
+				return _has_knowledge(merc, value)],
+		"Lifepath": [func(op: String, value: String) -> bool: return op == "IS" and value != "",
+			func(merc: MercenaryData, _op: String, value: String, _ctx: Dictionary) -> bool:
+				return LifepathProgression.has_event(merc, value)],
+		"Weapon Perk Count": [is_int, func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+			return _compare_int(merc.weapon_perks.size(), op, value.to_int())],
+		"Damage Taken": [func(op: String, value: String) -> bool:
+				if _is_damage_type(value):
+					return op == "IS" or op == "CONTAINS"
+				if StateTokens.normalize_token(value) == "tolerance":
+					return op == "IS >="
+				return value.is_valid_int(),
+			func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+				return _damage_taken(merc, op, value)],
+		"Damage Type": [func(op: String, value: String) -> bool:
+				return (op == "IS" or op == "CONTAINS") and _is_damage_type(value),
+			func(merc: MercenaryData, _op: String, value: String, _ctx: Dictionary) -> bool:
+				return LifepathTally.took_damage_type(merc, value)],
+		"Reroll": [func(op: String, value: String) -> bool:
+				return op == "IS" and StateTokens.normalize_token(value) == "success",
+			func(merc: MercenaryData, _op: String, _value: String, _ctx: Dictionary) -> bool:
+				return LifepathTally.succeeded(merc, "reroll")],
+		"Target Creature": [func(op: String, value: String) -> bool:
+				return value == TYPE_TOKEN or ((op == "HAS TAG" or op == "IS") and value != ""),
+			func(_merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+				return _target_creature(ctx, op, value)],
+		"Target Failed Check": [func(op: String, value: String) -> bool: return op == "IS" and _all_check_tokens(value),
+			func(_merc: MercenaryData, _op: String, value: String, _ctx: Dictionary) -> bool:
+				for t: String in _tokens(value):
+					if LifepathTally.target_failed(t):
+						return true
+				return false],
+		"State Inflicted": [func(op: String, value: String) -> bool:
+				return op == "IS" and ConstStates.state_from_token(value) != "",
+			func(merc: MercenaryData, _op: String, value: String, ctx: Dictionary) -> bool:
+				return _state_inflicted(merc, value, ctx)],
+		"Count": [is_int, func(merc: MercenaryData, op: String, value: String, ctx: Dictionary) -> bool:
+			var state_key: String = str(ctx.get("state", ""))
+			if state_key == "":
+				return false
+			return _compare_int(LifepathTally.inflicted_count(merc, state_key), op, value.to_int())],
+		"Age": [func(op: String, value: String) -> bool:
+				return (op == "IS" or op == "IS NOT") and AGE_VALUES.has(value.strip_edges().to_lower()),
+			func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+				return _age_matches(merc, op, value)],
+	}
 	for subject: String in STAT_SUBJECTS:
-		out.append(subject)
+		var key: String = str(STAT_SUBJECTS[subject])
+		out[subject] = [is_int, func(merc: MercenaryData, op: String, value: String, _ctx: Dictionary) -> bool:
+			return _compare_int(int(merc.stats.get(key, 0)), op, value.to_int())]
 	return out
 
 
@@ -113,62 +222,9 @@ static func _value_supported(subject: String, op: String, value: String) -> bool
 		return false
 	if value.contains("[") and not _bracket_allowed(subject, value):
 		return false
-	if STAT_SUBJECTS.has(subject):
-		return value.is_valid_int()
-	match subject:
-		"State Immune":
-			return op == "IS" or op == "IS NOT"
-		"Age":
-			if op != "IS" and op != "IS NOT":
-				return false
-			return AGE_VALUES.has(value.strip_edges().to_lower())
-		"Contract Success":
-			return _is_bool(value)
-		"Contract Type", "Contract Event", "Contract Location":
-			return value != ""
-		"Merc Relationship", "Betrayer Relationship", "Dead Mercs", "Surviving Mercs":
-			return value.is_valid_int()
-		"Succeeded Check":
-			return _all_check_tokens(value)
-		"Failed Check":
-			if op == "IS >=":
-				return value.is_valid_int()
-			return _is_bool(value) or _all_check_tokens(value)
-		"Success Count":
-			return value.is_valid_int() or _all_check_tokens(value)
-		"Damage Dealt":
-			if StateTokens.normalize_token(value) == "tolerance":
-				return true
-			if value.begins_with("self."):
-				return value.length() > 5
-			return value.is_valid_int()
-		"Used Item Type":
-			return _all_tokens_in(value, ITEM_TYPES)
-		"Knowledge Count", "Weapon Perk Count", "Count":
-			return value.is_valid_int()
-		"Has Knowledge":
-			return (op == "IS" or op == "ONE OF") and value != ""
-		"Lifepath":
-			return op == "IS" and value != ""
-		"Damage Taken":
-			if _is_damage_type(value):
-				return op == "IS" or op == "CONTAINS"
-			if StateTokens.normalize_token(value) == "tolerance":
-				return op == "IS >="
-			return value.is_valid_int()
-		"Damage Type":
-			return (op == "IS" or op == "CONTAINS") and _is_damage_type(value)
-		"Reroll":
-			return op == "IS" and StateTokens.normalize_token(value) == "success"
-		"Target Creature":
-			if value == TYPE_TOKEN:
-				return true
-			return (op == "HAS TAG" or op == "IS") and value != ""
-		"Target Failed Check":
-			return op == "IS" and _all_check_tokens(value)
-		"State Inflicted":
-			return op == "IS" and ConstStates.state_from_token(value) != ""
-	return false
+	if not _table.has(subject):
+		return false
+	return (_table[subject][0] as Callable).call(op, value)
 
 
 #The only bracketed values the sheet may write; every other "[" is an unresolved placeholder.
@@ -241,79 +297,9 @@ static func _evaluate(merc: MercenaryData, entry: Dictionary, ctx: Dictionary) -
 	if _blank(entry):
 		return true
 	var subject: String = str(entry.get("subject", ""))
-	var value: String = str(entry.get("value", ""))
-	var op: String = _op(entry)
-	if STAT_SUBJECTS.has(subject):
-		return _compare_int(int(merc.stats.get(str(STAT_SUBJECTS[subject]), 0)), op, value.to_int())
-	match subject:
-		"State Immune":
-			return _state_immune(merc, op, value)
-		"Age":
-			return _age_matches(merc, op, value)
-		"Contract Success":
-			return _contract_success(ctx) == (value.strip_edges().to_lower() == "true")
-		"Contract Type":
-			var crun := _run(ctx)
-			if crun == null or crun.contract == null:
-				return false
-			return StateTokens.normalize_token(crun.contract.contract_type) \
-				== StateTokens.normalize_token(value)
-		"Contract Location":
-			return _contract_location(merc, ctx, value)
-		"Contract Event":
-			return _contract_event(ctx, value, merc)
-		"Merc Relationship":
-			return _compare_int(_best_relationship(merc, ctx), op, value.to_int())
-		"Betrayer Relationship":
-			return _betrayer_relationship(merc, op, value, ctx)
-		"Succeeded Check":
-			return _succeeded_check(merc, value, ctx)
-		"Success Count":
-			return _success_count(merc, value, ctx)
-		"Failed Check":
-			return _failed_check(merc, op, value)
-		"Dead Mercs":
-			var drun := _run(ctx)
-			return drun != null and _compare_int(drun.casualties.size(), op, value.to_int())
-		"Surviving Mercs":
-			var srun := _run(ctx)
-			return srun != null and _compare_int(srun.living_team().size(), op, value.to_int())
-		"Damage Dealt":
-			return _damage_dealt(merc, op, value)
-		"Used Item Type":
-			for t: String in _tokens(value):
-				if LifepathTally.damage_met_tolerance(merc, t):
-					return true
-			return false
-		"Knowledge Count":
-			return _compare_int(merc.knowledges.size(), op, value.to_int())
-		"Has Knowledge":
-			return _has_knowledge(merc, value)
-		"Lifepath":
-			return LifepathProgression.has_event(merc, value)
-		"Weapon Perk Count":
-			return _compare_int(merc.weapon_perks.size(), op, value.to_int())
-		"Damage Taken":
-			return _damage_taken(merc, op, value)
-		"Damage Type":
-			return LifepathTally.took_damage_type(merc, value)
-		"Reroll":
-			return LifepathTally.succeeded(merc, "reroll")
-		"Target Creature":
-			return _target_creature(ctx, op, value)
-		"Target Failed Check":
-			for t: String in _tokens(value):
-				if LifepathTally.target_failed(t):
-					return true
-			return false
-		"State Inflicted":
-			return _state_inflicted(merc, value, ctx)
-		"Count":
-			var state_key: String = str(ctx.get("state", ""))
-			if state_key == "":
-				return false
-			return _compare_int(LifepathTally.inflicted_count(merc, state_key), op, value.to_int())
-	return true
+	if not _table.has(subject):
+		return true
+	return (_table[subject][1] as Callable).call(merc, _op(entry), str(entry.get("value", "")), ctx)
 
 
 static func _age_matches(merc: MercenaryData, op: String, value: String) -> bool:
@@ -331,7 +317,7 @@ static func _state_immune(merc: MercenaryData, op: String, value: String) -> boo
 	if state_name == "":
 		push_warning("Lifepaths.tsv: State Immune value %s names no state" % value)
 		state_name = value
-	var immune: bool = ConstStates.is_immune(merc, state_name)
+	var immune: bool = StateEffects.is_immune(merc, state_name)
 	match op:
 		"IS":
 			return immune
@@ -347,7 +333,7 @@ static func _contract_success(ctx: Dictionary) -> bool:
 
 #Reads outcomes, then team marks, then the merc's own marks; a matched Competition outcome leaves its
 #best rounds_won in ctx so a following Success Count entry scores the wins.
-static func _contract_event(ctx: Dictionary, value: String, merc: MercenaryData = null) -> bool:
+static func _contract_event(merc: MercenaryData, ctx: Dictionary, value: String) -> bool:
 	var run := _run(ctx)
 	if run == null:
 		return false
@@ -432,7 +418,7 @@ static func _has_knowledge(merc: MercenaryData, value: String) -> bool:
 	return false
 
 
-#Tolerance keeps the old per-hit meaning; a number or a self.<stat> reads the contract total.
+#Tolerance is met per hit (LifepathTally.damage_met_tolerance); a number or a self.<stat> reads the contract total.
 static func _damage_dealt(merc: MercenaryData, op: String, value: String) -> bool:
 	if StateTokens.normalize_token(value) == "tolerance":
 		return LifepathTally.damage_met_tolerance(merc, "")

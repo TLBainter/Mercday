@@ -1,7 +1,7 @@
 class_name VacationRestTests
 
-#Mail plan M2: the vacation answers, the start-day pass, the day count, vacation rest and the queued hold.
-#Plan tests 19-23, 25, 54, 61-64, 76-82, 94, 98, 102, 107-110 and 115. Run inside the gui-mail-tests harness flag.
+#The vacation answers, the start-day pass, the day count, vacation rest and the queued hold.
+#Run inside the gui-mail-tests harness flag.
 
 const DAY: int = CampaignClock.MINUTES_PER_DAY
 const NEED: int = RestSystem.FURLOUGH_MINUTES
@@ -72,7 +72,7 @@ static func _boot(approval: bool = true, staff: int = 3) -> void:
 
 static func _add(merc: MercenaryData, start: int, days: int,
 		state: int = VacationRequest.State.APPROVED) -> VacationRequest:
-	var req: VacationRequest = GuiVacationTests._row(merc.merc_uid, start, days, state)
+	var req: VacationRequest = MailFixtures.vac_row(merc.merc_uid, start, days, state)
 	BenefitsManager.book.rows.append(req)
 	return req
 
@@ -111,7 +111,7 @@ static func _mails_of(def_id: StringName) -> Array[MailInstance]:
 
 
 static func _has_line(lines: Array[String], head: String) -> bool:
-	return AutoFurloughTests._line_with(lines, head) != ""
+	return ContractFixtures.first_with_prefix(lines, head) != ""
 
 
 static func _taken(merc: MercenaryData) -> int:
@@ -122,6 +122,45 @@ static func _taken(merc: MercenaryData) -> int:
 static func _asked(merc: MercenaryData, start: int, days: int) -> VacationRequest:
 	VacationDays.book_row(BenefitsManager.book, merc.merc_uid, start, days, GameState.day())
 	return BenefitsManager.book.rows[BenefitsManager.book.rows.size() - 1]
+
+
+#A 24 hour run out and back by mode with the mercs as its members.
+static func _sent(mercs: Array[MercenaryData], mode: String) -> ActiveRun:
+	var sent := ActiveRun.new()
+	sent.travel_mode = mode
+	sent.return_mode = mode
+	sent.hours = 24.0
+	for merc: MercenaryData in mercs:
+		var member := TeamMember.new()
+		member.merc_uid = merc.merc_uid
+		sent.team.append(member)
+	return sent
+
+
+static func _capture(merc: MercenaryData) -> void:
+	merc.on_contract = true
+	MercPool.add_captive(merc, "Escort", "Aerdis", "Day 1")
+	merc.on_contract = false
+
+
+static func _respite(merc: MercenaryData, start: int, until: int) -> void:
+	merc.rest_lockout_kind = RestSystem.KIND_RESPITE
+	merc.rest_lockout_start = start
+	merc.rest_lockout_until = until
+
+
+#Ends the contract, away and captive holds the busy cases put on these mercs.
+static func _free_busy(working: MercenaryData, away: MercenaryData, caught: MercenaryData) -> void:
+	GameState.clear_away(away.merc_uid)
+	RescueContractBuilder.release(caught.merc_uid)
+	working.on_contract = false
+
+
+#A death on run_id that has left: the merc is dead while the run still holds its departure snapshot.
+static func _hide_death(merc: MercenaryData, run_id: int) -> void:
+	merc.is_dead = true
+	GameState.active_contracts[run_id] = ActiveRun.new()
+	GameState._departure[run_id] = {merc.merc_uid: {"hp": 4, "hp_max": 10}}
 
 
 static func _case_answers(res: Dictionary) -> void:
@@ -135,10 +174,10 @@ static func _case_answers(res: Dictionary) -> void:
 	var taken: Array[int] = [_taken(a), _taken(b)]
 	MailCenter.choose(yes.mail_id, 0)
 	MailCenter.choose(no.mail_id, 1)
-	TestFixtures.check(res, "19 vac:approve sets APPROVED and leaves vacation_days_taken unchanged",
+	TestFixtures.check(res, "vac:approve sets APPROVED and leaves vacation_days_taken unchanged",
 		yes.state == VacationRequest.State.APPROVED and _taken(a) == taken[0] and yes.mail_id != &"",
 		"state %d taken %d -> %d" % [yes.state, taken[0], _taken(a)])
-	TestFixtures.check(res, "20 vac:deny sets DENIED and leaves vacation days alone",
+	TestFixtures.check(res, "vac:deny sets DENIED and leaves vacation days alone",
 		no.state == VacationRequest.State.DENIED and _taken(b) == taken[1]
 			and BenefitsManager.book.free_days(b.merc_uid) == free_b,
 		"state %d taken %d free %d want %d" % [no.state, _taken(b), BenefitsManager.book.free_days(b.merc_uid), free_b])
@@ -158,14 +197,14 @@ static func _case_shift_mail(res: Dictionary) -> void:
 	MailCenter.tick(CampaignClock.advance(DAY))
 	var next: StringName = StringName(String(option["next"]))
 	var follow: Array[MailInstance] = _mails_of(next)
-	TestFixtures.check(res, "21 vac:shift:N sets APPROVED, moves start_day by N and delivers only the Next row",
+	TestFixtures.check(res, "vac:shift:N sets APPROVED, moves start_day by N and delivers only the Next row",
 		n != 0 and req.state == VacationRequest.State.APPROVED and req.start_day == start + n and follow.size() == 1
 			and follow[0].parent == req.mail_id and _mails_of(MailCatalog.VAC_REQUEST).size() == 1,
 		"n %d state %d start %d -> %d next %d requests %d" % [n, req.state, start, req.start_day, follow.size(),
 			_mails_of(MailCatalog.VAC_REQUEST).size()])
 
 
-#22, 23, 78 and 80: the start, the lockout, the day count and a death mid-vacation.
+#The start, the lockout, the day count and a death mid-vacation.
 static func _case_taken(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -175,20 +214,14 @@ static func _case_taken(res: Dictionary) -> void:
 	var dead_row: VacationRequest = _add(dies, s, 5)
 	_walk(s * DAY)
 	var status: int = int(GameState.merc_status(m)["status"])
-	TestFixtures.check(res, "22 on start_day: lockout vacation until (end_day + 1) * 1440, status VACATION, not deployable",
+	TestFixtures.check(res, "on start_day: lockout vacation until (end_day + 1) * 1440, status VACATION, not deployable",
 		req.state == VacationRequest.State.TAKEN and m.rest_lockout_kind == RestSystem.KIND_VACATION
 			and m.rest_lockout_until == (req.end_day() + 1) * DAY and status == GuiTypes.MercStatus.VACATION
 			and not RestSystem.is_deployable(m),
 		"state %d kind '%s' until %d status %d" % [req.state, m.rest_lockout_kind, m.rest_lockout_until, status])
 	var open: Array[BoardEntry] = GameState.board.available()
-	var sent := ActiveRun.new()
-	sent.travel_mode = "foot"
-	sent.hours = 24.0
-	var member := TeamMember.new()
-	member.merc_uid = m.merc_uid
-	sent.team.append(member)
-	var refused: bool = not open.is_empty() and not GameState.dispatch(open[0].id, sent)
 	var team: Array[MercenaryData] = [m]
+	var refused: bool = not open.is_empty() and not GameState.dispatch(open[0].id, _sent(team, "foot"))
 	BenefitsManager.book.cancel(req)
 	BenefitsManager.book.cancel_held(team, s)
 	var kept: bool = req.state == VacationRequest.State.TAKEN
@@ -196,16 +229,16 @@ static func _case_taken(res: Dictionary) -> void:
 	var two: Array[int] = [_taken(m), _taken(dies)]
 	dies.is_dead = true
 	_walk((req.end_day() + 4) * DAY)
-	TestFixtures.check(res, "23 each completed vacation day adds 1; a 5 day vacation takes exactly 5",
+	TestFixtures.check(res, "each completed vacation day adds 1; a 5 day vacation takes exactly 5",
 		two[0] == 2 and _taken(m) == 5 and req.counted == 5, "after 2 days %d, end %d" % [two[0], _taken(m)])
-	TestFixtures.check(res, "78 a TAKEN merc is not deployable, dispatch refuses it, no cancel path mid-vacation",
+	TestFixtures.check(res, "a TAKEN merc is not deployable, dispatch refuses it, no cancel path mid-vacation",
 		refused and kept and _taken(m) == req.days, "refused %s kept %s" % [refused, kept])
-	TestFixtures.check(res, "80 a dead merc's TAKEN row counts no days",
+	TestFixtures.check(res, "a dead merc's TAKEN row counts no days",
 		two[1] == 2 and _taken(dies) == 2 and dead_row.counted == 2, "taken %d counted %d" % [_taken(dies),
 			dead_row.counted])
 
 
-#25: vacation days are idle days toward the one Furlough of the window.
+#Vacation days are idle days toward the one Furlough of the window.
 static func _case_idle_vacations(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -217,7 +250,7 @@ static func _case_idle_vacations(res: Dictionary) -> void:
 	var due: int = m.idle_since_minute + NEED
 	lines = _walk((req.end_day() + 1) * DAY)
 	var on_last: bool = due >= req.end_day() * DAY and due < (req.end_day() + 1) * DAY
-	TestFixtures.check(res, "25 5 idle days then a 5 day vacation complete one Furlough on the vacation's last day",
+	TestFixtures.check(res, "5 idle days then a 5 day vacation complete one Furlough on the vacation's last day",
 		on_last and AutoFurloughTests._count(lines, m) == 1 and m.last_furlough_minute == due,
 		"count %d last %d want %d" % [AutoFurloughTests._count(lines, m), m.last_furlough_minute, due])
 	var got: Array[int] = []
@@ -234,11 +267,11 @@ static func _case_idle_vacations(res: Dictionary) -> void:
 		got.append(merc.last_furlough_minute)
 		want.append(1)
 		want.append(start * DAY - 1 + NEED)
-	TestFixtures.check(res, "25 a 10 day vacation alone completes one Furlough at its end; a 14 day one exactly one",
+	TestFixtures.check(res, "a 10 day vacation alone completes one Furlough at its end; a 14 day one exactly one",
 		got == want, "got %s want %s" % [got, want])
 
 
-#102, 76 and 94: a merc back from work the hour before its vacation completes one Furlough mid-vacation.
+#A merc back from work the hour before its vacation completes one Furlough mid-vacation.
 static func _case_worked_until(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -257,18 +290,18 @@ static func _case_worked_until(res: Dictionary) -> void:
 	var halved: bool = is_equal_approx(m.fail_stress, 2.0) and m.furlough_pressure == 0.0
 	var held: bool = m.rest_lockout_kind == RestSystem.KIND_VACATION and m.rest_lockout_until == (req.end_day() + 1) * DAY
 	lines.append_array(_walk((req.end_day() + 3) * DAY))
-	TestFixtures.check(res, "102 worked until the start: one Furlough at window start + need, every day counted",
+	TestFixtures.check(res, "worked until the start: one Furlough at window start + need, every day counted",
 		window == s * DAY - HOUR and AutoFurloughTests._count(lines, m) == 1 and m.last_furlough_minute == window + NEED
 			and _taken(m) == req.days,
 		"window %d count %d last %d taken %d" % [window, AutoFurloughTests._count(lines, m), m.last_furlough_minute,
 			_taken(m)])
-	TestFixtures.check(res, "76 a Furlough inside a vacation halves fail_stress, zeroes pressure, sets last_furlough_minute",
+	TestFixtures.check(res, "a Furlough inside a vacation halves fail_stress, zeroes pressure, sets last_furlough_minute",
 		halved, "fail %.3f furlough %.3f" % [m.fail_stress, m.furlough_pressure])
-	TestFixtures.check(res, "94 a Furlough inside a vacation lockout leaves the lockout in place", held,
+	TestFixtures.check(res, "a Furlough inside a vacation lockout leaves the lockout in place", held,
 		"kind '%s' until %d" % [m.rest_lockout_kind, m.rest_lockout_until])
 
 
-#77: a vacation shorter than the need ends with the Respite recovery and keeps the window counting.
+#A vacation shorter than the need ends with the Respite recovery and keeps the window counting.
 static func _case_short(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -279,7 +312,7 @@ static func _case_short(res: Dictionary) -> void:
 	var window: int = m.idle_since_minute
 	var lines: Array[String] = _walk((req.end_day() + 1) * DAY)
 	var name: String = m.merc_name
-	TestFixtures.check(res, "77 a short vacation ends with Respite recovery, its pick and _unlock; the window keeps counting",
+	TestFixtures.check(res, "a short vacation ends with Respite recovery, its pick and _unlock; the window keeps counting",
 		_has_line(lines, "VACATION COMPLETE: %s" % name) and _has_line(lines, "RESPITE: %s " % name)
 			and _has_line(lines, "REST ACTION: %s %s " % [name, RestSystem.KIND_RESPITE])
 			and m.rest_lockout_kind == "" and m.rest_lockout_until == 0 and m.rest_lockout_start == -1
@@ -288,7 +321,7 @@ static func _case_short(res: Dictionary) -> void:
 			m.idle_since_minute, window, lines])
 
 
-#109: a spent window (-2) at the start: no Furlough however long the vacation; the Respite recovery ends it.
+#A spent window (-2) at the start: no Furlough however long the vacation; the Respite recovery ends it.
 static func _case_spent_window(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -299,21 +332,19 @@ static func _case_spent_window(res: Dictionary) -> void:
 	m.last_furlough_minute = CampaignClock.now() - DAY
 	var last: int = m.last_furlough_minute
 	var lines: Array[String] = _walk((req.end_day() + 1) * DAY)
-	TestFixtures.check(res, "109 a spent window takes no Furlough on a long vacation; the Respite recovery ends it",
+	TestFixtures.check(res, "a spent window takes no Furlough on a long vacation; the Respite recovery ends it",
 		AutoFurloughTests._count(lines, m) == 0 and m.last_furlough_minute == last and m.idle_since_minute == -2
 			and _has_line(lines, "VACATION COMPLETE: %s" % m.merc_name) and _has_line(lines, "RESPITE: %s " % m.merc_name),
 		"count %d last %d idle %d" % [AutoFurloughTests._count(lines, m), m.last_furlough_minute, m.idle_since_minute])
 
 
-#94: a Respite or vacation lockout running when the Furlough comes due stays in place.
+#A Respite or vacation lockout running when the Furlough comes due stays in place.
 static func _case_lockout_furlough(res: Dictionary) -> void:
 	_boot()
 	var now: int = CampaignClock.now()
 	var rest: MercenaryData = GameState.mercs[0]
 	var away: MercenaryData = GameState.mercs[1]
-	rest.rest_lockout_kind = RestSystem.KIND_RESPITE
-	rest.rest_lockout_start = now
-	rest.rest_lockout_until = now + 2 * DAY
+	_respite(rest, now, now + 2 * DAY)
 	RestSystem.vacation_start(away, now + 3 * DAY, now)
 	var bad: Array[String] = []
 	for merc: MercenaryData in [rest, away]:
@@ -323,7 +354,7 @@ static func _case_lockout_furlough(res: Dictionary) -> void:
 		var lines: Array[String] = AutoFurloughTests._at(merc, now + 2 * HOUR)
 		if AutoFurloughTests._count(lines, merc) != 1 or merc.rest_lockout_kind != kind or merc.rest_lockout_until != until:
 			bad.append("%s '%s' %d" % [merc.merc_name, merc.rest_lockout_kind, merc.rest_lockout_until])
-	TestFixtures.check(res, "94 a merc inside a Respite or vacation lockout completes its Furlough; the lockout stays",
+	TestFixtures.check(res, "a merc inside a Respite or vacation lockout completes its Furlough; the lockout stays",
 		bad.is_empty(), "%s" % [bad])
 
 
@@ -348,7 +379,7 @@ static func _case_fail_stress(res: Dictionary) -> void:
 	alive.furlough_pressure = 9.0
 	alive.deficit_pressure = 4.0
 	VacationDesire.on_furlough(alive, 777)
-	TestFixtures.check(res, "76 fail_stress: + v per ALIVE member, x 0.98282 a day; on_furlough halves it and zeroes both",
+	TestFixtures.check(res, "fail_stress: + v per ALIVE member, x 0.98282 a day; on_furlough halves it and zeroes both",
 		is_equal_approx(raised, 1.0 + v) and is_equal_approx(dead.fail_stress, 1.0)
 			and is_equal_approx(decayed, raised * VacationDesire.FAIL_DECAY_PER_DAY)
 			and is_equal_approx(alive.fail_stress, decayed * 0.5) and alive.furlough_pressure == 0.0
@@ -357,7 +388,7 @@ static func _case_fail_stress(res: Dictionary) -> void:
 			alive.fail_stress])
 
 
-#54: Daith 1 counts against the old year, then the count clears entering Daith 2.
+#Daith 1 counts against the old year, then the count clears entering Daith 2.
 static func _case_year(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -367,7 +398,7 @@ static func _case_year(res: Dictionary) -> void:
 	_walk(daith1 * DAY)
 	var before: int = _taken(m)
 	_walk((daith1 + 1) * DAY)
-	TestFixtures.check(res, "54 vacation_taken clears entering Daith 2 after the Daith 1 day was counted",
+	TestFixtures.check(res, "vacation_taken clears entering Daith 2 after the Daith 1 day was counted",
 		before == 2 and req.counted == 3 and _taken(m) == 0, "before %d counted %d after %d" % [before, req.counted,
 			_taken(m)])
 
@@ -393,7 +424,7 @@ static func _case_reminders(res: Dictionary) -> void:
 		MailCenter.choose(nudge.id, 0)
 	MailCenter.choose(req.mail_id, 1)
 	var first: MailInstance = MailCenter.get_mail(req.mail_id)
-	TestFixtures.check(res, "61 R1M every 7-14 days on the R1 thread; approving from R1M makes a later R1 choice do nothing",
+	TestFixtures.check(res, "R1M every 7-14 days on the R1 thread; approving from R1M makes a later R1 choice do nothing",
 		spaced and threaded and req.state == VacationRequest.State.APPROVED and first != null and first.choice == -1,
 		"days %s threaded %s state %d" % [days, threaded, req.state])
 
@@ -403,22 +434,22 @@ static func _case_lapse_and_auto(res: Dictionary) -> void:
 	var req: VacationRequest = _asked(GameState.mercs[0], GameState.day() + 3, 2)
 	_walk(req.start_day * DAY)
 	var lapse: Array[MailInstance] = _mails_of(MailCatalog.VAC_REJECT)
-	TestFixtures.check(res, "63 a request still PENDING on start_day lapses to REJECTED with R1X",
+	TestFixtures.check(res, "a request still PENDING on start_day lapses to REJECTED with R1X",
 		req.state == VacationRequest.State.REJECTED and lapse.size() == 1 and lapse[0].parent == req.mail_id,
 		"state %d R1X %d" % [req.state, lapse.size()])
 	_boot(false)
 	var before: int = GuiVacationTests._mail_count()
 	var auto: VacationRequest = _asked(GameState.mercs[0], GameState.day() + 3, 2)
-	var listed: bool = MailCenter.vacation_spans(auto.start_day, auto.start_day).has(auto)
+	var listed: bool = BenefitsManager.book.spans(auto.start_day, auto.start_day).has(auto)
 	var silent: bool = GuiVacationTests._mail_count() == before
 	_walk(auto.start_day * DAY)
-	TestFixtures.check(res, "64 approval OFF: no mail, APPROVED auto with no mail_id, in vacation_spans, and it starts",
+	TestFixtures.check(res, "approval OFF: no mail, APPROVED auto with no mail_id, in VacationBook.spans, and it starts",
 		silent and listed and auto.auto and auto.mail_id == &"" and auto.state == VacationRequest.State.TAKEN
 			and GuiVacationTests._mail_count() == before,
 		"silent %s listed %s auto %s state %d" % [silent, listed, auto.auto, auto.state])
 
 
-#62 (approval ON) and 79 (approval OFF): busy on the start day cancels; a merc on Respite starts.
+#With approval on and off: busy on the start day cancels; a merc on Respite starts.
 static func _case_busy_start(res: Dictionary, approval: bool) -> void:
 	_boot(approval, 4)
 	var working: MercenaryData = GameState.mercs[0]
@@ -436,13 +467,9 @@ static func _case_busy_start(res: Dictionary, approval: bool) -> void:
 	var rest_row: VacationRequest = _add(resting, s, 3)
 	working.on_contract = true
 	GameState.set_away(away.merc_uid, GuiTypes.MercStatus.ODD_JOB)
-	caught.on_contract = true
-	MercPool.add_captive(caught, "Escort", "Aerdis", "Day 1")
-	caught.on_contract = false
+	_capture(caught)
 	_walk(s * DAY - HOUR)
-	resting.rest_lockout_kind = RestSystem.KIND_RESPITE
-	resting.rest_lockout_start = CampaignClock.now()
-	resting.rest_lockout_until = CampaignClock.now() + 3 * DAY
+	_respite(resting, CampaignClock.now(), CampaignClock.now() + 3 * DAY)
 	var mails: int = GuiVacationTests._mail_count()
 	_walk(s * DAY + HOUR)
 	var bad: Array[String] = []
@@ -454,14 +481,12 @@ static func _case_busy_start(res: Dictionary, approval: bool) -> void:
 	var cancels: int = _mails_of(MailCatalog.VAC_CANCEL).size()
 	var started: bool = rest_row.state == VacationRequest.State.TAKEN \
 		and resting.rest_lockout_kind == RestSystem.KIND_VACATION
-	GameState.clear_away(away.merc_uid)
-	RescueContractBuilder.release(caught.merc_uid)
-	working.on_contract = false
+	_free_busy(working, away, caught)
 	if approval:
-		TestFixtures.check(res, "62 on contract, away or captive on start_day: CANCELLED with R1C, no lockout or days; Respite starts",
+		TestFixtures.check(res, "on contract, away or captive on start_day: CANCELLED with R1C, no lockout or days; Respite starts",
 			bad.is_empty() and cancels == 3 and started, "bad %s R1C %d started %s" % [bad, cancels, started])
 	else:
-		TestFixtures.check(res, "79 approval OFF: on contract, away or captive on start_day cancels with no mail of any kind",
+		TestFixtures.check(res, "approval OFF: on contract, away or captive on start_day cancels with no mail of any kind",
 			bad.is_empty() and GuiVacationTests._mail_count() == mails and started,
 			"bad %s mail %d -> %d started %s" % [bad, mails, GuiVacationTests._mail_count(), started])
 
@@ -479,7 +504,7 @@ static func _case_shift_rules(res: Dictionary) -> void:
 	var into: int = today + FAR + 1
 	var blocked: bool = not book.can_book(a.merc_uid, into, 3) and not book.can_book(a.merc_uid, today + 30, 2)
 	var moved: bool = book.shift(crowded, into - crowded.start_day) and book.shift(early, today + 30 - early.start_day)
-	TestFixtures.check(res, "81 shift(req, n) that breaks gap, max_at or the 41 day lead still applies",
+	TestFixtures.check(res, "shift(req, n) that breaks gap, max_at or the 41 day lead still applies",
 		blocked and moved and crowded.state == VacationRequest.State.APPROVED and crowded.start_day == into
 			and early.state == VacationRequest.State.APPROVED and early.start_day == today + 30,
 		"blocked %s moved %s starts %d %d" % [blocked, moved, crowded.start_day, early.start_day])
@@ -495,14 +520,14 @@ static func _case_cancel_frees(res: Dictionary) -> void:
 	var booked: int = book.free_days(a.merc_uid)
 	var cap_open: int = book.wish_cap(a.merc_uid, today)
 	book.cancel(req)
-	TestFixtures.check(res, "82 a cancelled row frees its days and the merc can roll again",
+	TestFixtures.check(res, "a cancelled row frees its days and the merc can roll again",
 		booked == free - 5 and cap_open == 0 and req.state == VacationRequest.State.CANCELLED
 			and book.free_days(a.merc_uid) == free and book.wish_cap(a.merc_uid, today) > 0,
 		"free %d booked %d after %d cap %d -> %d" % [free, booked, book.free_days(a.merc_uid), cap_open,
 			book.wish_cap(a.merc_uid, today)])
 
 
-#98: the 08:00 roll reaches available and Respite mercs only; the day pass ticks every merc's pressure once.
+#The 08:00 roll reaches available and Respite mercs only; the day pass ticks every merc's pressure once.
 static func _case_roll_gate(res: Dictionary) -> void:
 	_boot(true, 6)
 	var saved: VacationBook = BenefitsManager.book
@@ -516,13 +541,9 @@ static func _case_roll_gate(res: Dictionary) -> void:
 	var resting: MercenaryData = GameState.mercs[5]
 	working.on_contract = true
 	GameState.set_away(away.merc_uid, GuiTypes.MercStatus.ODD_JOB)
-	caught.on_contract = true
-	MercPool.add_captive(caught, "Escort", "Aerdis", "Day 1")
-	caught.on_contract = false
+	_capture(caught)
 	RestSystem.vacation_start(on_leave, now + 5 * DAY, now)
-	resting.rest_lockout_kind = RestSystem.KIND_RESPITE
-	resting.rest_lockout_start = now
-	resting.rest_lockout_until = now + 5 * DAY
+	_respite(resting, now, now + 5 * DAY)
 	var before: Array[float] = []
 	var grow: Array[float] = []
 	for merc: MercenaryData in GameState.mercs:
@@ -541,11 +562,9 @@ static func _case_roll_gate(res: Dictionary) -> void:
 	for i: int in GameState.mercs.size():
 		if not is_equal_approx(GameState.mercs[i].furlough_pressure, before[i] + grow[i]):
 			ticked = false
-	GameState.clear_away(away.merc_uid)
-	RescueContractBuilder.release(caught.merc_uid)
-	working.on_contract = false
+	_free_busy(working, away, caught)
 	BenefitsManager.book = saved
-	TestFixtures.check(res, "98 the 08:00 roll reaches available and Respite mercs only; day_tick runs once for every status",
+	TestFixtures.check(res, "the 08:00 roll reaches available and Respite mercs only; day_tick runs once for every status",
 		spy.calls == [wish_at] and rolled == want and ticked, "calls %s rolled %s want %s ticked %s" % [spy.calls,
 			rolled, want, ticked])
 
@@ -553,14 +572,7 @@ static func _case_roll_gate(res: Dictionary) -> void:
 #A run queued at 23:00 for the merc list: on the board's first open posting, or forced under FAKE_ID when forced.
 static func _queue(mercs: Array[MercenaryData], forced: bool) -> ActiveRun:
 	AutoFurloughTests._to_night()
-	var sent := ActiveRun.new()
-	sent.travel_mode = "foot"
-	sent.return_mode = "foot"
-	sent.hours = 24.0
-	for merc: MercenaryData in mercs:
-		var member := TeamMember.new()
-		member.merc_uid = merc.merc_uid
-		sent.team.append(member)
+	var sent: ActiveRun = _sent(mercs, "foot")
 	if forced:
 		sent.entry_id = FAKE_ID
 		sent.dispatched_minute = CampaignClock.now()
@@ -573,7 +585,7 @@ static func _queue(mercs: Array[MercenaryData], forced: bool) -> ActiveRun:
 	return sent
 
 
-#107: a queued merc's row holds through the midnight pass and cancels at the 6:00 departure.
+#A queued merc's row holds through the midnight pass and cancels at the 6:00 departure.
 static func _case_queued_hold(res: Dictionary, jump: bool) -> void:
 	_boot()
 	var saved: VacationBook = BenefitsManager.book
@@ -607,12 +619,12 @@ static func _case_queued_hold(res: Dictionary, jump: bool) -> void:
 	TestFixtures.check(res, label,
 		held and left and ordered and req.state == VacationRequest.State.CANCELLED and cancels.size() == 1
 			and auto.state == VacationRequest.State.CANCELLED and _taken(m) == 0 and book.free_days(m.merc_uid) == free
-			and GuiVacationTests._mail_count() == mails + 1 and not GameState.has_method("drop_queued"),
+			and GuiVacationTests._mail_count() == mails + 1,
 		"held %s left %s order %s state %d auto %d R1C %d free %d want %d" % [held, left, book.order, req.state,
 			auto.state, cancels.size(), book.free_days(m.merc_uid), free])
 
 
-#108: a call-off before 08:00 on the start day starts the row at that minute; the eve call-off and a vanished posting.
+#A call-off before 08:00 on the start day starts the row at that minute; the eve call-off and a vanished posting.
 static func _case_call_off(res: Dictionary) -> void:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
@@ -629,7 +641,7 @@ static func _case_call_off(res: Dictionary) -> void:
 		and m.rest_lockout_kind == RestSystem.KIND_VACATION and m.rest_lockout_start == call_at \
 		and m.rest_lockout_until == (req.end_day() + 1) * DAY and m.idle_since_minute == idle
 	_walk((req.end_day() + 2) * DAY)
-	TestFixtures.check(res, "108 a 03:00 call-off on the start day: TAKEN from 03:00, start day counts, idle window kept",
+	TestFixtures.check(res, "a 03:00 call-off on the start day: TAKEN from 03:00, start day counts, idle window kept",
 		called and locked and _taken(m) == req.days and req.counted == req.days,
 		"called %s locked %s state %d start %d taken %d" % [called, locked, req.state, m.rest_lockout_start, _taken(m)])
 	_boot()
@@ -647,14 +659,29 @@ static func _case_call_off(res: Dictionary) -> void:
 	var gone: VacationRequest = _add(gone_merc, GameState.day() + 1, 2)
 	_walk(gone_run.depart_minute)
 	GameState._depart_queued(gone_run.depart_minute)
-	TestFixtures.check(res, "108 a 23:00 call-off waits for the midnight pass; a vanished posting starts the row at 6:00",
+	TestFixtures.check(res, "a 23:00 call-off waits for the midnight pass; a vanished posting starts the row at 6:00",
 		eve_called and waited and eve.state == VacationRequest.State.TAKEN and gone.state == VacationRequest.State.TAKEN
 			and gone_merc.rest_lockout_start == gone_run.depart_minute and not GameState.queued.has(FAKE_ID),
 		"eve %s/%s/%d gone %d start %d" % [eve_called, waited, eve.state, gone.state, gone_merc.rest_lockout_start])
 
 
-#115: a forced queue called off at minute on its start day, with an optional next row of the same merc.
-static func _late(minute: int, days: int, next_days: int, next_state: int) -> Dictionary:
+#What _late reads back: the rows, the lockout and free days at the call-off, its mail count and the days taken.
+class LateCall:
+	var req: VacationRequest
+	var next: VacationRequest
+	var s: int
+	var old_end: int
+	var kind: String
+	var from: int
+	var until: int
+	var free: int
+	var free_after: int
+	var mail: int
+	var taken: int
+
+
+#A forced queue called off at minute on its start day, with an optional next row of the same merc.
+static func _late(minute: int, days: int, next_days: int, next_state: int) -> LateCall:
 	_boot()
 	var m: MercenaryData = GameState.mercs[0]
 	var team: Array[MercenaryData] = [m]
@@ -665,60 +692,62 @@ static func _late(minute: int, days: int, next_days: int, next_state: int) -> Di
 	var next: VacationRequest = _add(m, old_end + 1, next_days, next_state) if next_days > 0 else null
 	_walk(s * DAY)
 	_walk(s * DAY + minute)
-	var free: int = BenefitsManager.book.free_days(m.merc_uid)
+	var out := LateCall.new()
+	out.req = req
+	out.next = next
+	out.s = s
+	out.old_end = old_end
+	out.free = BenefitsManager.book.free_days(m.merc_uid)
 	var mails: int = GuiVacationTests._mail_count()
 	GameState.cancel_dispatch(FAKE_ID)
-	var out: Dictionary = {"req": req, "next": next, "s": s, "old_end": old_end, "kind": m.rest_lockout_kind,
-		"from": m.rest_lockout_start, "until": m.rest_lockout_until, "free": free,
-		"free_after": BenefitsManager.book.free_days(m.merc_uid), "mail": GuiVacationTests._mail_count() - mails}
+	out.kind = m.rest_lockout_kind
+	out.from = m.rest_lockout_start
+	out.until = m.rest_lockout_until
+	out.free_after = BenefitsManager.book.free_days(m.merc_uid)
+	out.mail = GuiVacationTests._mail_count() - mails
 	_walk((old_end + next_days + 3) * DAY)
-	out["taken"] = _taken(m)
+	out.taken = _taken(m)
 	return out
 
 
 static func _case_late_call_off(res: Dictionary) -> void:
-	var nine: Dictionary = _late(9 * HOUR, 3, 0, 0)
-	var req: VacationRequest = nine["req"]
-	var s: int = int(nine["s"])
-	var old_end: int = int(nine["old_end"])
-	TestFixtures.check(res, "115 a 09:00 call-off: TAKEN from the next day, end + 1, lockout from 09:00, days taken = days",
-		req.state == VacationRequest.State.TAKEN and req.start_day == s + 1 and req.days == 3 and req.end_day() == old_end + 1
-			and String(nine["kind"]) == RestSystem.KIND_VACATION and int(nine["from"]) == s * DAY + 9 * HOUR
-			and int(nine["until"]) == (old_end + 2) * DAY and int(nine["taken"]) == 3,
-		"%s start %d days %d" % [nine, req.start_day, req.days])
-	var eight: Dictionary = _late(8 * HOUR, 3, 0, 0)
-	var early: Dictionary = _late(8 * HOUR - 1, 3, 0, 0)
-	TestFixtures.check(res, "115 a call-off at exactly 08:00 shifts the same way; one at 07:59 does not",
-		(eight["req"] as VacationRequest).start_day == int(eight["s"]) + 1
-			and (early["req"] as VacationRequest).start_day == int(early["s"])
-			and (early["req"] as VacationRequest).state == VacationRequest.State.TAKEN and int(early["taken"]) == 3,
-		"08:00 start %d 07:59 start %d" % [(eight["req"] as VacationRequest).start_day,
-			(early["req"] as VacationRequest).start_day])
-	var merged: Dictionary = _late(9 * HOUR, 3, 2, VacationRequest.State.APPROVED)
-	var held: VacationRequest = merged["req"]
-	TestFixtures.check(res, "115 the next APPROVED row at old end + 1 within the max merges into the held row",
-		held.days == 5 and (merged["next"] as VacationRequest).state == VacationRequest.State.MERGED
-			and int(merged["taken"]) == 5 and int(merged["free_after"]) == int(merged["free"]),
-		"days %d next %d taken %d free %d -> %d" % [held.days, (merged["next"] as VacationRequest).state,
-			int(merged["taken"]), int(merged["free"]), int(merged["free_after"])])
+	var nine: LateCall = _late(9 * HOUR, 3, 0, 0)
+	var req: VacationRequest = nine.req
+	TestFixtures.check(res, "a 09:00 call-off: TAKEN from the next day, end + 1, lockout from 09:00, days taken = days",
+		req.state == VacationRequest.State.TAKEN and req.start_day == nine.s + 1 and req.days == 3
+			and req.end_day() == nine.old_end + 1 and nine.kind == RestSystem.KIND_VACATION
+			and nine.from == nine.s * DAY + 9 * HOUR and nine.until == (nine.old_end + 2) * DAY and nine.taken == 3,
+		"kind '%s' from %d until %d taken %d start %d days %d" % [nine.kind, nine.from, nine.until, nine.taken,
+			req.start_day, req.days])
+	var eight: LateCall = _late(8 * HOUR, 3, 0, 0)
+	var early: LateCall = _late(8 * HOUR - 1, 3, 0, 0)
+	TestFixtures.check(res, "a call-off at exactly 08:00 shifts the same way; one at 07:59 does not",
+		eight.req.start_day == eight.s + 1 and early.req.start_day == early.s
+			and early.req.state == VacationRequest.State.TAKEN and early.taken == 3,
+		"08:00 start %d 07:59 start %d" % [eight.req.start_day, early.req.start_day])
+	var merged: LateCall = _late(9 * HOUR, 3, 2, VacationRequest.State.APPROVED)
+	var held: VacationRequest = merged.req
+	TestFixtures.check(res, "the next APPROVED row at old end + 1 within the max merges into the held row",
+		held.days == 5 and merged.next.state == VacationRequest.State.MERGED
+			and merged.taken == 5 and merged.free_after == merged.free,
+		"days %d next %d taken %d free %d -> %d" % [held.days, merged.next.state, merged.taken, merged.free,
+			merged.free_after])
 	var bad: Array[String] = []
-	var over: Dictionary = _late(9 * HOUR, 3, MAX_LEN - 2, VacationRequest.State.APPROVED)
-	var asked: Dictionary = _late(9 * HOUR, 3, 2, VacationRequest.State.PENDING)
-	for trimmed: Dictionary in [over, asked]:
-		var row: VacationRequest = trimmed["req"]
-		if row.start_day != int(trimmed["s"]) + 1 or row.days != 2 or row.end_day() != int(trimmed["old_end"]) \
-				or int(trimmed["free_after"]) != int(trimmed["free"]) + 1:
-			bad.append("start %d days %d free %d -> %d" % [row.start_day, row.days, int(trimmed["free"]),
-				int(trimmed["free_after"])])
-	var one: Dictionary = _late(9 * HOUR, 1, 2, VacationRequest.State.PENDING)
-	var lone: VacationRequest = one["req"]
-	TestFixtures.check(res, "115 over the max or a PENDING next row trims a day; a 1 day row trimmed is CANCELLED silently",
-		bad.is_empty() and lone.state == VacationRequest.State.CANCELLED and String(one["kind"]) == ""
-			and int(one["mail"]) == 0,
-		"bad %s lone %d kind '%s' mail %d" % [bad, lone.state, String(one["kind"]), int(one["mail"])])
+	var over: LateCall = _late(9 * HOUR, 3, MAX_LEN - 2, VacationRequest.State.APPROVED)
+	var asked: LateCall = _late(9 * HOUR, 3, 2, VacationRequest.State.PENDING)
+	for trimmed: LateCall in [over, asked]:
+		var row: VacationRequest = trimmed.req
+		if row.start_day != trimmed.s + 1 or row.days != 2 or row.end_day() != trimmed.old_end \
+				or trimmed.free_after != trimmed.free + 1:
+			bad.append("start %d days %d free %d -> %d" % [row.start_day, row.days, trimmed.free, trimmed.free_after])
+	var one: LateCall = _late(9 * HOUR, 1, 2, VacationRequest.State.PENDING)
+	var lone: VacationRequest = one.req
+	TestFixtures.check(res, "over the max or a PENDING next row trims a day; a 1 day row trimmed is CANCELLED silently",
+		bad.is_empty() and lone.state == VacationRequest.State.CANCELLED and one.kind == "" and one.mail == 0,
+		"bad %s lone %d kind '%s' mail %d" % [bad, lone.state, one.kind, one.mail])
 
 
-#110: calling off a 3 merc per_merc queued run refunds exactly its travel cost; a merc dead at 6:00 refunds nothing.
+#Calling off a 3 merc per_merc queued run refunds exactly its travel cost; a merc dead at 6:00 refunds nothing.
 static func _case_refund(res: Dictionary) -> void:
 	_boot()
 	GameState.bank_notes = 100000
@@ -731,7 +760,7 @@ static func _case_refund(res: Dictionary) -> void:
 	var sent: ActiveRun = _horse_run()
 	var paid: int = bank - GameState.bank_notes
 	var called: bool = sent != null and GameState.cancel_dispatch(sent.entry_id)
-	TestFixtures.check(res, "110 cancel_dispatch on a 3 merc per_merc queued run refunds exactly run.travel_cost",
+	TestFixtures.check(res, "cancel_dispatch on a 3 merc per_merc queued run refunds exactly run.travel_cost",
 		called and paid == sent.travel_cost and paid > 0 and GameState.bank_notes == bank and refunds[0] == 1,
 		"paid %d cost %d bank %d -> %d refunds %d" % [paid, sent.travel_cost if sent != null else -1, bank,
 			GameState.bank_notes, refunds[0]])
@@ -743,7 +772,7 @@ static func _case_refund(res: Dictionary) -> void:
 		CampaignClock.advance_to(again.depart_minute)
 		GameState._depart_queued(again.depart_minute)
 	GameState.money_logged.disconnect(spy)
-	TestFixtures.check(res, "110 a merc dead at 6:00 is skipped with no refund",
+	TestFixtures.check(res, "a merc dead at 6:00 is skipped with no refund",
 		again != null and not GameState.queued.has(again.entry_id) and refunds[0] == 0
 			and GameState.bank_notes == after_pay,
 		"queued %s refunds %d bank %d want %d" % [again != null and GameState.queued.has(again.entry_id), refunds[0],
@@ -757,20 +786,13 @@ static func _horse_run() -> ActiveRun:
 	if open.is_empty():
 		return null
 	var entry: BoardEntry = open[0]
-	var sent := ActiveRun.new()
-	sent.travel_mode = "horse"
-	sent.return_mode = "horse"
-	sent.hours = 24.0
-	for i: int in 3:
-		var member := TeamMember.new()
-		member.merc_uid = GameState.mercs[i].merc_uid
-		sent.team.append(member)
+	var sent: ActiveRun = _sent(GameState.mercs.slice(0, 3), "horse")
 	var leg: int = DispatchLogic.travel_cost(GuiTypes.travel_mode("horse"), 3, maxi(1, entry.merc_min), entry.distance_km)
 	sent.travel_cost = leg * 2
 	return sent if GameState.dispatch(entry.id, sent) else null
 
 
-#Card 672: a Missing merc is idle for the Furlough tracker only; it never wishes and its APPROVED row cancels on the day.
+#A Missing merc is idle for the Furlough tracker only; it never wishes and its APPROVED row cancels on the day.
 static func _case_missing(res: Dictionary) -> void:
 	_boot()
 	var lost: MercenaryData = GameState.mercs[0]
@@ -785,28 +807,25 @@ static func _case_missing(res: Dictionary) -> void:
 	var rolled: int = int(spy.wishes.get(lost.merc_uid, 0))
 	lost.missing_since = -1
 	GuiVacationTests._roll_year(spy, team)
-	TestFixtures.check(res, "card 672: a Missing merc is idle yet a year of 08:00 rolls books no row; back home it wishes",
+	TestFixtures.check(res, "a Missing merc is idle yet a year of 08:00 rolls books no row; back home it wishes",
 		idle and rows == 0 and rolled == 0 and not spy.rows.is_empty(),
 		"idle %s rows %d wishes %d back %d" % [idle, rows, rolled, spy.rows.size()])
 	var gone: MercenaryData = GameState.mercs[1]
 	var s: int = GameState.day() + 2
 	var row: VacationRequest = _add(gone, s, 3)
 	gone.missing_since = CampaignClock.now()
-	var hits: Array[int] = [0]
-	var counter: Callable = func(_req: VacationRequest) -> void:
-		hits[0] += 1
-	BenefitsManager.book.cancelled.connect(counter)
+	var hits := TestFixtures.count_signal(BenefitsManager.book.cancelled)
 	_walk(s * DAY + HOUR)
-	BenefitsManager.book.cancelled.disconnect(counter)
+	hits.stop()
 	var r1c: Array[MailInstance] = _mails_of(MailCatalog.VAC_CANCEL)
-	TestFixtures.check(res, "card 672: a Missing merc's APPROVED row cancels on its start day with R1C and no lockout",
-		row.state == VacationRequest.State.CANCELLED and hits[0] == 1 and r1c.size() == 1 and r1c[0].request == row
+	TestFixtures.check(res, "a Missing merc's APPROVED row cancels on its start day with R1C and no lockout",
+		row.state == VacationRequest.State.CANCELLED and hits.count == 1 and r1c.size() == 1 and r1c[0].request == row
 			and gone.rest_lockout_kind == "",
-		"state %d signal %d R1C %d kind '%s'" % [row.state, hits[0], r1c.size(), gone.rest_lockout_kind])
+		"state %d signal %d R1C %d kind '%s'" % [row.state, hits.count, r1c.size(), gone.rest_lockout_kind])
 	gone.missing_since = -1
 
 
-#Card 649: the day pass closes every live row of a fired or dead merc with no mail; captive and Missing rows stay.
+#The day pass closes every live row of a fired or dead merc with no mail; captive and Missing rows stay.
 static func _case_gone_rows(res: Dictionary) -> void:
 	_boot(true, 5)
 	var today: int = GameState.day()
@@ -828,9 +847,7 @@ static func _case_gone_rows(res: Dictionary) -> void:
 	dead.is_dead = true
 	var stay: Array[VacationRequest] = [_add(caught, today + FAR, 5),
 		_add(lost, today + FAR, 5, VacationRequest.State.PENDING)]
-	caught.on_contract = true
-	MercPool.add_captive(caught, "Escort", "Aerdis", "Day 1")
-	caught.on_contract = false
+	_capture(caught)
 	lost.missing_since = CampaignClock.now()
 	var mails: int = GuiVacationTests._mail_count()
 	_step((today + 1) * DAY)
@@ -839,55 +856,51 @@ static func _case_gone_rows(res: Dictionary) -> void:
 	var kept: bool = r1 != null and MailCenter.get_mail(asked.mail_id) == r1 and r1.request == asked \
 		and [r1.read, r1.archived, r1.folder] == seen
 	var still: bool = BenefitsManager.book.spans(today + FAR, today + FAR).has(asked)
-	TestFixtures.check(res, "card 649: a fired merc's PENDING row closes CANCELLED with no mail and leaves spans; R1 untouched",
+	TestFixtures.check(res, "a fired merc's PENDING row closes CANCELLED with no mail and leaves spans; R1 untouched",
 		let_go and asked.state == VacationRequest.State.CANCELLED and GuiVacationTests._mail_count() == mails
 			and quiet == 0 and listed and not still and kept,
 		"fired %s state %d mail %d -> %d R1M/R1X/R1C %d listed %s -> %s R1 kept %s" % [let_go, asked.state, mails,
 			GuiVacationTests._mail_count(), quiet, listed, still, kept])
-	TestFixtures.check(res, "card 649: a dead merc's APPROVED row closes CANCELLED before its start day",
+	TestFixtures.check(res, "a dead merc's APPROVED row closes CANCELLED before its start day",
 		held.state == VacationRequest.State.CANCELLED and held.start_day > GameState.day(),
 		"state %d start %d day %d" % [held.state, held.start_day, GameState.day()])
-	TestFixtures.check(res, "card 649: a dead merc's TAKEN row closes CANCELLED and counts no further day",
+	TestFixtures.check(res, "a dead merc's TAKEN row closes CANCELLED and counts no further day",
 		taken.state == VacationRequest.State.CANCELLED and taken.counted == 1,
 		"state %d counted %d" % [taken.state, taken.counted])
-	TestFixtures.check(res, "card 649: the rows of a captive and a Missing merc stay live through the day pass",
+	TestFixtures.check(res, "the rows of a captive and a Missing merc stay live through the day pass",
 		stay[0].is_live() and stay[1].is_live(), "captive %d missing %d" % [stay[0].state, stay[1].state])
 	RescueContractBuilder.release(caught.merc_uid)
 	lost.missing_since = -1
 	dead.is_dead = false
 
 
-#Card 907: a death on a run that has left is hidden until the results screen; its rows stay live and it stays employed.
+#A death on a run that has left is hidden until the results screen; its rows stay live and it stays employed.
 static func _case_hidden_death_rows(res: Dictionary) -> void:
 	_boot(true, 3)
 	var today: int = GameState.day()
 	var gone: MercenaryData = GameState.mercs[0]
 	var held: VacationRequest = _add(gone, today + FAR, 5)
-	gone.is_dead = true
 	var run_id: int = FAKE_ID + 7
-	GameState.active_contracts[run_id] = ActiveRun.new()
-	GameState._departure[run_id] = {gone.merc_uid: {"hp": 4, "hp_max": 10}}
+	_hide_death(gone, run_id)
 	VacationDays.close_gone(BenefitsManager.book)
 	var kept: bool = held.is_live()
 	var staffed: bool = VacationDays.employed().has(gone)
 	GameState.active_contracts.erase(run_id)
 	GameState._departure.erase(run_id)
 	VacationDays.close_gone(BenefitsManager.book)
-	TestFixtures.check(res, "card 907: a hidden death keeps the merc's rows live and the merc employed until results",
+	TestFixtures.check(res, "a hidden death keeps the merc's rows live and the merc employed until results",
 		kept and staffed and held.state == VacationRequest.State.CANCELLED and not VacationDays.employed().has(gone),
 		"kept %s employed %s, after results state %d" % [kept, staffed, held.state])
 	gone.is_dead = false
 
 
-#Card 907: the day pass treats a hidden death's rows like a living merc's; once results show it, it skips them.
+#The day pass treats a hidden death's rows like a living merc's; once results show it, it skips them.
 static func _case_hidden_death_days(res: Dictionary) -> void:
 	_boot(true, 3)
 	var today: int = GameState.day()
 	var gone: MercenaryData = GameState.mercs[0]
-	gone.is_dead = true
 	var run_id: int = FAKE_ID + 8
-	GameState.active_contracts[run_id] = ActiveRun.new()
-	GameState._departure[run_id] = {gone.merc_uid: {"hp": 4, "hp_max": 10}}
+	_hide_death(gone, run_id)
 	var book: VacationBook = BenefitsManager.book
 	var taken: VacationRequest = _add(gone, today - 1, 3, VacationRequest.State.TAKEN)
 	var counted: Array[int] = VacationDays.count(book, today)
@@ -897,7 +910,7 @@ static func _case_hidden_death_days(res: Dictionary) -> void:
 	var told: int = _mails_of(MailCatalog.VAC_CANCEL).size() - cancels
 	book.rows.clear()
 	var held: VacationRequest = _add(gone, today, 2)
-	VacationDays.release_held(book, [gone.merc_uid] as Array[int], today * DAY)
+	book.release_held([gone.merc_uid] as Array[int], today * DAY)
 	var released: bool = held.state == VacationRequest.State.TAKEN
 	GameState.active_contracts.erase(run_id)
 	GameState._departure.erase(run_id)
@@ -905,14 +918,14 @@ static func _case_hidden_death_days(res: Dictionary) -> void:
 	var later: VacationRequest = _add(gone, today - 1, 3, VacationRequest.State.TAKEN)
 	var skipped: Array[int] = VacationDays.count(book, today)
 	var late_held: VacationRequest = _add(gone, today, 2)
-	VacationDays.release_held(book, [gone.merc_uid] as Array[int], today * DAY)
-	TestFixtures.check(res, "card 907: a hidden death still counts a TAKEN vacation day",
+	book.release_held([gone.merc_uid] as Array[int], today * DAY)
+	TestFixtures.check(res, "a hidden death still counts a TAKEN vacation day",
 		counted == [gone.merc_uid] and taken.counted == 1, "counted %s row %d" % [str(counted), taken.counted])
-	TestFixtures.check(res, "card 907: a hidden death's APPROVED row is cancelled with a mail, not dropped silently",
+	TestFixtures.check(res, "a hidden death's APPROVED row is cancelled with a mail, not dropped silently",
 		starting.state == VacationRequest.State.CANCELLED and told == 1, "state %d mails %d" % [starting.state, told])
-	TestFixtures.check(res, "card 907: release_held still releases a hidden death's held row", released,
+	TestFixtures.check(res, "release_held still releases a hidden death's held row", released,
 		"state %d" % held.state)
-	TestFixtures.check(res, "card 907: once results show the death, count and release_held skip its rows",
+	TestFixtures.check(res, "once results show the death, count and release_held skip its rows",
 		skipped.is_empty() and later.counted == 0 and late_held.state == VacationRequest.State.APPROVED,
 		"counted %s row %d held %d" % [str(skipped), later.counted, late_held.state])
 	gone.is_dead = false

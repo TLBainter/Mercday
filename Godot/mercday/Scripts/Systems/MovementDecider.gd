@@ -6,10 +6,11 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 #Moves a walk may buy this turn and the AP it holds back for an Attack the walk could set up.
 static func plan_moves(mover: MercenaryData, enemies: Array, state: BattleState) -> Dictionary:
-	var reach := _get_weapon_melee_range(mover)
+	var weapon := mover.equipped_weapon
+	var reach := WeaponEvaluator.melee_reach_for(mover, weapon) if weapon != null and not weapon.is_ranged else 1
 	var free: Dictionary = PaceBudget.turn_paces(mover, state, 0)
 	var reserve := 0
-	if not enemies.is_empty() and _min_enemy_distance(mover, enemies, state) <= int(free["paces"]) + reach:
+	if not enemies.is_empty() and int(nearest_enemy(mover, enemies, state)["dist"]) <= int(free["paces"]) + reach:
 		reserve = state.get_cost(mover, "Attack", _CONFIG.attack_base_ap)
 	var plan: Dictionary = PaceBudget.turn_paces(mover, state, reserve)
 	if int(plan["paces"]) <= 0:
@@ -54,15 +55,7 @@ static func find_flanking_cell(mover: MercenaryData, target: MercenaryData, stat
 
 
 static func is_in_danger(merc: MercenaryData) -> bool:
-	var max_hp := int(merc.stats.get("maximum_hit_points", 1))
-	return float(merc.current_hp) / float(max_hp) <= _WEIGHTS.danger_hp_ratio
-
-
-static func _get_weapon_melee_range(merc: MercenaryData) -> int:
-	var weapon := merc.equipped_weapon
-	if weapon != null and not weapon.is_ranged:
-		return weapon.melee_range
-	return 1
+	return merc.hp_ratio() <= _WEIGHTS.danger_hp_ratio
 
 
 #Nearest enemy of enemies, or null when enemies is empty.
@@ -74,10 +67,6 @@ static func closest_enemy(
 		return null
 	var best: MercenaryData = nearest_enemy(mover, enemies, state)["merc"] as MercenaryData
 	return best if best != null else enemies[0]
-
-
-static func _min_enemy_distance(mover: MercenaryData, enemies: Array, state: BattleState) -> int:
-	return int(nearest_enemy(mover, enemies, state)["dist"])
 
 
 #Closest enemy by grid distance and that distance: {"merc", "dist"}; max_dist below 0 means no cap.

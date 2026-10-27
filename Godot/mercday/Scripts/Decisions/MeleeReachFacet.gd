@@ -11,5 +11,5 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 	var target := TargetSelector.current_or_best(merc, ctx, state)
 	if target == null:
 		return 0.0
-	var reach := WeaponArmorPerkLibrary.get_effective_melee_range(merc)
+	var reach := WeaponEvaluator.melee_reach_for(merc, weapon)
 	return 1.0 if state.distance_to(merc, target) <= reach else 0.0

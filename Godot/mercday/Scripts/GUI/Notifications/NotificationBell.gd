@@ -8,7 +8,6 @@ signal notification_opened(data: NotificationData)
 const BELL_SIZE: Vector2 = Vector2(56, 56)
 const PANEL_GAP: float = 14.0
 const PANEL_Z: int = 40
-const PANEL_SCENE: PackedScene = preload("res://Scenes/GUI/Notifications/NotificationPanel.tscn")
 const BELL_TIP: String = "Notifications"
 
 @export var panel_path: NodePath = ^"Panel"
@@ -24,19 +23,17 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	#BevelButton._ready reads fx_active, which reads the panel.
+	_panel = get_node(panel_path) as NotificationPanel
 	super()
 	custom_minimum_size = BELL_SIZE
 	size = BELL_SIZE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_panel = get_node_or_null(panel_path) as NotificationPanel
-	if _panel == null:
-		_panel = _load_panel()
-	if _panel != null:
-		_panel.visible = false
-		_panel.z_index = PANEL_Z
-		if not _panel.item_pressed.is_connected(_on_item_pressed):
-			_panel.item_pressed.connect(_on_item_pressed)
-		_place_panel()
+	_panel.visible = false
+	_panel.z_index = PANEL_Z
+	if not _panel.item_pressed.is_connected(_on_item_pressed):
+		_panel.item_pressed.connect(_on_item_pressed)
+	_place_panel()
 	_dot = NotificationDot.attach(self, DOT_OFFSET)
 	pressed.connect(toggle_panel)
 	if not NotificationCenter.changed.is_connected(refresh):
@@ -44,24 +41,16 @@ func _ready() -> void:
 	refresh()
 
 
-#The panel normally comes from the scene; a bell built in code gets one from the scene file.
-func _load_panel() -> NotificationPanel:
-	var made: NotificationPanel = PANEL_SCENE.instantiate() as NotificationPanel
-	made.name = "Panel"
-	add_child(made)
-	return made
-
-
 func panel() -> NotificationPanel:
 	return _panel
 
 
 func panel_open() -> bool:
-	return _panel != null and _panel.visible
+	return _panel.visible
 
 
 func open_panel() -> void:
-	if _panel == null or _panel.visible:
+	if _panel.visible:
 		return
 	_place_panel()
 	_panel.visible = true
@@ -73,7 +62,7 @@ func open_panel() -> void:
 
 
 func close_panel() -> void:
-	if _panel == null or not _panel.visible:
+	if not _panel.visible:
 		return
 	_panel.close_popups()
 	_panel.reset_picks()
@@ -90,13 +79,11 @@ func toggle_panel() -> void:
 
 #Presses one row of the open panel; an id the panel does not list is ignored.
 func press_item(id: int) -> void:
-	if _panel != null:
-		_panel.press_item(id)
+	_panel.press_item(id)
 
 
 func press_mark_read(id: int) -> void:
-	if _panel != null:
-		_panel.press_mark_read(id)
+	_panel.press_mark_read(id)
 
 
 func dot() -> NotificationDot:
@@ -160,22 +147,11 @@ func _inside(at: Vector2) -> bool:
 
 
 func _hit_boxes() -> Array[Control]:
-	var boxes: Array[Control] = []
-	if _panel == null:
-		return boxes
-	boxes.append(_panel)
-	var sorter: Control = _panel.sort_popup()
-	if sorter != null:
-		boxes.append(sorter)
-	var shower: Control = _panel.filter_popup()
-	if shower != null:
-		boxes.append(shower)
+	var boxes: Array[Control] = [_panel, _panel.sort_popup(), _panel.filter_popup()]
 	return boxes
 
 
 func _place_panel() -> void:
-	if _panel == null:
-		return
 	_panel.size = NotificationPanel.PANEL_SIZE
 	_panel.position = Vector2(BELL_SIZE.x - NotificationPanel.PANEL_SIZE.x,
 		BELL_SIZE.y + PANEL_GAP)

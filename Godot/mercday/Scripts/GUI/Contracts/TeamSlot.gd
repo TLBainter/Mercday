@@ -19,6 +19,7 @@ signal sfx_hovered
 const DEFAULT_ROLE: String = "Support"
 const EMPTY_TEXT: String = "Click or drag a merc here"
 const REQUIRED_TEXT: String = "Required"
+const OPTIONAL_TEXT: String = "Optional"
 const HEADER_HEIGHT: int = 24
 const PORTRAIT_SIZE: int = 56
 const TRAIT_ROWS: int = 2
@@ -42,7 +43,6 @@ const BG_FILLED: Color = GuiColors.ROW_HOVER
 #How far the filled body fades while its ghost rides the cursor.
 const HELD_ALPHA: float = 0.45
 const REJECT_SECONDS: float = QuantityStepper.REJECT_SECONDS
-const SHAKE_STEPS: PackedFloat32Array = [-5.0, 5.0, -3.0, 3.0, 0.0]
 const REJECT_RING: Color = GuiColors.DANGER_HI
 const BG_REJECT: Color = GuiColors.DANGER_LO
 
@@ -74,6 +74,8 @@ const BG_REJECT: Color = GuiColors.DANGER_LO
 @onready var shared_a: TraitRow = $Rows/Body/Filled/Traits/Pad/List/SharedA
 @onready var shared_b: TraitRow = $Rows/Body/Filled/Traits/Pad/List/SharedB
 @onready var bevel: BevelEdges = $Rows/Head/Bevel
+
+enum Ring { REJECT, OVER, LEADER, REQUIRED, OPTIONAL, FILLED }
 
 @export var required: bool = false:
 	set(value):
@@ -176,14 +178,13 @@ func role_list() -> Array[String]:
 	return out
 
 
-func set_slot(index: int, caption: String) -> void:
+func set_slot(index: int, needed: bool) -> void:
 	slot = index
 	if not is_node_ready():
 		return
 	var leader: bool = index == 0
-	caption_label.text = caption
-	var tint: Color = LEADER_COLOR if caption == REQUIRED_TEXT else OPTIONAL_TEXT_COLOR
-	caption_label.add_theme_color_override("font_color", tint)
+	caption_label.text = REQUIRED_TEXT if needed else OPTIONAL_TEXT
+	caption_label.add_theme_color_override("font_color", LEADER_COLOR if needed else OPTIONAL_TEXT_COLOR)
 	caption_dot.visible = leader
 	caption_tag.visible = leader
 	leader_band.visible = leader
@@ -193,30 +194,30 @@ func set_slot(index: int, caption: String) -> void:
 	_apply_ring()
 
 
-#"reject", "over", "leader", "required", "optional" or "filled", in that order of precedence.
-func ring_state() -> String:
+#The Ring values in order of precedence.
+func ring_state() -> Ring:
 	if is_rejecting():
-		return "reject"
+		return Ring.REJECT
 	if drag_over:
-		return "over"
+		return Ring.OVER
 	if slot == 0:
-		return "leader"
+		return Ring.LEADER
 	if not is_filled():
-		return "required" if required else "optional"
-	return "filled"
+		return Ring.REQUIRED if required else Ring.OPTIONAL
+	return Ring.FILLED
 
 
 func ring_color() -> Color:
 	match ring_state():
-		"reject":
+		Ring.REJECT:
 			return REJECT_RING
-		"over":
+		Ring.OVER:
 			return OVER_COLOR
-		"leader":
+		Ring.LEADER:
 			return LEADER_COLOR
-		"required":
+		Ring.REQUIRED:
 			return REQUIRED_COLOR
-		"optional":
+		Ring.OPTIONAL:
 			return OPTIONAL_COLOR
 	return FILLED_COLOR
 
@@ -346,10 +347,8 @@ func _refresh() -> void:
 	portrait.pixel_size = PORTRAIT_SIZE
 	portrait.set_merc(view)
 	name_label.text = first_name(view.name)
-	tooltip_text = "%s\nLevel %d\n%s" % [view.name, view.level, view.tradition]
-	level_badge.level = view.level
-	level_badge.current_xp = 0
-	level_badge.next_level_xp = 1
+	tooltip_text = DispatchRosterItem.merc_tip(view)
+	level_badge.set_level_only(view.level)
 	tradition_module.tradition = view.tradition
 	stars.value = match_stars
 
@@ -381,11 +380,7 @@ func is_rejecting() -> bool:
 
 
 func shake_offset() -> float:
-	if not is_rejecting():
-		return 0.0
-	var done: float = 1.0 - _reject_left / REJECT_SECONDS
-	var index: int = clampi(int(done * SHAKE_STEPS.size()), 0, SHAKE_STEPS.size() - 1)
-	return SHAKE_STEPS[index]
+	return QuantityStepper.shake_at(_reject_left, REJECT_SECONDS, QuantityStepper.SHAKE_STEPS)
 
 
 func step_reject(seconds: float) -> void:
@@ -420,7 +415,7 @@ func _show_reject() -> void:
 
 
 func _draw() -> void:
-	if ring_state() != "optional":
+	if ring_state() != Ring.OPTIONAL:
 		return
 	var inset: float = float(RING_WIDTH) * 0.5
 	var rect := Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0)

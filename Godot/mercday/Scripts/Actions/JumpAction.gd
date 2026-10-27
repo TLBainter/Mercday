@@ -90,7 +90,7 @@ static func _fall_ok(merc: MercenaryData, drop: float, roof_landing: bool = fals
 		return true
 	if not roof_landing:
 		return false
-	return PathCost.fall_cost(int(floor(drop)), PathTargeter.fall_tolerance(merc)) >= 0
+	return PathCost.fall_cost(int(floor(drop)), merc.fall_tolerance()) >= 0
 
 
 #"" when walking there beats the leap; else "unreachable" or "shorter".
@@ -212,14 +212,7 @@ func _find_best_jump_target(merc: MercenaryData, ctx: Dictionary) -> Vector3i:
 	if enemies.is_empty():
 		return NO_JUMP
 
-	var nearest_enemy: MercenaryData = null
-	var nearest_dist := INF
-	for enemy: MercenaryData in enemies:
-		var epos := state.get_position(enemy)
-		var d := float(maxi(abs(merc_pos.x - epos.x), abs(merc_pos.y - epos.y)))
-		if d < nearest_dist:
-			nearest_dist = d
-			nearest_enemy = enemy
+	var nearest_enemy: MercenaryData = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)["merc"]
 	if nearest_enemy == null:
 		return NO_JUMP
 

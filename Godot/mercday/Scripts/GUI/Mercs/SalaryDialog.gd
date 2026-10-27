@@ -17,9 +17,6 @@ const LOCK_LINE: String = "Salary can only be changed while this merc is Availab
 const FIRE_TEXT: String = "Fire"
 const BOX_WIDTH: float = 520.0
 const DIM_ALPHA: float = 0.35
-#A wrapping label reports its height at its narrowest, so the box asks for a column of single
-#characters unless the label carries the width it wraps at.
-const WRAP_PAD: float = 60.0
 
 @export var hold_peak_rate: float = 100.0
 
@@ -156,7 +153,7 @@ func press_confirm() -> void:
 		close()
 		confirmed.emit(current, 0)
 		return
-	var _after: int = BenefitsManager.apply_salary(merc_uid, wanted)
+	BenefitsManager.apply_salary(merc_uid, wanted)
 	current = wanted
 	close()
 	confirmed.emit(wanted, shift)
@@ -207,9 +204,7 @@ func _refresh() -> void:
 	fire_link.tooltip_text = BenefitsManager.LOCK_TEXT if locked else ""
 	var seen: Dictionary = preview()
 	step_box.sub = String(seen.get("delta_text", ""))
-	var raw: Variant = seen.get("color", GuiColors.CREAM)
-	var tint: Color = raw
-	step_box.sub_color = tint
+	step_box.sub_color = seen.get("color", GuiColors.CREAM)
 	step_box.note = String(seen.get("was", ""))
 	var unlocked: bool = _live_opinion_unlocked()
 	faces_row.visible = unlocked

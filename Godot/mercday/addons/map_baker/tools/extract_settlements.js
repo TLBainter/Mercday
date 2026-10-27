@@ -1,9 +1,9 @@
 'use strict';
-//node addons/map_baker/tools/extract_settlements.js <handoff dir>
-//Writes settlement-sites.json, settlement_oracle.json and buildings.json (stage 4 contract C1).
+//node addons/map_baker/tools/extract_settlements.js <reference dir>
+//Writes settlement-sites.json, settlement_oracle.json and buildings.json.
 const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const HD = process.argv[2];
-if (!HD) { console.error('usage: node extract_settlements.js <handoff dir>'); process.exit(1); }
+if (!HD) { console.error('usage: node extract_settlements.js <reference dir>'); process.exit(1); }
 const ROOT = path.resolve(__dirname, '..', '..', '..'), REF = path.join(HD, 'reference_html');
 const SRC = f => path.join(ROOT, 'Art/Map/Source', f), BAKED = f => path.join(ROOT, 'Resources/Map/Baked', f);
 const FIX = f => path.join(ROOT, 'Scripts/Tests/Map/Fixtures', f);
@@ -122,7 +122,7 @@ const decodeIds = (img, list) => {
 	return id;
 };
 
-//labels: key index = region labels + nation labels + point index (MC:121-138)
+//labels: key index = region labels + nation labels + point index
 const nj = json(SRC('map-nations.json')), gj = json(SRC('map-region.json')), lj = json(SRC('map-label-points.json'));
 const nat = decodeIds(png(SRC('map-nations.png')), nj.nations), reg = decodeIds(png(SRC('map-region.png')), gj.regions);
 const seen = a => { const s = new Set(); for (let i = 0; i < a.length; i++) s.add(a[i]); return s; };
@@ -146,7 +146,7 @@ lj.points.forEach((p, k) => {
 		name: p.name || (POI_NAME[p.type] || p.type) + ' ' + cnt[p.type] });
 });
 
-//sites in generation order (authored, auto in label order, isles); D8 ids beside the JS seed ids
+//sites in generation order (authored, auto in label order, isles); d8 is the snake-case id Godot uses, id the JS seed id
 const authored = json(SRC('map-elements.json')).elements.filter(e => e.type === 'settlement');
 const sites = authored.map(e => ({ ...e, d8: e.id })), have = new Set(sites.map(s => s.name));
 for (const l of labs) {
@@ -161,7 +161,7 @@ for (const [nm, pp] of Object.entries(MS.ISLE_SITES)) {
 		style: par.style, name: nm, x: p[0], y: p[1], sub: true }));
 }
 
-//grid from the baked images (MC:532-545); lvl = block_level code + 4 so lvlMin matches the JS value 8
+//grid from the baked images; lvl = block_level code + 4 so lvlMin matches the JS value 8
 const img = n => {
 	const b = fs.readFileSync(BAKED(n + '.res')), k = Buffer.alloc(4); k.writeUInt32LE(N);
 	const j = b.indexOf(k, b.indexOf('data\0'));

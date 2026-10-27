@@ -2,7 +2,7 @@ extends Node
 
 #The Bazaar: the catalog the shop lists, the cart and the orders on their way. Rarity, delivery
 #speed and the unlock itself come from SubscriptionManager.entitlements(); nothing here branches
-#on a plan name. The catalog is generated placeholder stock until real items exist.
+#on a plan name. The catalog is generated from a fixed seed; no item table exists.
 
 signal cart_changed
 signal order_placed(order: OrderData)
@@ -59,7 +59,7 @@ const SORT_LABELS: Array[String] = ["Featured", "Price: Low to High", "Price: Hi
 const ORDER_FILTERS: Array[StringName] = [&"all", &"transit", &"delivered"]
 const NO_CUSTOM_PRICE := Vector2i(-1, -1)
 
-#PLACEHOLDER: every figure of the generated catalog. Real stock replaces this block whole.
+#Every figure of the generated catalog; untuned.
 const CATALOG_SEED := 77
 const FIRST_ORDER_ID := 1001
 const ITEMS_PER_SUBTYPE := 5
@@ -413,8 +413,11 @@ func _subtypes_of(department: String) -> Array[String]:
 
 
 func _dept_is(dept: Dictionary, value: String) -> bool:
-	return str(dept["key"]).to_lower() == value.to_lower() \
-		or str(dept["name"]).to_lower() == value.to_lower()
+	return _key_or_name_is(str(dept["key"]), str(dept["name"]), value)
+
+
+static func _key_or_name_is(key: String, name: String, want: String) -> bool:
+	return key.to_lower() == want.to_lower() or name.to_lower() == want.to_lower()
 
 
 func _matches(found: BazaarItemData, q: Dictionary, cap: bool) -> bool:
@@ -434,8 +437,7 @@ func _dept_ok(found: BazaarItemData, q: Dictionary) -> bool:
 	var want: String = str(q.get("department", ""))
 	if want == "":
 		return true
-	return found.department.to_lower() == want.to_lower() \
-		or found.department_label.to_lower() == want.to_lower()
+	return _key_or_name_is(found.department, found.department_label, want)
 
 
 func _sub_ok(found: BazaarItemData, q: Dictionary) -> bool:

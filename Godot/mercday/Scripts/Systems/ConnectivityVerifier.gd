@@ -1,30 +1,15 @@
 class_name ConnectivityVerifier
 
 static func spawns_connected(area: BattlefieldArea) -> bool:
-	var visited: Dictionary = {}
-	var queue: Array[Vector2i] = []
+	var seeds: Array[Vector2i] = []
 	for seed_cell: Vector2i in area.spawn_zone_a.keys():
-		if not area.is_obstacle(seed_cell) and not visited.has(seed_cell) \
-				and _spawn_cell_has_exit(area, seed_cell, PathCost.DIRS8):
-			visited[seed_cell] = true
-			queue.append(seed_cell)
-	while not queue.is_empty():
-		var curr: Vector2i = queue.pop_front()
-		if area.spawn_zone_b.has(curr):
-			return true
-		for d: Vector2i in PathCost.DIRS8:
-			var nxt: Vector2i = curr + d
-			if not area.in_bounds(nxt):
-				continue
-			if visited.has(nxt):
-				continue
-			if not _spawn_step_ok(area, curr, nxt):
-				continue
-			if not area.spawn_zone_b.has(nxt) and not _spawn_cell_has_exit(area, nxt, PathCost.DIRS8):
-				continue
-			visited[nxt] = true
-			queue.append(nxt)
-	return false
+		if not area.is_obstacle(seed_cell) and _spawn_cell_has_exit(area, seed_cell, PathCost.DIRS8):
+			seeds.append(seed_cell)
+	var step_ok := func(curr: Vector2i, nxt: Vector2i) -> bool:
+		return _spawn_step_ok(area, curr, nxt) \
+			and (area.spawn_zone_b.has(nxt) or _spawn_cell_has_exit(area, nxt, PathCost.DIRS8))
+	var in_b := func(cell: Vector2i) -> bool: return area.spawn_zone_b.has(cell)
+	return _flood(area, seeds, step_ok, PathCost.DIRS8, in_b).keys().any(in_b)
 
 
 static func carve_corridor(area: BattlefieldArea) -> void:
@@ -67,13 +52,7 @@ static func remove_pockets(area: BattlefieldArea) -> void:
 	for pc: Vector2i in pockets:
 		if reachable.has(pc):
 			continue
-		var best := Vector2i(-1, -1)
-		var best_d := 9999
-		for rc: Vector2i in reachable.keys():
-			var cheby: int = maxi(absi(pc.x - rc.x), absi(pc.y - rc.y))
-			if cheby < best_d:
-				best_d = cheby
-				best = rc
+		var best: Vector2i = _nearest(reachable, pc)
 		if best == Vector2i(-1, -1):
 			continue
 		for step: Vector2i in _walk(best, pc):
@@ -114,8 +93,10 @@ static func _spawn_cell_has_exit(area: BattlefieldArea, cell: Vector2i, dirs: Ar
 	return false
 
 
-#Breadth-first flood over PathCost.DIRS8 from the seeds; step_ok(from, to) admits a step. Keys keep the visit order.
-static func _flood(area: BattlefieldArea, seeds: Array[Vector2i], step_ok: Callable) -> Dictionary:
+#Breadth-first flood over dirs from the seeds; step_ok(from, to) admits a step. Keys keep the visit order.
+#A valid stop(cell) ends the flood at the first visited cell it accepts.
+static func _flood(area: BattlefieldArea, seeds: Array[Vector2i], step_ok: Callable,
+		dirs: Array[Vector2i] = PathCost.DIRS8, stop: Callable = Callable()) -> Dictionary:
 	var reached: Dictionary = {}
 	var queue: Array[Vector2i] = []
 	for s: Vector2i in seeds:
@@ -126,7 +107,9 @@ static func _flood(area: BattlefieldArea, seeds: Array[Vector2i], step_ok: Calla
 	while qi < queue.size():
 		var curr: Vector2i = queue[qi]
 		qi += 1
-		for d: Vector2i in PathCost.DIRS8:
+		if stop.is_valid() and bool(stop.call(curr)):
+			break
+		for d: Vector2i in dirs:
 			var nxt: Vector2i = curr + d
 			if not area.in_bounds(nxt) or reached.has(nxt):
 				continue
@@ -299,12 +282,14 @@ static func verify_spawn_approaches(area: BattlefieldArea) -> void:
 					continue
 				if area.jagged_cells.has(nb):
 					continue
-				for rc: Vector2i in reachable.keys():
-					var cheby := maxi(absi(nb.x - rc.x), absi(nb.y - rc.y))
-					if cheby < best_dist:
-						best_dist = cheby
-						best_nb = nb
-						best_rc = rc
+				var rc: Vector2i = _nearest(reachable, nb)
+				if rc == Vector2i(-1, -1):
+					continue
+				var cheby := maxi(absi(nb.x - rc.x), absi(nb.y - rc.y))
+				if cheby < best_dist:
+					best_dist = cheby
+					best_nb = nb
+					best_rc = rc
 			if best_rc == Vector2i(-1, -1):
 				continue
 			var carve_h: float = area.terrain_heights.get(best_rc, 0.0)
@@ -318,14 +303,21 @@ static func verify_spawn_approaches(area: BattlefieldArea) -> void:
 	area.generation_log.append("Spawn approach check: %d cell(s) carved" % total_carved)
 
 
+#Reachable cell nearest to from, counting diagonals as one step; first found on ties, (-1,-1) when none.
+static func _nearest(reachable: Dictionary, from: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := 9999
+	for rc: Vector2i in reachable.keys():
+		var cheby: int = maxi(absi(from.x - rc.x), absi(from.y - rc.y))
+		if cheby < best_d:
+			best_d = cheby
+			best = rc
+	return best
+
+
 #Clears one cell: obstacle map entry, obstacle array entries and building interior flag.
 static func _erase_cell(area: BattlefieldArea, pos: Vector2i) -> void:
-	area._obs_map.erase(pos)
-	var idx: int = area.obstacles.size() - 1
-	while idx >= 0:
-		if (area.obstacles[idx]["pos"] as Vector2i) == pos:
-			area.obstacles.remove_at(idx)
-		idx -= 1
+	area.clear_cell(pos)
 	area.building_interiors.erase(pos)
 
 

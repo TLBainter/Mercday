@@ -1,7 +1,7 @@
 class_name MercdaveUiTests
 
 #MercDave HUD overlay: the bottom-bar tab (size, badge, pressed, hover face), the BottomBar fit and
-#MercdaveFace (Stage 2), then the overlay layer cases (Stage 3). Run with the mercdave-ui-tests flag.
+#MercdaveFace, then the overlay layer cases. Run with the mercdave-ui-tests flag.
 
 const BAR_SCENE: String = "res://Scenes/GUI/HUD/BottomBar.tscn"
 const SHADER_PATH: String = "res://Scenes/GUI/Mercdave/DevilNoise.gdshader"
@@ -146,7 +146,7 @@ static func _case_hover(res: Dictionary, host: Node, tab: MercdaveTab) -> void:
 		"on %s id %s level %d" % [on, on_id, tab.face.level()])
 
 
-#Geometric so it still holds after Calendar C3 widens TimeMenu.
+#Geometric so it holds at any TimeMenu width.
 static func _case_bar_fit(res: Dictionary, host: Node, bar: BottomBar, tab: MercdaveTab) -> void:
 	var row: HBoxContainer = tab.get_parent() as HBoxContainer
 	var inset: PanelContainer = bar.inset()

@@ -33,10 +33,7 @@ const PRESSURE_PER_ENEMY := 0.2
 const SELF_RISK := 0.3
 const NO_ODDS := 99.0
 const NO_ROUNDS := 99.0
-const ROUTE_RADIUS := 8
 const SHELTER_THREAT := 3
-const SHELTER_SIGHT := 12
-const HIDE_SCAN := 80
 
 const POSTURE_FIGHT := "fight"
 const POSTURE_FALL_BACK := "fall_back"      #fighting withdrawal
@@ -125,113 +122,8 @@ static func hp_frac(merc: MercenaryData) -> float:
 	return float(maxi(0, merc.current_hp)) / maxf(1.0, float(merc.stats.get("maximum_hit_points", 0)))
 
 
-static func enemy_near(cell: Vector3i, state: BattleState, r: int) -> int:
-	var n: int = 0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
-		if BattleState._is_alive(e) and RescueGrid.near(state.pos3(e), cell, r):
-			n += 1
-	return n
-
-
-#Walk steps from a cell to the exit, -1 when the map never reached it.
-static func exit_steps(state: BattleState, cell: Vector3i) -> int:
-	return int((state.rescue.get("exit_dist", {}) as Dictionary).get(cell, -1))
-
-
-static func _gate_steps(state: BattleState, cell: Vector3i) -> int:
-	return int((state.rescue.get("gate_dist", {}) as Dictionary).get(cell, -1))
-
-
 static func _pct(v: float) -> int:
 	return int(roundf(v * 100.0))
-
-
-static func enemy_adjacent(merc: MercenaryData, state: BattleState) -> bool:
-	return adjacent_enemies(merc, state) > 0
-
-
-static func adjacent_enemies(merc: MercenaryData, state: BattleState) -> int:
-	var own: Vector3i = state.pos3(merc)
-	var n: int = 0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
-		if BattleState._is_alive(e) and RescueGrid.is_adjacent(state.pos3(e), own):
-			n += 1
-	return n
-
-
-#True when no living enemy stands within ROUTE_RADIUS of the merc or of any cell on its walk to the goal.
-static func route_safe(merc: MercenaryData, state: BattleState, goal: Vector3i) -> bool:
-	if merc == null or goal == PathTargeter.NO_CELL:
-		return false
-	var own: Vector3i = state.pos3(merc)
-	if enemy_near(own, state, ROUTE_RADIUS) > 0:
-		return false
-	if own == goal:
-		return true
-	var path: Array[Vector3i] = ReachCache.walk_path_for(merc, state, own, goal)
-	if path.is_empty():
-		return false
-	for cell: Vector3i in path:
-		if enemy_near(cell, state, ROUTE_RADIUS) > 0:
-			return false
-	return true
-
-
-#True when a living enemy stands beside the cell or sees it from within SHELTER_SIGHT.
-static func threatened(state: BattleState, merc: MercenaryData, cell: Vector3i) -> bool:
-	if enemy_near(cell, state, 1) > 0:
-		return true
-	for key: Variant in RescueGrid.cell_seers(state, cell, merc).keys():
-		var e: MercenaryData = key as MercenaryData
-		if e != null and RescueGrid.spread(state.pos3(e), cell) <= SHELTER_SIGHT:
-			return true
-	return false
-
-
-#Nearest walkable free cell no enemy threatens; NO_CELL when the scan finds none.
-static func hide_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
-	var reach: Dictionary = ReachCache.reachable_for(merc, state)
-	#Packed as (cost, floor, x, y) so the plain sort ranks by walk cost and settles ties the same every run.
-	var order: Array[Vector4i] = []
-	for key: Variant in reach.keys():
-		var cell: Vector3i = key as Vector3i
-		var cost: int = int(reach[key])
-		if cost > 0 and cost < PathTargeter.JUMP_COST_OFFSET:
-			order.append(Vector4i(cost, cell.z, cell.x, cell.y))
-	order.sort()
-	var scanned: int = 0
-	for packed: Vector4i in order:
-		if scanned >= HIDE_SCAN:
-			break
-		var cell := Vector3i(packed.z, packed.w, packed.y)
-		if not RescueGrid.cell_free(state.battlefield, state, cell, merc):
-			continue
-		scanned += 1
-		if not threatened(state, merc, cell):
-			return cell
-	return PathTargeter.NO_CELL
-
-
-#Free cell inside the prison cell when the walk there is safe; NO_CELL otherwise or when already inside.
-static func _cell_refuge(merc: MercenaryData, state: BattleState, safe_cell: bool = false) -> Vector3i:
-	var rescue: Dictionary = state.rescue
-	var rect: Rect2i = rescue["cell_rect"] as Rect2i
-	var f: int = int(rescue["cell_floor"])
-	var own: Vector3i = state.pos3(merc)
-	if own.z == f and rect.has_point(Vector2i(own.x, own.y)):
-		return PathTargeter.NO_CELL
-	var best: Vector3i = PathTargeter.NO_CELL
-	var best_dist: int = 1 << 24
-	for cell: Vector3i in RescueGrid.free_cells(state.battlefield, state, rect, f, merc):
-		var dist: int = RescueGrid.spread(own, cell)
-		if dist < best_dist:
-			best_dist = dist
-			best = cell
-	if best == PathTargeter.NO_CELL or not route_safe(merc, state, best):
-		return PathTargeter.NO_CELL
-	if not safe_cell and threatened(state, merc, best):
-		return PathTargeter.NO_CELL
-	return best
 
 
 #True when the captive holds a real weapon it can use now.
@@ -256,7 +148,7 @@ static func party_leaving(state: BattleState) -> bool:
 
 
 static func captive_rule(state: BattleState) -> int:
-	return int(state.rescue.get("captive_rule", 0))
+	return int(state.rescue["captive_rule"])
 
 
 #How badly the party wants the captive in the fight: 0 while winning, 1 once the odds are dire.
@@ -299,7 +191,7 @@ static func pick_first(merc: MercenaryData, state: BattleState) -> bool:
 		return true
 	if melee_rule == MELEE_PICK:
 		return true
-	var adjacent: int = adjacent_enemies(merc, state)
+	var adjacent: int = RescueGrid.adjacent_enemies(merc, state)
 	if melee_rule == MELEE_FIGHT:
 		return adjacent == 0
 	var gate_obs: Dictionary = state.rescue["gate_obs"] as Dictionary
@@ -377,6 +269,7 @@ static func evaluate_gate(state: BattleState, lines: Array[String]) -> void:
 	if go:
 		rescue["go_count"] = int(rescue["go_count"]) + 1
 		rescue["escort"] = _choose_escort(state)
+		RescueSystem.credit_role(state, "escort", rescue["escort"] as MercenaryData)
 	else:
 		rescue["stay_count"] = int(rescue["stay_count"]) + 1
 		rescue["escort"] = null
@@ -424,7 +317,7 @@ static func _captive_share(state: BattleState) -> float:
 
 static func _weapon_in_chest(state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
-	if bool(rescue.get("chest_given_up", false)):
+	if bool(rescue["chest_given_up"]):
 		return false
 	var chest_obs: Dictionary = rescue["chest_obs"] as Dictionary
 	if chest_obs.is_empty():
@@ -434,7 +327,7 @@ static func _weapon_in_chest(state: BattleState) -> bool:
 
 #Rounds the picker spends walking and picking, weighed by the share of the party it is.
 static func _gate_cost(lead: MercenaryData, state: BattleState, gate_obs: Dictionary) -> float:
-	var steps: int = _gate_steps(state, state.pos3(lead))
+	var steps: int = RescueGrid.gate_steps(state, state.pos3(lead))
 	var walk_rounds: float = NO_ROUNDS
 	if steps >= 0:
 		var per_round: int = maxi(1, PaceBudget.pace_per_move(lead) * RescueSystem.MOVES_PER_TURN)
@@ -452,13 +345,13 @@ static func _gate_danger(state: BattleState) -> float:
 	for m: MercenaryData in party(state):
 		if RescueGrid.near(state.pos3(m), gate_cell, GATE_RADIUS):
 			friends += 1
-	return RescueTune.tuned("danger_per_enemy") * float(maxi(0, enemy_near(gate_cell, state, GATE_RADIUS) - friends))
+	return RescueTune.tuned("danger_per_enemy") * float(maxi(0, RescueGrid.enemy_near(gate_cell, state, GATE_RADIUS) - friends))
 
 
 #The merc told off to attend the picker, dropped once it dies, leaves or the cell opens.
 static func escort(state: BattleState) -> MercenaryData:
 	var rescue: Dictionary = state.rescue
-	var m: MercenaryData = rescue.get("escort", null) as MercenaryData
+	var m: MercenaryData = rescue["escort"] as MercenaryData
 	if m == null:
 		return null
 	if bool(rescue["freed"]) or not BattleState._is_alive(m):
@@ -488,13 +381,13 @@ static func _choose_escort(state: BattleState) -> MercenaryData:
 #An escort is warranted when enemies stand near the gate or anywhere along the picker's route.
 static func _escort_warranted(lead: MercenaryData, state: BattleState) -> bool:
 	var gate_cell: Vector3i = state.rescue["gate_cell"] as Vector3i
-	if gate_cell != PathTargeter.NO_CELL and enemy_near(gate_cell, state, ESCORT_RADIUS) > 0:
+	if gate_cell != PathTargeter.NO_CELL and RescueGrid.enemy_near(gate_cell, state, ESCORT_RADIUS) > 0:
 		return true
 	var approach: Vector3i = RescueGrid.approach_cell(lead, state)
 	if approach == PathTargeter.NO_CELL:
 		return false
 	for cell: Vector3i in ReachCache.walk_path_for(lead, state, state.pos3(lead), approach):
-		if enemy_near(cell, state, ESCORT_RADIUS) > 0:
+		if RescueGrid.enemy_near(cell, state, ESCORT_RADIUS) > 0:
 			return true
 	return false
 
@@ -502,7 +395,7 @@ static func _escort_warranted(lead: MercenaryData, state: BattleState) -> bool:
 static func posture_of(state: BattleState, merc: MercenaryData) -> String:
 	if not RescueSystem.is_active(state):
 		return POSTURE_FIGHT
-	return str((state.rescue.get("postures", {}) as Dictionary).get(merc, POSTURE_FIGHT))
+	return str((state.rescue["postures"] as Dictionary).get(merc, POSTURE_FIGHT))
 
 
 static func set_posture(merc: MercenaryData, state: BattleState, lines: Array[String]) -> String:
@@ -559,10 +452,10 @@ static func _party_posture(merc: MercenaryData, state: BattleState, ph: String, 
 		#The exit is one cell; a merc already standing on it walks out rather than hold it shut.
 		if own == (state.rescue["exit_cell"] as Vector3i):
 			return {"posture": POSTURE_WITHDRAW, "rule": RULE_EXIT_RACE}
-		if enemy_near(own, state, NEAR_ENEMY) > 0 or enemy_near(state.pos3(captive), state, NEAR_ENEMY) > 0:
+		if RescueGrid.enemy_near(own, state, NEAR_ENEMY) > 0 or RescueGrid.enemy_near(state.pos3(captive), state, NEAR_ENEMY) > 0:
 			return {"posture": POSTURE_FIGHT, "rule": RULE_EXIT_RACE}
 		return {"posture": POSTURE_HOLD, "rule": RULE_EXIT_RACE}
-	if enemy_near(own, state, NEAR_ENEMY) == 0:
+	if RescueGrid.enemy_near(own, state, NEAR_ENEMY) == 0:
 		return {"posture": POSTURE_WITHDRAW, "rule": RULE_NO_ENEMY_NEAR}
 	if o >= WINNING_ODDS:
 		return {"posture": POSTURE_FIGHT, "rule": RULE_WINNING}
@@ -581,8 +474,8 @@ static func _captive_sheltering(state: BattleState) -> bool:
 
 
 static func _nearer_exit(state: BattleState, merc: MercenaryData, captive: MercenaryData) -> bool:
-	var mine: int = exit_steps(state, state.pos3(merc))
-	var theirs: int = exit_steps(state, state.pos3(captive))
+	var mine: int = RescueGrid.exit_steps(state, state.pos3(merc))
+	var theirs: int = RescueGrid.exit_steps(state, state.pos3(captive))
 	return mine >= 0 and theirs >= 0 and mine < theirs
 
 
@@ -594,13 +487,13 @@ static func _captive_posture(merc: MercenaryData, state: BattleState) -> Diction
 	var rescue: Dictionary = state.rescue
 	var own: Vector3i = state.pos3(merc)
 	var exit_cell: Vector3i = rescue["exit_cell"] as Vector3i
-	if route_safe(merc, state, exit_cell):
+	if RescueGrid.route_safe(merc, state, exit_cell):
 		return {"posture": POSTURE_WITHDRAW, "rule": RULE_WALK_OUT}
 	if RescueSystem.needs(state) > 0:
 		if gear_worth(state):
 			var chest_cell: Vector3i = rescue["chest_cell"] as Vector3i
 			if RescueGrid.is_adjacent(own, chest_cell) \
-					or route_safe(merc, state, RescueGrid.adjacent_free_cell(state, chest_cell, merc)):
+					or RescueGrid.route_safe(merc, state, RescueGrid.adjacent_free_cell(state, chest_cell, merc)):
 				return {"posture": POSTURE_FIGHT, "rule": RULE_CHEST_RUN}
 		else:
 			rescue["chest_given_up"] = true
@@ -608,21 +501,21 @@ static func _captive_posture(merc: MercenaryData, state: BattleState) -> Diction
 		return {"posture": POSTURE_WITHDRAW, "rule": RULE_PARTY_LEAVING}
 	if RescueSystem.shelters(state, merc):
 		return {"posture": POSTURE_HOLD, "rule": RULE_SHELTER}
-	if not bool(rescue.get("captive_acted", false)):
-		var safe: Vector3i = _cell_refuge(merc, state, true)
+	if not bool(rescue["captive_acted"]):
+		var safe: Vector3i = RescueGrid.cell_refuge(merc, state, true)
 		if safe != PathTargeter.NO_CELL:
 			rescue["hide_goal"] = safe
 			return {"posture": POSTURE_HIDE, "rule": RULE_REFUGE}
 	if captive_armed(state):
-		if enemy_near(own, state, NEAR_ENEMY) > 0:
+		if RescueGrid.enemy_near(own, state, NEAR_ENEMY) > 0:
 			return {"posture": POSTURE_FALL_BACK, "rule": RULE_CAPTIVE_FALL_BACK}
 	elif not shelter_los:
-		if enemy_near(own, state, SHELTER_THREAT) > 0:
+		if RescueGrid.enemy_near(own, state, SHELTER_THREAT) > 0:
 			return {"posture": POSTURE_WITHDRAW, "rule": RULE_HIDE_SIGHT}
-	elif threatened(state, merc, own):
+	elif RescueGrid.threatened(state, merc, own):
 		return _hide_posture(merc, state)
 	if shelter_los:
-		var refuge: Vector3i = _cell_refuge(merc, state)
+		var refuge: Vector3i = RescueGrid.cell_refuge(merc, state)
 		if refuge != PathTargeter.NO_CELL:
 			rescue["hide_goal"] = refuge
 			return {"posture": POSTURE_HIDE, "rule": RULE_REFUGE}
@@ -632,7 +525,7 @@ static func _captive_posture(merc: MercenaryData, state: BattleState) -> Diction
 #An unarmed captive in enemy sight breaks the sight line, else closes on an ally, else runs for the exit.
 static func _hide_posture(merc: MercenaryData, state: BattleState) -> Dictionary:
 	var rescue: Dictionary = state.rescue
-	var goal: Vector3i = hide_cell(merc, state)
+	var goal: Vector3i = RescueGrid.hide_cell(merc, state)
 	if goal == PathTargeter.NO_CELL:
 		var own: Vector3i = state.pos3(merc)
 		var best_dist: int = 1 << 24
@@ -665,7 +558,7 @@ static func _captive_posture_plain(merc: MercenaryData, state: BattleState) -> D
 #True while the chest is reachable and the detour costs the captive less than it buys.
 static func gear_worth(state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
-	if bool(rescue.get("chest_given_up", false)):
+	if bool(rescue["chest_given_up"]):
 		return false
 	var captive: MercenaryData = rescue["captive"] as MercenaryData
 	var chest_cell: Vector3i = rescue["chest_cell"] as Vector3i
@@ -694,7 +587,7 @@ static func gate_run_due(merc: MercenaryData, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	if not fighting(state) or not bool(rescue["gate_go"]) or phase(state) != PHASE_CAGED:
 		return false
-	if merc != RescueSystem.picker(state) or enemy_adjacent(merc, state):
+	if merc != RescueSystem.picker(state) or RescueGrid.adjacent_enemies(merc, state) > 0:
 		return false
 	var target: Vector3i = RescueSystem.free_target_cell(state)
 	if target == PathTargeter.NO_CELL or RescueGrid.is_adjacent(state.pos3(merc), target):
@@ -724,7 +617,7 @@ static func may_leave(merc: MercenaryData, state: BattleState) -> bool:
 	if merc == (rescue["captive"] as MercenaryData):
 		return bool(rescue["freed"])
 	if not fighting(state):
-		return bool(rescue["freed"]) or bool(rescue.get("aborted", false))
+		return bool(rescue["freed"]) or bool(rescue["aborted"])
 	if not withdraw_enabled:
 		return false
 	return posture_of(state, merc) == POSTURE_WITHDRAW or phase(state) == PHASE_DONE \

@@ -1,5 +1,5 @@
 class_name MainMenuToggle extends Node
-#Owns main menu visibility: ESC with no frame open toggles the grid; MenuToggleButton calls it in stage 9.
+#Owns main menu visibility: ESC with no frame open toggles the grid; MenuToggleButton drives set_menu_visible.
 
 signal toggled(menu_visible: bool)
 

@@ -63,10 +63,11 @@ static func _trial(seed_value: int, types: Array[String]) -> Dictionary:
 	var contract: ContractData = ContractGenerator.generate(type_name)
 	if contract == null:
 		return {}
+	MishapRoller.roll_for_team(contract, team)
 	var predicted: int = OddsEstimator.for_contract(contract, team)
 	var contract_run: ContractRun = await ContractManager.run(contract, team, Callable())
-	return {"predicted": predicted, "verdict": contract_run.verdict, "type": type_name,
-		"size": size, "level": level}
+	MishapTally.settle(contract_run.mishap_fired, contract_run.verdict == BoardEntry.STATUS_SUCCEEDED, team)
+	return {"predicted": predicted, "verdict": contract_run.verdict}
 
 
 static func _print_table(rows: Array[Dictionary], n: int, base: int, brier: float, ms: int) -> void:

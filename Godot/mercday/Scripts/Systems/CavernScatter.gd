@@ -1,6 +1,5 @@
 class_name CavernScatter
 
-const EPS := 0.000001
 const CHAMBER_PER_OBJECT := 10
 const WIDE_TUNNEL_PER_OBJECT := 6
 const NARROW_TUNNEL_PER_OBJECT := 8
@@ -142,7 +141,7 @@ static func _block_free(field: BattlefieldArea, anchor: Vector2i, span: int, nee
 			var cell := Vector2i(anchor.x + dx, anchor.y + dy)
 			if not _usable(field, cell, protected):
 				return false
-			if field.clearance(cell) < need - EPS:
+			if field.clearance(cell) < need - CavernGenerator.EPS:
 				return false
 	return true
 
@@ -150,7 +149,7 @@ static func _block_free(field: BattlefieldArea, anchor: Vector2i, span: int, nee
 static func _free_cell(field: BattlefieldArea, pool: Array, protected: Dictionary, need: float) -> Vector2i:
 	var free: Array[Vector2i] = []
 	for cell: Vector2i in pool:
-		if _usable(field, cell, protected) and field.clearance(cell) >= need - EPS:
+		if _usable(field, cell, protected) and field.clearance(cell) >= need - CavernGenerator.EPS:
 			free.append(cell)
 	if free.is_empty():
 		return Vector2i(-1, -1)

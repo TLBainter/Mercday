@@ -31,7 +31,7 @@ static func resolve_fall(merc: MercenaryData, fall_distance: int, state: BattleS
 				continue
 			var fall_ep := CombatApplicator.state_ep_cost(merc, action.ep_cost, "reaction")
 			if fall_ep >= 0 and ExcessPool.available_ep(merc) >= fall_ep \
-					and action.decision.evaluate(merc, _fall_ctx(merc, fall_distance, state)) >= action.decision.threshold:
+					and action.decision.passes(merc, _fall_ctx(merc, fall_distance, state)):
 				ExcessPool.pay_ep(merc, fall_ep)
 				damage = do_break_fall(merc, fall_distance, state, lines)
 				break_fall_attempted = true
@@ -122,9 +122,7 @@ static func fall_from_wall(merc: MercenaryData, state: BattleState) -> Array[Str
 	#A down climber holds the height still under it, not the paces it has covered.
 	if cd.get("down", false):
 		fall_h = int(cd.get("target_h", 0)) - fall_h
-	state.clear_climbing(merc)
-	StateCascade.remove_state(merc, ConstStates.CLIMBING)
-	state.set_height(merc, 0)
+	ClimbExecutor.end_climb(merc, state)
 	if fall_h > 0:
 		lines.append_array(resolve_fall(merc, fall_h, state))
 	return lines

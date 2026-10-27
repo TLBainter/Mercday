@@ -166,6 +166,29 @@ func hp_ratio() -> float:
 	return float(current_hp) / maxf(1.0, float(stats.get("maximum_hit_points", 1)))
 
 
+#Whether a merc moves as a flyer this turn.
+func is_flying() -> bool:
+	return int(stats.get("fly", 0)) > 0 and not StateEffects.is_blocked(self, "ability:fly")
+
+
+#Fall risk this mover accepts: hp share plus the better of parkour and tolerance, clamped.
+func fall_tolerance() -> float:
+	var hp_share := clampf(float(current_hp) / float(maxi(1, int(stats.get("maximum_hit_points", 1)))), 0.1, 1.0)
+	var break_fall := maxf(
+		clampf(float(stats.get("parkour", 0.0)) / 100.0, 0.0, 1.0),
+		clampf(float(stats.get("tolerance", 0.0)) / 100.0, 0.0, 1.0))
+	return clampf(hp_share + break_fall, 0.2, 2.0)
+
+
+const POOL_KEYS: Array[String] = ["hp", "ep", "mp"]
+const POOL_MAX_STATS: Array[String] = ["maximum_hit_points", "maximum_endurance_points", "maximum_magic_points"]
+
+
+#The current pools in POOL_KEYS order.
+func pools() -> Array:
+	return [current_hp, current_ep, current_mp]
+
+
 #Salary and bonus withheld while the merc was away; nothing pays it out yet.
 func back_owed() -> int:
 	return backpay + bonus_owed
@@ -188,3 +211,8 @@ static func has_reserve_ammo(merc: MercenaryData) -> bool:
 		if int(v) > 0:
 			return true
 	return false
+
+
+#True when the merc carries rounds of the type the weapon is loaded with.
+static func has_loaded_type_reserve(merc: MercenaryData) -> bool:
+	return merc.ammo_loaded_type != "" and int(merc.ammo_inventory.get(merc.ammo_loaded_type, 0)) > 0

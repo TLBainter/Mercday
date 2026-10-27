@@ -35,6 +35,8 @@ static func _rec(merc: MercenaryData) -> Dictionary:
 			"taken_max": 0,
 			"taken_types": {},
 			"inflicted": {},
+			"kills": 0,
+			"battle_xp": 0,
 		}
 	return _data[merc.merc_uid] as Dictionary
 
@@ -133,6 +135,35 @@ static func record_inflicted(source: MercenaryData, state_name: String) -> void:
 static func inflicted_count(source: MercenaryData, state_name: String) -> int:
 	var by_state: Dictionary = _field(source, "inflicted", {})
 	return int(by_state.get(StateTokens.normalize_token(state_name), 0))
+
+
+static func inflicted_total(source: MercenaryData) -> int:
+	var total := 0
+	for count: Variant in (_field(source, "inflicted", {}) as Dictionary).values():
+		total += int(count)
+	return total
+
+
+static func record_kill(killer: MercenaryData) -> void:
+	var rec := _rec(killer)
+	if rec.is_empty():
+		return
+	rec["kills"] = int(rec["kills"]) + 1
+
+
+static func kill_count(merc: MercenaryData) -> int:
+	return int(_field(merc, "kills", 0))
+
+
+static func record_battle_xp(merc: MercenaryData, amount: int) -> void:
+	var rec := _rec(merc)
+	if rec.is_empty() or amount <= 0:
+		return
+	rec["battle_xp"] = int(rec["battle_xp"]) + amount
+
+
+static func battle_xp(merc: MercenaryData) -> int:
+	return int(_field(merc, "battle_xp", 0))
 
 
 #Checks rolled by anyone without a campaign identity land on the contract target instead.

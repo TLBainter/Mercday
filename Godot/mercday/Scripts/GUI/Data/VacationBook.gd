@@ -1,6 +1,6 @@
 class_name VacationBook extends RefCounted
 
-#Every vacation, mailed or not (Mail plan 3.5). BenefitsManager holds the one book and MailCenter mails its signals.
+#Every vacation, mailed or not. BenefitsManager holds the one book and MailCenter mails its signals.
 
 signal requested(req: VacationRequest)
 signal reminder_due(req: VacationRequest)
@@ -11,10 +11,12 @@ signal changed
 const REMIND_MIN := 7
 const REMIND_MAX := 14
 const LOCKOUT_KIND := RestSystem.KIND_VACATION
+#A call-off on a held row at or after 08:00 moves its first vacation day to the next day.
+const LATE_CALL_OFF_MINUTE := 480
 
 var rows: Array[VacationRequest] = []
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var furlough_lines: Array[String] = []  #step 0 Furlough lines; GameState.process_until drains them as a roster change
+var furlough_lines: Array[String] = []  #Furlough lines; GameState.process_until drains them as a roster change
 
 
 func clear() -> void:
@@ -23,10 +25,11 @@ func clear() -> void:
 
 
 #VacationDays.book_row raises requested through here.
-func _announce(req: VacationRequest) -> void:
+func announce(req: VacationRequest) -> void:
 	requested.emit(req)
 
 
+#Every vacation the calendar draws: PENDING, APPROVED and TAKEN rows overlapping the range.
 func spans(from_day: int, to_day: int) -> Array[VacationRequest]:
 	var out: Array[VacationRequest] = []
 	for req: VacationRequest in rows:
@@ -62,8 +65,7 @@ func can_book(uid: int, start: int, days: int) -> bool:
 func wish_cap(uid: int, today: int) -> int:
 	var gap: int = BenefitsManager.policy().gap_days()
 	for req: VacationRequest in rows:
-		var open: bool = req.state == VacationRequest.State.PENDING or req.state == VacationRequest.State.APPROVED
-		if req.merc_uid == uid and (open or (req.state == VacationRequest.State.TAKEN and today <= req.end_day() + gap)):
+		if req.merc_uid == uid and (req.is_open() or (req.state == VacationRequest.State.TAKEN and today <= req.end_day() + gap)):
 			return 0
 	return mini(free_days(uid), BenefitsManager.policy().max_len_days())
 
@@ -87,13 +89,14 @@ func shift(req: VacationRequest, n: int, state: int = VacationRequest.State.APPR
 
 
 #Closes a row as REJECTED (lapsed) or CANCELLED (busy on its start day); the start-day pass calls it.
-func _close(req: VacationRequest, state: int) -> void:
+func close(req: VacationRequest, state: int) -> void:
 	req.state = state
 	(rejected if state == VacationRequest.State.REJECTED else cancelled).emit(req)
 	changed.emit()
 
 
-#One new day: steps 0, 0b and 1-4 of plan 3.5 with the approval-off auto-approve after the start; returns the counted uids.
+#One new day: furloughs, rows of gone mercs closed, the day count, the start-day pass, then the
+#auto-approve while approval is off and the reminders; returns the counted uids.
 func day_passed(day: int) -> Array[int]:
 	var staff: Array[MercenaryData] = VacationDays.employed()
 	for merc: MercenaryData in staff:
@@ -117,16 +120,34 @@ func day_passed(day: int) -> Array[int]:
 	return counted
 
 
+#CANCELLED with its days back in free_days; R1C goes out unless the row is auto.
 func cancel(req: VacationRequest) -> void:
-	VacationDays.cancel(self, req)
+	if req != null and req.state == VacationRequest.State.APPROVED:
+		close(req, VacationRequest.State.CANCELLED)
 
 
+#Departure (ContractManager.depart): every APPROVED row of a departing merc that has reached its start day cancels.
 func cancel_held(team: Array[MercenaryData], today: int) -> void:
-	VacationDays.cancel_held(self, team, today)
+	for merc: MercenaryData in team:
+		for req: VacationRequest in rows:
+			if merc != null and req.merc_uid == merc.merc_uid and req.start_day <= today:
+				cancel(req)
 
 
+#A queued dispatch called off or gone: each held row of its mercs starts at minute under the call-off rule.
 func release_held(uids: Array[int], minute: int) -> void:
-	VacationDays.release_held(self, uids, minute)
+	var today: int = TrynnCalendar.day_index(minute)
+	for req: VacationRequest in rows:
+		if not uids.has(req.merc_uid) or req.state != VacationRequest.State.APPROVED:
+			continue
+		if req.start_day > today or req.end_day() < today:
+			continue
+		var merc: MercenaryData = GameState.merc_by_uid(req.merc_uid)
+		if VacationDays.gone(merc):
+			continue
+		if minute - today * CampaignClock.MINUTES_PER_DAY >= LATE_CALL_OFF_MINUTE and not VacationDays.shift_late(self, req):
+			continue
+		VacationDays.take(self, req, merc, minute)
 
 
 #The 08:00 roll over every employed merc, or over a returned team only; a merc must be idle and off vacation, and a

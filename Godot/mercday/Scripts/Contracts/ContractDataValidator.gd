@@ -58,12 +58,12 @@ static func validate_contract(data: ContractData, row: Dictionary) -> Array[Stri
 	return out
 
 
-#An Unsavory cell: blank, the old TRUE/FALSE/YES/NO flags, or a number 0..100 (decimals too, as unsavory_percent reads).
+#An Unsavory cell: blank, TRUE/FALSE/YES/NO, or a number 0..100 (decimals too, as unsavory_percent reads).
 static func unsavory_cell_ok(cell: String) -> bool:
 	var text: String = cell.strip_edges()
-	if text.to_upper() in ["", "TRUE", "FALSE", "YES", "NO"]:
-		return true
-	return text.is_valid_float() and float(text) >= 0.0 and float(text) <= 100.0
+	if ContractResourceBuilder.unsavory_percent(text) < 0:
+		return false
+	return not text.is_valid_float() or (float(text) >= 0.0 and float(text) <= 100.0)
 
 
 #True for 0.5 to 5 in steps of 0.5.
@@ -80,12 +80,6 @@ static func completion_ok(cell: String) -> bool:
 		if cell.begins_with(prefix):
 			return cell.length() > prefix.length()
 	return cell.contains("=") and cell.contains(":")
-
-
-#The CheckSheet token grammar: a kind of CheckSheet.CONSEQUENCE_KINDS, an int inside CheckSheet.consequence_bounds and
-#a roller or all scope on hp, ep and mp only; a bare kind reads as -1, or 1 for flaws.
-static func consequence_token_ok(token: String) -> bool:
-	return CheckSheet.consequence_token_ok(token)
 
 
 #The columns only the contract builder writes: ranges, issuer, style, roles, target, completion, time, consequence.
@@ -124,7 +118,7 @@ static func _builder_warnings(data: ContractData, sheet_row: int) -> Array[Strin
 	if data.time_minutes < 0:
 		out.append(contract_warning(sheet_row, "Time", "expected 0 or more minutes, got %d" % data.time_minutes))
 	for token: String in TsvReader.split_field(data.consequence):
-		if not consequence_token_ok(token):
+		if not CheckSheet.consequence_token_ok(token):
 			out.append(contract_warning(sheet_row, "Consequence", "bad token %s" % token))
 	var event_name: String = ""
 	if data.completion.begins_with("event:"):
@@ -253,7 +247,7 @@ static func _terrain_odds_warnings(odds: Array[Dictionary], sheet_row: int) -> A
 			out.append(contract_warning(sheet_row, "Terrain Odds", "unknown area %s" % name))
 			continue
 		var area_type: String = String(area.get("type", ""))
-		#The draw skips a TBD row on purpose until the designer builds it.
+		#The terrain draw skips a TBD row, so it gets no warning.
 		if area_type == "TBD":
 			continue
 		if not ContractTerrain.odds_allowed(area):
@@ -325,6 +319,44 @@ static func _boost_warnings(boosts: Dictionary, exists_fn: Callable, sheet_row: 
 
 static func warning(sheet: String, sheet_row: int, column: String, detail: String) -> String:
 	return "ContractResourceBuilder: %s row %d column %s: %s" % [sheet, sheet_row, column, detail]
+
+
+#Areas.tsv Environments keys and the contract-hosting Locations rows whose resolved Environments no Area row covers.
+static func area_warnings() -> Array[String]:
+	var out: Array[String] = []
+	var known: Dictionary = {}
+	for key: String in DataManager.locations:
+		var loc: LocationData = DataManager.locations[key] as LocationData
+		if loc != null:
+			known[loc.environment.strip_edges().to_lower()] = true
+	for area: Dictionary in DataManager.areas_pool:
+		if not ContractTerrain.drawable(area):
+			continue
+		for env: String in (area.get("environments", {}) as Dictionary):
+			if not known.has(env):
+				out.append(area_warning("Areas.tsv row %d Environments: unknown environment %s"
+					% [int(area.get("row", 0)), env]))
+	for key: String in DataManager.locations:
+		var loc: LocationData = DataManager.locations[key] as LocationData
+		if loc == null or not loc.hosts_contracts():
+			continue
+		for env_name: String in ContractTerrain.terrain_environments(loc):
+			if not _env_drawn(env_name):
+				out.append(area_warning("Locations.tsv: %s Environment %s is named by no Areas.tsv row"
+					% [loc.location_name, env_name]))
+	return out
+
+
+static func area_warning(detail: String) -> String:
+	return "ContractResourceBuilder: %s" % detail
+
+
+static func _env_drawn(env_name: String) -> bool:
+	var env: String = env_name.to_lower()
+	for area: Dictionary in DataManager.areas_pool:
+		if ContractTerrain.drawable(area) and int((area.get("environments", {}) as Dictionary).get(env, 0)) > 0:
+			return true
+	return false
 
 
 static func contract_warning(sheet_row: int, column: String, detail: String) -> String:

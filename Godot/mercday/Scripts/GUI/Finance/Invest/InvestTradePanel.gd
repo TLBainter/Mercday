@@ -125,7 +125,7 @@ func press_confirm() -> void:
 
 
 func total_notes() -> int:
-	return StockMarket.trade_total(company_id, _side, quantity())
+	return StockMarket.trade_total(company_id, _side == SIDE_SELL, quantity())
 
 
 #"Buy 1 Share", "Sell 1,200 Shares".
@@ -163,13 +163,12 @@ func refresh() -> void:
 	arrow.flip_h = not buy
 	var q: int = quantity()
 	var px: float = StockMarket.price(company_id)
-	_set_row(price_row, "Price / Share", InvestText.price_text(px), InvestText.CREAM)
-	_set_row(fee_row, "Platform Fee", "-%d" % StockMarket.TRADE_FEE, InvestText.RED)
+	InvestText.fill_price_rows(price_row, fee_row, company_id)
 	if buy:
-		_set_row(total_row, "Total Cost", "-%s" % InvestText.notes_text(total_notes()),
+		InvestText.set_row(total_row, "Total Cost", "-%s" % InvestText.notes_text(total_notes()),
 			InvestText.RED)
 	else:
-		_set_row(total_row, "Total Received", "+%s" % InvestText.notes_text(total_notes()),
+		InvestText.set_row(total_row, "Total Received", "+%s" % InvestText.notes_text(total_notes()),
 			InvestText.GREEN)
 	var held: int = shares_held()
 	var after: int = held + q if buy else maxi(0, held - q)
@@ -179,10 +178,7 @@ func refresh() -> void:
 	show_change(float(held) * px, after_value)
 	var valid: bool = trade_valid()
 	confirm_button.caption = confirm_label()
-	confirm_button.fill = tint
-	confirm_button.hi = InvestText.GREEN_HI if buy else InvestText.RED_HI
-	confirm_button.lo = InvestText.GREEN_LO if buy else InvestText.RED_LO
-	confirm_button.hover_fill = tint
+	InvestText.paint_side(confirm_button, buy)
 	confirm_button.disabled = not valid
 	confirm_button.modulate.a = 1.0 if valid else INVALID_ALPHA
 
@@ -205,12 +201,6 @@ func show_change(current_value: float, after_value: float) -> void:
 func _on_quantity(n: int) -> void:
 	refresh()
 	quantity_changed.emit(n)
-
-
-func _set_row(row: ValueRow, label_text: String, value: String, tint: Color) -> void:
-	row.caption = label_text
-	row.value_text = value
-	row.value_color = tint
 
 
 func _set_cell(cell: PanelContainer, label_text: String, value: String) -> void:

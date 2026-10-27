@@ -12,8 +12,6 @@ enum Severity {ORANGE, RED, GREEN, INFO}
 enum Kind {GO, BAD, WARN, NEUTRAL}
 
 const BUTTON_SIZE := Vector2(96.0, 32.0)
-const BOX_WIDTH := 460.0
-const KIND_FILL: Array[Color] = [GuiColors.GREEN, GuiColors.RED, GuiColors.BLUE, GuiColors.BLUE]
 #The shading palette of BevelButton each dialog kind is built from.
 const KIND_SHADE: Array[StringName] = [&"go", &"danger", &"blue", &"neutral"]
 const BLOCK_GAP := 6
@@ -43,7 +41,6 @@ var _rich_box: VBoxContainer = null
 var _kicker_label: Label = null
 var _crew_box: VBoxContainer = null
 var _money_box: VBoxContainer = null
-var _money_labels: Array[Label] = []
 var _outcome_box: PanelContainer = null
 var _outcome_label: Label = null
 
@@ -207,7 +204,7 @@ func _rebuild() -> void:
 #One kind per label; with none given every button reads neutral but the last, which continues.
 func _kind_at(i: int) -> int:
 	if i >= 0 and i < kinds.size():
-		return clampi(kinds[i], 0, KIND_FILL.size() - 1)
+		return clampi(kinds[i], 0, Kind.size() - 1)
 	return Kind.GO if i == buttons.size() - 1 else Kind.NEUTRAL
 
 
@@ -244,7 +241,6 @@ func _add_block(block: Control) -> void:
 
 
 func _clear_rich() -> void:
-	_money_labels.clear()
 	if _rich_box != null:
 		rows.remove_child(_rich_box)
 		_rich_box.queue_free()
@@ -284,7 +280,7 @@ func _build_rich() -> void:
 
 
 func _build_outcome(text: String, ok: bool) -> PanelContainer:
-	var tint: Color = KIND_FILL[Kind.GO] if ok else KIND_FILL[Kind.BAD]
+	var tint: Color = GuiColors.GREEN if ok else GuiColors.RED
 	var panel := PanelContainer.new()
 	var style: StyleBoxFlat = GuiStyle.flat(GuiColors.INK, OUTCOME_BORDER, tint)
 	_set_margins(style, 10.0, 8.0)
@@ -317,7 +313,7 @@ func _team_row(row: Dictionary) -> PanelContainer:
 
 
 #A caption, a value and an optional notes glyph; a recap row records its value and glyph for the
-#probes, a money row keeps its amount label in _money_labels.
+#probes.
 func _stat_row(row: Dictionary, recap: bool = true) -> PanelContainer:
 	var panel: PanelContainer = _row_panel(GuiColors.INK)
 	var line: HBoxContainer = GuiStyle.hbox(ROW_GAP)
@@ -340,8 +336,6 @@ func _stat_row(row: Dictionary, recap: bool = true) -> PanelContainer:
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_stat_values.append(value)
 		_stat_glyphs.append(glyph)
-	else:
-		_money_labels.append(value)
 	panel.add_child(line)
 	return panel
 

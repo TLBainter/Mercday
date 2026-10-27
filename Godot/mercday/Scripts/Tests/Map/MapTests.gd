@@ -23,6 +23,9 @@ const SUITES: Array = [
 	["--map-label-tests", "res://Scripts/Tests/Map/MapLabelTests.gd"],
 	["--map-route-tests", "res://Scripts/Tests/Map/MapRouteTests.gd"],
 	["--map-rail-tests", "res://Scripts/Tests/Map/MapRailTests.gd"],
+	["--map-structure-tests", "res://Scripts/Tests/Map/MapStructureTests.gd"],
+	["--map-daynight-tests", "res://Scripts/Tests/Map/MapDayNightTests.gd"],
+	["--map-vehicle-tests", "res://Scripts/Tests/Map/MapVehicleTests.gd"],
 ]
 
 

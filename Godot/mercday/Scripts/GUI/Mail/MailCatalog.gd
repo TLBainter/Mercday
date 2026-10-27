@@ -80,10 +80,6 @@ static func parse_delay(text: String) -> int:
 	return total
 
 
-static func sender(id: String, merc_uid: int = -1) -> Object:
-	return MailSenders.sender(id, merc_uid)
-
-
 static func _parse_row(id: StringName, cells: Dictionary) -> Dictionary:
 	var out: Dictionary = {"id": id, "folder": StringName(_cell(cells, "Folder").to_lower()),
 		"sender": _cell(cells, "Sender"), "subject": _cell(cells, "Subject"), "body": _cell(cells, "Body"),
@@ -115,10 +111,14 @@ static func _validate(id: StringName, entry: Dictionary) -> void:
 	for option: Dictionary in entry["options"]:
 		if option["next"] != &"" and not _rows.has(option["next"]):
 			_warn(id, "Next %s has no row" % option["next"])
+		var kept: PackedStringArray = PackedStringArray()
 		for token: String in option["fx"]:
 			var problem: String = MailEffects.problem(token, bill_ready)
 			if problem != "":
 				_warn(id, "%s: %s" % [token, problem])
+			else:
+				kept.append(token)
+		option["fx"] = kept
 
 
 static func _cell(cells: Dictionary, key: String) -> String:

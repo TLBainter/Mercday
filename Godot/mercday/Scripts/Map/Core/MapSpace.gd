@@ -72,6 +72,16 @@ static func world_to_img(w: Vector3) -> Vector2:
 	return map_to_img(Vector2(w.x, w.z) / MapConst.WORLD_PER_PX)
 
 
+#Image px where the ray o + d * t meets the plane at world y; d must point down.
+static func plane_hit(o: Vector3, d: Vector3, y: float) -> Vector2:
+	return world_to_img(o + d * ((y - o.y) / d.y))
+
+
+#World y from a ground sampler Callable(img) -> float; the water plane when the sampler is unset.
+static func ground_y(ground: Callable, img: Vector2) -> float:
+	return float(ground.call(img)) if ground.is_valid() else height_to_y(MapConst.WATER_H)
+
+
 static func img_to_world(p: Vector2, y: float) -> Vector3:
 	var m: Vector2 = img_to_map(p) * MapConst.WORLD_PER_PX
 	return Vector3(m.x, y, m.y)
@@ -101,3 +111,24 @@ static func chunks_in_rect(r: Rect2) -> Array[Vector2i]:
 		for cx: int in range(lo.x, hi.x + 1):
 			out.append(Vector2i(cx, cy))
 	return out
+
+
+#Chunk holding image px (x, z), clamped to the chunk grid.
+static func chunk_at(x: float, z: float) -> Vector2i:
+	var cx: int = clampi(floori(x / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_X - 1)
+	return Vector2i(cx, clampi(floori(z / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_Y - 1))
+
+
+#Points from flat (x, y) pairs, each less offset; an odd last value is dropped.
+static func pairs(flat: PackedFloat32Array, offset: Vector2 = Vector2.ZERO) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	for j: int in flat.size() >> 1:
+		out.append(Vector2(flat[j * 2], flat[j * 2 + 1]) - offset)
+	return out
+
+
+#Fraction along segment ab of the point nearest p, in [0, 1]; 0 when a and b coincide.
+static func seg_t(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len2: float = ab.length_squared()
+	return clampf((p - a).dot(ab) / len2, 0.0, 1.0) if len2 > 0.0 else 0.0

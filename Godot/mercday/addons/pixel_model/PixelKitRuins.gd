@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitRuins extends RefCounted
 
-#Cyfrolaef ruin kits cy_b01..cy_b26, cy_s01..cy_s15 and cy_pile1..3 (ME:534-584, ME:640-654), parts in JS push order.
+#Cyfrolaef ruin kits cy_b01..cy_b26, cy_s01..cy_s15 and cy_pile1..3, parts in JS push order.
 
 const M: int = 0xFFFFFFFF
 const IDS: PackedStringArray = [
@@ -12,11 +12,9 @@ const IDS: PackedStringArray = [
 #Posed sunken variant ids "<kit>~p<k>", k < POSES; tilt and pitch inside the SUNKEN limits of map-scatter.json.
 const POSE_SEP: String = "~p"
 const POSES: int = 6
-const BOX_KEYS: PackedStringArray = ["kind", "x", "z", "y", "w", "d", "h", "tex", "tint"]
-const PYR_KEYS: PackedStringArray = ["kind", "x", "z", "y", "w", "d", "h", "tint", "tex"]
 
 
-#ME:16 with JS double math and ToInt32 wraps.
+#Hash noise in [0, 1) with JS double math and ToInt32 wraps.
 static func n(x: int, y: int) -> float:
 	var u: int = int(fposmod(float(x) * 374761393.0 + float(y) * 668265263.0, 4294967296.0))
 	u = (u ^ (u >> 13)) & M
@@ -56,7 +54,7 @@ static func pose_of(base: String, k: int, sk: Dictionary) -> Vector2:
 		(MapRng.hh(hs, k * 2 + 2) - 0.5) * 2.0 * float(sk.get("pitch", 0.0)))
 
 
-#MC:888: every part adds the pose to its own tilt and pitch and turns about [W/2, 0, D/2]; no foot is added.
+#Every part adds the pose to its own tilt and pitch and turns about [W/2, 0, D/2]; no foot is added.
 static func posed(id: String, sk: Dictionary, style: StringName = &"buern") -> PixelModel:
 	var base: String = id.get_slice(POSE_SEP, 0)
 	var k: int = int(id.get_slice(POSE_SEP, 1))
@@ -71,27 +69,19 @@ static func posed(id: String, sk: Dictionary, style: StringName = &"buern") -> P
 		p.pitch += pose.y
 		p.pivot = Vector3(m.W / 2.0, 0.0, m.D / 2.0)
 		p.has_pivot = true
-		_keys(p, ["tilt", "pitch", "piv"])
+		PixelKitHelpers.add_keys(p, ["tilt", "pitch", "piv"])
 		ps.append(p)
 	m.id = StringName(id)
 	m.set_parts(ps)
 	return m
 
 
+#PixelKitHelpers.r2 on copies, so a part shared with another group keeps its own pose.
 static func r2(parts: Array[PixelPart], tilt: float, pitch: float, piv: Vector3) -> Array[PixelPart]:
 	var out: Array[PixelPart] = []
 	for p: PixelPart in parts:
-		var q: PixelPart = p.duplicate() as PixelPart
-		if q.kind == &"box" and absf(q.y - piv.y) < 0.01:
-			q.y -= 2.0
-			q.h += 2.0
-		q.tilt = tilt
-		q.pitch = pitch
-		q.pivot = piv
-		q.has_pivot = true
-		_keys(q, ["tilt", "pitch", "piv"])
-		out.append(q)
-	return out
+		out.append(p.duplicate() as PixelPart)
+	return PixelKitHelpers.r2(out, tilt, pitch, piv)
 
 
 static func jag(x: float, z: float, y: float, w: float, d: float, cx: int, cz: int, hm: float, f: Callable,
@@ -123,10 +113,10 @@ static func lean(x: float, z: float, y: float, w: float, d: float, segs: int, sh
 	return r2(parts, -atan2(dx * 1.4, sh * 1.6), atan2(dz * 1.4, sh * 1.6), Vector3(x, y, z))
 
 
-#MC:601-605 extOf: model-unit rect [x0, x1, z0, z1] over every tilted part, plus "tilted".
+#extOf: model-unit rect [x0, x1, z0, z1] over every tilted part, plus "tilted".
 static func ext_of(m: PixelModel) -> Dictionary:
-	var kx: float = PixelKitRuinsOverlap.K
-	var ky: float = PixelKitRuinsOverlap.KY
+	var kx: float = PixelPrim.K
+	var ky: float = PixelPrim.KY
 	var r: Array[float] = [0.0, m.W, 0.0, m.D]
 	var tl: bool = false
 	for p: PixelPart in m.parts:
@@ -154,14 +144,6 @@ static func ext_of(m: PixelModel) -> Dictionary:
 	return {"rect": r, "tilted": tl}
 
 
-static func _keys(p: PixelPart, names: Array[String]) -> void:
-	var ks: PackedStringArray = p.js_keys.duplicate()
-	for k: String in names:
-		if not ks.has(k):
-			ks.append(k)
-	p.js_keys = ks
-
-
 static func _cat(items: Array) -> Array[PixelPart]:
 	var out: Array[PixelPart] = []
 	for it: Variant in items:
@@ -172,52 +154,38 @@ static func _cat(items: Array) -> Array[PixelPart]:
 	return out
 
 
-static func _part(kind: StringName, x: float, z: float, y: float, w: float, d: float, h: float, tint: String,
-		tex: Dictionary, keys: PackedStringArray) -> PixelPart:
-	var p: PixelPart = PixelPart.new()
-	p.kind = kind
-	var v: Array[float] = [x, z, y, w, d, h]
-	for i: int in 6:
-		p.set(PixelPart.FLOATS[i], v[i])
-	p.tint_color = tint
-	p.tex = tex
-	p.js_keys = keys.duplicate()
-	return p
-
-
 static func _tb(x: float, z: float, y: float, w: float, d: float, h: float, side: StringName, tint: String,
 		top: StringName) -> PixelPart:
-	var tex: Dictionary = {"top": {"id": top}, "front": {"id": side}, "left": {"id": side}, "right": {"id": side}}
-	return _part(&"box", x, z, y, w, d, h, tint, tex, BOX_KEYS)
+	return PixelKitHelpers.tb(x, z, y, w, d, h, side, tint, top)
 
 
 static func _py(x: float, z: float, y: float, w: float, d: float, h: float, t: StringName, tint: String) -> PixelPart:
-	var tex: Dictionary = {"s": {"id": t}, "n": {"id": t}, "l": {"id": t}, "r": {"id": t}}
-	return _part(&"pyr", x, z, y, w, d, h, tint, tex, PYR_KEYS)
+	return PixelKitHelpers.py(x, z, y, w, d, h, t, tint)
 
 
-static func _tw(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "#7484ac") -> PixelPart:
-	return _tb(x, z, y, w, d, h, &"tower_glass", t, &"tower_conc")
+#Tile makers on the PixelKitHelpers.CYF table; jag and lean call them with six numbers.
+static func _tw(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "") -> PixelPart:
+	return PixelKitHelpers.cyf("tw", x, z, y, w, d, h, t)
 
 
-static func _cc(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "#a09a94") -> PixelPart:
-	return _tb(x, z, y, w, d, h, &"tower_conc", t, &"tower_conc")
+static func _cc(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "") -> PixelPart:
+	return PixelKitHelpers.cyf("cc", x, z, y, w, d, h, t)
 
 
-static func _mt(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "#8a8ea0") -> PixelPart:
-	return _tb(x, z, y, w, d, h, &"metal_panel", t, &"metal_panel")
+static func _mt(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "") -> PixelPart:
+	return PixelKitHelpers.cyf("mt", x, z, y, w, d, h, t)
 
 
-static func _sc(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "#6a5e66") -> PixelPart:
-	return _tb(x, z, y, w, d, h, &"tower_scorch", t, &"tower_scorch")
+static func _sc(x: float, z: float, y: float, w: float, d: float, h: float, t: String = "") -> PixelPart:
+	return PixelKitHelpers.cyf("sc", x, z, y, w, d, h, t)
 
 
 static func _rk(x: float, z: float, y: float, w: float, d: float, h: float, c: String) -> PixelPart:
-	return _tb(x, z, y, w, d, h, &"rock_g", c, &"rock_g")
+	return PixelKitHelpers.rk(x, z, y, w, d, h, c)
 
 
 static func _glow(x: float, z: float, y: float, s: float = 0.6) -> PixelPart:
-	return _py(x, z, y, s, s, s * 2.4, &"rock_g", "#b070e0")
+	return PixelKitHelpers.glow(x, z, y, s)
 
 
 static func _r2(items: Array, tilt: float, pitch: float, px: float, py: float, pz: float) -> Array[PixelPart]:
@@ -231,7 +199,7 @@ static func _lean_stack() -> Array[PixelPart]:
 		q.tilt = -0.07 * k * (k + 1) / 2
 		q.pivot = Vector3(4, 1.5 + k * 3, 4)
 		q.has_pivot = true
-		_keys(q, ["tilt", "piv"])
+		PixelKitHelpers.add_keys(q, ["tilt", "piv"])
 		out.append(q)
 	return out
 
@@ -270,11 +238,11 @@ static func _o(p: PixelPart, keys: Dictionary) -> PixelPart:
 			"piv":
 				p.pivot = keys[k]
 				p.has_pivot = true
-	_keys(p, Array(keys.keys(), TYPE_STRING, "", null))
+	PixelKitHelpers.add_keys(p, Array(keys.keys(), TYPE_STRING, "", null))
 	return p
 
 
-#ME:564-584 crash piles.
+#Crash piles.
 static func _pile(id: StringName) -> Array[PixelPart]:
 	var o: Array[PixelPart] = []
 	match id:

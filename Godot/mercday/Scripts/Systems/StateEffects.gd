@@ -15,13 +15,6 @@ static func active_effects(merc: MercenaryData, verb: String = "") -> Array[Dict
 	return out
 
 
-static func has_effect(merc: MercenaryData, prefix: String) -> bool:
-	for e: Dictionary in active_effects(merc):
-		if str(e["token"]).begins_with(prefix):
-			return true
-	return false
-
-
 #check:<stats|all>:<+n|-n|flaw:+n|enhance:+n|auto_fail>[:per_stack] on a check made with stat_key.
 static func check_modifier(merc: MercenaryData, stat_key: String) -> Dictionary:
 	var out := {"threshold": 0.0, "flaws": 0, "enhancements": 0, "auto_fail": false, "states": []}
@@ -103,22 +96,27 @@ static func is_blocked(merc: MercenaryData, query: String) -> bool:
 	var q := query.split(":")
 	for e: Dictionary in active_effects(merc, "block"):
 		var p: PackedStringArray = e["parts"]
-		var subject: Array[String] = []
+		var subject := block_subject(p)
 		var exceptions: Array[String] = []
-		var in_except := false
-		for i: int in range(1, p.size()):
-			if p[i] == "except":
-				in_except = true
-			elif in_except:
+		for i: int in range(subject.size() + 2, p.size()):
+			if p[i] != "except":
 				exceptions.append_array(p[i].split(","))
-			else:
-				subject.append(p[i])
 		if not _subject_matches(subject, q):
 			continue
 		if exceptions.has(q[q.size() - 1]):
 			continue
 		return true
 	return false
+
+
+#The parts of a block token between the verb and "except".
+static func block_subject(parts: PackedStringArray) -> Array[String]:
+	var subject: Array[String] = []
+	for i: int in range(1, parts.size()):
+		if parts[i] == "except":
+			break
+		subject.append(parts[i])
+	return subject
 
 
 static func _subject_matches(subject: Array[String], q: PackedStringArray) -> bool:
@@ -201,17 +199,66 @@ static func blocked_targets(merc: MercenaryData) -> Array[MercenaryData]:
 	return out
 
 
-#move:block_toward:source and move:away_from:source:<n>; sources the merc must keep away from.
-static func feared_sources(merc: MercenaryData) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
-	for e: Dictionary in active_effects(merc, "move"):
+#"passive" when a passive_effects token grants immunity, "state" when an active state token does, else "".
+static func immune_source(merc: MercenaryData, state_name: String) -> String:
+	if state_name in ConstStates.NEVER_IMMUNE:
+		return ""
+	var want := StateTokens.normalize_token(state_name)
+	if merc.passive_effects.has("immune:" + want):
+		return "passive"
+	return "state" if _active_state_token(merc, "immune", want) else ""
+
+
+static func is_immune(merc: MercenaryData, state_name: String) -> bool:
+	return immune_source(merc, state_name) != ""
+
+
+#True when a passive_effects token or an active effect reads "<verb>:<state_name>".
+static func has_state_token(merc: MercenaryData, verb: String, state_name: String) -> bool:
+	var want := StateTokens.normalize_token(state_name)
+	for tok: String in merc.passive_effects:
+		var pp := tok.split(":")
+		if pp.size() >= 2 and pp[0] == verb and pp[1].split(",").has(want):
+			return true
+	return _active_state_token(merc, verb, want)
+
+
+static func _active_state_token(merc: MercenaryData, verb: String, want: String) -> bool:
+	for e: Dictionary in StateEffects.active_effects(merc, verb):
 		var p: PackedStringArray = e["parts"]
-		if p.size() >= 3 and (p[1] == "block_toward" or p[1] == "away_from") and p[2] == "source":
-			var src: MercenaryData = e["source"]
-			if src != null and not out.has(src):
-				out.append(src)
-	return out
+		if p.size() >= 2 and p[1].split(",").has(want):
+			return true
+	return false
 
 
-static func skips_turn(merc: MercenaryData) -> bool:
-	return has_effect(merc, "skip_turn")
+#susceptible:<state> flaws the resist roll, protected:<state> enhances it; susceptible wins, nothing stacks.
+static func resist_bias(merc: MercenaryData, state_name: String) -> Dictionary:
+	if has_state_token(merc, "susceptible", state_name):
+		return {"enhancements": 0, "flaws": 1, "token": "susceptible"}
+	if has_state_token(merc, "protected", state_name):
+		return {"enhancements": 1, "flaws": 0, "token": "protected"}
+	return {"enhancements": 0, "flaws": 0, "token": ""}
+
+
+#False with a warning when an immune:<x> token names Dying or Climbing; other tokens pass.
+static func immune_token_allowed(token: String, where: String) -> bool:
+	var parts := token.split(":")
+	if parts.size() < 2 or parts[0] != "immune":
+		return true
+	for spec: String in parts[1].split(","):
+		var named := ConstStates.state_from_token(spec)
+		if named == "":
+			named = _never_immune_name(spec)
+		if named in ConstStates.NEVER_IMMUNE:
+			push_warning("%s: immunity to %s is not allowed, token %s ignored" % [where, named, token])
+			return false
+	return true
+
+
+#Matches a NEVER_IMMUNE state by token before States.tsv has finished filling ALL.
+static func _never_immune_name(spec: String) -> String:
+	var wanted := StateTokens.normalize_token(spec)
+	for state_name: String in ConstStates.NEVER_IMMUNE:
+		if StateTokens.normalize_token(state_name) == wanted:
+			return state_name
+	return ""

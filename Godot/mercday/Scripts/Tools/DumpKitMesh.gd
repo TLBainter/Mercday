@@ -7,16 +7,12 @@ extends SceneTree
 func _init() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var label: String = args[0] if args.size() > 0 else "f_cactus"
-	var id: String = label.get_slice("#", 0)
-	var v: int = int(label.get_slice("#", 1)) if label.contains("#") else -1
-	var m: PixelModel = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v)
+	var m: PixelModel = KitProbe.model(label)
 	if m == null:
 		print("DUMP %s no kit" % label)
 		quit(1)
 		return
-	var b: PixelMeshBuilder = PixelMeshBuilder.new()
-	b.begin(PixelAtlas.load_default())
-	var mesh: ArrayMesh = b.build(m, 1.0)
+	var mesh: ArrayMesh = KitProbe.mesh(m)
 	if mesh == null or mesh.get_surface_count() == 0:
 		print("DUMP %s empty mesh" % label)
 		quit(1)

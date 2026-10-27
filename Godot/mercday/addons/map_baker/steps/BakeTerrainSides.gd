@@ -14,8 +14,6 @@ const DIR_OFFSETS: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(-
 
 
 func _init() -> void:
-	step_name = &"BakeTerrainSides"
-	stage = STAGE
 	inputs = PackedStringArray(["block_level", "block_nation"])
 	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level"])
 	outputs = PackedStringArray(["terrain_sides"])
@@ -23,28 +21,12 @@ func _init() -> void:
 
 
 func run(ctx: MapBakeContext) -> bool:
-	var level: Image = ctx.get_image("block_level")
-	var nation: Image = ctx.get_image("block_nation")
-	if level == null or nation == null:
-		return ctx.fail("terrain sides need block_level and block_nation")
-	if level.get_size() != nation.get_size():
-		return ctx.fail("block_level and block_nation sizes differ")
-	level = Image.create_from_data(level.get_width(), level.get_height(), false, level.get_format(),
-		RouteLand.levels(ctx, true))
-	var river: Image = ctx.get_image("river_mask")
-	if river != null and river.get_size() != level.get_size():
-		ctx.log("river_mask size differs from block_level; river faces get no water bit")
-		river = null
-	var pond: Image = ctx.get_image("pond_mask")
-	if pond != null and pond.get_size() != level.get_size():
-		return ctx.fail("pond_mask and block_level sizes differ")
-	var trail: Image = ctx.get_image("trail_mask")
-	if trail != null and trail.get_size() != level.get_size():
-		return ctx.fail("trail_mask and block_level sizes differ")
-	var carve: PackedByteArray = trail.get_data() if trail != null else PackedByteArray()
+	var t: BakeTerrainGreedy.Inputs = BakeTerrainGreedy.load_inputs(ctx, "sides", "faces get no water bit")
+	if t == null:
+		return false
 	var job: Callable = func(c: Vector2i) -> PackedInt32Array:
-		return sides_chunk(level, nation, river, c, pond, carve)
-	var sides: Dictionary = BakeTerrainGreedy.per_chunk(level, job)
+		return sides_chunk(t.level, t.nation, t.river, c, t.pond, t.carve)
+	var sides: Dictionary = BakeTerrainGreedy.per_chunk(t.level, job)
 	var walls: int = 0
 	var skirts: int = 0
 	for c: Vector2i in sides:
@@ -55,11 +37,7 @@ func run(ctx: MapBakeContext) -> bool:
 			else:
 				walls += 1
 	ctx.put_value("terrain_sides", sides)
-	var census: Variant = ctx.get_value(MapBakeManifest.CENSUS_KEY)
-	var counts: Dictionary = census if census is Dictionary else {}
-	counts["side_quads"] = walls
-	counts["skirt_quads"] = skirts
-	ctx.put_value(MapBakeManifest.CENSUS_KEY, counts)
+	BakeTerrainGreedy.census_add(ctx, {"side_quads": walls, "skirt_quads": skirts})
 	ctx.log("terrain sides: %d side runs, %d skirts" % [walls, skirts])
 	return true
 
@@ -79,10 +57,8 @@ static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, 
 	var lv: PackedByteArray = _padded(level, rect)
 	var nb: PackedByteArray = _padded(nation, rect)
 	if pond != null:
-		var pb: PackedByteArray = _padded(pond, rect)
-		for i: int in lv.size():
-			lv[i] |= MapConst.POND_BIT if pb[i] != 0 else 0
-	RouteTrailColor.mark_carve(lv, trail, level.get_width(), rect, 1)
+		BakeTerrainGreedy.mark_pond(lv, _padded(pond, rect))
+	RouteLand.mark_carve(lv, trail, level.get_width(), rect, 1)
 	var rv: PackedByteArray = _padded(river, rect) if river != null else PackedByteArray()
 	if rv.is_empty():
 		rv.resize(pw * (h + 2))

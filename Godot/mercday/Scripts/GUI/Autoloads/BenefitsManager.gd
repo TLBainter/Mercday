@@ -2,14 +2,14 @@ extends Node
 
 #The employee side of the Finance Viewer: the three benefits the guild pays on top of a wage, the
 #vacation policy, the rows of the Payroll list, what a wage change costs in goodwill and what
-#firing a merc costs. The Payroll tab of wave 3 renders these rows; nothing here draws.
+#firing a merc costs. The Payroll tab renders these rows; nothing here draws.
 #PayrollLogic holds the formulas and VacationPolicy the policy numbers.
 
 signal changed
 #The first day of a calendar month with profit sharing switched on; the payout itself is deferred.
 signal profit_share_due(pct: int)
 
-#PLACEHOLDER defaults and thresholds until the designer sets them: every benefit starts off, and
+#Untuned defaults and thresholds: every benefit starts off, and
 #a merc counts as a friend above the neutral relationship value of the Relationships tab.
 const DEFAULT_PROFIT_PCT: int = 0
 const DEFAULT_PER_CONTRACT: int = 0
@@ -58,8 +58,6 @@ const TRAIT_KINDS: Array[Dictionary] = [
 var profit_pct: int = DEFAULT_PROFIT_PCT
 var per_contract: int = DEFAULT_PER_CONTRACT
 var odd_default: int = DEFAULT_ODD_DEFAULT
-#The policy as the screens read it; _policy holds the same numbers as an object.
-var vacation: Dictionary = {}
 #Merc uid to the vacation days it has already taken.
 var vacation_taken: Dictionary = {}
 #Merc uid to true once it has been let go; the merc is out of the guild and holds no row.
@@ -77,7 +75,6 @@ func _ready() -> void:
 	GameState.game_started.connect(reset)
 	GameState.roster_changed.connect(_on_roster_changed)
 	GameState.day_changed.connect(_on_day_changed)
-	GameState.results_recorded.connect(_on_results_recorded)
 	reset()
 
 
@@ -87,7 +84,6 @@ func reset() -> void:
 	per_contract = DEFAULT_PER_CONTRACT
 	odd_default = DEFAULT_ODD_DEFAULT
 	_policy = VacationPolicy.new()
-	vacation = _policy.to_dict()
 	vacation_taken.clear()
 	fired.clear()
 	book.clear()
@@ -140,10 +136,9 @@ func benefit(key: String) -> int:
 
 #A percentage benefit holds 0 to 100; a notes benefit has no ceiling and never goes below 0.
 func clamp_benefit(key: String, value: int) -> int:
-	var def: Dictionary = benefit_def(key)
-	if def.is_empty():
+	if benefit_def(key).is_empty():
 		return 0
-	if String(def["unit"]) == "notes":
+	if _is_notes(key):
 		return maxi(0, value)
 	return clampi(value, 0, PERCENT_MAX)
 
@@ -157,24 +152,25 @@ func set_benefit(key: String, value: int) -> void:
 
 
 func benefit_text(key: String, value: int) -> String:
-	var def: Dictionary = benefit_def(key)
-	if not def.is_empty() and String(def["unit"]) == "notes":
+	if _is_notes(key):
 		return str(value)
 	return str(value) + "%"
 
 
 func step_label(key: String) -> String:
-	var def: Dictionary = benefit_def(key)
-	if not def.is_empty() and String(def["unit"]) == "notes":
+	if _is_notes(key):
 		return "Notes per Job"
 	return "Percentage"
 
 
 func step_max(key: String) -> int:
-	var def: Dictionary = benefit_def(key)
-	if not def.is_empty() and String(def["unit"]) == "notes":
+	if _is_notes(key):
 		return NO_MAX
 	return PERCENT_MAX
+
+
+func _is_notes(key: String) -> bool:
+	return String(benefit_def(key).get("unit", "")) == "notes"
 
 
 func benefit_rows() -> Array[Dictionary]:
@@ -204,7 +200,6 @@ func policy() -> VacationPolicy:
 
 func set_vacation(policy_values: Dictionary) -> void:
 	_policy.merge(policy_values)
-	vacation = _policy.to_dict()
 	changed.emit()
 
 
@@ -403,18 +398,8 @@ func payroll_rows() -> Array[Dictionary]:
 	return out
 
 
-#What the wages cost a month; a merc that has been let go is never paid.
-func payroll_total() -> int:
-	return GameState.month_expenses()
-
-
-#The minute the next wages come due; GameState owns the rule.
-func next_payday_minute() -> int:
-	return GameState.next_payday_minute()
-
-
 func payday_minutes_left() -> int:
-	return maxi(0, next_payday_minute() - CampaignClock.now())
+	return maxi(0, GameState.next_payday_minute() - CampaignClock.now())
 
 
 func payday_days_left() -> int:
@@ -581,12 +566,3 @@ func fire(uid: int) -> bool:
 	_quiet = false
 	changed.emit()
 	return true
-
-
-#Stamps the per-contract percent on each result and splits its bonus; GameState debits the notes at settlement.
-func _on_results_recorded(entry_id: int) -> void:
-	var result: ContractResultData = GameState.result_of(entry_id)
-	if result == null:
-		return
-	result.bonus_pct = per_contract
-	result.assign_pay()

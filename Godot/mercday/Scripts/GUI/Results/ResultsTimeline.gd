@@ -38,8 +38,8 @@ const NOTE_STAGGER: float = 0.035
 const NOTE_FLIGHT: float = 0.3
 const NOTE_ARC_PX: float = 70.0
 const NOTES_PER_ROW: int = 5
-const END_WITH_BONUS: float = 4.9
-const END_PLAIN: float = 4.1
+const END_WITH_BONUS: float = PAYOUT_END
+const END_PLAIN: float = PAYOUT_START
 
 #Experience offsets, all measured from XP_START.
 const XP_FILL_SPAN: float = 0.6
@@ -89,7 +89,7 @@ static func clamp01(value: float) -> float:
 	return clampf(value, 0.0, 1.0)
 
 
-#The prototype easing: fast in, soft out, clamped at both ends.
+#Easing: fast in, soft out, clamped at both ends.
 static func ease_out(value: float) -> float:
 	var v: float = clamp01(value)
 	return 1.0 - (1.0 - v) * (1.0 - v)
@@ -103,15 +103,11 @@ static func told(t: float) -> bool:
 	return t >= TOLD
 
 
+#The clock stops with the tally; the money fly runs on the HUD after it.
 static func end_time(result: ContractResultData) -> float:
 	if result != null and result.bonus() > 0:
 		return END_WITH_BONUS
 	return END_PLAIN
-
-
-#The clock stops with the tally; the money fly runs on the HUD after it.
-static func total_time(result: ContractResultData) -> float:
-	return end_time(result)
 
 
 #Where the clock opens for one result: at the verdict when no bar moved on the way, since the bars
@@ -215,7 +211,7 @@ static func status_color(member: ResultMemberData, t: float) -> Color:
 static func ring_color(member: ResultMemberData, t: float, failed: bool) -> Color:
 	if member == null:
 		return RING_IDLE
-	if mvp_on(member, t, failed):
+	if mvp_on(member, t):
 		return GuiColors.RAMP_YELLOW
 	if not fates_on(t):
 		return RING_IDLE
@@ -246,7 +242,7 @@ static func portrait_brightness(member: ResultMemberData, t: float) -> float:
 	return 1.0
 
 
-static func mvp_on(member: ResultMemberData, t: float, _failed: bool) -> bool:
+static func mvp_on(member: ResultMemberData, t: float) -> bool:
 	return member != null and member.mvp and told(t)
 
 
@@ -265,7 +261,7 @@ static func pay_text(member: ResultMemberData, index: int, t: float, failed: boo
 	return "+%d" % pay_value(member, index, t)
 
 
-static func pay_color(member: ResultMemberData, _index: int, t: float, failed: bool) -> Color:
+static func pay_color(member: ResultMemberData, t: float, failed: bool) -> Color:
 	if not told(t):
 		return GuiColors.SKY
 	if member == null or not member.alive() or failed:

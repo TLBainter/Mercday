@@ -18,10 +18,10 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		if cur_dist > enemy_pace * 2:
 			continue
 		var hist: Array = state.position_history.get(enemy, []) as Array
-		if hist.is_empty():
-			#No prior position recorded (first round): proximity alone permits retreat
+		if hist.size() < 2:
+			#No turn start recorded yet: proximity alone permits retreat
 			return 1.0
-		var prev_pos: Vector2i = hist[-1] as Vector2i
+		var prev_pos: Vector2i = hist[-2] as Vector2i
 		var prev_dist := Pathfinder.chebyshev2(prev_pos, merc_pos)
 		if (prev_dist - cur_dist) * 3 >= enemy_pace:
 			return 1.0

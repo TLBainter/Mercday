@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Finance/Invest/InvestValueRow.tscn" id="1"]
+[ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/invest_confirm_row.tres" id="2"]
+
+[node name="InvestConfirmRow" instance=ExtResource("1")]
+theme_override_styles/panel = ExtResource("2")
+
+[node name="Caption" parent="Row/Texts"]
+theme_override_font_sizes/font_size = 14
+
+[node name="Value" parent="Row"]
+theme_override_font_sizes/font_size = 13
+
+[editable path="Row"]

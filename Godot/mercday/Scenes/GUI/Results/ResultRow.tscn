@@ -10,7 +10,7 @@
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/PixelifyMedium.tres" id="8"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="9"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_ResultRow.tres" id="10"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ResourceBar.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Results/BarRow.tscn" id="12"]
 
 [node name="ResultRow" type="PanelContainer"]
 mouse_filter = 2
@@ -179,104 +179,28 @@ size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="HP" type="HBoxContainer" parent="Grid/BarsCol"]
+[node name="HP" parent="Grid/BarsCol" instance=ExtResource("12")]
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
 
-[node name="Key" type="Label" parent="Grid/BarsCol/HP"]
+[node name="EP" parent="Grid/BarsCol" instance=ExtResource("12")]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.909804, 0.345098, 0.247059, 1.000000)
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 8
-custom_minimum_size = Vector2(22, 0)
-vertical_alignment = 1
-text = "HP"
 
-[node name="Bar" parent="Grid/BarsCol/HP" instance=ExtResource("11")]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-label = "HP"
-pixel_scale = 1
-show_head = false
-
-[node name="Value" type="Label" parent="Grid/BarsCol/HP"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1.000000)
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 11
-custom_minimum_size = Vector2(44, 0)
-horizontal_alignment = 2
-vertical_alignment = 1
-text = "0/0"
-
-[node name="EP" type="HBoxContainer" parent="Grid/BarsCol"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-
-[node name="Key" type="Label" parent="Grid/BarsCol/EP"]
-layout_mode = 2
+[node name="Key" parent="Grid/BarsCol/EP"]
 theme_override_colors/font_color = Color(0.423529, 0.764706, 0.415686, 1.000000)
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 8
-custom_minimum_size = Vector2(22, 0)
-vertical_alignment = 1
 text = "EP"
 
-[node name="Bar" parent="Grid/BarsCol/EP" instance=ExtResource("11")]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
+[node name="Bar" parent="Grid/BarsCol/EP"]
 label = "EP"
-pixel_scale = 1
-show_head = false
 
-[node name="Value" type="Label" parent="Grid/BarsCol/EP"]
+[node name="MP" parent="Grid/BarsCol" instance=ExtResource("12")]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1.000000)
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 11
-custom_minimum_size = Vector2(44, 0)
-horizontal_alignment = 2
-vertical_alignment = 1
-text = "0/0"
 
-[node name="MP" type="HBoxContainer" parent="Grid/BarsCol"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-
-[node name="Key" type="Label" parent="Grid/BarsCol/MP"]
-layout_mode = 2
+[node name="Key" parent="Grid/BarsCol/MP"]
 theme_override_colors/font_color = Color(0.352941, 0.650980, 0.909804, 1.000000)
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 8
-custom_minimum_size = Vector2(22, 0)
-vertical_alignment = 1
 text = "MP"
 
-[node name="Bar" parent="Grid/BarsCol/MP" instance=ExtResource("11")]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
+[node name="Bar" parent="Grid/BarsCol/MP"]
 label = "MP"
-pixel_scale = 1
-show_head = false
-
-[node name="Value" type="Label" parent="Grid/BarsCol/MP"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1.000000)
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 11
-custom_minimum_size = Vector2(44, 0)
-horizontal_alignment = 2
-vertical_alignment = 1
-text = "0/0"
 
 [node name="StatusCol" type="VBoxContainer" parent="Grid"]
 custom_minimum_size = Vector2(80, 0)
@@ -316,3 +240,6 @@ mouse_filter = 2
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("9")
 hint = ExtResource("10")
+
+[editable path="Grid/BarsCol/EP"]
+[editable path="Grid/BarsCol/MP"]

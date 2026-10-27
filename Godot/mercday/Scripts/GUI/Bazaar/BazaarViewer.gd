@@ -23,8 +23,8 @@ func _ready() -> void:
 	for key: StringName in [TAB_KEYS[1], TAB_KEYS[2]]:
 		tab_button(key).badge_color = GuiColors.ORANGE
 	cart.checkout_pressed.connect(_on_checkout_pressed)
-	cart.continue_shopping.connect(_on_continue_shopping)
-	placed.cancelled.connect(_on_keep_pressed)
+	cart.continue_shopping.connect(_on_shop_pressed)
+	placed.cancelled.connect(_on_shop_pressed)
 	placed.confirmed.connect(_on_view_pressed)
 	SubscriptionManager.changed.connect(_on_subs_changed)
 	BazaarManager.cart_changed.connect(_on_cart_changed)
@@ -119,11 +119,7 @@ func _on_subs_changed() -> void:
 	refresh()
 
 
-func _on_keep_pressed() -> void:
-	open_tab(TAB_KEYS[0])
-
-
-func _on_continue_shopping() -> void:
+func _on_shop_pressed() -> void:
 	open_tab(TAB_KEYS[0])
 
 

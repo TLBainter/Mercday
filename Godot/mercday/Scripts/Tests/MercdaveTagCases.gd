@@ -1,6 +1,6 @@
 class_name MercdaveTagCases
 
-#MercdaveUiTests Stage 4 closing cases: every HelpTarget a scene file declares lives when that scene stands
+#MercdaveUiTests tag cases: every HelpTarget a scene file declares lives when that scene stands
 #alone, the markers that sit on each other, and the HintScope.collect cost on the largest fixture screens.
 
 const HUD_SCENE: String = "res://Scenes/GUI/HUD/GameHUD.tscn"
@@ -10,8 +10,6 @@ const MAIL_DIALOG: String = "res://Scenes/GUI/Calendar/MailDialog.tscn"
 #Scenes with no tag of their own that host tagged child scenes; looked at for markers that sit on each other.
 const HOSTS: Array[String] = ["res://Scenes/GUI/Metrics/MetricsViewer.tscn",
 	"res://Scenes/GUI/Calendar/OrderDialog.tscn"]
-#Scene path -> why the live check cannot stand it alone.
-const SKIP: Dictionary = {}
 const NEAR: float = 16.0
 const CALLS: int = 200
 const SCROLL_STEP: float = 40.0
@@ -19,12 +17,11 @@ const BOARD_TYPE: String = "Military"
 
 
 static func run(res: Dictionary, host: Node) -> void:
-	MailEffectsTests._boot_with([])
-	MailCenter._due.clear()
+	MailFixtures.boot_quiet([])
 	if GameState.mercs.is_empty():
-		TestFixtures.check(res, "10 live tags: the fixture campaign has a merc", false, "no merc")
+		TestFixtures.check(res, "live tags: the fixture campaign has a merc", false, "no merc")
 		return
-	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", MailBlockTests._request())
+	var ask: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", MailFixtures.request())
 	var mails: Dictionary = {VAC_BLOCK: ask, BILL_BLOCK: MailCenter.deliver(&"B1")}
 	var pairs: Array[String] = []
 	var hidden: Dictionary = {}
@@ -34,10 +31,10 @@ static func run(res: Dictionary, host: Node) -> void:
 		% [int(NEAR), pairs.size(), "; ".join(pairs)])
 	print("MERCDAVE UI 3 near pairs with a hidden target, per scene (not laid out, not listed): %s" % [hidden])
 	await _case_cost(host)
-	MailEffectsTests._boot_real()
+	MailFixtures.boot_real()
 
 
-#Item 1: each scene file that declares a HelpTarget, instanced under host; after one frame every tag it
+#Each scene file that declares a HelpTarget, instanced under host; after one frame every tag it
 #declares is in the tree with its hint and a control. Visible is never asked (a DropPanel target is hidden).
 static func _case_live(res: Dictionary, host: Node, mails: Dictionary, pairs: Array[String], hidden: Dictionary) -> void:
 	var tagged: Dictionary = {}
@@ -57,8 +54,6 @@ static func _case_live(res: Dictionary, host: Node, mails: Dictionary, pairs: Ar
 	for path: String in scenes:
 		var declared: Array[NodePath] = _declared(path, per_id)
 		nodes += declared.size()
-		if SKIP.has(path):
-			continue
 		var errors_before: int = sink.errors
 		var root: Node = _stand(host, path, mails)
 		await TestFixtures.frames(host, 1)
@@ -76,16 +71,16 @@ static func _case_live(res: Dictionary, host: Node, mails: Dictionary, pairs: Ar
 	for id: String in per_id:
 		if int(per_id[id]) > 1:
 			repeated.append("%s %d" % [id, per_id[id]])
-	print("MERCDAVE UI 10 live: %d HelpTarget nodes (by script) in %d scenes, %d distinct ids; repeated %s; skip %s"
-		% [nodes, scenes.size(), per_id.size(), repeated, SKIP])
-	print("MERCDAVE UI 10 live: scenes that logged errors standing alone %s" % [noisy])
-	TestFixtures.check(res, "10 every HelpTarget a scene declares lives with the scene alone: in the tree, hint, control",
+	print("mercdave ui live: %d HelpTarget nodes (by script) in %d scenes, %d distinct ids; repeated %s"
+		% [nodes, scenes.size(), per_id.size(), repeated])
+	print("mercdave ui live: scenes that logged errors standing alone %s" % [noisy])
+	TestFixtures.check(res, "every HelpTarget a scene declares lives with the scene alone: in the tree, hint, control",
 		dead.is_empty() and nodes > 0 and not per_id.has(""), "nodes %d dead %s" % [nodes, dead])
 	var wrong: Array[String] = []
 	for id: StringName in HintBook.ids():
 		if per_id.has(String(id)) == MercdaveCardCases.PENDING_IDS.has(String(id)):
 			wrong.append(String(id))
-	TestFixtures.check(res, "10 every hint id outside the pending list is the hint of a HelpTarget node and no pending id is",
+	TestFixtures.check(res, "every hint id outside the pending list is the hint of a HelpTarget node and no pending id is",
 		wrong.is_empty(), "untagged or pending tagged %s" % [wrong])
 
 
@@ -119,7 +114,7 @@ static func _stand(host: Node, path: String, mails: Dictionary) -> Node:
 	return root
 
 
-#Item 3: pairs of live tags under root with different ids whose targets start less than NEAR px apart.
+#Pairs of live tags under root with different ids whose targets start less than NEAR px apart.
 #A pair with a target not visible in the tree is not listed: it adds 1 to hidden[label].
 static func _pairs(label: String, root: Node, out: Array[String], hidden: Dictionary) -> void:
 	var links: Array[HelpTarget] = []
@@ -162,12 +157,9 @@ static func _case_hosts(host: Node, ask: MailInstance, pairs: Array[String], hid
 	await TestFixtures.frames(host, 2)
 
 
-#Item 2: help_targets nodes, the mean usec of one HintScope.collect and one scroll step of the main list.
+#The help_targets node count, the mean usec of one HintScope.collect and one scroll step of the main list.
 static func _case_cost(host: Node) -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	TestFixtures.add_mercs(SubscriptionManager.max_mercs() - GameState.mercs.size())
 	for _i: int in SubscriptionManager.max_contracts() - GameState.contracts.size():

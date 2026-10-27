@@ -21,10 +21,21 @@ const PAD_Y: int = 2
 @onready var gain_label: Label = $Pad/Col/GainLabel
 @onready var dividends_label: Label = $Pad/Col/DividendsLabel
 
+var _value: float = 0.0
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_apply()
+
+
+func value_text() -> String:
+	return InvestText.value_text(_value)
+
+
+func _show_value() -> void:
+	value_notes.font_size = VALUE_SIZE
+	value_notes.text_override = value_text()
 
 
 #padded holds the column 2 px off the top and the bottom of the card.

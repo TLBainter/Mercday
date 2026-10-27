@@ -6,7 +6,6 @@ class_name PlansPage extends Control
 signal switch_requested(plan: int)
 signal customize_requested
 
-const LOGO_PX: int = 32
 const CARD_SEPARATION: int = 20
 
 @onready var logo: IconRect = $Pad/Rows/Header/Logo

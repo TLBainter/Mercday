@@ -15,12 +15,10 @@ var _row: NotificationData = null
 
 
 func _ready() -> void:
-	_when = get_node_or_null(when_label_path) as Label
-	_urgency = get_node_or_null(urgency_label_path) as Label
+	_when = get_node(when_label_path) as Label
+	_urgency = get_node(urgency_label_path) as Label
 	#A STOP spacer inside the row would drop its hover and replay it on the way back.
-	var spacer: Control = get_node_or_null(spacer_path) as Control
-	if spacer != null:
-		spacer.mouse_filter = MOUSE_FILTER_IGNORE
+	(get_node(spacer_path) as Control).mouse_filter = MOUSE_FILTER_IGNORE
 	_refresh()
 
 
@@ -42,8 +40,6 @@ func urgency_text() -> String:
 
 
 func _refresh() -> void:
-	if _when == null or _urgency == null:
-		return
 	_when.text = when_text()
 	_when.add_theme_color_override("font_color", WHEN_COLOR)
 	_urgency.text = urgency_text()

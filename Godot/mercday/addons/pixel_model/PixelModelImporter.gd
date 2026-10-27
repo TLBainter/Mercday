@@ -23,12 +23,8 @@ func load_oracle() -> Dictionary:
 	return out
 
 
-static func part_from_dict(d: Dictionary) -> PixelPart:
-	return PixelPart.from_dict(d)
-
-
 func _parts_of(model: Dictionary) -> Array[PixelPart]:
 	var parts: Array[PixelPart] = []
 	for d: Dictionary in model.get("parts", []):
-		parts.append(part_from_dict(d))
+		parts.append(PixelPart.from_dict(d))
 	return parts

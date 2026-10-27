@@ -8,7 +8,7 @@ const HATCH_BAND: int = 4
 const LOGO_SMALL: Vector2i = Vector2i(40, 40)
 const LOGO_LARGE: Vector2i = Vector2i(40, 48)
 
-#The PROTO switch arrow path, one run per cell: x, y, width, height.
+#The switch arrow path, one run per cell: x, y, width, height.
 const ARROW_RUNS: Array[Array] = [[0, 3, 1, 1], [1, 2, 1, 3], [2, 1, 1, 5], [3, 3, 4, 1]]
 const ARROW_CELLS: int = 7
 

@@ -30,33 +30,31 @@ static var _event_read: bool = false
 
 static func run() -> bool:
 	ContractResourceBuilder.build_all()
-	var levels := BattleHarness.probe_levels(DEFAULT_LEVELS)
-	var n := maxi(2, BattleHarness.arg_int("--probe-n", 1000))
-	seed(BattleHarness.arg_int("--probe-seed", 4242))
-	var saved_level := MercGenerator.forced_level
-	var saved_logs := EncounterLogger.suppressed
-	var saved_banking := CriticalSuccessSystem.banking
+	var levels := HarnessFlags.probe_levels(DEFAULT_LEVELS)
+	var n := maxi(2, HarnessFlags.arg_int("--probe-n", 1000))
+	seed(HarnessFlags.arg_int("--probe-seed", 4242))
+	var kept: Dictionary = RescueFixtures.save_globals()
 	EncounterLogger.suppressed = true
 	#A rolled critical would hand a probe merc a real reward; banking parks it instead.
 	CriticalSuccessSystem.banking = true
 	_event_row = null
 	_event_read = false
 	var forced: String = ContractLibrary.config().rescue_mode
-	var done := 0
+	var empty := 0
 	for level: int in levels:
-		await _run_level(level, n, forced)
-		done += 1
-	MercGenerator.forced_level = saved_level
-	EncounterLogger.suppressed = saved_logs
-	CriticalSuccessSystem.banking = saved_banking
+		var ran: int = await _run_level(level, n, forced)
+		if ran == 0:
+			empty += 1
+	RescueFixtures.restore_globals(kept)
 	randomize()
 	var res := {"pass": 0, "fail": 0}
-	TestFixtures.check(res, "the probe ran every requested level", done == levels.size(),
-		"%d levels" % done)
+	TestFixtures.check(res, "every level ran at least one rescue", empty == 0,
+		"%d of %d levels skipped every trial" % [empty, levels.size()])
 	return TestFixtures.summarize(res, "RESCUE PROBE")
 
 
-static func _run_level(level: int, n: int, forced: String) -> void:
+#The trials of one level that ran a battle.
+static func _run_level(level: int, n: int, forced: String) -> int:
 	var t0 := Time.get_ticks_msec()
 	var acc := _new_acc()
 	for i: int in range(n):
@@ -69,6 +67,7 @@ static func _run_level(level: int, n: int, forced: String) -> void:
 		if (i + 1) % PROGRESS_STEP == 0:
 			print("RESCUE PROBE L=%d trial %d/%d" % [level, i + 1, n])
 	_print_level(level, n, acc, Time.get_ticks_msec() - t0)
+	return n - int(acc["skipped"])
 
 
 static func _mode_for(index: int, n: int, forced: String) -> String:
@@ -131,8 +130,8 @@ static func _count(row: Dictionary, ro: Dictionary) -> void:
 static func _trial(level: int, index: int, mode: String) -> Dictionary:
 	TestFixtures.reset_generator_rolls()
 	var base := index * (PARTY_SIZE + 1)
-	var party: Array[MercenaryData] = RescueTests.leveled_party(level, PARTY_SIZE, base)
-	var held: Array[MercenaryData] = RescueTests.leveled_party(level, 1, base + PARTY_SIZE)
+	var party: Array[MercenaryData] = RescueFixtures.leveled_party(level, PARTY_SIZE, base)
+	var held: Array[MercenaryData] = RescueFixtures.leveled_party(level, 1, base + PARTY_SIZE)
 	if party.is_empty() or held.is_empty():
 		return {}
 	var captive: MercenaryData = held[0]
@@ -145,11 +144,11 @@ static func _trial(level: int, index: int, mode: String) -> Dictionary:
 	ctx.team_size_a = party.size() + 1
 	ctx.team_size_b = enemies.size()
 	ctx.min_cell_blocks = 1
-	var field: BattlefieldArea = BattlefieldArea.generate_random(null, ctx, "Dungeon",
+	var field: BattlefieldArea = MapFactory.generate_random(null, ctx, "Dungeon",
 		DataManager.get_random_area("Dungeon"))
 	if field == null:
 		return {}
-	var state: BattleState = RescueTests.rescue_state(party, captive, enemies, field, mode, d)
+	var state: BattleState = RescueFixtures.rescue_state(party, captive, enemies, field, mode, d)
 	state.flee_enabled = false
 	if not RescueSystem.is_active(state):
 		return {}
@@ -167,7 +166,7 @@ static func _captors(party: Array[MercenaryData], d: float) -> Array[MercenaryDa
 		_event_row = ContractLibrary.event(RescueSystem.EVENT_NAME)
 		_event_read = true
 	var req := OpponentRequest.new()
-	req.source = RescueTests.CREW
+	req.source = RescueFixtures.CREW
 	req.count_formula = COUNT_FORMULA
 	if _event_row != null:
 		if _event_row.enemy != "":
@@ -183,12 +182,13 @@ static func _captors(party: Array[MercenaryData], d: float) -> Array[MercenaryDa
 	return out
 
 
+#BatchReport.share and per, with 0 in place of their -1 for an empty total.
 static func _pct(part: int, total: int) -> float:
-	return 0.0 if total <= 0 else 100.0 * float(part) / float(total)
+	return maxf(0.0, BatchReport.share(part, total))
 
 
 static func _mean(total: int, count: int) -> float:
-	return 0.0 if count <= 0 else float(total) / float(count)
+	return maxf(0.0, BatchReport.per(total, count))
 
 
 static func _print_level(level: int, n: int, acc: Dictionary, ms: int) -> void:

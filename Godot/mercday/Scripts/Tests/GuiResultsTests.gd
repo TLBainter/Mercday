@@ -2,7 +2,7 @@ class_name GuiResultsTests
 
 #The contract results panel: the timeline keys and curves, then the panel itself driven through
 #set_time on the seeded preview results, a bonus payout and the fit of a one and four member team.
-#Run the harness on the copy with the flag gui_results_tests written as a suite flag.
+#Run headless with the --gui-results-tests flag.
 
 const PANEL: PackedScene = preload("res://Scenes/GUI/Results/ContractResults.tscn")
 
@@ -52,14 +52,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-
-
-static func _near(a: float, b: float, span: float = EPS) -> bool:
-	return absf(a - b) <= span
+	TestFixtures.new_game()
 
 
 static func _panel(host: Node) -> ContractResults:
@@ -77,33 +70,22 @@ static func _open(host: Node, result: ContractResultData) -> ContractResults:
 	return node
 
 
-#The panel holds campaign time while it shows: paused on open, the old speed back on hide and on free.
+#The panel holds campaign time while it shows: paused on open, the prior speed back on hide and on free.
 static func _case_panel_time_hold(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
-	var ticking: bool = GameState.clock.is_processing()
-	GameState.clock.set_process(false)
-	GameState.set_speed(ClockRunner.Speed.PLAY)
+	var ticking: bool = TestFixtures.hold_clock()
 	TestFixtures.check(res, "no results panel holds time before one opens",
 		not GameState.is_time_held(), "held")
 	var panel: ContractResults = await _open(host, _made(false, 2, 0))
-	TestFixtures.check(res, "an open results panel pauses time",
-		GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PAUSE,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "an open results panel pauses time", true)
 	panel.hide()
-	TestFixtures.check(res, "a hidden results panel lets time run at the old speed",
-		not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "a hidden results panel lets time run at the old speed", false)
 	panel.show()
-	TestFixtures.check(res, "a results panel shown again pauses time again",
-		GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PAUSE,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
+	TestFixtures.check_time_held(res, "a results panel shown again pauses time again", true)
 	panel.queue_free()
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "a freed results panel lets time run at the old speed",
-		not GameState.is_time_held() and GameState.clock.speed == ClockRunner.Speed.PLAY,
-		"held %s speed %d" % [GameState.is_time_held(), GameState.clock.speed])
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.clock.set_process(ticking)
+	TestFixtures.check_time_held(res, "a freed results panel lets time run at the old speed", false)
+	TestFixtures.release_clock(ticking)
 
 
 #A result built by hand, so the suite owns every number the timeline reads.
@@ -137,11 +119,11 @@ static func _case_panel_start(res: Dictionary, host: Node) -> void:
 	var panel: ContractResults = _panel(host)
 	panel.show_result(still)
 	TestFixtures.check(res, "a result with no bar change opens on the verdict",
-		_near(panel.time(), ResultsTimeline.VERDICT_IN), "%.2f" % panel.time())
+		TestFixtures.near(panel.time(), ResultsTimeline.VERDICT_IN, EPS), "%.2f" % panel.time())
 	var moved: ContractResultData = _made(false, 2, 0)
 	moved.members[0].hp_before = moved.members[0].hp.x + 1
 	panel.show_result(moved)
-	TestFixtures.check(res, "a moved bar keeps the clock at zero", _near(panel.time(), 0.0),
+	TestFixtures.check(res, "a moved bar keeps the clock at zero", TestFixtures.near(panel.time(), 0.0, EPS),
 		"%.2f" % panel.time())
 	panel.queue_free()
 	await host.get_tree().process_frame
@@ -210,16 +192,18 @@ static func _case_keys(res: Dictionary) -> void:
 	var bad: Array[String] = []
 	for key: String in t:
 		var pair: Array = t[key]
-		if not _near(float(pair[0]), float(pair[1])):
+		if not TestFixtures.near(float(pair[0]), float(pair[1]), EPS):
 			bad.append("%s %.2f" % [key, float(pair[0])])
-	TestFixtures.check(res, "every timeline key holds its prototype second", bad.is_empty(),
+	TestFixtures.check(res, "every timeline key holds its fixed second", bad.is_empty(),
 			TestFixtures.detail(bad, t.size(), "keys"))
 	TestFixtures.check(res, "clamp01 holds the unit range",
-			_near(ResultsTimeline.clamp01(-1.0), 0.0) and _near(ResultsTimeline.clamp01(2.0), 1.0),
+			TestFixtures.near(ResultsTimeline.clamp01(-1.0), 0.0, EPS)
+			and TestFixtures.near(ResultsTimeline.clamp01(2.0), 1.0, EPS),
 			"-1 and 2 clamp to 0 and 1")
 	TestFixtures.check(res, "the easing is soft out",
-			_near(ResultsTimeline.ease_out(0.0), 0.0) and _near(ResultsTimeline.ease_out(1.0), 1.0)
-			and _near(ResultsTimeline.ease_out(0.5), 0.75), "0, 0.75 and 1 at 0, 0.5 and 1")
+			TestFixtures.near(ResultsTimeline.ease_out(0.0), 0.0, EPS)
+			and TestFixtures.near(ResultsTimeline.ease_out(1.0), 1.0, EPS)
+			and TestFixtures.near(ResultsTimeline.ease_out(0.5), 0.75, EPS), "0, 0.75 and 1 at 0, 0.5 and 1")
 	TestFixtures.check(res, "the fate flag turns at FATES",
 			not ResultsTimeline.fates_on(0.59) and ResultsTimeline.fates_on(0.6),
 			"0.59 pending, 0.6 revealed")
@@ -229,25 +213,20 @@ static func _case_keys(res: Dictionary) -> void:
 	var plain: ContractResultData = _made(false, 2, 0)
 	var paid: ContractResultData = _made(false, 2, BONUS_PCT)
 	TestFixtures.check(res, "the end is 4.1 with no bonus and 4.9 with one",
-			_near(ResultsTimeline.end_time(plain), 4.1)
-			and _near(ResultsTimeline.end_time(paid), 4.9),
+			TestFixtures.near(ResultsTimeline.end_time(plain), 4.1, EPS)
+			and TestFixtures.near(ResultsTimeline.end_time(paid), 4.9, EPS),
 			"%.2f and %.2f" % [ResultsTimeline.end_time(plain), ResultsTimeline.end_time(paid)])
-	TestFixtures.check(res, "the total stops at the end and leaves the money fly to the HUD",
-			_near(ResultsTimeline.total_time(plain), 4.1)
-			and _near(ResultsTimeline.total_time(paid), 4.9),
-			"%.2f and %.2f" % [ResultsTimeline.total_time(plain),
-			ResultsTimeline.total_time(paid)])
 	TestFixtures.check(res, "Continue waits for the end of the tally only",
 			not ResultsTimeline.continue_enabled(plain, 4.09)
 			and ResultsTimeline.continue_enabled(plain, 4.1), "4.09 no, 4.1 yes")
 	TestFixtures.check(res, "a bar counts from before to after",
-			_near(ResultsTimeline.bar_value(40, 24, 0.1), 40.0)
-			and _near(ResultsTimeline.bar_value(40, 24, 0.7), 24.0)
+			TestFixtures.near(ResultsTimeline.bar_value(40, 24, 0.1), 40.0, EPS)
+			and TestFixtures.near(ResultsTimeline.bar_value(40, 24, 0.7), 24.0, EPS)
 			and ResultsTimeline.bar_value(40, 24, 0.4) < 40.0,
 			"40 at the start, 24 at the end")
 	TestFixtures.check(res, "the fate pop starts at one and a half",
-			_near(ResultsTimeline.fate_scale(0.6), 1.5)
-			and _near(ResultsTimeline.fate_scale(0.7), 1.0), "1.5 then 1.0")
+			TestFixtures.near(ResultsTimeline.fate_scale(0.6), 1.5, EPS)
+			and TestFixtures.near(ResultsTimeline.fate_scale(0.7), 1.0, EPS), "1.5 then 1.0")
 
 
 #The verdict slam, hold, shrink and flight.
@@ -272,24 +251,24 @@ static func _case_verdict_curve(res: Dictionary) -> void:
 			"orange until 1.9")
 	var dock: float = 0.3
 	TestFixtures.check(res, "the verdict slams in from two and a half times",
-			_near(ResultsTimeline.verdict_scale(1.0, dock), ResultsTimeline.VERDICT_BIG),
+			TestFixtures.near(ResultsTimeline.verdict_scale(1.0, dock), ResultsTimeline.VERDICT_BIG, EPS),
 			"2.4 before the slam")
 	TestFixtures.check(res, "the verdict holds at one",
-			_near(ResultsTimeline.verdict_scale(1.25, dock), 1.0, NEAR),
+			TestFixtures.near(ResultsTimeline.verdict_scale(1.25, dock), 1.0, NEAR),
 			"%.3f at the hold" % ResultsTimeline.verdict_scale(1.25, dock))
 	TestFixtures.check(res, "the verdict bounces under a twentieth",
 			ResultsTimeline.verdict_scale(1.3, dock) >= 1.0
 			and ResultsTimeline.verdict_scale(1.3, dock) <= 1.0 + ResultsTimeline.BOUNCE_SIZE,
 			"%.3f in the bounce" % ResultsTimeline.verdict_scale(1.3, dock))
 	TestFixtures.check(res, "the verdict shrinks before it flies",
-			_near(ResultsTimeline.verdict_scale(1.6, dock), ResultsTimeline.VERDICT_SMALL),
+			TestFixtures.near(ResultsTimeline.verdict_scale(1.6, dock), ResultsTimeline.VERDICT_SMALL, EPS),
 			"%.3f at 1.6" % ResultsTimeline.verdict_scale(1.6, dock))
 	TestFixtures.check(res, "the verdict lands on the dock scale",
-			_near(ResultsTimeline.verdict_scale(1.9, dock), dock),
+			TestFixtures.near(ResultsTimeline.verdict_scale(1.9, dock), dock, EPS),
 			"%.3f at 1.9" % ResultsTimeline.verdict_scale(1.9, dock))
 	TestFixtures.check(res, "the verdict is invisible before the slam",
-			_near(ResultsTimeline.verdict_opacity(1.09), 0.0)
-			and _near(ResultsTimeline.verdict_opacity(1.25), 1.0), "0 then 1")
+			TestFixtures.near(ResultsTimeline.verdict_opacity(1.09), 0.0, EPS)
+			and TestFixtures.near(ResultsTimeline.verdict_opacity(1.25), 1.0, EPS), "0 then 1")
 	var center := Vector2(400.0, 300.0)
 	var slot := Vector2(60.0, 40.0)
 	TestFixtures.check(res, "the verdict flies from the centre to the dock",
@@ -297,9 +276,9 @@ static func _case_verdict_curve(res: Dictionary) -> void:
 			and ResultsTimeline.verdict_position(1.9, center, slot) == slot,
 			"centre at 1.6, dock at 1.9")
 	TestFixtures.check(res, "the dim rises with the slam and clears after the flight",
-			_near(ResultsTimeline.dim_opacity(1.09), 0.0)
-			and _near(ResultsTimeline.dim_opacity(1.25), 1.0)
-			and _near(ResultsTimeline.dim_opacity(1.8), 0.0),
+			TestFixtures.near(ResultsTimeline.dim_opacity(1.09), 0.0, EPS)
+			and TestFixtures.near(ResultsTimeline.dim_opacity(1.25), 1.0, EPS)
+			and TestFixtures.near(ResultsTimeline.dim_opacity(1.8), 0.0, EPS),
 			"0, 1 then 0 at 1.8")
 
 
@@ -367,10 +346,10 @@ static func _case_xp_flat(res: Dictionary) -> void:
 	var full: float = ResultsTimeline.XP_START + ResultsTimeline.XP_FILL_SPAN
 	var at_end: Dictionary = ResultsTimeline.xp_state(member, full)
 	TestFixtures.check(res, "the fill starts at the experience carried in",
-			_near(float(at_start["fill"]), 20.0 / float(LEVEL_NEED)),
+			TestFixtures.near(float(at_start["fill"]), 20.0 / float(LEVEL_NEED), EPS),
 			"%.3f at the start" % float(at_start["fill"]))
 	TestFixtures.check(res, "the fill ends at the experience gained",
-			_near(float(at_end["fill"]), 60.0 / float(LEVEL_NEED)),
+			TestFixtures.near(float(at_end["fill"]), 60.0 / float(LEVEL_NEED), EPS),
 			"%.3f at the end" % float(at_end["fill"]))
 	TestFixtures.check(res, "the gained text counts to the gain",
 			String(at_start["text"]) == "+0 XP" and String(at_end["text"]) == "+40 XP",
@@ -389,7 +368,7 @@ static func _case_xp_flat(res: Dictionary) -> void:
 			String(dead["text"]) == ResultsTimeline.BLANK_TEXT
 			and dead["color"] == GuiColors.MUTED
 			and String(dead["number"]) == ""
-			and _near(float(dead["fill"]), 20.0 / float(LEVEL_NEED)),
+			and TestFixtures.near(float(dead["fill"]), 20.0 / float(LEVEL_NEED), EPS),
 			"a dash on a muted column")
 	TestFixtures.check(res, "a lost member reads pending before the fates",
 			String(dead_early["text"]) == ResultsTimeline.PENDING_TEXT
@@ -415,7 +394,7 @@ static func _case_xp_level(res: Dictionary) -> void:
 	var text_full: Dictionary = ResultsTimeline.xp_state(member,
 			ResultsTimeline.XP_START + ResultsTimeline.XP_TEXT_SPAN_UP)
 	TestFixtures.check(res, "the bar fills to the need before the level lands",
-			_near(float(mid["fill"]), 1.0), "%.3f at the fill span" % float(mid["fill"]))
+			TestFixtures.near(float(mid["fill"]), 1.0, EPS), "%.3f at the fill span" % float(mid["fill"]))
 	TestFixtures.check(res, "the fill flashes once the bar is full",
 			glow["fill_color"] == ResultsTimeline.XP_FILL_FLASH
 			or glow["fill_color"] == ResultsTimeline.XP_FILL_UP,
@@ -429,7 +408,7 @@ static func _case_xp_level(res: Dictionary) -> void:
 			and int(mid["level"]) == 3 and not bool(mid["plus"]),
 			"03 then 04 with a plus one")
 	TestFixtures.check(res, "the carry over fills the new need",
-			_near(float(carry["fill"]), 40.0 / float(LEVEL_NEED_AFTER))
+			TestFixtures.near(float(carry["fill"]), 40.0 / float(LEVEL_NEED_AFTER), EPS)
 			and int(carry["need"]) == LEVEL_NEED_AFTER,
 			"%.3f of %d" % [float(carry["fill"]), int(carry["need"])])
 	TestFixtures.check(res, "the carry number reads out of the new need",
@@ -455,14 +434,14 @@ static func _case_pay(res: Dictionary) -> void:
 	var paid: float = ResultsTimeline.PAY_START + ResultsTimeline.PAY_SPAN
 	TestFixtures.check(res, "the pay reads plus zero until it is told",
 			ResultsTimeline.pay_text(member, 0, 1.24, false) == "+0"
-			and ResultsTimeline.pay_color(member, 0, 1.24, false) == GuiColors.SKY,
+			and ResultsTimeline.pay_color(member, 1.24, false) == GuiColors.SKY,
 			"plus zero in sky blue")
 	TestFixtures.check(res, "the pay counts to the share",
 			ResultsTimeline.pay_value(member, 0, ResultsTimeline.PAY_START) == 0
 			and ResultsTimeline.pay_value(member, 0, paid) == member.pay,
 			"0 then %d" % member.pay)
 	TestFixtures.check(res, "a paid row turns gold",
-			ResultsTimeline.pay_color(member, 0, paid, false) == GuiColors.RAMP_YELLOW
+			ResultsTimeline.pay_color(member, paid, false) == GuiColors.RAMP_YELLOW
 			and ResultsTimeline.pay_text(member, 0, paid, false) == "+%d" % member.pay,
 			"+%d in gold" % member.pay)
 	TestFixtures.check(res, "a later row is paid later",
@@ -471,12 +450,12 @@ static func _case_pay(res: Dictionary) -> void:
 			"the stagger holds the fourth row back")
 	TestFixtures.check(res, "a lost member is paid nothing",
 			ResultsTimeline.pay_text(_dead(), 0, paid, false) == ResultsTimeline.BLANK_TEXT
-			and ResultsTimeline.pay_color(_dead(), 0, paid, false) == GuiColors.MUTED,
+			and ResultsTimeline.pay_color(_dead(), paid, false) == GuiColors.MUTED,
 			"a muted dash")
 	TestFixtures.check(res, "a failure pays nobody",
 			ResultsTimeline.pay_text(lose.members[0], 0, paid, true)
 			== ResultsTimeline.BLANK_TEXT
-			and ResultsTimeline.pay_color(lose.members[0], 0, paid, true)
+			and ResultsTimeline.pay_color(lose.members[0], paid, true)
 			== GuiColors.MUTED, "a muted dash on every row")
 	TestFixtures.check(res, "the bonus sum equals the bonus",
 			_pay_sum(win) == win.bonus(), "%d of %d" % [_pay_sum(win), win.bonus()])
@@ -503,7 +482,7 @@ static func _case_pay(res: Dictionary) -> void:
 	TestFixtures.check(res, "a note arcs over the straight line",
 			NoteIcon.arc_point(from, to, 0.0, ResultsTimeline.NOTE_ARC_PX) == from
 			and NoteIcon.arc_point(from, to, 1.0, ResultsTimeline.NOTE_ARC_PX) == to
-			and _near(arc.x, 200.0) and _near(arc.y, 200.0 - ResultsTimeline.NOTE_ARC_PX),
+			and TestFixtures.near(arc.x, 200.0, EPS) and TestFixtures.near(arc.y, 200.0 - ResultsTimeline.NOTE_ARC_PX, EPS),
 			"70 px over the middle")
 
 
@@ -557,7 +536,7 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 			TestFixtures.detail(bad, panel.rows().size(), "rows"))
 	var rows_node: VBoxContainer = panel.get_node("Center/Panel/Body/Rows") as VBoxContainer
 	var gap: int = rows_node.get_theme_constant("separation") if rows_node != null else -1
-	TestFixtures.check(res, "the rows list keeps the prototype's 8 px gap", gap == 8,
+	TestFixtures.check(res, "the rows list keeps an 8 px gap", gap == 8,
 			"separation %d" % gap)
 	var xp_head: Label = panel.row_of(0).get_node("Grid/XpCol/XpHead/Key") as Label
 	TestFixtures.check(res, "the experience column header reads XP",
@@ -566,11 +545,11 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 	var first: ResultRow = panel.row_of(0)
 	var member: ResultMemberData = result.members[0]
 	TestFixtures.check(res, "the bars start at the value on departure",
-			_near(first.bar_fill("HP"), float(member.hp_before) / float(maxi(1, member.hp.y)),
+			TestFixtures.near(first.bar_fill("HP"), float(member.hp_before) / float(maxi(1, member.hp.y)),
 			NEAR), "HP at %.3f" % first.bar_fill("HP"))
 	panel.set_time(ResultsTimeline.BARS_END)
 	TestFixtures.check(res, "the bars end at the value on return",
-			_near(first.bar_fill("HP"), float(member.hp.x) / float(maxi(1, member.hp.y)), NEAR)
+			TestFixtures.near(first.bar_fill("HP"), float(member.hp.x) / float(maxi(1, member.hp.y)), NEAR)
 			and first.bar_text("HP") == "%d/%d" % [member.hp.x, member.hp.y],
 			"HP %s" % first.bar_text("HP"))
 	var hp_bar: ResourceBar = first.bar_node("HP")
@@ -592,6 +571,7 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 static func _case_panel_fates(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.size() < 2:
+		TestFixtures.check(res, "the fates panel finds both seeded results", false, "entries %s" % str(ids))
 		return
 	var result: ContractResultData = GameState.result_of(ids[1])
 	var panel: ContractResults = await _open(host, result)
@@ -667,6 +647,7 @@ static func _case_panel_fates(res: Dictionary, host: Node) -> void:
 static func _case_panel_verdict(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.size() < 2:
+		TestFixtures.check(res, "the verdict panel finds both seeded results", false, "entries %s" % str(ids))
 		return
 	var win: ContractResultData = GameState.result_of(ids[0])
 	var panel: ContractResults = await _open(host, win)
@@ -713,6 +694,7 @@ static func _case_panel_verdict(res: Dictionary, host: Node) -> void:
 static func _case_panel_money(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.is_empty():
+		TestFixtures.check(res, "the money panel finds a seeded result", false, "no unclaimed result")
 		return
 	var win: ContractResultData = GameState.result_of(ids[0])
 	var panel: ContractResults = await _open(host, win)
@@ -758,6 +740,7 @@ static func _case_panel_money(res: Dictionary, host: Node) -> void:
 static func _case_panel_failure(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.size() < 2:
+		TestFixtures.check(res, "the failure panel finds both seeded results", false, "entries %s" % str(ids))
 		return
 	var lose: ContractResultData = GameState.result_of(ids[1])
 	var panel: ContractResults = await _open(host, lose)
@@ -810,7 +793,7 @@ static func _case_panel_bonus(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "every living row is paid its share", bad.is_empty(),
 			TestFixtures.detail(bad, panel.rows().size(), "rows"))
 	TestFixtures.check(res, "the bonus ends the panel later",
-			_near(ResultsTimeline.end_time(result), ResultsTimeline.END_WITH_BONUS),
+			TestFixtures.near(ResultsTimeline.end_time(result), ResultsTimeline.END_WITH_BONUS, EPS),
 			"%.2f" % ResultsTimeline.end_time(result))
 	panel.set_time(4.2)
 	TestFixtures.check(res, "the notes are in flight during the payout",
@@ -834,7 +817,7 @@ static func _case_panel_fly(res: Dictionary, host: Node) -> void:
 			seen.size() == 1 and result.bonus() > 0
 			and seen[0] == result.reward - result.bonus(),
 			"%s for %d" % [str(seen), result.reward - result.bonus()])
-	panel.set_time(ResultsTimeline.total_time(result))
+	panel.set_time(ResultsTimeline.end_time(result))
 	TestFixtures.check(res, "the money fly is asked for once only", seen.size() == 1,
 			"%d requests" % seen.size())
 	panel.queue_free()
@@ -845,6 +828,7 @@ static func _case_panel_fly(res: Dictionary, host: Node) -> void:
 static func _case_panel_continue(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
 	if ids.is_empty():
+		TestFixtures.check(res, "the Continue case finds a seeded result", false, "no unclaimed result")
 		return
 	var entry: int = ids[0]
 	var result: ContractResultData = GameState.result_of(entry)
@@ -860,9 +844,9 @@ static func _case_panel_continue(res: Dictionary, host: Node) -> void:
 			"%d reports, still unclaimed" % told.size())
 	panel.skip_to_end()
 	TestFixtures.check(res, "skip_to_end lands on the total",
-			_near(panel.time(), ResultsTimeline.total_time(result))
+			TestFixtures.near(panel.time(), ResultsTimeline.end_time(result), EPS)
 			and panel.is_finished() and panel.continue_ready(),
-			"%.2f of %.2f" % [panel.time(), ResultsTimeline.total_time(result)])
+			"%.2f of %.2f" % [panel.time(), ResultsTimeline.end_time(result)])
 	TestFixtures.check(res, "the close button appears with Continue",
 			panel.close_button.visible, "the X is up")
 	await host.get_tree().process_frame
@@ -921,7 +905,7 @@ static func _case_panel_fit(res: Dictionary, host: Node) -> void:
 	for count: int in [1, 4]:
 		var panel: ContractResults = await _open(host, _made(false, count, BONUS_PCT))
 		await host.get_tree().process_frame
-		panel.set_time(ResultsTimeline.total_time(panel.result()))
+		panel.set_time(ResultsTimeline.end_time(panel.result()))
 		await host.get_tree().process_frame
 		sizes.append(panel.panel_size().y)
 		TestFixtures.check(res, "a %d member panel fits the frame" % count,
@@ -964,6 +948,8 @@ static func _real_member(uid: int, fate: int) -> ResultMemberData:
 #member with no matching merc anywhere still hides it.
 static func _case_panel_real_view(res: Dictionary, host: Node) -> void:
 	if GameState.mercs.size() < 2:
+		TestFixtures.check(res, "the roster holds two mercs to mark dead and captive", false,
+			"%d mercs" % GameState.mercs.size())
 		return
 	var dead_merc: MercenaryData = GameState.mercs[0]
 	var captive_merc: MercenaryData = GameState.mercs[1]
@@ -999,13 +985,15 @@ static func _gain_record() -> Dictionary:
 	GainRecord.open(merc, 4, true)
 	GainRecord.stat(merc, "wile", 3, 4)
 	GainRecord.close(merc)
-	return merc.gain_records[0] if not merc.gain_records.is_empty() else {}
+	return TestFixtures.first_gain(merc)
 
 
 #The trip to the Plans page: the dialog's plan_requested ends the flow once, holds the entry id and
 #leaves the result unclaimed, so the board can replay it on the way back.
 static func _case_panel_plan_trip(res: Dictionary, host: Node) -> void:
 	if GameState.contracts.is_empty() or GameState.mercs.is_empty():
+		TestFixtures.check(res, "a contract and a merc are on hand for the trip to the Plans page", false,
+			"%d contracts %d mercs" % [GameState.contracts.size(), GameState.mercs.size()])
 		return
 	var entry_id: int = GameState.contracts[0].entry_id
 	var result: ContractResultData = _made(false, 1, 0)

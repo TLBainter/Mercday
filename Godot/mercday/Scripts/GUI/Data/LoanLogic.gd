@@ -1,10 +1,10 @@
 class_name LoanLogic extends RefCounted
 
-#The loan formulas of the Finance Viewer prototype: how much a lender will lend, what a fair
+#The loan formulas: how much a lender will lend, what a fair
 #interest rate is, the approval odds of a request and what a payment costs.
 #Static only; FinanceManager keeps the lender rows and the loans themselves.
 
-#PLACEHOLDER: every number below is prototype data and none of it is balanced.
+#Every number below is untuned.
 const AMOUNT_MIN: int = 100
 const AMOUNT_FLOOR: int = 500
 const MONEY_SHARE: float = 0.5
@@ -13,6 +13,9 @@ const TERM_STEP: int = 3
 const TERM_COUNT: int = 24
 const TERM_MIN_SMALL: int = 3
 const TERM_MIN_LARGE: int = 6
+#Longest term per relationship floor (x = floor, y = months), best first; below every floor the fallback.
+const TERM_MAX_BY_REL: Array[Vector2i] = [Vector2i(3, 72), Vector2i(0, 48), Vector2i(-2, 24)]
+const TERM_MAX_FALLBACK: int = 12
 const LARGE_MONEY_MULT: int = 2
 const RATE_TERM_WEIGHT: float = 0.01
 const RATE_SHARE_WEIGHT: float = 0.04
@@ -68,7 +71,7 @@ const DEADLINE_LATE: Color = GuiColors.RED
 #Heat ramp of the request sliders: 0 is the best reading for the guild, 1 the worst.
 const HEAT_BEST: Color = GuiColors.RAMP_GREEN
 const HEAT_MID: Color = GuiColors.RAMP_YELLOW
-const HEAT_WORST: Color = Color("#ff3b2f")
+const HEAT_WORST: Color = GuiColors.SCARLET
 const HEAT_MID_STOP: float = 0.5
 const RATE_HIGH: float = 0.2
 const RATE_MID: float = 0.1
@@ -106,10 +109,10 @@ static func term_options() -> Array[int]:
 
 
 static func term_label(months: int) -> String:
-	if months < 12:
+	if months < MONTHS_PER_TERM_YEAR:
 		return "%d Months" % months
-	var years: int = floori(float(months) / 12.0)
-	var rest: int = months % 12
+	var years: int = floori(float(months) / float(MONTHS_PER_TERM_YEAR))
+	var rest: int = months % MONTHS_PER_TERM_YEAR
 	var text: String = "%d Year" % years if years == 1 else "%d Years" % years
 	if rest > 0:
 		text += ", %d Mo" % rest
@@ -131,13 +134,10 @@ static func months_min(amount: int, money: int) -> int:
 
 #The longest term a lender allows grows with the relationship.
 static func months_max(rel: int) -> int:
-	if rel >= 3:
-		return 72
-	if rel >= 0:
-		return 48
-	if rel >= -2:
-		return 24
-	return 12
+	for step: Vector2i in TERM_MAX_BY_REL:
+		if rel >= step.x:
+			return step.y
+	return TERM_MAX_FALLBACK
 
 
 #The rate the lender calls fair: its base, plus the term and the share of its maximum, less the
@@ -288,6 +288,15 @@ static func rate_color(rate: float) -> Color:
 #A rate as a percent with one decimal.
 static func percent_text(rate: float) -> String:
 	return "%.1f%%" % (float(roundi(rate * 1000.0)) / 10.0)
+
+
+static func whole_percent(rate: float) -> String:
+	return "%d%%" % roundi(rate * 100.0)
+
+
+#The amount plus its flat interest.
+static func repaid(amount: int, rate: float) -> int:
+	return roundi(float(amount) * (1.0 + rate))
 
 
 static func months_label(n: int) -> String:

@@ -4,8 +4,8 @@ class_name VacationPolicy extends RefCounted
 #taking it. BenefitsManager keeps one of these and the Benefits panel edits it through
 #set_vacation. Every count is clamped per unit, so a unit change can shrink its count.
 
-#PLACEHOLDER defaults and caps: the prototype ships no cap for the starting days, the earned
-#days or the simultaneous mercs, so these three read as placeholders until the designer sets them.
+#Untuned defaults and caps: the caps on the starting days, the earned days and the simultaneous
+#mercs have no design value behind them.
 const DEFAULT_START: int = 3
 const DEFAULT_ADD_DAYS: int = 1
 const DEFAULT_EVERY: int = 1
@@ -47,7 +47,7 @@ func to_dict() -> Dictionary:
 		"gap_unit": gap_unit, "approval": approval}
 
 
-#A missing key keeps the default; an unknown unit falls back the way the prototype does.
+#A missing key keeps the default; an unknown unit falls back to months, max_unit and gap_unit to their defaults.
 static func from_dict(d: Dictionary) -> VacationPolicy:
 	var out: VacationPolicy = VacationPolicy.new()
 	out.merge(d)

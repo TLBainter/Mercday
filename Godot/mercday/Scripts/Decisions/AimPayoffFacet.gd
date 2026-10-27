@@ -9,8 +9,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		return 0.0
 	var afford_state: BattleState = ctx.get("state")
 	if afford_state != null:
-		var attack_cost := maxi(1, afford_state.get_cost(merc, "Attack", int(ctx.get("attack_base_ap", 3)))
-			- int(merc.active_states.get("attack_ap_reduction", 0)))
+		var attack_cost := ReloadDecision.attack_cost(merc, afford_state, int(ctx.get("attack_base_ap", 3)))
 		if not afford_state.can_afford(merc, afford_state.get_cost(merc, "Aim", 2) + attack_cost):
 			return 0.0
 	#Long-Shot: aiming doubles the bands, so it pays when only the wide band reaches an enemy.

@@ -167,8 +167,8 @@ static func _case_skirt(res: Dictionary, level: Image, nation: Image) -> void:
 #First block whose east neighbour has the same solid level and a different non-zero nation; (-1, -1) when none.
 static func _find_border(level: Image, nation: Image) -> Vector2i:
 	var w: int = nation.get_width()
-	var lv: PackedByteArray = _bytes(level)
-	var nb: PackedByteArray = _bytes(nation)
+	var lv: PackedByteArray = SettlementGrid.bytes_of(level)
+	var nb: PackedByteArray = SettlementGrid.bytes_of(nation)
 	var solid: PackedByteArray = BakeTerrainGreedy.top_levels()
 	for y: int in range(0, nation.get_height(), SCAN_ROW_STEP):
 		for x: int in w - 1:
@@ -178,11 +178,3 @@ static func _find_border(level: Image, nation: Image) -> Vector2i:
 			if a != 0 and b != 0 and a != b and lv[p] == lv[p + 1] and solid[lv[p]] != 0:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
-
-
-static func _bytes(img: Image) -> PackedByteArray:
-	if img.get_format() == Image.FORMAT_R8:
-		return img.get_data()
-	var copy: Image = img.duplicate()
-	copy.convert(Image.FORMAT_R8)
-	return copy.get_data()

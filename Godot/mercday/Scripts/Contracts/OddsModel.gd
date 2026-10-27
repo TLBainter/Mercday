@@ -24,6 +24,7 @@ var step_config: String = ""
 var uids: Array[int] = []
 var levels: Dictionary = {}
 var powers: Dictionary = {}
+var lucks: Dictionary = {}
 
 #The team sizes the caches cover, 1 to max_team.
 var max_team: int = 1
@@ -31,7 +32,8 @@ var max_team: int = 1
 #The recommended band floor of 11.4; 0 or less means no band penalty.
 var band_lo: float = 0.0
 
-#One entry per chained event, the rolled mishaps in order then the primary.
+#One entry per chained event, the rolled mishaps in order then the primary; pool entries precede the primary when
+#nothing is rolled yet.
 var events: Array[Dictionary] = []
 
 

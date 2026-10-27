@@ -16,7 +16,6 @@ const GLYPH_IDLE: Color = GuiColors.CREAM
 const GLYPH_OPEN: Color = GuiColors.INK
 const GLYPH_SCALE: int = 2
 const DOT_OFFSET: Vector2 = Vector2(2, 2)
-const GLYPH_ON: Color = GLYPH_OPEN
 const TOOLTIP: String = "Settings"
 
 @onready var icon_rect: IconRect = $Icon
@@ -43,7 +42,7 @@ func _ready() -> void:
 
 
 func _on_toggled(on: bool) -> void:
-	icon_rect.tint = GLYPH_ON if on else GLYPH_IDLE
+	icon_rect.tint = GLYPH_OPEN if on else GLYPH_IDLE
 	queue_redraw()
 
 

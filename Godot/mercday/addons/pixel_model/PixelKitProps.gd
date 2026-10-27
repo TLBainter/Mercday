@@ -3,7 +3,6 @@ class_name PixelKitProps extends RefCounted
 
 #Bush, flower, crop and prop kits as data rows: [W, D, rows] per id.
 
-const KH = preload("res://addons/pixel_model/PixelKitHelpers.gd")
 const KITS: Dictionary = {
 	"f_cactus": [3, 3, [["can", 1.5, 1.5, 0, 0.9, 0.9, 4.4, "#4e8a48"], ["can", 0.75, 1.5, 1.6, 0.6, 0.6, 1.8, "#4e8a48"],
 		["can", 2.25, 1.5, 2.2, 0.6, 0.6, 1.4, "#4e8a48"]]],
@@ -132,4 +131,4 @@ static func ids() -> Array[String]:
 
 
 static func build(id: String) -> PixelModel:
-	return KH.from_rows(KITS[id], false)
+	return PixelKitHelpers.from_rows(KITS[id], false)

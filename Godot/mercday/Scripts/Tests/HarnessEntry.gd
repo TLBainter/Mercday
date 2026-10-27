@@ -1,11 +1,8 @@
 class_name HarnessEntry
 extends RefCounted
 
-#Headless harness entry point: the flag block MercTest._ready used to hold.
+#Headless harness entry point for the suite and batch flags.
 #GUI scenes call run_if_flagged so a plain launch never builds the harness roster.
-
-#User args that belong to the GUI and never mean "run the harness".
-const GUI_FLAGS: Array[String] = HarnessHook.GUI_FLAGS
 
 const MAP_TESTS_PATH: String = "res://Scripts/Tests/Map/MapTests.gd"
 const ODDS_PROBE_PATH: String = "res://Scripts/Tests/OddsProbe.gd"
@@ -28,7 +25,7 @@ const EXTRA_FLAGS: Array[String] = ["--author-help-rows", "--auto-ambush", "--au
 	"--rescue-melee", "--rescue-mode", "--rescue-no-withdraw", "--rescue-policy", "--rescue-tune", "--salary-probe",
 	"--sim-out", "--tsv-report"]
 
-#Set by BuilderTests around its ContractRebuild child so the --contract-build run builds to memory only.
+#Set by BuilderRowWriterTests around its ContractRebuild child so the --contract-build run builds to memory only.
 const DRY_BUILD_ENV: String = "MERCDAY_DRY_BUILD"
 
 #The 8 stock contract rows every harness run is pinned to; equals BuilderTests.TEMPLATE_NAMES.
@@ -40,14 +37,9 @@ const STOCK_CONTRACTS: Array[String] = ["Assassinate", "Entertain", "Escort", "I
 static var mercs: Array[MercenaryData] = []
 
 
-#True when any user arg asks for the harness rather than the GUI.
-static func wants_harness() -> bool:
-	return HarnessHook.wants_harness()
-
-
 #Runs the harness only when a harness flag is present; false without touching anything otherwise.
 static func run_if_flagged(host: Node) -> bool:
-	if not wants_harness():
+	if not HarnessHook.wants_harness():
 		return false
 	return await run(host)
 
@@ -69,7 +61,7 @@ static func seed_previews() -> void:
 		var seeded: Array[int] = ResultsPreview.seed_results()
 		print("RESULTS PREVIEW entries=%d" % seeded.size())
 	if args.has("--metrics-preview"):
-		MetricsHistory.seed_preview(400, GameState.roster_uids())
+		MetricsPreviewSeeder.fill(MetricsHistory, 400, GameState.roster_uids())
 		print("METRICS PREVIEW days=%d" % MetricsHistory.days())
 
 
@@ -184,49 +176,16 @@ static func run(host: Node) -> bool:
 	CalledShotSystem.force_every = args.has("--auto-called-shot") \
 		or CalledShotSystem.force_option != ""
 	WeaponArmorPerkLibrary.force_perk_load = maxi(0, HarnessFlags.auto_spec("--auto-perk-load").to_int())
-	var cavern_gen_n := _count_flag("--cavern-gen")
-	if cavern_gen_n > 0:
-		await CavernBatch.run(host, cavern_gen_n)
-		return true
-	var dungeon_gen_n := _count_flag("--dungeon-gen")
-	if dungeon_gen_n > 0:
-		await DungeonBatch.run(host, dungeon_gen_n, HarnessFlags.auto_difficulty("--dungeon-difficulty"))
-		return true
-	var interior_gen_n := _count_flag("--interior-gen")
-	if interior_gen_n > 0:
-		await InteriorBatch.run(host, interior_gen_n)
-		return true
-	var building_gen_n := _count_flag("--building-gen")
-	if building_gen_n > 0:
-		await BuildingBatch.run(host, building_gen_n, HarnessFlags.auto_spec("--building-name"),
-			HarnessFlags.auto_spec("--building-front"))
-		return true
-	var city_gen_n := _count_flag("--city-gen")
-	if city_gen_n > 0:
-		await CityBatch.run(host, city_gen_n, HarnessFlags.auto_spec("--city-tier"), _auto_seed_base())
-		return true
-	var ambush_n := _count_flag("--auto-ambush")
-	if ambush_n > 0:
-		await AmbushBatch.run(host, ambush_n)
-		return true
-	var competition_n := _count_flag("--auto-competition")
-	if competition_n > 0:
-		await CompetitionBatch.run(host, competition_n)
-		return true
+	for entry: Array in _batch_flags(host):
+		var n: int = _count_flag(str(entry[0]))
+		if n > 0:
+			var batch: Callable = entry[1]
+			await batch.call(n)
+			return true
 	if args.has("--author-help-rows"):
 		for record: Dictionary in HelpRowsAuthor.author():
 			print(_author_line(record))
 		host.get_tree().quit()
-		return true
-	var local_sim_n := _count_flag("--local-sim")
-	if local_sim_n > 0:
-		await HarnessLocalSim.run(host, local_sim_n, _auto_seed_base(), HarnessFlags.auto_spec("--sim-out"))
-		return true
-	var play_n := _count_flag("--auto-play")
-	if play_n > 0:
-		var row := HarnessFlags.auto_spec("--play-row")
-		await HarnessPlays.run_auto_play(host, play_n, row if row != "" else HarnessPlays.default_row(),
-			HarnessFlags.arg_int("--play-level", 1), HarnessFlags.arg_int("--play-team", 1), _auto_seed_base())
 		return true
 	BattleHarness.team_mix = args.has("--auto-team-mix")
 	SpawnPlacer.spawn_floor_split = args.has("--auto-floor-split")
@@ -272,7 +231,7 @@ static func run(host: Node) -> bool:
 #User args starting with "--" that name no GUI, extra or suite flag, in command line order.
 static func unknown_flags(host: Node) -> Array[String]:
 	var known: Dictionary = {}
-	for flag: String in GUI_FLAGS + EXTRA_FLAGS:
+	for flag: String in HarnessHook.GUI_FLAGS + EXTRA_FLAGS:
 		known[flag] = true
 	for entry: Array in _suite_flags(host):
 		known[str(entry[0])] = true
@@ -324,9 +283,17 @@ static func _suite_flags(host: Node) -> Array:
 		["--gui-tests", "res://Scripts/Tests/GuiTests.gd", false],
 		["--board-tests", "res://Scripts/Tests/BoardTests.gd", false],
 		["--builder-tests", "res://Scripts/Tests/BuilderTests.gd", false],
+		["--builder-data-tests", "res://Scripts/Tests/BuilderDataTests.gd", false],
+		["--builder-rowwriter-tests", "res://Scripts/Tests/BuilderRowWriterTests.gd", false],
+		["--builder-check-tests", "res://Scripts/Tests/BuilderCheckTests.gd", false],
+		["--builder-event-tests", "res://Scripts/Tests/BuilderEventTests.gd", false],
+		["--builder-timeline-tests", "res://Scripts/Tests/BuilderTimelineTests.gd", false],
+		["--builder-mishap-tests", "res://Scripts/Tests/BuilderMishapTests.gd", false],
 		["--builder-page-tests", "res://Scripts/Tests/BuilderPageTests.gd", false],
 		["--odds-tests", "res://Scripts/Tests/OddsTests.gd", false],
 		["--contract-tests", "res://Scripts/Tests/ContractTests.gd", false],
+		["--locationsheet-tests", "res://Scripts/Tests/LocationSheetTests.gd", false],
+		["--contractmanager-tests", "res://Scripts/Tests/ContractManagerTests.gd", false],
 		["--checkcontract-tests", "res://Scripts/Tests/CheckContractTests.gd", false],
 		["--eventcontract-tests", "res://Scripts/Tests/EventContractTests.gd", false],
 		["--timelinecontract-tests", "res://Scripts/Tests/TimelineContractTests.gd", false],
@@ -356,11 +323,23 @@ static func _suite_flags(host: Node) -> Array:
 		["--status-badge-tests", "res://Scripts/Tests/StatusBadgeTests.gd", true],
 		["--gui-cursor-tests", "res://Scripts/Tests/GuiCursorTests.gd", true],
 		["--character-tests", "res://Scripts/Tests/CharacterTests.gd", true],
+		["--character-palette-tests", "res://Scripts/Tests/CharacterPaletteTests.gd", true],
+		["--character-roll-tests", "res://Scripts/Tests/CharacterRollTests.gd", true],
+		["--character-bake-tests", "res://Scripts/Tests/CharacterBakeTests.gd", true],
+		["--character-body-tests", "res://Scripts/Tests/CharacterBodyTests.gd", true],
+		["--character-scene-tests", "res://Scripts/Tests/CharacterSceneTests.gd", true],
 		["--frame-analogy-tests", "res://Scripts/Tests/FrameAnalogyTests.gd", true],
 		["--appearance-pool-tests", "res://Scripts/Tests/AppearancePoolTests.gd", true],
 		["--sound-tests", "res://Scripts/Tests/SoundTests.gd", true],
+		["--sound-ui-tests", "res://Scripts/Tests/SoundUiTests.gd", true],
+		["--sound-cue-tests", "res://Scripts/Tests/SoundCueTests.gd", true],
+		["--sound-reject-tests", "res://Scripts/Tests/SoundRejectTests.gd", true],
 		["--gui-promo-tests", "res://Scripts/Tests/GuiPromoTests.gd", true],
+		["--gui-promo-applicant-tests", "res://Scripts/Tests/GuiPromoApplicantTests.gd", true],
+		["--gui-promo-hold-tests", "res://Scripts/Tests/GuiPromoHoldTests.gd", true],
+		["--gui-promo-view-tests", "res://Scripts/Tests/GuiPromoViewTests.gd", true],
 		["--gui-notice-tests", "res://Scripts/Tests/GuiNoticeTests.gd", true],
+		["--gui-settle-tests", "res://Scripts/Tests/GuiSettleTests.gd", true],
 		["--gui-subs-tests", "res://Scripts/Tests/GuiSubsTests.gd", true],
 		["--gui-tree-tests", "res://Scripts/Tests/GuiTreeTests.gd", true],
 		["--gui-coach-tests", "res://Scripts/Tests/GuiCoachTests.gd", true],
@@ -396,6 +375,7 @@ static func _suite_flags(host: Node) -> Array:
 		["--gui-mail-tests", "res://Scripts/Tests/GuiMailTests.gd", true],
 		["--gen-tests", "res://Scripts/Tests/GenTests.gd", false],
 		["--reach-tests", "res://Scripts/Tests/ReachTests.gd", false],
+		["--location-point-tests", "res://Scripts/Tests/LocationPointTests.gd", false],
 		["--sim-tests", "res://Scripts/Tests/SimTests.gd", true],
 		["--play-tests", "res://Scripts/Tests/PlayTests.gd", false],
 		["--localsim-tests", "res://Scripts/Tests/LocalSimTests.gd", false],
@@ -419,6 +399,29 @@ static func _suite_flags(host: Node) -> Array:
 			continue
 		out.append([entry[0], HarnessEntry._run_suite_path.bind(str(entry[1]), host, true)])
 	return out
+
+
+#Batch count flag to runner pairs in precedence order; run awaits the first runner whose flag carries an N above 0.
+static func _batch_flags(host: Node) -> Array:
+	return [
+		["--cavern-gen", func(n: int) -> void: await CavernBatch.run(host, n)],
+		["--dungeon-gen", func(n: int) -> void:
+			await DungeonBatch.run(host, n, HarnessFlags.auto_difficulty("--dungeon-difficulty"))],
+		["--interior-gen", func(n: int) -> void: await InteriorBatch.run(host, n)],
+		["--building-gen", func(n: int) -> void:
+			await BuildingBatch.run(host, n, HarnessFlags.auto_spec("--building-name"),
+				HarnessFlags.auto_spec("--building-front"))],
+		["--city-gen", func(n: int) -> void:
+			await CityBatch.run(host, n, HarnessFlags.auto_spec("--city-tier"), _auto_seed_base())],
+		["--auto-ambush", func(n: int) -> void: await AmbushBatch.run(host, n)],
+		["--auto-competition", func(n: int) -> void: await CompetitionBatch.run(host, n)],
+		["--local-sim", func(n: int) -> void:
+			await HarnessLocalSim.run(host, n, _auto_seed_base(), HarnessFlags.auto_spec("--sim-out"))],
+		["--auto-play", func(n: int) -> void:
+			var row := HarnessFlags.auto_spec("--play-row")
+			await HarnessPlays.run_auto_play(host, n, row if row != "" else HarnessPlays.default_row(),
+				HarnessFlags.arg_int("--play-level", 1), HarnessFlags.arg_int("--play-team", 1), _auto_seed_base())],
+	]
 
 
 #Loads one suite script by path at run time and awaits its run, passing host when takes_host; a missing file fails.

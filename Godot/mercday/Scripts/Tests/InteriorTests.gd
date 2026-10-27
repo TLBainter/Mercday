@@ -107,12 +107,12 @@ static func _case_masks(res: Dictionary, fields: Array[BattlefieldArea]) -> void
 	var above_differs: int = 0
 	var below_differs: int = 0
 	for f: BattlefieldArea in fields:
-		var top: Dictionary = _mask_of(f, 0)
+		var top: Dictionary = GenFixtures.mask_of(f, 0)
 		var rect: Rect2i = main_rect(f)
-		for fl: int in _floor_nums(f):
-			var mask: Dictionary = _mask_of(f, fl)
+		for fl: int in GenFixtures.floor_nums(f):
+			var mask: Dictionary = GenFixtures.mask_of(f, fl)
 			if fl >= 0:
-				if not _masks_equal(mask, top):
+				if not GenFixtures.masks_equal(mask, top):
 					above_differs += 1
 				continue
 			if mask.size() != rect.size.x * rect.size.y:
@@ -133,7 +133,7 @@ static func _case_boundary(res: Dictionary, fields: Array[BattlefieldArea]) -> v
 	var open_edge: int = 0
 	var stray_door: int = 0
 	for f: BattlefieldArea in fields:
-		for fl: int in _floor_nums(f):
+		for fl: int in GenFixtures.floor_nums(f):
 			for key: Variant in f.footprint_cells.keys():
 				var c: Vector3i = key as Vector3i
 				if c.z != fl or not _on_union_edge(f, Vector2i(c.x, c.y)):
@@ -172,7 +172,7 @@ static func _case_wing_doors(res: Dictionary, fields: Array[BattlefieldArea]) ->
 		var bot_y: int = f.interior_top_y + f.interior_floor_depth + 1
 		for w: Dictionary in wing_parts(f):
 			var row: int = f.interior_top_y if String(w["side"]) == "n" else bot_y
-			for fl: int in _floor_nums(f):
+			for fl: int in GenFixtures.floor_nums(f):
 				if fl < 0:
 					continue
 				checked += 1
@@ -220,39 +220,12 @@ static func _case_drops(res: Dictionary, fields: Array[BattlefieldArea]) -> void
 		"%d of %d field(s) without" % [missing, with_balcony])
 
 
-static func _floor_nums(field: BattlefieldArea) -> Array[int]:
-	var out: Array[int] = []
-	for k: Variant in field.interior_floor_elevations.keys():
-		out.append(k as int)
-	out.sort()
-	out.reverse()
-	return out
-
-
-static func _mask_of(field: BattlefieldArea, f: int) -> Dictionary:
-	var out: Dictionary = {}
-	for key: Variant in field.footprint_cells.keys():
-		var c: Vector3i = key as Vector3i
-		if c.z == f:
-			out[Vector2i(c.x, c.y)] = true
-	return out
-
-
 static func _mask_size(field: BattlefieldArea, f: int) -> int:
 	var n: int = 0
 	for key: Variant in field.footprint_cells.keys():
 		if (key as Vector3i).z == f:
 			n += 1
 	return n
-
-
-static func _masks_equal(a: Dictionary, b: Dictionary) -> bool:
-	if a.size() != b.size():
-		return false
-	for key: Variant in a.keys():
-		if not b.has(key):
-			return false
-	return true
 
 
 static func _on_union_edge(field: BattlefieldArea, p: Vector2i) -> bool:

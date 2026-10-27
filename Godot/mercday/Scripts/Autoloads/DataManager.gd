@@ -27,6 +27,8 @@ var obstacles_by_type: Dictionary = {}  #String -> Array[ObstacleData]
 var obstacles_by_name: Dictionary = {}  #String -> ObstacleData
 #Cave features CavernScatter places by name; they must stay out of the open-map scatter pools.
 const CAVERN_ONLY_OBSTACLES: PackedStringArray = ["Stalagmite", "Stalactite", "Column"]
+#Generators place the Door row by name through door_data; it stays out of the scatter pools too.
+const DOOR_ROW: String = "Door"
 const CONTRACTS_TSV: String = "res://TSVs/Contracts.tsv"
 #The stock type rows the suites name; they join contract_rows only in a harness run that is not a rebuild.
 const CONTRACTS_OLD_TSV: String = "res://TSVs/Contracts_OLD.tsv"
@@ -96,14 +98,7 @@ func _ready() -> void:
 	_load_descriptions()
 	_load_organizations()
 	_load_level_ups()
-	var excluded_words: Array[String] = []
-	var excluded_syllables: Array[String] = []
-	var pools: Dictionary = {}
-	var prefab_pools: Dictionary = {}
-	_load_exclusions(excluded_words, excluded_syllables)
-	_load_prefab_names(prefab_pools)
-	_load_names(pools)
-	NameGenerator.install_pools(excluded_words, excluded_syllables, pools, prefab_pools)
+	NameGenerator.load_pools()
 
 
 func _load_contracts() -> void:
@@ -117,26 +112,8 @@ func _load_contracts() -> void:
 
 #Header-keyed rows like TsvReader.load_header_rows; a blank Contract Name row stays while its Contract Type is set.
 func contract_rows_from(rows: Array[PackedStringArray]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if rows.size() < 2:
-		return out
-	var header: Array[String] = []
-	for c: int in range(rows[0].size()):
-		var key: String = TsvReader.row_get(rows[0], c)
-		if key != "" and header.has(key):
-			push_warning("DataManager: Contracts.tsv duplicate column %s" % key)
-			key = ""
-		header.append(key)
-	for i: int in range(1, rows.size()):
-		var d: Dictionary = {}
-		for c: int in range(header.size()):
-			if header[c] != "":
-				d[header[c]] = TsvReader.row_get(rows[i], c)
-		if ContractResourceBuilder.row_name(d) == "":
-			continue
-		d["_row"] = i + 1
-		out.append(d)
-	return out
+	return TsvReader.header_rows(rows, "Contracts.tsv",
+		func(d: Dictionary) -> bool: return ContractResourceBuilder.row_name(d) != "")
 
 
 func _load_events() -> void:
@@ -565,8 +542,18 @@ func _load_ammo() -> void:
 
 
 func _load_armor() -> void:
-	for row: PackedStringArray in TsvReader.data_rows("res://TSVs/Armor.tsv", 0):
+	var rows: Array[PackedStringArray] = TsvReader.load_tsv("res://TSVs/Armor.tsv")
+	#The Metal column is optional: missing or blank reads as not metal.
+	var metal_col: int = -1
+	if not rows.is_empty():
+		for c: int in range(rows[0].size()):
+			if TsvReader.row_get(rows[0], c) == "Metal":
+				metal_col = c
+	for i: int in range(1, rows.size()):
+		var row: PackedStringArray = rows[i]
 		var armor_name: String = TsvReader.row_get(row, 0)
+		if armor_name == "":
+			continue
 		var a := ArmorData.new()
 		a.item_name = armor_name
 		a.item_type = "Armor"
@@ -589,6 +576,7 @@ func _load_armor() -> void:
 		a.symbiosis_requirement = TsvReader.row_get(row, 17)
 		a.fuel_type = TsvReader.row_get(row, 18)
 		a.fuel_amount = TsvReader.cell_int(row, 19, 0)
+		a.is_metal = metal_col >= 0 and TsvReader.row_get(row, metal_col).to_lower() in ["true", "1", "yes"]
 		match a.armor_type:
 			"Medium":
 				a.halve_swim = true
@@ -738,7 +726,7 @@ func _load_obstacles() -> void:
 			building_only_pool.append(o)
 		if not o.is_building and not o.ramp and not o.building_only and not o.is_room \
 				and not CAVERN_ONLY_OBSTACLES.has(o.obstacle_name) \
-				and not o.city_only:
+				and o.obstacle_name != DOOR_ROW and not o.city_only:
 			obstacles_nonbuilding_pool.append(o)
 			if o.obstacle_type == "Terrain":
 				obstacles_terrain_pool.append(o)
@@ -793,18 +781,18 @@ func _load_buildings() -> void:
 			continue
 		var layout_f0: String = TsvReader.row_get(row, 6)
 		var shell: String = TsvReader.row_get(row, 8)
-		var windows: Dictionary = BuildingRules.windows_cell(TsvReader.row_get(row, 11))
-		var width: Vector2i = BuildingRules.range_cell(TsvReader.row_get(row, 2))
-		var depth: Vector2i = BuildingRules.range_cell(TsvReader.row_get(row, 3))
-		var f_plus: Vector2i = BuildingRules.range_cell(TsvReader.row_get(row, 4))
-		var f_minus: Vector2i = BuildingRules.range_cell(TsvReader.row_get(row, 5))
+		var windows: Dictionary = _windows_cell(TsvReader.row_get(row, 11))
+		var width: Vector2i = _range_cell(TsvReader.row_get(row, 2))
+		var depth: Vector2i = _range_cell(TsvReader.row_get(row, 3))
+		var f_plus: Vector2i = _range_cell(TsvReader.row_get(row, 4))
+		var f_minus: Vector2i = _range_cell(TsvReader.row_get(row, 5))
 		var main_room: String = TsvReader.row_get(row, 12)
 		var required_rooms: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 13))
 		var other_rooms: Array[String] = TsvReader.split_field(TsvReader.row_get(row, 14))
 		var roof: String = TsvReader.row_get(row, 16)
 		if roof == "":
 			roof = "Flat"
-		var roof_objects: Array = BuildingRules.roof_objects_cell(TsvReader.row_get(row, 17), name_val)
+		var roof_objects: Array = _roof_objects_cell(TsvReader.row_get(row, 17), name_val)
 		var legacy: bool = layout_f0 == ""
 		var rooms_list: Array[String] = other_rooms.duplicate()
 		var min_size: int = width.x
@@ -813,7 +801,7 @@ func _load_buildings() -> void:
 			var main_list: Array[String] = []
 			if main_room != "":
 				main_list.append(main_room)
-			rooms_list = BuildingRules.dedup_names(main_list, required_rooms, other_rooms)
+			rooms_list = _dedup_names(main_list, required_rooms, other_rooms)
 			min_size = mini(width.x, depth.x)
 			max_size = maxi(width.y, depth.y)
 		areas_pool.append({
@@ -838,8 +826,8 @@ func _load_buildings() -> void:
 				"layout_f0": layout_f0,
 				"layout_other": TsvReader.row_get(row, 7),
 				"shell": shell if shell != "" else "Walled",
-				"wings": BuildingRules.range_cell(TsvReader.row_get(row, 9)),
-				"entrances": BuildingRules.range_cell(TsvReader.row_get(row, 10)),
+				"wings": _range_cell(TsvReader.row_get(row, 9)),
+				"entrances": _range_cell(TsvReader.row_get(row, 10)),
 				"windows": String(windows["level"]),
 				"window_rooms": windows["rooms"],
 				"main_room": main_room,
@@ -849,6 +837,77 @@ func _load_buildings() -> void:
 				"roof_objects": roof_objects,
 			},
 		})
+
+#Roof Objects cell: comma separated tokens, each "Name" or "Name xN"; unknown names are dropped.
+static func _roof_objects_cell(text: String, row_name: String) -> Array:
+	var out: Array = []
+	for raw: String in text.split(",", false):
+		var token: String = raw.strip_edges()
+		if token == "":
+			continue
+		var count: int = 1
+		var name_part: String = token
+		var cut: int = token.rfind(" x")
+		if cut > 0:
+			var tail: String = token.substr(cut + 2).strip_edges()
+			if tail.is_valid_int():
+				count = maxi(1, tail.to_int())
+				name_part = token.substr(0, cut).strip_edges()
+		if not RoofObjects.OBJECTS.has(name_part):
+			push_warning("DataManager: Buildings.tsv row '%s' unknown roof object '%s'" % [row_name, name_part])
+			continue
+		out.append({"name": name_part, "count": count})
+	return out
+
+
+#The three name lists joined in order, each name kept once.
+static func _dedup_names(first: Array[String], second: Array[String], third: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	var seen: Dictionary = {}
+	var joined: Array[String] = first.duplicate()
+	joined.append_array(second)
+	joined.append_array(third)
+	for entry: String in joined:
+		if entry == "" or seen.has(entry):
+			continue
+		seen[entry] = true
+		out.append(entry)
+	return out
+
+
+#"5 to 8" -> (5,8); "7" -> (7,7); blank -> (0,0); a low end above the high end swaps.
+static func _range_cell(cell: String) -> Vector2i:
+	var text: String = cell.strip_edges()
+	if text == "":
+		return Vector2i.ZERO
+	if text.is_valid_int():
+		return Vector2i(int(text), int(text))
+	var parts: PackedStringArray = text.split(" to ", false)
+	if parts.size() == 2 and parts[0].strip_edges().is_valid_int() and parts[1].strip_edges().is_valid_int():
+		var lo: int = int(parts[0].strip_edges())
+		var hi: int = int(parts[1].strip_edges())
+		return Vector2i(mini(lo, hi), maxi(lo, hi))
+	push_warning("DataManager: Buildings.tsv bad range cell '%s'" % cell)
+	return Vector2i.ZERO
+
+
+#"Few, Lookout Many" -> {"level": "Few", "rooms": {"Lookout": "Many"}}; a blank cell means Normal.
+static func _windows_cell(cell: String) -> Dictionary:
+	var out: Dictionary = {"level": "Normal", "rooms": {}}
+	var entries: Array[String] = TsvReader.split_field(cell)
+	if entries.is_empty():
+		return out
+	out["level"] = entries[0]
+	for i: int in range(1, entries.size()):
+		var parts: PackedStringArray = entries[i].split(" ", false)
+		if parts.size() < 2:
+			continue
+		var level: String = parts[parts.size() - 1]
+		parts.remove_at(parts.size() - 1)
+		var room_name: String = " ".join(parts).strip_edges()
+		if room_name != "":
+			(out["rooms"] as Dictionary)[room_name] = level
+	return out
 
 
 #Names of every areas_pool entry built from Buildings.tsv, in file order.
@@ -935,25 +994,12 @@ func get_obstacle_by_name(obs_name: String) -> ObstacleData:
 	return obstacles_by_name.get(obs_name) as ObstacleData
 
 
-var _door_template: ObstacleData
-
-
-#Door obstacle data, built once and shared by every generator.
+#The Obstacles.tsv Door row, shared by every generator.
 func door_data() -> ObstacleData:
-	if _door_template == null:
-		_door_template = ObstacleData.new()
-		_door_template.obstacle_name = "Door"
-		_door_template.size_x = 1.0
-		_door_template.size_y = 0.25
-		_door_template.size_z = 2.0
-		_door_template.obstacle_type = "Structure"
-		_door_template.health = 4
-		_door_template.susceptible_to = "Strike"
-		_door_template.passthrough = false
-		#TODO: replace this code template with a Door row in Obstacles.tsv.
-		_door_template.interactable = true
-		_door_template.interaction_result = "Open/Close"
-	return _door_template
+	var row: ObstacleData = get_obstacle_by_name(DOOR_ROW)
+	if row == null:
+		push_error("DataManager: no '%s' row in Obstacles.tsv" % DOOR_ROW)
+	return row
 
 
 #Rows whose City cell names the use (lamp, sidewalk, alley, square), in sheet order.
@@ -1074,84 +1120,3 @@ func expand_heritage_knowledges(heritage: HeritageData) -> Array[String]:
 
 func expand_heritage_tools(heritage: HeritageData) -> Array[String]:
 	return _expand_tokens(heritage.tools, tools, tool_categories)
-
-
-func _load_exclusions(excluded_words: Array[String], excluded_syllables: Array[String]) -> void:
-	var file := FileAccess.open("res://TSVs/NameExclusions.txt", FileAccess.READ)
-	if not file:
-		push_error("NameGenerator: cannot open res://TSVs/NameExclusions.txt")
-		return
-	var section: String = ""
-	while not file.eof_reached():
-		var line: String = file.get_line().strip_edges()
-		if line.is_empty() or line.begins_with("#"):
-			continue
-		if line == "[words]":
-			section = "words"
-		elif line == "[syllables]":
-			section = "syllables"
-		elif section == "words":
-			excluded_words.append(line.to_lower())
-		elif section == "syllables":
-			excluded_syllables.append(line.to_lower())
-	file.close()
-
-
-func _load_prefab_names(prefab_pools: Dictionary) -> void:
-	var file := FileAccess.open("res://TSVs/Names_Prefab.tsv", FileAccess.READ)
-	if not file:
-		push_error("NameGenerator: cannot open res://TSVs/Names_Prefab.tsv")
-		return
-	file.get_line()
-	while not file.eof_reached():
-		var row: PackedStringArray = file.get_line().split("\t")
-		if row.size() < 3:
-			continue
-		var region: String = row[0].strip_edges()
-		if region.is_empty():
-			continue
-		if not prefab_pools.has(region):
-			prefab_pools[region] = {"first": [], "last": []}
-		var fn: String = row[1].strip_edges()
-		var ln: String = row[2].strip_edges()
-		if not fn.is_empty():
-			(prefab_pools[region]["first"] as Array).append(fn)
-		if not ln.is_empty():
-			(prefab_pools[region]["last"] as Array).append(ln)
-	file.close()
-
-
-func _load_names(pools: Dictionary) -> void:
-	var file := FileAccess.open("res://TSVs/Names_Gen.tsv", FileAccess.READ)
-	if not file:
-		push_error("NameGenerator: cannot open res://TSVs/Names_Gen.tsv")
-		return
-	file.get_line()
-	while not file.eof_reached():
-		var row: PackedStringArray = file.get_line().split("\t")
-		if row.size() < 7:
-			continue
-		var region: String = row[0].strip_edges()
-		if region.is_empty():
-			continue
-		if not pools.has(region):
-			pools[region] = {
-				"prefix1": [], "middlefix1": [], "suffix1": [],
-				"prefix2": [], "middlefix2": [], "suffix2": []
-			}
-		var pool: Dictionary = pools[region]
-		_add_to_pool(pool, "prefix1",    row[1])
-		_add_to_pool(pool, "middlefix1", row[2])
-		_add_to_pool(pool, "suffix1",    row[3])
-		_add_to_pool(pool, "prefix2",    row[4])
-		_add_to_pool(pool, "middlefix2", row[5])
-		_add_to_pool(pool, "suffix2",    row[6])
-	file.close()
-
-
-func _add_to_pool(pool: Dictionary, key: String, value: String) -> void:
-	var v: String = value.strip_edges()
-	if v.is_empty():
-		return
-	var arr: Array = pool[key] as Array
-	arr.append(v)

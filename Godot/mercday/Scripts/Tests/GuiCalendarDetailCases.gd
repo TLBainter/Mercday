@@ -1,7 +1,7 @@
 class_name GuiCalendarDetailCases
 extends RefCounted
 
-#Cases 8-10, 17 and 18 of --gui-calendar-tests: DayDetail, the long date width, the returning crew tooltip and OrderDialog.
+#DayDetail, the long date width, the returning crew tooltip and OrderDialog for --gui-calendar-tests.
 
 #The board entry and order id of the fixtures; no posting or order uses it.
 const ENTRY: int = 9200
@@ -65,7 +65,7 @@ static func _long_date(res: Dictionary, host: Node, dialog: CalendarDialog, toda
 	dialog.open_on(longest)
 	await host.get_tree().process_frame
 	var box_rect: Rect2 = dialog.box.get_global_rect()
-	var spill: String = GuiFrameTests._outside(dialog.box, dialog.box, box_rect)
+	var spill: String = GuiFrameTests.outside(dialog.box, dialog.box, box_rect)
 	var label: Label = dialog.detail.head.caption_label
 	TestFixtures.check(res, "the longest date leaves the box at 1088 and the detail column width unchanged",
 		box_before == 1088.0 and box_rect.size.x == 1088.0 and column.size.x == column_before and spill == ""
@@ -153,15 +153,7 @@ static func _find(dialog: CalendarDialog, ref: Variant) -> EventRow:
 
 
 static func _run() -> ActiveRun:
-	var run := ActiveRun.new()
-	run.entry_id = ENTRY
-	run.hours = 50.0
-	run.depart_minute = CampaignClock.now()
-	for uid: int in GameState.roster_uids().slice(0, 2):
-		var member := TeamMember.new()
-		member.merc_uid = uid
-		run.team.append(member)
-	return run
+	return ContractFixtures.active_run(ENTRY, GameState.roster_uids().slice(0, 2))
 
 
 static func _result(on_day: int) -> ContractResultData:

@@ -6,16 +6,12 @@ class_name RoutePairs extends MapBakeStep
 const STAGE := 5
 const HELPER_REV := 1
 const TJ_KEY := "src/map-paths-trade.json"
-const NATIONS_KEY := "src/map-nations.json"
-const BAD_NATION_NAME := "Cyfrolaef"
 const KNN: int = 2
 const KNN_PX: float = 520.0
 
 
 func _init() -> void:
-	step_name = &"RoutePairs"
-	stage = STAGE
-	inputs = PackedStringArray([TJ_KEY, "settlements", "labels", "block_nation", NATIONS_KEY])
+	inputs = PackedStringArray([TJ_KEY, "settlements", "labels", "block_nation", BakeBridges.NATIONS_KEY])
 	outputs = PackedStringArray(["route_pairs"])
 
 
@@ -31,7 +27,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var no_auto: Array = (tj as Dictionary).get("noAuto", [])
 	var rows: Dictionary = RouteNodes.row_index((sets as Dictionary).get("settlements", []))
 	var labs: Dictionary = RouteNodes.label_index(labels as Resource)
-	var bad: int = _bad_id(ctx.get_value(NATIONS_KEY))
+	var bad: int = BakeBridges.bad_nation(ctx.get_value(BakeBridges.NATIONS_KEY))
 	var nat_data: PackedByteArray = nat.get_data()
 	var nodes: Array = []
 	var by_name: Dictionary = {}
@@ -144,12 +140,3 @@ static func _pair(nodes: Array, a: int, b: int, auto: bool, route: int) -> Dicti
 
 static func _key(a: int, b: int) -> int:
 	return mini(a, b) * 100000 + maxi(a, b)
-
-
-static func _bad_id(nations: Variant) -> int:
-	if not (nations is Dictionary):
-		return 0
-	for n: Variant in (nations as Dictionary).get("nations", []):
-		if String((n as Dictionary).get("name", "")).contains(BAD_NATION_NAME):
-			return int((n as Dictionary).get("id", 0))
-	return 0

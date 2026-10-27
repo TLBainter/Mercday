@@ -17,7 +17,7 @@ static func load_default() -> MapRegion:
 	if not ResourceLoader.exists(path) or not FileAccess.file_exists(json_path):
 		return null
 	var img: Image = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as Image
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(json_path))
+	var parsed: Variant = MapData.read_json(json_path)
 	if img == null or not (parsed is Dictionary):
 		return null
 	var out: MapRegion = MapRegion.new()

@@ -1,13 +1,12 @@
 class_name SpeedEquivTests
 extends RefCounted
 
-#Equivalence guards for the city speed work: the lazy ray loop in LineOfSight._compute, the skipped
+#Equivalence guards: the lazy ray loop in LineOfSight._compute, the skipped
 #floor test on open outdoor city cells and the bounded cover score in CoverSearch.find_cover_cell.
 #CityTests.run() calls run_cases.
 
 const CITY_TIER := "Small"
 const CITY_SEED := 7503
-const CITY_TRIES := 5
 const PAIRS := 300
 const STRIDE_A := 11
 const STRIDE_B := 29
@@ -19,7 +18,7 @@ const DEEP_HIGH := 50.0
 
 
 static func run_cases(res: Dictionary) -> void:
-	var field: BattlefieldArea = CityFillTests.city_map(CITY_TIER, CITY_SEED, CITY_TRIES)
+	var field: BattlefieldArea = TestFixtures.city_gen(CITY_TIER, CITY_SEED, CityGenTests.ROW)
 	_case_los_rays(res, field)
 	_case_floor_block_outdoor(res, field)
 	_case_cover_bound(res, field)
@@ -35,10 +34,7 @@ static func _passable(field: BattlefieldArea) -> Array[Vector2i]:
 	return out
 
 
-#Lazy ray loop.
-
-
-#A copy of the pre-change _compute: all three rays traced, then the clean, graze and blocked returns.
+#A reference copy of _compute: all three rays traced, then the clean, graze and blocked returns.
 static func _reference_compute(field: BattlefieldArea, from: Vector3i, from_height: int,
 		from_size: int, tp: Vector3i, t_height: int, t_size: int) -> Dictionary:
 	var f2 := Vector2i(from.x, from.y)
@@ -153,9 +149,6 @@ static func _case_los_rays(res: Dictionary, field: BattlefieldArea) -> void:
 		"%d pair(s) %d visible" % [pairs, seen] if bad.is_empty() else "; ".join(bad))
 
 
-#Open outdoor city cells never hit a floor plane.
-
-
 static func _case_floor_block_outdoor(res: Dictionary, field: BattlefieldArea) -> void:
 	if field == null:
 		TestFixtures.check(res, "speedequiv_floor_block_outdoor", false, "no Small map")
@@ -174,9 +167,6 @@ static func _case_floor_block_outdoor(res: Dictionary, field: BattlefieldArea) -
 				bad.append("%d,%d: %s" % [x, y, hit])
 	TestFixtures.check(res, "speedequiv_floor_block_outdoor", bad.is_empty(),
 		"%d cell(s)" % checked if bad.is_empty() else "; ".join(bad))
-
-
-#Bounded cover score picks the same cell.
 
 
 static func _state(map: BattlefieldArea) -> BattleState:

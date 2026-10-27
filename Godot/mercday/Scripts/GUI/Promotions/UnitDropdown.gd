@@ -168,8 +168,7 @@ func _apply() -> void:
 		var name_label: Label = inner.get_child(0) as Label
 		name_label.add_theme_color_override(&"font_color", tint)
 		var box: StyleBoxFlat = GuiStyle.flat(ON_BG if on else MENU_BG)
-		for state: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-			button.add_theme_stylebox_override(state, box)
+		GuiStyle.set_all_boxes(button, box, GuiStyle.ALL_BOX_STATES)
 
 
 func _apply_field() -> void:

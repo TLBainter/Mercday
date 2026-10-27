@@ -1,11 +1,10 @@
 @tool
 class_name RoutePaint extends MapBakeStep
 
-#Rasterises trail lines into trail_mask codes (R4 R1-R4, MC:770-772 and 845-857). Never reads cell colour or palette (D3).
+#Rasterises trail lines into trail_mask codes. Never reads cell colour or palette.
 
 const STAGE := 5
 const HELPER_REV := 1
-const NATIONS_KEY := "src/map-nations.json"
 const WOBBLE_PX: float = 1.0
 const WOBBLE_PERIOD: float = 55.0
 const TAPER_PTS: int = 16
@@ -24,10 +23,8 @@ const RW: int = MapConst.BLOCKS_X
 const RH: int = MapConst.BLOCKS_Y
 
 func _init() -> void:
-	step_name = &"RoutePaint"
-	stage = STAGE
 	inputs = PackedStringArray(["route_lines", "block_level", "settle_level", "route_level", "block_nation", "bridge_occ",
-		"river_mask", "occupancy", NATIONS_KEY])
+		"river_mask", "occupancy", BakeBridges.NATIONS_KEY])
 	optional = PackedStringArray(["paint", "rail_mask"])
 	outputs = PackedStringArray(["trail_mask"])
 
@@ -46,7 +43,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var deck: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("bridge_occ"))
 	var rail: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("rail_mask"))
 	var paint: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("paint"))
-	var bad: int = BakeBridges.bad_nation(ctx.get_value(NATIONS_KEY))
+	var bad: int = BakeBridges.bad_nation(ctx.get_value(BakeBridges.NATIONS_KEY))
 	var ok: PackedByteArray = PackedByteArray()
 	ok.resize(RW * RH)
 	for j: int in RW * RH:
@@ -61,7 +58,7 @@ func run(ctx: MapBakeContext) -> bool:
 		cells += _discs(mask, ln_v as Dictionary, ok)
 	for li: int in lines.size():
 		var ln: Dictionary = (lines[li] as Dictionary).duplicate()
-		var phase: float = RouteHash.hh(li, 7) * TAU
+		var phase: float = MapRng.hh(li, 7) * TAU
 		ln["samples"] = samples(ln, lv, phase, RW)
 		cells += paint_line(mask, ln, ok, phase)
 	ctx.put_image("trail_mask", Image.create_from_data(RW, RH, false, Image.FORMAT_R8, mask), true)
@@ -80,14 +77,14 @@ static func paint_line(mask: PackedByteArray, ln: Dictionary, ok: PackedByteArra
 		var z: float = s[i * 4 + 1]
 		var nx: float = s[i * 4 + 2] * RUT_OFFSET_PX
 		var nz: float = s[i * 4 + 3] * RUT_OFFSET_PX
-		var v: float = RouteHash.hh(int(MapRng.jround(x)), int(MapRng.jround(z)))
+		var v: float = MapRng.hh(int(MapRng.jround(x)), int(MapRng.jround(z)))
 		var code: int = DDIRT if dark else (STONE if v < STONE_V else (GRASS if v < GRASS_V else DIRT))
 		painted += _put(mask, ok, own, x, z, code, rw)
 		painted += _put(mask, ok, own, x + nx, z + nz, DRUT if dark else RUT, rw)
 		painted += _put(mask, ok, own, x - nx, z - nz, DRUT if dark else RUT, rw)
 	return painted
 
-#Flat x, z, nx, nz per point: the wobbled centre and the unit normal (MC:847-849). An empty lv accepts every wobble.
+#Flat x, z, nx, nz per point: the wobbled centre and the unit normal. An empty lv accepts every wobble.
 static func samples(ln: Dictionary, lv: PackedByteArray, phase: float, rw: int) -> PackedFloat32Array:
 	var pts: Array = ln["pts"]
 	var n: int = pts.size() >> 1
@@ -116,30 +113,21 @@ static func samples(ln: Dictionary, lv: PackedByteArray, phase: float, rw: int) 
 		out[i * 4 + 3] = nz
 	return out
 
-#Wobble target stays on the level of the source cell and leaves an edge cell only from an edge cell (okAt, MC:773).
+#Wobble target stays on the level of the source cell and leaves an edge cell only from an edge cell (okAt).
 static func _level_ok(lv: PackedByteArray, rw: int, x0: float, z0: float, x1: float, z1: float) -> bool:
 	var rh: int = floori(float(lv.size()) / float(rw))
 	var j0: int = _cell(x0, z0, rw, rh)
 	var j1: int = _cell(x1, z1, rw, rh)
 	if j0 < 0 or j1 < 0 or lv[j0] != lv[j1]:
 		return false
-	return _edge(lv, rw, rh, j1) <= _edge(lv, rw, rh, j0)
-
-static func _edge(lv: PackedByteArray, rw: int, rh: int, j: int) -> int:
-	var x: int = j % rw
-	var z: int = floori(float(j) / float(rw))
-	for dz: int in range(-1, 2):
-		for dx: int in range(-1, 2):
-			if lv[clampi(z + dz, 0, rh - 1) * rw + clampi(x + dx, 0, rw - 1)] != lv[j]:
-				return 1
-	return 0
+	return RouteShape.level_edge(lv, rw, rh, j0) or not RouteShape.level_edge(lv, rw, rh, j1)
 
 static func _cell(x: float, z: float, rw: int, rh: int) -> int:
 	var cx: int = int(MapRng.jround(x)) >> 1
 	var cz: int = int(MapRng.jround(z)) >> 1
 	return -1 if cx < 0 or cz < 0 or cx >= rw or cz >= rh else cz * rw + cx
 
-#One cell of paint (pnt, MC:770-772): ok cells only, cells held by an earlier line stay, ruts never cover dirt.
+#One cell of paint (pnt): ok cells only, cells held by an earlier line stay, ruts never cover dirt.
 static func _put(mask: PackedByteArray, ok: PackedByteArray, own: Dictionary, x: float, z: float, code: int, rw: int) -> int:
 	var j: int = _cell(x, z, rw, floori(float(mask.size()) / float(rw)))
 	if j < 0 or ok[j] == 0:

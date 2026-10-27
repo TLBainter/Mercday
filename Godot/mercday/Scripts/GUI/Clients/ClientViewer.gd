@@ -153,18 +153,12 @@ func _render() -> void:
 	overview.show_client(data)
 
 
-#The last game year of the company's price history, or nothing when no market answers.
+#The last game year of the company's price history, or nothing for a client that is not a company.
 func _prices_for(data: ClientData) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	if data == null or data.kind != ORGS:
 		return out
-	var market: Node = ClientRegistry.autoload_node(&"StockMarket")
-	if market == null or not market.has_method("history"):
-		return out
-	var raw: Variant = market.call("history", data.index)
-	if not (raw is PackedFloat32Array):
-		return out
-	var full: PackedFloat32Array = raw
+	var full: PackedFloat32Array = StockMarket.history(data.index)
 	var days: int = int(StockMarket.RANGE_DAYS.get(RANGE_KEY, RANGE_FALLBACK))
 	if days < 1 or full.size() <= days:
 		return full
@@ -234,10 +228,8 @@ func _hook_game() -> void:
 		GameState.results_recorded.connect(_on_entry_event)
 	if not GameState.results_seen.is_connected(_on_entry_event):
 		GameState.results_seen.connect(_on_entry_event)
-	var market: Node = ClientRegistry.autoload_node(&"StockMarket")
-	if market != null and market.has_signal(&"changed"):
-		if not market.is_connected(&"changed", _queue_refresh):
-			market.connect(&"changed", _queue_refresh)
+	if not StockMarket.changed.is_connected(_queue_refresh):
+		StockMarket.changed.connect(_queue_refresh)
 
 
 func _unhook_game() -> void:
@@ -247,10 +239,8 @@ func _unhook_game() -> void:
 		GameState.results_recorded.disconnect(_on_entry_event)
 	if GameState.results_seen.is_connected(_on_entry_event):
 		GameState.results_seen.disconnect(_on_entry_event)
-	var market: Node = ClientRegistry.autoload_node(&"StockMarket")
-	if market != null and market.has_signal(&"changed"):
-		if market.is_connected(&"changed", _queue_refresh):
-			market.disconnect(&"changed", _queue_refresh)
+	if StockMarket.changed.is_connected(_queue_refresh):
+		StockMarket.changed.disconnect(_queue_refresh)
 
 
 #At most one rebuild per frame, however many sources fired.

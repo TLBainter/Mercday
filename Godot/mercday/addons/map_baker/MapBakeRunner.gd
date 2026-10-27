@@ -139,7 +139,7 @@ func order(steps: Array[MapBakeStep]) -> Array[MapBakeStep]:
 				succ[p][j] = true
 	for m: int in n:
 		for r: int in n:
-			if r != m and _hits(steps[m].modifies, steps[r].inputs + steps[r].optional) and not _reaches(succ, r, m):
+			if r != m and _hits(steps[m].modifies, steps[r].needs()) and not _reaches(succ, r, m):
 				succ[m][r] = true
 	var indeg: PackedInt32Array = PackedInt32Array()
 	indeg.resize(n)
@@ -229,7 +229,7 @@ static func _pinned(ordered: Array[MapBakeStep]) -> Dictionary:
 		modified.append_array(s.modifies)
 	var pinned: Dictionary = {}
 	for s: MapBakeStep in ordered:
-		if not s.modifies.is_empty() or (s.inputs + s.optional).is_empty() or _hits(s.outputs, modified):
+		if not s.modifies.is_empty() or s.needs().is_empty() or _hits(s.outputs, modified):
 			pinned[s] = true
 	return pinned
 

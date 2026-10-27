@@ -482,9 +482,7 @@ func _draw_y_labels(plot: Rect2, index: int) -> void:
 	var band: Vector2 = _entry_band(entry)
 	var values: Array[float] = y_label_values(band.x, band.y)
 	var fmt: String = String(entry.get("fmt", "float"))
-	var color: Color = LABEL_COLOR
-	if entry.has("color"):
-		color = entry["color"]
+	var color: Color = entry.get("color", LABEL_COLOR)
 	var font: Font = FONT
 	for row: int in values.size():
 		var text: String = axis_text(values[row], fmt, band.y - band.x)
@@ -499,9 +497,7 @@ func _draw_series(entry: Dictionary, plot: Rect2, focused: bool) -> void:
 	points.assign(entry["points"])
 	if points.is_empty():
 		return
-	var color: Color = Color.WHITE
-	if entry.has("color"):
-		color = entry["color"]
+	var color: Color = entry.get("color", Color.WHITE)
 	if not focused:
 		color.a = DIM_ALPHA
 	var chart_scale: float = float(maxi(1, pixel_scale))
@@ -526,9 +522,7 @@ func _draw_ghost(entry: Dictionary, plot: Rect2) -> void:
 	ghost.assign(entry.get("ghost", []))
 	if ghost.is_empty():
 		return
-	var color: Color = Color.WHITE
-	if entry.has("color"):
-		color = entry["color"]
+	var color: Color = entry.get("color", Color.WHITE)
 	color.a = GHOST_ALPHA
 	var chart_scale: float = float(maxi(1, pixel_scale))
 	var band: Vector2 = _entry_band(entry)
@@ -556,9 +550,7 @@ func _draw_hover(plot: Rect2) -> void:
 			continue
 		if is_nan(float(points[_hovered].get("value", 0.0))):
 			continue
-		var color: Color = Color.WHITE
-		if entry.has("color"):
-			color = entry["color"]
+		var color: Color = entry.get("color", Color.WHITE)
 		var band: Vector2 = _entry_band(entry)
 		var heights: PackedFloat32Array = normalize(points, plot.size.y, band.x, band.y)
 		var spot := Vector2(x, plot.end.y - heights[_hovered])

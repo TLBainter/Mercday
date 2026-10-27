@@ -64,8 +64,3 @@ static func opening_size(scale: float, usable: Vector2i) -> Vector2i:
 func _usable_size() -> Vector2i:
 	var screen: int = EditorInterface.get_base_control().get_window().current_screen
 	return DisplayServer.screen_get_usable_rect(screen).size
-
-
-#The open window, or null before the first open; the probe and later stages reach the builder through it.
-func builder_window() -> Window:
-	return _window if is_instance_valid(_window) else null

@@ -7,10 +7,9 @@ const COUNT := 50
 
 
 static func gen_terrain_batch() -> void:
-	var dt := Time.get_datetime_dict_from_system()
-	var date_str := "%04d-%02d-%02d" % [dt["year"], dt["month"], dt["day"]]
-	var time_str := "%02d-%02d-%02d" % [dt["hour"], dt["minute"], dt["second"]]
-	var path := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS) + "/terrain_batch_%s_%s.txt" % [date_str, time_str]
+	var when: PackedStringArray = EncounterLogger.stamp()
+	EncounterLogger.ensure_dir()
+	var path := "%s/terrain_batch_%s_%s.txt" % [EncounterLogger.LOG_DIR, when[0], when[1]]
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		print("ERROR: Could not open terrain batch log.")
@@ -18,13 +17,13 @@ static func gen_terrain_batch() -> void:
 	print("Generating %d terrain levels..." % COUNT)
 	var lines: PackedStringArray = []
 	lines.append("TERRAIN BATCH - %d LEVELS" % COUNT)
-	lines.append("Generated: %s %s" % [date_str, time_str.replace("-", ":")])
+	lines.append("Generated: %s %s" % [when[0], when[1].replace("-", ":")])
 	lines.append("Legend:  ! jagged  # solid  D door  d open door  W window  w broken window  f fence  s ramp  ~ passthrough"
 		+ "  * damaging  | corridor  > spawn-row")
 	lines.append("Heights: = very-deep(h<-4)  _ deep(h<-2)  , dip(h<-0.5)  . flat  ' rise(h<1.5)  n moderate(h<3)  ^ hill(h<5)  A high(h<7)  M peak(h>=7)")
 	lines.append("")
 	for i: int in range(COUNT):
-		var field := BattlefieldArea.generate_random()
+		var field := MapFactory.generate_random()
 		if (i + 1) % 10 == 0:
 			print("  Generated %d/%d..." % [i + 1, COUNT])
 		lines.append("=".repeat(64))

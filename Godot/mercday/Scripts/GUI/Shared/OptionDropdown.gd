@@ -1,8 +1,8 @@
 class_name OptionDropdown extends HBoxContainer
 
 #Generic data-driven dropdown: a caption label plus a button that opens a right-aligned popup of
-#rows. Each option carries its own enabled flag and refusal reason, so callers never hand this
-#control any Period/Scale specific logic; it only ever reads {key, label, enabled, reason}.
+#rows. Each option carries its own enabled flag and refusal reason; the control reads only
+#{key, label, enabled, reason}.
 
 signal option_selected(key: StringName)
 
@@ -81,9 +81,8 @@ func open_popup() -> void:
 	_refresh_button_style()
 
 
-#Pure geometry: the right-aligned popup rect for a given button rect and wanted content size.
-#Split out from open_popup so tests can check the intended target rect apart from the open
-#DropPanel, which DropPanel.popup moves inside the viewport.
+#Pure geometry: the right-aligned popup rect for a given button rect and wanted content size,
+#before DropPanel.popup moves the panel inside the viewport.
 func _target_rect(button_rect: Rect2, wanted: Vector2) -> Rect2i:
 	var width: float = float(maxi(int(MIN_POPUP_WIDTH), int(wanted.x)))
 	return PopupButton.place_below_rect(button_rect, Vector2(width, wanted.y), true)

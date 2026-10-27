@@ -221,33 +221,27 @@ func _write() -> void:
 	var rate: float = float(_snap.get("rate", 0.0))
 	var term: int = maxi(1, int(_snap.get("term", 1)))
 	var first: int = int(_snap.get("first_due", LoanLogic.FIRST_DUE_FAIR))
-	var off_amount: int = int(_snap.get("offer_amount", amount))
-	var off_rate: float = float(_snap.get("offer_rate", rate))
-	var off_term: int = maxi(1, int(_snap.get("offer_term", term)))
-	var off_first: int = int(_snap.get("offer_first_due", first))
+	var offer: Dictionary = LoanRows.offered(_snap)
+	var off_amount: int = int(offer["amount"])
+	var off_rate: float = float(offer["rate"])
+	var off_term: int = int(offer["term"])
+	var off_first: int = int(offer["first_due"])
 	title = String(_snap.get("lender", ""))
 	var hours: float = FinanceManager.hours_left(_offer_id)
 	_deadline_label.text = LoanLogic.deadline_text(hours)
 	_deadline_label.add_theme_color_override("font_color", LoanLogic.deadline_color(hours))
 	_set_amount(ROW_AMOUNT, amount, off_amount)
-	_set_text(ROW_RATE, _rate_text(rate), _rate_text(off_rate), float(rate), float(off_rate))
+	_set_text(ROW_RATE, LoanLogic.whole_percent(rate), LoanLogic.whole_percent(off_rate), float(rate),
+		float(off_rate))
 	_set_text(ROW_TERM, LoanLogic.months_label(term), LoanLogic.months_label(off_term),
 		float(term), float(off_term))
 	_set_amount(ROW_MONTHLY, LoanLogic.payment(amount, rate, term),
 		LoanLogic.payment(off_amount, off_rate, off_term))
 	_set_text(ROW_FIRST, LoanLogic.months_label(first), LoanLogic.months_label(off_first),
 		float(first), float(off_first))
-	_set_amount(ROW_TOTAL, _total(amount, rate), _total(off_amount, off_rate))
+	_set_amount(ROW_TOTAL, LoanLogic.repaid(amount, rate), LoanLogic.repaid(off_amount, off_rate))
 	_set_change(ROW_TERM, LoanLogic.term_delta(term, off_term, false))
 	_set_change(ROW_FIRST, LoanLogic.term_delta(first, off_first, false))
-
-
-func _rate_text(rate: float) -> String:
-	return "%d%%" % roundi(rate * 100.0)
-
-
-func _total(amount: int, rate: float) -> int:
-	return roundi(float(amount) * (1.0 + rate))
 
 
 func _set_amount(index: int, requested: int, offered: int) -> void:

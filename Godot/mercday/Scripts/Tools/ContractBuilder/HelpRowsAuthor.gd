@@ -1,6 +1,6 @@
 class_name HelpRowsAuthor
 
-#Card 745: the five local Help contracts, each a copy of the Cat Stuck in Tree! row with its own check and
+#The five local Help contracts, each a copy of the Cat Stuck in Tree! row with its own check and
 #descriptions, written through ContractRowWriter. Run once with -- --author-help-rows; a name already on the sheet
 #is skipped.
 

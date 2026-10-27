@@ -34,6 +34,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	MapUniforms.set_night(0.0)
+	MapUniforms.set_daylight(Vector3.ONE)
 	MapUniforms.set_wind(0.0)
 	remove_tool_menu_item(MENU_NAME)
 	if _rects != null:

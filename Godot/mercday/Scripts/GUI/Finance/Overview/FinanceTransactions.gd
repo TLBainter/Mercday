@@ -20,7 +20,7 @@ const ROW_GAP: int = 4
 
 @onready var empty_line: Label = $Pad/Rows/Empty
 
-var _rows: Array[Dictionary] = []
+var _rows: Array[Row] = []
 
 
 func _ready() -> void:
@@ -37,38 +37,28 @@ func row_count() -> int:
 
 #The label line of one row, newest first; "" when the index is out of range.
 func row_text(index: int) -> String:
-	var row: Dictionary = _row_at(index)
-	if row.is_empty():
-		return ""
-	return (row["label"] as Label).text
+	var row: Row = _row_at(index)
+	return "" if row == null else row.label.text
 
 
 func row_category(index: int) -> String:
-	var row: Dictionary = _row_at(index)
-	if row.is_empty():
-		return ""
-	return (row["category"] as Label).text
+	var row: Row = _row_at(index)
+	return "" if row == null else row.category.text
 
 
 func row_amount_text(index: int) -> String:
-	var row: Dictionary = _row_at(index)
-	if row.is_empty():
-		return ""
-	return (row["notes"] as NotesLabel).value_text()
+	var row: Row = _row_at(index)
+	return "" if row == null else row.notes.value_text()
 
 
 func row_color(index: int) -> Color:
-	var row: Dictionary = _row_at(index)
-	if row.is_empty():
-		return GuiColors.CREAM
-	return (row["notes"] as NotesLabel).value_color
+	var row: Row = _row_at(index)
+	return GuiColors.CREAM if row == null else row.notes.value_color
 
 
 func row_when(index: int) -> String:
-	var row: Dictionary = _row_at(index)
-	if row.is_empty():
-		return ""
-	return (row["when"] as Label).text
+	var row: Row = _row_at(index)
+	return "" if row == null else row.when_label.text
 
 
 func empty_shown() -> bool:
@@ -87,31 +77,25 @@ func refresh() -> void:
 	scroll.visible = not _rows.is_empty()
 
 
-func _row_at(index: int) -> Dictionary:
+func _row_at(index: int) -> Row:
 	if index < 0 or index >= _rows.size():
-		return {}
+		return null
 	return _rows[index]
 
 
-func _make_row(entry: TransactionData) -> Dictionary:
+func _make_row(entry: TransactionData) -> Row:
 	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", ROW_STYLE)
 	var rows := VBoxContainer.new()
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", ROW_GAP)
 	panel.add_child(rows)
 	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", LINE_GAP)
 	rows.add_child(top)
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.text = entry.label
+	var label: Label = GuiStyle.label(entry.label, GuiStyle.BODY, LABEL_SIZE, GuiColors.CREAM)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	GuiStyle.paint(label, GuiStyle.BODY, LABEL_SIZE, GuiColors.CREAM)
 	top.add_child(label)
 	var notes: NotesLabel = NOTES_SCENE.instantiate()
 	top.add_child(notes)
@@ -121,25 +105,18 @@ func _make_row(entry: TransactionData) -> Dictionary:
 	notes.text_override = entry.amount_text()
 	notes.value_color = _color_of(entry.amount)
 	var low := HBoxContainer.new()
-	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	low.add_theme_constant_override("separation", LINE_GAP)
 	rows.add_child(low)
-	var when_label := Label.new()
-	when_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	when_label.text = entry.date_text()
+	var when_label: Label = GuiStyle.label(entry.date_text(), GuiStyle.BODY, WHEN_SIZE, GuiColors.MUTED)
 	when_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	when_label.clip_text = true
 	when_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	GuiStyle.paint(when_label, GuiStyle.BODY, WHEN_SIZE, GuiColors.MUTED)
 	low.add_child(when_label)
-	var category := Label.new()
-	category.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	category.text = entry.category
-	GuiStyle.paint(category, GuiStyle.SILK, CATEGORY_SIZE, GuiColors.SKY)
+	var category: Label = GuiStyle.label(entry.category, GuiStyle.SILK, CATEGORY_SIZE, GuiColors.SKY)
 	low.add_child(category)
+	GuiNodes.ignore_mouse(panel)
 	items().add_child(panel)
-	return {"panel": panel, "label": label, "notes": notes, "when": when_label,
-		"category": category}
+	return Row.new(label, notes, when_label, category)
 
 
 func _color_of(amount: int) -> Color:
@@ -148,3 +125,17 @@ func _color_of(amount: int) -> Color:
 	if amount < 0:
 		return GuiColors.RED
 	return GuiColors.CREAM
+
+
+#The nodes one listed transaction reads back through.
+class Row:
+	var label: Label
+	var notes: NotesLabel
+	var when_label: Label
+	var category: Label
+
+	func _init(label_node: Label, notes_node: NotesLabel, when_node: Label, category_node: Label) -> void:
+		label = label_node
+		notes = notes_node
+		when_label = when_node
+		category = category_node

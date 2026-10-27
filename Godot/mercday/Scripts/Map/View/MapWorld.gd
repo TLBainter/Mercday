@@ -2,13 +2,14 @@
 class_name MapWorld extends Node3D
 
 #Root of Scenes/Map/World.tscn, the one map world: hand-owned, never written by a tool.
-#The game instances it through MapView.tscn; MapWorld._ready is the only bind_globals caller.
+#The game instances it through MapView.tscn; MapWorld._ready and _rebind call bind_globals.
 #The Editor Layers toggles only act in the editor; the game always shows every layer.
 
+const PREVIEW_START_MIN: int = 360
 const LAYER_NODES: Dictionary = {
 	"show_water": ["Water"],
 	"show_foliage": ["Foliage", "Ground"],
-	"show_structures": ["Settlements", "Forts"],
+	"show_structures": ["Settlements", "Forts", "Structures"],
 	"show_paths": ["Routes"],
 	"show_railroads": ["Rail"],
 }
@@ -43,9 +44,18 @@ const LAYER_NODES: Dictionary = {
 		show_railroads = v
 		_apply_layers()
 
+@export_group("Editor Preview")
+#Minutes since midnight, 6:00 AM to 6:00 AM the next day. Drives the night and daylight uniforms in the editor only.
+@export_range(PREVIEW_START_MIN, PREVIEW_START_MIN + 1440, 1, "prefer_slider") var time_of_day: int = 720:
+	set(v):
+		time_of_day = clampi(v, PREVIEW_START_MIN, PREVIEW_START_MIN + 1440)
+		_apply_time()
+
 
 func _ready() -> void:
+	set_process(false)
 	_apply_layers()
+	_apply_time()
 	if not MapData.has_bake():
 		push_warning("MapWorld: no baked terrain at " + MapData.TERRAIN_INDEX)
 		return
@@ -72,6 +82,33 @@ func _apply_layers() -> void:
 	MapUniforms.set_show_relief(show_height_map)
 	MapUniforms.set_show_color(show_color_map)
 	_show_nodes(false)
+
+
+func _apply_time() -> void:
+	if not Engine.is_editor_hint() or not is_inside_tree():
+		return
+	MapUniforms.set_night(MapDayNight.night_at(time_of_day))
+	MapUniforms.set_daylight(MapDayNight.daylight_at(time_of_day))
+	set_process(true)
+
+
+#The clock label rebuilds the inspector, which drops an active slider drag; it waits for the mouse release.
+func _process(_delta: float) -> void:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	set_process(false)
+	notify_property_list_changed()
+
+
+func _get_property_list() -> Array[Dictionary]:
+	return [{"name": "clock_time", "type": TYPE_STRING,
+		"usage": PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY}]
+
+
+func _get(property: StringName) -> Variant:
+	if property == &"clock_time":
+		return TrynnCalendar.time_text(time_of_day)
+	return null
 
 
 func _show_nodes(force: bool) -> void:

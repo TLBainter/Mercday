@@ -1,10 +1,10 @@
 @tool
 class_name SettlementSites extends RefCounted
 
-#Ordered site list and neighbour points (C4; MC:515-518, 549, 572).
-#96 region and 11 nation labels precede the label points (MC:121-138), so point k has label key "p" + (107 + k).
+#Ordered site list and neighbour points.
+#96 region and 11 nation labels precede the label points, so point k has label key "p" + (107 + k).
 const KEY_BASE := 107
-#ISLE_SITES order of MS:122; the JSON object loads with sorted keys.
+#ISLE_SITES order; the JSON object loads with sorted keys.
 const ISLE_ORDER: PackedStringArray = ["Skolot", "Cipex"]
 const RING_PX := 48
 
@@ -73,7 +73,7 @@ static func snake(name: String) -> String:
 	var s: String = re.sub(name.to_lower(), "_", true)
 	return s.lstrip("_").rstrip("_")
 
-#MC:549, 572: other sites (flag 1) and plain POI label points (flag 0), minus same-name points and points <= 4 px away.
+#Other sites (flag 1) and plain POI label points (flag 0), minus same-name points and points <= 4 px away.
 static func neighbours(sites: Array[Dictionary], labels: Array, i: int, radius: float, last_grow: bool) -> PackedVector2Array:
 	var s: Dictionary = sites[i]
 	var o: Vector2 = Vector2(float(s["x"]), float(s["z"]))
@@ -111,7 +111,7 @@ static func _px(img: Image, rgb: Dictionary, x: int, z: int) -> int:
 	var c: Color = img.get_pixel(x, z)
 	return 0 if c.a8 < 128 else int(rgb.get((c.r8 << 16) | (c.g8 << 8) | c.b8, 0))
 
-#MC:133: the nation at the point, else the first nation px on square rings out to RING_PX.
+#The nation at the point, else the first nation px on square rings out to RING_PX.
 static func _nation_at(img: Image, rgb: Dictionary, x: int, z: int) -> int:
 	var n: int = _px(img, rgb, x, z)
 	for r: int in range(1, RING_PX + 1):

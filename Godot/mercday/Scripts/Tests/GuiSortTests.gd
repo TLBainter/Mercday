@@ -1,16 +1,15 @@
 class_name GuiSortTests
 
-#README I6 and Part J step 15: one sort direction button, SortDirToggle.tscn, built once and
-#instanced by every list. Eight lists: Contracts, Dispatch, Merc roster, Clients, Finance Loans,
-#Finance Payroll, Hiring and Promotions. Each case opens the screen that hosts the list the way
-#its own suite does, finds the direction button and checks its look, its size, its flip and that
-#the list carries no second direction control. A last case compares the eight buttons with
-#each other. Run: the headless harness flag gui-sort-tests.
+#One sort direction button, SortDirToggle.tscn, built once and instanced by every list. Eight
+#lists: Contracts, Dispatch, Merc roster, Clients, Finance Loans, Finance Payroll, Hiring and
+#Promotions. Each case opens the screen that hosts the list the way its own suite does, finds the
+#direction button and checks its look, its size, its flip and that the list carries no second
+#direction control. A last case compares the eight buttons with each other. Run: the headless
+#harness flag gui-sort-tests.
 
 const SORT_DIR_TOGGLE_SCENE: String = "res://Scenes/GUI/Shared/SortDirToggle.tscn"
-#README lines 544-547: the button's own size and paint, read as literals so a check of them
-#cannot pass by quietly comparing against the class's own constant instead.
-const README_SIZE: Vector2 = Vector2(40.0, 26.0)
+#The button's own size and paint as literals.
+const TOGGLE_SIZE: Vector2 = Vector2(40.0, 26.0)
 const DOWN_FILL: Color = Color("#f28c28")
 const DOWN_TIP: String = "Highest to lowest"
 const UP_FILL: Color = Color("#2b4f8a")
@@ -38,7 +37,6 @@ const DISPATCH_LEVELS: Array[int] = [3, 5, 7, 9, 11, 13, 15, 17]
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	await _case_lists(res, host)
-	await _case_all_toggles(res, host)
 	await _case_row_hover(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	SubscriptionManager.max_out()
@@ -53,18 +51,7 @@ static func run(host: Node) -> bool:
 
 #The fixture every case starts from: a fresh, paused game on the same seed.
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-
-
-#The start posts one contract, too few to sort or to give two clients a history, so the board is topped
-#up to its target on Enterprise the way the 8:00 refill does.
-static func _fill_board() -> void:
-	SubscriptionManager.max_out()
-	GameState.board.refill(CampaignClock.now(), SubscriptionManager.max_contracts())
-	GameState.refresh_views()
+	TestFixtures.new_game()
 
 
 #True when every value of the array equals the first one.
@@ -140,7 +127,7 @@ static func _looks_like_direction(button: Button) -> bool:
 #exactly one and it is the shared one.
 static func _count_direction_controls(node: Node) -> int:
 	var total: int = 0
-	for button: Node in GuiAcceptTests._collect(node, Button):
+	for button: Node in GuiFixtures.collect(node, Button):
 		if button is SortDirToggle or _looks_like_direction(button as Button):
 			total += 1
 	return total
@@ -164,7 +151,7 @@ static func _verify_toggle(res: Dictionary, label: String, data: Dictionary) -> 
 		toggle.scene_file_path == SORT_DIR_TOGGLE_SCENE,
 		"scene_file_path '%s'" % toggle.scene_file_path)
 	TestFixtures.check(res, "%s toggle is sized 40 by 26" % label,
-		toggle.custom_minimum_size == README_SIZE and toggle.size == README_SIZE,
+		toggle.custom_minimum_size == TOGGLE_SIZE and toggle.size == TOGGLE_SIZE,
 		"min %s size %s" % [toggle.custom_minimum_size, toggle.size])
 	var start_desc: bool = toggle.descending
 	var before_ids: Array = order.call() as Array
@@ -201,7 +188,7 @@ static func _verify_toggle(res: Dictionary, label: String, data: Dictionary) -> 
 
 static func _open_contracts(host: Node) -> Dictionary:
 	_fresh()
-	_fill_board()
+	GuiFixtures.fill_board()
 	var viewer: ContractViewer = CONTRACT_VIEWER.instantiate() as ContractViewer
 	host.add_child(viewer)
 	await host.get_tree().process_frame
@@ -221,7 +208,7 @@ static func _open_contracts(host: Node) -> Dictionary:
 
 static func _open_dispatch(host: Node) -> Dictionary:
 	_fresh()
-	_fill_board()
+	GuiFixtures.fill_board()
 	var missing: int = DISPATCH_ROSTER - GameState.mercs.size()
 	for i: int in range(missing):
 		TestFixtures.add_mercs(1, DISPATCH_LEVELS[i % DISPATCH_LEVELS.size()])
@@ -303,7 +290,7 @@ static func _open_merc(host: Node) -> Dictionary:
 
 static func _open_clients(host: Node) -> Dictionary:
 	_fresh()
-	_fill_board()
+	GuiFixtures.fill_board()
 	var screen: ClientViewer = CLIENT_VIEWER.instantiate() as ClientViewer
 	host.add_child(screen)
 	await host.get_tree().process_frame
@@ -314,7 +301,7 @@ static func _open_clients(host: Node) -> Dictionary:
 	#view.entry_id on a real contract), so giving two rows distinct, real recency values is
 	#the same shape of fact a real contract history would produce. SortButton.pick(0) re-picks
 	#the already-selected "recent" key, which still emits sort_changed and drives a real
-	#resort (ClientList._on_query -> query_changed -> ClientViewer refetches), so the picked
+	#resort (ClientList relays it as query_changed -> ClientViewer refetches), so the picked
 	#values are the ones actually on screen when the toggle check runs.
 	var rows: Array[ClientListItem] = list.rows()
 	var seeded: int = 0
@@ -343,7 +330,7 @@ static func _open_clients(host: Node) -> Dictionary:
 static func _open_loans(host: Node) -> Dictionary:
 	_fresh()
 	FinanceManager.reset()
-	GuiLoanTests._seed_fixture()
+	LoanFixtures.seed_fixture()
 	var tab: LoansTab = LOANS_TAB.instantiate() as LoansTab
 	host.add_child(tab)
 	await host.get_tree().process_frame
@@ -397,7 +384,7 @@ static func _close_payroll(screen: Node) -> void:
 
 
 static func _open_hiring(host: Node) -> Dictionary:
-	var page: HiringTab = await GuiHiringTests._open(host, GuiAdsTests._full_ent())
+	var page: HiringTab = await GuiFixtures.open_hiring(host, GuiFixtures.FULL_ENT)
 	var order: Callable = func() -> Array: return page.card_ids()
 	#The default sort is &"fit" (HiringTab._sort); ApplicantData.fit is public and is the exact
 	#field applicants_filtered()'s comparator reads for that key.
@@ -423,7 +410,7 @@ static func _reset_promo_state() -> void:
 
 
 static func _open_promotions(host: Node) -> Dictionary:
-	GuiHiringTests._fresh(GuiAdsTests._full_ent())
+	GuiHiringTests.fresh(GuiFixtures.FULL_ENT)
 	_launch_later_ad()
 	var viewer: PromotionsViewer = PROMO_VIEWER.instantiate() as PromotionsViewer
 	host.add_child(viewer)
@@ -486,10 +473,18 @@ static func _close_list(list: Dictionary, data: Dictionary) -> void:
 
 
 static func _case_lists(res: Dictionary, host: Node) -> void:
+	var looks: Array[Dictionary] = []
 	for list: Dictionary in _lists():
 		var data: Dictionary = await (list["open"] as Callable).call(host)
 		await _verify_toggle(res, list["label"] as String, data)
+		var toggle: SortDirToggle = data.get("toggle") as SortDirToggle
+		if toggle != null:
+			looks.append(_look_of(toggle))
+		else:
+			TestFixtures.check(res, "%s has a direction toggle to compare with the rest"
+				% list["label"], false, "toggle is null")
 		_close_list(list, data)
+	_compare_toggles(res, looks)
 
 
 #One toggle's script, scene, sizes and both looks, plus the bevel palette of each look so the
@@ -498,6 +493,7 @@ static func _case_lists(res: Dictionary, host: Node) -> void:
 static func _look_of(toggle: SortDirToggle) -> Dictionary:
 	var look: Dictionary = {"script": toggle.get_script(), "scene": toggle.scene_file_path,
 		"min_size": toggle.custom_minimum_size, "size": toggle.size}
+	var start_desc: bool = toggle.descending
 	toggle.descending = true
 	look["down_fill"] = toggle.fill_color()
 	look["down_tip"] = toggle.tooltip_text
@@ -506,6 +502,7 @@ static func _look_of(toggle: SortDirToggle) -> Dictionary:
 	look["up_fill"] = toggle.fill_color()
 	look["up_tip"] = toggle.tooltip_text
 	look["up_pal"] = _palette_of(toggle)
+	toggle.descending = start_desc
 	return look
 
 
@@ -516,20 +513,9 @@ static func _column(looks: Array[Dictionary], key: String) -> Array:
 	return out
 
 
-#Part J step 15, the last case: the eight direction toggles compared with each other. Every
-#aggregate check is guarded by size() == 8 so a screen that failed to hand back a toggle cannot
-#make _all_equal() pass vacuously on a short or empty array.
-static func _case_all_toggles(res: Dictionary, host: Node) -> void:
-	var looks: Array[Dictionary] = []
-	for list: Dictionary in _lists():
-		var data: Dictionary = await (list["open"] as Callable).call(host)
-		var toggle: SortDirToggle = data["toggle"] as SortDirToggle
-		if toggle != null:
-			looks.append(_look_of(toggle))
-		else:
-			TestFixtures.check(res, "%s has a direction toggle to compare with the rest"
-				% list["label"], false, "toggle is null")
-		_close_list(list, data)
+#The eight direction toggles compared with each other.
+static func _compare_toggles(res: Dictionary, looks: Array[Dictionary]) -> void:
+	var count: int = _lists().size()
 	var scripts: Array = _column(looks, "script")
 	var scene_paths: Array = _column(looks, "scene")
 	var min_sizes: Array = _column(looks, "min_size")
@@ -541,24 +527,24 @@ static func _case_all_toggles(res: Dictionary, host: Node) -> void:
 	var down_pals: Array = _column(looks, "down_pal")
 	var up_pals: Array = _column(looks, "up_pal")
 	TestFixtures.check(res, "the eight direction toggles share the same script",
-		scripts.size() == 8 and _all_equal(scripts), "%d scripts" % scripts.size())
+		scripts.size() == count and _all_equal(scripts), "%d scripts" % scripts.size())
 	TestFixtures.check(res, "the eight direction toggles share the same scene path",
-		scene_paths.size() == 8 and _all_equal(scene_paths), "%s" % [scene_paths])
+		scene_paths.size() == count and _all_equal(scene_paths), "%s" % [scene_paths])
 	TestFixtures.check(res, "the eight direction toggles are all sized 40 by 26",
-		min_sizes.size() == 8 and sizes.size() == 8 and _all_equal(min_sizes)
-		and _all_equal(sizes) and min_sizes[0] == README_SIZE and sizes[0] == README_SIZE,
+		min_sizes.size() == count and sizes.size() == count and _all_equal(min_sizes)
+		and _all_equal(sizes) and min_sizes[0] == TOGGLE_SIZE and sizes[0] == TOGGLE_SIZE,
 		"min %s size %s" % [min_sizes, sizes])
 	TestFixtures.check(res, "the eight direction toggles wear the same descending look",
-		down_fills.size() == 8 and _all_equal(down_fills) and _all_equal(down_tips),
+		down_fills.size() == count and _all_equal(down_fills) and _all_equal(down_tips),
 		"%s %s" % [down_fills, down_tips])
 	TestFixtures.check(res, "the eight direction toggles wear the same ascending look",
-		up_fills.size() == 8 and _all_equal(up_fills) and _all_equal(up_tips),
+		up_fills.size() == count and _all_equal(up_fills) and _all_equal(up_tips),
 		"%s %s" % [up_fills, up_tips])
 	TestFixtures.check(res, "the eight direction toggles paint the literal descending palette",
-		down_pals.size() == 8 and _all_palettes_ok(down_pals, DOWN_PALETTE),
+		down_pals.size() == count and _all_palettes_ok(down_pals, DOWN_PALETTE),
 		"palettes %s" % [down_pals])
 	TestFixtures.check(res, "the eight direction toggles paint the literal ascending palette",
-		up_pals.size() == 8 and _all_palettes_ok(up_pals, UP_PALETTE),
+		up_pals.size() == count and _all_palettes_ok(up_pals, UP_PALETTE),
 		"palettes %s" % [up_pals])
 
 

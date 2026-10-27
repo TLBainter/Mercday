@@ -1,6 +1,6 @@
 class_name CheckSheet
 
-#The Checks.tsv cell grammar: the contract builder writes the rows and the stage 5 check consumer reads them.
+#The Checks.tsv cell grammar: the contract builder writes the rows and CheckStore reads them.
 
 const NAME := 0
 const ATTRIBUTES := 1
@@ -18,7 +18,6 @@ const WIDTH := 12
 const HEADER: Array[String] = ["Check Name", "Attributes", "Circumstances", "Knowledges", "Tools", "Traditions",
 	"Multiplier", "Time", "Opposed", "Opposed Check", "Consequence", "Unsavory"]
 const LIST_SEP := ", "
-const PERCENT_STOPS: Array[int] = [0, 5, 10, 15]
 const TRADITION_MIN := -15
 const TRADITION_MAX := 15
 const TRADITION_STEP := 5
@@ -45,10 +44,6 @@ static func format_names(names: Array[String]) -> String:
 	return LIST_SEP.join(PackedStringArray(names))
 
 
-static func parse_names(cell: String) -> Array[String]:
-	return TsvReader.split_field(cell)
-
-
 #"<name> <percent>" per entry; every entry carries its number, 0 included.
 static func format_percents(entries: Array[Dictionary]) -> String:
 	var parts: PackedStringArray = []
@@ -57,10 +52,11 @@ static func format_percents(entries: Array[Dictionary]) -> String:
 	return LIST_SEP.join(parts)
 
 
-static func parse_percents(cell: String) -> Array[Dictionary]:
+#Each "<name> <number>" entry with its number under key: "percent" for format_percents cells, "value" for signed.
+static func parse_entries(cell: String, key: String = "percent") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for entry: String in TsvReader.split_field(cell):
-		out.append(_entry(entry, "percent"))
+		out.append(_entry(entry, key))
 	return out
 
 
@@ -72,13 +68,6 @@ static func format_signed(entries: Array[Dictionary]) -> String:
 		if value != 0:
 			parts.append("%s %+d" % [String(entry.get("name", "")), value])
 	return LIST_SEP.join(parts)
-
-
-static func parse_signed(cell: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for entry: String in TsvReader.split_field(cell):
-		out.append(_entry(entry, "value"))
-	return out
 
 
 #"1" for a whole number, else one decimal: "1.5".
@@ -135,7 +124,7 @@ static func format_opposed_cells(mode: String, rival_name: String) -> Array[Stri
 	return out
 
 
-#Blank reads 0; old TRUE/YES cells read 100 as in Contracts.tsv; a number is clamped to 0..UNSAVORY_MAX.
+#Blank reads 0; TRUE/YES cells read 100 as in Contracts.tsv; a number is clamped to 0..UNSAVORY_MAX.
 static func parse_unsavory(cell: String) -> int:
 	return clampi(ContractResourceBuilder.unsavory_percent(cell), 0, UNSAVORY_MAX)
 

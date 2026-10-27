@@ -30,14 +30,14 @@ const SEA_GREEN: Color = Color("#64b98c")
 const DEEP_GREEN: Color = Color("#3fae5a")
 const GO_FILL: Color = Color("#3f9a4a")
 const GO_HI: Color = GREEN
-const GO_LO: Color = Color("#2a6b32")
+const GO_LO: Color = Color("#2f6a2e")
 const DANGER_FILL: Color = Color("#b8402e")
 const DANGER_HI: Color = RED
 const DANGER_LO: Color = Color("#7a2a1e")
 #Modal chrome: the dialog box fill and its two tone inset edge.
 const BOX_BG: Color = Color("#1a2b4d")
 const EDGE_HI: Color = Color("#28447a")
-const EDGE_LO: Color = Color("#111c33")
+const EDGE_LO: Color = ROW_FILL
 #List rows: the idle fill, the hover fill and the dark edge under a selected row.
 const ROW_FILL: Color = Color("#0e1628")
 const ROW_HOVER: Color = Color("#15223d")
@@ -46,14 +46,14 @@ const NEUTRAL_FILL: Color = BLUE_LO
 const NEUTRAL_HI: Color = BLUE
 const NEUTRAL_LO: Color = ROW_HOVER
 #The one dim laid behind every modal and host window.
-const BACKDROP: Color = Color(0.023529, 0.039216, 0.078431, 0.82)
+const BACKDROP: Color = Color(0.039216, 0.058824, 0.109804, 0.82)
 #The dark well behind a framed page, a locked module and an invalid field.
-const FRAME_BG: Color = Color("#101a30")
+const FRAME_BG: Color = ROW_FILL
 #Bevel edges of a green or red button, and the toggle switch track.
 const GREEN_HI: Color = Color("#9be29a")
 const GREEN_LO: Color = Color("#3f8a3e")
 const RED_HI: Color = Color("#ff8a70")
-const SWITCH_BG: Color = Color("#0f1a30")
+const RED_LO: Color = Color("#a83a28")
 const SWITCH_OFF: Color = Color("#4a6588")
 #The neutral grey of a stock order that neither filled nor failed.
 const PALE_GRAY: Color = Color("#9aa0a8")
@@ -61,8 +61,10 @@ const PALE_GRAY: Color = Color("#9aa0a8")
 const PALE_SKY: Color = Color("#c8d3e6")
 const SLATE: Color = Color("#5e6b82")
 const DONE_GREEN_BG: Color = Color("#123321")
-const TUBE_BG: Color = Color("#05080f")
-const NAVY_ROW: Color = Color("#16233f")
+const TUBE_BG: Color = INK
+const NAVY_ROW: Color = ROW_HOVER
+#The dim arrow on an orange sort toggle.
+const ORANGE_DIM: Color = Color("#7a4a1a")
 
 const RAMP_RED: Color = RED
 const RAMP_YELLOW: Color = Color("#f2d33d")
@@ -71,13 +73,23 @@ const RAMP_GREEN: Color = Color("#4ee06a")
 const LOCKED_BG: Color = Color("#27324a")
 const LOCKED_TEXT: Color = DIM_TEXT
 const LOCKED_HI: Color = Color("#34415e")
-const LOCKED_LO: Color = Color("#1c2540")
+const LOCKED_LO: Color = ROW_HOVER
 const LOCK_RING: Color = Color("#3b4d6e")
 const LOCK_GOLD: Color = Color("#f2d33d")
 const GRAY_ICON_BRIGHTNESS: float = 0.55
 #A greyed icon tint at GRAY_ICON_BRIGHTNESS; the faded form is the locked or unavailable portrait.
 const GREY_TINT: Color = Color(GRAY_ICON_BRIGHTNESS, GRAY_ICON_BRIGHTNESS, GRAY_ICON_BRIGHTNESS)
 const GREY_TINT_FADED: Color = Color(GRAY_ICON_BRIGHTNESS, GRAY_ICON_BRIGHTNESS, GRAY_ICON_BRIGHTNESS, 0.4)
+#The modulate of a busy or blocked row.
+const DIM_MODULATE: Color = Color(0.65, 0.65, 0.65, 1.0)
+#The HP bar fill.
+const HP_RED: Color = Color("#d6453d")
+#The red of an End or Remove action and its hover.
+const SCARLET: Color = Color("#ff3b2f")
+const SCARLET_HI: Color = Color("#ff6a55")
+#The off fill and edge of a filter check row.
+const SILVER: Color = Color("#d9dee8")
+const PEWTER: Color = Color("#b9c2cf")
 
 
 #Red at i = 0, green at i = n - 1; n <= 1 always reads as green.

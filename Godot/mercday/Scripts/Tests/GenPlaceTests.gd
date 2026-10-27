@@ -38,12 +38,6 @@ static func _all_places(blocked: String = "") -> Array[Dictionary]:
 	return GenLocation.places(func(p: String) -> bool: return p != blocked, func(_p: String) -> bool: return false)
 
 
-static func _rng() -> RandomNumberGenerator:
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 546
-	return rng
-
-
 static func _case_anchor(res: Dictionary) -> void:
 	var levels: Array[int] = [1, 10, 15, 20, 25, 30, 35, 40, 45, 0]
 	var want: Array[float] = [10.0, 50.0, 62.5, 75.0, 100.0, 250.0, 275.0, 500.0, 500.0, 10.0]
@@ -71,8 +65,10 @@ static func _case_quality(res: Dictionary) -> void:
 	var worst: float = GenQuality.score(120, 40.0, 0, 0)
 	var mid: float = GenQuality.score(60, 20.0, 50, 0)
 	_check(res, "quality 1.0 at home, no hours, full satisfaction, 3 matches", is_equal_approx(best, 1.0), str(best))
-	_check(res, "quality 0.0 at 120 km, 40 hours, no satisfaction or match", is_equal_approx(worst, 0.0), str(worst))
-	_check(res, "quality 0.35 at 60 km, 20 hours, satisfaction 50", is_equal_approx(mid, 0.35), str(mid))
+	#QUALITY_KM_SPAN 999: the near term is 1 - km / 999
+	_check(res, "quality 0.2640 at 120 km, 40 hours, no satisfaction or match", is_equal_approx(worst, 0.2639640),
+			str(worst))
+	_check(res, "quality 0.4820 at 60 km, 20 hours, satisfaction 50", is_equal_approx(mid, 0.4819820), str(mid))
 	var lifted: float = GenQuality.promo_lift(0.4, 1.0)
 	_check(res, "a full promo match lifts 0.4 to 0.85", is_equal_approx(lifted, 0.85), str(lifted))
 	_check(res, "no promo match leaves quality alone", is_equal_approx(GenQuality.promo_lift(0.3, 0.0), 0.3), "moved")
@@ -80,15 +76,18 @@ static func _case_quality(res: Dictionary) -> void:
 
 static func _case_deadline(res: Dictionary) -> void:
 	var floor_slack: int = GenDeadline.slack_minutes(60, 0.0, 0)
-	_check(res, "slack never drops under 12 hours", floor_slack == 12 * HOUR, "got %d" % floor_slack)
+	#DEADLINE_MIN_H 24
+	_check(res, "slack never drops under 24 hours", floor_slack == 24 * HOUR, "got %d" % floor_slack)
 	var lo: int = GenDeadline.slack_minutes(10000, 0.0, 0)
 	var hi: int = GenDeadline.slack_minutes(10000, 1.0, 0)
-	_check(res, "quality 0 leaves 10% of expected", lo == 1000, "got %d" % lo)
+	var tenth: int = GenDeadline.slack_minutes(100000, 0.0, 0)
+	_check(res, "quality 0 lifts a small expected to the 24 hour floor", lo == 24 * HOUR, "got %d" % lo)
+	_check(res, "quality 0 leaves 10% of expected above the floor", tenth == 10000, "got %d" % tenth)
 	_check(res, "quality 1 leaves 100% of expected", hi == 10000, "got %d" % hi)
 	var kind: int = GenDeadline.slack_minutes(10000, 0.0, 3)
 	var cold: int = GenDeadline.slack_minutes(10000, 0.0, -3)
 	_check(res, "face 3 adds 12 hours of slack", kind == 1000 + 12 * HOUR, "got %d" % kind)
-	_check(res, "face -3 adds no slack", cold == 1000, "got %d" % cold)
+	_check(res, "face -3 adds no slack, the floor holds", cold == 24 * HOUR, "got %d" % cold)
 	var expected: int = GenDeadline.expected_minutes("foot", 30, 8 * HOUR)
 	_check(res, "expected is one foot day plus 8 hours of work", expected == 32 * HOUR, "got %d" % expected)
 	var local_lo: int = GenDeadline.slack_minutes(10000, 0.0, 0, true)
@@ -170,8 +169,9 @@ static func _case_location(res: Dictionary) -> void:
 	var none: Array[Dictionary] = GenLocation.places(func(_p: String) -> bool: return false,
 			func(_p: String) -> bool: return false)
 	var home_only: Array[Dictionary] = GenLocation.candidates(null, none)
+	#GenLocation frees GUILD_HOME_NATION as the home place
 	_check(res, "the home place is a candidate without any permit",
-			home_only.size() == 1 and str(home_only[0]["name"]) == GenConstants.GUILD_HOME, str(home_only))
+			home_only.size() == 1 and str(home_only[0]["name"]) == GenConstants.GUILD_HOME_NATION, str(home_only))
 	_check(res, "a settlement resolves to its country", GenLocation.country_of("Beldapor") == "Buern"
 			and GenLocation.country_of("Cathistii") == "Aerdis", GenLocation.country_of("Beldapor"))
 	_check(res, "a country gives itself and an unknown name gives none", GenLocation.country_of("Copari") == "Copari"
@@ -220,7 +220,7 @@ static func _case_location(res: Dictionary) -> void:
 	var one: Array[String] = _shown(GenLocation.candidates(row, places, "Aerdis"))
 	_check(res, "Issuer Location lists every issuer place, or the chosen one", every == ["Aerdis", "Zukei"]
 			and one == ["Aerdis"], str(every) + " " + str(one))
-	var spot: Dictionary = GenLocation.pick(row, places, 0.0, 0.0, _rng(), "Zukei")
+	var spot: Dictionary = GenLocation.pick(row, places, 0.0, 0.0, TestFixtures.rng(546), "Zukei")
 	_check(res, "pick with an issuer goes to that issuer's place", str(spot["place"]) == "Zukei", str(spot))
 	row.issuer_type = "org"
 	var fallback: Array[String] = _shown(GenLocation.candidates(row, places))
@@ -249,7 +249,7 @@ static func _case_open_water(res: Dictionary) -> void:
 	var sea_ok: bool = sea.size() == 2 and str(sea[0]["name"]) == ow and str(sea[0]["shown"]) == "Gledd Sea" \
 			and int(sea[0]["km"]) == GenConstants.OPEN_WATER_KM and str(sea[1]["name"]) == "Aerdis"
 	_check(res, "open water: a row listing a sea gives an Open Water candidate showing the sea", sea_ok, str(sea))
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(546)
 	var lo: int = 9999
 	var hi: int = 0
 	var shown_ok: bool = true
@@ -258,8 +258,10 @@ static func _case_open_water(res: Dictionary) -> void:
 		shown_ok = shown_ok and spot["place"] == "Gledd Sea" and spot["country"] == ow
 		lo = mini(lo, int(spot["km"]))
 		hi = maxi(hi, int(spot["km"]))
-	_check(res, "open water: a sea posting jitters 80 km inside +-20% over 500 draws",
-			shown_ok and lo >= 64 and hi <= 96 and lo < hi, "%d..%d shown %s" % [lo, hi, str(shown_ok)])
+	#OPEN_WATER_KM 525 (VALUE_MEAN_KM), jitter 0
+	_check(res, "open water: a sea posting prices at OPEN_WATER_KM over 500 draws", shown_ok
+			and lo == GenConstants.OPEN_WATER_KM and hi == GenConstants.OPEN_WATER_KM,
+			"%d..%d shown %s" % [lo, hi, str(shown_ok)])
 	var blank: Array[String] = []
 	for cand: Dictionary in GenLocation.candidates(null, places):
 		blank.append(str(cand["name"]))
@@ -275,17 +277,18 @@ static func _case_open_water(res: Dictionary) -> void:
 
 
 static func _case_pick(res: Dictionary) -> void:
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(546)
 	var places: Array[Dictionary] = _all_places()
 	var near_ok: bool = true
 	var far_ok: bool = true
 	for i: int in 200:
 		var near: Dictionary = GenLocation.pick(null, places, 0.0, 1.0, rng)
-		near_ok = near_ok and int(GenConstants.DISTANCE_KM[near["country"]]) <= GenConstants.NEAR_KM
+		#Bands use the measured base_km
+		near_ok = near_ok and GenLocation.base_km(str(near["country"])) < GenConstants.NEAR_KM
 		var far: Dictionary = GenLocation.pick(null, places, 1.0, 0.0, rng)
-		far_ok = far_ok and int(GenConstants.DISTANCE_KM[far["country"]]) >= GenConstants.FAR_KM
-	_check(res, "the near band picks only places within NEAR_KM", near_ok, "a far place")
-	_check(res, "the far band picks only places from FAR_KM", far_ok, "a near place")
+		far_ok = far_ok and GenLocation.base_km(str(far["country"])) > GenConstants.FAR_KM
+	_check(res, "the near band picks only places under NEAR_KM", near_ok, "a place at NEAR_KM or more")
+	_check(res, "the far band picks only places over FAR_KM", far_ok, "a place at FAR_KM or less")
 	var fallback: Dictionary = GenLocation.pick(_row(["Miliim"]), places, 0.0, 1.0, rng)
 	_check(res, "an empty band falls back to every candidate", fallback["place"] == "Miliim", str(fallback))
 	var homeless: Dictionary = GenLocation.pick(_row(["Aerdis"]), _all_places("Aerdis"), 0.0, 0.0, rng)
@@ -299,13 +302,15 @@ static func _case_pick(res: Dictionary) -> void:
 		var km: int = int(GenLocation.pick(_row(["Rossade"]), places, 0.0, 0.0, rng)["km"])
 		lo = mini(lo, km)
 		hi = maxi(hi, km)
-	_check(res, "70 km jitters inside +-20% over 1000 draws", lo >= 56 and hi <= 84 and lo < hi,
-			"%d..%d" % [lo, hi])
+	#DISTANCE_JITTER 0: every draw is the measured base_km
+	var base: int = GenLocation.base_km("Rossade")
+	_check(res, "Rossade posts at its measured base km over 1000 draws", lo == base and hi == base,
+			"%d..%d base %d" % [lo, hi, base])
 
 
-#Card 736: a Local row posts at the guild home with 0 km in every band; a non-local row keeps its own place and km.
+#A Local row posts at the guild home with 0 km in every band; a non-local row keeps its own place and km.
 static func _case_local(res: Dictionary) -> void:
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(546)
 	var places: Array[Dictionary] = _all_places()
 	var local_row: ContractData = _row(["Rossade"])
 	local_row.local = true
@@ -319,5 +324,6 @@ static func _case_local(res: Dictionary) -> void:
 	_check(res, "local:pick_home_zero_km near, far and any", home_ok, str(seen))
 	var plain_row: ContractData = _row(["Rossade"])
 	var plain: Dictionary = GenLocation.pick(plain_row, places, 0.0, 0.0, rng)
+	#A non-local row posts at the measured base_km with jitter 0
 	_check(res, "local:non_local_keeps_place", not plain_row.local and plain["country"] == "Rossade"
-			and int(plain["km"]) >= 56 and int(plain["km"]) <= 84, str(plain))
+			and int(plain["km"]) == GenLocation.base_km("Rossade"), str(plain))

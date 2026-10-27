@@ -16,16 +16,16 @@ func _init() -> void:
 	var checked: int = 0
 	var parts_checked: int = 0
 	var rotated: int = 0
-	var empty: int = 0
+	var empty_fail: Array[String] = []
 	var fid_fail: Array[String] = []
 	var disc: Array[String] = []
 	var union_fail: Array[String] = []
 	for id: String in PixelKitBuilder.ids():
 		for v: int in range(-1, PixelKitBuilder.variant_count(StringName(id))):
+			var m: PixelModel = KitProbe.build(id, v)
+			if m == null:
+				continue
 			for s: float in SCALES:
-				var m: PixelModel = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v)
-				if m == null:
-					continue
 				checked += 1
 				var mid: String = String(m.id)
 				var focus: bool = mid in FOCUS
@@ -36,8 +36,7 @@ func _init() -> void:
 					var got: Variant = _part_aabb(m, p, s)
 					boxes.append(got)
 					if got == null:
-						empty += 1
-						fid_fail.append("EMPTY %s s=%.1f part %d kind=%s" % [mid, s, i, p.kind])
+						empty_fail.append("EMPTY %s s=%.1f part %d kind=%s" % [mid, s, i, p.kind])
 						continue
 					var g: AABB = got
 					if p.tilt != 0.0 or p.pitch != 0.0:
@@ -64,14 +63,14 @@ func _init() -> void:
 				var u: Variant = _union(boxes)
 				if u != null and full.get_surface_count() > 0 and _diff(u, full.get_aabb()) > FIDELITY_TOL:
 					union_fail.append("UNION %s s=%.1f union=%s full=%s" % [mid, s, _fmt(u), _fmt(full.get_aabb())])
-	for line: String in fid_fail:
+	for line: String in empty_fail + fid_fail:
 		print(line)
 	for line: String in disc:
 		print(line)
 	for line: String in union_fail:
 		print(line)
 	print("SUMMARY models_checked=%d parts_checked=%d rotated_skipped=%d empty_parts=%d fidelity_failures=%d disconnected=%d union_mismatch=%d" % [
-		checked, parts_checked, rotated, empty, fid_fail.size() - empty, disc.size(), union_fail.size()])
+		checked, parts_checked, rotated, empty_fail.size(), fid_fail.size(), disc.size(), union_fail.size()])
 	quit()
 
 
@@ -81,9 +80,7 @@ func _mesh_of(m: PixelModel, parts: Array[PixelPart], s: float) -> ArrayMesh:
 	one.W = m.W
 	one.D = m.D
 	one.parts = parts
-	var b: PixelMeshBuilder = PixelMeshBuilder.new()
-	b.begin(_atlas)
-	return b.build(one, s)
+	return KitProbe.mesh(one, s, _atlas)
 
 
 func _part_aabb(m: PixelModel, p: PixelPart, s: float) -> Variant:
@@ -116,27 +113,13 @@ func _expected(m: PixelModel, p0: PixelPart, s: float) -> AABB:
 		hw = hw * rmax
 		y_lo = y + tmin * h
 		y_hi = y + tmax * h
-	var lo: Vector3 = Vector3(_wx(x - hw, mw), _wy(y_lo), _wz(z + hd))
-	var hi: Vector3 = Vector3(_wx(x + hw, mw), _wy(y_hi), _wz(z - hd))
-	if p0.kind == &"card":
-		lo.z = _wz(z)
-		hi.z = lo.z
-	elif p0.kind == &"decal":
+	var card: bool = p0.kind == &"card"
+	var lo: Vector3 = KitProbe.kit_point(x - hw, y_lo, z if card else z + hd, mw)
+	var hi: Vector3 = KitProbe.kit_point(x + hw, y_hi, z if card else z - hd, mw)
+	if p0.kind == &"decal":
 		lo.y = PixelPrimDecal.LIFT
 		hi.y = PixelPrimDecal.LIFT
 	return AABB(lo, hi - lo).abs()
-
-
-func _wx(x: float, mw: float) -> float:
-	return (x - mw / 2.0) * PixelPrim.K
-
-
-func _wy(y: float) -> float:
-	return y * PixelPrim.KY
-
-
-func _wz(z: float) -> float:
-	return -z * PixelPrim.K
 
 
 func _diff(a: AABB, b: AABB) -> float:

@@ -29,7 +29,9 @@ static func build_all() -> Dictionary:
 	if write_enabled:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(contract_dir))
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(event_dir))
-	for text: String in BuildingDataValidator.area_warnings():
+	for text: String in ContractDataValidator.area_warnings():
+		_warn(text)
+	for text: String in BuildingDataValidator.building_warnings():
 		_warn(text)
 	var written: Dictionary = {}
 	var events: Array[EventData] = []
@@ -144,8 +146,7 @@ static func build_contract(row: Dictionary, events: Array[EventData]) -> Contrac
 				target = tradition_boosts
 		for name: String in TsvReader.split_field(cell):
 			if target.has(name):
-				_warn("ContractResourceBuilder: Contracts.tsv row %d column %s: duplicate entry %s"
-					% [int(row.get("_row", 0)), header, name])
+				_warn(ContractDataValidator.contract_warning(int(row.get("_row", 0)), header, "duplicate entry %s" % name))
 				continue
 			target[name] = percent
 	data.stat_boosts = stat_boosts
@@ -172,7 +173,7 @@ static func build_contract(row: Dictionary, events: Array[EventData]) -> Contrac
 	data.issuer = String(row.get("Issuer", "")).strip_edges()
 	data.difficulty_min = _float_cell(row, "Difficulty Min")
 	data.difficulty_max = _float_cell(row, "Difficulty Max")
-	data.story = String(row.get("Story", "")).strip_edges().to_upper() == "TRUE"
+	data.story = _bool_cell(row, "Story")
 	data.style = String(row.get("Style", "")).strip_edges()
 	var parsed: Dictionary = parse_roles(String(row.get("Roles", "")))
 	data.roles = parsed["roles"]
@@ -222,14 +223,7 @@ static func descriptions_for(contract_name: String) -> Array[String]:
 
 #A blank or missing cell reads 0; an unreadable one reads 0 with a warning.
 static func _int_cell(row: Dictionary, column: String) -> int:
-	var cell: String = String(row.get(column, "")).strip_edges()
-	if cell == "":
-		return 0
-	if cell.is_valid_int():
-		return int(cell)
-	_warn(ContractDataValidator.contract_warning(int(row.get("_row", 0)), column,
-		"unreadable %s %s" % [column.to_lower(), cell]))
-	return 0
+	return int(_number_cell(row, column, true))
 
 
 #TRUE in any case reads true; anything else reads false (ContractDataValidator warns on a cell that is not TRUE or FALSE).
@@ -238,14 +232,21 @@ static func _bool_cell(row: Dictionary, column: String) -> bool:
 
 
 static func _float_cell(row: Dictionary, column: String) -> float:
+	return float(_number_cell(row, column, false))
+
+
+#The cell as an int when whole, else a float; blank reads 0 and unreadable reads 0 with a warning.
+static func _number_cell(row: Dictionary, column: String, whole: bool) -> Variant:
 	var cell: String = String(row.get(column, "")).strip_edges()
 	if cell == "":
-		return 0.0
-	if cell.is_valid_float():
+		return 0
+	if whole and cell.is_valid_int():
+		return int(cell)
+	if not whole and cell.is_valid_float():
 		return float(cell)
 	_warn(ContractDataValidator.contract_warning(int(row.get("_row", 0)), column,
 		"unreadable %s %s" % [column.to_lower(), cell]))
-	return 0.0
+	return 0
 
 
 static func build_event(row: Dictionary) -> EventData:
@@ -306,7 +307,7 @@ static func _higher_percent(a: Dictionary, b: Dictionary) -> bool:
 	return float(a["percent"]) > float(b["percent"])
 
 
-#A blank or missing Unsavory cell reads 0, so the column can arrive after the code.
+#A blank or missing Unsavory cell reads 0.
 static func _unsavory_cell(row: Dictionary) -> int:
 	var cell: String = String(row.get("Unsavory", "")).strip_edges()
 	var value: int = unsavory_percent(cell)

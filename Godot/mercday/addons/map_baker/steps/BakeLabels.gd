@@ -1,8 +1,8 @@
 @tool
 class_name BakeLabels extends MapBakeStep
 
-#The 244 map label records in D44 order: 11 nations, the regions.json regions, then the label points in file order.
-#Point anchors follow D50: temples, landmarks and stations move to their placed footprint, towns to the quantile midpoint.
+#The 244 map label records in this order: 11 nations, the regions.json regions, then the label points in file order.
+#Point anchors: temples, landmarks and stations move to their placed footprint, towns to the quantile midpoint.
 
 const STAGE := 4
 const LP_KEY := "src/map-label-points.json"
@@ -22,8 +22,6 @@ var _rw: int = 0
 var _rh: int = 0
 
 func _init() -> void:
-	step_name = &"BakeLabels"
-	stage = STAGE
 	inputs = PackedStringArray([LP_KEY, RJ_KEY, "regions", "settlements", "settle_layout", "structure_footprints",
 		"block_level", "block_nation"])
 	optional = PackedStringArray(["settle_level"])
@@ -72,7 +70,7 @@ static func split_lead(name: String) -> PackedStringArray:
 		return PackedStringArray(["", name])
 	return PackedStringArray([name.substr(0, k + 3), name.substr(k + 4)])
 
-#Midpoint of the 5% and 95% quantiles (MC:587-591); 0 for an empty list.
+#Midpoint of the 5% and 95% quantiles; 0 for an empty list.
 static func quantile_mid(xs: PackedFloat32Array) -> float:
 	if xs.is_empty():
 		return 0.0
@@ -140,7 +138,7 @@ func _add_points(out: MapLabelSet, pts: Array, sj: Dictionary, sl: Dictionary, f
 			if not rec.is_empty():
 				group = MapGroupState.Kind.SETTLEMENT << 8 | int(rec["index"])
 				nation = int(rec["nation"])
-				at = _recentre(site, at)
+				at = recentre(site, at)
 		elif kind == "poi":
 			var stn: bool = name.ends_with(" Station") or name.ends_with(" Junction")
 			var hit: Dictionary = standalone.get("stn_" + name.replace(" ", "_"), {}) if stn else {}
@@ -162,8 +160,8 @@ func _add_points(out: MapLabelSet, pts: Array, sj: Dictionary, sl: Dictionary, f
 		_add(out, kind + "_" + name.to_lower().replace(" ", "_"), name, "", TIER_OF[kind], at, group, nation,
 			int(rix.get(String(p.get("region", "")), -1)), typ, cat)
 
-#MC:587-591 on the main site's non-station buildings (centre z = z - pb / 2); authored anchor under 3 elements.
-static func _recentre(site: Dictionary, at: Vector2i) -> Vector2i:
+#Label recentre on the main site's non-station buildings (centre z = z - pb / 2); authored anchor under 3 elements.
+static func recentre(site: Dictionary, at: Vector2i) -> Vector2i:
 	var xs: PackedFloat32Array = []
 	var zs: PackedFloat32Array = []
 	for b: Dictionary in site.get("buildings", []):
@@ -174,7 +172,7 @@ static func _recentre(site: Dictionary, at: Vector2i) -> Vector2i:
 		return at
 	return Vector2i(int(MapRng.jround(quantile_mid(xs))), int(MapRng.jround(quantile_mid(zs))))
 
-#MC:553, 561, 585: pin sits 0.4 of the footprint depth north of the south edge z (0.15 for an exact landmark).
+#Pin sits 0.4 of the footprint depth north of the south edge z (0.15 for an exact landmark).
 static func _pin(hit: Dictionary, exact: bool) -> Vector2i:
 	var depth: float = float(hit.get("pb", hit.get("d", 0)))
 	var z: float = float(hit["z"]) - depth * (0.15 if exact else 0.4)

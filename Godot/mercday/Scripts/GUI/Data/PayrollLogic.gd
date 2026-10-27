@@ -21,8 +21,7 @@ const HOLD_RATE_RAMP: float = 48.0
 const HOLD_RATE_MAX: float = 100.0
 const PLUS_MINUS: String = "+/-"
 
-#PLACEHOLDER the eleven guild mood labels of the prototype (guildDefs); no label table exists in
-#the project yet, and the colours stay in MoodFace.GUILD_COLORS so they are written once.
+#The eleven guild mood labels; the colours live in MoodFace.GUILD_COLORS.
 const MOOD_DEFS: Array[Dictionary] = [
 	{"level": -5, "label": "-5"},
 	{"level": -4, "label": "-4"},

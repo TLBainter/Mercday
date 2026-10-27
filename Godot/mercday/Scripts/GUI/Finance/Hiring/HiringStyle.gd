@@ -12,11 +12,11 @@ const FONT_KEYS: Array[StringName] = [&"font_color", &"font_hover_color", &"font
 	&"font_focus_color", &"font_disabled_color"]
 const REST_STATES: Array[StringName] = [&"normal", &"focus", &"disabled"]
 const LIT_STATES: Array[StringName] = [&"hover", &"pressed"]
-#The bevel shades of the green and red page buttons; RED_LO has no GuiColors entry.
+#The bevel shades of the green and red page buttons.
 const GREEN_HI: Color = GuiColors.GREEN_HI
 const GREEN_LO: Color = GuiColors.GREEN_LO
 const RED_HI: Color = GuiColors.RED_HI
-const RED_LO: Color = Color("#a33a28")
+const RED_LO: Color = GuiColors.RED_LO
 
 
 static func box(bg: Color, ring_px: int = 0, ring: Color = GuiColors.CLEAR, pad_x: float = 0.0,
@@ -69,10 +69,6 @@ static func kind_for(fill: Color) -> StringName:
 		return &"go"
 	if fill == GuiColors.DANGER_FILL or fill == GuiColors.DANGER_HI:
 		return &"danger"
-	if fill == GuiColors.ORANGE or fill == GuiColors.ORANGE_HI:
-		return &"orange"
-	if fill == GuiColors.BLUE or fill == GuiColors.BLUE_HI:
-		return &"blue"
 	return &"neutral"
 
 

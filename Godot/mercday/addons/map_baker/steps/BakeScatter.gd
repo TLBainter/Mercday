@@ -1,8 +1,8 @@
 @tool
 class_name BakeScatter extends MapBakeStep
 
-#Scatter passes in JS order (C12, MC:945-1037): ice mountain, lattice with ponds, fill, water, river, bank.
-#Positions are image px (S1); land and water codes come by exact hex through BakePalette.pack in memory (S2).
+#Scatter passes in JS order: ice mountain, lattice with ponds, fill, water, river, bank.
+#Positions are image px; land and water codes come by exact hex through BakePalette.pack in memory.
 
 const STAGE := 3
 const HELPER_REV := 1
@@ -11,13 +11,11 @@ const REASONS: PackedStringArray = ["no_zone", "density", "blocked", "spread", "
 
 
 func _init() -> void:
-	step_name = &"BakeScatter"
-	stage = STAGE
 	inputs = PackedStringArray(["scatter_rules", BakeCellColor.LAND_KEY, BakeCellColor.WATER_KEY, BakePalette.LAND_KEY,
 		BakePalette.WATER_KEY, "block_level", "block_nation", "river_mask", "src/map-region.png", "src/map-region.json",
 		"src/map-label-points.json", "rail_mask"])
 	optional = PackedStringArray(["occupancy", "paint", "settle_level", BakeSunken.OCC_KEY, BakeSunken.PLACE_KEY,
-		BakeSunken.OVERRIDE_KEY, "trail_mask", "trail_occ", "route_level"])
+		BakeSunken.OVERRIDE_KEY, "trail_mask", "trail_occ", "route_level", "wall_occ"])
 	outputs = PackedStringArray(["place_foliage", "scatter_occ", "pond_mask", "pond_keys"])
 
 
@@ -50,7 +48,7 @@ func run(ctx: MapBakeContext) -> bool:
 		placed = (sunk as MapPlacementSet).duplicate() as MapPlacementSet
 	var grid: ScatterGrid = ScatterGrid.new()
 	var occ: Image = merge_occ(ctx.get_image("occupancy"), ctx.get_image(BakeSunken.OCC_KEY), levels.get_size())
-	for key: String in ["trail_mask", "trail_occ"]:
+	for key: String in ["trail_mask", "trail_occ", "wall_occ"]:
 		occ = merge_occ(occ, ctx.get_image(key), levels.get_size())
 	grid.setup(levels, ctx.get_image("river_mask"), ctx.get_image("rail_mask"), occ, ctx.get_image("paint"), rules, placed)
 	var zones: ScatterZones = ScatterZones.new()
@@ -73,15 +71,9 @@ func run(ctx: MapBakeContext) -> bool:
 	if err != OK:
 		return ctx.fail("BakeScatter: cannot save place_foliage (error %d)" % err)
 	var keys: Array[int] = ponds.keys()
-	ctx.put_value("pond_keys", keys)
-	var file: FileAccess = FileAccess.open(ctx.path_of("pond_keys.json"), FileAccess.WRITE)
-	if file == null:
-		return ctx.fail("BakeScatter: cannot write pond_keys.json")
-	file.store_string(JSON.stringify(keys, "", false, true))
-	if file.get_error() != OK:
-		file.close()
-		return ctx.fail("BakeScatter: write failed pond_keys.json")
-	file.close()
+	ctx.put_json("pond_keys", keys)
+	if ctx.failed:
+		return false
 	var names: Array = zc.keys()
 	names.sort()
 	for zk: Variant in names:
@@ -123,7 +115,7 @@ static func merge_occ(occ: Image, sunk: Image, size: Vector2i) -> Image:
 	return Image.create_from_data(size.x, size.y, false, Image.FORMAT_R8, a)
 
 
-#Land code = palette index, water code = index - 128 (A30); 255 when alpha < 128 or no exact hex match.
+#Land code = palette index, water code = index - 128; 255 when alpha < 128 or no exact hex match.
 static func codes(img: Image, table: Dictionary, water: bool) -> PackedByteArray:
 	var lut: Dictionary = {}
 	var hex: Dictionary = table.get("hex", {})
@@ -162,7 +154,7 @@ static func water_rgb(rules: Dictionary) -> Dictionary:
 	return out
 
 
-#Zone counter key as MC:999: the zone name for FOLIAGE_ZONES rows, "class" for class_<cls> and jungle rows.
+#Zone counter key: the zone name for FOLIAGE_ZONES rows, "class" for class_<cls> and jungle rows.
 static func zone_key(rules: Dictionary, zi: int) -> String:
 	var zones: Array = rules.get("zones", [])
 	for i: int in mini(zi + 1, zones.size()):
@@ -211,7 +203,7 @@ static func jitter(x: int, z: int) -> Vector2i:
 	return Vector2i(x + floori(MapRng.hh(x + 7, z + 3) * 5) - 2, z + floori(MapRng.hh(x, z + 11) * 5) - 2)
 
 
-#Fill lattice over each zone's near mask (8 px cells), then over each zone's segment box (MC:1003-1010).
+#Fill lattice over each zone's near mask (8 px cells), then over each zone's segment box.
 static func fill(grid: ScatterGrid, zones: ScatterZones, zc: Dictionary) -> void:
 	var rows: Array = grid.rules.get("zones", [])
 	var cw: int = ceili(float(grid.w) / float(CS))

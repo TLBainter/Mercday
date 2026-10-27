@@ -21,7 +21,7 @@ static func save(res: Resource, path: String, script_class: String, script_path:
 		lines.append("%s = %s" % [field, var_to_str(res.get(field))])
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		push_error("ContractResourceBuilder: cannot write %s (error %d)" % [path, FileAccess.get_open_error()])
+		push_error("ResourceTextWriter: cannot write %s (error %d)" % [path, FileAccess.get_open_error()])
 		return
 	file.store_string("\n".join(lines) + "\n")
 	file.close()

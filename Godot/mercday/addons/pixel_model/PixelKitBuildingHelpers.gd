@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitBuildingHelpers extends RefCounted
 
-#Building kit part makers (ME:56-160) with JS key order in js_keys. A tint of UNSET is a JS undefined tint: the key
+#Building kit part makers with JS key order in js_keys. A tint of UNSET is a JS undefined tint: the key
 #is left out; "" is a JS null tint. Texture ids: "" is pise_plain, "sw0".."sw3" the swatches subs, else a module id.
 
 const UNSET: String = "-"
@@ -56,7 +56,7 @@ static func rnd(rng: MapRng) -> float:
 	return rng.next()
 
 
-#ME:938: an unknown style falls back to buern; a key the palette lacks is ""
+#An unknown style falls back to buern; a key the palette lacks is ""
 static func pal(style: StringName, key: String) -> String:
 	var v: Variant = (PALS.get(String(style), PALS["buern"]) as Dictionary).get(key, "")
 	return v if v is String else ""
@@ -67,7 +67,7 @@ static func pal_list(style: StringName, key: String) -> Array:
 	return v if v is Array else []
 
 
-#ME:160 pick(r, a)
+#pick(r, a)
 static func pick(arr: Array, rng: MapRng) -> Variant:
 	return arr[int(floorf(rnd(rng) * arr.size())) % arr.size()]
 
@@ -109,29 +109,34 @@ static func part(kind: StringName, keys: String, n: Array, tint: String, tex: Di
 	return p
 
 
-#ME:58 box and ME:154 tb: top "" is pise_plain
+#box and tb: top "" is pise_plain
 static func box(x: float, z: float, y: float, w: float, d: float, h: float, side: String, tint: String,
 		top: String = "") -> PixelPart:
 	return part(&"box", BOX, [x, z, y, w, d, h], tint, faces("top,front,left,right", [top, side]))
 
 
-#ME:156-157 gb and py; kind gable or pyr
+#bbox: brick sides, sw1 top, no tint key
+static func bbox(x: float, z: float, y: float, w: float, d: float, h: float) -> PixelPart:
+	return box(x, z, y, w, d, h, "brick_red", UNSET, "sw1")
+
+
+#gb and py; kind gable or pyr
 static func roofp(kind: StringName, x: float, z: float, y: float, w: float, d: float, h: float, tex_id: String,
 		tint: String) -> PixelPart:
 	return part(kind, ROOF, [x, z, y, w, d, h], tint, faces("s,n,l,r", [tex_id]))
 
 
-#ME:126 card: z is the front face, set 0.12 in front of it
+#card: z is the front face, set 0.12 in front of it
 static func card(x: float, z: float, y: float, w: float, h: float, tint: String, tex_id: String) -> PixelPart:
 	return part(&"card", "kind,x,z,y,w,h,tint,tex", [x, z - 0.12, y, w, h], tint, {"front": tx(tex_id)})
 
 
-#ME:128 fin: gold finial card, no tint key
+#fin: gold finial card, no tint key
 static func fin(x: float, z: float, y: float) -> PixelPart:
 	return part(&"card", "kind,x,z,y,w,h,tex", [x, z, y, 1, 3], UNSET, {"front": tx("finial_gold")})
 
 
-#ME:120 lathe(x, z, y, w, h, prof, tex, tint); ME:158 lt: a sub-rect texture becomes plain_white
+#lathe(x, z, y, w, h, prof, tex, tint); lt: a sub-rect texture becomes plain_white
 static func lathe_w(x: float, z: float, y: float, w: float, h: float, prof: PackedVector2Array, tex_id: String,
 		tint: String) -> PixelPart:
 	var t: Dictionary = tx(tex_id)
@@ -146,7 +151,7 @@ static func lathe_w(x: float, z: float, y: float, w: float, h: float, prof: Pack
 	return p
 
 
-#profile[0] is (radius, height), the rest the unit [t, r] pairs of ME:120
+#profile[0] is (radius, height), the rest the unit [t, r] pairs
 static func lathe(x: float, z: float, y: float, profile: PackedVector2Array, tint: String,
 		tex_id: String = "plain_white") -> PixelPart:
 	return lathe_w(x, z, y, profile[0].x * 2.0, profile[0].y, profile.slice(1), tex_id, tint)

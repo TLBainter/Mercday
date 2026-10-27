@@ -5,7 +5,6 @@ extends RefCounted
 #Run: godot --headless --path . -- --interior-gen=50
 
 const DUMP_FIRST := 12
-const YIELD_EVERY := 5
 const SUB_DIR := "interior_gen"
 const TAVERN := "Tavern"
 const ROW_FMT := "INTERIOR %d: wings=%d floors=%d %dx%d rooms=%d mask=%d ms=%d"
@@ -24,7 +23,7 @@ static func run(host: Node, count: int) -> void:
 	for i: int in range(count):
 		var ctx := GenerationContext.new()
 		var t0 := Time.get_ticks_msec()
-		var field := BattlefieldArea.generate_random(null, ctx, area_type, area_data)
+		var field := MapFactory.generate_random(null, ctx, area_type, area_data)
 		var ms: int = Time.get_ticks_msec() - t0
 		var wings: int = InteriorTests.wing_count(field)
 		if wings >= 1 and wings <= WING_BUCKETS:
@@ -35,9 +34,8 @@ static func run(host: Node, count: int) -> void:
 			field.width, field.length, field.interior_rooms.size(),
 			field.footprint_union.size(), ms])
 		if i < DUMP_FIRST:
-			TestFixtures.dump_gen(field, SUB_DIR, i)
-		if (i + 1) % YIELD_EVERY == 0:
-			await host.get_tree().process_frame
+			GenFixtures.dump(field, SUB_DIR, "%s_%03d" % [SUB_DIR, i])
+		await GenFixtures.pace(host, i + 1)
 	var hist: Array[String] = []
 	for b: int in range(WING_BUCKETS):
 		hist.append("%dx%d" % [b + 1, wing_hits[b]])

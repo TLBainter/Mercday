@@ -31,5 +31,9 @@ func is_live() -> bool:
 	return LIVE_STATES.has(state)
 
 
+func is_open() -> bool:
+	return state == State.PENDING or state == State.APPROVED
+
+
 func overlaps(from_day: int, to_day: int) -> bool:
 	return start_day <= to_day and end_day() >= from_day

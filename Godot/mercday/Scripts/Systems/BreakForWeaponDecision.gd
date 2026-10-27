@@ -47,7 +47,8 @@ static func decide_break_for_weapon(
 				merc.merc_name, on_hand_score, viable_obs.size(), wn,
 				_weapon_damage_label(merc.equipped_weapon, merc)])
 
-	if _bfw_adjacent_choice(merc, enemies, state, viable_obs, on_hand_score):
+	var hit_rate := WeaponEvaluator.hit_rate(merc, "melee_accuracy")
+	if _bfw_adjacent_choice(merc, enemies, state, viable_obs, on_hand_score, hit_rate):
 		return {"type": "special", "action_name": "attack_obstacle", "target": null}
 
 	var move_cost_check := state.move_cost(merc, "Move Close", move_base_cost)
@@ -62,7 +63,6 @@ static func decide_break_for_weapon(
 	var merc_wp: WeaponData = merc.equipped_weapon
 	if merc_wp != null and merc_wp.damage_formula_1.is_empty():
 		return no_action
-	var hit_rate := _melee_hit_rate(merc)
 	var merc_acc: float = hit_rate["acc"]
 	var merc_dmg_avg: float = hit_rate["dmg_avg"]
 
@@ -159,18 +159,9 @@ static func _best_drop(d: ObstacleData, merc: MercenaryData, enemies: Array[Merc
 	return {"score": best_score, "name": best_name}
 
 
-#Melee accuracy (0.05 to 1.0) and average damage of the held weapon as {"acc", "dmg_avg"}.
-static func _melee_hit_rate(merc: MercenaryData) -> Dictionary:
-	var wp: WeaponData = merc.equipped_weapon
-	return {
-		"acc": clampf(float(merc.stats.get("melee_accuracy", 50)) / 100.0, 0.05, 1.0),
-		"dmg_avg": maxf(1.0, WeaponEvaluator.parse_formula_for_avg(wp.damage_formula_1) if wp != null else 1.0),
-	}
-
-
 #True when one obstacle beside the mover drops a weapon worth the rounds it takes to break.
 static func _bfw_adjacent_choice(merc: MercenaryData, enemies: Array[MercenaryData],
-		state: BattleState, viable_obs: Array[Dictionary], on_hand_score: float) -> bool:
+		state: BattleState, viable_obs: Array[Dictionary], on_hand_score: float, hit_rate: Dictionary) -> bool:
 	for obs: Dictionary in viable_obs:
 		var d: ObstacleData = obs.get("data") as ObstacleData
 		var best: Dictionary = _best_drop(d, merc, enemies, state, true, true)
@@ -188,7 +179,6 @@ static func _bfw_adjacent_choice(merc: MercenaryData, enemies: Array[MercenaryDa
 		var wp: WeaponData = merc.equipped_weapon
 		if wp != null and wp.damage_formula_1.is_empty():
 			continue
-		var hit_rate := _melee_hit_rate(merc)
 		var acc: float = hit_rate["acc"]
 		var dmg_avg: float = hit_rate["dmg_avg"]
 		var rounds_needed := ceili(float(hp_current) / maxf(1.0, acc * dmg_avg))

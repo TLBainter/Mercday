@@ -285,7 +285,7 @@ func _fill_stats() -> void:
 	payroll_tile.show_glyph = true
 	payroll_tile.value_text = ""
 	payroll_tile.value_color = GuiColors.RED
-	payroll_tile.amount = BenefitsManager.payroll_total()
+	payroll_tile.amount = GameState.month_expenses()
 	payday_tile.label = PAYDAY_LABEL
 	payday_tile.compact = true
 	payday_tile.show_glyph = false
@@ -328,18 +328,14 @@ static func _before(a: Dictionary, b: Dictionary, key: String) -> bool:
 			return int(a.get("salary", 0)) > int(b.get("salary", 0))
 
 
+func _wire_item(made: PayrollItem) -> void:
+	made.row_pressed.connect(_on_row_pressed)
+	made.row_hovered.connect(_on_row_hovered)
+	made.row_left.connect(_on_row_left)
+
+
 func _build_list() -> void:
-	while _items.size() > _rows.size():
-		var last: PayrollItem = _items.pop_back()
-		scroll.items.remove_child(last)
-		last.queue_free()
-	while _items.size() < _rows.size():
-		var made: PayrollItem = ITEM_SCENE.instantiate() as PayrollItem
-		scroll.items.add_child(made)
-		made.row_pressed.connect(_on_row_pressed)
-		made.row_hovered.connect(_on_row_hovered)
-		made.row_left.connect(_on_row_left)
-		_items.append(made)
+	GuiNodes.resize_pool(_items, scroll.items, ITEM_SCENE, _rows.size(), _wire_item)
 	for i: int in _items.size():
 		_items[i].set_row(_rows[i])
 	var any: bool = not _rows.is_empty()

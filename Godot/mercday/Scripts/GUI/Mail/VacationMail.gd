@@ -1,6 +1,6 @@
 class_name VacationMail
 
-#Mails the vacation book's signals through MailCenter (Mail plan 3.5): R1 for a request, R1M, R1X and R1C on its thread.
+#Mails the vacation book's signals through MailCenter: R1 for a request, R1M, R1X and R1C on its thread.
 
 
 static func link(book: VacationBook) -> void:

@@ -9,10 +9,7 @@ const EXPONENT: float = 2.5
 
 
 func ratio_of(value: float, lo: float, hi: float) -> float:
-	var span: float = hi - lo
-	if span <= 0.0:
-		return 0.0
-	return pow(clampf((value - lo) / span, 0.0, 1.0), 1.0 / EXPONENT)
+	return pow(super.ratio_of(value, lo, hi), 1.0 / EXPONENT)
 
 
 func value_of(ratio: float, lo: float, hi: float) -> float:

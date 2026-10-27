@@ -43,6 +43,8 @@ func _ready() -> void:
 	right_column.custom_minimum_size.x = RIGHT_WIDTH
 	price_notes.alignment = BoxContainer.ALIGNMENT_END
 	price_notes.font_size = PRICE_SIZE
+	logo.custom_minimum_size = LOGO_SIZE
+	logo.texture = InvestGlyphs.hatch(InvestGlyphs.LOGO_SMALL)
 	_build_ranges()
 	_apply_roster()
 	_tooltip = TOOLTIP_SCENE.instantiate() as InvestCompanyTooltip
@@ -55,9 +57,9 @@ func _ready() -> void:
 	trade_panel.confirm_pressed.connect(press_confirm)
 	trade_panel.quantity_changed.connect(_on_trade_touched)
 	trade_panel.side_changed.connect(_on_side_changed)
-	StockMarket.changed.connect(_on_market_changed)
-	NotificationCenter.changed.connect(_on_market_changed)
-	GameState.money_changed.connect(_on_money_changed)
+	StockMarket.changed.connect(mark_dirty)
+	NotificationCenter.changed.connect(mark_dirty)
+	GameState.money_changed.connect(mark_dirty.unbind(1))
 	company_id = _valid_id(company_id)
 	if not StockMarket.RANGES.has(range_key):
 		range_key = String(StockMarket.RANGES[0])
@@ -246,8 +248,6 @@ func _refresh() -> void:
 
 func _refresh_header() -> void:
 	var row: Dictionary = StockMarket.company(company_id)
-	logo.custom_minimum_size = LOGO_SIZE
-	logo.texture = InvestGlyphs.hatch(InvestGlyphs.LOGO_SMALL)
 	name_label.text = String(row.get("name", ""))
 	yield_label.text = "Dividend Yield %.1f%% - paid quarterly" % (float(row.get("yld", 0.0))
 		* 100.0)
@@ -344,14 +344,6 @@ func _on_open_contract(entry_id: int) -> void:
 
 func _on_chart_hover(_sample: int) -> void:
 	_refresh_header()
-
-
-func _on_market_changed() -> void:
-	mark_dirty()
-
-
-func _on_money_changed(_notes: int) -> void:
-	mark_dirty()
 
 
 func _on_trade_touched(n: int) -> void:

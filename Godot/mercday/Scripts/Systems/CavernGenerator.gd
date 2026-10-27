@@ -6,6 +6,9 @@ const TUNNEL_MARGIN := 2
 const CHAMBER_TRIES := 200
 const MIN_CHAMBER := 3
 const MAX_CHAMBER := 12
+#Chamber count rolled per cavern; failed placements may leave fewer, down to the two-chamber fallback.
+const CHAMBERS_LO := 3
+const CHAMBERS_HI := 6
 const MAX_CLEARANCE := 12
 const SLOPE := 0.25
 const EPS := 0.000001
@@ -105,13 +108,13 @@ static func validate(field: BattlefieldArea) -> Array[String]:
 	var out: Array[String] = []
 	var open: Dictionary = open_cells(field)
 	var chambers: Array[Dictionary] = field.cavern_chambers
-	if chambers.size() < 2 or chambers.size() > 6:
-		out.append("chambers=%d outside 2..6" % chambers.size())
+	if chambers.size() < 2 or chambers.size() > CHAMBERS_HI:
+		out.append("chambers=%d outside 2..%d" % [chambers.size(), CHAMBERS_HI])
 	for i: int in range(chambers.size()):
 		var rect: Rect2i = chambers[i]["rect"] as Rect2i
 		if rect.size.x < MIN_CHAMBER or rect.size.x > MAX_CHAMBER \
 				or rect.size.y < MIN_CHAMBER or rect.size.y > MAX_CHAMBER:
-			out.append("chamber %d size %dx%d outside 3..12" % [i, rect.size.x, rect.size.y])
+			out.append("chamber %d size %dx%d outside %d..%d" % [i, rect.size.x, rect.size.y, MIN_CHAMBER, MAX_CHAMBER])
 	var ent_count: int = _entrance_count(field)
 	if ent_count < 1 or ent_count > 3:
 		out.append("entrances=%d outside 1..3" % ent_count)
@@ -335,8 +338,7 @@ static func _build(field: BattlefieldArea, area_data: Dictionary, ctx: Generatio
 	_flood_chambers(field, open, chambers, entrances)
 	_build_rock_shell(field, open)
 	_place_spawns(field, open, chambers, entrances, ctx)
-	var scatters: int = CavernScatter.place(field)
-	field.generation_log.append("[CAVERN] scatters placed: %d" % scatters)
+	CavernScatter.place(field)
 	field._rebuild_cover_obstacles()
 	field._rebuild_droppable_obs_map()
 
@@ -345,7 +347,7 @@ static func _place_chambers(field: BattlefieldArea, open: Dictionary, cell_chamb
 	var rects: Array[Rect2i] = []
 	var max_w: int = mini(MAX_CHAMBER, field.width - 2 * CHAMBER_MARGIN)
 	var max_l: int = mini(MAX_CHAMBER, field.length - 2 * CHAMBER_MARGIN)
-	var target: int = randi_range(3, 6)
+	var target: int = randi_range(CHAMBERS_LO, CHAMBERS_HI)
 	for _i: int in range(target):
 		if max_w < MIN_CHAMBER or max_l < MIN_CHAMBER:
 			break

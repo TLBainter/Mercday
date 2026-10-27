@@ -11,7 +11,7 @@ static func marked_context(merc: MercenaryData, target: MercenaryData, state: Ba
 	var dtype := "Strike"
 	var misfire := 0
 	if weapon != null:
-		dtype = AttackSystem._pick_damage_type(SpecialActionSystem._weapon_types(merc, weapon))
+		dtype = AttackSystem._pick_damage_type(ObstacleAttack._weapon_types(merc, weapon))
 		if weapon.is_ranged:
 			misfire = maxi(0, weapon.misfire)
 	var core_pmf: Array[float] = core["pmf"]
@@ -91,7 +91,7 @@ static func _reduction_distribution(target: MercenaryData, dtype: String, flaws:
 			defend = rolled
 	var dodge: Array[float] = [1.0]
 	if not bool(type_data.get("dodge_blocked", false)):
-		dodge = CheckSystem.success_distribution(target, PerkValuation.dodge_check_def(target, flaws))["pmf"]
+		dodge = CheckSystem.success_distribution(target, PerkValuation.dodge_check_def(flaws))["pmf"]
 	var defend_won: Array[float] = []
 	var dodge_won: Array[float] = []
 	var cum_dodge := 0.0
@@ -168,7 +168,6 @@ static func effect_value(merc: MercenaryData, target: MercenaryData, key: String
 		for perk: TraitData in WeaponArmorPerkLibrary.get_active_weapon_perks(merc):
 			if perk.effect_dsl.contains("on_crit"):
 				return CalledShotSystem.WOUND_VALUE
-		return 0.0
 	return 0.0
 
 
@@ -236,3 +235,31 @@ static func upgrade(merc: MercenaryData, decision: Dictionary, state: BattleStat
 	var out := decision.duplicate()
 	out["called_shot"] = key
 	return out
+
+
+static func perk_value(merc: MercenaryData, target: MercenaryData, info: Dictionary,
+		state: BattleState) -> float:
+	if merc == null or target == null:
+		return 0.0
+	var parts: PackedStringArray = info.get("parts", PackedStringArray())
+	var start := int(info.get("effect_start", 2))
+	if parts.size() <= start + 1:
+		return 0.0
+	var v := int(parts[start + 1])
+	var weapon: WeaponData = merc.equipped_weapon
+	var p_land := float(expected_marked(marked_context(merc, target, state, 0), v)["land"])
+	var raw := PerkValuation.raw_damage(merc, weapon, 0)
+	var defense := PerkValuation.expected_defense(target)
+	var pain := float(target.stats.get("pain_limit", 0))
+	var hp := float(maxi(1, ExcessPool.hp_total(target)))
+	var flags := CalledShotSystem.perk_flags(info)
+	var worth := 0.0
+	if flags.has("damage") and flags.has("pain_limit"):
+		worth = maxf(pain, raw - float(v))
+		if pain >= hp:
+			worth += PerkValuation.kill_value(target, state)
+	else:
+		worth = maxf(0.0, raw - float(v) - defense)
+		if raw - float(v) >= pain and pain > 0.0 and CalledShotSystem.needs_head(target):
+			worth += PerkValuation.kill_value(target, state)
+	return p_land * worth

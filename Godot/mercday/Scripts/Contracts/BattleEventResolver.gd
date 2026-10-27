@@ -13,10 +13,7 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 	var out: Dictionary = EventRunner.outcome(event)
 	var team_a: Array[MercenaryData] = run.living_team()
 	if team_a.is_empty():
-		var no_team: Array[String] = ["no living mercs"]
-		out["notes"] = no_team
-		run.emit("EVENT SKIPPED: %s (no living mercs)" % event.event_name)
-		return out
+		return EventRunner.skip_no_team(out, run, event)
 	var roster: Array[MercenaryData] = []
 	roster.assign(team_a)
 	var built: Dictionary = _build_enemies(event, run, team_a, opts, out)
@@ -63,7 +60,7 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 		var _switched: Array[MercenaryData] = BetrayalSystem.run_pre_battle(run, state, roster)
 	var result: Dictionary = await AutoBattle.run_battle(state, run.line_fn, event.event_name)
 	OverallSuccess.revert_event_delta(record)
-	_settle(run, state, roster, event, enemies, rescue, result, out)
+	_settle(run, state, roster, event, enemies, rescue, result, bool(opts.get("half_xp", false)), out)
 	return out
 
 
@@ -112,7 +109,7 @@ static func _apply_opts(state: BattleState, opts: Dictionary) -> void:
 
 #What the finished battle leaves behind: the log path, the tallies and every post battle system in turn.
 static func _settle(run: ContractRun, state: BattleState, roster: Array[MercenaryData],
-		event: EventData, enemies: Array[MercenaryData], rescue: Dictionary, result: Dictionary,
+		event: EventData, enemies: Array[MercenaryData], rescue: Dictionary, result: Dictionary, half_xp: bool,
 		out: Dictionary) -> void:
 	var log_file: String = EncounterLogger.current_log_path()
 	if log_file != "":
@@ -138,7 +135,8 @@ static func _settle(run: ContractRun, state: BattleState, roster: Array[Mercenar
 		out["rescue"] = ro
 		out["rescue_result"] = String(ro.get("result", ""))
 		RescueContractBuilder.complete(run, ro, String(rescue.get("kind", "")))
-	run.emit_all(ExperienceSystem.award_encounter(loyal_list, foe_list, state.damage_dealt_total, event.event_name))
+	run.emit_all(ExperienceSystem.award_encounter(loyal_list, foe_list, state.damage_dealt_total, event.event_name,
+		half_xp))
 	var dead := BetrayalSystem.dead_of(state, roster)
 	var moved: Array[MercenaryData] = run.remove_dead(dead)
 	for merc: MercenaryData in moved:

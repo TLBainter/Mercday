@@ -13,7 +13,7 @@ static func decide_obstacle_or_flank(
 		var wp := merc.equipped_weapon
 		var melee_reach := 1
 		if wp != null and not wp.is_ranged and not wp.is_throwable:
-			melee_reach = wp.melee_range
+			melee_reach = WeaponEvaluator.melee_reach_for(merc, wp)
 		for vt: MercenaryData in valid_attack_targets:
 			if state.distance_to(merc, vt) <= melee_reach:
 				return {"type": "attack", "action_name": "Attack",
@@ -25,7 +25,7 @@ static func decide_obstacle_or_flank(
 	var merc_floor := state.get_floor(merc)
 	var bo: Dictionary = _blocking_obstacle(merc, state, merc_pos, merc_floor)
 	if bo["interact"] as bool:
-		return {"type": "special", "action_name": "Interact", "target": null}
+		return {"type": "special", "action_name": "Interact", "target": null, "interact_cell": bo["cell"]}
 	var blocking_obs: Dictionary = bo["obs"] as Dictionary
 	if blocking_obs.is_empty():
 		return {"type": "pass", "action_name": "", "target": null}
@@ -61,7 +61,7 @@ static func decide_obstacle_or_flank(
 			"goal_cell": Vector3i(flank_cell.x, flank_cell.y, state.get_floor(merc))}
 
 
-#The first obstacle beside the mover that blocks it; interact is true for a shut door it opens.
+#The first obstacle beside the mover that blocks it; interact is true for a shut door it opens at cell.
 static func _blocking_obstacle(merc: MercenaryData, state: BattleState, merc_pos: Vector2i,
 		merc_floor: int) -> Dictionary:
 	var blocking_obs: Dictionary = {}
@@ -76,9 +76,8 @@ static func _blocking_obstacle(merc: MercenaryData, state: BattleState, merc_pos
 		#A shut door is opened with Interact, never shot at.
 		if PathCost.is_shut_door(state.battlefield, obs_cell):
 			if state.can_afford(merc, state.get_cost(merc, "Interact", InteractTargetFacet.INTERACT_AP)):
-				state.pending_interact[merc] = obs_cell
 				EncounterLogger.log_verbose("  obstacle choice: shut door at (%d,%d) -> interact" % [obs_cell.x, obs_cell.y])
-				return {"obs": {}, "interact": true}
+				return {"obs": {}, "interact": true, "cell": obs_cell}
 			continue
 		#A locked door is a wall to the mover: it is picked or left alone, never shot at.
 		if DungeonLocks.is_locked(obs):
@@ -103,12 +102,8 @@ static func _obstacle_rounds_to_destroy(merc: MercenaryData, blocking_obs: Dicti
 	if blocking_obs.has("current_hp"):
 		obs_hp = maxi(1, int(blocking_obs["current_hp"]))
 	var wp2 := merc.equipped_weapon
-	var acc_stat := clampf(float(merc.stats.get("melee_accuracy", 50)) / 100.0, 0.05, 1.0)
-	if wp2 != null and wp2.is_ranged:
-		acc_stat = clampf(float(merc.stats.get("ranged_accuracy", 50)) / 100.0, 0.05, 1.0)
-	var dmg_avg := 1.0
-	if wp2 != null:
-		dmg_avg = maxf(1.0, WeaponEvaluator.parse_formula_for_avg(wp2.damage_formula_1))
-	var expected_dmg := acc_stat * dmg_avg
+	var hit_rate := WeaponEvaluator.hit_rate(merc,
+		"ranged_accuracy" if wp2 != null and wp2.is_ranged else "melee_accuracy")
+	var expected_dmg: float = float(hit_rate["acc"]) * float(hit_rate["dmg_avg"])
 	var rounds_to_destroy := ceili(float(obs_hp) / maxf(1.0, expected_dmg))
 	return rounds_to_destroy

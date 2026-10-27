@@ -55,9 +55,7 @@ func set_rows(new_rows: Array[Dictionary]) -> void:
 
 func cards() -> Array[TraitCard]:
 	var out: Array[TraitCard] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(card_box, TraitCard))
+	GuiNodes.children_into(out, card_box, TraitCard)
 	return out
 
 

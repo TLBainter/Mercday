@@ -1,7 +1,7 @@
 @tool
 class_name MapLabels extends Control
 
-#Map label overlay (D41, D42, D49, D52): per-frame projection, stable cull, pooled Labels; hover, pin and click in _input.
+#Map label overlay: per-frame projection, stable cull, pooled Labels; hover, pin and click in _input.
 
 #The hovered record changed: entered, left, culled, Esc or a lock; MapView picks its hover again.
 signal label_hover_changed
@@ -17,13 +17,6 @@ const LEAD_GAP := 3.0
 const HOT_GROW := 5.0
 const TIP_SLACK := 8.0
 const FADE := 0.25
-const INK := Color("#0a0f1c")
-const CHIP := Color("#0e1628")
-const ORANGE := Color("#f28c28")
-const ICON_COLOR: Dictionary = {"capital": Color("#f2d33d"), "city": Color("#f3ead7"), "poi": Color("#9cc6ef"),
-	"volcano": Color("#ff7a1a")}
-const ICON_ID: Dictionary = {"capital": "map_capital", "city": "map_city", "poi": "map_poi", "volcano": "map_poi",
-	"station": "map_station"}
 
 @export var map_view_path: NodePath
 
@@ -497,24 +490,14 @@ func _fade() -> void:
 	_repaint()
 	queue_redraw()
 
-#Atlas icon id of a pin: a station or volcano type wins over the category; anything unlisted is a point of interest.
-static func icon_id_for(typ: String, cat: String) -> String:
-	var key: String = typ if typ == "station" or typ == "volcano" else cat
-	return String(ICON_ID.get(key, ICON_ID["poi"]))
-
-#Type colour of a pin's ring and chip border at rest; a volcano keeps its own colour, anything unlisted is a POI.
-static func pin_color(typ: String, cat: String) -> Color:
-	var key: String = "volcano" if typ == "volcano" else cat
-	return ICON_COLOR.get(key, ICON_COLOR["poi"]) as Color
-
 #Stem, dot, badge with type ring and icon; the chip behind the name is the pooled Label's own stylebox.
 func _draw_pin(i: int) -> void:
 	var a: Vector2 = _anchors[i]
 	var f: float = FADE if _faded.has(i) else 1.0
-	var ring: Color = pin_color(_set.types[i], _set.categories[i]).lerp(ORANGE, _ease_of(i))
+	var ring: Color = MapLabelStyle.pin_color(_set.types[i], _set.categories[i]).lerp(MapLabelStyle.ORANGE, _ease_of(i))
 	ring.a = f
-	var ink: Color = Color(INK, f)
-	var chip: Color = Color(CHIP, f)
+	var ink: Color = Color(MapLabelStyle.OUTLINE_COLOR, f)
+	var chip: Color = Color(MapLabelStyle.CHIP, f)
 	draw_rect(Rect2(a.x - 1.0, a.y - STEM, 2.0, STEM), ink)
 	draw_rect(Rect2(a.x - 5.0, a.y - 5.0, 10.0, 10.0), ink)
 	draw_rect(Rect2(a.x - 3.0, a.y - 3.0, 6.0, 6.0), ring)
@@ -522,7 +505,7 @@ func _draw_pin(i: int) -> void:
 	draw_rect(b.grow(2.0), ink)
 	draw_rect(b, ring)
 	draw_rect(b.grow(-2.0), chip)
-	var id: String = icon_id_for(_set.types[i], _set.categories[i])
+	var id: String = MapLabelStyle.icon_id_for(_set.types[i], _set.categories[i])
 	var art: Texture2D = Icons.tinted(id, Color(ring, 1.0))
 	if art == null:
 		if not _warned.has(id):

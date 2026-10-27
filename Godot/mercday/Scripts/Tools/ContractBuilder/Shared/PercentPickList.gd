@@ -43,7 +43,6 @@ const CATEGORY_COLORS: Dictionary = {"combat": Color("#e8583f"), "power": Color(
 	"espionage": Color("#7f7ff0"), "arcana": Color("#b07cf0"), "creativity": Color("#e070d8"),
 	"social": Color("#ff8fa8"), "corporate": Color("#cdb38a"), "cognition": Color("#5aa6e8"),
 	"dexterity": Color("#6cc36a"), "vigor": Color("#e8583f"), "wile": Color("#b07cf0")}
-const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolOptionDropdown.tscn")
 
 var filter_edit: LineEdit
 var sort_dropdown: ToolOptionDropdown
@@ -66,6 +65,7 @@ var _hidden_categories: Array[String] = []
 var _hidden_rarities: Array[String] = []
 var _category_caption: String = DEFAULT_CATEGORY_CAPTION
 var _category_hideable: bool = true
+var _plain: bool = false
 
 
 func _init() -> void:
@@ -82,10 +82,8 @@ func _init() -> void:
 	filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	filter_edit.text_changed.connect(_on_filter_changed)
 	bar.add_child(filter_edit)
-	sort_dropdown = DROPDOWN_SCENE.instantiate() as ToolOptionDropdown
+	sort_dropdown = ToolOptionDropdown.make_tool(Vector2(SORT_WIDTH, FILTER_HEIGHT))
 	sort_dropdown.name = "Sort"
-	(sort_dropdown.get_node(^"Toggle") as Control).custom_minimum_size = Vector2(SORT_WIDTH, FILTER_HEIGHT)
-	sort_dropdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sort_dropdown.label = ""
 	sort_dropdown.set_options(_sort_options())
 	sort_dropdown.select(SORT_NAME)
@@ -109,6 +107,14 @@ func _init() -> void:
 
 func set_list_height(px: float) -> void:
 	scroll.custom_minimum_size = Vector2(0, px)
+
+
+#Plain rows are bare checks: no slider or value, now or for rows made later, and picked() reads percent 0.
+func set_plain(on: bool) -> void:
+	_plain = on
+	for i: int in range(_entries.size()):
+		_sliders[i].visible = not on
+		_value_labels[i].visible = not on
 
 
 #Rebuilds the rows, all off: entries {key, label, group, category, rarity}; a blank label shows the key.
@@ -160,7 +166,7 @@ func picked() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i: int in range(_entries.size()):
 		if _checks[i].button_pressed:
-			out.append({"name": String(_entries[i]["key"]), "percent": roundi(_sliders[i].value)})
+			out.append({"name": String(_entries[i]["key"]), "percent": 0 if _plain else roundi(_sliders[i].value)})
 	return out
 
 
@@ -233,31 +239,26 @@ func set_category_caption(caption: String, hideable: bool = true) -> void:
 
 
 func check_for(key: String) -> ToolFilterCheckRow:
-	var i: int = _index_of(key)
-	if i < 0:
-		return null
-	return _checks[i]
+	return _row_at(_checks, key) as ToolFilterCheckRow
 
 
 func slider_for(key: String) -> ToolPixelSlider:
-	var i: int = _index_of(key)
-	if i < 0:
-		return null
-	return _sliders[i]
+	return _row_at(_sliders, key) as ToolPixelSlider
 
 
 func block_for(key: String) -> ColorRect:
-	var i: int = _index_of(key)
-	if i < 0:
-		return null
-	return _blocks[i]
+	return _row_at(_blocks, key) as ColorRect
 
 
 func dot_color_for(key: String) -> Color:
+	var check: ToolFilterCheckRow = check_for(key)
+	return check.dot_color if check != null else ToolFilterCheckRow.NO_DOT
+
+
+#The control of the key's row in one of the per-row arrays, or null for an unknown key.
+func _row_at(controls: Array, key: String) -> Control:
 	var i: int = _index_of(key)
-	if i < 0:
-		return ToolFilterCheckRow.NO_DOT
-	return _checks[i].dot_color
+	return controls[i] if i >= 0 else null
 
 
 #The fixed color of a category in any letter case; a blank or unlisted one gives FALLBACK_COLOR.
@@ -322,15 +323,12 @@ func _add_row(i: int) -> void:
 	check.tooltip_text = caption if tag == "" else caption + "\n" + tag
 	check.toggled.connect(_on_check_toggled.bind(i))
 	row.add_child(check)
-	var slider: ToolPixelSlider = ToolPixelSlider.make()
-	var marks: Array[float] = [0.0, 5.0, 10.0, 15.0]
-	slider.step = PERCENT_STEP
-	slider.min_value = 0.0
-	slider.max_value = PERCENT_MAX
-	slider.markers = marks
+	var marks: Array[float] = []
+	for m: int in range(roundi(PERCENT_MAX / PERCENT_STEP) + 1):
+		marks.append(PERCENT_STEP * m)
+	var slider: ToolPixelSlider = ToolPixelSlider.make(0.0, PERCENT_MAX, PERCENT_STEP,
+		Vector2(SLIDER_WIDTH, SLIDER_HEIGHT), Control.SIZE_FILL, marks)
 	slider.value = 0.0
-	slider.custom_minimum_size = Vector2(SLIDER_WIDTH, SLIDER_HEIGHT)
-	slider.size_flags_horizontal = Control.SIZE_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.disabled = true
 	slider.value_changed.connect(_on_slider_moved.bind(i))
@@ -341,6 +339,9 @@ func _add_row(i: int) -> void:
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(shown)
+	if _plain:
+		slider.visible = false
+		shown.visible = false
 	list.add_child(row)
 	_rows.append(row)
 	_checks.append(check)
@@ -536,7 +537,7 @@ func _on_check_toggled(now_on: bool, i: int) -> void:
 	var slider: ToolPixelSlider = _sliders[i]
 	if not now_on:
 		slider.set_value_silent(0.0)
-	elif slider.value < PERCENT_STEP:
+	elif not _plain and slider.value < PERCENT_STEP:
 		slider.set_value_silent(PERCENT_STEP)
 	slider.disabled = not now_on
 	_committed[i] = roundi(slider.value)

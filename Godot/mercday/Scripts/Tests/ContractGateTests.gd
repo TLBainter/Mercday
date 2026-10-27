@@ -78,11 +78,7 @@ static func run(host: Node) -> bool:
 
 #The test rows: copies of the stock Military row with the page 1 cells overwritten.
 static func _make_rows() -> bool:
-	var military: Dictionary = {}
-	for row: Dictionary in _saved_rows:
-		if ContractResourceBuilder.row_name(row) == "Military":
-			military = row
-			break
+	var military: Dictionary = ContractFixtures.row_named(_saved_rows, "Military")
 	if military.is_empty():
 		return false
 	_test_rows.clear()
@@ -117,12 +113,6 @@ static func _restore() -> void:
 	ContractLibrary.pinned_names = _saved_pins.duplicate()
 	GuildRoster.set_roster(_saved_roster)
 	ContractResourceBuilder.build_all()
-
-
-static func _rng() -> RandomNumberGenerator:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	return rng
 
 
 #A fresh board over freshly seeded issuer seats, so every group has free named seats.
@@ -178,8 +168,8 @@ static func _case_blank_draws(res: Dictionary) -> void:
 	var shares: Dictionary = GenPosting.shares_of(board, float(ctx["diff_centre"]))
 	var places: Array[Dictionary] = ctx["places"]
 	var applied: Array[String] = []
-	var a: RandomNumberGenerator = _rng()
-	var b: RandomNumberGenerator = _rng()
+	var a: RandomNumberGenerator = TestFixtures.rng(7)
+	var b: RandomNumberGenerator = TestFixtures.rng(7)
 	var at_zero: ContractData = GenPick.row(ctx, shares, a, applied, {}, places, 0)
 	var at_five: ContractData = GenPick.row(ctx, shares, b, applied, {}, places, 5)
 	var name_a: String = at_zero.contract_name if at_zero != null else "null"
@@ -193,7 +183,7 @@ static func _case_round(res: Dictionary) -> void:
 	for level: int in [8, 4]:
 		_inject(GATE_ROWS)
 		var board: ContractBoard = _seated_board()
-		var rng: RandomNumberGenerator = _rng()
+		var rng: RandomNumberGenerator = TestFixtures.rng(7)
 		var ctx: Dictionary = _ctx(board, level)
 		var posted: int = 0
 		var noble: int = 0
@@ -212,7 +202,7 @@ static func _case_round(res: Dictionary) -> void:
 		_restore()
 	_inject(HIGH_ONLY)
 	var high_board: ContractBoard = _seated_board()
-	var high_rng: RandomNumberGenerator = _rng()
+	var high_rng: RandomNumberGenerator = TestFixtures.rng(7)
 	var high_ctx: Dictionary = _ctx(high_board, 8)
 	var issuer: int = _people_seat()
 	var nulls: int = 0
@@ -334,7 +324,7 @@ static func _case_issuer_texts(res: Dictionary) -> void:
 static func _case_seats(res: Dictionary) -> void:
 	_inject(GATE_ROWS)
 	var board: ContractBoard = _seated_board()
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(7)
 	var org_seat: int = ContractIssuer.seat_id("orgs", 0)
 	var noble: ContractData = ContractGenerator.generate_named("TEST Noble")
 	var moved: int = GenIssuer.for_row(noble, org_seat, board, 0, rng)
@@ -363,7 +353,7 @@ static func _case_org_posting(res: Dictionary) -> void:
 	var pins: Array[String] = ["TEST Org"]
 	_inject(pins)
 	var board: ContractBoard = _seated_board()
-	var entry: BoardEntry = _post_one(_ctx(board, 5), board, _rng(), _people_seat())
+	var entry: BoardEntry = _post_one(_ctx(board, 5), board, TestFixtures.rng(7), _people_seat())
 	var group: String = IssuerOpinion.group_of(entry.issuer_id) if entry != null else ""
 	TestFixtures.check(res, "gate:org_row_org_seat", entry != null and group == "orgs"
 		and entry.issuer == "TEST Guild" and entry.issuer_type == "org",
@@ -391,7 +381,7 @@ static func _case_story(res: Dictionary) -> void:
 	var story_pin: Array[String] = ["TEST Story"]
 	_inject(story_pin)
 	var round_board: ContractBoard = _seated_board()
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(7)
 	var ctx: Dictionary = _ctx(round_board, 5)
 	var drawn: BoardEntry = null
 	for _i: int in range(DRAWS):
@@ -451,20 +441,24 @@ static func _case_required_roles(res: Dictionary) -> void:
 	var leader: Array[String] = ["Leader"]
 	data.required_roles = leader
 	TestFixtures.check(res, "gate:required_leader_warns",
-		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "Leader cannot be required"), "no warning")
+		TestFixtures.has_line(ContractDataValidator._builder_warnings(data, ROW_BASE), "Leader cannot be required"),
+		"no warning")
 	var five: Array[String] = ["Support", "Guide", "Driver", "Escort", "Assassin"]
 	data.required_roles = five
 	TestFixtures.check(res, "gate:required_cap_warns",
-		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "at most 4 required roles, got 5"), "no warning")
+		TestFixtures.has_line(ContractDataValidator._builder_warnings(data, ROW_BASE), "at most 4 required roles, got 5"),
+		"no warning")
 	var two: Array[String] = ["Guide", "Driver"]
 	data.required_roles = two
 	data.max_mercs = 2
 	TestFixtures.check(res, "gate:required_max_warns",
-		_warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "required roles need 3 mercs, Max Mercs is 2"),
+		TestFixtures.has_line(ContractDataValidator._builder_warnings(data, ROW_BASE),
+			"required roles need 3 mercs, Max Mercs is 2"),
 		"no warning")
 	data.max_mercs = 3
 	TestFixtures.check(res, "gate:required_max_quiet",
-		not _warned(ContractDataValidator._builder_warnings(data, ROW_BASE), "required roles need"), "warned at 3")
+		not TestFixtures.has_line(ContractDataValidator._builder_warnings(data, ROW_BASE), "required roles need"),
+		"warned at 3")
 	var ranged := ContractData.new()
 	ranged.required_roles = two
 	ranged.min_mercs = 1
@@ -479,21 +473,16 @@ static func _case_required_roles(res: Dictionary) -> void:
 		"merc_min_for %d" % ContractBoard.merc_min_for(floor_data))
 
 
-static func _warned(lines: Array[String], text: String) -> bool:
-	for line: String in lines:
-		if line.contains(text):
-			return true
-	return false
-
-
 static func _case_cdv_min_only(res: Dictionary) -> void:
 	var data := ContractData.new()
 	data.level_min = 5
 	data.level_max = 0
-	var open_top: int = _above_count(ContractDataValidator._level_warnings(data, ROW_BASE))
+	var open_top: int = TestFixtures.count_lines(ContractDataValidator._level_warnings(data, ROW_BASE),
+		"above Level Max")
 	data.level_min = 6
 	data.level_max = 4
-	var crossed: int = _above_count(ContractDataValidator._level_warnings(data, ROW_BASE))
+	var crossed: int = TestFixtures.count_lines(ContractDataValidator._level_warnings(data, ROW_BASE),
+		"above Level Max")
 	TestFixtures.check(res, "gate:cdv_min_only", open_top == 0 and crossed == 1,
 		"min 5 max 0: %d; min 6 max 4: %d" % [open_top, crossed])
 
@@ -510,28 +499,20 @@ static func _case_issuer_location(res: Dictionary) -> void:
 		data.possible_locations = token
 		data.issuer_type = kind
 		var lines: Array[String] = ContractDataValidator.validate_contract(data, row)
-		if _warned(lines, unknown) or _warned(lines, needs):
+		if TestFixtures.has_line(lines, unknown) or TestFixtures.has_line(lines, needs):
 			quiet.append(kind)
 	TestFixtures.check(res, "gate:issuer_location_accepted", quiet.is_empty(), "warned for %s" % str(quiet))
 	var person := ContractData.new()
 	person.possible_locations = token
 	person.issuer_type = "person"
 	var person_lines: Array[String] = ContractDataValidator.validate_contract(person, row)
-	TestFixtures.check(res, "gate:issuer_location_person_warns", _warned(person_lines, needs)
-		and not _warned(person_lines, unknown), str(person_lines))
+	TestFixtures.check(res, "gate:issuer_location_person_warns", TestFixtures.has_line(person_lines, needs)
+		and not TestFixtures.has_line(person_lines, unknown), str(person_lines))
 	var event := EventData.new()
 	event.event_type = "Primary"
 	event.possible_locations = token
 	TestFixtures.check(res, "gate:issuer_location_event_unknown",
-		_warned(ContractDataValidator.validate_event(event, row), unknown), "no unknown location warning")
-
-
-static func _above_count(lines: Array[String]) -> int:
-	var count: int = 0
-	for line: String in lines:
-		if line.contains("above Level Max"):
-			count += 1
-	return count
+		TestFixtures.has_line(ContractDataValidator.validate_event(event, row), unknown), "no unknown location warning")
 
 
 static func _case_kind_word(res: Dictionary) -> void:
@@ -551,7 +532,7 @@ static func _case_issuers_criterion(res: Dictionary) -> void:
 	var shares: Dictionary = GenPosting.shares_of(board, float(ctx["diff_centre"]))
 	var places: Array[Dictionary] = ctx["places"]
 	var applied: Array[String] = ["issuers"]
-	var rng: RandomNumberGenerator = _rng()
+	var rng: RandomNumberGenerator = TestFixtures.rng(7)
 	var noble: int = 0
 	var kept: int = 0
 	for _i: int in range(DRAWS):
@@ -605,10 +586,14 @@ static func _case_generate_type(res: Dictionary) -> void:
 
 #GuiContractTests._fresh: start a new game from the stock pins after the rows are restored.
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
+
+
+static func _role_labels(slot: TeamSlot) -> Array[String]:
+	var labels: Array[String] = []
+	for option: Dictionary in slot.role_option.options:
+		labels.append(String(option.get("label", "")))
+	return labels
 
 
 static func _case_bare_slot(res: Dictionary, host: Node) -> void:
@@ -616,9 +601,7 @@ static func _case_bare_slot(res: Dictionary, host: Node) -> void:
 	var node: TeamSlot = SLOT.instantiate()
 	host.add_child(node)
 	await host.get_tree().process_frame
-	var labels: Array[String] = []
-	for option: Dictionary in node.role_option.options:
-		labels.append(String(option.get("label", "")))
+	var labels: Array[String] = _role_labels(node)
 	TestFixtures.check(res, "gate:bare_slot_fallback", labels == TeamSlot.slot_roles(), "labels %s" % ", ".join(labels))
 	node.queue_free()
 	await host.get_tree().process_frame
@@ -641,9 +624,7 @@ static func _case_window(res: Dictionary, host: Node) -> void:
 	var ok: bool = window.roles.size() >= 3 and window.slot_at(1) != null
 	var why: String = "roles %d" % window.roles.size()
 	if ok:
-		var labels: Array[String] = []
-		for option: Dictionary in window.slot_at(1).role_option.options:
-			labels.append(String(option.get("label", "")))
+		var labels: Array[String] = _role_labels(window.slot_at(1))
 		var before: String = window.roles[1]
 		window.set_role(1, "Assassin")
 		var refused: bool = window.roles[1] == before and window.slot_at(1).role() == before

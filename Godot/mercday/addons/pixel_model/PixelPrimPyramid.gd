@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimPyramid extends PixelPrim
 
-#Pyramid (MC:1187-1188): four triangle faces with the apex used twice per face.
+#Pyramid: four triangle faces with the apex used twice per face.
 
 
 func emit(p: PixelPart, model_w: float, b: PixelMeshBuilder) -> void:

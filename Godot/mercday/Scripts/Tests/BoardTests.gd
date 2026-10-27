@@ -86,10 +86,10 @@ static func _case_launch(res: Dictionary) -> void:
 		var want_min: int = source.min_mercs if source != null and source.min_mercs > 0 else cfg.board_merc_min
 		if entry.merc_min != want_min or entry.completion_hours <= 0:
 			placeholders = false
-	TestFixtures.check(res, "launch_placeholders", placeholders, "Q29 placeholder ranges")
+	TestFixtures.check(res, "launch_placeholders", placeholders, "placeholder ranges")
 
 
-#Card 285: a posting takes the contract's Min Mercs when set, else board_merc_min.
+#A posting takes the contract's Min Mercs when set, else board_merc_min.
 static func _case_row_merc_min(res: Dictionary) -> void:
 	var cfg: ContractConfig = ContractLibrary.config()
 	CampaignClock.reset()
@@ -97,17 +97,17 @@ static func _case_row_merc_min(res: Dictionary) -> void:
 	var set_row: ContractData = ContractGenerator.generate("Military")
 	var blank_row: ContractData = ContractGenerator.generate("Military")
 	if set_row == null or blank_row == null:
-		TestFixtures.check(res, "card285_board_row_min", false, "Military generated null")
+		TestFixtures.check(res, "board_row_min", false, "Military generated null")
 		return
 	set_row.min_mercs = 2
 	blank_row.min_mercs = 0
 	var set_entry: BoardEntry = board.post(set_row, 0)
 	var blank_entry: BoardEntry = board.post(blank_row, 0)
-	TestFixtures.check(res, "card285_board_row_min", set_entry.merc_min == 2
+	TestFixtures.check(res, "board_row_min", set_entry.merc_min == 2
 		and blank_entry.merc_min == cfg.board_merc_min, "set %d, blank %d" % [set_entry.merc_min, blank_entry.merc_min])
 
 
-#Card 736: a Local contract posts at 0 km on the board and through GenPosting, at the guild home.
+#A Local contract posts at 0 km on the board and through GenPosting, at the guild home.
 static func _case_local_post(res: Dictionary) -> void:
 	var cfg: ContractConfig = ContractLibrary.config()
 	CampaignClock.reset()
@@ -178,13 +178,13 @@ static func _case_null_draw(res: Dictionary) -> void:
 	TestFixtures.check(res, "open_all_null_ends_empty", barren.entries.is_empty(), "entries %d" % barren.entries.size())
 	#One call in eight never draws the null type, so the call repeats until it has been drawn once.
 	var board := ContractBoard.new()
-	var kept: Array[String] = [NULL_TYPE, "Military"]
-	var drawn: Array[BoardEntry] = board._post_drawn(3, 0, kept)
-	for _try: int in range(20):
-		if not kept.has(NULL_TYPE):
-			break
+	var kept: Array[String] = []
+	var drawn: Array[BoardEntry] = []
+	for _try: int in range(21):
 		kept = [NULL_TYPE, "Military"]
 		drawn = board._post_drawn(3, 0, kept)
+		if not kept.has(NULL_TYPE):
+			break
 	var emptied: Array[String] = [NULL_TYPE]
 	var none: Array[BoardEntry] = board._post_drawn(2, 0, emptied)
 	TestFixtures.check(res, "drawn_drops_null_type", drawn.size() == 3
@@ -233,8 +233,8 @@ static func _case_expiry(res: Dictionary) -> void:
 	var board: ContractBoard = _board(0)
 	var first: BoardEntry = board.entries[0]
 	first.expires_minute = 100
-	TestFixtures.check(res, "expiry_next_minute", board.next_expiry_minute(0) == 100,
-		"got %d" % board.next_expiry_minute(0))
+	TestFixtures.check(res, "expiry_next_minute", board.next_expiry_minute() == 100,
+		"got %d" % board.next_expiry_minute())
 	var due: Array[BoardEntry] = board.expire_due(99)
 	TestFixtures.check(res, "expiry_not_yet", due.is_empty() and first.is_open(), "status %s" % first.status)
 	due = board.expire_due(100)
@@ -246,8 +246,8 @@ static func _case_expiry(res: Dictionary) -> void:
 		"open %d" % board.available().size())
 	TestFixtures.check(res, "expiry_keeps_history", board.entries.has(first), "the posting left the list")
 	var empty := ContractBoard.new()
-	TestFixtures.check(res, "expiry_none", empty.next_expiry_minute(0) == -1,
-		"got %d" % empty.next_expiry_minute(0))
+	TestFixtures.check(res, "expiry_none", empty.next_expiry_minute() == -1,
+		"got %d" % empty.next_expiry_minute())
 
 
 static func _case_reject(res: Dictionary) -> void:
@@ -316,7 +316,7 @@ static func _case_cooldown_settle(res: Dictionary) -> void:
 	board.cool_type(other)
 	board.cool_type(first.contract_type())
 	var scheduler: ContractScheduler = board.activate(first.id, team, 240, 0, Callable())
-	_finish(scheduler, "Succeeded", false)
+	_finish(scheduler, "Succeeded")
 	board.settle(first, 1000)
 	TestFixtures.check(res, "cooldown_settle_warms_other", is_equal_approx(board.cooldown_of(other), 0.75),
 		"cooldown %f" % board.cooldown_of(other))
@@ -329,7 +329,7 @@ static func _case_cooldown_settle(res: Dictionary) -> void:
 	var before: float = board.cooldown_of(third_type)
 	board.cool_type(third_type)
 	var scheduler_b: ContractScheduler = board.activate(second.id, team, 240, 0, Callable())
-	_finish(scheduler_b, "Failed", true)
+	_finish(scheduler_b, "Failed")
 	board.settle(second, 1100)
 	TestFixtures.check(res, "cooldown_failed_warms", is_equal_approx(board.cooldown_of(third_type), before + 0.75),
 		"cooldown %f before %f" % [board.cooldown_of(third_type), before])
@@ -338,8 +338,8 @@ static func _case_cooldown_settle(res: Dictionary) -> void:
 static func _case_urgency(res: Dictionary) -> void:
 	var entry := BoardEntry.new()
 	var cases: Array = [
-		[10, BoardEntry.URGENCY_EXTREME, "urgency_extreme"], [23, BoardEntry.URGENCY_HIGH, "urgency_high"],
-		[30, BoardEntry.URGENCY_MEDIUM, "urgency_medium"], [100, BoardEntry.URGENCY_LOW, "urgency_low"],
+		[10, GuiTypes.Urgency.EXTREME, "urgency_extreme"], [23, GuiTypes.Urgency.HIGH, "urgency_high"],
+		[30, GuiTypes.Urgency.MEDIUM, "urgency_medium"], [100, GuiTypes.Urgency.LOW, "urgency_low"],
 	]
 	for item: Array in cases:
 		entry.expires_minute = int(item[0]) * CampaignClock.MINUTES_PER_HOUR
@@ -348,7 +348,7 @@ static func _case_urgency(res: Dictionary) -> void:
 	worked.completion_hours = 20
 	worked.expires_minute = 30 * CampaignClock.MINUTES_PER_HOUR
 	TestFixtures.check(res, "urgency_slack_subtracts_completion",
-		is_equal_approx(worked.slack_hours(0), 10.0) and worked.urgency(0) == BoardEntry.URGENCY_EXTREME,
+		is_equal_approx(worked.slack_hours(0), 10.0) and worked.urgency(0) == GuiTypes.Urgency.EXTREME,
 		"slack %s tier %d" % [str(worked.slack_hours(0)), worked.urgency(0)])
 	var far := BoardEntry.new()
 	far.distance_km = 200
@@ -390,8 +390,8 @@ static func _case_activate(res: Dictionary) -> void:
 	_release(team)
 
 
-#Every merc sent is lost before the deadline: the posting fails like any other and, with the comeback queue
-#retired, stays closed; a failed story posting goes back to the pool as a pooled copy at its old value.
+#Every merc sent is lost before the deadline: the posting fails like any other and stays closed; a failed story
+#posting goes back to the pool as a pooled copy at its old value.
 static func _case_all_dead_comeback(res: Dictionary) -> void:
 	var cfg: ContractConfig = ContractLibrary.config()
 	CampaignClock.reset()
@@ -405,7 +405,7 @@ static func _case_all_dead_comeback(res: Dictionary) -> void:
 	first.issuer_id = 5
 	first.deadline_minute = 50000
 	var scheduler: ContractScheduler = board.activate(first.id, team, 240, 200, Callable())
-	_finish(scheduler, "Failed", true)
+	_finish(scheduler, "Failed")
 	var verdict: String = board.settle(first, 1000)
 	TestFixtures.check(res, "comeback_verdict", verdict == "Failed", "verdict %s" % verdict)
 	TestFixtures.check(res, "comeback_status", first.status == BoardEntry.STATUS_FAILED and first.closed_minute == 1000,
@@ -422,7 +422,7 @@ static func _case_all_dead_comeback(res: Dictionary) -> void:
 	second.contract.reward_notes = 77
 	second.expires_minute = 10000
 	second.deadline_minute = 50000
-	_finish(board.activate(second.id, team, 240, 1000, Callable()), "Failed", true)
+	_finish(board.activate(second.id, team, 240, 1000, Callable()), "Failed")
 	board.settle(second, 2000)
 	var copy: BoardEntry = board.pool.entries[0] if board.pool.entries.size() == 1 else BoardEntry.new()
 	TestFixtures.check(res, "comeback_story_pooled", board.pool.entries.size() == 1 and copy != second
@@ -447,7 +447,7 @@ static func _case_comeback_out_of_reach(res: Dictionary) -> void:
 	var lost: BoardEntry = board.entries[0]
 	lost.story = true
 	lost.expires_minute = 10000
-	_finish(board.activate(lost.id, team, 240, 0, Callable()), "Failed", true)
+	_finish(board.activate(lost.id, team, 240, 0, Callable()), "Failed")
 	board.settle(lost, 500)
 	var copy: BoardEntry = board.pool.entries[0] if board.pool.entries.size() == 1 else BoardEntry.new()
 	copy.deadline_minute = 1501
@@ -465,7 +465,7 @@ static func _case_comeback_out_of_reach(res: Dictionary) -> void:
 	_release(team)
 
 
-#With the comeback queue retired no plain failure is pooled: an all-dead loss before the deadline,
+#No plain failure is pooled: an all-dead loss before the deadline,
 #a loss at or past the deadline and one with survivors all stay closed.
 static func _case_all_dead_fails(res: Dictionary) -> void:
 	CampaignClock.reset()
@@ -475,7 +475,7 @@ static func _case_all_dead_fails(res: Dictionary) -> void:
 	first.expires_minute = 10000
 	var scheduler: ContractScheduler = board.activate(first.id, team, 240, 0, Callable())
 	board.post(ContractGenerator.generate("Military"), 0)
-	_finish(scheduler, "Failed", true)
+	_finish(scheduler, "Failed")
 	var verdict: String = board.settle(first, 1000)
 	TestFixtures.check(res, "dead_full_verdict", verdict == "Failed", "verdict %s" % verdict)
 	TestFixtures.check(res, "dead_full_status", first.status == BoardEntry.STATUS_FAILED, "status %s" % first.status)
@@ -485,27 +485,27 @@ static func _case_all_dead_fails(res: Dictionary) -> void:
 	var second: BoardEntry = board.entries[1]
 	var scheduler_b: ContractScheduler = board.activate(second.id, team, 240, 0, Callable())
 	second.expires_minute = 500
-	_finish(scheduler_b, "Failed", true)
+	_finish(scheduler_b, "Failed")
 	board.settle(second, 600)
 	TestFixtures.check(res, "dead_late_status", second.status == BoardEntry.STATUS_FAILED, "status %s" % second.status)
 	TestFixtures.check(res, "dead_late_not_queued", board.pool.entries.is_empty(), "pool %d" % board.pool.entries.size())
 	var fourth: BoardEntry = board.entries[4]
 	var scheduler_d: ContractScheduler = board.activate(fourth.id, team, 240, 0, Callable())
 	fourth.expires_minute = 700
-	_finish(scheduler_d, "Failed", true)
+	_finish(scheduler_d, "Failed")
 	board.settle(fourth, 700)
 	TestFixtures.check(res, "dead_deadline_not_queued", fourth.status == BoardEntry.STATUS_FAILED
 		and board.pool.entries.is_empty(), "status %s pool %d" % [fourth.status, board.pool.entries.size()])
 	var fifth: BoardEntry = board.entries[5]
 	var scheduler_e: ContractScheduler = board.activate(fifth.id, team, 240, 0, Callable())
 	fifth.expires_minute = 10000
-	_finish(scheduler_e, "Failed", false)
+	_finish(scheduler_e, "Failed")
 	board.settle(fifth, 800)
 	TestFixtures.check(res, "failed_alive_not_queued", fifth.status == BoardEntry.STATUS_FAILED
 		and board.pool.entries.is_empty(), "status %s pool %d" % [fifth.status, board.pool.entries.size()])
 	var third: BoardEntry = board.entries[2]
 	var scheduler_c: ContractScheduler = board.activate(third.id, team, 240, 0, Callable())
-	_finish(scheduler_c, "Succeeded", false)
+	_finish(scheduler_c, "Succeeded")
 	TestFixtures.check(res, "settle_succeeded", board.settle(third, 100) == "Succeeded"
 		and third.status == BoardEntry.STATUS_SUCCEEDED, "status %s" % third.status)
 	TestFixtures.check(res, "settle_unfinished", board.settle(board.entries[3], 100) == "",
@@ -539,18 +539,10 @@ static func _case_campaign_room(res: Dictionary) -> void:
 		and board.available().size() == cfg.board_target + 1, "open %d" % board.available().size())
 
 
-#Rejects the newest open posting to free one slot for the next refill.
-static func _free_slot(board: ContractBoard) -> void:
-	var listed: Array[BoardEntry] = board.available()
-	if not listed.is_empty():
-		board.reject(listed[listed.size() - 1].id)
-
-
 #Closes a scheduler without running the contract, so the board branches are tested on their own.
-static func _finish(scheduler: ContractScheduler, verdict: String, all_dead: bool) -> void:
+static func _finish(scheduler: ContractScheduler, verdict: String) -> void:
 	if scheduler == null:
 		return
 	scheduler.phase = ContractScheduler.Phase.DONE
-	scheduler.all_dead = all_dead
 	scheduler.run.verdict = verdict
 	scheduler.run.log_lines.append("BOARD TEST LINE")

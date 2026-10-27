@@ -2,9 +2,6 @@ class_name FineRow extends LegalRow
 
 #One line of the Fines tab: where and what, the total owed now, when it falls due (or the day it
 #was paid) and the Review button. The due wording is the only colour the row changes by itself.
-
-signal review_pressed(id: int)
-
 const COL_AMOUNT: int = 150
 const COL_DUE: int = 140
 const AMBER_DAYS: int = 7
@@ -99,7 +96,3 @@ func _refresh() -> void:
 	due_label.text = due_text()
 	due_label.add_theme_color_override(&"font_color", due_color())
 	dot.on = entry != null and entry.unread
-
-
-func _on_review() -> void:
-	review_pressed.emit(row_id())

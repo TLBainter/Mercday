@@ -3,8 +3,6 @@ class_name RouteGrid extends MapBakeStep
 
 const STAGE := 5
 const HELPER_REV := 2
-const NATIONS_KEY := "src/map-nations.json"
-const BLOCKED: float = 1e30
 const STREET: float = 0.35
 const FLOOR: float = 0.5
 const NOISE: float = 1.2
@@ -39,10 +37,8 @@ const RH: int = MapConst.BLOCKS_Y
 
 
 func _init() -> void:
-	step_name = &"RouteGrid"
-	stage = STAGE
 	inputs = PackedStringArray(["block_level", "settle_level", "block_nation", "river_mask", "region_id", "regions",
-		"occupancy", "settle_owner", "bridge_list", BakeCellColor.LAND_KEY, BakePalette.LAND_KEY, NATIONS_KEY,
+		"occupancy", "settle_owner", "bridge_list", BakeCellColor.LAND_KEY, BakePalette.LAND_KEY, BakeBridges.NATIONS_KEY,
 		"fort_layout"])
 	optional = PackedStringArray(["rail_mask"])
 	outputs = PackedStringArray(["route_cost"])
@@ -74,7 +70,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var occ: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("occupancy"))
 	var owner: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("settle_owner"))
 	var rail: PackedByteArray = SettlementGrid.bytes_of(ctx.get_image("rail_mask"))
-	var bad: int = BakeBridges.bad_nation(ctx.get_value(NATIONS_KEY))
+	var bad: int = BakeBridges.bad_nation(ctx.get_value(BakeBridges.NATIONS_KEY))
 	var reg_add: PackedFloat32Array = PackedFloat32Array()
 	reg_add.resize(256)
 	var avoid_byte: int = 0
@@ -113,7 +109,7 @@ func run(ctx: MapBakeContext) -> bool:
 			var j: int = z * RW + x
 			var oc: int = occ[j]
 			if oc == 1 or oc == 3 or wet[j] != 0 or (bad > 0 and (nat[j] & 0x7F) == bad):
-				cost[j] = BLOCKED
+				cost[j] = RouteSearch.BLOCKED
 				continue
 			var c: float = STREET if oc == 2 else maxf(FLOOR, 1.0 + noise[j] + (TOWN if owner[j] != 0 else 0.0)
 				+ (EDGE1 if mx1[j] > mn1[j] else (EDGE2 if mx2[j] > mn2[j] else 0.0)) + reg_add[region[j]] + land_add[land[j]]
@@ -121,7 +117,7 @@ func run(ctx: MapBakeContext) -> bool:
 			c += (RAIL if rail[j] == 2 else (NEAR_RAIL if rail[j] == 1 else 0.0)) + (AVOID if avoid[j] != 0 else 0.0)
 			if oc != 2 and exempt[j] == 0 and z >= 3 and z < RH - 3 and x >= 3 and x < RW - 3:
 				banks += 1 if wet1[j] != 0 else 0
-				c = BLOCKED if wet1[j] != 0 else (c + BANK if wet3[j] != 0 else c)
+				c = RouteSearch.BLOCKED if wet1[j] != 0 else (c + BANK if wet3[j] != 0 else c)
 			cost[j] = c
 	var blocked: int = RouteTemples.block(cost, temples.values(), RW, RH)
 	var linked: int = bridge_edges(bridges, cost).size() >> 2
@@ -148,17 +144,17 @@ static func terrace(levels: PackedByteArray) -> PackedByteArray:
 	return out
 
 
-#Copy of cost where blocked dry cells outside the bad nation cost SQUEEZE (MC:721); water stays blocked.
+#Copy of cost where blocked dry cells outside the bad nation cost SQUEEZE; water stays blocked.
 static func squeeze(cost: PackedFloat32Array, levels: PackedByteArray, nat: PackedByteArray, river:
-		PackedByteArray, _occ: PackedByteArray, bad: int) -> PackedFloat32Array:
+		PackedByteArray, bad: int) -> PackedFloat32Array:
 	var out: PackedFloat32Array = cost.duplicate()
 	for j: int in out.size():
-		if out[j] >= BLOCKED and levels[j] >= MapConst.LEVEL_SHORE and river[j] == 0 and not (bad > 0 and (nat[j] & 0x7F) == bad):
+		if out[j] >= RouteSearch.BLOCKED and levels[j] >= MapConst.LEVEL_SHORE and river[j] == 0 and not (bad > 0 and (nat[j] & 0x7F) == bad):
 			out[j] = SQUEEZE
 	return out
 
 
-#Quads [cell_a, cell_b, cost_milli, bridge index]; approach = first passable point STUB_PX..2 px outward (MC:665-668).
+#Quads [cell_a, cell_b, cost_milli, bridge index]; approach = first passable point STUB_PX..2 px outward.
 static func bridge_edges(bridges: Array, cost: PackedFloat32Array) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	for b: Dictionary in bridges:
@@ -167,23 +163,17 @@ static func bridge_edges(bridges: Array, cost: PackedFloat32Array) -> PackedInt3
 		if pa.is_empty() or pb.is_empty():
 			continue
 		var milli: int = roundi(sqrt((pb[0] - pa[0]) ** 2 + (pb[1] - pa[1]) ** 2) / 2.0 * BRIDGE_COST_SCALE * 1000.0)
-		out.append_array(PackedInt32Array([_cell(pa[0], pa[1]), _cell(pb[0], pb[1]), milli, int(b["index"])]))
+		out.append_array(PackedInt32Array([MapConst.cell(pa[0], pa[1]), MapConst.cell(pb[0], pb[1]), milli, int(b["index"])]))
 	return out
 
 
 static func _approach(e: Array, ux: float, uz: float, cost: PackedFloat32Array) -> PackedFloat64Array:
 	for s: int in range(STUB_PX, 1, -2):
 		var p: PackedFloat64Array = PackedFloat64Array([float(e[0]) + ux * float(s), float(e[1]) + uz * float(s)])
-		var c: int = _cell(p[0], p[1])
-		if c >= 0 and c < cost.size() and cost[c] < BLOCKED:
+		var c: int = MapConst.cell(p[0], p[1])
+		if c >= 0 and c < cost.size() and cost[c] < RouteSearch.BLOCKED:
 			return p
 	return PackedFloat64Array()
-
-
-static func _cell(x: float, z: float) -> int:
-	var cx: int = int(MapRng.jround(x)) >> 1
-	var cz: int = int(MapRng.jround(z)) >> 1
-	return cz * RW + cx if cx >= 0 and cz >= 0 and cx < RW and cz < RH else -1
 
 
 static func _win(src: PackedByteArray, want_max: bool) -> PackedByteArray:
@@ -216,7 +206,7 @@ static func _noise() -> PackedFloat64Array:
 	var lw: int = int(float(RW) / NOISE_F) + 2
 	var lat: PackedFloat64Array = PackedFloat64Array()
 	for k: int in lw * (int(float(RH) / NOISE_F) + 2):
-		lat.append(RouteHash.hh(k % lw, floori(float(k) / float(lw))))
+		lat.append(MapRng.hh(k % lw, floori(float(k) / float(lw))))
 	var out: PackedFloat64Array = PackedFloat64Array()
 	out.resize(RW * RH)
 	for j: int in RW * RH:

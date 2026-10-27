@@ -1,5 +1,5 @@
 class_name MapRouteApronCases extends RefCounted
-#Padstep cases (#889, R6 D1): U23 on a synthetic level grid, B22 on the baked final levels at br_s1_4 end b.
+#Padstep cases: U23 on a synthetic level grid, B22 on the baked final levels at br_s1_4 end b.
 
 const RW: int = MapConst.BLOCKS_X
 const MASK: int = 63
@@ -41,9 +41,9 @@ static func _padstep_case(res: Dictionary) -> void:
 	var rec: Dictionary = {"a": [float(ax), float(az)], "b": [999.0, float(az)], "ux": 1.0, "uz": 0.0, "walk_level": l}
 	var ap: PackedInt32Array = RouteApron.apply(lv, lines, zero, zero, zero, [rec], w, h)
 	var n: int = ap[4] if ap.size() == 5 else -1
-	TestFixtures.check(res, "U23 padstep drops 2+ line cells near a pad", n == 1 and lv[a] == l,
+	TestFixtures.check(res, "padstep drops 2+ line cells near a pad", n == 1 and lv[a] == l,
 		"padstep %d, cell A at %d" % [n, lv[a]])
-	TestFixtures.check(res, "U23 padstep keeps a 1-step line cell in reach and a 2-step one beyond it as seeds",
+	TestFixtures.check(res, "padstep keeps a 1-step line cell in reach and a 2-step one beyond it as seeds",
 		lv[b] == l + 1 and lv[c] == l + 2, "B at %d, C at %d" % [lv[b], lv[c]])
 	var pads: PackedInt32Array = PackedInt32Array()
 	for z: int in range((az - RouteApron.PAD_HALF) >> 1, ((az + RouteApron.PAD_HALF) >> 1) + 1):
@@ -54,16 +54,17 @@ static func _padstep_case(res: Dictionary) -> void:
 	var rd: PackedByteArray = reach["dist"]
 	var t: int = RouteGrid.terrace_of(l) + 1
 	var edge: int = row * w + x1 + RouteApron.APRON_REACH
-	TestFixtures.check(res, "U23 pad_reach gives the pad terrace + 1 out to APRON_REACH cells and 0 beyond", rl[a] == t
+	TestFixtures.check(res, "pad_reach gives the pad terrace + 1 out to APRON_REACH cells and 0 beyond", rl[a] == t
 		and rd[a] == 2 and rl[b] == t and rl[edge] == t and rd[edge] == RouteApron.APRON_REACH and rl[edge + 1] == 0
 		and rl[c] == 0, "A %d/%d, edge %d/%d, beyond %d" % [rl[a], rd[a], rl[edge], rd[edge], rl[edge + 1]])
 
 #Every 8-neighbour pair of dry cells inside the 21x21 window at br_s1_4 end b differs by under 2 terraces.
 static func _end_case(res: Dictionary) -> void:
-	var lv: PackedByteArray = MapData.merge_levels(MapData.merge_levels(_grid("block_level"), _grid("settle_level")),
-		_grid("route_level"))
-	var sea: PackedByteArray = _grid("sea_frac")
-	var river: PackedByteArray = _grid("river_mask")
+	var base: PackedByteArray = MapData.merge_levels(MapTestFixtures.baked_bytes("block_level"),
+		MapTestFixtures.baked_bytes("settle_level"))
+	var lv: PackedByteArray = MapData.merge_levels(base, MapTestFixtures.baked_bytes("route_level"))
+	var sea: PackedByteArray = MapTestFixtures.baked_bytes("sea_frac")
+	var river: PackedByteArray = MapTestFixtures.baked_bytes("river_mask")
 	var pairs: int = 0
 	var bad: Array[String] = []
 	for z: int in range(END_B.y - RADIUS, END_B.y + RADIUS + 1):
@@ -77,13 +78,10 @@ static func _end_case(res: Dictionary) -> void:
 					pairs += 1
 					if absi(t - u) >= 2:
 						bad.append("(%d,%d)-(%d,%d) %d/%d" % [x, z, nb.x, nb.y, t, u])
-	TestFixtures.check(res, "B22 no cliff at br_s1_4 end b", pairs > 0 and bad.is_empty(),
+	TestFixtures.check(res, "no cliff at br_s1_4 end b", pairs > 0 and bad.is_empty(),
 		"%d dry pairs, cliffs %s" % [pairs, bad.slice(0, 6)])
 
 #Terrace of cell j, or -1 when it is not dry (sea_frac byte >= 128, river_mask set or below LEVEL_SHORE).
 static func _dry_terrace(lv: PackedByteArray, sea: PackedByteArray, river: PackedByteArray, j: int) -> int:
 	var code: int = lv[j] & MASK
 	return -1 if sea[j] >= 128 or river[j] != 0 or code < MapConst.LEVEL_SHORE else RouteGrid.terrace_of(code)
-
-static func _grid(key: String) -> PackedByteArray:
-	return SettlementGrid.bytes_of(load(MapData.BAKED_DIR + key + ".res") as Image)

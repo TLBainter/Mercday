@@ -1,7 +1,7 @@
 @tool
 class_name RouteAvoid extends RefCounted
 
-#MC avoid mask: the avoid region plus the 4-connected rock blob touching it, dilated (MC:637-640).
+#MC avoid mask: the avoid region plus the 4-connected rock blob touching it, dilated.
 
 const AVOID_REACH_CELLS: int = 180
 const AVOID_PAD_CELLS: int = 6

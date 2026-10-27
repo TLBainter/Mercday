@@ -78,7 +78,7 @@ func set_defs(rows: Array[Dictionary], held: Dictionary = {}, ents: Dictionary =
 	_order.clear()
 	_sections.clear()
 	for def: Dictionary in _defs:
-		var key: StringName = StringName(def.get("key", &""))
+		var key: StringName = _key_of(def)
 		_order.append(key)
 		_sections[key] = _stored(def, held)
 	if is_node_ready():
@@ -104,12 +104,7 @@ func set_value(key: String, value: Variant) -> void:
 	var at: StringName = StringName(key)
 	if not _sections.has(at):
 		return
-	var section: FilterSection = section_for(key)
-	if section != null:
-		section.set_value(value)
-		_sections[at] = section.value()
-	else:
-		_sections[at] = value
+	_write(at, value)
 	_refresh_counts()
 
 
@@ -125,14 +120,7 @@ func press_value(key: String, value: Variant) -> void:
 #Every filter back to the value that leaves it out of a search.
 func clear() -> void:
 	for def: Dictionary in _defs:
-		var key: StringName = StringName(def.get("key", &""))
-		var value: Variant = FilterSection.default_value(def)
-		var section: FilterSection = section_for(String(key))
-		if section != null:
-			section.set_value(value)
-			_sections[key] = section.value()
-		else:
-			_sections[key] = value
+		_write(_key_of(def), FilterSection.default_value(def))
 	_refresh_counts()
 
 
@@ -147,7 +135,7 @@ func active_total() -> int:
 	for def: Dictionary in _defs:
 		if TraitFilterDefs.locked(def, _ents):
 			continue
-		if TraitFilterDefs.active(def, _sections.get(StringName(def.get("key", &"")))):
+		if TraitFilterDefs.active(def, _sections.get(_key_of(def))):
 			total += 1
 	return total
 
@@ -227,9 +215,9 @@ func _build() -> void:
 			var section: FilterSection = SECTION_SCENE.instantiate() as FilterSection
 			section.lock_verb = lock_verb
 			group.add_section(section)
-			section.setup(def, _sections.get(StringName(def.get("key", &""))), _ents)
+			section.setup(def, _sections.get(_key_of(def)), _ents)
 			section.value_changed.connect(_on_section_changed)
-			section.take_me_there.connect(_on_take_me_there)
+			section.take_me_there.connect(take_me_there.emit)
 	_refresh_chrome()
 	_refresh_counts()
 
@@ -263,13 +251,27 @@ func _refresh_counts() -> void:
 
 #The value a def starts on: the stored one when the host has it, otherwise the widest default.
 func _stored(def: Dictionary, filters_in: Dictionary) -> Variant:
-	var key: StringName = StringName(def.get("key", &""))
+	var key: StringName = _key_of(def)
 	if filters_in.has(key):
 		return _value_copy(filters_in[key])
 	var plain: String = String(key)
 	if filters_in.has(plain):
 		return _value_copy(filters_in[plain])
 	return FilterSection.default_value(def)
+
+
+#The section holds a built row's value; a row with no section yet keeps it in _sections alone.
+func _write(key: StringName, value: Variant) -> void:
+	var section: FilterSection = section_for(String(key))
+	if section != null:
+		section.set_value(value)
+		_sections[key] = section.value()
+	else:
+		_sections[key] = value
+
+
+static func _key_of(def: Dictionary) -> StringName:
+	return StringName(def.get("key", &""))
 
 
 func _value_copy(value: Variant) -> Variant:
@@ -291,7 +293,3 @@ func _on_section_changed(key: StringName, value: Variant) -> void:
 	_sections[key] = value
 	_refresh_counts()
 	filters_changed.emit(filters())
-
-
-func _on_take_me_there(target: Dictionary) -> void:
-	take_me_there.emit(target)

@@ -12,7 +12,7 @@ const SIDE: float = 0.72
 
 
 #Kind -> 12 lists of quad dicts {t, dx, dz, w, d, h, y, cf, fl}, keys present as in the JS GV table.
-static func variants(_gs: Dictionary) -> Dictionary:
+static func variants() -> Dictionary:
 	var out: Dictionary = {}
 	for kind: String in KN:
 		var list: Array = []
@@ -70,7 +70,7 @@ static func _r(s: int, k: int) -> float:
 
 
 #Clump mesh of one variant; m == 1 mirrors x.
-static func mesh(kind: String, _v: int, m: int, quads: Array) -> ArrayMesh:
+static func mesh(kind: String, m: int, quads: Array) -> ArrayMesh:
 	var pos: PackedVector3Array = PackedVector3Array()
 	var col: PackedColorArray = PackedColorArray()
 	var idx: PackedInt32Array = PackedInt32Array()

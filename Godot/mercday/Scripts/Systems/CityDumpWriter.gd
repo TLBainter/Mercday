@@ -122,10 +122,10 @@ static func append_city_surface(field: BattlefieldArea, lines: Array[String]) ->
 	lot_of.resize(cells)
 	lot_of.fill(-1)
 	for lot: Dictionary in (field.city.get("lots", []) as Array):
-		var r: Rect2i = lot.get("rect", Rect2i())
+		var r: Rect2i = CityGrid.clip(field, lot.get("rect", Rect2i()))
 		var lid: int = int(lot.get("id", -1))
-		for y: int in range(maxi(r.position.y, 0), mini(r.end.y, field.length)):
-			for x: int in range(maxi(r.position.x, 0), mini(r.end.x, field.width)):
+		for y: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
 				lot_of[y * field.width + x] = lid
 	lines.append("")
 	lines.append("=== Surface (floor 0) ===")

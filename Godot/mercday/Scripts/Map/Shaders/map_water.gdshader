@@ -6,6 +6,8 @@ render_mode unshaded, depth_draw_opaque;
 
 global uniform sampler2D map_cell_index : filter_nearest;
 global uniform sampler2D map_palette : filter_nearest;
+global uniform sampler2D map_light_map : filter_nearest;
+global uniform sampler2D map_nation_field : filter_linear;
 uniform vec4 water_color = vec4(0.149, 0.243, 0.384, 1.0);
 
 //BakePalette empty and reserved slots never show on the sea.

@@ -1,7 +1,6 @@
 @tool
 class_name WallMesh extends RefCounted
-
-#Great wall piece rows and fire rows, per chunk meshes, save and cleanup for walls and palisades (MC:939-945, R1).
+#Great wall piece rows and fire rows, per chunk meshes, save and cleanup for walls and palisades.
 
 const ARCH: float = 12.0
 const MERLON_OUT: float = 2.6
@@ -19,13 +18,13 @@ const GRATE_OFF: float = 3.5
 const GRATE_FY: float = 1.2
 const DOOR_S: float = 7.7
 const DOOR_N: float = 8.5
-const KY: float = 1.6
+const KY: float = MapConst.TEXEL_KY
 const MERLON_EVERY: int = 2
 const BUTT_EVERY: int = 6
 const BUTT_AT: int = 3
 const BUTT_GAP: int = 2
 
-#Emit order per sample: seg, grates, merlons, butt, tower, brazier, door. Butt river gap as MC:935 (flags riv i-2..i+2).
+#Emit order per sample: seg, grates, merlons, butt, tower, brazier, door. Butt river gap (flags riv i-2..i+2).
 static func pieces(run: Dictionary) -> Array:
 	var id: String = String(run.get("id", ""))
 	var pts: PackedFloat32Array = PackedFloat32Array(run.get("pts", []))
@@ -54,8 +53,7 @@ static func pieces(run: Dictionary) -> Array:
 			rows.append(_p(id, "gw_merlon", i, p - n * MERLON_IN, g, MERLON_IN_FY, u - MERLON_DROP, -1))
 		if i % BUTT_EVERY == BUTT_AT and not wet and not WallPath.riv_near(flg, i, BUTT_GAP):
 			rows.append(_p(id, "gw_butt", i, p + n * BUTT_OUT, g, BUTT_FY * u / BUTT_H, 0.0, -1))
-		while k < tw.size() and tw[k] < i:
-			k += 1
+		while k < tw.size() and tw[k] < i: k += 1
 		if k < tw.size() and tw[k] == i:
 			var ht: float = maxf(u + WallPath.TOWER_HU_ADD, (top[i] + WallPath.TOWER_UP - g) / KY)
 			rows.append(_p(id, "gw_tower", i, p, g, ht / TOWER_H, 0.0, k))
@@ -68,26 +66,18 @@ static func fire_rows(run: Dictionary, wall_index: int, pieces_of_run: Array) ->
 	var out: Array = []
 	var id: String = String(run.get("id", ""))
 	for r: Dictionary in pieces_of_run:
-		if String(r["kit"]) != "gw_brazier":
-			continue
+		if String(r["kit"]) != "gw_brazier": continue
 		var k: int = int(r["tower"])
 		var y: float = float(r["y"]) + (float(r["lift"]) + FLAME_UP) * KY
 		out.append({"pos": [float(r["x"]), y, float(r["z"])], "kind": "BRAZIER", "phase": MapRng.hh(wall_index, k),
 			"wall_id": id, "tower": k})
 	return out
 
-static func chunk_of(x: float, z: float) -> Vector2i:
-	var cx: int = clampi(floori(x / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_X - 1)
-	return Vector2i(cx, clampi(floori(z / float(MapConst.CHUNK_PX)), 0, MapConst.CHUNKS_Y - 1))
-
 #Rows whose kit starts "lintel_" carry "centre" and "size" (world), "tex" and "tint" and go through emit_box.
-static func build_chunks(rows: Array) -> Dictionary:
+static func build_chunks(rows: Array, bit: int = 0) -> Dictionary:
 	var groups: Dictionary = {}
 	for r: Dictionary in rows:
-		var c: Vector2i = chunk_of(float(r["x"]), float(r["z"]))
-		if not groups.has(c):
-			groups[c] = []
-		(groups[c] as Array).append(r)
+		(groups.get_or_add(MapSpace.chunk_at(float(r["x"]), float(r["z"])), []) as Array).append(r)
 	var out: Dictionary = {}
 	for c: Vector2i in groups:
 		var b: PixelMeshBuilder = PixelKitWalls.new_builder()
@@ -104,7 +94,18 @@ static func build_chunks(rows: Array) -> Dictionary:
 				float(r.get("pitch", 0.0)), float(r.get("fx", 1.0)))
 		PixelKitWalls.flush(b, mesh)
 		if mesh.get_surface_count() > 0:
-			out[c] = mesh
+			out[c] = mesh if bit == 0 else tag_w(mesh, bit)
+	return out
+
+#The mesh again with bit ored into every CUSTOM0 w byte (BakeWalls.STRUCT_BIT).
+static func tag_w(mesh: ArrayMesh, bit: int) -> ArrayMesh:
+	var out: ArrayMesh = ArrayMesh.new()
+	for s: int in mesh.get_surface_count():
+		var a: Array = mesh.surface_get_arrays(s)
+		var t: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
+		for i: int in range(3, t.size(), 4): t[i] |= bit
+		a[Mesh.ARRAY_CUSTOM0] = t
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, PixelMeshBuilder.FORMAT)
 	return out
 
 static func save_all(ctx: MapBakeContext, folder: String, wall_id: String, meshes: Dictionary, nation: int,

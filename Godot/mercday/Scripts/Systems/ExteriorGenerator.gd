@@ -65,7 +65,7 @@ static func generate_cover(area: BattlefieldArea, config: BuildingConfig = null)
 	area._rebuild_droppable_obs_map()
 
 	var total_ms := Time.get_ticks_msec() - gen_start
-	area.log_total(total_ms)
+	MapFactory.log_total(area, total_ms)
 
 
 #Spawn centers and every placed building, logged once the buildings stage has run.
@@ -73,16 +73,13 @@ static func _log_layout(area: BattlefieldArea) -> void:
 	area.generation_log.append("Spawn centers: Team-0=(%d,%d) r=%.1f  Team-1=(%d,%d) r=%.1f" % [
 		area.spawn_center_a.x, area.spawn_center_a.y, area.spawn_radius,
 		area.spawn_center_b.x, area.spawn_center_b.y, area.spawn_radius])
-	if area.building_data.is_empty():
-		area.generation_log.append("Buildings placed: 0")
-	else:
-		area.generation_log.append("Buildings placed: %d" % area.building_data.size())
-		for i: int in range(area.building_data.size()):
-			var b: Dictionary = area.building_data[i]
-			var rect: Rect2i = b["rect"] as Rect2i
-			area.generation_log.append("  Building %d [%s]: pos=(%d,%d) size=%dx%d" % [
-				i + 1, b.get("name", "?"),
-				rect.position.x, rect.position.y, rect.size.x, rect.size.y])
+	area.generation_log.append("Buildings placed: %d" % area.building_data.size())
+	for i: int in range(area.building_data.size()):
+		var b: Dictionary = area.building_data[i]
+		var rect: Rect2i = b["rect"] as Rect2i
+		area.generation_log.append("  Building %d [%s]: pos=(%d,%d) size=%dx%d" % [
+			i + 1, b.get("name", "?"),
+			rect.position.x, rect.position.y, rect.size.x, rect.size.y])
 
 
 #Logs whether either team is walled in within the clear margin around its spawn.
@@ -90,7 +87,7 @@ static func _log_approach_zones(area: BattlefieldArea) -> void:
 	var az_a_blocked: bool = spawn_exit_blocked(area, area.spawn_center_a, area.spawn_zone_a)
 	var az_b_blocked: bool = spawn_exit_blocked(area, area.spawn_center_b, area.spawn_zone_b)
 	if not az_a_blocked and not az_b_blocked:
-		area.log_gen("[GEN] approach_zone: OK")
+		MapFactory.log_gen(area, "[GEN] approach_zone: OK")
 	else:
 		var az_parts: Array[String] = []
 		if az_a_blocked:
@@ -98,7 +95,7 @@ static func _log_approach_zones(area: BattlefieldArea) -> void:
 		if az_b_blocked:
 			az_parts.append("Team-1")
 		var az_msg: String = "[GEN] approach_zone: BLOCKED (%s)" % ", ".join(az_parts)
-		area.log_gen(az_msg)
+		MapFactory.log_gen(area, az_msg)
 
 
 static func _reserve_spawn_corridors(area: BattlefieldArea) -> void:
@@ -257,30 +254,12 @@ static func ensure_pathability(area: BattlefieldArea) -> void:
 #Cardinal flood from starts over ground cells; true as soon as reached returns true for one cell.
 #Steps reject a height change over 0.5, or over 0.25 onto a cell without stairs.
 static func _flood(area: BattlefieldArea, starts: Array[Vector2i], reached: Callable) -> bool:
-	var visited: Dictionary = {}
-	var queue: Array[Vector2i] = []
-	for start: Vector2i in starts:
-		if not visited.has(start):
-			visited[start] = true
-			queue.append(start)
-	while not queue.is_empty():
-		var curr: Vector2i = queue.pop_front()
-		if bool(reached.call(curr)):
-			return true
-		for d: Vector2i in PathCost.DIRS4:
-			var nxt: Vector2i = curr + d
-			if not area.in_bounds(nxt):
-				continue
-			if visited.has(nxt) or area.is_obstacle(nxt) or area.jagged_cells.has(nxt):
-				continue
-			var h_diff: float = absf(area.get_terrain_height(nxt) - area.get_terrain_height(curr))
-			if h_diff > 0.5:
-				continue
-			if h_diff > 0.25 and not area.has_stairs_at(nxt):
-				continue
-			visited[nxt] = true
-			queue.append(nxt)
-	return false
+	var step_ok := func(curr: Vector2i, nxt: Vector2i) -> bool:
+		if area.is_obstacle(nxt) or area.jagged_cells.has(nxt):
+			return false
+		var h_diff: float = absf(area.get_terrain_height(nxt) - area.get_terrain_height(curr))
+		return not (h_diff > 0.5 or (h_diff > 0.25 and not area.has_stairs_at(nxt)))
+	return ConnectivityVerifier._flood(area, starts, step_ok, PathCost.DIRS4, reached).keys().any(reached)
 
 
 static func _is_passable(area: BattlefieldArea) -> bool:

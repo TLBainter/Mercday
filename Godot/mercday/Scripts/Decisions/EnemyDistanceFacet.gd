@@ -1,6 +1,6 @@
 class_name EnemyDistanceFacet extends DecisionFacet
 
-@export var max_dist: float = 1.0
+const MAX_DIST := 1.0
 @export var close_is_high: bool = true
 
 func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
@@ -10,6 +10,6 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		return 0.0
 	var min_dist := float(MovementDecider.nearest_enemy(merc, enemies, state)["dist"])
 	if close_is_high:
-		return 1.0 if min_dist <= max_dist else 0.0
+		return 1.0 if min_dist <= MAX_DIST else 0.0
 	else:
-		return 1.0 if min_dist > max_dist else 0.0
+		return 1.0 if min_dist > MAX_DIST else 0.0

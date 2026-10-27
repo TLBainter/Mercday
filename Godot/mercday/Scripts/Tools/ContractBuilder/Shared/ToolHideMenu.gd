@@ -7,7 +7,6 @@ class_name ToolHideMenu extends MarginContainer
 
 signal changed
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
 const POPUP_STYLE: StyleBox = preload("res://Resources/GUI/Theme/Styles/client_popup.tres")
 const BUTTON_TEXT: String = "Filter"
 const NORMAL_KIND: StringName = &"neutral"
@@ -35,12 +34,8 @@ var _quiet: bool = false
 
 
 func _init() -> void:
-	toggle = BUTTON_SCENE.instantiate() as BevelButton
+	toggle = ToolBevelButton.make_tool(BUTTON_TEXT, NORMAL_KIND, BUTTON_SIZE)
 	toggle.name = "Toggle"
-	toggle.text = BUTTON_TEXT
-	toggle.kind = NORMAL_KIND
-	toggle.min_size = BUTTON_SIZE
-	toggle.custom_minimum_size = BUTTON_SIZE
 	toggle.focus_mode = Control.FOCUS_NONE
 	toggle.pressed.connect(_on_toggle_pressed)
 	add_child(toggle)
@@ -204,11 +199,7 @@ func all_button() -> BevelButton:
 
 
 func _menu_button(caption: String) -> BevelButton:
-	var button: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	button.text = caption
-	button.kind = NORMAL_KIND
-	button.min_size = BUTTON_SIZE
-	button.custom_minimum_size = BUTTON_SIZE
+	var button: BevelButton = ToolBevelButton.make_tool(caption, NORMAL_KIND, BUTTON_SIZE)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_NONE
 	return button

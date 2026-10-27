@@ -1,13 +1,13 @@
 class_name ResultsPreview
 extends RefCounted
 
-#PLACEHOLDER: the contract accounting a finance layer will own. Expenses run at a flat percent of
+#Untuned stand-in contract accounting. Expenses run at a flat percent of
 #the reward, a failure pays a fraction of the experience and the experience itself is a flat draw.
 const EXPENSE_PCT: int = 12
 const FAIL_XP_PCT: int = 35
 const XP_BASE: int = 40
 const XP_PER_DIFF: int = 30
-#PLACEHOLDER: sample roles and bar levels for the preview results; no real run reads them.
+#Sample roles and bar levels for the preview results; no real run reads them.
 const PREVIEW_ROLES: Array[String] = ["Guide", "Escort", "Driver", "Assassin", "Support"]
 const AFTER_PCT: int = 55
 const GAP_PCT: int = 30
@@ -50,7 +50,7 @@ static func _close(entry: BoardEntry, failed: bool, now: int,
 	entry.closed_minute = now
 	var listed: int = entry.contract.reward_notes if entry.contract != null else 0
 	var result := ContractResultData.from_entry(entry, GameState.entry_name(entry), failed, listed,
-		int(round(float(listed) * float(EXPENSE_PCT) / 100.0)), crew)
+		int(round(float(listed) * float(EXPENSE_PCT) / 100.0)), crew, BenefitsManager.per_contract)
 	result.preview = true
 	return result
 

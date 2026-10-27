@@ -12,7 +12,6 @@ const MAX_PLAYERS: int = 24
 
 #{"stream", "bus", "pitch", "volume_db", "fade" (fade-out seconds, 0.0 for none), "player"} of the last play.
 var last: Dictionary = {}
-var last_volume_db: float = 0.0
 var play_count: int = 0
 
 #Library instance id to {"library", "bus", "pitch", "volume_db", "fade"} waiting for flush().
@@ -38,7 +37,6 @@ func play(stream: AudioStream, bus: String = DEFAULT_BUS, pitch: float = 1.0,
 		fade_out(player, fade_out_seconds)
 	last = {"stream": stream, "bus": target, "pitch": pitch, "volume_db": volume_db, "fade": maxf(fade_out_seconds, 0.0),
 		"player": player}
-	last_volume_db = volume_db
 	play_count += 1
 	played.emit(stream, target, pitch)
 	return player

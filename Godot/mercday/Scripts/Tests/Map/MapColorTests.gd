@@ -13,6 +13,7 @@ static func run(_host: Node) -> bool:
 	_case_blocks(res, pk["table"])
 	_case_integration(res)
 	_case_real(res)
+	MapVehicleTintCases.run_all(res)
 	return TestFixtures.summarize(res, "MAP COLOR")
 const _LAND: Array = [[0, "Grass", "8fb574", "6c9e48", "476830"], [5, "Sand", "e7ce98", "e0be78", "947d4f"],
 	[11, "Marsh", "809474", "587248", "3a4b30"], [15, "Magma", "ffa800", "dd4800", "aa2800"],
@@ -22,10 +23,6 @@ const _WATER: Array = [[0, "Deep sea", "4d617e", "263e62", "1e304c"], [3, "Lake"
 const _LAND_PX: Array = [[0, 0, "e0be78", 2], [0, 2, "e0be78", 2], [1, 1, "6c9e48"], [5, 1, "6c9e48"], [3, 3, "8fb574"],
 	[2, 0, "e0be78"], [4, 0, "ffa800"], [7, 0, "aa2800"], [5, 3, "dde6ef"], [7, 3, "1a1616"]]
 const _WATER_PX: Array = [[7, 1, "263e62"], [1, 3, "40808c"], [3, 3, "40808c"]]
-
-static func _rows(res: Dictionary, rows: Array) -> void:
-	for row: Array in rows:
-		TestFixtures.check(res, str(row[0]), row[1] == row[2], "got %s want %s" % [str(row[1]), str(row[2])])
 
 static func _pal(specs: Array, skip: String) -> Dictionary:
 	var classes: Array = []
@@ -58,7 +55,7 @@ static func _case_palette(res: Dictionary, pk: Dictionary) -> void:
 		img.get_pixel(65, 0).to_html(false), str(not warns.contains("has no lookup row"))]
 	var empty: String = "%s %d" % [img.get_pixel(126, 0).to_html(true), int(table["empty_index"])]
 	var shape: String = "%dx%d f%d" % [img.get_width(), img.get_height(), img.get_format()]
-	_rows(res, [
+	MapTestFixtures.rows(res, [
 		["palette is 256x1 RGBA8", shape, "256x1 f%d" % Image.FORMAT_RGBA8],
 		["pack has no error", str(pk["error"]), ""],
 		["land base tone index", int(hex["#6c9e48"]), 1], ["land dark tone index", int(hex["#aa2800"]), 62],
@@ -89,7 +86,7 @@ static func _case_blocks(res: Dictionary, table: Dictionary) -> void:
 	var blank: Image = _img(2, 2)
 	var wb: Dictionary = BakeCellColor.color_blocks(blank, blank, _img(1, 1, [0]), _img(1, 1, [0]), table)
 	var lb: Dictionary = BakeCellColor.color_blocks(blank, blank, _img(1, 1, [5]), _img(1, 1, [0]), table)
-	_rows(res, [
+	MapTestFixtures.rows(res, [
 		["cell image is R8 at half size", "%dx%d f%d" % [img.get_width(), img.get_height(), img.get_format()],
 			"4x2 f%d" % Image.FORMAT_R8],
 		["centre px rule", d[0], 1], ["first opaque px when centre is clear", d[1], 21], ["Magma priority", d[2], 60],
@@ -110,7 +107,7 @@ static func _case_integration(res: Dictionary) -> void:
 	var close: bool = maxf(maxf(absf(v.x - c.r), absf(v.y - c.g)), absf(v.z - c.b)) <= 1.0 / 255.0
 	var want1: String = "6c9e48" if baked else MapPalette.grey_ramp().get_pixel(1, 0).to_html(false)
 	var grey: Image = MapData._level_to_palette(_img(4, 2, [0, 1, 5, 6, 0, 1, 5, 19]))
-	_rows(res, [
+	MapTestFixtures.rows(res, [
 		["fallback slots are water", mini(MapPalette.RIVER_INDEX, MapPalette.SEA_INDEX) >= BakePalette.WATER_BASE, true],
 		["shader water threshold", shader.contains("PALETTE_WATER_MIN = 128"), true],
 		["water plane matches deep sea", close, true],
@@ -124,7 +121,7 @@ static func _case_integration(res: Dictionary) -> void:
 	if MapTestFixtures.require_baked(res, "block_level"):
 		var tex: Texture2D = MapData.cell_index_texture()
 		var size: String = "null" if tex == null else "%dx%d" % [tex.get_width(), tex.get_height()]
-		_rows(res, [["cell index texture size", size, "%dx%d" % [MapConst.BLOCKS_X, MapConst.BLOCKS_Y]]])
+		MapTestFixtures.rows(res, [["cell index texture size", size, "%dx%d" % [MapConst.BLOCKS_X, MapConst.BLOCKS_Y]]])
 
 static func _case_real(res: Dictionary) -> void:
 	var cell: Image = ResourceLoader.load(CELL_PATH) as Image if ResourceLoader.exists(CELL_PATH) else null
@@ -133,7 +130,7 @@ static func _case_real(res: Dictionary) -> void:
 		return
 	var d: PackedByteArray = cell.get_data()
 	var magma_n: int = d.count(60) + d.count(61) + d.count(62)
-	_rows(res, [
+	MapTestFixtures.rows(res, [
 		["real magma blocks", magma_n >= 1 and magma_n <= 80, true],
 		["real reserved blocks", d.count(127) <= 24, true], ["empty blocks bounded", d.count(126) <= 30, true],
 	])

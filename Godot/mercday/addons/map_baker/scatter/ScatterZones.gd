@@ -71,7 +71,7 @@ func zone_at(x: int, z: int, code: int) -> Dictionary:
 			continue
 		if c.has("seg"):
 			var v: Vector2 = c["seg"]["b"] - c["seg"]["a"]
-			var t: float = clampf((p - c["seg"]["a"]).dot(v) / maxf(v.length_squared(), 1.0e-9), 0.0, 1.0)
+			var t: float = MapSpace.seg_t(p, c["seg"]["a"], c["seg"]["b"])
 			if p.distance_to(c["seg"]["a"] + v * t) > c["seg"]["w"]:
 				continue
 		if c.has("eo"):

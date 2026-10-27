@@ -1,7 +1,10 @@
 class_name GenTests
 
-#Generator stores and steps: GuildRecord, IssuerOpinion, later the GenX scripts.
+#GuildRecord, IssuerOpinion, ClientRegistry seats and the GenX posting steps.
 #Run: godot --headless --path . -- --gen-tests
+
+#The 8:00 round of day 10.
+const ROUND_NOW: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
 
 
 static func run() -> bool:
@@ -30,7 +33,7 @@ static func run() -> bool:
 	_case_pooled_life(res)
 	GenStepTests.add_cases(res)
 	GenTuneTests.run(res)
-	_clear_issuers()
+	clear_issuers()
 	GuildRecord.reset()
 	return TestFixtures.summarize(res, "GEN")
 
@@ -40,7 +43,7 @@ static func run() -> bool:
 static func _case_local_lifetime(res: Dictionary) -> void:
 	var names: Array[String] = ["Cat Stuck in Tree!", "Move My Heavy Furniture", "Pose for a Painting", "Weed My Garden",
 		"Cook Dinner for Me", "Officiate My Wedding"]
-	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
+	var now: int = ROUND_NOW
 	var hour: int = CampaignClock.MINUTES_PER_HOUR
 	var lives: Array[int] = []
 	var slacks: Array[int] = []
@@ -98,14 +101,14 @@ static func _plain_entry(issuer: int, now: int) -> BoardEntry:
 #A round that posts nothing still posts one low-quality fallback while a merc is available and room is left.
 static func _case_daily_floor(res: Dictionary) -> void:
 	ContractResourceBuilder.build_all()
-	_seed_issuers()
+	seed_issuers()
 	GenTune.apply_spec("LIKELY_MIN:0,LIKELY_MAX:0")
-	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
+	var now: int = ROUND_NOW
 	var outs: Array[Dictionary] = []
 	var qualities: Array[float] = []
 	for merc_count: int in [1, 0]:
 		var board := ContractBoard.new()
-		var ctx: Dictionary = RoundTests.ctx(5, true)
+		var ctx: Dictionary = ContractFixtures.round_ctx(5, true)
 		if merc_count > 0:
 			_one_merc(ctx)
 		outs.append(DailyContractRound.run_with(ctx, board, now, _seeded(7)))
@@ -119,15 +122,15 @@ static func _case_daily_floor(res: Dictionary) -> void:
 		and int(none["provisioned"]) == 0, "out %s" % str(none))
 	TestFixtures.check(res, "gen floor: fallback quality at most FALLBACK_QUALITY", qualities.size() == 1
 		and qualities[0] <= GenConstants.FALLBACK_QUALITY, "qualities %s" % str(qualities))
-	var floor_ctx: Dictionary = RoundTests.ctx(5, true)
+	var floor_ctx: Dictionary = ContractFixtures.round_ctx(5, true)
 	_one_merc(floor_ctx)
 	var floor_rng: RandomNumberGenerator = _seeded(7)
 	var floor_out: Dictionary = DailyContractRound.run_with(floor_ctx, ContractBoard.new(), now, floor_rng)
 	var bare_rng: RandomNumberGenerator = _seeded(7)
-	DailyContractRound.run_with(RoundTests.ctx(5, true), ContractBoard.new(), now, bare_rng)
+	DailyContractRound.run_with(ContractFixtures.round_ctx(5, true), ContractBoard.new(), now, bare_rng)
 	TestFixtures.check(res, "gen floor: the fallback leaves the round rng untouched", int(floor_out["fallback"]) == 1
 		and floor_rng.state == bare_rng.state, "floor %d bare %d" % [floor_rng.state, bare_rng.state])
-	var promo_ctx: Dictionary = RoundTests.ctx(5, true)
+	var promo_ctx: Dictionary = ContractFixtures.round_ctx(5, true)
 	_one_merc(promo_ctx)
 	promo_ctx["campaigns"] = [{"id": 9903, "effect": 100.0, "types": ["NoSuchType"], "places": [], "diff_lo": 0.0,
 		"diff_hi": 0.0, "issuers": []}] as Array[Dictionary]
@@ -136,14 +139,14 @@ static func _case_daily_floor(res: Dictionary) -> void:
 	TestFixtures.check(res, "gen floor: a round with only a campaign that posts nothing still gets the floor",
 		int(promo["generated"]) == 0 and int(promo["fallback"]) == 1 and int(promo["provisioned"]) == 1,
 		"out %s" % str(promo))
-	var full_ctx: Dictionary = RoundTests.ctx(1, true)
+	var full_ctx: Dictionary = ContractFixtures.round_ctx(1, true)
 	_one_merc(full_ctx)
 	var full := ContractBoard.new()
 	full.post_pooled(_plain_entry(IssuerOpinion.ids()[0], now), now - 60)
 	var crowded: Dictionary = DailyContractRound.run_with(full_ctx, full, now, _seeded(9))
 	TestFixtures.check(res, "gen floor: room 0 gets no floor", int(crowded["fallback"]) == 0
 		and int(crowded["provisioned"]) == 0 and full.pool.entries.is_empty(), "out %s" % str(crowded))
-	var pooled_ctx: Dictionary = RoundTests.ctx(5, true)
+	var pooled_ctx: Dictionary = ContractFixtures.round_ctx(5, true)
 	_one_merc(pooled_ctx)
 	var pooled := ContractBoard.new()
 	pooled.pool.add(_plain_entry(IssuerOpinion.ids()[0], now), now - 60)
@@ -155,14 +158,14 @@ static func _case_daily_floor(res: Dictionary) -> void:
 
 #Every seat of the orgs group busy: a forced draw lands on a free seat or returns null with "no free seat".
 static func _case_force_free_seat(res: Dictionary) -> void:
-	_seed_issuers()
-	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
+	seed_issuers()
+	var now: int = ROUND_NOW
 	var board := ContractBoard.new()
 	var busy: Array[int] = IssuerOpinion.ids_in_group("orgs")
 	for seat: int in busy:
 		board.post_pooled(_plain_entry(seat, now), now)
 	var issuer: int = IssuerOpinion.ids_in_group("people")[0]
-	var ctx: Dictionary = RoundTests.ctx(40, true)
+	var ctx: Dictionary = ContractFixtures.round_ctx(40, true)
 	ctx["level"] = 5
 	var made: int = 0
 	var bad: Array[String] = []
@@ -180,10 +183,10 @@ static func _case_force_free_seat(res: Dictionary) -> void:
 
 #Force skips the level gate (a row capped at level 1, ctx level 50) and caps quality at FALLBACK_QUALITY.
 static func _case_force_rules(res: Dictionary) -> void:
-	_seed_issuers()
-	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * CampaignClock.MINUTES_PER_HOUR
+	seed_issuers()
+	var now: int = ROUND_NOW
 	var issuer: int = IssuerOpinion.ids_in_group("people")[0]
-	var high: Dictionary = RoundTests.ctx(40, true)
+	var high: Dictionary = ContractFixtures.round_ctx(40, true)
 	var type_name: String = ContractLibrary.contract_type_names()[0]
 	var capped_row: ContractData = (high["rows_by_type"][type_name] as Array[ContractData])[0].duplicate()
 	capped_row.level_max = 1
@@ -196,7 +199,7 @@ static func _case_force_rules(res: Dictionary) -> void:
 	TestFixtures.check(res, "gen force: skips the level gate at level 50 on a row capped at 1",
 		gated == null and gate_reason == "level gate"
 		and forced != null, "unforced %s reason %s forced %s" % [str(gated != null), gate_reason, str(forced != null)])
-	var ctx: Dictionary = RoundTests.ctx(40, true)
+	var ctx: Dictionary = ContractFixtures.round_ctx(40, true)
 	ctx["level"] = 5
 	var proof: String = "no seed in 1..60 drew quality above the cap"
 	var capped: bool = false
@@ -216,7 +219,7 @@ static func _case_force_rules(res: Dictionary) -> void:
 #slack_left counts down to the last departure of the tier mode, then -1.
 static func _case_slack_left(res: Dictionary) -> void:
 	var hour: int = CampaignClock.MINUTES_PER_HOUR
-	var now: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * hour
+	var now: int = ROUND_NOW
 	var entry := BoardEntry.new()
 	entry.distance_km = 10
 	entry.completion_hours = 1
@@ -231,11 +234,11 @@ static func _case_slack_left(res: Dictionary) -> void:
 
 #A pooled plain entry posted a day later keeps its deadline while its slack holds the floor, else gets a fresh one.
 static func _case_pooled_life(res: Dictionary) -> void:
-	_seed_issuers()
+	seed_issuers()
 	var hour: int = CampaignClock.MINUTES_PER_HOUR
-	var day_n: int = 10 * CampaignClock.MINUTES_PER_DAY + 8 * hour
+	var day_n: int = ROUND_NOW
 	var next: int = day_n + CampaignClock.MINUTES_PER_DAY
-	var ctx: Dictionary = RoundTests.ctx(5, true)
+	var ctx: Dictionary = ContractFixtures.round_ctx(5, true)
 	ctx["level"] = 5
 	var seats: Array[int] = IssuerOpinion.ids()
 	var fresh: Array[int] = []
@@ -254,6 +257,11 @@ static func _case_pooled_life(res: Dictionary) -> void:
 		if entry == null:
 			continue
 		fresh.append(Reachability.auto_reject_minute(entry, Reachability.MODES, day_n) - day_n)
+		if seed_value % 5 == 0:
+			#No seed 1-40 entry is short a day later, so every fifth is set short by hand
+			var mode: String = GenExpense.mode_for(centre, entry.distance_km, entry)
+			entry.deadline_minute = Reachability.arrival_minute(next + 2 * hour, Reachability.entry_minutes(entry, mode)) \
+				+ Reachability.completion_minutes(entry)
 		board.pool.add(entry, day_n)
 		board.pool.sweep(next, int(ctx["bank"]), ctx["tele_fn"])
 		var before: int = entry.deadline_minute
@@ -296,12 +304,12 @@ static func _month(month: int) -> int:
 	return TrynnCalendar.month_start_minute(TrynnCalendar.START_YEAR, month)
 
 
-static func _clear_issuers() -> void:
+static func clear_issuers() -> void:
 	IssuerOpinion.seats.clear()
 	IssuerOpinion.group_records.clear()
 
 
-static func _seed_issuers() -> void:
+static func seed_issuers() -> void:
 	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
 
 
@@ -491,9 +499,9 @@ static func _case_seat_layout(res: Dictionary) -> void:
 
 
 static func _case_issuer_reset(res: Dictionary) -> void:
-	_clear_issuers()
+	clear_issuers()
 	var was_empty: bool = IssuerOpinion.seat_count() == 0 and IssuerOpinion.ids().is_empty()
-	_seed_issuers()
+	seed_issuers()
 	var ids: Array[int] = IssuerOpinion.ids()
 	var ok: bool = was_empty and IssuerOpinion.seat_count() == 25 and ids.size() == 25
 	ok = ok and ids.front() == 0 and ids.back() == 24
@@ -510,7 +518,7 @@ static func _case_issuer_reset(res: Dictionary) -> void:
 	var seeded: int = IssuerOpinion.satisfaction(9)
 	_set_sat(9, 0)
 	IssuerOpinion.on_fail(0, _month(2))
-	_seed_issuers()
+	seed_issuers()
 	var cleared: bool = IssuerOpinion.satisfaction(9) == seeded and IssuerOpinion.group_record("orgs").failures == 0
 	TestFixtures.check(res, "issuer_reset_clears", cleared, "seat 9 back to %d (seed %d), orgs failures %d"
 			% [IssuerOpinion.satisfaction(9), seeded, IssuerOpinion.group_record("orgs").failures])
@@ -594,7 +602,7 @@ static func _case_seat_kind_seeds(res: Dictionary) -> void:
 
 
 static func _case_issuer_writers(res: Dictionary) -> void:
-	_seed_issuers()
+	seed_issuers()
 	var at: int = _month(2)
 	_set_sat(9, 50)
 	IssuerOpinion.on_success(9, at, false)
@@ -630,7 +638,7 @@ static func _case_issuer_writers(res: Dictionary) -> void:
 
 
 static func _case_issuer_groups(res: Dictionary) -> void:
-	_seed_issuers()
+	seed_issuers()
 	var at: int = _month(2)
 	IssuerOpinion.on_success(0, at, false)
 	IssuerOpinion.on_success(1, at, true)
@@ -683,7 +691,7 @@ static func _case_issuer_lookups(res: Dictionary) -> void:
 	var pinned: bool = pins[0] == 12 and pins[1] == 20 and pins[2] == 4
 	TestFixtures.check(res, "issuer_seat_for_entry", bad.is_empty() and pinned,
 			"%s, entries 10/11/12 sit at %s" % [TestFixtures.detail(bad, 12, "entry ids"), str(pins)])
-	_seed_issuers()
+	seed_issuers()
 	var seats: int = IssuerOpinion.seat_count()
 	IssuerOpinion.on_success(99, _month(2), false)
 	IssuerOpinion.on_fail(-1, _month(2))
@@ -729,7 +737,7 @@ static func _case_registry_from_game(res: Dictionary) -> void:
 	board.entries.append(seated)
 	board.entries.append(legacy)
 	GameState.board = board
-	_seed_issuers()
+	seed_issuers()
 	_set_sat(ContractIssuer.seat_id("orgs", 2), 0)
 	_set_sat(ContractIssuer.seat_id("people", 1), 100)
 	var reg: ClientRegistry = ClientRegistry.from_game()
@@ -747,7 +755,7 @@ static func _case_registry_from_game(res: Dictionary) -> void:
 	faces_ok = faces_ok and _rel(reg, &"people", 1) == 5
 	TestFixtures.check(res, "registry_faces_from_opinion", faces_ok, "%s, orgs 2 face %d, people 1 face %d"
 			% [TestFixtures.detail(bad, total, "rows"), _rel(reg, &"orgs", 2), _rel(reg, &"people", 1)])
-	_clear_issuers()
+	clear_issuers()
 	var plain: ClientRegistry = ClientRegistry.from_game()
 	var companies: Array[Dictionary] = ClientRegistry.market_companies()
 	var lenders: Dictionary = ClientRegistry.lender_relationships()

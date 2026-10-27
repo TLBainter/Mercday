@@ -29,17 +29,13 @@ func _init() -> void:
 	var path: String = MapData.BAKED_DIR + "props/foliage/chunk_%02d_%02d.res" % [c.x, c.y]
 	var chunk: ArrayMesh = ResourceLoader.load(path) as ArrayMesh
 	var kit: ArrayMesh = ResourceLoader.load(MapData.BAKED_DIR + "kits/%s.res" % label) as ArrayMesh
-	var id: String = label.get_slice("#", 0)
-	var v: int = int(label.get_slice("#", 1)) if label.contains("#") else -1
-	var m: PixelModel = PixelKitBuilder.build(StringName(id), &"buern", 0.4, v)
+	var m: PixelModel = KitProbe.model(label)
 	if chunk == null or kit == null or m == null:
 		print("CHUNK %s missing chunk %s=%s kit=%s model=%s" % [label, path, str(chunk != null), str(kit != null),
 			str(m != null)])
 		quit()
 		return
-	var b: PixelMeshBuilder = PixelMeshBuilder.new()
-	b.begin(PixelAtlas.load_default())
-	var s: float = kit.get_aabb().size.x / maxf(0.001, b.build(m, 1.0).get_aabb().size.x)
+	var s: float = kit.get_aabb().size.x / maxf(0.001, KitProbe.mesh(m).get_aabb().size.x)
 	var p: Vector3 = ps.pos(at)
 	var basis: Basis = Basis(Vector3.UP, ps.xform[5 * at + 3]).scaled(Vector3.ONE * ps.xform[5 * at + 4])
 	var xf: Transform3D = Transform3D(basis, MapSpace.img_to_world(Vector2(p.x, p.z), p.y))
@@ -55,7 +51,7 @@ func _init() -> void:
 	for i: int in m.parts.size():
 		var part: PixelPart = m.parts[i]
 		var n: int = 0
-		for corner: Vector3 in _corners(m, part, s):
+		for corner: Vector3 in KitProbe.part_corners(m, part, s):
 			var wc: Vector3 = xf * corner
 			for q: Vector3 in near:
 				if q.distance_to(wc) <= NEAR:
@@ -67,16 +63,3 @@ func _init() -> void:
 	print("CHUNK %s parts=%d missing=%d" % [label, m.parts.size(), missing])
 	quit()
 
-
-#Part box corners in kit mesh space (PixelPrim frame at kit scale s); rotation is not applied.
-func _corners(m: PixelModel, p: PixelPart, s: float) -> Array[Vector3]:
-	var mw: float = m.W * s
-	var xs: Array[float] = [((p.x - p.w / 2.0) * s - mw / 2.0) * PixelPrim.K, ((p.x + p.w / 2.0) * s - mw / 2.0) * PixelPrim.K]
-	var ys: Array[float] = [p.y * s * PixelPrim.KY, (p.y + p.h) * s * PixelPrim.KY]
-	var zs: Array[float] = [-(p.z - p.d / 2.0) * s * PixelPrim.K, -(p.z + p.d / 2.0) * s * PixelPrim.K]
-	var out: Array[Vector3] = []
-	for x: float in xs:
-		for y: float in ys:
-			for z: float in zs:
-				out.append(Vector3(x, y, z))
-	return out

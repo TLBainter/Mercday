@@ -138,11 +138,18 @@ static func _case_leader_share(res: Dictionary) -> void:
 	TestFixtures.check(res, "match: merc_rows_marks_shared", shared == 2, "shared %d" % shared)
 
 
-static func _share_after(how: String) -> float:
+#Lea leads with the Dueling knowledge and the Tracker's Kit; Mo follows.
+static func _share_run() -> ContractRun:
 	var c := _contract({"Dueling": 15.0}, {"Tracker's": 10.0})
 	var lead := _merc("Lea", 40.0, ["Dueling"], ["Tracker's Kit"])
-	var mem := _merc("Mo", 10.0)
-	var run: ContractRun = ContractRun.make(c, _team([lead, mem]), Callable(), lead.merc_uid)
+	return ContractRun.make(c, _team([lead, _merc("Mo", 10.0)]), Callable(), lead.merc_uid)
+
+
+static func _share_after(how: String) -> float:
+	var run: ContractRun = _share_run()
+	var c: ContractData = run.contract
+	var lead: MercenaryData = run.team[0]
+	var mem: MercenaryData = run.team[1]
 	var gone: Array[MercenaryData] = [lead]
 	match how:
 		"dead":
@@ -161,10 +168,10 @@ static func _share_after(how: String) -> float:
 
 
 static func _case_share_lost(res: Dictionary) -> void:
-	var c := _contract({"Dueling": 15.0}, {"Tracker's": 10.0})
-	var lead := _merc("Lea", 40.0, ["Dueling"], ["Tracker's Kit"])
-	var mem := _merc("Mo", 10.0)
-	var run: ContractRun = ContractRun.make(c, _team([lead, mem]), Callable(), lead.merc_uid)
+	var run: ContractRun = _share_run()
+	var c: ContractData = run.contract
+	var lead: MercenaryData = run.team[0]
+	var mem: MercenaryData = run.team[1]
 	var live: float = float(OverallSuccess.for_merc(c, run.living_team(), mem, null, run.leader())["net_percent"])
 	TestFixtures.check(res, "match: share_live_leader", run.leader() == lead and is_equal_approx(live, 25.0),
 		"net %.1f" % live)

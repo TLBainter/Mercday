@@ -8,7 +8,7 @@ signal offers_changed
 signal loans_changed
 signal requests_changed
 
-#PLACEHOLDER: every lender, loan, offer and budget figure below is prototype data.
+#Every lender, loan, offer and budget figure below is untuned sample data.
 const LENDER_ROWS: Array[Dictionary] = [
 	{"name": "Lender 1", "rel": 4, "base": 0.08, "cap": 3000, "away_hours": 124},
 	{"name": "Lender 2", "rel": 2, "base": 0.1, "cap": 1500, "away_hours": 76},
@@ -101,7 +101,7 @@ func _make_offer(id: int, source: Dictionary, expires_minute: int) -> Dictionary
 #An unread offer; the Finance tab dot reads this. An expired offer never counts, unseen or not.
 func has_offers() -> bool:
 	for row: Dictionary in offers:
-		if bool(row.get("expired", false)):
+		if _expired(row):
 			continue
 		if bool(row.get("unseen", false)):
 			return true
@@ -124,7 +124,11 @@ func offer(id: int) -> Dictionary:
 
 #True once an offer has passed its deadline and stayed as a grayed-out row.
 func offer_expired(id: int) -> bool:
-	return bool(offer(id).get("expired", false))
+	return _expired(offer(id))
+
+
+static func _expired(row: Dictionary) -> bool:
+	return bool(row.get("expired", false))
 
 
 #The month at a glance. The subscription line reads SubscriptionManager.
@@ -133,14 +137,9 @@ func offer_expired(id: int) -> bool:
 #itself.
 func budget() -> Dictionary:
 	var subscription: int = SubscriptionManager.monthly_cost()
-	var income: int = FinanceLedger.income_in(FinanceLedger.RATE_DAYS)
+	var income: int = FinanceLedger.monthly_income()
 	var other_expenses: int = FinanceLedger.monthly_expenses() - FinanceLedger.loans_total() - subscription
 	return {"income": income, "other_expenses": other_expenses, "subscription": subscription}
-
-
-func net() -> int:
-	var rows: Dictionary = budget()
-	return int(rows["income"]) - int(rows["other_expenses"]) - int(rows["subscription"])
 
 
 func lenders() -> Array[Dictionary]:
@@ -212,21 +211,20 @@ func request_loan(req: Dictionary) -> bool:
 	var row: Dictionary = lender_row(lender)
 	if row.is_empty() or lender_busy(lender):
 		return false
-	var team: Array = req.get("team", []) as Array
-	for raw: Variant in team:
-		if not _can_leave(int(raw)):
+	var uids: Array[int] = []
+	for raw: Variant in req.get("team", []) as Array:
+		var uid: int = int(raw)
+		if not _can_leave(uid):
 			return false
+		uids.append(uid)
 	var per: int = int(req.get("per", 0))
-	var fee: int = per * team.size()
+	var fee: int = per * uids.size()
 	if fee > GameState.bank_notes:
 		return false
 	if fee > 0:
 		GameState.spend(fee, GameState.REASON_ODD_JOB, "Odd Job - Loan Request (%s)" % lender)
 	var now: int = CampaignClock.now()
 	var arrival: int = now + int(row["away_hours"]) * CampaignClock.MINUTES_PER_HOUR
-	var uids: Array[int] = []
-	for raw: Variant in team:
-		uids.append(int(raw))
 	for uid: int in uids:
 		GameState.set_away(uid, GuiTypes.MercStatus.LOAN, arrival)
 	requests.append({"id": _take_id(), "lender": lender, "amount": int(req.get("amount", 0)),
@@ -243,8 +241,7 @@ func _can_leave(uid: int) -> bool:
 	var merc: MercenaryData = GameState.merc_by_uid(uid)
 	if merc == null:
 		return false
-	var status: int = int(GameState.merc_status(merc)["status"])
-	return status == GuiTypes.MercStatus.AVAILABLE or status == GuiTypes.MercStatus.RESTING
+	return BenefitsManager.SALARY_STATUSES.has(int(GameState.merc_status(merc)["status"]))
 
 
 func _take_id() -> int:
@@ -275,7 +272,7 @@ func _minute_events(now: int) -> void:
 				request_id = int(row["id"])
 				offer_id = -1
 		for row: Dictionary in offers:
-			if bool(row.get("expired", false)):
+			if _expired(row):
 				continue
 			var at: int = int(row["expires_minute"])
 			if at <= now and (when < 0 or at < when):
@@ -321,7 +318,7 @@ func _resolve_offer_notice(id: int) -> void:
 #An offer nobody answered stays, grayed out and marked expired, until Dismiss removes it.
 func _expire_offer(id: int) -> void:
 	var row: Dictionary = offer(id)
-	if row.is_empty() or bool(row.get("expired", false)):
+	if row.is_empty() or _expired(row):
 		return
 	row["expired"] = true
 	row["unseen"] = false
@@ -385,14 +382,14 @@ func _close_loan(loan: LoanData, reason: String, total: int) -> void:
 #Takes the offer: the notes land in the bank, the loan starts and every other offer is turned down.
 func accept_offer(id: int) -> bool:
 	var row: Dictionary = offer(id)
-	if row.is_empty() or bool(row.get("expired", false)):
+	if row.is_empty() or _expired(row):
 		return false
 	var loan: LoanData = _make_loan(_next_loan_id, String(row["lender"]), int(row["offer_amount"]),
 		float(row["offer_rate"]), int(row["offer_term"]), int(row["offer_first_due"]), CampaignClock.now())
 	_next_loan_id += 1
 	loans.append(loan)
 	GameState.refund(loan.principal, GameState.REASON_LOAN, "%s - Loan" % loan.lender)
-	for other_id: int in _open_offer_ids():
+	for other_id: int in _offer_ids(false):
 		_drop_offer(other_id)
 	offers_changed.emit()
 	loans_changed.emit()
@@ -400,7 +397,7 @@ func accept_offer(id: int) -> bool:
 
 
 func reject_offer(id: int) -> void:
-	if bool(offer(id).get("expired", false)):
+	if offer_expired(id):
 		return
 	if _drop_offer(id):
 		offers_changed.emit()
@@ -450,7 +447,7 @@ func monthly_loans() -> int:
 #How long an offer still stands, in hours; 0.0 once it is gone.
 func hours_left(offer_id: int) -> float:
 	var row: Dictionary = offer(offer_id)
-	if row.is_empty() or bool(row.get("expired", false)):
+	if row.is_empty() or _expired(row):
 		return 0.0
 	return float(int(row["expires_minute"]) - CampaignClock.now()) \
 		/ float(CampaignClock.MINUTES_PER_HOUR)
@@ -464,18 +461,12 @@ func loan_note(uid: int) -> String:
 	return ""
 
 
-func _open_offer_ids() -> Array:
+#Offers not yet expired unless every row is asked for. The escalation rule reads the live ones, so the
+#read row of an expired offer never re-fires.
+func _offer_ids(live_only: bool = true) -> Array:
 	var out: Array = []
 	for row: Dictionary in offers:
-		out.append(int(row["id"]))
-	return out
-
-
-#Offers not yet expired. The escalation rule reads these, so the read row of an expired offer never re-fires.
-func _live_offer_ids() -> Array:
-	var out: Array = []
-	for row: Dictionary in offers:
-		if not bool(row.get("expired", false)):
+		if not (live_only and _expired(row)):
 			out.append(int(row["id"]))
 	return out
 
@@ -497,7 +488,7 @@ func _push_offer(id: int) -> void:
 
 
 func _register_rule() -> void:
-	NotificationCenter.add_rule(NotificationData.TYPE_LOAN_OFFER, {"open": _live_offer_ids,
+	NotificationCenter.add_rule(NotificationData.TYPE_LOAN_OFFER, {"open": _offer_ids,
 		"hours_left": hours_left, "make": offer_snap, "kind": KIND_FINANCE,
 		"urgent_hours": OFFER_URGENT_HOURS})
 
@@ -621,7 +612,7 @@ func offer_unread(id: int) -> bool:
 func open_offers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in offers:
-		if bool(row.get("expired", false)):
+		if _expired(row):
 			continue
 		if hours_left(int(row["id"])) > 0.0:
 			out.append(row)

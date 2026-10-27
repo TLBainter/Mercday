@@ -1,7 +1,7 @@
 @tool
 class_name IceStacks extends RefCounted
 
-#Sea ice box stacks per type (E46, MC:1294-1301); one entry per box [cx, cz, w, d, y0, h, ci] in emission order.
+#Sea ice box stacks per type; one entry per box [cx, cz, w, d, y0, h, ci] in emission order.
 
 const WHITES: Array[Color] = [Color(0.97, 0.99, 1.0), Color(0.88, 0.94, 0.98), Color(0.76, 0.86, 0.93)]
 

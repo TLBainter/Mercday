@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimCard extends PixelPrim
 
-#Card (MC:1173): one upright front quad through the part centre.
+#Card: one upright front quad through the part centre.
 
 
 func emit(p: PixelPart, model_w: float, b: PixelMeshBuilder) -> void:

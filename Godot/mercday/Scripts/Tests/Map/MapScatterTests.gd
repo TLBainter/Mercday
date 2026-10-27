@@ -1,7 +1,6 @@
-@tool
 class_name MapScatterTests extends RefCounted
 
-#C17 scatter, pond, rail and ground cover cases on in-memory fixtures; wave 4 cases skip until their files exist.
+#Scatter, pond, rail and ground cover cases on in-memory fixtures; cases on baked files fail while a file is absent.
 #Run: godot --headless --path . -- --map-scatter-tests. Json writers resolve under SCRATCH, which run() clears.
 
 const GCM: String = "res://addons/map_baker/scatter/GroundCoverMeshes.gd"
@@ -19,40 +18,31 @@ class Ctx extends MapBakeContext:
 		put_value(key, img)
 	func path_of(key: String) -> String:
 		if key.begins_with(SOURCE_PREFIX): return super.path_of(key)
-		return "user://map_scatter_tests/" + key.replace("/", "_") + ".res"
+		return SCRATCH + key.replace("/", "_") + ".res"
 
 static func run(_host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}; DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SCRATCH))
 	_case_baked(res); var ctx: Ctx = Ctx.new(); var d2: Dictionary = ctx.get_value(BakeScatterRules.SCATTER_KEY)
 	var pk: Dictionary = BakePalette.pack(ctx.get_value(BakePalette.LAND_KEY), ctx.get_value(BakePalette.WATER_KEY))
-	var rules: Dictionary = BakeScatterRules.build(d2, pk["table"]); _case_rules(res, d2, rules); _case_wave4(res, d2)
+	var rules: Dictionary = BakeScatterRules.build(d2, pk["table"]); _case_rules(res, d2, rules); _case_grass_and_merge(res, d2)
 	_case_zones(res); _case_grid(res, rules); _case_scatter(res, rules); _case_icy(res, d2, rules); _case_ground(res, rules)
 	_case_sort(res); _case_ponds(res); _case_pond_bake(res); _case_runner(res); _case_rail(res); _case_sunken(res, rules, d2)
 	var dir: String = ProjectSettings.globalize_path(SCRATCH)
 	for f: String in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
 	return TestFixtures.summarize(res, "MAP SCATTER")
-static func _rows(res: Dictionary, rows: Array) -> void:
-	for row: Array in rows:
-		TestFixtures.check(res, str(row[0]), row[1] == row[2], "got %s want %s" % [str(row[1]), str(row[2])])
-static func _near(a: float, b: float, tol: float = 1e-6) -> bool:
-	return absf(a - b) <= tol * maxf(1.0, maxf(absf(a), absf(b)))
 static func _built(res: Dictionary, tn: String, path: String) -> bool:
 	if ResourceLoader.exists(path): return true
-	print("SKIP %s | %s not built (wave 4)" % [tn, path]); res["pass"] = int(res["pass"]) + 1; return false
+	TestFixtures.skip(res, tn, "%s not built" % path); return false
 static func _r8(w: int, h: int, v: int, cells: Dictionary = {}) -> Image:
 	var d: PackedByteArray = PackedByteArray(); d.resize(w * h); d.fill(v)
 	for j: int in cells: d[j] = int(cells[j])
 	return Image.create_from_data(w, h, false, Image.FORMAT_R8, d)
 static func _rgba(w: int, h: int, c: Color) -> Image:
 	var img: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8); img.fill(c); return img
-static func _ints(v: Variant) -> Array:
-	var out: Array = []
-	for x: Variant in (v if v != null else []): out.append(int(x))
-	return out
 static func _deep(a: Variant, b: Variant) -> bool:
 	if (a is float or a is int) and (b is float or b is int):
-		return a == b if a is int and b is int else _near(float(a), float(b))
+		return a == b if a is int and b is int else TestFixtures.near_rel(float(a), float(b), 1e-6)
 	if a is Array and b is Array:
 		var ok: bool = (a as Array).size() == (b as Array).size()
 		for i: int in mini((a as Array).size(), (b as Array).size()): ok = ok and _deep(a[i], b[i])
@@ -72,7 +62,7 @@ static func _ice_only(gi: MapChunkIndex, i: int) -> bool:
 	return ch != null and ch.models == PackedStringArray(["ice"])
 static func _case_baked(res: Dictionary) -> void:
 	var b: String = MapData.BAKED_DIR
-	if _built(res, "T16", b + FOL_INDEX + ".tres") and MapTestFixtures.require_baked(res, FOL_INDEX):
+	if MapTestFixtures.require_baked(res, FOL_INDEX):
 		var fi: MapChunkIndex = load(b + FOL_INDEX + ".tres") as MapChunkIndex
 		var ti: MapChunkIndex = load(MapData.TERRAIN_INDEX) as MapChunkIndex; var sub: bool = fi != null and ti != null
 		var occ: Image = load(b + "scatter_occ.res") as Image
@@ -90,63 +80,59 @@ static func _case_baked(res: Dictionary) -> void:
 		var got: PackedVector2Array = fi.coords.duplicate() if fi != null else PackedVector2Array(); got.sort(); want.sort()
 		for m: String in (fol.models if fol != null else PackedStringArray()):
 			kits_ok = kits_ok and FileAccess.file_exists(b + "kits/" + m + ".res")
-		_rows(res, [["T16 foliage coords in terrain or water", sub, true], ["T16 ground coords in terrain or ice", gok, true],
-			["T16 coords from starts", got, want],
-			["T16 verts", fi != null and fi.total_verts() > 0, true], ["T16 kits", kits_ok, true],
-			["T16 scatter_occ", [occ.get_size(), occ.get_format()] if occ != null else [], [Vector2i(2848, 1480), Image.FORMAT_L8]]])
+		MapTestFixtures.rows(res, [["foliage coords in terrain or water", sub, true],
+			["ground coords in terrain or ice", gok, true],
+			["foliage coords from chunk starts", got, want],
+			["foliage index has verts", fi != null and fi.total_verts() > 0, true], ["foliage kits exist", kits_ok, true],
+			["scatter_occ size and format", [occ.get_size(), occ.get_format()] if occ != null else [], [Vector2i(2848, 1480), Image.FORMAT_L8]]])
 		var kr: MapKitReadout = MapKitReadout.new(); kr.placements = fs
 		var ki: int = (fs.count() >> 1) if fs != null and fs.count() > 0 else -1
 		var kp: Vector3 = fs.pos(ki) if ki >= 0 else Vector3.ZERO
 		var kh: Dictionary = kr.nearest(Vector2(kp.x, kp.z)) if ki >= 0 else {}
-		_rows(res, [["K1 readout nearest hits a known placement", [kh.get("model", ""), kh.get("dist", -1.0)],
-			[fs.model_of(ki) if ki >= 0 else "", 0.0]], ["K2 readout far query reports none", kr.nearest(Vector2(-500, -500)), {}]])
+		MapTestFixtures.rows(res, [["readout nearest hits a known placement", [kh.get("model", ""), kh.get("dist", -1.0)],
+			[fs.model_of(ki) if ki >= 0 else "", 0.0]], ["readout far query reports none", kr.nearest(Vector2(-500, -500)), {}]])
 	if MapTestFixtures.require_baked(res, "rail_aligned"):
-		var al: Variant = JSON.parse_string(FileAccess.get_file_as_string(b + "rail_aligned.json"))
+		var al: Variant = MapTestFixtures.json(b + "rail_aligned.json")
 		var rp: String = MapBakeContext.SOURCE_DIR + "map-paths-railroad.json"
-		var sj: Variant = JSON.parse_string(FileAccess.get_file_as_string(rp))
-		var lines: Array = al if al is Array else []; var src: Array = sj["lines"] if sj is Dictionary else []
+		var sj: Variant = MapTestFixtures.json(rp)
+		var lines: Array = RailJunction.trunks(al) if al is Array else []; var src: Array = sj["lines"] if sj is Dictionary else []
 		var ends: bool = lines.size() == src.size()
 		for i: int in mini(lines.size(), src.size()):
 			var pts: Array = lines[i]["pts"]; var sp: Array = src[i]["points"]; var n: int = pts.size()
-			ends = ends and _near(pts[0], sp[0][0]) and _near(pts[1], sp[0][1])
-			ends = ends and _near(pts[n - 2], sp[-1][0]) and _near(pts[n - 1], sp[-1][1])
-		_rows(res, [["T36 lines", lines.size(), 14], ["T36 end points", ends, true]])
+			ends = ends and TestFixtures.near_rel(pts[0], sp[0][0], 1e-6) and TestFixtures.near_rel(pts[1], sp[0][1], 1e-6)
+			ends = ends and (bool(src[i].get("spur", false))
+					or (TestFixtures.near_rel(pts[n - 2], sp[-1][0], 1e-6)
+					and TestFixtures.near_rel(pts[n - 1], sp[-1][1], 1e-6)))
+		MapTestFixtures.rows(res, [["rail trunk line count", lines.size(), 15],
+			["rail trunk end points match the source", ends, true]])  #E15 Kahfald spur, 15 lines
 static func _case_rules(res: Dictionary, d2: Dictionary, rules: Dictionary) -> void:
 	var fz: Array = d2["FOLIAGE_ZONES"]; var zones: Array = rules["zones"]; var tot_ok: bool = true
 	for z: Dictionary in zones:
 		var sum: float = 0.0
 		for k: Array in z["kits"]: sum += float(k[1])
-		tot_ok = tot_ok and _near(float(z["tot"]), sum)
+		tot_ok = tot_ok and TestFixtures.near_rel(float(z["tot"]), sum, 1e-6)
 	var names: Array = zones.slice(0, fz.size()).map(func(z: Dictionary) -> String: return String(z["name"]))
 	var ids: Array = fz.map(func(z: Dictionary) -> String: return String(z["id"]))
-	_rows(res, [["T4 zones", fz.size(), 56], ["T4 order", names, ids], ["T4 tot", tot_ok, true],
-		["T20 scat_ids", [rules["scat_ids"].has("w_lily"), rules["scat_ids"].has("f_reeds")], [true, true]]])
-static func _quads(nq: int) -> ArrayMesh:
-	var st: SurfaceTool = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for q: int in nq:
-		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-			st.set_color(Color.WHITE); st.set_normal(Vector3.BACK); st.set_uv(c)
-			st.add_vertex(Vector3(c.x + q * 0.01, c.y, 0.0))
-		for t: int in [0, 1, 2, 0, 2, 3]: st.add_index(q * 4 + t)
-	return st.commit()
+	MapTestFixtures.rows(res, [["foliage zone count", fz.size(), 56], ["foliage zone order", names, ids], ["foliage zone tot is the kit weight sum", tot_ok, true],
+		["scat_ids has lily and reeds", [rules["scat_ids"].has("w_lily"), rules["scat_ids"].has("f_reeds")], [true, true]]])
 static func _per_instance(vals: Array, k: int) -> bool:
 	var ok: bool = vals.size() == 2 * k
 	for i: int in vals.size(): ok = ok and vals[i] == vals[i - i % k]
 	return ok
-static func _case_wave4(res: Dictionary, d2: Dictionary) -> void:
-	if _built(res, "T1-T3", GCM):
+static func _case_grass_and_merge(res: Dictionary, d2: Dictionary) -> void:
+	if _built(res, "grass mesh checks", GCM):
 		var g: Script = load(GCM) as Script; var q: Array = d2["GV"]["grass"][0]; var xs: Array = [[], []]
 		for m: int in 2:
-			var mm: ArrayMesh = g.call("mesh", "grass", 0, m, q)
+			var mm: ArrayMesh = g.call("mesh", "grass", m, q)
 			for v: Vector3 in mm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: xs[m].append(v.x if m == 0 else -v.x)
 			xs[m].sort()
 		var mir: bool = xs[0].size() == xs[1].size(); var top: float = 0.0
 		for i: int in mini(xs[0].size(), xs[1].size()):
-			mir = mir and _near(xs[1][i], xs[0][i]); top = maxf(top, absf(xs[0][i]))
-		_rows(res, [["T1 GV", _deep(g.call("variants", d2["GS"]), d2["GV"]), true],
-			["T2 blades", q.size(), 4 + floori(MapRng.hh(100, 1) * 4.0)], ["T3 mirror", mir, true],
-			["T3 nonzero", top > 1e-4, true]])
-	if not _built(res, "T18 T39 T40", BCM): return
+			mir = mir and TestFixtures.near_rel(xs[1][i], xs[0][i], 1e-6); top = maxf(top, absf(xs[0][i]))
+		MapTestFixtures.rows(res, [["grass: GV", _deep(g.call("variants"), d2["GV"]), true],
+			["grass: blades", q.size(), 4 + floori(MapRng.hh(100, 1) * 4.0)], ["grass: mirror", mir, true],
+			["grass: nonzero", top > 1e-4, true]])
+	if not _built(res, "chunk merge checks", BCM): return
 	var b: Script = load(BCM) as Script; var o: Vector2 = Vector2(10, 10)
 	var nat: Image = _r8(MapConst.BLOCKS_X, MapConst.BLOCKS_Y, 5)
 	var two: MapPlacementSet = MapPlacementSet.new(); var three: MapPlacementSet = MapPlacementSet.new()
@@ -154,32 +140,34 @@ static func _case_wave4(res: Dictionary, d2: Dictionary) -> void:
 		var p3: Vector3 = Vector3(o.x + 40.0 * i, 1.0, o.y + 20.0 * i); three.add(&"k20k", p3, 0.0, 1.0, Vector4i.ZERO)
 		if i < 2: two.add(&"k16", p3, 0.0, 1.0, Vector4i.ZERO)
 	var before: PackedFloat32Array = two.xform.duplicate()
-	var m2: ArrayMesh = b.call("merge", two, Vector2i.ZERO, {"k16": _quads(4)}, nat)
+	var m2: ArrayMesh = b.call("merge", two, Vector2i.ZERO, {"k16": MapTestFixtures.quads(4)}, nat)
 	var arr: Array = m2.surface_get_arrays(0) if m2 != null and m2.get_surface_count() > 0 else []; var u: Array = []
 	var cu: Array = []
 	if arr.size() == Mesh.ARRAY_MAX and arr[Mesh.ARRAY_TEX_UV2] is PackedVector2Array:
 		for e: Vector2 in arr[Mesh.ARRAY_TEX_UV2]: u.append(e.y)
 	if arr.size() == Mesh.ARRAY_MAX and arr[Mesh.ARRAY_CUSTOM0] is PackedByteArray:
 		for i: int in range(0, (arr[Mesh.ARRAY_CUSTOM0] as PackedByteArray).size(), 4): cu.append(arr[Mesh.ARRAY_CUSTOM0][i])
-	var m3: ArrayMesh = b.call("merge", three, Vector2i.ZERO, {"k20k": _quads(5000)}, nat); var lens: Array = []
+	var m3: ArrayMesh = b.call("merge", three, Vector2i.ZERO, {"k20k": MapTestFixtures.quads(5000)}, nat); var lens: Array = []
 	var uvh: bool = u.size() == 32
 	for i: int in mini(2, u.size() >> 4):
-		uvh = uvh and _near(u[i * 16], MapRng.hh(int(before[5 * i]), int(before[5 * i + 2])) * 6.2832)
+		uvh = uvh and TestFixtures.near_rel(u[i * 16], MapRng.hh(int(before[5 * i]), int(before[5 * i + 2])) * 6.2832, 1e-6)
 	for s: int in (m3.get_surface_count() if m3 != null else 0): lens.append(m3.surface_get_array_len(s))
 	var many: PackedInt32Array = PackedInt32Array(); many.resize(2501); many.fill(16)
 	var full: PackedInt32Array = PackedInt32Array(); full.resize(257); full.fill(40000)
 	var cap: int = MapConst.PROPS_CHUNK_VERTS
-	_rows(res, [["T18 verts", (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if arr.size() > 0 else 0, 32],
-		["T18 UV2.y per instance", _per_instance(u, 16), true], ["T18 CUSTOM0.x per instance", _per_instance(cu, 16), true],
-		["T18 CUSTOM0.x nation", [cu.size(), cu.count(5)], [32, 32]], ["T18 UV2.y hash", uvh, true],
-		["T18 input unchanged", two.xform == before, true],
-		["T39 plan 2501 x 16", _ints(b.call("plan_surfaces", many, 40000)["counts"]), [40000, 16]],
-		["T39 plan 3", _ints(b.call("plan_surfaces", PackedInt32Array([30000, 20000, 10000]), 40000)["counts"]),
+	MapTestFixtures.rows(res,
+		[["merge: verts", (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if arr.size() > 0 else 0, 32],
+		["merge: UV2.y per instance", _per_instance(u, 16), true], ["merge: CUSTOM0.x per instance", _per_instance(cu, 16), true],
+		["merge: CUSTOM0.x nation", [cu.size(), cu.count(5)], [32, 32]], ["merge: UV2.y hash", uvh, true],
+		["merge: input unchanged", two.xform == before, true],
+		["merge: plan 2501 x 16", MapTestFixtures.ints(b.call("plan_surfaces", many, 40000)["counts"]), [40000, 16]],
+		["merge: plan 3", MapTestFixtures.ints(b.call("plan_surfaces", PackedInt32Array([30000, 20000, 10000]), 40000)["counts"]),
 			[30000, 30000]],
-		["T39 merge surfaces", lens, _ints(b.call("plan_surfaces", PackedInt32Array([20000, 20000, 20000]), cap)["counts"])],
-		["T39 two surfaces", lens.size(), 2],
-		["T40 kit over cap", String(b.call("plan_surfaces", PackedInt32Array([40001]), 40000)["error"]).contains("40001"),
-			true], ["T40 surfaces", String(b.call("plan_surfaces", full, 40000)["error"]).contains("257 surfaces"), true]])
+		["merge: merge surfaces", lens,
+			MapTestFixtures.ints(b.call("plan_surfaces", PackedInt32Array([20000, 20000, 20000]), cap)["counts"])],
+		["merge: two surfaces", lens.size(), 2],
+		["merge: kit over cap", String(b.call("plan_surfaces", PackedInt32Array([40001]), 40000)["error"]).contains("40001"),
+			true], ["merge: surfaces", String(b.call("plan_surfaces", full, 40000)["error"]).contains("257 surfaces"), true]])
 static func _zn(f: Dictionary, x: int, z: int, code: int, w: int = 64, codes: PackedByteArray = PackedByteArray(),
 		reg_img: Image = null, reg: Dictionary = {}) -> String:
 	var lc: PackedByteArray = codes if not codes.is_empty() else _r8(w, w, 1).get_data()
@@ -195,17 +183,18 @@ static func _case_zones(res: Dictionary) -> void:
 	var reg: Image = _rgba(160, 160, CLEAR); reg.set_pixel(100, 100, Color("#1eff96"))
 	var rj: Dictionary = {"regions": [{"id": 1, "name": "Zed", "category": "plains", "color": "#1eff96"}]}
 	var nf: Dictionary = {"near": {"region": "Zed", "px": 16}}; var none: PackedByteArray = PackedByteArray()
-	_rows(res, [["T5 cls in", _zn({"cls": [0]}, 10, 10, 1), "t"], ["T5 cls out", _zn({"cls": [0]}, 10, 10, 5), ""],
-		["T5 clsNot in", _zn({"clsNot": [5]}, 10, 10, 1), "t"], ["T5 clsNot out", _zn({"clsNot": [5]}, 10, 10, 21), ""],
-		["T5 tone in", _zn({"tone": [2]}, 10, 10, 2), "t"], ["T5 tone out", _zn({"tone": [2]}, 10, 10, 1), "class_0"],
-		["T5 zMax in", _zn({"zMax": 30}, 10, 30, 1), "t"], ["T5 zMax out", _zn({"zMax": 30}, 10, 31, 1), "class_0"],
-		["T5 patch lo", _zn({"patch": [p, p + 1e-6]}, 10, 10, 1), "t"],
-		["T5 patch hi", _zn({"patch": [p - 1e-6, p]}, 10, 10, 1), "class_0"],
-		["T5 patch above", _zn({"patch": [p + 1e-6, p + 0.05]}, 10, 10, 1), "class_0"],
-		["T6 small island", _zn({"island": true}, 28, 28, 1, 480, isl), "t"],
-		["T6 large land", _zn({"island": true}, 264, 264, 1, 480, isl), "class_0"],
-		["T7 near in", _zn(nf, 116, 100, 1, 160, none, reg, rj), "t"],
-		["T7 near out", _zn(nf, 124, 100, 1, 160, none, reg, rj), "class_0"]])
+	MapTestFixtures.rows(res, [["zone: cls in", _zn({"cls": [0]}, 10, 10, 1), "t"],
+		["zone: cls out", _zn({"cls": [0]}, 10, 10, 5), ""],
+		["zone: clsNot in", _zn({"clsNot": [5]}, 10, 10, 1), "t"], ["zone: clsNot out", _zn({"clsNot": [5]}, 10, 10, 21), ""],
+		["zone: tone in", _zn({"tone": [2]}, 10, 10, 2), "t"], ["zone: tone out", _zn({"tone": [2]}, 10, 10, 1), "class_0"],
+		["zone: zMax in", _zn({"zMax": 30}, 10, 30, 1), "t"], ["zone: zMax out", _zn({"zMax": 30}, 10, 31, 1), "class_0"],
+		["zone: patch lo", _zn({"patch": [p, p + 1e-6]}, 10, 10, 1), "t"],
+		["zone: patch hi", _zn({"patch": [p - 1e-6, p]}, 10, 10, 1), "class_0"],
+		["zone: patch above", _zn({"patch": [p + 1e-6, p + 0.05]}, 10, 10, 1), "class_0"],
+		["zone: small island", _zn({"island": true}, 28, 28, 1, 480, isl), "t"],
+		["zone: large land", _zn({"island": true}, 264, 264, 1, 480, isl), "class_0"],
+		["zone: near in", _zn(nf, 116, 100, 1, 160, none, reg, rj), "t"],
+		["zone: near out", _zn(nf, 124, 100, 1, 160, none, reg, rj), "class_0"]])
 static func _grid(rules: Dictionary, n: int, lv: int, cells: Dictionary = {}) -> ScatterGrid:
 	var g: ScatterGrid = ScatterGrid.new()
 	g.setup(_r8(n, n, lv, cells), _r8(n, n, 0), _r8(n, n, 0), null, null, rules, MapPlacementSet.new())
@@ -223,17 +212,18 @@ static func _case_grid(res: Dictionary, rules: Dictionary) -> void:
 	var k: Array = [["a", 1], ["b", 3]]; g.rail[5] = 2; g.rail[6] = 1; var s6: Dictionary = _spr(rules, &"cy_b01", 2, 6)
 	var gk: ScatterGrid = _grid(rules, 4, 6); var slab: Array = gk.kit_of(&"p_slab").get("ext", [])
 	var kv: Array = [gk.kit_of(&"f_oak"), gk.kit_of(&"f_oak#1")]; var kk: bool = gk.kits.has(&"f_oak") and gk.kits.has(&"f_oak#1")
-	_rows(res, [["T8 jitter", BakeScatter.jitter(9, 15), Vector2i(10, 17)],
-		["T9 q 0.5", MapRng.pick(k, 0.125), "a"], ["T9 q 1.0", MapRng.pick(k, 0.25), "a"],
-		["T9 q 3.99", MapRng.pick(k, 3.99 / 4.0), "b"], ["T9 q 4.5", MapRng.pick(k, 1.125), "a"],
-		["T10 prop", first, true], ["T10 cells", marked, true], ["T10 blocked", g.prop(&"t_box", 101, 100), false],
-		["T11 flat 2/4", _spr(rules, &"t_box", 2, 4)["ok"], false],
-		["T11 cy_b 2/4", _spr(rules, &"cy_b01", 2, 4)["ok"], true], ["T38 cy_s 2/4", _spr(rules, &"cy_s01", 2, 4)["ok"], false],
-		["T38 cy_b 2/5", _spr(rules, &"cy_b01", 2, 5)["ok"], true],
-		["T38 cy_b 2/6", [s6["ok"], s6["spread"], s6["blocked"]], [false, 1, 0]],
-		["T10 p_slab ext", slab.size() == 4 and _near(float(slab[0]), -1.99778, 1e-4), true], ["T10 variant keys", kk, true],
-		["T10 variant footprint", [kv[0]["W"], kv[0]["D"], kv[0]["ext"]] != [kv[1]["W"], kv[1]["D"], kv[1]["ext"]], true],
-		["T37 rail 2", g.free_at(5), false], ["T37 rail 1", [g.free_at(6), g.near_at(6)], [true, true]]])
+	MapTestFixtures.rows(res, [["grid: jitter", BakeScatter.jitter(9, 15), Vector2i(10, 17)],
+		["grid: q 0.5", MapRng.pick(k, 0.125), "a"], ["grid: q 1.0", MapRng.pick(k, 0.25), "a"],
+		["grid: q 3.99", MapRng.pick(k, 3.99 / 4.0), "b"], ["grid: q 4.5", MapRng.pick(k, 1.125), "a"],
+		["grid: prop", first, true], ["grid: cells", marked, true], ["grid: blocked", g.prop(&"t_box", 101, 100), false],
+		["grid: flat 2/4", _spr(rules, &"t_box", 2, 4)["ok"], false],
+		["grid: cy_b 2/4", _spr(rules, &"cy_b01", 2, 4)["ok"], true], ["grid: cy_s 2/4", _spr(rules, &"cy_s01", 2, 4)["ok"], false],
+		["grid: cy_b 2/5", _spr(rules, &"cy_b01", 2, 5)["ok"], true],
+		["grid: cy_b 2/6", [s6["ok"], s6["spread"], s6["blocked"]], [false, 1, 0]],
+		["grid: p_slab ext", slab.size() == 4 and TestFixtures.near_rel(float(slab[0]), -1.99778, 1e-4), true],
+		["grid: variant keys", kk, true],
+		["grid: variant footprint", [kv[0]["W"], kv[0]["D"], kv[0]["ext"]] != [kv[1]["W"], kv[1]["D"], kv[1]["ext"]], true],
+		["grid: rail 2", g.free_at(5), false], ["grid: rail 1", [g.free_at(6), g.near_at(6)], [true, true]]])
 static func _scatter_run(rules: Dictionary) -> MapPlacementSet:
 	var ctx: Ctx = Ctx.new(); var land: Image = _rgba(192, 192, CLEAR); land.fill_rect(Rect2i(0, 0, 64, 192), Color(GRASS_BASE))
 	var water: Image = _rgba(192, 192, Color(SHALLOWS)); water.fill_rect(Rect2i(0, 0, 64, 192), CLEAR); var lv: Dictionary = {}
@@ -267,14 +257,14 @@ static func _case_scatter(res: Dictionary, rules: Dictionary) -> void:
 	var a: MapPlacementSet = _scatter_run(rules); var b: MapPlacementSet = _scatter_run(rules)
 	var same: bool = a != null and b != null and a.xform == b.xform and a.model_idx == b.model_idx and a.models == b.models
 	same = same and a.zone == b.zone and a.tag == b.tag and a.color == b.color
-	_rows(res, [["T12 water", placed, want], ["T12 some", want > 0, true], ["T15 deterministic", same, true],
-		["T15 placed", a != null and a.count() > 0, true],
-		["T12 river top", _near(rs.rtop(0), maxf(MapConst.WATER_H, floorf(0.5 / t) * t - t)), true]])
+	MapTestFixtures.rows(res, [["scatter: water", placed, want], ["scatter: some", want > 0, true], ["scatter: deterministic", same, true],
+		["scatter: placed", a != null and a.count() > 0, true],
+		["scatter: river top", TestFixtures.near_rel(rs.rtop(0), maxf(MapConst.WATER_H, floorf(0.5 / t) * t - t), 1e-6), true]])
 	var mg: ScatterGrid = _grid(wr, 4, 0); var ms: ScatterWater = ScatterWater.new(); mg.river[1] = 1; mg.river[2] = 2
 	ms.setup(mg, PackedByteArray())
-	_rows(res, [["T12 is_riv mask 0 1 2", [ms.is_riv(0), ms.is_riv(1), ms.is_riv(2)], [false, true, true]],
-		["T12 sea_w mask 0 1 2", [ms.sea_w(0), ms.sea_w(1), ms.sea_w(2)], [true, false, false]]])
-#Card #799: water in an icefield-category region picks kIcy whatever its class; snow-blind zones carry clsNot [8, 16, 17].
+	MapTestFixtures.rows(res, [["scatter: is_riv mask 0 1 2", [ms.is_riv(0), ms.is_riv(1), ms.is_riv(2)], [false, true, true]],
+		["scatter: sea_w mask 0 1 2", [ms.sea_w(0), ms.sea_w(1), ms.sea_w(2)], [true, false, false]]])
+#Water in an icefield-category region picks kIcy whatever its class; snow-blind zones carry clsNot [8, 16, 17].
 static func _case_icy(res: Dictionary, d2: Dictionary, rules: Dictionary) -> void:
 	var wr: Dictionary = {"water": {"shallow": {"re": "shallow", "flags": "i"}, "icy": {"re": "icy", "flags": "i"}, "d": 1.0,
 		"k": [["t_one", 1]], "kIcy": [["t_ice", 1]], "icyRegionCat": "icefield"}, "water_palette": [{"name": "Shallows", "cls": 3}]}
@@ -291,17 +281,19 @@ static func _case_icy(res: Dictionary, d2: Dictionary, rules: Dictionary) -> voi
 		var zd: Dictionary = z as Dictionary
 		var snowy: bool = [["Bair Taiga"], ["Lugnaf Boreal"]].has(zd.get("region")) or zd.get("nation") == ["Rossade"]
 		if snowy and String(zd.get("id", "")) in ["taiga", "boreal"]:
-			cn.append(_ints(zd.get("clsNot")))
+			cn.append(MapTestFixtures.ints(zd.get("clsNot")))
 	for z: Variant in rules["zones"]:
-		if String((z as Dictionary)["name"]) in ["taiga", "boreal"]: zc.append(_ints((z as Dictionary)["filters"].get("clsNot")))
+		if String((z as Dictionary)["name"]) in ["taiga", "boreal"]:
+			zc.append(MapTestFixtures.ints((z as Dictionary)["filters"].get("clsNot")))
 	var pn: Dictionary = {}
 	for row: Variant in rules["palette"]: pn[int((row as Dictionary)["cls"])] = String((row as Dictionary)["name"])
 	var rt: Array = [sw.icy_region(10, 10), sw.icy_region(50, 10), plain.icy_region(10, 10)]
-	_rows(res, [["T799 region test", rt, [true, false, false]], ["T799 icefield Shallows kIcy", [hit[0] > 0, hit[1]], [true, 0]],
-		["T799 outside Shallows k", [hit[3] > 0, hit[2]], [true, 0]],
-		["T799 snow zones clsNot", cn, [[8, 16, 17], [8, 16, 17], [8, 16, 17]]],
-		["T799 rules keep clsNot", zc.count([8, 16, 17]), 3], ["T799 icyRegionCat", rules["water"].get("icyRegionCat"), "icefield"],
-		["T799 class ids", [pn.get(8), pn.get(16), pn.get(17)], ["Snow", "Sea ice", "Glacier ice"]]])
+	MapTestFixtures.rows(res, [["icy: region test", rt, [true, false, false]],
+		["icy: icefield Shallows kIcy", [hit[0] > 0, hit[1]], [true, 0]],
+		["icy: outside Shallows k", [hit[3] > 0, hit[2]], [true, 0]],
+		["icy: snow zones clsNot", cn, [[8, 16, 17], [8, 16, 17], [8, 16, 17]]],
+		["icy: rules keep clsNot", zc.count([8, 16, 17]), 3], ["icy: icyRegionCat", rules["water"].get("icyRegionCat"), "icefield"],
+		["icy: class ids", [pn.get(8), pn.get(16), pn.get(17)], ["Snow", "Sea ice", "Glacier ice"]]])
 static func _gc(rules: Dictionary, n: int, lv: int, cells: Dictionary, rail: Dictionary) -> BakeGroundCover:
 	var bg: BakeGroundCover = BakeGroundCover.new(); bg._grid = _grid(rules, n, lv, cells)
 	for j: int in rail: bg._grid.rail[j] = int(rail[j])
@@ -328,10 +320,11 @@ static func _case_ground(res: Dictionary, rules: Dictionary) -> void:
 			mok[0] = mok[0] and c3.has(j) == (MapRng.hh(cx * 3 + 11, cz * 7 + 5) <= 0.35) and md.has(j) == base.has(j)
 			if md.has(j):
 				mok[0] = mok[0] and md[j][2] == "g/%s/%d/%d" % ["flowers" if fl else "grass", v, mi]
-				mok[0] = mok[0] and md[j][3] == (1 if fl else 0) and _near(md[j][4], gy); mok[1] += 1 if fl else 0
+				mok[0] = mok[0] and md[j][3] == (1 if fl else 0) \
+						and TestFixtures.near_rel(md[j][4], gy, 1e-6); mok[1] += 1 if fl else 0
 			if MapRng.hh(cx * 3 + 11, cz * 7 + 5) <= 0.8:
 				want += 1; ok = ok and base.has(j) and base[j][0] == v
-				ok = ok and _near(base[j][1], cx * 2 + 1 + (MapRng.hh(cx + 5, cz + 3) - 0.5) * 0.6)
+				ok = ok and TestFixtures.near_rel(base[j][1], cx * 2 + 1 + (MapRng.hh(cx + 5, cz + 3) - 0.5) * 0.6, 1e-6)
 	var p0: float = float((rules.get("gs_ice", {}) as Dictionary).get("p0", 0.03)); var iw: int = 0
 	for z: int in range(500, 600, 10):
 		for x: int in range(0, 600, 10):
@@ -345,13 +338,13 @@ static func _case_ground(res: Dictionary, rules: Dictionary) -> void:
 	for i: int in bi._grid.set.count():
 		var ty: int = int(bi._grid.set.model_of(i).get_slice("/", 1))
 		ty_ok = ty_ok and ty >= 0 and ty <= 6 and bi._grid.set.pos(i).z < MapConst.PAD_T
-	_rows(res, [["T13 kept count", base.size(), want], ["T13 v and ox", ok, true],
-		["T13 cell 4 4", base.has(68), MapRng.hh(23, 33) <= 0.8], ["T37 rail 2 neighbour", r2.has(kept[0]), false],
-		["T37 rail 1 neighbour", r2.has(kept[-1]), true], ["T14 land", bi._open(1, 1), false],
-		["T14 sea", bi._open(40, 40), true], ["T14 dense ice", ty_ok, true],
-		["T13 river mask 1 and 2 skipped", [nw, skip.get("water", 0)], [base.size() - 2, 2]],
-		["T13 forest and meadow", [mok[0], mok[1] > 0], [true, true]],
-		["T14 icy iff hh <= p", [_ice_n(rules, 20), iw > 0], [iw, true]], ["T14 non-icy sea", _ice_n(rules, 4), 0]])
+	MapTestFixtures.rows(res, [["ground scatter: kept count", base.size(), want], ["ground scatter: v and ox", ok, true],
+		["ground scatter: cell 4 4", base.has(68), MapRng.hh(23, 33) <= 0.8], ["ground scatter: rail 2 neighbour", r2.has(kept[0]), false],
+		["ground scatter: rail 1 neighbour", r2.has(kept[-1]), true], ["ground scatter: land", bi._open(1, 1), false],
+		["ground scatter: sea", bi._open(40, 40), true], ["ground scatter: dense ice", ty_ok, true],
+		["ground scatter: river mask 1 and 2 skipped", [nw, skip.get("water", 0)], [base.size() - 2, 2]],
+		["ground scatter: forest and meadow", [mok[0], mok[1] > 0], [true, true]],
+		["ground scatter: icy iff hh <= p", [_ice_n(rules, 20), iw > 0], [iw, true]], ["ground scatter: non-icy sea", _ice_n(rules, 4), 0]])
 static func _case_sort(res: Dictionary) -> void:
 	var ps: MapPlacementSet = MapPlacementSet.new(); var cp: int = MapConst.CHUNK_PX
 	for v: Vector2 in [Vector2(10, 10), Vector2(cp + 10, 10), Vector2(20, 10), Vector2(10, cp + 10), Vector2(cp + 20, 10)]:
@@ -363,11 +356,11 @@ static func _case_sort(res: Dictionary) -> void:
 		g.place(&"a", v.x, 0.5, v.y, -1)
 	g.set.sort_by_chunk()
 	for i: int in g.set.count(): xs.append([int(g.set.pos(i).x), g.set.chunk_of(i)])
-	_rows(res, [["T17 order", yaws, [0, 2, 1, 4, 3]], ["T17 ranges", [ps.range_of(Vector2i(0, 0)),
+	MapTestFixtures.rows(res, [["sort: order", yaws, [0, 2, 1, 4, 3]], ["sort: ranges", [ps.range_of(Vector2i(0, 0)),
 		ps.range_of(Vector2i(1, 0)), ps.range_of(Vector2i(0, 1))], [Vector2i(0, 2), Vector2i(2, 4), Vector2i(4, 5)]],
-		["T17 starts", ps.chunk_starts.size(), MapConst.CHUNKS_X * MapConst.CHUNKS_Y + 1],
-		["T17 chunk of px", one.chunk_of(0), 2 * MapConst.CHUNKS_X + 3],
-		["T17 place order", xs, [[10, 0], [30, 0], [300, 1], [310, 1], [20, MapConst.CHUNKS_X]]]])
+		["sort: starts", ps.chunk_starts.size(), MapConst.CHUNKS_X * MapConst.CHUNKS_Y + 1],
+		["sort: chunk of px", one.chunk_of(0), 2 * MapConst.CHUNKS_X + 3],
+		["sort: place order", xs, [[10, 0], [30, 0], [300, 1], [310, 1], [20, MapConst.CHUNKS_X]]]])
 static func _pond(cells: Dictionary = {}, wc: PackedByteArray = PackedByteArray()) -> ScatterPonds:
 	var p: ScatterPonds = ScatterPonds.new(); p.setup(_grid({}, 64, 6, cells), wc, {}); return p
 static func _cells(p: ScatterPonds) -> Array:
@@ -381,7 +374,8 @@ static func _at(p: ScatterPonds, model: String, want: Array) -> bool:
 		if p._grid.set.model_of(i) == model: got.append(Vector2(p._grid.set.pos(i).x, p._grid.set.pos(i).z))
 	var ok: bool = got.size() == want.size()
 	for i: int in mini(got.size(), want.size()):
-		var w: Vector2 = want[i] + Vector2(0, ScatterPonds.LILY_DZ); ok = ok and _near(got[i].x, w.x) and _near(got[i].y, w.y)
+		var w: Vector2 = want[i] + Vector2(0, ScatterPonds.LILY_DZ); ok = ok and TestFixtures.near_rel(got[i].x, w.x, 1e-6) \
+				and TestFixtures.near_rel(got[i].y, w.y, 1e-6)
 	return ok
 static func _lily(j: int) -> Vector2:
 	return Vector2((j & 63) * 2 + 1, (j >> 6) * 2 + 1)
@@ -409,17 +403,18 @@ static func _case_ponds(res: Dictionary) -> void:
 	for x: int in [40, 88, 60]:
 		var pk: ScatterPonds = _pond({}, _wc_img(5, 14))
 		keys.append(pk._grid.pond[pk._grid.j_at(x, 64)] if pk.carve(x, 64, true, 0) else -1)
-	_rows(res, [["T19 carve", ok, [true, true, true]], ["T19 cells", _cells(pw), c9], ["T19 key", pw._grid.pond[2080], 2],
-		["T20 lilies", _at(pw, "w_lily", [Vector2(67, 65), Vector2(67, 65)]), true],
-		["T20 y", _near(pw._grid.set.pos(0).y, ly), true], ["T20 lily scale", lsc, [1.0, 1.0]],
-		["T21 wet reeds", _at(pw, "f_reeds", [Vector2(58, 65), Vector2(65, 74), Vector2(65, 57)]), true],
-		["T21 mud", [_cells(pm), pm._grid.pond[2080], _at(pm, "w_lily", [])], [c9, 1, true]],
-		["T21 mud reeds", _at(pm, "f_reeds", [Vector2(58, 65)]), true],
-		["T22 cells", [cb.size(), cb[0] if cb.size() > 0 else -1, cb[-1] if cb.size() > 0 else -1], [33, 2258, 2708]],
-		["T22 lilies", _at(pb, "w_lily", [_lily(2385), _lily(2325), _lily(2323)]), true],
-		["T22 reeds", _at(pb, "f_reeds", [Vector2(39, 67), Vector2(30, 76), Vector2(51, 81)]), true],
-		["T23 rejections", rej, true], ["T23 occupied ring", [pe.carve(64, 64, true, 0), _cells(pe).size()], [true, 9]],
-		["T25 BFS", bfs, true], ["T25 keys", keys, [9, 13, 9]]])
+	MapTestFixtures.rows(res, [["wet pond: carve", ok, [true, true, true]], ["wet pond: cells", _cells(pw), c9],
+		["wet pond: key", pw._grid.pond[2080], 2],
+		["wet pond: lilies", _at(pw, "w_lily", [Vector2(67, 65), Vector2(67, 65)]), true],
+		["wet pond: lily y", TestFixtures.near_rel(pw._grid.set.pos(0).y, ly, 1e-6), true], ["wet pond: lily scale", lsc, [1.0, 1.0]],
+		["wet pond: reeds", _at(pw, "f_reeds", [Vector2(58, 65), Vector2(65, 74), Vector2(65, 57)]), true],
+		["mud pond: cells and no lilies", [_cells(pm), pm._grid.pond[2080], _at(pm, "w_lily", [])], [c9, 1, true]],
+		["mud pond: reeds", _at(pm, "f_reeds", [Vector2(58, 65)]), true],
+		["pond at 41,77: cells", [cb.size(), cb[0] if cb.size() > 0 else -1, cb[-1] if cb.size() > 0 else -1], [33, 2258, 2708]],
+		["pond at 41,77: lilies", _at(pb, "w_lily", [_lily(2385), _lily(2325), _lily(2323)]), true],
+		["pond at 41,77: reeds", _at(pb, "f_reeds", [Vector2(39, 67), Vector2(30, 76), Vector2(51, 81)]), true],
+		["pond carve: rejections leave the grid unchanged", rej, true], ["pond carve: occupied ring", [pe.carve(64, 64, true, 0), _cells(pe).size()], [true, 9]],
+		["pond keys: water class BFS", bfs, true], ["pond keys: keys", keys, [9, 13, 9]]])
 static func _wc_img(a: int, i_b: int) -> PackedByteArray:
 	var d: PackedByteArray = _r8(128, 128, 255).get_data(); d[4 * 128 + 4] = a
 	if i_b >= 0: d[4 * 128 + i_b * 8 + 4] = 9
@@ -434,7 +429,7 @@ static func _case_pond_bake(res: Dictionary) -> void:
 	var img: Image = pk["image"]; var hex0: Dictionary = (p2["table"]["hex"] as Dictionary).duplicate()
 	var spare: Array = range(BakePalette.EMPTY_INDEX).filter(func(i: int) -> bool: return hex0.find_key(i) == null)
 	var lk: int = 4 + int(hex0.get("#40808c", 0)) - BakePalette.WATER_BASE
-	TestFixtures.check(res, "T28 lake hex", hex0.has("#40808c"), "palette has no #40808c")
+	TestFixtures.check(res, "pond palette: lake hex", hex0.has("#40808c"), "palette has no #40808c")
 	var ov: Array = [BakePalette.pond_slots(img, pk["table"], [1, 2, lk]), BakePalette.pond_slots(p2["image"], p2["table"],
 		[1, 2, 17])]
 	var pond: Dictionary = pk["table"]["pond"]; var s2: Dictionary = p2["table"]["pond"]; var lv: Image = _r8(33, 33, 6)
@@ -456,22 +451,23 @@ static func _case_pond_bake(res: Dictionary) -> void:
 	var c3: Ctx = Ctx.new(); c3.put_value("pond_keys", range(1, 256)); var ok3: bool = BakePalette.new().run(c3)
 	var mud: int = maxi(0, 255 - (spare.size() >> 1))
 	var t3: Dictionary = c3.get_value("palette_table") if ok3 else {"pond": {}}
-	_rows(res, [["T24 lake", [_rgb(img, maxi(0, pl[0])), _rgb(img, maxi(0, pl[1])), pl[0] >= 0],
+	MapTestFixtures.rows(res, [["pond palette: lake", [_rgb(img, maxi(0, pl[0])), _rgb(img, maxi(0, pl[1])), pl[0] >= 0],
 			[[51, 102, 112], [46, 92, 101], true]],
-		["T24 d", [_rgb(img, pond["2"][0]), _rgb(img, pond["2"][1])], [[48, 80, 96], [43, 72, 86]]],
-		["T24 mud", [_rgb(img, pond["1"][0]), _rgb(img, pond["1"][1])], [[86, 62, 40], [70, 50, 32]]],
-		["T24 blocks", [cb[0][32 * 33 + 31], cb[0][31 * 33 + 32], cb[0][5]], [pl[0], pond["2"][0], pond["1"][1]]],
-		["T28 slots", s2["1"] + s2["2"] + s2["17"], spare.slice(0, 6)], ["T28 hex", p2["table"]["hex"] == hex0, true],
-		["T28 overflow", [ov, c3.lines.has("BakePalette: 255 pond keys, %d on mud slots" % mud)], [[0, 0], true]],
-		["T28 tail on mud", t3["pond"].get("255", []), t3["pond"].get("1", [0])], ["T26 greedy", ql, [6, 134, 6]],
-		["T26 y", _near(MapSpace.level_to_y(134), MapSpace.level_to_y(6) - 1.976471, 1e-6), true],
-		["T26 sides", [faces.size(), faces.has([0, 3, 6]), faces.has([3, 2, 6])], [2, true, true]],
-		["T27 pond height", _near(MapSpace.level_height(134), MapSpace.level_height(6) - 0.3 * MapConst.TERRACE), true],
-		["T27 level 6", _near(MapSpace.level_height(6), 11.0 * MapConst.TERRACE), true],
-		["T30 colour", cb[1] == cb[2], true], ["T30 palette", pal0, true],
-		["T30 greedy", BakeTerrainGreedy.merge_chunk(l4, n4, Vector2i.ZERO) == BakeTerrainGreedy.merge_chunk(l4, n4,
+		["pond palette: d", [_rgb(img, pond["2"][0]), _rgb(img, pond["2"][1])], [[48, 80, 96], [43, 72, 86]]],
+		["pond palette: mud", [_rgb(img, pond["1"][0]), _rgb(img, pond["1"][1])], [[86, 62, 40], [70, 50, 32]]],
+		["pond palette: blocks", [cb[0][32 * 33 + 31], cb[0][31 * 33 + 32], cb[0][5]], [pl[0], pond["2"][0], pond["1"][1]]],
+		["pond slots: slots", s2["1"] + s2["2"] + s2["17"], spare.slice(0, 6)], ["pond slots: hex", p2["table"]["hex"] == hex0, true],
+		["pond slots: overflow", [ov, c3.lines.has("BakePalette: 255 pond keys, %d on mud slots" % mud)], [[0, 0], true]],
+		["pond slots: tail on mud", t3["pond"].get("255", []), t3["pond"].get("1", [0])], ["pond mask merge: greedy", ql, [6, 134, 6]],
+		["pond mask merge: y", TestFixtures.near_rel(MapSpace.level_to_y(134), MapSpace.level_to_y(6) - 1.976471, 1e-6), true],
+		["pond mask merge: sides", [faces.size(), faces.has([0, 3, 6]), faces.has([3, 2, 6])], [2, true, true]],
+		["pond level: pond height",
+		TestFixtures.near_rel(MapSpace.level_height(134), MapSpace.level_height(6) - 0.3 * MapConst.TERRACE, 1e-6), true],
+		["pond level: level 6", TestFixtures.near_rel(MapSpace.level_height(6), 11.0 * MapConst.TERRACE, 1e-6), true],
+		["no pond mask: colour", cb[1] == cb[2], true], ["no pond mask: palette", pal0, true],
+		["no pond mask: greedy", BakeTerrainGreedy.merge_chunk(l4, n4, Vector2i.ZERO) == BakeTerrainGreedy.merge_chunk(l4, n4,
 			Vector2i.ZERO, null, n4), true],
-		["T30 sides", BakeTerrainSides.sides_chunk(l4, n4, n4, Vector2i.ZERO) == BakeTerrainSides.sides_chunk(l4, n4, n4,
+		["no pond mask: sides", BakeTerrainSides.sides_chunk(l4, n4, n4, Vector2i.ZERO) == BakeTerrainSides.sides_chunk(l4, n4, n4,
 			Vector2i.ZERO, n4), true]])
 static func _case_runner(res: Dictionary) -> void:
 	var steps: Array[MapBakeStep] = MapBakeRunner.load_steps()
@@ -491,11 +487,16 @@ static func _case_runner(res: Dictionary) -> void:
 			["BakeBridges", "BakeSettlementLayout"], ["RouteGrid", "RouteTrace"], ["RouteTrace", "RouteBuild"],
 			["RouteRamp", "BakeTerrainGreedy"], ["RoutePaint", "BakeCellColor"], ["RouteScatter", "BakeScatter"],
 			["RailGrade", "RailCutFill"], ["RailCutFill", "BakeRailMask"], ["RailCutFill", "BakeSettlementLayout"],
-			["BakeStations", "RouteBuild"], ["BakeRailMerge", "BakeBudgetCheck"], ["BakeRouteMerge", "BakeBudgetCheck"]]:
+			["BakeStations", "RouteBuild"], ["BakeRailMerge", "BakeBudgetCheck"], ["BakeRouteMerge", "BakeBudgetCheck"],
+			["BakePalisades", "BakeWalls"], ["BakeWalls", "BakeScatter"], ["BakeWalls", "BakeGroundCover"],
+			["BakeWalls", "BakeStructureMerge"], ["BakePalisades", "BakeStructureMerge"], ["BakeStructureMerge", "BakeBudgetCheck"],
+			["BakeBridges", "BakeFires"], ["BakeWalls", "BakeFires"], ["BakeFires", "BakeLightMap"],
+			["RoutePaint", "BakeWildMask"], ["BakeKits", "BakeVehicleKits"], ["RouteBuild", "BakeVehicleZones"],
+			["BakeVehicleZones", "BakeVehicleRoutes"]]:
 		var a: int = names.find(pair[0])
 		before = before and ((a >= 0 and a < names.find(pair[1])) or (a < 0 and pair[0] == "BakeChunkMerge"))
-	_rows(res, [["T29 no cycle", ordered.size(), steps.size()], ["T29 order", before, true],
-		["T29 pinned stage 3+", pin3, ["BakeKits"] if ResourceLoader.exists(KITS) else []]])
+	MapTestFixtures.rows(res, [["runner: no cycle", ordered.size(), steps.size()], ["runner: order", before, true],
+		["runner: pinned stage 3+", pin3, ["BakeKits"] if ResourceLoader.exists(KITS) else []]])
 static func _rail(base: int, lv: Dictionary, sea: Dictionary, line: Array) -> Array:
 	var lr: Callable = RailAlign._level_reader(_r8(32, 32, base, lv).get_data(), _r8(32, 32, 0, sea).get_data(),
 		_r8(32, 32, 0).get_data(), 32, 32)
@@ -525,13 +526,13 @@ static func _case_rail(res: Dictionary) -> void:
 	var taper: bool = true
 	for f: Array in [flat, hl, wt]:
 		var off: PackedFloat32Array = f[0]; taper = taper and off.size() > 1 and off[0] == 0.0 and off[-1] == 0.0
-	_rows(res, [["T31 off", flat[2].x, 0.0], ["T31 hard cells", got2, want2],
-		["T31 counts", [flat[1].count(1), flat[1].count(0)], [256, 1024 - 329]],
-		["T32 point", [dot.get_data().count(2), dot.get_data().count(1), dot.get_pixel(15, 15).r8], [13, 136, 2]],
-		["T33 samples", hok, true], ["T33 peak", [absf(hl[2].x - 2.313) <= 0.01, int(hl[2].y)], [true, 23]],
-		["T33 mask", [hl[1].count(2), hl[1].count(1)], [135, 331]],
-		["T34 water", absf(wt[2].x - 0.982) <= 0.001, true], ["T35 taper", taper, true]])
-#Sunken ruins (card 798): BakeSunken.sink_ruins on 64 x 64 blocks; region x < 96 px, a land strip, a river, occupied rows.
+	MapTestFixtures.rows(res, [["rail: off", flat[2].x, 0.0], ["rail: hard cells", got2, want2],
+		["rail: counts", [flat[1].count(1), flat[1].count(0)], [256, 1024 - 329]],
+		["rail: point", [dot.get_data().count(2), dot.get_data().count(1), dot.get_pixel(15, 15).r8], [13, 136, 2]],
+		["rail: samples", hok, true], ["rail: peak", [absf(hl[2].x - 2.313) <= 0.01, int(hl[2].y)], [true, 23]],
+		["rail: mask", [hl[1].count(2), hl[1].count(1)], [135, 331]],
+		["rail: water", absf(wt[2].x - 0.982) <= 0.001, true], ["rail: taper", taper, true]])
+#Sunken ruins: BakeSunken.sink_ruins on 64 x 64 blocks; region x < 96 px, a land strip, a river, occupied rows.
 static func _case_sunken(res: Dictionary, rules: Dictionary, d2: Dictionary) -> void:
 	var lv: Dictionary = {}; var occ0: Dictionary = {}; var rv: Dictionary = {}
 	for j: int in 64 * 64:
@@ -569,51 +570,30 @@ static func _case_sunken(res: Dictionary, rules: Dictionary, d2: Dictionary) -> 
 				best = minf(best, sqrt(dx * dx + dz * dz))
 		ring_ok = ring_ok and best <= 2 + 1.5 + 0.8
 	var sk_real: Dictionary = d2.get("SUNKEN", {})
-	print("sunken synthetic: %d ruins, %d ring px, %d occ cells" % [out["ruins"], out["ring"], oc.count(3)])
-	_rows(res, [["SK1 ruins placed", int(out["ruins"]) > 0, true], ["SK1 count = placements", placed.count(), out["ruins"]],
-		["SK2 open sea only, never land, river or occupied", cells_ok, true], ["SK2 centre in region, posed id", in_reg, true],
-		["SK3 sink in range", sink_ok, true], ["SK3 base below the water plane", y_ok, true], ["SK3 tag zero", tags, true],
-		["SK3 tag zero keeps the block nation", [BakeChunkMerge.tag_nation_byte(0, 5), BakeChunkMerge.tag_nation_byte(0, 133)],
+	MapTestFixtures.rows(res, [["ruins placed", int(out["ruins"]) > 0, true],
+		["count = placements", placed.count(), out["ruins"]],
+		["open sea only, never land, river or occupied", cells_ok, true], ["centre in region, posed id", in_reg, true],
+		["sink in range", sink_ok, true], ["base below the water plane", y_ok, true], ["tag zero", tags, true],
+		["tag zero keeps the block nation", [BakeChunkMerge.tag_nation_byte(0, 5), BakeChunkMerge.tag_nation_byte(0, 133)],
 			[5, 133]],
-		["SK4 ring within pad, shallows class keeps tone", ring_ok, true], ["SK4 ring count", painted, out["ring"]],
-		["SK5 SUNKEN key", [sk_real.get("region"), sk_real.get("shallows"), (sk_real.get("k", []) as Array).size()],
+		["ring within pad, shallows class keeps tone", ring_ok, true], ["ring count", painted, out["ring"]],
+		["SUNKEN key", [sk_real.get("region"), sk_real.get("shallows"), (sk_real.get("k", []) as Array).size()],
 			["Chwahwr", "Violet shallows", 34]],
-		["SK5 shallows map", BakeSunken.shallows_map(MapBakeContext.new().get_value(BakePalette.WATER_KEY)),
+		["shallows map", BakeSunken.shallows_map(MapBakeContext.new().get_value(BakePalette.WATER_KEY)),
 			{0: 2, 1: 2, 7: 13, 10: 13, 8: 14, 11: 14, 9: 15, 12: 15}]])
 	_case_sunken_order(res)
 static func _case_sunken_order(res: Dictionary) -> void:
 	var ordered: Array[MapBakeStep] = MapBakeRunner.new().order(MapBakeRunner.load_steps())
 	var names: Array = ordered.map(func(s: MapBakeStep) -> String: return String(s.step_name))
-	print("runner order: " + ", ".join(PackedStringArray(names)))
 	var a: int = names.find("BakeSunken")
-	_rows(res, [["SK6 BakeSunken before BakeScatter and BakeCellColor",
+	MapTestFixtures.rows(res, [["BakeSunken before BakeScatter and BakeCellColor",
 		a >= 0 and a < names.find("BakeScatter") and a < names.find("BakeCellColor"), true],
-		["SK6 BakeSunken after BakeRegionIds and BakeSettlementLayout",
+		["BakeSunken after BakeRegionIds and BakeSettlementLayout",
 			a > names.find("BakeRegionIds") and a > names.find("BakeSettlementLayout"), true],
-		["SK6 BakeSunken before BakeGroundCover", a < names.find("BakeGroundCover"), true]])
-	var b: String = MapData.BAKED_DIR; var posed: int = 0; var kits: int = 0
-	var fp: String = b + "place_foliage.res"
-	var fs: MapPlacementSet = load(fp) as MapPlacementSet if ResourceLoader.exists(fp) else null
-	if fs != null:
-		for i: int in fs.count(): posed += 1 if fs.model_of(i).contains(PixelKitRuins.POSE_SEP) else 0
-	for f: String in DirAccess.get_files_at(b + "kits"):
-		kits += 1 if f.contains(PixelKitRuins.POSE_SEP) and f.ends_with(".res") else 0
-	print("sunken baked (waits on the rebake): %d posed placements in place_foliage, %d posed kit files" % [posed, kits])
-	var rg: Variant = JSON.parse_string(FileAccess.get_file_as_string(b + "regions.json")) \
-		if FileAccess.file_exists(b + "regions.json") else null
-	var rid_img: Image = load(b + "region_id.res") as Image if ResourceLoader.exists(b + "region_id.res") else null
-	var nat: Image = load(b + "block_nation.res") as Image if ResourceLoader.exists(b + "block_nation.res") else null
-	var lvl: Image = load(b + "block_level.res") as Image if ResourceLoader.exists(b + "block_level.res") else null
-	if not (rg is Dictionary) or rid_img == null or nat == null or lvl == null:
-		print("sunken tag check: baked region_id, regions, block_nation or block_level missing")
+		["BakeSunken before BakeGroundCover", a < names.find("BakeGroundCover"), true]])
+	var rg: Variant = MapTestFixtures.json(MapData.BAKED_DIR + "regions.json")
+	if not (rg is Dictionary):
+		print("SKIP Chwahwr found in baked regions | regions.json not baked")
 		return
 	var rid: int = BakeSunken.region_id(rg, "Chwahwr")
-	var ri: PackedByteArray = rid_img.get_data(); var nb: PackedByteArray = nat.get_data()
-	var lb: PackedByteArray = lvl.get_data()
-	var hist: Dictionary = {}
-	for j: int in ri.size():
-		if ri[j] == rid and lb[j] == MapConst.LEVEL_SEA:
-			var n: int = nb[j] & MapData.NATION_MASK
-			hist[n] = int(hist.get(n, 0)) + 1
-	print("sunken tag: KIND none (foliage layer, tag zero); Chwahwr id %d sea block nations %s" % [rid, hist])
-	_rows(res, [["SK3 Chwahwr found in baked regions", rid > 0, true]])
+	MapTestFixtures.rows(res, [["Chwahwr found in baked regions", rid > 0, true]])

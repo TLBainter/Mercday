@@ -3,7 +3,7 @@ extends Node
 #Nine companies with a deterministic price history, holdings, buy and sell, quarterly dividends,
 #the price reaction to contract results and the stockMove notifications. No screen is built here;
 #the Invest tab renders this data.
-#PLACEHOLDER: the whole market model, both its data and its formulas.
+#The whole market model, both its data and its formulas, is untuned.
 
 signal changed
 
@@ -49,12 +49,12 @@ const RNG_SEED_BASE: int = 17
 #Company defs are authored in TSVs/Companies.tsv; company k belongs to lender k + 1 ("Lender N").
 const COMPANIES_TSV: String = "res://TSVs/Companies.tsv"
 
-#PLACEHOLDER: the contracts each company has taken and failed, [taken, failed] by k.
+#Sample counts of the contracts each company has taken and failed, [taken, failed] by k.
 const COMPANY_STATS: Array[Array] = [
 	[0, 0], [0, 0], [6, 1], [5, 1], [4, 0], [7, 2], [0, 0], [0, 0], [0, 0],
 ]
 
-#PLACEHOLDER: the sample contract events, three of your guild and one rival, kept as an offset
+#The sample contract events, three of the player's guild and one rival, kept as an offset
 #from today so they always land near the end of the history however far `today` has moved.
 const SAMPLE_EVENTS: Array[Dictionary] = [
 	{"company": 2, "offset": 0, "win": true, "label": "Contract 12 Name - Success (your guild)", "diff": 1.6},
@@ -200,9 +200,7 @@ func last_accepted(k: int) -> Dictionary:
 			best_status = st
 	if best == null:
 		return {}
-	var best_name: String = best.name if best.name != "" else "Contract %d Name" % \
-		(best.entry_id + 1)
-	return {"name": best_name, "status": best_status,
+	return {"name": _contract_name(best.entry_id, best.name), "status": best_status,
 		"color": _accepted_color(best_status), "entry_id": best.entry_id}
 
 
@@ -283,8 +281,8 @@ func sell_value(k: int, qty: int) -> int:
 
 
 #What a trade of qty shares moves in notes: the proceeds for a sell, the cost for a buy.
-func trade_total(k: int, side: StringName, qty: int) -> int:
-	if side == InvestTradePanel.SIDE_SELL:
+func trade_total(k: int, sell: bool, qty: int) -> int:
+	if sell:
 		return sell_value(k, qty)
 	return buy_cost(k, qty)
 
@@ -422,14 +420,9 @@ func contract_result(entry_id: int, win: bool, difficulty: float) -> void:
 	c.history[last] = c.history[last] * exp(j)
 	c.lf += j * FAIR_JUMP_SHARE
 	var result: ContractResultData = GameState.result_of(entry_id)
-	var title: String = "Contract %d Name" % (entry_id + 1)
-	if result != null and result.name != "":
-		title = result.name
-	c.events.append({
-		"day": _today, "kind": "contract", "win": win,
-		"label": "%s - %s (your guild)" % [title, "Success" if win else "Failed"],
-		"pct": j * 100.0,
-	})
+	var title: String = _contract_name(entry_id, result.name if result != null else "")
+	c.events.append(_event(_today, "contract", win,
+		"%s - %s (your guild)" % [title, "Success" if win else "Failed"], j * 100.0))
 	check(k)
 	changed.emit()
 
@@ -500,6 +493,16 @@ func _index_of_day(day: int) -> int:
 	return maxi(0, mini(HISTORY_DAYS - 1, day - _today + HISTORY_DAYS - 1))
 
 
+#One row of a company's event log.
+static func _event(day: int, kind: String, win: bool, label: String, pct: float) -> Dictionary:
+	return {"day": day, "kind": kind, "win": win, "label": label, "pct": pct}
+
+
+#A contract's own name, or the numbered stand-in when it has none.
+static func _contract_name(entry_id: int, given: String) -> String:
+	return given if given != "" else "Contract %d Name" % (entry_id + 1)
+
+
 static func _season_cap(season: String) -> String:
 	if season == "":
 		return season
@@ -523,11 +526,9 @@ func _step_price(c: StockCompany, rng: StockRng, day: int, lp: float, jump: floa
 	if is_div_day(day):
 		jump -= c.yld * DIV_SHARE_OF_YIELD
 		c.lf -= c.yld * DIV_SHARE_OF_YIELD
-		c.events.append({
-			"day": day, "kind": "div", "win": false,
-			"label": "Dividend paid (%.2f%% of price)" % (c.yld * DIV_SHARE_OF_YIELD * 100.0),
-			"pct": -(c.yld * DIV_SHARE_OF_YIELD * 100.0),
-		})
+		c.events.append(_event(day, "div", false,
+			"Dividend paid (%.2f%% of price)" % (c.yld * DIV_SHARE_OF_YIELD * 100.0),
+			-(c.yld * DIV_SHARE_OF_YIELD * 100.0)))
 	var g: float = rng.gauss()
 	c.lf += c.drift
 	return lp + (c.drift + c.vol * g - MEAN_REVERT * (lp - c.lf) + jump)
@@ -584,10 +585,7 @@ func _build_company(k: int, today: int) -> StockCompany:
 			var j: float = _jump_of(bool(e["win"]), float(e["diff"]))
 			jump = j
 			c.lf += j * FAIR_JUMP_SHARE
-			c.events.append({
-				"day": d, "kind": "contract", "win": bool(e["win"]),
-				"label": String(e["label"]), "pct": j * 100.0,
-			})
+			c.events.append(_event(d, "contract", bool(e["win"]), String(e["label"]), j * 100.0))
 		c.lp = _step_price(c, rng, d, c.lp, jump)
 		raw.append(maxf(PRICE_FLOOR, exp(c.lp)))
 

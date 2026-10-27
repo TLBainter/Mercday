@@ -7,8 +7,6 @@ class_name BakeRouteMerge extends MapBakeStep
 const STAGE := 5
 
 func _init() -> void:
-	step_name = &"BakeRouteMerge"
-	stage = STAGE
 	inputs = PackedStringArray(["place_trail", "place_bridge", "kits/*", "bridges/*", "block_nation"])
 	outputs = PackedStringArray(["props/routes/*", "props/routes/index"])
 	run_last = true
@@ -32,22 +30,12 @@ func run(ctx: MapBakeContext) -> bool:
 	for m: String in work.models:
 		kits[m] = BakeChunkMerge._load((bdir if m.begins_with("ub_") else kdir) + m + ".res") as ArrayMesh
 		if kits[m] == null: return ctx.fail("BakeRouteMerge: mesh %s missing" % m)
-	var dir: String = ctx.path_of("props/%s/*" % MapConst.ROUTE_LAYER).trim_suffix("/*") + "/"
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
-	var idx: MapChunkIndex = MapChunkIndex.new()
-	idx.layer = MapConst.ROUTE_LAYER
+	var dir: String = BakeChunkMerge.layer_dir(ctx, MapConst.ROUTE_LAYER)
+	var idx: MapChunkIndex = BakeChunkMerge.new_index(MapConst.ROUTE_LAYER)
 	var st: PackedInt32Array = PackedInt32Array([0, 0, 0])
 	for c: Vector2i in BakeChunkMerge._chunks(work):
 		var mesh: ArrayMesh = BakeChunkMerge.merge(work, c, kits, nation, true, MapConst.STRUCT_CHUNK_VERTS)
 		if mesh == null: return ctx.fail("BakeRouteMerge: chunk %02d_%02d did not merge" % [c.x, c.y])
-		var sv: PackedInt32Array = PackedInt32Array()
-		var n: int = 0
-		for s: int in mesh.get_surface_count():
-			sv.append(mesh.surface_get_array_len(s))
-			n += sv[s]
-			st[2] = maxi(st[2], sv[s])
-		st[0] += n
-		st[1] += sv.size()
-		if not sv.is_empty() and not BakeChunkMerge._save(ctx, idx, dir, c, mesh, mesh.get_aabb(), n, sv): return false
+		if not BakeChunkMerge.save_mesh(ctx, idx, dir, c, mesh, st): return false
 	ctx.log("merge routes chunks %d verts %d surfaces %d max_surface %d" % [idx.coords.size(), st[0], st[1], st[2]])
 	return BakeChunkMerge._finish(ctx, idx, dir) and not ctx.failed

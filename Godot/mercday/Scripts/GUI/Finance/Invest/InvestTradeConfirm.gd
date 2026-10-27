@@ -47,7 +47,7 @@ func title_color() -> Color:
 
 
 func total_notes() -> int:
-	return StockMarket.trade_total(company_id, _side, _qty)
+	return StockMarket.trade_total(company_id, _side == InvestTradePanel.SIDE_SELL, _qty)
 
 
 func row_texts() -> PackedStringArray:
@@ -93,9 +93,7 @@ func _fill() -> void:
 	title = String(StockMarket.company(company_id).get("name", ""))
 	title_label.add_theme_color_override("font_color", tint)
 	_set_row(0, "Shares", InvestText.notes_text(_qty), InvestText.CREAM)
-	_set_row(1, "Price / Share", InvestText.price_text(StockMarket.price(company_id)),
-		InvestText.CREAM)
-	_set_row(2, "Platform Fee", "-%d" % StockMarket.TRADE_FEE, InvestText.RED)
+	InvestText.fill_price_rows(_row(1), _row(2), company_id)
 	if sell:
 		_set_row(3, "You Receive", "+%s notes" % InvestText.notes_text(total_notes()),
 			InvestText.GREEN)
@@ -103,14 +101,12 @@ func _fill() -> void:
 		_set_row(3, "You Pay", "-%s notes" % InvestText.notes_text(total_notes()),
 			InvestText.RED)
 	(confirm_button as InvestBevelButton).caption = "Confirm"
-	confirm_button.fill = tint
-	confirm_button.hi = InvestText.RED_HI if sell else InvestText.GREEN_HI
-	confirm_button.lo = InvestText.RED_LO if sell else InvestText.GREEN_LO
-	confirm_button.hover_fill = tint
+	InvestText.paint_side(confirm_button, not sell)
 
 
 func _set_row(i: int, label_text: String, value: String, tint: Color) -> void:
-	var row: ValueRow = lines.get_child(i).get_node("Row") as ValueRow
-	row.caption = label_text
-	row.value_text = value
-	row.value_color = tint
+	InvestText.set_row(_row(i), label_text, value, tint)
+
+
+func _row(i: int) -> ValueRow:
+	return lines.get_child(i).get_node("Row") as ValueRow

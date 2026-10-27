@@ -178,7 +178,10 @@ static func get_two_handed_damage_bonus(merc: MercenaryData, is_thrown: bool = f
 static func get_effective_melee_range(merc: MercenaryData) -> int:
 	if not merc.equipped_weapon:
 		return 1
-	var base: int = merc.equipped_weapon.melee_range + sum_passive_int(merc, "weapon_stat:melee_range:")
+	var weapon_range: int = merc.equipped_weapon.melee_range
+	if has_extend(merc, merc.equipped_weapon):
+		weapon_range = maxi(weapon_range, 2)
+	var base: int = weapon_range + sum_passive_int(merc, "weapon_stat:melee_range:")
 	var temp_bonus: int = merc.active_states.get("weapon_stat_melee_range_bonus", 0)
 	return base + temp_bonus
 
@@ -359,8 +362,7 @@ static func perk_throw_bonus(attacker: MercenaryData) -> int:
 static func _ep_gated_passive(attacker: MercenaryData, flag: String, token: String) -> bool:
 	if attacker.active_states.has(flag) or not has_weapon_passive(attacker, token):
 		return false
-	var cost := CombatApplicator.state_ep_cost(attacker, 1, "reaction", 0)
-	return cost > 0 and ExcessPool.available_ep(attacker) >= cost
+	return CombatApplicator.payable_ep_cost(attacker, 1, "reaction") > 0
 
 
 #A Protean weapon can change grip mid-fight: the misc property or the Multigrip passive.

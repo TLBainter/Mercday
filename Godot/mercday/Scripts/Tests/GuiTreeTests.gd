@@ -56,10 +56,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 
 
@@ -97,16 +94,16 @@ static func _set_day(month: int, day: int) -> void:
 	CampaignClock.minutes = start + (day - 1) * CampaignClock.MINUTES_PER_DAY
 
 
-#The small guild the money cases price against: 3 mercs, 4 listed contracts, the 22nd of Daith and the fallback income.
+#The small guild the money cases price against: 3 mercs, 4 listed contracts, the 22nd of Daith and the funded income.
 static func _small_guild() -> void:
 	_set_crew(CREW)
 	_set_board(BOARD)
 	_set_day(SHORT_MONTH, DAY)
 	GameState.bank_notes = RICH
-	TestFixtures.fund_budget(SubscriptionManager.BUDGET_FALLBACK)
+	TestFixtures.fund_budget(GuiFixtures.BUDGET)
 
 
-#Case 1: one cell per upgrade, the cell to pixel step and the world every block stands on.
+#One cell per upgrade, the cell to pixel step and the world every block stands on.
 static func _case_places(res: Dictionary) -> void:
 	var missing: Array[String] = []
 	for id: String in UpgradeDefs.ORDER:
@@ -161,7 +158,7 @@ static func _case_places(res: Dictionary) -> void:
 		TestFixtures.detail(outside, TreeLayout.PLACE.size(), "modules"))
 
 
-#Case 2: the eight category boxes, the branch each upgrade counts towards and the box it bills to.
+#The eight category boxes, the branch each upgrade counts towards and the box it bills to.
 static func _case_categories(res: Dictionary) -> void:
 	var cats: Array[String] = TreeLayout.cat_ids()
 	TestFixtures.check(res, "the tree carries eight category boxes", cats.size() == 8,
@@ -191,8 +188,7 @@ static func _case_categories(res: Dictionary) -> void:
 		TreeLayout.cat_label("metricsCat") == TreeLayout.cat_label("insights")
 			and TreeLayout.cat_label("insights") != "insights",
 		"label %s" % [TreeLayout.cat_label("metricsCat")])
-	#PROTO 107, 108 and 112 of the Subscription Viewer: the branch name reads blue at 11 px in the
-	#regular face and the total cream at 12 px in the bold one.
+	#The branch name reads blue at 11 px in the regular face and the total cream at 12 px in the bold one.
 	TestFixtures.check(res, "a branch box wears the label colours, faces and sizes of the sheet",
 		CategoryBox.NAME_COLOR.is_equal_approx(GuiColors.SKY)
 			and CategoryBox.TOTAL_COLOR.is_equal_approx(GuiColors.CREAM)
@@ -207,9 +203,9 @@ static func _case_categories(res: Dictionary) -> void:
 		var boxes: int = 0
 		var bills: int = 0
 		for cat: String in cats:
-			if TreeLayout.in_cat(id, cat):
+			if TreeProgress.in_cat(id, cat):
 				boxes += 1
-			if TreeLayout.bill_cat(id) == cat:
+			if TreeProgress.bill_cat(id) == cat:
 				bills += 1
 		if boxes == 0:
 			homeless.append(id)
@@ -223,39 +219,39 @@ static func _case_categories(res: Dictionary) -> void:
 	var wrong: Array[String] = []
 	for cat: String in cats:
 		var total: int = 0
-		for id: String in TreeLayout.cat_members(cat):
+		for id: String in TreeProgress.cat_members(cat):
 			total += UpgradeDefs.tier_count(id)
-		var counts: Vector2i = TreeLayout.category_counts(cat, full)
+		var counts: Vector2i = TreeProgress.category_counts(cat, full)
 		if counts.y != total or counts.x != total:
 			wrong.append(cat)
 	TestFixtures.check(res, "a box counts every tier of its branch", wrong.is_empty(),
 		TestFixtures.detail(wrong, cats.size(), "boxes"))
-	var empty: Vector2i = TreeLayout.category_counts("limits", {})
+	var empty: Vector2i = TreeProgress.category_counts("limits", {})
 	TestFixtures.check(res, "an untouched branch owns nothing and is not finished",
-		empty.x == 0 and empty.y > 0 and not TreeLayout.category_done("limits", {})
-			and is_zero_approx(TreeLayout.category_progress("limits", {})),
+		empty.x == 0 and empty.y > 0 and not TreeProgress.category_done("limits", {})
+			and is_zero_approx(TreeProgress.category_progress("limits", {})),
 		"counts %s" % [empty])
 	TestFixtures.check(res, "a finished branch reads full",
-		TreeLayout.category_done("limits", full)
-			and is_equal_approx(TreeLayout.category_progress("limits", full), 1.0),
-		"progress %.2f" % [TreeLayout.category_progress("limits", full)])
+		TreeProgress.category_done("limits", full)
+			and is_equal_approx(TreeProgress.category_progress("limits", full), 1.0),
+		"progress %.2f" % [TreeProgress.category_progress("limits", full)])
 	var fees: int = 0
 	for cat: String in cats:
-		fees += TreeLayout.category_fee(cat, full)
+		fees += TreeProgress.category_fee(cat, full)
 	var billed: int = 0
 	for id: String in UpgradeDefs.ORDER:
 		billed += UpgradeDefs.monthly_of(id, UpgradeDefs.tier_count(id))
 	TestFixtures.check(res, "the box totals add up to the whole upgrade bill", fees == billed,
 		"boxes %d bill %d" % [fees, billed])
 	TestFixtures.check(res, "the Base plan tracks the whole tree",
-		TreeLayout.base_counts(full).x == TreeLayout.base_counts(full).y
-			and TreeLayout.base_counts({}).x == 0
-			and is_zero_approx(TreeLayout.base_progress({}))
-			and is_equal_approx(TreeLayout.base_progress(full), 1.0),
-		"counts %s" % [TreeLayout.base_counts(full)])
+		TreeProgress.base_counts(full).x == TreeProgress.base_counts(full).y
+			and TreeProgress.base_counts({}).x == 0
+			and is_zero_approx(TreeProgress.base_progress({}))
+			and is_equal_approx(TreeProgress.base_progress(full), 1.0),
+		"counts %s" % [TreeProgress.base_counts(full)])
 
 
-#Case 3: the colour every module and every line leaves a box with.
+#The colour every module and every line leaves a box with.
 static func _case_colors(res: Dictionary) -> void:
 	var full: Dictionary = _all_max()
 	TestFixtures.check(res, "the Base icon reads the progress of the whole tree",
@@ -275,7 +271,7 @@ static func _case_colors(res: Dictionary) -> void:
 	var part: Dictionary = {"seats": 2}
 	TestFixtures.check(res, "a branch with progress leaves in its own progress colour",
 		TreeLayout.out_color("limits", part, true)
-			== GuiColors.cat_color(TreeLayout.category_progress("limits", part)),
+			== GuiColors.cat_color(TreeProgress.category_progress("limits", part)),
 		"colour %s" % [TreeLayout.out_color("limits", part, true)])
 	TestFixtures.check(res, "a module leaves in its tier colour and an empty one in the gate colour",
 		TreeLayout.out_color("seats", {"seats": 3}, true)
@@ -283,18 +279,18 @@ static func _case_colors(res: Dictionary) -> void:
 			and TreeLayout.out_color("seats", {}, true) == GuiColors.gate_color(0.0),
 		"owned %s" % [TreeLayout.out_color("seats", {"seats": 3}, true)])
 	TestFixtures.check(res, "a half full requirement reads half",
-		is_equal_approx(TreeLayout.gate_fraction("criminal", GATE_FIX), 0.5),
-		"fraction %.2f" % [TreeLayout.gate_fraction("criminal", GATE_FIX)])
+		is_equal_approx(TreeProgress.gate_fraction("criminal", GATE_FIX), 0.5),
+		"fraction %.2f" % [TreeProgress.gate_fraction("criminal", GATE_FIX)])
 	TestFixtures.check(res, "an over served requirement never reads past full",
-		is_equal_approx(TreeLayout.gate_fraction("criminal", full), 1.0)
-			and is_equal_approx(TreeLayout.gate_fraction("seats", full), 1.0),
-		"fraction %.2f" % [TreeLayout.gate_fraction("criminal", full)])
+		is_equal_approx(TreeProgress.gate_fraction("criminal", full), 1.0)
+			and is_equal_approx(TreeProgress.gate_fraction("seats", full), 1.0),
+		"fraction %.2f" % [TreeProgress.gate_fraction("criminal", full)])
 
 
-#Case 4: the connector segments, their ends and the two alphas they are drawn at.
+#The connector segments, their ends and the two alphas they are drawn at.
 static func _case_connectors(res: Dictionary) -> void:
 	var full: Dictionary = _all_max()
-	var lines: Array[Dictionary] = TreeLayout.build_connectors(full, true)
+	var lines: Array[Dictionary] = TreeConnectors.build_connectors(full, true)
 	TestFixtures.check(res, "the tree draws its connectors", lines.size() > 50,
 		"lines %d" % [lines.size()])
 	var short_line: int = 0
@@ -308,7 +304,7 @@ static func _case_connectors(res: Dictionary) -> void:
 		if points[0] == points[points.size() - 1]:
 			flat += 1
 		var alpha: float = float(row["alpha"])
-		if not (is_equal_approx(alpha, 1.0) or is_equal_approx(alpha, TreeLayout.DIM)):
+		if not (is_equal_approx(alpha, 1.0) or is_equal_approx(alpha, TreeConnectors.DIM)):
 			odd_alpha += 1
 	TestFixtures.check(res, "every segment carries two ends", short_line == 0,
 		"short %d of %d" % [short_line, lines.size()])
@@ -317,27 +313,27 @@ static func _case_connectors(res: Dictionary) -> void:
 	TestFixtures.check(res, "a segment is drawn solid or dimmed and nothing between", odd_alpha == 0,
 		"odd %d of %d" % [odd_alpha, lines.size()])
 	TestFixtures.check(res, "nothing is dimmed once every requirement is met",
-		_count_alpha(lines, TreeLayout.DIM) == 0,
-		"dimmed %d" % [_count_alpha(lines, TreeLayout.DIM)])
-	var bare: Array[Dictionary] = TreeLayout.build_connectors({}, true)
+		_count_alpha(lines, TreeConnectors.DIM) == 0,
+		"dimmed %d" % [_count_alpha(lines, TreeConnectors.DIM)])
+	var bare: Array[Dictionary] = TreeConnectors.build_connectors({}, true)
 	TestFixtures.check(res, "an unreachable module is reached by a dimmed line",
-		_count_alpha(bare, TreeLayout.DIM) > 0,
-		"dimmed %d" % [_count_alpha(bare, TreeLayout.DIM)])
+		_count_alpha(bare, TreeConnectors.DIM) > 0,
+		"dimmed %d" % [_count_alpha(bare, TreeConnectors.DIM)])
 	TestFixtures.check(res, "the Base arms run orange on Enterprise",
 		_has_color(bare, TreeLayout.BASE_LINE), "no orange arm")
-	var off: Array[Dictionary] = TreeLayout.build_connectors({}, false)
+	var off: Array[Dictionary] = TreeConnectors.build_connectors({}, false)
 	TestFixtures.check(res, "the Base arms turn blue below Enterprise",
 		_has_color(off, TreeLayout.BASE_LINE_OFF) and not _has_color(off, TreeLayout.BASE_LINE),
 		"no blue arm")
 	TestFixtures.check(res, "a finished branch turns its arm green",
 		_has_color(lines, GuiColors.cat_color(1.0)), "no green arm")
-	var half: Array[Dictionary] = TreeLayout.build_connectors(GATE_FIX, true)
+	var half: Array[Dictionary] = TreeConnectors.build_connectors(GATE_FIX, true)
 	TestFixtures.check(res, "the leg out of a gate carries the average of its sources",
 		_has_color(half, GuiColors.gate_color(0.5)),
 		"no half gate colour among %d lines" % [half.size()])
 	TestFixtures.check(res, "a met gate leaves solid and a short one dimmed",
 		_color_alpha(lines, GuiColors.gate_color(1.0), 1.0)
-			and _color_alpha(half, GuiColors.gate_color(0.5), TreeLayout.DIM),
+			and _color_alpha(half, GuiColors.gate_color(0.5), TreeConnectors.DIM),
 		"gate alphas")
 	var every: Array[Dictionary] = []
 	every.append_array(lines)
@@ -362,11 +358,11 @@ static func _case_connectors(res: Dictionary) -> void:
 		off_band.append("upward")
 	TestFixtures.check(res, "a vertical segment drawn in two colours covers the same band",
 		off_band.is_empty(), TestFixtures.detail(off_band, checked + 2, "segments"))
-	var built: Dictionary = TreeLayout.build(GATE_FIX, true)
+	var built: Dictionary = TreeConnectors.build(GATE_FIX, true)
 	var packed: Array[Dictionary] = built["lines"]
 	var rows: Array[Dictionary] = built["gates"]
 	TestFixtures.check(res, "one build hands back the same lines and gates",
-		packed.size() == half.size() and rows.size() == TreeLayout.gates_for(GATE_FIX, true).size(),
+		packed.size() == half.size() and rows.size() == TreeConnectors.gates_for(GATE_FIX, true).size(),
 		"lines %d gates %d" % [packed.size(), rows.size()])
 
 
@@ -405,13 +401,13 @@ static func _color_alpha(lines: Array[Dictionary], tint: Color, alpha: float) ->
 	return false
 
 
-#Case 5: the requirement gates, the numbers they print and the lane they sit in.
+#The requirement gates, the numbers they print and the lane they sit in.
 static func _case_gates(res: Dictionary) -> void:
 	var wanted: int = 0
 	for id: String in UpgradeDefs.ORDER:
 		if UpgradeDefs.requirement_need(id) > 0:
 			wanted += 1
-	var rows: Array[Dictionary] = TreeLayout.gates_for({})
+	var rows: Array[Dictionary] = TreeConnectors.gates_for({})
 	TestFixtures.check(res, "one gate stands on every requirement", rows.size() == wanted,
 		"gates %d requirements %d" % [rows.size(), wanted])
 	var needs: Dictionary = {"criminal": 6, "education": 3, "skilltest": 2, "customer": 2,
@@ -423,30 +419,32 @@ static func _case_gates(res: Dictionary) -> void:
 			wrong.append(key)
 	TestFixtures.check(res, "each named gate asks for the tiers its upgrade needs", wrong.is_empty(),
 		TestFixtures.detail(wrong, needs.size(), "gates"))
-	var half: Array[Dictionary] = TreeLayout.gates_for(GATE_FIX)
+	var half: Array[Dictionary] = TreeConnectors.gates_for(GATE_FIX)
 	var criminal: Dictionary = _gate_row(half, "criminal")
 	var education: Dictionary = _gate_row(half, "education")
 	TestFixtures.check(res, "a gate counts the tiers already standing under it",
 		int(criminal.get("have", -1)) == 3 and int(education.get("have", -1)) == 1
-			and not bool(criminal.get("met", true)),
+			and int(criminal.get("have", -1)) < int(criminal.get("need", 0)),
 		"criminal %s education %s" % [criminal.get("have", -1), education.get("have", -1)])
 	TestFixtures.check(res, "a gate never counts past what it asks for",
-		int(_gate_row(TreeLayout.gates_for(_all_max()), "criminal").get("have", -1)) == 6,
-		"have %s" % [_gate_row(TreeLayout.gates_for(_all_max()), "criminal").get("have", -1)])
-	var met: Array[Dictionary] = TreeLayout.gates_for(_all_max(), true)
+		int(_gate_row(TreeConnectors.gates_for(_all_max()), "criminal").get("have", -1)) == 6,
+		"have %s" % [_gate_row(TreeConnectors.gates_for(_all_max()), "criminal").get("have", -1)])
+	var met: Array[Dictionary] = TreeConnectors.gates_for(_all_max(), true)
 	var open_gates: int = 0
 	for row: Dictionary in met:
-		if bool(row["met"]):
+		if int(row["have"]) >= int(row["need"]):
 			open_gates += 1
 	TestFixtures.check(res, "every gate opens once the tree is finished", open_gates == met.size(),
 		"open %d of %d" % [open_gates, met.size()])
 	var boxes: Array[String] = []
 	for row: Dictionary in half:
 		var lane: Rect2 = row["rect"]
-		var tint: Color = row["color"]
+		var node: RequirementGate = RequirementGate.new()
+		node.setup(String(row["id"]), int(row["have"]), int(row["need"]))
 		var fits: bool = lane.size == TreeLayout.GATE_BOX
-		fits = fits and tint == GuiColors.gate_color(TreeLayout.gate_fraction(String(row["id"]),
+		fits = fits and node.gate_color() == GuiColors.gate_color(TreeProgress.gate_fraction(String(row["id"]),
 			GATE_FIX))
+		node.free()
 		if not fits:
 			boxes.append(String(row["id"]))
 	TestFixtures.check(res, "each gate holds one lane box in its own colour", boxes.is_empty(),
@@ -460,7 +458,7 @@ static func _gate_row(rows: Array[Dictionary], id: String) -> Dictionary:
 	return {}
 
 
-#Case 6: the pan, its margins and the jump that centres one module.
+#The pan, its margins and the jump that centres one module.
 static func _case_pan(res: Dictionary, tree: SkillTree) -> void:
 	var frame: Vector2 = tree.view()
 	TestFixtures.check(res, "the frame reads its own size, and a fixed one before it has any",
@@ -512,7 +510,7 @@ static func _case_pan(res: Dictionary, tree: SkillTree) -> void:
 	tree.home()
 
 
-#Case 7: the deep link, the click on one module and the Take Me There relay.
+#The deep link, the click on one module and the Take Me There relay.
 static func _case_focus(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	SubscriptionManager.max_out()
 	await host.get_tree().process_frame
@@ -564,13 +562,11 @@ static func _case_focus(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	dialog.press_plans()
 	TestFixtures.check(res, "Take Me There closes the popover and asks for the Plans tab",
 		seen.size() == 1 and not dialog.is_open(), "seen %d" % [seen.size()])
-	tree.canvas().hover_changed.emit("cat", "limits", Rect2(Vector2(200.0, 200.0),
-		TreeLayout.CAT_BOX))
+	tree.canvas().hover_changed.emit("cat", "limits")
 	TestFixtures.check(res, "a hover card shows once the popover is gone", tree.tooltip().visible,
 		"visible %s" % [tree.tooltip().visible])
 	tree.press_block("oddjobs")
-	tree.canvas().hover_changed.emit("cat", "limits", Rect2(Vector2(200.0, 200.0),
-		TreeLayout.CAT_BOX))
+	tree.canvas().hover_changed.emit("cat", "limits")
 	TestFixtures.check(res, "no hover card stands behind an open popover",
 		not tree.tooltip().visible, "visible %s" % [tree.tooltip().visible])
 	tree.close_dialog()
@@ -594,7 +590,7 @@ static func _glyph_misses(base: Node, prefix: String, names: Array[String]) -> A
 	return misses
 
 
-#Case 8: the tier rows of the popover and the readout above them.
+#The tier rows of the popover and the readout above them.
 static func _case_rows(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	_small_guild()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"oddjobs": 1})
@@ -604,7 +600,7 @@ static func _case_rows(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	var style: StyleBoxFlat = dialog.get_theme_stylebox("panel") as StyleBoxFlat
 	var frame_bg: Color = style.bg_color if style != null else Color.BLACK
 	var frame_px: int = style.border_width_left if style != null else 0
-	TestFixtures.check(res, "the popover wears the frame the prototype draws",
+	TestFixtures.check(res, "the popover wears a 4 px box frame",
 		style != null and frame_bg.is_equal_approx(GuiColors.BOX_BG) and frame_px == 4
 			and style.border_width_top == 4 and style.border_width_right == 4
 			and style.border_width_bottom == 4,
@@ -678,7 +674,8 @@ static func _case_rows(res: Dictionary, host: Node, tree: SkillTree) -> void:
 			and dialog.tier_label_text() == "Tier 1 / 1",
 		"label %s today %d" % [dialog.tier_label_text(), dialog.charge_today()])
 	TestFixtures.check(res, "a finished upgrade prints the fee it goes on billing",
-		dialog.max_note_text() == "%d/month" % [SubscriptionManager.upgrade_fee("aptitude")],
+		dialog.max_note_text() == UpgradeTierDialog.MAX_TEXT + UpgradeTierDialog.MAX_GAP
+			+ "%d/month" % [SubscriptionManager.upgrade_fee("aptitude")],
 		"note %s" % [dialog.max_note_text()])
 	TestFixtures.check(res, "only seats and contracts carry an in use line",
 		dialog.in_use_text() == "", "line %s" % [dialog.in_use_text()])
@@ -686,11 +683,11 @@ static func _case_rows(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	#at no width and leaves the panel stretched, so it is put back on its own size and settles
 	#before the deep link asks for a tier of a list that does not fit.
 	dialog.reset_size()
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	dialog.open_for("seats")
 	var top_tier: int = dialog.max_tier()
 	dialog.scroll_to_tier(top_tier)
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "the first open of a long upgrade scrolls the asked tier into view",
 		dialog.row_count() == top_tier and top_tier == 8 and dialog.tier_scroll() > 0
 			and dialog.tier_scroll() <= dialog.row_offset(top_tier - 1),
@@ -706,11 +703,11 @@ static func _case_rows(res: Dictionary, host: Node, tree: SkillTree) -> void:
 		"open %s" % [dialog.is_open()])
 
 
-#Case 9: plus and minus, the refusals they print and what a drop takes with it.
+#Plus and minus, the refusals they print and what a drop takes with it.
 static func _case_money(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	_small_guild()
-	TestFixtures.check(res, "the small guild has the fallback income to spend",
-		SubscriptionManager.budget_available() == SubscriptionManager.BUDGET_FALLBACK,
+	TestFixtures.check(res, "the small guild has the funded income to spend",
+		SubscriptionManager.budget_available() == GuiFixtures.BUDGET,
 		"budget %d" % [SubscriptionManager.budget_available()])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	await host.get_tree().process_frame
@@ -821,46 +818,46 @@ static func _case_money(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	dialog.close()
 
 
-#Case 10: the hover card of a branch, the Base plan, a gate and one module.
+#The hover card of a branch, the Base plan, a gate and one module.
 static func _case_tooltip(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	var state: Dictionary = {"discrim": 2, "background": 1, "seats": 2}
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, state)
 	await host.get_tree().process_frame
 	var tip: TreeTooltip = tree.tooltip()
-	var anchor: Rect2 = Rect2(Vector2(100.0, 10.0), TreeLayout.CAT_BOX)
-	tip.show_for("cat", "limits", anchor, VIEW)
-	var counts: Vector2i = TreeLayout.category_counts("limits", state)
+	var frame: Rect2 = Rect2(Vector2.ZERO, VIEW)
+	var gap: float = TreeTooltip.POINTER_GAP + float(TooltipPanel.GAP)
+	tip.show_for("cat", "limits", VIEW)
+	var counts: Vector2i = TreeProgress.category_counts("limits", state)
 	TestFixtures.check(res, "a branch card names the branch and what it owns",
 		not tip.is_rich() and tip.kind_text() == TreeTooltip.CAT_KIND
 			and tip.name_text() == String(TreeLayout.cat_def("limits")["name"])
 			and tip.close_text() == "%d/%d upgrades owned" % [counts.x, counts.y],
 		"close %s" % [tip.close_text()])
-	TestFixtures.check(res, "a plain card sits below its anchor",
-		tip.visible and is_equal_approx(tip.position.y, anchor.end.y + TreeTooltip.EDGE_GAP)
-			and is_equal_approx(tip.position.x, anchor.position.x + TreeTooltip.SIDE_INSET),
+	tip.place_at_pointer(Vector2(100.0, 10.0), frame)
+	TestFixtures.check(res, "a plain card sits below and right of the pointer",
+		tip.visible and tip.position.is_equal_approx(Vector2(100.0 + gap, 10.0 + gap)),
 		"at %s" % [tip.position])
-	var low: Rect2 = Rect2(Vector2(100.0, 500.0), TreeLayout.CAT_BOX)
-	tip.show_for("cat", "limits", low, VIEW)
-	TestFixtures.check(res, "a card with no room below flips above its anchor",
-		is_equal_approx(tip.position.y, low.position.y - tip.tip_height())
+	tip.place_at_pointer(Vector2(100.0, 500.0), frame)
+	TestFixtures.check(res, "a plain card with no room below flips above the pointer",
+		is_equal_approx(tip.position.y, 500.0 - float(TooltipPanel.GAP) - tip.tip_height())
 			and is_equal_approx(tip.tip_height(), TreeTooltip.PLAIN_HEIGHT),
 		"at %s height %.0f" % [tip.position, tip.tip_height()])
-	tip.show_for("cat", "limits", Rect2(Vector2(1100.0, 10.0), TreeLayout.CAT_BOX), VIEW)
-	TestFixtures.check(res, "a card never runs off the right edge",
-		is_equal_approx(tip.position.x, VIEW.x - TreeTooltip.RIGHT_ROOM),
+	tip.place_at_pointer(Vector2(1190.0, 10.0), frame)
+	TestFixtures.check(res, "a plain card never runs off the right edge",
+		tip.position.x + TreeTooltip.WIDTH <= VIEW.x - TreeTooltip.TOP_MIN,
 		"at %s" % [tip.position])
-	tip.show_for("block", "base", anchor, VIEW)
+	tip.show_for("block", "base", VIEW)
 	TestFixtures.check(res, "the Base card explains the root of the tree",
 		tip.kind_text() == TreeLayout.BASE_KIND and tip.name_text() == TreeLayout.BASE_NAME
 			and tip.desc_text() == TreeLayout.BASE_DESC and not tip.is_rich(),
 		"name %s" % [tip.name_text()])
-	tip.show_for("gate", "criminal", anchor, VIEW)
+	tip.show_for("gate", "criminal", VIEW)
 	TestFixtures.check(res, "a gate card counts the upgrades still missing",
 		tip.kind_text() == TreeTooltip.GATE_KIND
 			and tip.name_text() == UpgradeDefs.name_of("criminal")
 			and tip.desc_text() == "3 prior upgrades still required",
 		"desc %s" % [tip.desc_text()])
-	tip.show_for("block", "seats", anchor, VIEW)
+	tip.show_for("block", "seats", VIEW)
 	var fee: int = SubscriptionManager.upgrade_fee("seats")
 	TestFixtures.check(res, "a module card prints its tiers, its fee and the next tier",
 		tip.is_rich() and tip.stat_text() == "2/8   %d/month" % [fee]
@@ -873,7 +870,7 @@ static func _case_tooltip(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	var plain_rows: Array[String] = _glyph_misses(tip, "Pad/Rows/", ["Stat", "NextFee"])
 	TestFixtures.check(res, "both fee rows of the hover card carry one notes glyph",
 		plain_rows.is_empty(), TestFixtures.detail(plain_rows, 2, "rows"))
-	tip.show_for("block", "criminal", anchor, VIEW)
+	tip.show_for("block", "criminal", VIEW)
 	TestFixtures.check(res, "a gated module card repeats what it is waiting on",
 		tip.note_text() == "3 prior upgrades still required",
 		"note %s" % [tip.note_text()])
@@ -881,29 +878,29 @@ static func _case_tooltip(res: Dictionary, host: Node, tree: SkillTree) -> void:
 		tip.icon_id() == TreeIcons.id_of("criminal"), "id '%s'" % [tip.icon_id()])
 	SubscriptionManager.max_out()
 	await host.get_tree().process_frame
-	tip.show_for("gate", "criminal", anchor, VIEW)
+	tip.show_for("gate", "criminal", VIEW)
 	TestFixtures.check(res, "a met requirement says so",
 		tip.desc_text() == TreeTooltip.MET_TEXT, "desc %s" % [tip.desc_text()])
 	TestFixtures.check(res, "a requirement card shows no icon at all",
 		tip.icon_id() == "", "id '%s'" % [tip.icon_id()])
-	tip.show_for("block", "aptitude", anchor, VIEW)
+	tip.show_for("block", "aptitude", VIEW)
 	TestFixtures.check(res, "a finished module card drops the next tier lines",
 		tip.next_text() == "" and tip.next_fee_text() == ""
 			and is_equal_approx(tip.tip_height(), TreeTooltip.MAXED_HEIGHT),
 		"height %.0f" % [tip.tip_height()])
-	tip.show_for("", "", anchor, VIEW)
+	tip.show_for("", "", VIEW)
 	TestFixtures.check(res, "an empty hover puts the card away", not tip.visible,
 		"visible %s" % [tip.visible])
 
 
-#Case 11: the world the tree stands on and the state its children read.
+#The world the tree stands on and the state its children read.
 static func _case_canvas(res: Dictionary, tree: SkillTree) -> void:
 	var canvas: TreeCanvas = tree.canvas()
 	TestFixtures.check(res, "the world is the size the layout asks for",
 		canvas.size == TreeLayout.WORLD, "size %s" % [canvas.size])
 	TestFixtures.check(res, "the world holds one child per module, box and gate",
 		canvas.block_ids().size() == TreeLayout.PLACE.size()
-			and canvas.gate_ids().size() == TreeLayout.gates_for({}).size()
+			and canvas.gate_ids().size() == TreeConnectors.gates_for({}).size()
 			and canvas.cat_box("limits") != null,
 		"blocks %d gates %d" % [canvas.block_ids().size(), canvas.gate_ids().size()])
 	var wrong: Array[String] = []
@@ -936,7 +933,7 @@ static func _case_canvas(res: Dictionary, tree: SkillTree) -> void:
 	TestFixtures.check(res, "a branch box prints its total and the monthly suffix beside the glyph",
 		money_box.total_text() == CategoryBox.TOTAL_PREFIX + str(money_box.monthly_fee())
 			and money_box.total_suffix() == "/month"
-			and money_box.monthly_fee() == TreeLayout.category_fee("limits",
+			and money_box.monthly_fee() == TreeProgress.category_fee("limits",
 				SubscriptionManager.tiers()),
 		"total %s%s" % [money_box.total_text(), money_box.total_suffix()])
 	var shut: Array[String] = []
@@ -948,7 +945,7 @@ static func _case_canvas(res: Dictionary, tree: SkillTree) -> void:
 		TestFixtures.detail(shut, canvas.gate_ids().size(), "gates"))
 	TestFixtures.check(res, "the Base module reads the progress of the whole tree",
 		canvas.block("base").icon_color()
-			== GuiColors.cat_color(TreeLayout.base_progress(SubscriptionManager.tiers())),
+			== GuiColors.cat_color(TreeProgress.base_progress(SubscriptionManager.tiers())),
 		"colour %s" % [canvas.block("base").icon_color()])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.PRO, {})
 	canvas.refresh()
@@ -975,22 +972,22 @@ static func _case_canvas(res: Dictionary, tree: SkillTree) -> void:
 		"progress %s" % [canvas.cat_box("limits").progress_text()])
 
 
-#Case 12: the first view follows the real frame once it settles, and every resize after it,
+#The first view follows the real frame once it settles, and every resize after it,
 #unless the player has moved the view; a move keeps its pan across a later resize.
 static func _case_follow(res: Dictionary, host: Node) -> void:
 	var tree: SkillTree = TREE.instantiate() as SkillTree
 	host.add_child(tree)
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	var real: Vector2 = Vector2(1192.0, 527.0)
 	tree.size = real
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	var home_a: Vector2 = TreeLayout.clamp_pan(TreeLayout.home_pan(real), real)
 	TestFixtures.check(res, "the first view follows the real frame once it settles",
 		tree.view() == real and (tree.pan() - home_a).length() <= 0.5,
 		"pan %s vs %s view %s" % [tree.pan(), home_a, tree.view()])
 	var second: Vector2 = Vector2(1000.0, 500.0)
 	tree.size = second
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	var home_b: Vector2 = TreeLayout.clamp_pan(TreeLayout.home_pan(second), second)
 	TestFixtures.check(res, "a second size moves the first view with it",
 		tree.view() == second and (tree.pan() - home_b).length() <= 0.5,
@@ -998,19 +995,19 @@ static func _case_follow(res: Dictionary, host: Node) -> void:
 	tree.set_pan(tree.pan() + Vector2(TreeLayout.DRAG_SLOP + 1.0, 0.0))
 	var dragged: Vector2 = tree.pan()
 	tree.size = real
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a resize after a drag keeps the dragged pan",
 		tree.pan() == dragged, "pan %s vs %s" % [tree.pan(), dragged])
 	tree.focus_upgrade("counsel")
 	var focused: Vector2 = tree.pan()
 	tree.size = second
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	TestFixtures.check(res, "a resize after a focus jump keeps the focus pan",
 		tree.pan() == focused, "pan %s vs %s" % [tree.pan(), focused])
 	tree.close_dialog()
 	tree.home()
 	tree.size = real
-	await GuiHiringTests._frames(host, 2)
+	await TestFixtures.frames(host)
 	var home_c: Vector2 = TreeLayout.clamp_pan(TreeLayout.home_pan(real), real)
 	TestFixtures.check(res, "home called by the test brings the follow rule back",
 		tree.view() == real and (tree.pan() - home_c).length() <= 0.5,
@@ -1034,18 +1031,7 @@ static func _motion(at: Vector2) -> InputEventMouseMotion:
 	return move
 
 
-#The name of every Control at or below root that still takes the pointer.
-static func _pointer_takers(root: Node) -> Array[String]:
-	var out: Array[String] = []
-	var control: Control = root as Control
-	if control != null and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		out.append(String(root.name))
-	for child: Node in root.get_children():
-		out.append_array(_pointer_takers(child))
-	return out
-
-
-#Case 13: a module sinks under a held left press, and one the plan cannot use stays flat.
+#A module sinks under a held left press, and one the plan cannot use stays flat.
 static func _case_press(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	tree.canvas().refresh()
@@ -1096,7 +1082,7 @@ static func _case_press(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	base._gui_input(_click(spot, false))
 
 
-#Case 14: the hover card rides below and right of the pointer, flips at the frame edges and
+#The hover card rides below and right of the pointer, flips at the frame edges and
 #never takes the pointer itself.
 static func _case_pointer(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
@@ -1105,7 +1091,7 @@ static func _case_pointer(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	var gap: float = TreeTooltip.POINTER_GAP + float(TooltipPanel.GAP)
 	var back: float = float(TooltipPanel.GAP)
 	var frame: Rect2 = Rect2(Vector2.ZERO, VIEW)
-	tip.show_for("cat", "limits", Rect2(Vector2(100.0, 10.0), TreeLayout.CAT_BOX), VIEW)
+	tip.show_for("cat", "limits", VIEW)
 	tip.place_at_pointer(Vector2(300.0, 200.0), frame)
 	TestFixtures.check(res, "the card opens below and right of the pointer",
 		tip.position.is_equal_approx(Vector2(300.0 + gap, 200.0 + gap)),
@@ -1123,8 +1109,7 @@ static func _case_pointer(res: Dictionary, host: Node, tree: SkillTree) -> void:
 		tip.position.is_equal_approx(Vector2(1100.0 - back - TreeTooltip.WIDTH,
 			480.0 - back - tip.tip_height())),
 		"at %s" % [tip.position])
-	var cell: Vector2 = Vector2(TreeLayout.BLOCK, TreeLayout.BLOCK)
-	tip.show_for("block", "seats", Rect2(Vector2(100.0, 10.0), cell), VIEW)
+	tip.show_for("block", "seats", VIEW)
 	tip.place_at_pointer(Vector2(300.0, 400.0), frame)
 	TestFixtures.check(res, "a tall module card flips above the pointer and stays in the frame",
 		is_equal_approx(tip.tip_height(), TreeTooltip.RICH_HEIGHT)
@@ -1140,11 +1125,10 @@ static func _case_pointer(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	tip.follow(Vector2(50.0, 50.0))
 	TestFixtures.check(res, "a hidden card stays where it was", tip.position == parked,
 		"at %s" % [tip.position])
-	var takers: Array[String] = _pointer_takers(tip)
+	var takers: Array[String] = GuiFixtures.pointer_takers(tip)
 	TestFixtures.check(res, "the card and every row inside it ignore the pointer",
 		takers.is_empty(), TestFixtures.detail(takers, 1, "nodes"))
-	tree.canvas().hover_changed.emit("cat", "limits", Rect2(Vector2(200.0, 200.0),
-		TreeLayout.CAT_BOX))
+	tree.canvas().hover_changed.emit("cat", "limits")
 	var mouse: Vector2 = tree.get_local_mouse_position()
 	TestFixtures.check(res, "a new hover puts the card at the pointer",
 		tip.visible and tip.position.is_equal_approx(mouse + Vector2(gap, gap)),
@@ -1156,7 +1140,7 @@ static func _case_pointer(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	tip.hide_tip()
 
 
-#Case 15: a left press outside the popover closes it and stays free for the module under it.
+#A left press outside the popover closes it and stays free for the module under it.
 static func _case_outside(res: Dictionary, host: Node, tree: SkillTree) -> void:
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	await host.get_tree().process_frame
@@ -1193,7 +1177,7 @@ static func _case_outside(res: Dictionary, host: Node, tree: SkillTree) -> void:
 
 
 
-#Case 16: a module name wraps inside the label width, and its lines and the fee sit centred in the gap
+#A module name wraps inside the label width, and its lines and the fee sit centred in the gap
 #the connectors leave under the module.
 static func _case_captions(res: Dictionary, tree: SkillTree) -> void:
 	var canvas: TreeCanvas = tree.canvas()

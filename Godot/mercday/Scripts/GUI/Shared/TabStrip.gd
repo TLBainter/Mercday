@@ -33,7 +33,7 @@ func build() -> void:
 		old.queue_free()
 	_buttons.clear()
 	for i: int in keys.size():
-		var tab: TabButton = TAB_SCENE.instantiate() as TabButton
+		var tab: TabButton = _tab_scene().instantiate() as TabButton
 		tab.name = String(keys[i])
 		add_child(tab)
 		tab.index = i
@@ -107,3 +107,8 @@ func _on_tab_pressed(i: int) -> void:
 
 static func _entry(list: Array[String], i: int) -> String:
 	return list[i] if i < list.size() else ""
+
+
+#Tool subclasses build from their own tab scene.
+func _tab_scene() -> PackedScene:
+	return TAB_SCENE

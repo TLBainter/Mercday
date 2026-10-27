@@ -12,7 +12,6 @@ const UNCHANGED_HINT: String = "Pick a different plan to confirm"
 const MODULE_SCENE_PATH: String = "res://Scenes/GUI/Mercs/PipModule.tscn"
 const TIP_SCENE_PATH: String = "res://Scenes/GUI/Shared/SlotTooltip.tscn"
 const COLUMNS: int = 3
-const GROUP_SEPARATION: int = 10
 const GROUP_ROW_SEPARATION: int = 6
 const GRID_SEPARATION: int = 8
 const HEADING_SIZE: int = 9

@@ -161,10 +161,10 @@ static func _write_rooms(field: BattlefieldArea, lines: Array[String]) -> void:
 		var pos := Vector3i(dcell.x, dcell.y, BattlefieldArea.floor_of(obs["pos"]))
 		var orient: String = obs.get("orientation", "v")
 		var extra: String = ""
-		if obs.get("bars", false):
+		if DungeonLocks.has_bars(obs):
 			extra += " bars"
-		if obs.get("locked", false):
-			extra += " locked d=%d" % int(obs.get("lock_difficulty", 0))
+		if DungeonLocks.is_locked(obs):
+			extra += " locked d=%d" % DungeonLocks.lock_difficulty(obs)
 		lines.append("door (%d,%d) F%d orient=%s%s" % [pos.x, pos.y, pos.z, orient, extra])
 	lines.append("")
 	lines.append("--- Stairwells ---")
@@ -346,7 +346,7 @@ static func _dungeon_glyph(field: BattlefieldArea, c: Vector3i, box: Rect2i) -> 
 			return "~"
 		return " "
 	if ct == "door":
-		if obs.get("locked", false):
+		if DungeonLocks.is_locked(obs):
 			return "L"
 		if field.entrance_cells.has(flat):
 			return "E"

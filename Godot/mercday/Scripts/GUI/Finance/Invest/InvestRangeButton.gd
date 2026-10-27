@@ -1,8 +1,7 @@
 class_name InvestRangeButton extends InvestBevelButton
 
 #One range of the chart row: the core orange palette while active, the blue one while idle, with
-#bevel bands on the top and the bottom only. Hover brightens the body by 15 percent, as the
-#PROTO does.
+#bevel bands on the top and the bottom only. Hover brightens the body by 15 percent.
 
 const HOVER_GAIN: float = 1.15
 

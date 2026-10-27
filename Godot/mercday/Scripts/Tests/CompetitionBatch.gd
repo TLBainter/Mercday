@@ -68,13 +68,6 @@ static func _line_fn() -> Callable:
 	return fn
 
 
-static func _count_lines(mark: String) -> int:
-	var n: int = 0
-	for line: String in _lines:
-		n += line.count(mark)
-	return n
-
-
 #One event reduced to the numbers the tables read; -1 marks nothing to measure.
 static func _measure(outcome: Dictionary, difficulty: float, party: int, party_level: float) -> Dictionary:
 	var rivals: Array[MercenaryData] = CompetitionResolver.last_rivals
@@ -116,9 +109,9 @@ static func _measure(outcome: Dictionary, difficulty: float, party: int, party_l
 		"war_bouts": war_bouts,
 		"war_won": war_won,
 		"forfeits": forfeits,
-		"outs": _count_lines(OUT_MARK),
-		"fled": _count_lines(FLED_MARK),
-		"departed": _count_lines(DEPARTED_MARK),
+		"outs": TestFixtures.count_hits(_lines, OUT_MARK),
+		"fled": TestFixtures.count_hits(_lines, FLED_MARK),
+		"departed": TestFixtures.count_hits(_lines, DEPARTED_MARK),
 		"log_file": String(outcome.get("log_file", "")),
 	}
 

@@ -50,10 +50,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	CampaignClock.reset()
 	NotificationCenter.reset()
 	StockMarket.reset()
@@ -61,10 +58,8 @@ static func _fresh() -> void:
 
 static func _reset() -> void:
 	SubscriptionManager.max_out()
-	GuiInvestTests._reset()
+	GuiInvestTests.reset()
 
-
-#StockRng
 
 static func _case_rng(res: Dictionary) -> void:
 	var expect_17: Array[float] = [0.6771502960, 0.1926569212, 0.5313839065, 0.1654723147, 0.0877851779]
@@ -89,8 +84,6 @@ static func _case_band(res: Dictionary) -> void:
 		var got: int = MARKET_SCRIPT._band(pct)
 		TestFixtures.check(res, "band(%s)" % pct, got == expect, "%d vs %d" % [got, expect])
 
-
-#Companies and history
 
 static func _case_companies(res: Dictionary) -> void:
 	TestFixtures.check(res, "company_count", StockMarket.company_count() == 9,
@@ -164,14 +157,11 @@ static func _case_events(res: Dictionary) -> void:
 			div_seen = true
 	TestFixtures.check(res, "events has contract row", contract_seen, "company 2 events")
 	TestFixtures.check(res, "events has div row", div_seen, "company 2 events")
-	for e: Dictionary in StockMarket.events(0):
-		TestFixtures.check(res, "event row keys", e.has("day") and e.has("kind") and
-			e.has("win") and e.has("label") and e.has("pct"), str(e))
-		break
+	var rows: Array[Dictionary] = StockMarket.events(0)
+	var first: Dictionary = rows[0] if not rows.is_empty() else {}
+	TestFixtures.check(res, "event row keys", first.has_all(["day", "kind", "win", "label", "pct"]), str(first))
 	StockMarket.reset()
 
-
-#Holdings
 
 static func _case_holdings_reset(res: Dictionary) -> void:
 	var held: Array[int] = []
@@ -185,8 +175,6 @@ static func _case_holdings_reset(res: Dictionary) -> void:
 	TestFixtures.check(res, "the scratch company holds nothing before the trades",
 		StockMarket.holding(FREE_K).is_empty(), "holding(1)")
 
-
-#Trades
 
 static func _case_buy(res: Dictionary) -> void:
 	GameState.bank_notes = 100000
@@ -251,8 +239,6 @@ static func _case_sell(res: Dictionary) -> void:
 		"%s" % StockMarket.holding(FREE_K))
 
 
-#Alerts
-
 static func _unread_count(k: int) -> int:
 	var unread: int = 0
 	for row: NotificationData in NotificationCenter.rows_of(NotificationData.TYPE_STOCK_MOVE, k):
@@ -300,8 +286,6 @@ static func _case_mark_viewed(res: Dictionary) -> void:
 		"%d unread" % _unread_count(OTHER_FREE_K))
 	StockMarket.sell(OTHER_FREE_K, h.shares)
 
-
-#Days
 
 static func _case_advance_day(res: Dictionary) -> void:
 	StockMarket.build(DAY_A)
@@ -365,8 +349,6 @@ static func _case_tick(res: Dictionary) -> void:
 	StockMarket.reset()
 
 
-#Contract results
-
 static func _case_contract_result(res: Dictionary) -> void:
 	StockMarket.build(DAY_A)
 	var k: int = 4
@@ -406,18 +388,12 @@ static func _case_contract_result(res: Dictionary) -> void:
 	TestFixtures.check(res, "a places id never adds a company event",
 		StockMarket.events(k).size() == events_before,
 		"%d vs %d" % [StockMarket.events(k).size(), events_before])
-	var seen: Dictionary = {"n": 0}
-	var counter: Callable = func() -> void:
-		seen["n"] = int(seen["n"]) + 1
-	StockMarket.changed.connect(counter)
+	var seen := TestFixtures.count_signal(StockMarket.changed)
 	StockMarket.contract_result(entry_id, true, 1.0)
-	TestFixtures.check(res, "contract_result tells the screens once", int(seen["n"]) == 1,
-		str(seen["n"]))
-	StockMarket.changed.disconnect(counter)
+	TestFixtures.check(res, "contract_result tells the screens once", seen.count == 1, str(seen.count))
+	seen.stop()
 	StockMarket.reset()
 
-
-#ContractIssuer
 
 static func _case_issuer(res: Dictionary) -> void:
 	var kinds: Array[StringName] = [&"orgs", &"people", &"places", &"orgs", &"people", &"places"]
@@ -478,8 +454,6 @@ static func _case_stats_and_accepted(res: Dictionary) -> void:
 	GameState.contracts = saved
 
 
-#Ranges
-
 #The build days are the 10th of Erta and the 10th of Kusarra, so MTD starts nine days back on
 #both while YTD reaches one month further on the second.
 static func _case_ranges(res: Dictionary) -> void:
@@ -536,8 +510,9 @@ static func _case_ranges(res: Dictionary) -> void:
 				TestFixtures.check(res, "the 5Y labels name five years up to the build year",
 					years_ok, str(ticks))
 	StockMarket.reset()
-#Readers the Invest page added to StockMarket.
 
+
+#The readers the Invest page draws on.
 static func _case_invest_readers(res: Dictionary) -> void:
 	GameState.bank_notes = 10000
 	var n: int = StockMarket.max_buy(FREE_K)
@@ -555,7 +530,7 @@ static func _case_invest_readers(res: Dictionary) -> void:
 	GameState.bank_notes = 10000
 	TestFixtures.check(res, "has_unread is false with no row",
 		not StockMarket.has_unread(OTHER_FREE_K), "no rows")
-	GuiInvestTests._push_move(OTHER_FREE_K)
+	GuiInvestTests.push_move(OTHER_FREE_K)
 	TestFixtures.check(res, "has_unread sees an unread stockMove row",
 		StockMarket.has_unread(OTHER_FREE_K), "pushed one row")
 	StockMarket.mark_viewed(OTHER_FREE_K)

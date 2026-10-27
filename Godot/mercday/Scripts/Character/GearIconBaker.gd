@@ -100,9 +100,7 @@ static func _image(path: String) -> Image:
 		return _images[path]
 	var img: Image = null
 	if FileAccess.file_exists(path):
-		img = Image.new()
-		if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
-			img = null
+		img = CharacterParts.load_png(path)
 	elif ResourceLoader.exists(path):
 		var tex: Texture2D = load(path) as Texture2D
 		if tex != null:

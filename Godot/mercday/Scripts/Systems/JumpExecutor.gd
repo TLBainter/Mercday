@@ -48,7 +48,7 @@ static func execute_jump(
 	state.set_position(merc, jump_target_pos)
 	if jump_target_floor != merc_floor:
 		state.floors[merc] = jump_target_floor
-		MovementExecutor.forget_turn_path(merc)
+		MovePathSelect.forget_turn_path(merc)
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("FLOOR: %s %d->%d at (%d,%d)" % [
 				merc.merc_name, merc_floor, jump_target_floor, jump_target_pos.x, jump_target_pos.y])

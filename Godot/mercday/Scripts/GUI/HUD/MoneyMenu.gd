@@ -74,12 +74,12 @@ func follow_fly(fly: MoneyFly) -> void:
 	_refresh()
 
 
-func _start_ticks(from_value: int, first_at: float, gap: float = CHANGE_GAP) -> void:
+func _start_ticks(from_value: int, first_at: float) -> void:
 	_shown = from_value
 	_ticks = tick_values(from_value, GameState.bank_notes, mini(CHANGE_STEPS, absi(GameState.bank_notes - from_value)))
 	_tick_at.clear()
 	for k in _ticks.size():
-		_tick_at.append(first_at + float(k) * gap)
+		_tick_at.append(first_at + float(k) * CHANGE_GAP)
 	_tick_clock = 0.0
 	set_process(_shown != GameState.bank_notes)
 	if not is_ticking():

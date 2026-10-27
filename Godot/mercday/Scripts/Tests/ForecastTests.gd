@@ -136,7 +136,7 @@ static func _case_trend(res: Dictionary) -> void:
 	for back: int in 20:
 		young.append(_fare(TODAY - back, "foot", TRIP_KM, 10))
 	var level: Dictionary = _travel([_offer(TRIP_KM)]).forecast(young, TODAY)
-	TestFixtures.check(res, "20 day books spent evenly read a trend of 1 and project 30 days of it",
+	TestFixtures.check(res, "day books spent evenly read a trend of 1 and project 30 days of it",
 		is_equal_approx(float(level["trend"]), 1.0) and int(level["total"]) == 300, str(level))
 
 
@@ -250,24 +250,17 @@ static func _case_first_charge(res: Dictionary) -> void:
 		PromotionsManager.first_charge(&"flyers", 122, 60)])
 
 
-#Launch rights for radio and runs of any length on top of the promo suite's launch set.
-static func promo_ent() -> Dictionary:
-	var ent: Dictionary = GuiPromoTests._launch_ent()
-	ent.merge({"adRadio": true, "maxPromoDays": SubscriptionManager.PROMO_DAYS_INFINITE}, true)
-	return ent
-
-
 #The ads charges booked since the ledger held mark rows.
 static func _ads_since(mark: int) -> Array[int]:
 	var out: Array[int] = []
 	for row: TransactionData in FinanceLedger.transactions.slice(mark):
-		if row.reason == PromotionsManager.REASON_ADS:
+		if row.reason == GameState.REASON_ADS:
 			out.append(row.amount)
 	return out
 
 
 static func _case_first_refund(res: Dictionary) -> void:
-	GuiPromoTests._fresh(promo_ent())
+	GuiFixtures.fresh_promo(GuiPromoTests.promo_ent())
 	GameState.bank_notes = 100000
 	var today: int = GameState.day()
 	var mark: int = FinanceLedger.transactions.size()
@@ -296,7 +289,7 @@ static func _case_first_refund(res: Dictionary) -> void:
 
 
 static func _case_fixed_bills(res: Dictionary) -> void:
-	GuiPromoTests._fresh(promo_ent())
+	GuiFixtures.fresh_promo(GuiPromoTests.promo_ent())
 	GameState.bank_notes = 100000
 	TestFixtures.pass_days(28)
 	var day: int = GameState.day()
@@ -341,19 +334,18 @@ static func _case_benefits(res: Dictionary) -> void:
 		int(got["total"]) == want
 		and int((got["groups"] as Dictionary).get(GameState.REASON_BONUS, 0)) == want,
 		"%d against %d" % [int(got["total"]), want])
-	TestFixtures.check(res, "backpay has a hook and no reasons yet",
-		forecaster.backpay_reasons().is_empty()
-		and forecaster.reasons() == ([GameState.REASON_BONUS] as Array[String]),
+	TestFixtures.check(res, "the benefits forecast reads the bonus reason only",
+		forecaster.reasons() == ([GameState.REASON_BONUS] as Array[String]),
 		str(forecaster.reasons()))
 	var books: Array[TransactionData] = FinanceLedger.transactions.duplicate()
-	var wages: int = FinanceLedger.payroll()
+	var wages: int = GameState.month_expenses()
 	FinanceLedger.transactions = [_bonus(GameState.day(), 300)] as Array[TransactionData]
 	var lines: Array[Dictionary] = FinanceLedger.payroll_lines()
 	var benefits: int = roundi(300.0 * ExpenseForecaster.PROJECT_DAYS / ExpenseForecaster.MIN_SPAN_DAYS)
 	TestFixtures.check(res, "the Payroll Benefits line is a 300 bonus today read over 7 days; the row stays wages",
 		String(lines[1]["label"]) == "Benefits" and int(lines[1]["amount"]) == benefits
-		and FinanceLedger.payroll() == wages,
-		"%s want %d, wages %d/%d" % [str(lines[1]), benefits, FinanceLedger.payroll(), wages])
+		and GameState.month_expenses() == wages,
+		"%s want %d, wages %d/%d" % [str(lines[1]), benefits, GameState.month_expenses(), wages])
 	FinanceLedger.transactions = books
 
 

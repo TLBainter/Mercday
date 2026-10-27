@@ -57,10 +57,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(11)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game(11)
 	SubscriptionManager.max_out()
 
 
@@ -180,9 +177,8 @@ static func _case_missing(res: Dictionary) -> void:
 	merc.missing_since = -1
 
 
-static func _case_preparing(res: Dictionary) -> void:
-	var merc: MercenaryData = TestFixtures.add_mercs(1)[0]
-	var now: int = CampaignClock.now()
+#Queues a one-merc run under FAKE_ENTRY, dispatched three hours before now and departing an hour after.
+static func _queue_fake(merc: MercenaryData, now: int) -> void:
 	var run := ActiveRun.new()
 	var member := TeamMember.new()
 	member.merc_uid = merc.merc_uid
@@ -190,6 +186,12 @@ static func _case_preparing(res: Dictionary) -> void:
 	run.dispatched_minute = now - 3 * HOUR
 	run.depart_minute = now + HOUR
 	GameState.queued[FAKE_ENTRY] = run
+
+
+static func _case_preparing(res: Dictionary) -> void:
+	var merc: MercenaryData = TestFixtures.add_mercs(1)[0]
+	var now: int = CampaignClock.now()
+	_queue_fake(merc, now)
 	var state: Dictionary = GameState.merc_status(merc)
 	GameState.queued.erase(FAKE_ENTRY)
 	TestFixtures.check(res, "a queued merc is Preparing with (depart - now) / (depart - dispatched) left",
@@ -257,12 +259,12 @@ static func _case_tables(res: Dictionary) -> void:
 
 static func _case_flee_missing(res: Dictionary) -> void:
 	_fresh()
-	FleeTests._fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	var party: Array[MercenaryData] = TestFixtures.add_mercs(2)
 	var runner: MercenaryData = party[0]
 	var now: int = CampaignClock.now()
-	var settled: Dictionary = FleeTests._fled_settle(party, FleeTests._merc("Foe Badge", 0.0), runner, true)
+	var settled: Dictionary = GuiFixtures.fled_settle(party, GuiFixtures.flee_merc("Foe Badge", 0.0), runner, true)
 	var cr: ContractRun = settled["run"]
 	var status: int = int(GameState.merc_status(runner)["status"])
 	TestFixtures.check(res, "an abandoner settled by FleeSettlement goes Missing, stays a busy merc and counts",
@@ -271,7 +273,7 @@ static func _case_flee_missing(res: Dictionary) -> void:
 			and GuiTypes.counts_toward_roster(status),
 		"missing_since %d status %d" % [runner.missing_since, status])
 	runner.missing_since = -1
-	FleeTests._fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 
 
@@ -307,13 +309,7 @@ static func _case_view_fractions(res: Dictionary) -> void:
 	var now: int = CampaignClock.now()
 	var lines: Array[String] = []
 	RestSystem._lock(rester, RestSystem.KIND_RESPITE, 4 * HOUR, "RESPITE", lines)
-	var run := ActiveRun.new()
-	var member := TeamMember.new()
-	member.merc_uid = waiter.merc_uid
-	run.team.append(member)
-	run.dispatched_minute = now - 3 * HOUR
-	run.depart_minute = now + HOUR
-	GameState.queued[FAKE_ENTRY] = run
+	_queue_fake(waiter, now)
 	GameState.refresh_views()
 	var resting: MercView = MercView.by_uid(GameState.roster, rester.merc_uid)
 	var waiting: MercView = MercView.by_uid(GameState.roster, waiter.merc_uid)
@@ -346,8 +342,7 @@ static func _case_dispatched(res: Dictionary) -> void:
 	var state: Dictionary = GameState.merc_status(merc)
 	var fraction: float = float(state["fraction"])
 	TestFixtures.check(res, "a dispatched merc is On a Contract with a 0..1 fraction from the real run",
-		sent and int(state["status"]) == GuiTypes.MercStatus.CONTRACT and fraction >= 0.0 and fraction <= 1.0
-			and is_equal_approx(fraction, 1.0),
+		sent and int(state["status"]) == GuiTypes.MercStatus.CONTRACT and is_equal_approx(fraction, 1.0),
 		"sent %s status %d %.3f" % [sent, int(state["status"]), fraction])
 
 
@@ -416,6 +411,9 @@ static func _case_portrait(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the badge takes hover but passes clicks on",
 		node != null and node.mouse_filter == Control.MOUSE_FILTER_PASS, "")
 	TestFixtures.check(res, "no tip exists before the first hover", face.tip_node() == null and not face.badge_hovered(), "")
+	if node == null:
+		face.queue_free()
+		return
 	node.mouse_entered.emit()
 	var tip: TooltipPanel = face.tip_node()
 	TestFixtures.check(res, "hovering the badge shows the status name and text and clears the name tooltip",
@@ -423,6 +421,9 @@ static func _case_portrait(res: Dictionary, host: Node) -> void:
 			and tip.body_label.text == MercStatusBook.text_of(GuiTypes.MercStatus.RESTING)
 			and face.tooltip_text == "" and face.badge_hovered(),
 		"%s | %s" % [tip.title_label.text if tip != null else "no tip", face.tooltip_text])
+	if tip == null:
+		face.queue_free()
+		return
 	face.set_merc(_view(GuiTypes.MercStatus.RESTING, 0.25))
 	TestFixtures.check(res, "a set_merc while the badge is hovered keeps the name tooltip clear",
 		face.tooltip_text == "" and tip.visible, face.tooltip_text)
@@ -594,10 +595,12 @@ static func _member(uid: int, fate: int) -> ResultMemberData:
 
 static func _case_defected_row(res: Dictionary, host: Node) -> void:
 	var fate := ResultMemberData.Fate
+	var art := func(id: String, trim: bool) -> Texture2D:
+		return Icons.baked(id, ResultsGlyphs.OVERLAY_SCALE, Icons.MODE_PLAIN, trim)
 	TestFixtures.check(res, "the defected fate wears the bandit and the departed the missing icon; skull and bars stay for the others",
-		ResultsGlyphs.overlay_for(fate.DEFECTED) == ResultsGlyphs.bandit() and ResultsGlyphs.overlay_for(fate.DEAD) != null
-			and ResultsGlyphs.overlay_for(fate.CAPTURED) == ResultsGlyphs.bars()
-			and ResultsGlyphs.overlay_for(fate.DEPARTED) == ResultsGlyphs.missing()
+		ResultsGlyphs.overlay_for(fate.DEFECTED) == art.call("bandit", true) and ResultsGlyphs.overlay_for(fate.DEAD) != null
+			and ResultsGlyphs.overlay_for(fate.CAPTURED) == art.call("bars", false)
+			and ResultsGlyphs.overlay_for(fate.DEPARTED) == art.call("missing", true)
 			and ResultsGlyphs.overlay_for(fate.ALIVE) == null, "overlays")
 	_fresh()
 	var crew: Array[MercenaryData] = TestFixtures.add_mercs(2)

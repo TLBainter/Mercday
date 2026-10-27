@@ -6,7 +6,6 @@ class_name RouteNodes extends RefCounted
 const SNAP_RADIUS_CELLS: int = 60
 const SOUTH_BIAS: float = 0.5
 const MANUAL_SNAP_PX: int = 24
-const BLOCKED: float = 1.0e30
 const KINDS: Dictionary = {"capital": "town", "city": "town", "temple": "temple", "station": "station",
 	"landmark": "landmark"}
 
@@ -64,25 +63,6 @@ static func resolve(name: String, rows: Dictionary, labels: Dictionary) -> Dicti
 	return {}
 
 
-#Street cells (occ 2) of one owner inside rect [x0, z0, x1, z1] (image px), ascending j.
-static func town_cells(occ: PackedByteArray, owner: PackedByteArray, owner_id: int, rect: Array) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	var w: int = MapConst.BLOCKS_X
-	var h: int = MapConst.BLOCKS_Y
-	if rect.size() < 4 or occ.size() != w * h or owner.size() != w * h:
-		return out
-	var x0: int = clampi(int(rect[0]) >> 1, 0, w - 1)
-	var z0: int = clampi(int(rect[1]) >> 1, 0, h - 1)
-	var x1: int = clampi(int(rect[2]) >> 1, 0, w - 1)
-	var z1: int = clampi(int(rect[3]) >> 1, 0, h - 1)
-	for cz: int in range(z0, z1 + 1):
-		for cx: int in range(x0, x1 + 1):
-			var j: int = cz * w + cx
-			if occ[j] == SettlementGrid.OCC_STREET and owner[j] == owner_id:
-				out.append(j)
-	return out
-
-
 #Cell for image px (x, z): the nearest prefer cell within the radius, else the first ring with a passable cell.
 static func snap(cost: PackedFloat32Array, x: int, z: int, prefer: PackedInt32Array) -> int:
 	var w: int = MapConst.BLOCKS_X
@@ -113,7 +93,7 @@ static func snap(cost: PackedFloat32Array, x: int, z: int, prefer: PackedInt32Ar
 				continue
 			for dx: int in range(-r, r + 1, 1 if absi(dz) == r else 2 * r):
 				var xx: int = cx + dx
-				if xx < 0 or xx >= w or cost[zz * w + xx] >= BLOCKED:
+				if xx < 0 or xx >= w or cost[zz * w + xx] >= RouteSearch.BLOCKED:
 					continue
 				var score: float = float(dx * dx + dz * dz) + (SOUTH_BIAS if dz < 0 else 0.0)
 				if score < hit_d:

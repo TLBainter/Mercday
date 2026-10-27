@@ -74,8 +74,13 @@ func _style() -> void:
 	value_row.bold = true
 	value_row.font_size = 20
 	value_row.glyph_scale = 2
-	adjust_button.text = ADJUST_TEXT
-	adjust_button.custom_minimum_size = Vector2(0.0, BUTTON_HEIGHT)
-	adjust_button.add_theme_font_override("font", GuiStyle.SILK)
-	adjust_button.add_theme_font_size_override("font_size", 10)
-	adjust_button.text_color = GuiColors.CREAM
+	style_button(adjust_button, ADJUST_TEXT)
+
+
+#The small benefit button look, shared with the panel's Edit button.
+static func style_button(button: BevelButton, text: String) -> void:
+	button.text = text
+	button.custom_minimum_size = Vector2(0.0, BUTTON_HEIGHT)
+	button.add_theme_font_override("font", GuiStyle.SILK)
+	button.add_theme_font_size_override("font_size", 10)
+	button.text_color = GuiColors.CREAM

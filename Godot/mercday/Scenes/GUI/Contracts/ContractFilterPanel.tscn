@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/PixelSlider.tscn" id="5"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="6"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_ContractFilterPanel.tres" id="7"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Contracts/FilterSliderRow.tscn" id="8"]
 
 [node name="ContractFilterPanel" type="PanelContainer"]
 visible = false
@@ -59,77 +60,38 @@ layout_mode = 2
 label = "Expired"
 on = false
 
-[node name="Difficulty" type="HBoxContainer" parent="Rows"]
+[node name="Difficulty" parent="Rows" instance=ExtResource("8")]
 layout_mode = 2
-theme_override_constants/separation = 8
 
-[node name="Caption" type="Label" parent="Rows/Difficulty"]
-layout_mode = 2
-custom_minimum_size = Vector2(96, 0)
-theme_type_variation = &"SmallLabel"
+[node name="Caption" parent="Rows/Difficulty"]
 text = "Difficulty"
-vertical_alignment = 1
 
-[node name="Slider" parent="Rows/Difficulty" instance=ExtResource("2")]
+[node name="Slider" parent="Rows/Difficulty" index="1" instance=ExtResource("2")]
 layout_mode = 2
 custom_minimum_size = Vector2(140, 21)
 size_flags_vertical = 4
 
-[node name="Value" type="Label" parent="Rows/Difficulty"]
+[node name="Reward" parent="Rows" instance=ExtResource("8")]
 layout_mode = 2
-custom_minimum_size = Vector2(56, 0)
-theme_type_variation = &"SmallLabel"
-theme_override_colors/font_color = Color(0.949020, 0.701961, 0.239216, 1)
-horizontal_alignment = 2
-vertical_alignment = 1
 
-[node name="Reward" type="HBoxContainer" parent="Rows"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Caption" type="Label" parent="Rows/Reward"]
-layout_mode = 2
-custom_minimum_size = Vector2(96, 0)
-theme_type_variation = &"SmallLabel"
+[node name="Caption" parent="Rows/Reward"]
 text = "Reward"
-vertical_alignment = 1
 
-[node name="Slider" parent="Rows/Reward" instance=ExtResource("2")]
+[node name="Slider" parent="Rows/Reward" index="1" instance=ExtResource("2")]
 layout_mode = 2
 custom_minimum_size = Vector2(140, 21)
 size_flags_vertical = 4
 
-[node name="Value" type="Label" parent="Rows/Reward"]
+[node name="MaxDistance" parent="Rows" instance=ExtResource("8")]
 layout_mode = 2
-custom_minimum_size = Vector2(56, 0)
-theme_type_variation = &"SmallLabel"
-theme_override_colors/font_color = Color(0.949020, 0.701961, 0.239216, 1)
-horizontal_alignment = 2
-vertical_alignment = 1
 
-[node name="MaxDistance" type="HBoxContainer" parent="Rows"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Caption" type="Label" parent="Rows/MaxDistance"]
-layout_mode = 2
-custom_minimum_size = Vector2(96, 0)
-theme_type_variation = &"SmallLabel"
+[node name="Caption" parent="Rows/MaxDistance"]
 text = "Max distance"
-vertical_alignment = 1
 
-[node name="Slider" parent="Rows/MaxDistance" instance=ExtResource("5")]
+[node name="Slider" parent="Rows/MaxDistance" index="1" instance=ExtResource("5")]
 layout_mode = 2
 custom_minimum_size = Vector2(140, 21)
 size_flags_vertical = 4
-
-[node name="Value" type="Label" parent="Rows/MaxDistance"]
-layout_mode = 2
-custom_minimum_size = Vector2(56, 0)
-theme_type_variation = &"SmallLabel"
-theme_override_colors/font_color = Color(0.949020, 0.701961, 0.239216, 1)
-horizontal_alignment = 2
-vertical_alignment = 1
 
 [node name="Reset" type="Button" parent="Rows"]
 layout_mode = 2
@@ -143,3 +105,7 @@ text = "RESET"
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("6")
 hint = ExtResource("7")
+
+[editable path="Rows/Difficulty"]
+[editable path="Rows/Reward"]
+[editable path="Rows/MaxDistance"]

@@ -8,7 +8,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Notifications/NotificationFilterPanel.tscn" id="6"]
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Styles/notify_title_font.tres" id="7"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="8"]
-[ext_resource type="Script" path="res://Scripts/GUI/Shared/BevelEdges.gd" id="9"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Notifications/NotifyButtonEdges.tscn" id="9"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="10"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_NotificationPanel.tres" id="11"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_NotificationFilterPanel.tres" id="12"]
@@ -62,18 +62,7 @@ click_move = 1
 click_shade = 6
 hover_move = 0
 
-[node name="Edges" type="Control" parent="Pad/Col/TabRow/UnreadTab"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-script = ExtResource("9")
-px = 3
-sides = 5
+[node name="Edges" parent="Pad/Col/TabRow/UnreadTab" instance=ExtResource("9")]
 
 [node name="ReadTab" parent="Pad/Col/TabRow" instance=ExtResource("8")]
 custom_minimum_size = Vector2(0, 32)
@@ -90,18 +79,7 @@ click_move = 1
 click_shade = 6
 hover_move = 0
 
-[node name="Edges" type="Control" parent="Pad/Col/TabRow/ReadTab"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-script = ExtResource("9")
-px = 3
-sides = 5
+[node name="Edges" parent="Pad/Col/TabRow/ReadTab" instance=ExtResource("9")]
 
 [node name="ToolWrap" type="MarginContainer" parent="Pad/Col"]
 mouse_filter = 2
@@ -129,18 +107,7 @@ click_shade = 3
 hover_move = 0
 hover_shade = 3
 
-[node name="Edges" type="Control" parent="Pad/Col/ToolWrap/ToolRow/SortBtn"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-script = ExtResource("9")
-px = 3
-sides = 5
+[node name="Edges" parent="Pad/Col/ToolWrap/ToolRow/SortBtn" instance=ExtResource("9")]
 
 [node name="FilterBtn" parent="Pad/Col/ToolWrap/ToolRow" instance=ExtResource("8")]
 custom_minimum_size = Vector2(32, 26)
@@ -156,18 +123,7 @@ click_shade = 3
 hover_move = 0
 hover_shade = 3
 
-[node name="Edges" type="Control" parent="Pad/Col/ToolWrap/ToolRow/FilterBtn"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-script = ExtResource("9")
-px = 3
-sides = 5
+[node name="Edges" parent="Pad/Col/ToolWrap/ToolRow/FilterBtn" instance=ExtResource("9")]
 
 [node name="ListFrame" type="PanelContainer" parent="Pad/Col"]
 size_flags_vertical = 3

@@ -16,7 +16,7 @@ static func run_cases(res: Dictionary) -> void:
 
 static func _case_generic_zone(res: Dictionary) -> void:
 	seed(GENERIC_SEED)
-	var map: BattlefieldArea = BattlefieldArea.generate_random()
+	var map: BattlefieldArea = MapFactory.generate_random()
 	var rosters: Array = GenFixtures.rival_teams("GA", "GB", GENERIC_TEAM, TestFixtures.city_melee)
 	var state: BattleState = BattleState.create(rosters[0], rosters[1], map)
 	var zones: Array[Dictionary] = [map.spawn_zone_a, map.spawn_zone_b]
@@ -86,7 +86,7 @@ static func _check_rotate(res: Dictionary, label: String, roster: Array[Mercenar
 		keys[_split_key(halves)] = true
 		if team_a.size() != half or team_b.size() != half:
 			bad.append("index %d splits %d/%d" % [i, team_a.size(), team_b.size()])
-		if not _names(team_a).has("S1"):
+		if not TestFixtures.merc_names(team_a).has("S1"):
 			bad.append("index %d leaves S1 out of team a" % i)
 		if not _in_roster_order(halves, roster):
 			bad.append("index %d reorders a team" % i)
@@ -97,17 +97,10 @@ static func _check_rotate(res: Dictionary, label: String, roster: Array[Mercenar
 		"%d halving(s)%s" % [keys.size(), "" if bad.is_empty() else "; " + bad[0]])
 
 
-static func _names(team: Array) -> Array[String]:
-	var out: Array[String] = []
-	for m: MercenaryData in team:
-		out.append(m.merc_name)
-	return out
-
-
 static func _split_key(halves: Array) -> String:
 	var sides: Array[String] = []
 	for side: int in range(2):
-		var side_names: Array[String] = _names(halves[side] as Array)
+		var side_names: Array[String] = TestFixtures.merc_names(halves[side] as Array)
 		side_names.sort()
 		sides.append(" ".join(side_names))
 	return "|".join(sides)

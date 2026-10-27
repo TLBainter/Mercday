@@ -36,14 +36,10 @@ static func _raise_setting(settings: EditorSettings, key: String, low: float) ->
 
 
 func _bake_map() -> void:
-	_start(MapBakeRunner.load_steps(), false)
-
-
-func _start(steps: Array[MapBakeStep], downstream: bool) -> void:
 	if _runner.busy:
 		push_warning("map_baker: a bake is already running")
 		return
-	_runner.run(steps, downstream)
+	_runner.run(MapBakeRunner.load_steps(), false)
 
 
 func _on_finished(ok: bool, lines: PackedStringArray) -> void:
@@ -69,7 +65,8 @@ func _refresh() -> void:
 	for f: String in kits:
 		if f.ends_with(".res"):
 			ResourceLoader.load(MapData.BAKED_DIR + "kits/" + f, "", ResourceLoader.CACHE_MODE_REPLACE)
-	for sub: String in ["foliage", "ground", "settlements", "forts", String(MapConst.ROUTE_LAYER), String(MapConst.RAIL_LAYER)]:
+	for sub: String in ["foliage", "ground"] + Array(MapConst.SETTLE_LAYERS) + [String(MapConst.ROUTE_LAYER),
+			String(MapConst.RAIL_LAYER), String(MapConst.STRUCT_LAYER)]:
 		var index_path: String = MapData.BAKED_DIR + "props/%s/index.tres" % sub
 		if not ResourceLoader.exists(index_path):
 			continue

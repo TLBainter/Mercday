@@ -97,7 +97,7 @@ static func refresh(merc: MercenaryData) -> void:
 		var cap: int = maxi(row[3] as int, int(merc.stats.get(row[0], 1)))
 		if (merc.get(row[2]) as int) > cap:
 			merc.set(row[2], cap)
-	apply_ability_grants(merc)
+	TraitDSL.reapply_ability_grants(merc)
 
 
 #Drops the parsed formula cache; called when Stats.tsv is loaded so edited formulas take effect.
@@ -110,32 +110,6 @@ static func invalidate_cache() -> void:
 static func has_stat_row(key: String) -> bool:
 	_ensure_cache()
 	return _row_keys.has(key)
-
-
-#Reapplies granted movement and sight stats, which no Stats.tsv formula can reproduce.
-static func apply_ability_grants(merc: MercenaryData) -> void:
-	if merc == null:
-		return
-	var all_traits: Array[TraitData] = []
-	all_traits.append_array(merc.perks)
-	all_traits.append_array(merc.drawbacks)
-	for trait_data: TraitData in all_traits:
-		if trait_data == null or trait_data.effect_dsl == "" or trait_data.effect_dsl.begins_with("SPECIAL:"):
-			continue
-		for token: String in trait_data.effect_dsl.split("|"):
-			var t: String = token.strip_edges()
-			if t.begins_with("grant:ability:"):
-				match t.substr("grant:ability:".length()):
-					"flying_pace":   merc.stats["fly"] = 1.0
-					"swimming_pace": merc.stats["swim"] = 1.0
-					"climbing_pace": merc.stats["climb"] = 1.0
-					"darksight":     merc.stats["darksight"] = 1.0
-			elif t.begins_with("remove:ability:"):
-				match t.substr("remove:ability:".length()):
-					"walking_pace":  merc.stats["walk"] = 0.0
-					"flying_pace":   merc.stats["fly"] = 0.0
-					"swimming_pace": merc.stats["swim"] = 0.0
-					"climbing_pace": merc.stats["climb"] = 0.0
 
 
 #Adds the flat bonuses then scales by the summed multipliers; the factor never goes below zero.

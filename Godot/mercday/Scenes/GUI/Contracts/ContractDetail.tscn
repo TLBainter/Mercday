@@ -97,7 +97,6 @@ theme_type_variation = &"CaptionLabel"
 clip_text = true
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "contract image"
 
 [node name="Mark" parent="Body/Header/Image" instance=ExtResource("16")]
 layout_mode = 1

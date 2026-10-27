@@ -1,7 +1,7 @@
 @tool
 class_name BakeSunken extends MapBakeStep
 
-#Sunken ruins of ME.SUNKEN (MC:874-890): lattice over the named region, open sea footprints, occupancy 3, a sink below
+#Sunken ruins of ME.SUNKEN: lattice over the named region, open sea footprints, occupancy 3, a sink below
 #the water plane, a posed variant by hash, then the shallows ring as a full-res water code override (255 = none).
 #Ruin cells go out as sunken_occ for BakeScatter to merge: modifying occupancy would pin BakeSettlementLayout (minutes).
 
@@ -16,8 +16,6 @@ const SHALLOWS: Array = [["Deep sea", "Shallows"], ["Sea", "Shallows"], ["Icy de
 
 
 func _init() -> void:
-	step_name = &"BakeSunken"
-	stage = STAGE
 	inputs = PackedStringArray([SCATTER_KEY, "scatter_rules", BakeCellColor.WATER_KEY, BakePalette.LAND_KEY,
 		BakePalette.WATER_KEY, "block_level", "river_mask", "region_id", "regions"])
 	optional = PackedStringArray(["occupancy"])
@@ -84,7 +82,7 @@ static func region_id(regions: Dictionary, rname: String) -> int:
 	return 0
 
 
-#Water class id to its shallows class id (MC:876).
+#Water class id to its shallows class id.
 static func shallows_map(water: Dictionary) -> Dictionary:
 	var ids: Dictionary = {}
 	for c: Dictionary in water.get("classes", []):
@@ -96,7 +94,7 @@ static func shallows_map(water: Dictionary) -> Dictionary:
 	return out
 
 
-#MC:877-888 on a set-up grid; codes are full-res water codes (class * 4 + tone, 255 none) and are repainted in place.
+#Sinks the ruins on a set-up grid; codes are full-res water codes (class * 4 + tone, 255 none) and are repainted in place.
 #Returns ruins, ring, occ (R8 block bytes, 3 on ruin cells), override (full-res bytes) and sinks (in TERRACE units).
 static func sink_ruins(sk: Dictionary, grid: ScatterGrid, in_reg: Callable, codes: PackedByteArray,
 		shmap: Dictionary) -> Dictionary:
@@ -164,7 +162,7 @@ static func sink_ruins(sk: Dictionary, grid: ScatterGrid, in_reg: Callable, code
 	return out
 
 
-#MC:883-885 rounded halo with a noisy dithered edge; each pixel keeps its tone. Returns repainted pixels.
+#Rounded halo with a noisy dithered edge; each pixel keeps its tone. Returns repainted pixels.
 static func _ring(grid: ScatterGrid, codes: PackedByteArray, ov: PackedByteArray, shmap: Dictionary, r: float,
 		fp: Rect2) -> int:
 	var n: int = 0

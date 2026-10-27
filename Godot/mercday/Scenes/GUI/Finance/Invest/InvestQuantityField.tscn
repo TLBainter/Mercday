@@ -17,12 +17,7 @@ theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 14
 script = ExtResource("2")
-fill = Color(0.121569, 0.207843, 0.376471, 1)
-lo = Color(0.0666667, 0.109804, 0.2, 1)
-hover_fill = Color(0.168627, 0.309804, 0.541176, 1)
 caption = ""
-hover_move = 0
-hover_shade = 7
 
 [node name="Glyph" type="TextureRect" parent="Minus"]
 layout_mode = 1
@@ -62,12 +57,7 @@ theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 14
 script = ExtResource("2")
-fill = Color(0.121569, 0.207843, 0.376471, 1)
-lo = Color(0.0666667, 0.109804, 0.2, 1)
-hover_fill = Color(0.168627, 0.309804, 0.541176, 1)
 caption = ""
-hover_move = 0
-hover_shade = 7
 
 [node name="Glyph" type="TextureRect" parent="Plus"]
 layout_mode = 1
@@ -90,9 +80,4 @@ theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 11
 script = ExtResource("2")
-fill = Color(0.121569, 0.207843, 0.376471, 1)
-lo = Color(0.0666667, 0.109804, 0.2, 1)
-hover_fill = Color(0.168627, 0.309804, 0.541176, 1)
 caption = "Max"
-hover_move = 0
-hover_shade = 7

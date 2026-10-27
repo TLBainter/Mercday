@@ -3,8 +3,6 @@ class_name DispatchLogic
 #Travel planning and the dispatch optimizer. The optimizer scores whole teams through caller supplied
 #callables: the chance for a team and leader, the outbound mode it can take, and the tie-break inputs.
 
-const LEADER_ROLE := ContractResultData.ROLE_LEADER
-const SUPPORT_ROLE := "Support"
 #Above this many subsets the optimizer climbs instead of enumerating.
 const MAX_SUBSETS := 20000
 const MAX_ROUNDS := 200
@@ -12,7 +10,7 @@ const TIME_BUDGET_MS := 800
 const SEARCH_STARTS := 8
 #Two chances closer than this are equal for the objective.
 const P_EPSILON := 0.000000001
-#Odds points a PENDING vacation over the trip costs a team at Optimize (Q66); chance_fn runs 0..1, so 20 is 0.20.
+#Odds points a PENDING vacation over the trip costs a team at Optimize; chance_fn runs 0..1, so 20 is 0.20.
 const VACATION_PENALTY := 20
 
 
@@ -20,7 +18,7 @@ const VACATION_PENALTY := 20
 static func leg_minutes(mode: Dictionary, distance_km: int) -> int:
 	if mode.is_empty():
 		return 0
-	return GameState.travel_minutes(str(mode.get("key", "")), distance_km)
+	return Reachability.base_minutes(str(mode.get("key", "")), distance_km)
 
 
 #Fare in notes; foot bills a note per billed merc per travel day and at least one day, the rest per km leg and at
@@ -60,6 +58,30 @@ static func plan_travel(modes: Array, bank: int, team_size: int, merc_min: int, 
 	if ret >= 0:
 		plan["ret"] = modes[ret]
 	return plan
+
+
+#An optimize_plan request over uids: chance from model, tie-breaks from view_of(uid) -> MercView, and mode_fn.
+static func build_request(uids: Array[int], lo: int, cap: int, seed: int, model: OddsModel, contract: ContractData,
+		open: Array[ContractData], mode_fn: Callable, view_of: Callable) -> Dictionary:
+	return {
+		"uids": uids,
+		"lo": lo,
+		"cap": cap,
+		"seed": seed,
+		"chance_fn": func(members: Array[int], leader_uid: int) -> float:
+			return OddsEstimator.chance(model, members, leader_uid),
+		"mode_fn": mode_fn,
+		"features_fn": func(uid: int) -> int:
+			var view: MercView = view_of.call(uid) as MercView
+			return MatchScore.feature_count(view.merc, open) if view != null else 0,
+		"solo_fn": func(uid: int) -> float:
+			var view: MercView = view_of.call(uid) as MercView
+			return MatchScore.solo_net(contract, view.merc) if view != null and view.merc != null else 0.0,
+		"name_fn": func(uid: int) -> String:
+			var view: MercView = view_of.call(uid) as MercView
+			return view.name if view != null else "",
+		"model": model,
+	}
 
 
 #The best team of lo to cap mercs: highest chance, then fewest mercs, lowest feature sum, lowest cost and

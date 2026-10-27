@@ -1,6 +1,6 @@
 class_name OpponentTests
 #Run: godot --headless --path . -- --opponent-tests
-#OpponentGenerator: formula tokens, count and level rolls, the Mercs, template and crew branches, skew and hooks.
+#OpponentGenerator: formula tokens, count and level rolls, the Mercs, template and crew branches, and the skew.
 
 const TAG := "OpponentTests"
 const AMBUSH := "Ambush"
@@ -25,9 +25,9 @@ static func run() -> bool:
 	_case_weighted_multiplier(res)
 	_case_tradition_odds(res)
 	_case_skew(res)
-	_case_hooks(res)
 	_case_outputs(res)
 	_case_npc_fixed_level(res)
+	_case_npc_own_store(res)
 	_case_crew(res)
 	_case_level_wrapper(res)
 	_case_enemy_team(res)
@@ -40,6 +40,11 @@ static func _reset_statics() -> void:
 	MercGenerator.forced_level = -1
 	MercGenerator.forced_tradition = ""
 	MercGenerator.tradition_odds = {}
+
+
+static func _fresh() -> void:
+	_reset_statics()
+	seed(12345)
 
 
 #Bare mercs with a set level; PartyStats reads nothing else.
@@ -56,7 +61,7 @@ static func _party(count: int, level: float) -> Array[MercenaryData]:
 #True when the formula gives a nonzero value within 20 evaluations.
 static func _draws_apart(formula: String, ctx: Dictionary) -> bool:
 	for _i: int in range(20):
-		var diff: Variant = OpponentGenerator.eval_formula(formula, ctx)
+		var diff: Variant = OpponentFormula.eval_formula(formula, ctx)
 		if diff != null and not is_zero_approx(float(diff)):
 			return true
 	return false
@@ -95,10 +100,10 @@ static func _statics_snapshot() -> String:
 
 static func _case_difficulty_factor(res: Dictionary) -> void:
 	_reset_statics()
-	var d0: float = OpponentGenerator.difficulty_factor(0.0)
-	var d1: float = OpponentGenerator.difficulty_factor(1.0)
-	var d3: float = OpponentGenerator.difficulty_factor(3.0)
-	var d5: float = OpponentGenerator.difficulty_factor(5.0)
+	var d0: float = OpponentFormula.difficulty_factor(0.0)
+	var d1: float = OpponentFormula.difficulty_factor(1.0)
+	var d3: float = OpponentFormula.difficulty_factor(3.0)
+	var d5: float = OpponentFormula.difficulty_factor(5.0)
 	TestFixtures.check(res, "difficulty_factor spans 0.5 to 2.0",
 		is_equal_approx(d1, 0.5) and is_equal_approx(d3, 1.25) and is_equal_approx(d5, 2.0),
 		"D1 %.4f D3 %.4f D5 %.4f" % [d1, d3, d5])
@@ -119,16 +124,15 @@ static func _bounds_text(bounds: Array[float]) -> String:
 
 
 static func _case_level_band(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	for d: float in [1.0, 2.0, 3.0, 4.0, 5.0]:
-		var bounds: Array[float] = OpponentGenerator.level_band_bounds(d)
+		var bounds: Array[float] = OpponentFormula.level_band_bounds(d)
 		var want_mean: float = (bounds[0] + bounds[1] + bounds[2]) / 3.0
 		var low: float = 9999.0
 		var high: float = -9999.0
 		var total: float = 0.0
 		for _i: int in range(2000):
-			var draw: float = OpponentGenerator.level_band(d)
+			var draw: float = OpponentFormula.level_band(d)
 			low = minf(low, draw)
 			high = maxf(high, draw)
 			total += draw
@@ -137,23 +141,23 @@ static func _case_level_band(res: Dictionary) -> void:
 			low >= bounds[0] - 0.0005 and high <= bounds[2] + 0.0005 and absf(mean - want_mean) <= 0.05,
 			"2000 draws, %.3f to %.3f, mean %.3f against %.3f in a band of %s"
 			% [low, high, mean, want_mean, _bounds_text(bounds)])
-	var half_low: Array[float] = OpponentGenerator.level_band_bounds(2.5)
-	var half_high: Array[float] = OpponentGenerator.level_band_bounds(4.5)
+	var half_low: Array[float] = OpponentFormula.level_band_bounds(2.5)
+	var half_high: Array[float] = OpponentFormula.level_band_bounds(4.5)
 	TestFixtures.check(res, "a half step interpolates between the two rows",
 		_bounds_match(half_low, [0.5, 1.125, 1.5]) and _bounds_match(half_high, [0.75, 1.375, 2.0]),
 		"2.5 gives %s, 4.5 gives %s" % [_bounds_text(half_low), _bounds_text(half_high)])
-	var unrolled: Array[float] = OpponentGenerator.level_band_bounds(0.0)
-	var over: Array[float] = OpponentGenerator.level_band_bounds(7.0)
-	var under: Array[float] = OpponentGenerator.level_band_bounds(0.5)
+	var unrolled: Array[float] = OpponentFormula.level_band_bounds(0.0)
+	var over: Array[float] = OpponentFormula.level_band_bounds(7.0)
+	var under: Array[float] = OpponentFormula.level_band_bounds(0.5)
 	TestFixtures.check(res, "an unrolled difficulty reads as the row for 2 and the ends clamp",
 		_bounds_match(unrolled, [0.5, 1.0, 1.5]) and _bounds_match(over, [1.0, 1.5, 2.0])
 		and _bounds_match(under, [0.5, 0.75, 1.25]),
 		"0.0 gives %s, 7.0 gives %s, 0.5 gives %s"
 		% [_bounds_text(unrolled), _bounds_text(over), _bounds_text(under)])
-	var pinned: Variant = OpponentGenerator.eval_formula("level_band", {"level_band": 1.3})
+	var pinned: Variant = OpponentFormula.eval_formula("level_band", {"level_band": 1.3})
 	TestFixtures.check(res, "a pinned level_band beats the draw",
 		pinned != null and is_equal_approx(float(pinned), 1.3), "got %s" % str(pinned))
-	var drawn: Variant = OpponentGenerator.eval_formula("level_band", {"difficulty": 5.0})
+	var drawn: Variant = OpponentFormula.eval_formula("level_band", {"difficulty": 5.0})
 	TestFixtures.check(res, "the level_band token draws inside its difficulty band",
 		drawn != null and float(drawn) >= 1.0 and float(drawn) <= 2.0, "got %s against 1.0 to 2.0" % str(drawn))
 	var differed := _draws_apart("level_band - level_band", {"difficulty": 5.0})
@@ -190,40 +194,39 @@ static func _case_tokens(res: Dictionary) -> void:
 		var formula: String = str(entry[0])
 		var ctx: Dictionary = entry[1]
 		var want: float = float(entry[2])
-		var got: Variant = OpponentGenerator.eval_formula(formula, ctx)
+		var got: Variant = OpponentFormula.eval_formula(formula, ctx)
 		TestFixtures.check(res, "token %s read from %s" % [formula, str(ctx.keys())],
 			got != null and is_equal_approx(float(got), want), "got %s, want %s" % [str(got), str(want)])
 
 
 static func _case_randf(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
-	var two: Variant = OpponentGenerator.eval_formula("randf(1, 1) + randf(1, 1)", {})
+	_fresh()
+	var two: Variant = OpponentFormula.eval_formula("randf(1, 1) + randf(1, 1)", {})
 	TestFixtures.check(res, "two randf calls in one formula both resolve",
 		two != null and is_equal_approx(float(two), 2.0), "got %s" % str(two))
 	var differed := _draws_apart("randf(0, 1000) - randf(0, 1000)", {})
 	TestFixtures.check(res, "identical randf calls roll apart", differed,
 		"a nonzero difference within 20 tries" if differed else "every try gave 0")
-	var six: Variant = OpponentGenerator.eval_formula("randf(2 * 3, 2 * 3)", {})
+	var six: Variant = OpponentFormula.eval_formula("randf(2 * 3, 2 * 3)", {})
 	TestFixtures.check(res, "randf bounds are expressions",
 		six != null and is_equal_approx(float(six), 6.0), "got %s" % str(six))
 
 
 static func _case_bad_formula(res: Dictionary) -> void:
 	_reset_statics()
-	var broken: Variant = OpponentGenerator.eval_formula("max(1,", {})
+	var broken: Variant = OpponentFormula.eval_formula("max(1,", {})
 	TestFixtures.check(res, "a formula that does not parse gives null", broken == null, "got %s" % str(broken))
-	var blank: Variant = OpponentGenerator.eval_formula("", {})
+	var blank: Variant = OpponentFormula.eval_formula("", {})
 	TestFixtures.check(res, "a blank formula gives null", blank == null, "got %s" % str(blank))
 
 
 static func _case_floors(res: Dictionary) -> void:
 	_reset_statics()
-	var zero: int = OpponentGenerator.eval_count("0", {})
-	var negative: int = OpponentGenerator.eval_count("-3", {})
+	var zero: int = OpponentFormula.eval_count("0", {})
+	var negative: int = OpponentFormula.eval_count("-3", {})
 	TestFixtures.check(res, "eval_count never drops below 1", zero == 1 and negative == 1,
 		"0 gives %d, -3 gives %d" % [zero, negative])
-	var level: int = OpponentGenerator.eval_level("-5", {})
+	var level: int = OpponentFormula.eval_level("-5", {})
 	TestFixtures.check(res, "eval_level never drops below 0", level == 0, "-5 gives %d" % level)
 
 
@@ -262,8 +265,7 @@ static func _case_level_order(res: Dictionary) -> void:
 
 
 static func _case_mercs_levels(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var avg: float = 6.0
 	var lo: int = maxi(1, int(floorf(avg * 0.5)))
 	var hi: int = maxi(1, int(floorf(avg * 1.5)))
@@ -288,8 +290,7 @@ static func _case_mercs_levels(res: Dictionary) -> void:
 
 
 static func _case_traditions(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var req: OpponentRequest = _request("Mercs", 4, 6.0, 3.0)
 	req.fixed_level = 3
 	req.traditions.assign(["Brave", "Warrior"])
@@ -314,8 +315,7 @@ static func _case_traditions(res: Dictionary) -> void:
 
 
 static func _case_statics_restored(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var warm_a: MercenaryData = MercGenerator.generate(0)
 	var warm_b: MercenaryData = MercGenerator.generate(1)
 	MercGenerator.forced_level = 4
@@ -336,8 +336,7 @@ static func _case_statics_restored(res: Dictionary) -> void:
 
 
 static func _case_weighted_multiplier(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var items: Array[Dictionary] = [
 		{"name": "A", "rarity": "Common"},
 		{"name": "B", "rarity": "Common"},
@@ -362,8 +361,7 @@ static func _case_weighted_multiplier(res: Dictionary) -> void:
 
 
 static func _case_tradition_odds(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var req: OpponentRequest = _request("Mercs", 100, 6.0, 3.0)
 	req.fixed_level = 1
 	#Flat tradition boosts can leave a sibling a working share in the hundreds, so the multiplier has to dwarf it.
@@ -382,8 +380,7 @@ static func _case_tradition_odds(res: Dictionary) -> void:
 
 
 static func _case_skew(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var req: OpponentRequest = _request("Mercs", 3, 6.0, 3.0)
 	req.fixed_level = 6
 	var mercs: Array[MercenaryData] = OpponentGenerator.generate(req)
@@ -403,7 +400,7 @@ static func _case_skew(res: Dictionary) -> void:
 		for stat: String in CORE:
 			skew[stat] = n
 			before[stat] = int(merc.stats.get(stat, 0))
-		OpponentGenerator._apply_skew(merc, skew, TAG)
+		OpponentGenerator.apply_skew(merc, skew, TAG)
 		var ok: bool = true
 		var detail: Array[String] = []
 		for stat: String in CORE:
@@ -425,7 +422,7 @@ static func _case_skew(res: Dictionary) -> void:
 	capped.stat_bonuses["wile"] = float(max_wile) + 10.0
 	StatCalculator.refresh(capped)
 	var at_max: int = int(capped.stats.get("wile", 0))
-	OpponentGenerator._apply_skew(capped, {"wile": 2}, TAG)
+	OpponentGenerator.apply_skew(capped, {"wile": 2}, TAG)
 	var cap_rise: int = int(capped.stats.get("wile", 0)) - at_max
 	TestFixtures.check(res, "a stat already at its max still rises by the skew", cap_rise == 2,
 		"wile %d at max_wile %d rose %d" % [at_max, max_wile, cap_rise])
@@ -434,57 +431,15 @@ static func _case_skew(res: Dictionary) -> void:
 	scaled.max_stats["max_cognition"] = 100
 	StatCalculator.refresh(scaled)
 	var scaled_before: int = int(scaled.stats.get("cognition", 0))
-	OpponentGenerator._apply_skew(scaled, {"cognition": 4}, TAG)
+	OpponentGenerator.apply_skew(scaled, {"cognition": 4}, TAG)
 	var scaled_rise: int = int(scaled.stats.get("cognition", 0)) - scaled_before
 	TestFixtures.check(res, "a +50% multiplier on the stat still takes the skew exactly", scaled_rise == 4,
 		"cognition %d rose %d, bonus now %.2f" % [scaled_before, scaled_rise,
 		float(scaled.stat_bonuses.get("cognition", 0.0))])
-	#One opponent per request repeats under one seed when both twins start from an empty recent-name memory.
-	var names_saved: Array[Dictionary] = NameGenerator.take_recent()
-	seed(4242)
-	var plain: OpponentRequest = _request("Mercs", 1, 6.0, 3.0)
-	plain.fixed_level = 6
-	var base: Array[MercenaryData] = OpponentGenerator.generate(plain)
-	NameGenerator.take_recent()
-	seed(4242)
-	var skewed: OpponentRequest = _request("Mercs", 1, 6.0, 3.0)
-	skewed.fixed_level = 6
-	skewed.stat_skew = {"vigor": 2, "wile": 1}
-	var lifted: Array[MercenaryData] = OpponentGenerator.generate(skewed)
-	NameGenerator.put_recent(names_saved)
-	var dv: int = -99
-	var dw: int = -99
-	if base.size() == 1 and lifted.size() == 1:
-		dv = int(lifted[0].stats.get("vigor", 0)) - int(base[0].stats.get("vigor", 0))
-		dw = int(lifted[0].stats.get("wile", 0)) - int(base[0].stats.get("wile", 0))
-	TestFixtures.check(res, "generate applies the request skew", dv == 2 and dw == 1,
-		"vigor %d, wile %d over the unskewed twin (%s, %s)" % [dv, dw,
-		base[0].merc_name if base.size() == 1 else "", lifted[0].merc_name if lifted.size() == 1 else ""])
-
-
-static func _case_hooks(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
-	var req: OpponentRequest = _request(BANDIT, 3, 6.0, 3.0)
-	req.fixed_level = 4
-	var calls: Array = []
-	var hook := func(merc: MercenaryData, index: int, r: OpponentRequest) -> void: calls.append([merc, index, r])
-	req.hooks.append(hook)
-	var out: Array[MercenaryData] = OpponentGenerator.generate(req)
-	var ok: bool = out.size() == 3 and calls.size() == out.size()
-	var order: Array[int] = []
-	for i: int in range(mini(calls.size(), out.size())):
-		var entry: Array = calls[i]
-		order.append(int(entry[1]))
-		if entry[0] != out[i] or int(entry[1]) != i or entry[2] != req:
-			ok = false
-	TestFixtures.check(res, "hooks run once per opponent in index order with the request", ok,
-		"%d calls for %d opponents, indexes %s" % [calls.size(), out.size(), str(order)])
 
 
 static func _case_outputs(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var req: OpponentRequest = _request(BANDIT, -1, 6.0, 5.0)
 	req.count_formula = "party.merc_count - 1"
 	req.extra_ctx = {"bad_luck_roll": 2, "marker": "x"}
@@ -501,8 +456,7 @@ static func _case_outputs(res: Dictionary) -> void:
 
 
 static func _case_npc_fixed_level(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var req: OpponentRequest = _request(BANDIT, 3, 6.0)
 	req.fixed_level = 7
 	var levels: Array[int] = _levels(OpponentGenerator.generate(req))
@@ -513,9 +467,48 @@ static func _case_npc_fixed_level(res: Dictionary) -> void:
 	TestFixtures.check(res, "a fixed level of 7 holds for every template opponent", ok, "levels %s" % str(levels))
 
 
+#NPC bloodline and Any tradition rolls read the NPC penalty store and leave the merc batch counts alone.
+static func _case_npc_own_store(res: Dictionary) -> void:
+	_fresh()
+	var ancestry: AncestryData = null
+	for a: Variant in DataManager.ancestries.values():
+		var cand: AncestryData = a as AncestryData
+		if cand.possible_bloodlines.any(func(n: String) -> bool: return DataManager.bloodlines.has(n)):
+			ancestry = cand
+			break
+	if ancestry == null:
+		TestFixtures.check(res, "an ancestry with bloodlines is loaded", false, "none")
+		return
+	var merc_saved: Dictionary = RollingPenalties.rolling_penalties["bloodline"]
+	var npc_saved: Dictionary = RollingPenalties.npc_penalties["bloodline"]
+	var heavy: Dictionary = {}
+	for n: String in ancestry.possible_bloodlines:
+		heavy[n] = 1000.0
+	var counts: Array[int] = [0, 0]
+	for pass_i: int in range(2):
+		RollingPenalties.rolling_penalties["bloodline"] = heavy if pass_i == 0 else {}
+		RollingPenalties.npc_penalties["bloodline"] = {} if pass_i == 0 else heavy
+		for _i: int in range(20):
+			if GenerationSteps.roll_bloodline(ancestry, null, true) != null:
+				counts[pass_i] += 1
+	RollingPenalties.rolling_penalties["bloodline"] = merc_saved
+	RollingPenalties.npc_penalties["bloodline"] = npc_saved
+	TestFixtures.check(res, "an NPC bloodline roll ignores the merc penalties and obeys the NPC penalties",
+		counts[0] > 0 and counts[1] == 0, "%s of %s: %d bloodlines under merc penalties, %d under NPC penalties"
+			% [ancestry.ancestry_name, ancestry.possible_bloodlines, counts[0], counts[1]])
+	var merc: MercenaryData = MercGenerator.generate(0)
+	var template := NPCTemplate.new()
+	template.tradition_any = true
+	merc.tradition = null
+	var before: String = str(RollingPenalties.tradition_batch_counts)
+	NPCGenerator._npc_step_tradition(merc, template)
+	var after: String = str(RollingPenalties.tradition_batch_counts)
+	TestFixtures.check(res, "an NPC with Tradition Any rolls a tradition and leaves the merc batch counts alone",
+		merc.tradition != null and before == after, "%s | before %s after %s" % [_trad_name(merc), before, after])
+
+
 static func _case_crew(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var ambush: EventData = ContractLibrary.event(AMBUSH)
 	if ambush == null:
 		TestFixtures.check(res, "crew leader", false, "Ambush event did not load")
@@ -542,13 +535,12 @@ static func _case_crew(res: Dictionary) -> void:
 static func _case_level_wrapper(res: Dictionary) -> void:
 	_reset_statics()
 	var ctx: Dictionary = {"average_level": 6.5, "merc_count": 4}
-	var direct: int = OpponentGenerator.eval_level("party.average_level * 2", ctx)
+	var direct: int = OpponentFormula.eval_level("party.average_level * 2", ctx)
 	TestFixtures.check(res, "eval_level doubles the party average level", direct == 13, "got %d" % direct)
 
 
 static func _case_enemy_team(res: Dictionary) -> void:
-	_reset_statics()
-	seed(12345)
+	_fresh()
 	var skirmish: EventData = ContractLibrary.event(SKIRMISH)
 	if skirmish == null:
 		TestFixtures.check(res, "EnemyTeamBuilder Mercs event", false, "%s did not load" % SKIRMISH)

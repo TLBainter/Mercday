@@ -35,14 +35,6 @@ func to_dict() -> Dictionary:
 		"arrived": arrived, "seen": seen}
 
 
-#How many of one item the order carries.
-func qty_of(item_id: int) -> int:
-	for row: Dictionary in lines:
-		if int(row.get("item_id", -1)) == item_id:
-			return int(row.get("qty", 0))
-	return 0
-
-
 #Every item in the order counted together.
 func item_count() -> int:
 	var total_qty: int = 0

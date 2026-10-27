@@ -9,7 +9,7 @@ static func fill(text: String, mail: MailInstance) -> String:
 	var out: String = text.replace(NEWLINE_MARK, "\n")
 	if not out.contains("{"):
 		return out
-	var who: Object = MailCatalog.sender(mail.sender_id, mail.merc_uid)
+	var who: Object = MailSenders.sender(mail.sender_id, mail.merc_uid)
 	var merc: MercenaryData = GameState.merc_by_uid(mail.merc_uid)
 	var values: Dictionary = {"merc": merc.merc_name if merc != null else "", "sender": _name_of(who),
 		"amount": TransactionData.grouped(mail.bill.amount) if mail.bill != null else "",
@@ -25,6 +25,10 @@ static func fill(text: String, mail: MailInstance) -> String:
 		values["vac_start_dm"] = day_month(mail.request.start_day)
 		values["vac_end_dm"] = day_month(mail.request.end_day())
 	return out.format(values, "{_}")
+
+
+static func subject(mail: MailInstance) -> String:
+	return fill(String(MailCatalog.row(mail.def_id).get("subject", "")), mail)
 
 
 #"6/3": the month number, then the day.

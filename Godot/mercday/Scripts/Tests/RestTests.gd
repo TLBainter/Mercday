@@ -356,7 +356,7 @@ static func _case_furlough(res: Dictionary) -> void:
 	var started: Array[String] = RestSystem.complete_due_rests(idlers, RestSystem.FURLOUGH_MINUTES - 1)
 	TestFixtures.check(res, "an idle merc needs ten days for a furlough",
 		not TestFixtures.has_line(started, "FURLOUGH COMPLETE: Fira") and m.idle_since_minute == 0
-		and RestSystem.furlough_note(m, RestSystem.FURLOUGH_MINUTES - 1) == "Furlough 9/10 d",
+		and TestFixtures.furlough_note(m, RestSystem.FURLOUGH_MINUTES - 1) == "Furlough 9/10 d",
 		"idle %d lines %s" % [m.idle_since_minute, str(started)])
 	TestFixtures.check(res, "an idle furlough writes no lockout",
 		m.rest_lockout_until == 0 and m.rest_lockout_kind == "" and RestSystem.is_deployable(m),
@@ -930,17 +930,17 @@ static func _case_action_picker(res: Dictionary) -> void:
 	var idle_lines: Array[String] = []
 	RestActions.take(RestSystem.KIND_BREATHER, idle, idle_lines)
 	TestFixtures.check(res, "an untouched merc takes no rest action",
-		RestActions.choose(RestSystem.KIND_BREATHER, idle) == ""
+		TestFixtures.rest_choice(RestSystem.KIND_BREATHER, idle) == ""
 		and TestFixtures.has_line(idle_lines, "REST ACTION: Idle breather none"), "lines %s" % str(idle_lines))
 	var rp := _merc("Rest", 10, 8, 0, 0.0)
 	StateCascade.apply_state(rp, ConstStates.FATIGUED)
 	TestFixtures.check(res, "a respite picks Deep Sleep first",
-		RestActions.choose(RestSystem.KIND_RESPITE, rp) == "Deep Sleep",
-		"picked %s" % RestActions.choose(RestSystem.KIND_RESPITE, rp))
+		TestFixtures.rest_choice(RestSystem.KIND_RESPITE, rp) == "Deep Sleep",
+		"picked %s" % TestFixtures.rest_choice(RestSystem.KIND_RESPITE, rp))
 	var fu := _merc("Feast", 12, 8, 0, 0.0)
 	TestFixtures.check(res, "a furlough with nothing to train picks Meditate",
-		RestActions.choose(RestSystem.KIND_FURLOUGH, fu) == "Meditate",
-		"picked %s" % RestActions.choose(RestSystem.KIND_FURLOUGH, fu))
+		TestFixtures.rest_choice(RestSystem.KIND_FURLOUGH, fu) == "Meditate",
+		"picked %s" % TestFixtures.rest_choice(RestSystem.KIND_FURLOUGH, fu))
 	TestFixtures.check(res, "a todo action never scores",
 		RestActions.is_todo("Take Watch") and RestActions.is_todo("Repute")
 		and is_zero_approx(RestActions.score("Take Watch", rp))

@@ -47,12 +47,12 @@ func setup(id: String) -> void:
 
 #Reads the owned tiers of the branch and the fee of the upgrades billed to this box.
 func refresh(tiers: Dictionary, enterprise: bool) -> void:
-	var counts: Vector2i = TreeLayout.category_counts(cat, tiers)
+	var counts: Vector2i = TreeProgress.category_counts(cat, tiers)
 	_have = counts.x
 	_total = counts.y
-	_fee = TreeLayout.category_fee(cat, tiers)
-	progress = TreeLayout.category_progress(cat, tiers)
-	lit = TreeLayout.BASE_LINE if enterprise else TreeLayout.BASE_LINE_OFF
+	_fee = TreeProgress.category_fee(cat, tiers)
+	progress = TreeProgress.category_progress(cat, tiers)
+	lit = TreeLayout.base_line_color(enterprise)
 	queue_redraw()
 
 
@@ -82,12 +82,8 @@ func progress_text() -> String:
 	return str(_have) + "/" + str(_total)
 
 
-func owned_text() -> String:
-	return progress_text() + TreeLayout.OWNED_SUFFIX
-
-
 func is_complete() -> bool:
-	return _total > 0 and _have >= _total
+	return TreeProgress.all_owned(Vector2i(_have, _total))
 
 
 func bg_color() -> Color:
@@ -95,7 +91,7 @@ func bg_color() -> Color:
 
 
 func ring_color() -> Color:
-	return GuiColors.cat_color(1.0) if is_complete() else lit
+	return TreeLayout.done_color() if is_complete() else lit
 
 
 func icon_color() -> Color:

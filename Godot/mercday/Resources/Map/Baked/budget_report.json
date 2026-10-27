@@ -1,19 +1,19 @@
 {
-	"disk_bytes": 225412999,
+	"disk_bytes": 240331653,
 	"disk_cap_bytes": 268435456,
 	"layers": {
 		"props/foliage": {
-			"bytes": 8123170,
+			"bytes": 8059273,
 			"cap": 40000,
 			"chunks": 125,
-			"max_surface_verts": 26464,
+			"max_surface_verts": 26784,
 			"max_surfaces": 1,
-			"max_verts": 26464,
+			"max_verts": 26784,
 			"surfaces": 125,
-			"total_verts": 903920
+			"total_verts": 897408
 		},
 		"props/forts": {
-			"bytes": 113855,
+			"bytes": 113850,
 			"cap": 20000,
 			"chunks": 18,
 			"max_surface_verts": 2256,
@@ -23,54 +23,64 @@
 			"total_verts": 12700
 		},
 		"props/ground": {
-			"bytes": 6474996,
+			"bytes": 6456852,
 			"cap": 500000,
 			"chunks": 172,
-			"max_surface_verts": 31136,
+			"max_surface_verts": 30128,
 			"max_surfaces": 72,
-			"max_verts": 335472,
-			"surfaces": 4877,
-			"total_verts": 14721156
+			"max_verts": 348832,
+			"surfaces": 4878,
+			"total_verts": 14680532
 		},
 		"props/rail": {
-			"bytes": 1172154,
+			"bytes": 1249285,
 			"cap": 20000,
 			"chunks": 30,
-			"max_surface_verts": 10908,
+			"max_surface_verts": 14384,
 			"max_surfaces": 4,
-			"max_verts": 10908,
+			"max_verts": 14384,
 			"surfaces": 40,
-			"total_verts": 138252
+			"total_verts": 147348
 		},
 		"props/routes": {
-			"bytes": 1781894,
+			"bytes": 1737621,
 			"cap": 20000,
-			"chunks": 88,
-			"max_surface_verts": 8928,
+			"chunks": 85,
+			"max_surface_verts": 8480,
 			"max_surfaces": 1,
-			"max_verts": 8928,
-			"surfaces": 88,
-			"total_verts": 188604
+			"max_verts": 8480,
+			"surfaces": 85,
+			"total_verts": 183772
 		},
 		"props/settlements": {
-			"bytes": 5934759,
+			"bytes": 5799023,
 			"cap": 20000,
 			"chunks": 97,
-			"max_surface_verts": 19984,
+			"max_surface_verts": 19968,
 			"max_surfaces": 2,
-			"max_verts": 38124,
-			"surfaces": 103,
-			"total_verts": 693956
+			"max_verts": 37996,
+			"surfaces": 102,
+			"total_verts": 678304
+		},
+		"props/structures": {
+			"bytes": 1112855,
+			"cap": 20000,
+			"chunks": 12,
+			"max_surface_verts": 16048,
+			"max_surfaces": 1,
+			"max_verts": 16048,
+			"surfaces": 12,
+			"total_verts": 121664
 		},
 		"terrain": {
-			"bytes": 8530764,
+			"bytes": 8527672,
 			"cap": 60000,
 			"chunks": 175,
-			"max_surface_verts": 31656,
+			"max_surface_verts": 31660,
 			"max_surfaces": 1,
-			"max_verts": 31656,
+			"max_verts": 31660,
 			"surfaces": 175,
-			"total_verts": 1792496
+			"total_verts": 1791924
 		}
 	},
 	"problems": []

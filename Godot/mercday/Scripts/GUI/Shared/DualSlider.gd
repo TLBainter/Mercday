@@ -44,7 +44,7 @@ func _reclamp() -> void:
 
 
 func _begin_drag(x: float) -> void:
-	_active = _nearest_thumb(x)
+	_active = _pick_thumb(x)
 	super(x)
 
 
@@ -54,17 +54,13 @@ func _end_drag() -> void:
 
 
 #Returns Thumb.LOW or Thumb.HIGH, whichever thumb's pixel position sits nearer to x.
-func _nearest_thumb(x: float) -> int:
+func _pick_thumb(x: float) -> int:
 	var w: float = size.x
 	var low_x: float = w * low_ratio()
 	var high_x: float = w * high_ratio()
 	if absf(x - low_x) <= absf(x - high_x):
 		return Thumb.LOW
 	return Thumb.HIGH
-
-
-func _pick_thumb(x: float) -> int:
-	return _nearest_thumb(x)
 
 
 func _held_value() -> float:
@@ -81,7 +77,8 @@ func _apply(v: float) -> void:
 		high = v
 	if low != before_low or high != before_high:
 		range_changed.emit(low, high)
-		UiSfx.play_slider(ratio_of(v))
+		if _sounds_on():
+			UiSfx.play_slider(ratio_of(v))
 
 
 func _thumb_ratios() -> PackedFloat64Array:

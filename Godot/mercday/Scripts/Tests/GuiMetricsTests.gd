@@ -36,7 +36,7 @@ static func run(host: Node) -> bool:
 	await _case_merc_tiers(res, host)
 	await _case_metric_locks(res, host)
 	_case_lock_tables(res)
-	await _case_override_spellings(res, host)
+	await _case_override_locks(res, host)
 	await _case_new_metrics(res, host)
 	await _case_team_average(res, host)
 	await _case_averages_and_compare(res, host)
@@ -55,10 +55,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 
 
@@ -82,7 +79,7 @@ static func _uids() -> Array[int]:
 static func _open(host: Node, extra: int = 0) -> MetricsViewer:
 	_fresh()
 	TestFixtures.add_mercs(extra)
-	MetricsHistory.seed_preview(PREVIEW_DAYS, _uids())
+	MetricsPreviewSeeder.fill(MetricsHistory, PREVIEW_DAYS, _uids())
 	var viewer: MetricsViewer = VIEWER_SCENE.instantiate()
 	(viewer.get_node(CHART_PATH) as LineChart).tween_seconds = 0.0
 	host.add_child(viewer)
@@ -90,20 +87,11 @@ static func _open(host: Node, extra: int = 0) -> MetricsViewer:
 	return viewer
 
 
-#The picks the designer rule resets, less the merc on show, which a re-lock moves on purpose.
-static func _picks(viewer: MetricsViewer) -> Dictionary:
-	return {"source": viewer.source(), "period": int(viewer.period), "scale": viewer.wanted_scale(),
-		"guild": viewer.metric_list.active_keys("Guild"),
-		"contract": viewer.metric_list.active_keys("Contract"),
-		"merc": viewer.metric_list.active_keys("Merc"), "types": viewer.type_selector.selected_types(),
-		"comparing": viewer.comparing(), "averages": viewer.averages_on()}
-
-
-#Designer rule 2026-10-04: the picks reset once the Metrics window is fully closed.
+#The picks reset once the Metrics window is fully closed.
 static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 	_fresh()
 	TestFixtures.add_mercs(LOCK_EXTRA)
-	MetricsHistory.seed_preview(PREVIEW_DAYS, _uids())
+	MetricsPreviewSeeder.fill(MetricsHistory, PREVIEW_DAYS, _uids())
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	var viewer: MetricsViewer = hud.open_viewer(&"metrics") as MetricsViewer
@@ -111,10 +99,10 @@ static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the HUD opens the Metrics window", viewer != null, "viewer %s" % str(viewer))
 	if viewer == null:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		_reset()
 		return
-	var first: Dictionary = _picks(viewer)
+	var first: Dictionary = GuiFixtures.picks(viewer)
 	var first_uid: int = viewer.merc_selector.selected_uid()
 	var first_series: int = viewer.chart.series_count()
 	viewer.show_all.pressed.emit()
@@ -137,7 +125,7 @@ static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 	viewer.scale_drop.option_selected.emit(MetricsPeriod.scale_key(
 		(viewer.wanted_scale() + 1) % MetricsPeriod.SCALE_KEYS.size()))
 	await host.get_tree().process_frame
-	var moved: Dictionary = _picks(viewer)
+	var moved: Dictionary = GuiFixtures.picks(viewer)
 	var still: Array[String] = []
 	for key: String in first:
 		if key != "averages" and moved[key] == first[key]:
@@ -154,7 +142,7 @@ static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 	var again: MetricsViewer = hud.open_viewer(&"metrics") as MetricsViewer
 	await host.get_tree().process_frame
 	await host.get_tree().process_frame
-	var picks: Dictionary = {} if again == null else _picks(again)
+	var picks: Dictionary = {} if again == null else GuiFixtures.picks(again)
 	TestFixtures.check(res,
 		"a fully closed Metrics window opens again with its source, lists, types and period reset",
 		again != null and picks == first, "first %s again %s" % [str(first), str(picks)])
@@ -164,7 +152,7 @@ static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 		"merc %d comparing %s series %d" % [again.merc_selector.selected_uid() if again != null else -9,
 			again != null and again.comparing(), again.chart.series_count() if again != null else -1])
 	if again == null:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		_reset()
 		return
 	#Compare holds the averages switch off, so a second close runs with averages on and no compare.
@@ -182,7 +170,7 @@ static func _case_reopen_metrics(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a fully closed Metrics window opens again with its averages switch off",
 		lit and third != null and not third.averages_on() and not first["averages"],
 		"lit %s third %s averages %s" % [lit, third != null, third != null and third.averages_on()])
-	await GuiClickJBTests._close(host, hud)
+	await GuiFixtures.close(host, hud)
 	_reset()
 
 
@@ -194,13 +182,6 @@ static func _open_merc(host: Node) -> MetricsViewer:
 	viewer.merc_selector.select_uid(GameState.roster[0].uid)
 	await host.get_tree().process_frame
 	return viewer
-
-
-static func _def(list: Array[MetricDef], key: String) -> MetricDef:
-	for def: MetricDef in list:
-		if def.key == key:
-			return def
-	return null
 
 
 static func _points(count: int, values: Array[float]) -> Array[Dictionary]:
@@ -484,7 +465,7 @@ static func _layout_merc_list(res: Dictionary, host: Node, viewer: MetricsViewer
 			contract_height, compare_height])
 
 
-#The widened chart column against the plan size: the standalone chart holds 888 x 474, its whole
+#The widened chart column: the standalone chart holds 888 x 474, its whole
 #rect stays inside the chart panel and inside the viewer with no overflow, and the embedded chart
 #still takes the compact EMBED_CHART size regardless of the standalone size on the scene.
 static func _case_chart_size(res: Dictionary, host: Node) -> void:
@@ -555,7 +536,7 @@ static func _case_series(res: Dictionary, host: Node) -> void:
 		var last_type: String = types[types.size() - 1]
 		var last_tagged: Array[Dictionary] = MetricsHistory.series("Contract",
 			"%s/count" % last_type, 0, 1)
-		TestFixtures.check(res, "seed_preview tags every library type, not only the first three",
+		TestFixtures.check(res, "MetricsPreviewSeeder.fill tags every library type, not only the first three",
 			_sum(last_tagged) > 0.0, "got %.1f for '%s/count'" % [_sum(last_tagged), last_type])
 	if types.size() >= 2:
 		var one: Array[Dictionary] = MetricsHistory.series("Contract", "%s/count" % types[0], 0, 1)
@@ -731,15 +712,15 @@ static func _case_lock(res: Dictionary, host: Node) -> void:
 static func _case_seed(res: Dictionary, host: Node) -> void:
 	_fresh()
 	await host.get_tree().process_frame
-	MetricsHistory.seed_preview(SEED_DAYS)
+	MetricsPreviewSeeder.fill(MetricsHistory, SEED_DAYS)
 	var indexed: Array[Dictionary] = MetricsHistory.series("Merc", "0/salary", 0, 1)
-	TestFixtures.check(res, "seed_preview without uids keeps the preview index keys",
+	TestFixtures.check(res, "MetricsPreviewSeeder.fill without uids keeps the preview index keys",
 		indexed.size() == SEED_DAYS and _sum(indexed) > 0.0,
 		"got %d points summing %.1f" % [indexed.size(), _sum(indexed)])
 	var uid: int = GameState.roster[0].uid
-	MetricsHistory.seed_preview(SEED_DAYS, [uid])
+	MetricsPreviewSeeder.fill(MetricsHistory, SEED_DAYS, [uid])
 	var named: Array[Dictionary] = MetricsHistory.series("Merc", "%d/salary" % uid, 0, 1)
-	TestFixtures.check(res, "seed_preview with uids writes the roster keys instead",
+	TestFixtures.check(res, "MetricsPreviewSeeder.fill with uids writes the roster keys instead",
 		named.size() == SEED_DAYS and _sum(named) > 0.0,
 		"got %d points summing %.1f" % [named.size(), _sum(named)])
 	TestFixtures.check(res, "the index key is gone once the uids are given",
@@ -832,49 +813,41 @@ static func _one(key: String, value: Variant) -> Dictionary:
 
 
 #Whether the lock a metrics key stands behind reports itself shut, read through MetricsLocks only.
-static func _lock_shut(camel: String) -> bool:
-	if camel == MetricsLocks.CONTRACT_KEY:
+static func _lock_shut(key: String) -> bool:
+	if key == MetricsLocks.CONTRACT_KEY:
 		return MetricsLocks.graph_locked("Contract")
-	if camel == MetricsLocks.MERC_KEY:
+	if key == MetricsLocks.MERC_KEY:
 		return MetricsLocks.graph_locked("Merc")
-	if camel == MetricsLocks.CLIENT_KEY:
+	if key == MetricsLocks.CLIENT_KEY:
 		return MetricList.locked_key("Guild", "cop")
 	return MetricList.locked_key("Guild", "mop")
 
 
-#Either spelling of a metrics entitlement shuts the lock it names: set_entitlements lays the other
-#spelling of the pair down as well and MetricsLocks reads the camel key first.
-static func _case_override_spellings(res: Dictionary, host: Node) -> void:
+#An override on a metrics entitlement shuts the lock it names.
+static func _case_override_locks(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 	await host.get_tree().process_frame
 	var rows: Array[Array] = [
-		[MetricsLocks.CONTRACT_KEY, MetricsLocks.CONTRACT_SNAKE, "the contract graph"],
-		[MetricsLocks.MERC_KEY, MetricsLocks.MERC_SNAKE, "the merc graph"],
-		[MetricsLocks.SURVEY_KEY, "guild_opinion", "the guild opinion row"],
-		[MetricsLocks.CLIENT_KEY, "client_opinion", "the client opinion row"],
+		[MetricsLocks.CONTRACT_KEY, "the contract graph"],
+		[MetricsLocks.MERC_KEY, "the merc graph"],
+		[MetricsLocks.SURVEY_KEY, "the guild opinion row"],
+		[MetricsLocks.CLIENT_KEY, "the client opinion row"],
 	]
 	for row: Array in rows:
-		var spellings: Array[String] = [String(row[0]), String(row[1])]
-		for key: String in spellings:
-			SubscriptionManager.set_entitlements(_one(key, 0))
-			TestFixtures.check(res, "an override on %s shuts %s" % [key, String(row[2])],
-				_lock_shut(String(row[0])), "the lock stayed open")
-			SubscriptionManager.max_out()
-	SubscriptionManager.set_entitlements(_one(MetricsLocks.MERC_KEY, 0))
-	TestFixtures.check(res, "a camel override reaches the snake reader of the slot count",
-		SubscriptionManager.merc_slots() == 0 and MetricsLocks.merc_slots() == 0,
-		"%d slots" % SubscriptionManager.merc_slots())
-	SubscriptionManager.max_out()
+		var key: String = String(row[0])
+		SubscriptionManager.set_entitlements(_one(key, 0))
+		TestFixtures.check(res, "an override on %s shuts %s" % [key, String(row[1])],
+			_lock_shut(key), "the lock stayed open")
+		SubscriptionManager.max_out()
 
 
-#The subscription stub: phase one opens every metrics screen and three merc slots, and the slot
-#count decides whether the comparison picker is offered at all.
+#A maxed subscription opens every metrics screen and three merc slots, and the slot count decides
+#whether the comparison picker is offered at all.
 static func _case_entitlements(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
 	var viewer: MetricsViewer = await _open_merc(host)
 	var held: Dictionary = SubscriptionManager.entitlements()
-	TestFixtures.check(res, "phase one pays for the guild, contract and merc metrics",
-		bool(held.get("metrics", false)) and bool(held.get("contract_metrics", false))
+	TestFixtures.check(res, "max_out pays for the guild, contract and merc metrics",
+		bool(held.get("metrics", false)) and bool(held.get("contractMetrics", false))
 			and SubscriptionManager.merc_slots() == 3,
 		"got %s" % str(held))
 	TestFixtures.check(res, "three slots offer the comparison button on a picked merc",
@@ -897,22 +870,22 @@ static func _case_entitlements(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#The two metrics the design prototype adds: the guild investment portfolio and the merc vacation days.
+#Two metrics: the guild investment portfolio and the merc vacation days.
 static func _case_new_metrics(res: Dictionary, host: Node) -> void:
 	_fresh()
 	await host.get_tree().process_frame
-	MetricsHistory.seed_preview(LONG_DAYS, _uids())
+	MetricsPreviewSeeder.fill(MetricsHistory, LONG_DAYS, _uids())
 	var guild: Array[MetricDef] = MetricList.defs_for("Guild")
 	var merc: Array[MetricDef] = MetricList.defs_for("Merc")
 	TestFixtures.check(res, "the Guild list carries seven metrics and the Merc list ten",
 		guild.size() == 7 and merc.size() == 10,
 		"got %d guild and %d merc defs" % [guild.size(), merc.size()])
-	var port: MetricDef = _def(guild, "port")
+	var port: MetricDef = MetricList.def_for("Guild", "port")
 	TestFixtures.check(res, "the portfolio is guild money read at the bucket's last day, off by default",
 		port != null and port.source == "Guild" and port.agg == "LAST" and port.fmt == "money"
 			and not port.default_on,
 		"got %s" % ("nothing" if port == null else "%s %s %s" % [port.source, port.agg, port.fmt]))
-	var vac: MetricDef = _def(merc, "vac")
+	var vac: MetricDef = MetricList.def_for("Merc", "vac")
 	TestFixtures.check(res, "the vacation days are a merc count added over the bucket, off by default",
 		vac != null and vac.source == "Merc" and vac.agg == "SUM" and vac.fmt == "int"
 			and not vac.default_on,
@@ -940,9 +913,9 @@ static func _case_new_metrics(res: Dictionary, host: Node) -> void:
 #The team average line: the mean over the mercs the record had hired in each bucket.
 static func _case_team_average(res: Dictionary, host: Node) -> void:
 	_fresh()
-	TestFixtures.add_mercs(MetricsHistory.EMPLOYMENT.size() - GameState.mercs.size())
+	TestFixtures.add_mercs(MetricsPreviewSeeder.EMPLOYMENT.size() - GameState.mercs.size())
 	await host.get_tree().process_frame
-	MetricsHistory.seed_preview(PREVIEW_DAYS, _uids())
+	MetricsPreviewSeeder.fill(MetricsHistory, PREVIEW_DAYS, _uids())
 	var uids: Array[int] = MetricsHistory.merc_uids()
 	var roster: Array[int] = _uids()
 	roster.sort()
@@ -986,7 +959,6 @@ static func _case_team_average(res: Dictionary, host: Node) -> void:
 
 #Show Averages and Merc Comparison: the ghost line, the switch lock and the arrows.
 static func _case_averages_and_compare(res: Dictionary, host: Node) -> void:
-	SubscriptionManager.max_out()
 	var viewer: MetricsViewer = await _open(host)
 	viewer.select_source("Merc")
 	await host.get_tree().process_frame
@@ -1154,7 +1126,7 @@ static func _case_window(res: Dictionary, host: Node) -> void:
 	var open_scales: Array[int] = MetricsPeriod.valid_scales(viewer.span_days())
 	var short_set: Array[int] = [MetricsPeriod.Scale.DAY, MetricsPeriod.Scale.WEEK]
 	TestFixtures.check(res, "a window of 120 days opens Days and Weeks only and shows Weeks",
-		_same(open_scales, short_set) and viewer.chart_scale == MetricsPeriod.Scale.WEEK
+		open_scales == short_set and viewer.chart_scale == MetricsPeriod.Scale.WEEK
 			and viewer.wanted_scale() == MetricsPeriod.Scale.MONTH
 			and viewer.scale_drop.button_text() == "Weeks",
 		"scales %s, shown %d, wanted %d" % [str(open_scales), viewer.chart_scale,
@@ -1259,9 +1231,8 @@ static func _case_graph_locks(res: Dictionary, host: Node) -> void:
 	var guild_tab: TabButton = viewer.tabs.button(&"Guild")
 	var shut_tab: TabButton = viewer.tabs.button(&"Contract")
 	TestFixtures.check(res, "the free plan shuts all three graphs and locks every tab",
-		viewer.graph_locked() and viewer.tabs.button(&"Guild").locked
-			and viewer.tabs.button(&"Contract").locked and viewer.tabs.button(&"Merc").locked
-			and guild_tab != null and guild_tab.locked,
+		viewer.graph_locked() and guild_tab != null and guild_tab.locked
+			and viewer.tabs.button(&"Contract").locked and viewer.tabs.button(&"Merc").locked,
 		"guild %s contract %s merc %s" % [viewer.tabs.button(&"Guild").locked,
 			viewer.tabs.button(&"Contract").locked, viewer.tabs.button(&"Merc").locked])
 	TestFixtures.check(res, "a locked tab carries the lock over its icon and reads Locked",
@@ -1272,24 +1243,24 @@ static func _case_graph_locks(res: Dictionary, host: Node) -> void:
 			and shut_tab != null and shut_tab.icon_rect.mode == Icons.MODE_GRAY,
 		"overlay %s tip '%s' tint %s idle %s shut %s" % [guild_tab.lock_overlay.visible,
 			guild_tab.tooltip_text, str(guild_tab.icon_rect.tint), guild_tab.idle_mode,
-			shut_tab.icon_rect.mode])
+			shut_tab.icon_rect.mode] if guild_tab != null and shut_tab != null else "a tab is missing")
 	TestFixtures.check(res, "every lock in the viewer takes its atlas size",
 		FeatureLock.ICON_SCALE == 2
 			and viewer.compare_lock.lock_icon.custom_minimum_size == Vector2(16, 18)
 			and LockedPage.ICON_SCALE == 6
-			and viewer.locked_page.lock_icon.custom_minimum_size == Vector2(48, 54)
+			and viewer.locked_page.lock_panel.lock_icon.custom_minimum_size == Vector2(48, 54)
 			and FeatureLockDialog.ICON_SCALE == 6,
 		"row %s page %s" % [str(viewer.compare_lock.lock_icon.custom_minimum_size),
-			str(viewer.locked_page.lock_icon.custom_minimum_size)])
+			str(viewer.locked_page.lock_panel.lock_icon.custom_minimum_size)])
 	TestFixtures.check(res, "a shut graph plots nothing and draws no axes",
 		viewer.chart.series_count() == 0 and not viewer.chart.visible,
 		"%d series, visible %s" % [viewer.chart.series_count(), viewer.chart.visible])
 	TestFixtures.check(res, "the standalone viewer takes a LockedPage naming the guild graph",
 		viewer.locked_page.visible and viewer.locked_page.feature == "Guild Metrics"
-			and viewer.locked_page.line2_label.text
+			and viewer.locked_page.lock_panel.line2_label.text
 				== "Upgrade to Mercday Pro to view Guild Metrics.",
 		"visible %s under '%s'" % [viewer.locked_page.visible,
-			viewer.locked_page.line2_label.text])
+			viewer.locked_page.lock_panel.line2_label.text])
 	TestFixtures.check(res, "both dropdowns fall to the disabled shade and read Locked",
 		viewer.period_drop.disabled and viewer.scale_drop.disabled
 			and is_equal_approx(viewer.period_drop.modulate.a, OptionDropdown.DISABLED_ALPHA)
@@ -1480,7 +1451,7 @@ static func _case_metric_locks(res: Dictionary, host: Node) -> void:
 	var guild_order: Array[String] = MetricList.row_order("Guild")
 	var sunk: Array[String] = ["bank", "exp", "count", "dead", "port", "mop", "cop"]
 	TestFixtures.check(res, "a shut guild row sinks under every open one and keeps the def order",
-		_same_text(guild_order, sunk), "got %s" % str(guild_order))
+		guild_order == sunk, "got %s" % str(guild_order))
 	var merc_order: Array[String] = MetricList.row_order("Merc")
 	TestFixtures.check(res, "the shut merc opinion sinks to the foot of its own list",
 		merc_order.size() == 10 and merc_order[merc_order.size() - 1] == "op"
@@ -1490,7 +1461,7 @@ static func _case_metric_locks(res: Dictionary, host: Node) -> void:
 	for i: int in viewer.metric_list.toggle_count():
 		rows.append(viewer.metric_list.toggle_at(i).key)
 	TestFixtures.check(res, "the list widget draws its rows in that same order",
-		_same_text(rows, sunk), "got %s" % str(rows))
+		rows == sunk, "got %s" % str(rows))
 	var mop_row: MetricToggle = _row_for(viewer.metric_list, "mop")
 	var cop_row: MetricToggle = _row_for(viewer.metric_list, "cop")
 	TestFixtures.check(res, "a shut row refuses the press and shows its lock instead",
@@ -1523,8 +1494,7 @@ static func _case_metric_locks(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "both upgrades open the opinion rows and put them back in def order",
 		not MetricList.locked_key("Guild", "mop") and not MetricList.locked_key("Merc", "op")
-			and _same_text(MetricList.row_order("Guild"),
-				["bank", "exp", "count", "dead", "mop", "cop", "port"]),
+			and MetricList.row_order("Guild") == ["bank", "exp", "count", "dead", "mop", "cop", "port"],
 		"got %s" % str(MetricList.row_order("Guild")))
 	viewer.metric_list.set_active("Guild", "mop", true)
 	await host.get_tree().process_frame
@@ -1535,10 +1505,9 @@ static func _case_metric_locks(res: Dictionary, host: Node) -> void:
 			and not open_row.locked and not open_row.disabled and not open_row.lock.visible,
 		"keys %s with %d series" % [str(viewer.metric_list.active_keys("Guild")),
 			viewer.chart.series_count()])
-	var dropped: bool = false
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"mercmetrics": 3})
 	await host.get_tree().process_frame
-	dropped = not viewer.metric_list.active_keys("Guild").has("mop")
+	var dropped: bool = not viewer.metric_list.active_keys("Guild").has("mop")
 	TestFixtures.check(res, "taking the upgrade away drops that metric from the plot again",
 		dropped and viewer.chart.series_count() == plotted,
 		"keys %s with %d series" % [str(viewer.metric_list.active_keys("Guild")),
@@ -1571,7 +1540,7 @@ static func _case_period_rules(res: Dictionary) -> void:
 		for today: int in [YEAR_START, YEAR_MID, YEAR_END]:
 			steady = steady and MetricsPeriod.period_days(fixed[i], today) == want[i]
 	TestFixtures.check(res, "6m, 1y, 3y and 5y hold the same day count on every date",
-		steady and _same(got, want), "got %s against %s" % [str(got), str(want)])
+		steady and got == want, "got %s against %s" % [str(got), str(want)])
 	TestFixtures.check(res, "the year of the game calendar decides the longer periods",
 		MetricsPeriod.YEAR_DAYS == TrynnCalendar.DAYS_PER_YEAR
 			and MetricsPeriod.HALF_YEAR == 6 * MetricsHistory.DAYS_PER_MONTH,
@@ -1621,7 +1590,7 @@ static func _case_scale_rules(res: Dictionary) -> void:
 	var report: String = ""
 	for i: int in spans.size():
 		var got: Array[int] = MetricsPeriod.valid_scales(spans[i])
-		if not _same(got, sets[i]):
+		if got != sets[i]:
 			ok = false
 			report += "%d gives %s; " % [spans[i], str(got)]
 	TestFixtures.check(res, "each window opens the scales its own length can carry",
@@ -1668,7 +1637,7 @@ static func _case_scale_rules(res: Dictionary) -> void:
 static func _case_window_math(res: Dictionary, host: Node) -> void:
 	_fresh()
 	await host.get_tree().process_frame
-	MetricsHistory.seed_preview(SEED_DAYS, _uids())
+	MetricsPreviewSeeder.fill(MetricsHistory, SEED_DAYS, _uids())
 	var full: Array[Dictionary] = MetricsHistory.series("Guild", "bank", 0, 1)
 	var cut: Array[Dictionary] = MetricsHistory.series("Guild", "bank", 10, 1, 5)
 	var lined_up: bool = full.size() == SEED_DAYS and cut.size() == 5
@@ -1719,26 +1688,6 @@ static func _case_window_math(res: Dictionary, host: Node) -> void:
 	_reset()
 
 
-#Two int lists hold the same values in the same order.
-static func _same(got: Array[int], want: Array) -> bool:
-	if got.size() != want.size():
-		return false
-	for i: int in got.size():
-		if got[i] != int(want[i]):
-			return false
-	return true
-
-
-#Two text lists hold the same entries in the same order.
-static func _same_text(got: Array[String], want: Array) -> bool:
-	if got.size() != want.size():
-		return false
-	for i: int in got.size():
-		if got[i] != String(want[i]):
-			return false
-	return true
-
-
 static func _row_for(list: MetricList, key: String) -> MetricToggle:
 	for i: int in list.toggle_count():
 		var row: MetricToggle = list.toggle_at(i)
@@ -1762,7 +1711,7 @@ static func _tab_tone_ok(id: String) -> bool:
 			seen += 1
 			var on_tab: bool = false
 			for tone: Color in [Icons.TAB_ON_LIGHT, Icons.TAB_ON_MID, Icons.TAB_ON_INK]:
-				on_tab = on_tab or GuiIconTests.same_rgb(px, tone)
+				on_tab = on_tab or TestFixtures.same_rgb(px, tone)
 			if not on_tab:
 				return false
 	return seen > 0
@@ -1772,8 +1721,8 @@ static func _tab_tone_ok(id: String) -> bool:
 static func _case_bevel_sweep(res: Dictionary, host: Node) -> void:
 	var viewer: MetricsViewer = await _open(host)
 	TestFixtures.check(res, "Show All and Hide All are blue BevelButton with their own labels",
-		GuiKitTests.is_bevel(viewer.show_all, &"blue", MetricsViewer.SHOW_ALL_TEXT)
-		and GuiKitTests.is_bevel(viewer.hide_all, &"blue", MetricsViewer.HIDE_ALL_TEXT),
+		GuiFixtures.is_bevel(viewer.show_all, &"blue", MetricsViewer.SHOW_ALL_TEXT)
+		and GuiFixtures.is_bevel(viewer.hide_all, &"blue", MetricsViewer.HIDE_ALL_TEXT),
 		"show %s hide %s" % [viewer.show_all, viewer.hide_all])
 	TestFixtures.check(res, "Compare stays the plain +/- toggle, not a BevelButton",
 		not (viewer.compare_button is BevelButton), "%s" % [viewer.compare_button])
@@ -1796,7 +1745,7 @@ static func _case_bevel_sweep(res: Dictionary, host: Node) -> void:
 
 #Every graph tab fits the 1280 x 644 band and clears the close X.
 static func _case_window_fit(res: Dictionary, host: Node) -> void:
-	await GuiClientTests.check_tabs_fit(res, host, VIEWER_SCENE,
+	await GuiFixtures.check_tabs_fit(res, host, VIEWER_SCENE,
 		"the %s graph fits the window and clears the close X",
 		func(screen: Control) -> Array: return (screen as MetricsViewer).tabs.keys,
 		func(screen: Control, key: StringName) -> void: (screen as MetricsViewer).select_source(String(key)))

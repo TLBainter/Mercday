@@ -1,7 +1,7 @@
 @tool
 class_name RailGrade extends MapBakeStep
 
-#Vertical profile of each aligned rail line (MC prepRail, MC:466-490) in world Y: terrace ground, box smoothed, decks
+#Vertical profile of each aligned rail line (MC prepRail) in world Y: terrace ground, box smoothed, decks
 #over water, grade clamped. rail_profile: {version, lines: [{id, from, to, pts, y, wet, wt, br, floor_short}]}.
 
 const STAGE := 6
@@ -13,14 +13,11 @@ const MAX_GRADE: float = 0.35
 const GRADE_PASSES: int = 8
 const MAX_GAP_PX: int = 8
 const ABUT_PX: int = 3
-const SEA_BYTE: int = 128
 const T_W: float = MapConst.TERRACE * MapConst.HEIGHT_SCALE
 const WATER_Y: float = MapConst.WATER_H * MapConst.HEIGHT_SCALE
 
 
 func _init() -> void:
-	step_name = &"RailGrade"
-	stage = STAGE
 	inputs = PackedStringArray(["rail_aligned", "block_raw", "sea_frac", "river_mask"])
 	outputs = PackedStringArray(["rail_profile"])
 
@@ -30,12 +27,8 @@ func run(ctx: MapBakeContext) -> bool:
 	var raw: Image = ctx.get_image("block_raw")
 	var sea: Image = ctx.get_image("sea_frac")
 	var river: Image = ctx.get_image("river_mask")
-	if not (aligned is Array):
-		return ctx.fail("RailGrade: rail_aligned missing")
-	if raw == null:
-		return ctx.fail("RailGrade: block_raw missing")
-	if sea == null or river == null:
-		return ctx.fail("RailGrade: sea_frac or river_mask missing")
+	if not (aligned is Array) or raw == null or sea == null or river == null:
+		return ctx.fail("RailGrade: rail_aligned, block_raw, sea_frac or river_mask missing")
 	var codes: PackedByteArray = raw.get_data()
 	var sea_b: PackedByteArray = sea.get_data()
 	var river_b: PackedByteArray = river.get_data()
@@ -45,7 +38,13 @@ func run(ctx: MapBakeContext) -> bool:
 	var raised: int = 0
 	var low: int = 0
 	var max_grade: float = 0.0
+	var by_id: Dictionary = {}
 	for line: Dictionary in aligned:
+		if line.has("junction"):
+			out.append(junction(line, by_id.get(line["from"], {}), by_id.get(line["to"], {})))
+			if (out.back() as Dictionary).is_empty():
+				return ctx.fail("RailGrade: junction %s has no trunk sample %s/%s" % [line["id"], line["from"], line["to"]])
+			continue
 		var src_pts: Array = line["pts"]
 		var pts: PackedFloat32Array = PackedFloat32Array(src_pts)
 		var n: int = pts.size() >> 1
@@ -63,13 +62,32 @@ func run(ctx: MapBakeContext) -> bool:
 			max_grade = maxf(max_grade, absf(y[i] - y[i - 1]))
 		out.append({"id": line["id"], "from": line["from"], "to": line["to"], "pts": src_pts.duplicate(), "y": Array(y),
 			"wet": Array(p["wet"]), "wt": Array(p["wt"]), "br": Array(p["br"]), "floor_short": p["floor_short"]})
+		by_id[line["id"]] = out.back()
 	ctx.put_json("rail_profile", {"version": 1, "lines": out})
 	var wet_runs: Vector2i = _runs(wet_all)
 	var br_runs: Vector2i = _runs(br_all)
 	ctx.log("RailGrade: lines %d samples %d wet %d runs %d br_runs %d longest %d raised %d short %d max_grade %.4f" % [
-		out.size(), wet_all.size() - out.size(), wet_all.size() - wet_all.count(0), wet_runs.x, br_runs.x, br_runs.y,
-		raised, low, max_grade])
+		by_id.size(), wet_all.size() - by_id.size(), wet_all.size() - wet_all.count(0), wet_runs.x, br_runs.x, br_runs.y,
+		raised, low, max_grade] + " junctions %d" % (out.size() - by_id.size()))
 	return not ctx.failed
+
+
+#Junction: y lerps trunk "from" y at ia to "to" y at ib; wet, wt, br copy ia then ib by half; {} if one is missing.
+static func junction(line: Dictionary, a: Dictionary, b: Dictionary) -> Dictionary:
+	var n: int = (line["pts"] as Array).size() >> 1
+	var ia: int = int(line.get("ia", -1))
+	var ib: int = int(line.get("ib", -1))
+	if n < 2 or ia < 0 or ib < 0 or ia >= (a.get("y", []) as Array).size() or ib >= (b.get("y", []) as Array).size():
+		return {}
+	var rec: Dictionary = {"id": line["id"], "from": line["from"], "to": line["to"], "pts": (line["pts"] as Array).duplicate(),
+		"y": [], "wet": [], "wt": [], "br": [], "floor_short": 0, "junction": true, "ia": ia, "ib": ib}
+	for i: int in n:
+		var s: Array = [a, ia] if 2 * i < n else [b, ib]
+		var y: float = lerpf(float(a["y"][ia]), float(b["y"][ib]), float(i) / float(n - 1))
+		for key: String in ["y", "wet", "wt", "br"]:
+			(rec[key] as Array).append(y if key == "y" else s[0][key][s[1]])
+		rec["floor_short"] += int(int(rec["wet"][i]) != 0 and y < float(rec["wt"][i]) + DECK_CLEAR - 1e-3)
+	return rec
 
 
 #Profile of one line from its 1 px samples: {"y", "wet", "wt", "br", "floor_short", "raised"}.
@@ -101,7 +119,7 @@ static func profile(pts: PackedFloat32Array, codes: PackedByteArray, sea: Packed
 
 #0 dry, 1 sea, 2 lake or pond, 3 river.
 static func water_kind(sea: PackedByteArray, river: PackedByteArray, j: int) -> int:
-	return 1 if sea[j] >= SEA_BYTE else (2 if river[j] == 2 else (3 if river[j] == 1 else 0))
+	return 1 if sea[j] >= MapConst.SEA_BYTE else (2 if river[j] == 2 else (3 if river[j] == 1 else 0))
 
 
 #Dry samples sit at max(MIN_TERRACE, terrace) terraces; wet samples blend the nearest dry sample on each side by index.
@@ -133,8 +151,8 @@ static func water_top(wet: PackedByteArray, g: PackedFloat32Array) -> PackedFloa
 	return wt
 
 
-#Box mean over [i - r, i + r] clipped to the line, Jacobi, passes times; both ends are then pinned back to g.
-static func smooth(g: PackedFloat32Array, r: int, passes: int) -> PackedFloat32Array:
+#Box mean over [i - r, i + r] clipped to the line, Jacobi, passes times; with pin_ends both ends are then pinned back to g.
+static func smooth(g: PackedFloat32Array, r: int, passes: int, pin_ends: bool = true) -> PackedFloat32Array:
 	var x: PackedFloat32Array = g.duplicate()
 	var n: int = x.size()
 	for _pass: int in passes:
@@ -148,7 +166,7 @@ static func smooth(g: PackedFloat32Array, r: int, passes: int) -> PackedFloat32A
 				sum += x[k]
 			y[i] = sum / (hi - lo + 1)
 		x = y
-	if n > 0:
+	if pin_ends and n > 0:
 		x[0] = g[0]
 		x[n - 1] = g[n - 1]
 	return x

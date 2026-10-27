@@ -1,19 +1,13 @@
 class_name MetricsLocks
 
 #Every subscription rule of the Metrics Viewer in one place, so the list, the viewer and the suite
-#read the same answers. SubscriptionManager.entitlements() is the only source. The table carries the
-#metrics keys in both spellings and set_entitlements writes both spellings of a pair, so each read
-#takes the prototype's camel key first and falls back to the table's own snake one.
+#read the same answers. SubscriptionManager.entitlements() is the only source.
 
 const GUILD_KEY: String = "metrics"
 const CONTRACT_KEY: String = "contractMetrics"
-const CONTRACT_SNAKE: String = "contract_metrics"
 const MERC_KEY: String = "mercMetrics"
-const MERC_SNAKE: String = "merc_metrics"
 const SURVEY_KEY: String = "guildOpinion"
 const CLIENT_KEY: String = "clientOpinion"
-const SNAKE_OF: Dictionary = {"guildOpinion": "guild_opinion", "clientOpinion": "client_opinion",
-	"contractMetrics": "contract_metrics", "mercMetrics": "merc_metrics"}
 
 const ENTERPRISE_PLAN: String = SubscriptionManager.PLAN_NAMES[SubscriptionManager.Plan.ENTERPRISE]
 const PRO_PLAN: String = "Mercday Pro"
@@ -41,22 +35,19 @@ const METRIC_UPGRADES: Dictionary = {
 }
 
 
-static func entitlement(camel: String, snake: String) -> Variant:
-	var table: Dictionary = SubscriptionManager.entitlements()
-	if table.has(camel):
-		return table[camel]
-	return table.get(snake, 0)
+static func _entitlement(key: String) -> Variant:
+	return SubscriptionManager.entitlements().get(key, 0)
 
 
-static func flag(camel: String, snake: String = "") -> bool:
-	var value: Variant = entitlement(camel, _snake_of(camel) if snake == "" else snake)
+static func _flag(key: String) -> bool:
+	var value: Variant = _entitlement(key)
 	if value is bool:
 		return bool(value)
 	return int(value) >= 1
 
 
-static func number(camel: String, snake: String = "") -> int:
-	var value: Variant = entitlement(camel, _snake_of(camel) if snake == "" else snake)
+static func _number(key: String) -> int:
+	var value: Variant = _entitlement(key)
 	if value is bool:
 		return 1 if bool(value) else 0
 	return int(value)
@@ -64,17 +55,17 @@ static func number(camel: String, snake: String = "") -> int:
 
 #How many mercs the Merc graph may hold: 0 locked, 1 team averages, 2 one merc, 3 compare.
 static func merc_slots() -> int:
-	return number(MERC_KEY, MERC_SNAKE)
+	return _number(MERC_KEY)
 
 
 static func graph_locked(source_name: String) -> bool:
 	match source_name:
 		"Contract":
-			return not flag(CONTRACT_KEY, CONTRACT_SNAKE)
+			return not _flag(CONTRACT_KEY)
 		"Merc":
 			return merc_slots() < 1
 		_:
-			return not flag(GUILD_KEY, GUILD_KEY)
+			return not _flag(GUILD_KEY)
 
 
 #The FeatureLock and LockedPage copy for one graph, with the upgrade name and tier count filled in.
@@ -95,11 +86,6 @@ static func can_compare() -> bool:
 	return merc_slots() >= COMPARE_TIER
 
 
-#The embedded viewer of the Merc Viewer needs the merc pick, not the compare tier.
-static func embed_unlocked() -> bool:
-	return merc_slots() >= PICK_TIER
-
-
 static func merc_tier_lock(tier_wanted: int) -> Dictionary:
 	return {"feature": MERC_FEATURE, "plan": ENTERPRISE_PLAN, "entitlement": MERC_KEY,
 		"upgrade": UpgradeDefs.display_name(MERC_UPGRADE_ID), "upgrade_id": MERC_UPGRADE_ID,
@@ -109,7 +95,7 @@ static func merc_tier_lock(tier_wanted: int) -> Dictionary:
 static func metric_locked(def: MetricDef) -> bool:
 	if def == null or def.lock_key == "":
 		return false
-	return not flag(def.lock_key)
+	return not _flag(def.lock_key)
 
 
 #The upgrade a locked metric row names; an unlocked row returns an empty table.
@@ -121,7 +107,3 @@ static func metric_lock(def: MetricDef) -> Dictionary:
 	return {"feature": def.label, "plan": ENTERPRISE_PLAN, "entitlement": def.lock_key,
 		"upgrade": UpgradeDefs.display_name(id), "upgrade_id": id, "tier": 1,
 		"tiers": UpgradeDefs.display_tiers(id)}
-
-
-static func _snake_of(camel: String) -> String:
-	return String(SNAKE_OF.get(camel, camel))

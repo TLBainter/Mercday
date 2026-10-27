@@ -4,10 +4,9 @@ class_name ShopPage extends Control
 #the five column card grid. The page owns the search text and the sort key, the panel owns the
 #filters, and BazaarManager turns the two of them into the list.
 
-signal take_me_there(target: Dictionary)
-
 const CARD_SCENE: PackedScene = preload("res://Scenes/GUI/Bazaar/ItemCard.tscn")
 const PANEL_SCENE: PackedScene = preload("res://Scenes/GUI/Bazaar/FilterPanel.tscn")
+const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/OptionDropdown.tscn")
 const SEARCH_HINT: String = "Search the Bazaar"
 const SORT_CAPTION: String = "Sort by"
 const ALL_CRUMB: String = "All Departments"
@@ -135,32 +134,11 @@ func first_card() -> ItemCard:
 	return found[0] if not found.is_empty() else null
 
 
-func pick_department(key: StringName) -> void:
-	_filters.pick_department(key)
-
-
-func toggle_subtype(key: String) -> void:
-	_filters.toggle_subtype(key)
-
-
-func pick_price(key: StringName) -> void:
-	_filters.pick_price(key)
-
-
-func set_custom_price(low: int, high: int) -> void:
-	_filters.set_custom_price(low, high)
-
-
-func toggle_rarity(index: int) -> void:
-	_filters.toggle_rarity(index)
-
-
 #The link of the panel and the link of the empty grid both land here: filters and search go.
 func clear_filters() -> void:
 	_search_text = ""
 	_search.text = ""
 	_filters.clear_filters()
-	refresh()
 
 
 func set_search(body_text: String) -> void:
@@ -213,7 +191,6 @@ func _build() -> void:
 	_filters.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_filters.filters_changed.connect(_on_filters_changed)
 	_filters.clear_all_requested.connect(clear_filters)
-	_filters.take_me_there.connect(take_me_there.emit)
 	columns.add_child(_filters)
 	var right: VBoxContainer = GuiStyle.vbox(ROW_GAP)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -272,7 +249,7 @@ func _build_top_bar() -> HBoxContainer:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
-	_sort = BazaarUi.dropdown()
+	_sort = DROPDOWN_SCENE.instantiate() as OptionDropdown
 	_sort.label = SORT_CAPTION
 	_sort.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_sort.set_options(_sort_options())

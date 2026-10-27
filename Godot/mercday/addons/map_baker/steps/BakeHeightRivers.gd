@@ -10,14 +10,12 @@ const WATER_KEY := "src/map-color-water.png"
 const LAND_KEY := "src/map-color-land.png"
 const PALETTE_KEY := "src/map-water-palette.json"
 const SEA_KEY := "sea_frac"
-const SEA_BYTE: int = 128
 const MIN_WATER_PX: int = 2
 const MASK_RIVER: int = 1
 const MASK_LAKE: int = 2
 
 
 func _init() -> void:
-	step_name = &"BakeHeightRivers"
 	inputs = PackedStringArray([SEA_KEY, WATER_KEY, LAND_KEY, PALETTE_KEY])
 	outputs = PackedStringArray(["river_mask"])
 
@@ -50,20 +48,20 @@ func run(ctx: MapBakeContext) -> bool:
 	for by: int in bh:
 		for bx: int in bw:
 			var b: int = by * bw + bx
-			if sea[b] >= SEA_BYTE:
+			if sea[b] >= MapConst.SEA_BYTE:
 				continue
 			var o: int = (by * 2 * w + bx * 2) * 4
 			var n: int = 0
 			var is_lake: bool = false
 			for q: int in [o, o + 4, o + w * 4, o + w * 4 + 4]:
-				if rgba[q + 3] < 128:
+				if rgba[q + 3] < BakeCellColor.OPAQUE:
 					continue
 				n += 1
 				var key: int = (rgba[q] << 16) | (rgba[q + 1] << 8) | rgba[q + 2]
 				is_lake = is_lake or lake.has(key)
 			n -= roundi(sea[b] * 4.0 / 255.0)
 			var c: int = (mini(h - 1, by * 2 + 1) * w + mini(w - 1, bx * 2 + 1)) * 4
-			var wcol: bool = land[c + 3] < 128 and rgba[c + 3] >= 128
+			var wcol: bool = land[c + 3] < BakeCellColor.OPAQUE and rgba[c + 3] >= BakeCellColor.OPAQUE
 			if n < MIN_WATER_PX and not wcol:
 				continue
 			out[b] = MASK_LAKE if is_lake else MASK_RIVER

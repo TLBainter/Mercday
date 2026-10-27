@@ -39,9 +39,7 @@ func setup(id: String, owned: int, wanted: int) -> void:
 
 
 func fraction() -> float:
-	if need <= 0:
-		return 1.0
-	return float(have) / float(need)
+	return TreeProgress.need_fraction(have, need)
 
 
 func is_met() -> bool:

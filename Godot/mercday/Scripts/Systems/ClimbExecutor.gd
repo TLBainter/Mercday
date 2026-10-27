@@ -185,7 +185,7 @@ static func _complete_link_climb(merc: MercenaryData, state: BattleState, cd: Di
 			EncounterLogger.log_verbose("CLIMB HOLD: %s top occupied (%d/%d)" % [
 				merc.merc_name, held + 1, CLIMB_HOLD_MAX])
 		return
-	_end_climb(merc, state)
+	end_climb(merc, state)
 	if going_down:
 		lines.append("  %s reaches the ground." % BattleState.colored_name(merc, state))
 		return
@@ -195,7 +195,7 @@ static func _complete_link_climb(merc: MercenaryData, state: BattleState, cd: Di
 
 #A climber held CLIMB_HOLD_MAX turns lets go at the base, forgets its goal and post, and picks again.
 static func _abandon_climb(merc: MercenaryData, state: BattleState, lines: Array[String], held: int) -> void:
-	_end_climb(merc, state)
+	end_climb(merc, state)
 	state.move_goals.erase(merc)
 	state.move_targets.erase(merc)
 	state.clear_climb_route(merc)
@@ -206,7 +206,7 @@ static func _abandon_climb(merc: MercenaryData, state: BattleState, lines: Array
 
 
 #Takes the climber off the wall and back to its cell surface.
-static func _end_climb(merc: MercenaryData, state: BattleState) -> void:
+static func end_climb(merc: MercenaryData, state: BattleState) -> void:
 	state.clear_climbing(merc)
 	StateCascade.remove_state(merc, ConstStates.CLIMBING)
 	state.set_height(merc, 0)

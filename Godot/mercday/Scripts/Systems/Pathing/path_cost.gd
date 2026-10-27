@@ -1,147 +1,12 @@
 class_name PathCost
 
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
-
 #Pace cost of crossing an obstacle cell by vaulting.
 const VAULT_COST := 2
-
-#Pace surcharge for routing through a closed door the mover would have to Interact
-#with; -1 keeps closed doors impassable. Set per mover from door_penalty().
-static var door_pace_penalty: int = -1
-
-#How the mover gets through a locked door: not at all, by picking it, or with a key.
-const LOCK_NONE := 0
-const LOCK_PICK := 1
-const LOCK_KEYS := 2
-
-#Set per mover with the door penalty; the surcharge prices the picks a locked door is expected to cost.
-static var lock_mode: int = LOCK_NONE
-static var lock_pace_penalty: int = 0
-
-#The locked doors this mover may route through; every other locked door is a wall to it.
-static var wanted_locks: Array[Dictionary] = []
-static var wanted_sig: String = ""
-
-
-#Pace a cavern water cell costs the mover, and how deep below the surface a sunk mover stands.
-static var water_cost: int = 2
-static var sunk_depth: int = 0
-
-
-#Climb routing of the mover: false keeps every climb link out of its graph.
-static var link_climbs: bool = false
-static var climb_pace: int = 1
-static var climb_hp: int = 0
-
-
-#Roof jump routing of the mover: 0 keeps every cross level roof leap out of its graph.
-static var jump_roofs: int = 0
-static var jump_fall: float = 1.0
-
-
-#The only writer of door_pace_penalty; 0 plans every openable door free.
-static func set_door_penalty(value: int) -> void:
-	door_pace_penalty = value
-	lock_mode = LOCK_NONE
-	lock_pace_penalty = 0
-	wanted_locks = []
-	wanted_sig = ""
-	clear_climb()
-
-
-#Every per-mover routing surcharge at once: shut doors, locked doors and cavern water.
-#warm skips the lock plan: its expected-chance formula draws the RNG, and a spawn warm-up must not.
-static func set_mover_doors(merc: MercenaryData, state: BattleState, warm: bool = false) -> void:
-	set_door_penalty(door_penalty(merc))
-	set_water_cost(merc, state)
-	set_climb(merc)
-	if warm or state == null or state.battlefield == null or not state.battlefield.is_dungeon:
-		return
-	if DungeonLocks.can_pick(merc, state):
-		lock_mode = LOCK_PICK
-		lock_pace_penalty = DungeonLocks.plan_lock_penalty(merc, state.battlefield)
-		_fill_wanted(merc, state)
-	elif DungeonLocks.holds_keys(merc, state):
-		lock_mode = LOCK_KEYS
-		lock_pace_penalty = 0
-
-
-#The locked doors this mover has a reason to pick, and a signature the reach cache keys on.
-static func _fill_wanted(merc: MercenaryData, state: BattleState) -> void:
-	var parts := PackedStringArray()
-	var reasons := PackedStringArray()
-	for row: Dictionary in DungeonLocks.locked_doors(state.battlefield):
-		var obs: Dictionary = row["obs"] as Dictionary
-		var cell: Vector3i = row["cell"] as Vector3i
-		var why: String = DungeonLocks.wanted_reason(merc, obs, cell, state)
-		if why == "":
-			continue
-		wanted_locks.append(obs)
-		parts.append("%d,%d,%d" % [cell.x, cell.y, cell.z])
-		reasons.append("(%d,%d) F%d %s" % [cell.x, cell.y, cell.z, why])
-	wanted_sig = "|".join(parts)
-	DungeonLocks.log_wanted(merc, reasons)
-
-
-#The only writer of water_cost and sunk_depth; both are read at cost time, never cached.
-static func set_water_cost(merc: MercenaryData, state: BattleState) -> void:
-	if merc == null:
-		water_cost = 2
-		sunk_depth = 0
-		return
-	water_cost = CavernRules.water_pace_cost(merc)
-	sunk_depth = 0
-	if state != null and state.is_sunk(merc):
-		water_cost = 2
-		sunk_depth = state.sunk_depth(merc)
-
-
-#Unset: no climb link or cross level roof leap is a route edge for the mover.
-static func clear_climb() -> void:
-	link_climbs = false
-	climb_pace = 1
-	climb_hp = 0
-	jump_roofs = 0
-	jump_fall = 1.0
-
-
-#The only writer of the climb routing values; every walker the Climb action would take routes over
-#climb links, at the pace its own climb stat, Deposed and Athletics Vigor buy. Call after
-#set_water_cost, which is what tells a sunk mover apart from a dry one.
-static func set_climb(merc: MercenaryData) -> void:
-	clear_climb()
-	if merc == null or sunk_depth > 0:
-		return
-	#The gates ClimbAction and execute_climb refuse on: no body to grab with, and no Move to spend.
-	if int(merc.stats.get("size", 0)) <= 0:
-		return
-	if PaceBudget.pace_per_move(merc) <= 0 or StateEffects.is_blocked(merc, "action:move"):
-		return
-	link_climbs = true
-	climb_pace = maxi(1, ClimbExecutor.climb_pace_cost(merc))
-	climb_hp = maxi(1, merc.current_hp)
-	jump_roofs = maxi(0, int(merc.stats.get("jump", 0)))
-	jump_fall = PathTargeter.fall_tolerance(merc)
-
-
-#The five values set_climb and clear_climb write, so a probe can borrow them and hand them back.
-static func climb_snapshot() -> Array:
-	return [link_climbs, climb_pace, climb_hp, jump_roofs, jump_fall]
-
-
-static func restore_climb(snap: Array) -> void:
-	if snap.size() < 5:
-		return
-	link_climbs = bool(snap[0])
-	climb_pace = int(snap[1])
-	climb_hp = int(snap[2])
-	jump_roofs = int(snap[3])
-	jump_fall = float(snap[4])
 
 
 #True when this mover prices climb links into its route graph at all; false costs nothing further.
 static func climbs_links(field: BattlefieldArea, is_flying: bool) -> bool:
-	return link_climbs and not is_flying and not field.climb_links.is_empty()
+	return MoverRouting.link_climbs and not is_flying and not field.climb_links.is_empty()
 
 
 #True when the rock ceiling leaves a mover of merc_size too little room to walk upright here.
@@ -154,7 +19,7 @@ static func cavern_step_cost(field: BattlefieldArea, from: Vector3i, to: Vector3
 		merc_size: int, base_cost: int) -> int:
 	var to2d := Vector2i(to.x, to.y)
 	var from2d := Vector2i(from.x, from.y)
-	var cost: int = water_cost if field.is_water(to2d) else base_cost
+	var cost: int = MoverRouting.water_cost if field.is_water(to2d) else base_cost
 	var crawl_to := crawl_cell(field, to2d, merc_size)
 	var crawl_from := crawl_cell(field, from2d, merc_size)
 	if crawl_to:
@@ -162,19 +27,6 @@ static func cavern_step_cost(field: BattlefieldArea, from: Vector3i, to: Vector3
 	if crawl_to != crawl_from:
 		cost += 1
 	return cost
-
-
-#Pace the mover trades for the AP an Interact would cost on the way through: one Move of
-#paces per door. A mover that cannot pay the Interact when it gets there halts at the door.
-static func door_penalty(merc: MercenaryData) -> int:
-	if merc == null:
-		return 0
-	var move_ap: int = maxi(1, _CONFIG.move_base_ap)
-	var pace: int = maxi(1, int(merc.stats.get("pace", 1)))
-	var cap: int = StateEffects.max_paces(merc)
-	if cap >= 0:
-		pace = mini(pace, cap)
-	return int(ceil(2.0 / float(move_ap))) * pace
 
 
 #True when the obstacle is a door an Interact could work at all, lock aside.
@@ -189,12 +41,12 @@ static func is_openable_door(obs: Dictionary) -> bool:
 static func lock_passable(obs: Dictionary) -> bool:
 	if not DungeonLocks.is_locked(obs):
 		return true
-	if lock_mode == LOCK_PICK:
-		for entry: Dictionary in wanted_locks:
+	if MoverRouting.lock_mode == MoverRouting.LOCK_PICK:
+		for entry: Dictionary in MoverRouting.wanted_locks:
 			if is_same(entry, obs):
 				return true
 		return false
-	if lock_mode == LOCK_KEYS:
+	if MoverRouting.lock_mode == MoverRouting.LOCK_KEYS:
 		return DungeonLocks.is_keyed(obs) and not DungeonLocks.keep_shut(obs)
 	return false
 
@@ -216,19 +68,15 @@ static func is_shut_door(field: BattlefieldArea, cell: Vector3i) -> bool:
 
 #Cost of entering a shut door cell, or -1 when it cannot be planned through.
 static func shut_door_cost(obs: Dictionary) -> int:
-	if door_pace_penalty < 0 or not is_interactable_door(obs):
+	if MoverRouting.door_pace_penalty < 0 or not is_interactable_door(obs):
 		return -1
-	return 1 + door_pace_penalty + (lock_pace_penalty if DungeonLocks.is_locked(obs) else 0)
+	return 1 + MoverRouting.door_pace_penalty + (MoverRouting.lock_pace_penalty if DungeonLocks.is_locked(obs) else 0)
 
 const DIRS4: Array[Vector2i] = [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 const DIRS8: Array[Vector2i] = [
 	Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
 ]
-
-
-static func to2(p: Vector3i) -> Vector2i:
-	return Vector2i(p.x, p.y)
 
 
 static func floor_exists(field: BattlefieldArea, f: int) -> bool:
@@ -295,19 +143,26 @@ static func under_stair_blocked(cell: Vector3i, field: BattlefieldArea, merc_siz
 	return field.stair_headroom(cell2d, cell.z) < float(merc_size)
 
 
+#True when links[from] lists `to`.
+static func _linked(links: Dictionary, from: Vector3i, to: Vector3i) -> bool:
+	return links.has(from) and (links[from] as Array).has(to)
+
+
+#The edge in links[from] whose `key` cell is `to`, or {}.
+static func _link_edge(links: Dictionary, from: Vector3i, key: String, to: Vector3i) -> Dictionary:
+	for e: Dictionary in (links.get(from, []) as Array):
+		if (e[key] as Vector3i) == to:
+			return e
+	return {}
+
+
 static func _stair_link_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea) -> int:
-	if not field.stair_links.has(from):
-		return -1
-	if (field.stair_links[from] as Array).has(to):
-		return 1
-	return -1
+	return 1 if _linked(field.stair_links, from, to) else -1
 
 
 #True when the pair is a flight step through the stair well opening.
 static func is_well_link(from: Vector3i, to: Vector3i, field: BattlefieldArea) -> bool:
-	if field == null or not field.well_links.has(from):
-		return false
-	return (field.well_links[from] as Array).has(to)
+	return field != null and _linked(field.well_links, from, to)
 
 
 #Pace cost of flying up or down the stair well; -1 for a walker or a pair that is no well link.
@@ -323,9 +178,7 @@ static func _well_link_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea
 
 #True when the pair is a flyer's rise from a drop landing back up onto the roof over it.
 static func is_roof_fly_link(from: Vector3i, to: Vector3i, field: BattlefieldArea) -> bool:
-	if field == null or not field.roof_fly_links.has(from):
-		return false
-	return (field.roof_fly_links[from] as Array).has(to)
+	return field != null and _linked(field.roof_fly_links, from, to)
 
 
 #Pace cost of flying up onto a roof; -1 for a walker or a pair that is no roof fly link.
@@ -339,22 +192,12 @@ static func _roof_fly_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 
 #The drop edge from -> to, or {} when the pair is not a drop link.
 static func drop_link(from: Vector3i, to: Vector3i, field: BattlefieldArea) -> Dictionary:
-	if not field.drop_links.has(from):
-		return {}
-	for dl: Dictionary in (field.drop_links[from] as Array):
-		if (dl["to"] as Vector3i) == to:
-			return dl
-	return {}
+	return _link_edge(field.drop_links, from, "to", to)
 
 
 #The climb edge from -> to, or {} when the pair is not a climb link.
 static func climb_link(from: Vector3i, to: Vector3i, field: BattlefieldArea) -> Dictionary:
-	if not field.climb_links.has(from):
-		return {}
-	for cl: Dictionary in (field.climb_links[from] as Array):
-		if (cl["top"] as Vector3i) == to:
-			return cl
-	return {}
+	return _link_edge(field.climb_links, from, "top", to)
 
 
 #True when an obstacle is low enough for a merc of merc_size to vault it.
@@ -397,7 +240,7 @@ static func _link_climb_cost(link: Dictionary, field: BattlefieldArea, merc_size
 		return -1
 	if not _vault_clear(link["vault"] as Vector3i, field, merc_size):
 		return -1
-	return 1 + int(link["paces"]) * climb_pace
+	return 1 + int(link["paces"]) * MoverRouting.climb_pace
 
 
 #True when a link has no vault cell or the mover can vault the obstacle on it.
@@ -429,7 +272,7 @@ static func climb_step(from: Vector3i, to: Vector3i, field: BattlefieldArea, is_
 	if to.z >= from.z:
 		return {}
 	var dl := drop_link(from, to, field)
-	if dl.is_empty() or not prefers_down_climb(int(dl["paces"]), merc_fall_tolerance, climb_hp):
+	if dl.is_empty() or not prefers_down_climb(int(dl["paces"]), merc_fall_tolerance, MoverRouting.climb_hp):
 		return {}
 	if _link_climb_cost(dl, field, merc_size) < 0:
 		return {}
@@ -693,28 +536,7 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 	if not floor_exists(field, to.z):
 		return -1
 	if from.z != to.z:
-		var stair_cost := _stair_link_cost(from, to, field)
-		if stair_cost >= 0:
-			return stair_cost
-		var well_cost := _well_link_cost(from, to, field, is_flying, altitude)
-		if well_cost >= 0:
-			return well_cost
-		var roof_cost := _roof_fly_cost(from, to, field, is_flying, altitude)
-		if roof_cost >= 0:
-			return roof_cost
-		var climbs: bool = climbs_links(field, is_flying)
-		if climbs:
-			var up := climb_link(from, to, field)
-			if not up.is_empty():
-				return _link_climb_cost(up, field, merc_size)
-		var drop_cost := _drop_link_cost(from, to, field, merc_fall_tolerance, merc_size, is_flying)
-		if climbs and to.z < from.z:
-			var dl := drop_link(from, to, field)
-			if not dl.is_empty() and prefers_down_climb(int(dl["paces"]), merc_fall_tolerance, climb_hp):
-				var down_cost := _link_climb_cost(dl, field, merc_size)
-				if down_cost >= 0:
-					return down_cost
-		return drop_cost
+		return _link_cost(from, to, field, merc_fall_tolerance, is_flying, merc_size, altitude)
 
 	var entry: Array = static_entry(field, to, merc_size)
 	var blocked: bool = entry[SE_BLOCKED]
@@ -730,7 +552,7 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 		return -1
 	var cavern: bool = field.is_cavern
 	#A mover sunk to the pool floor leaves the water by climbing out, never on foot.
-	if cavern and sunk_depth > 0 and field.is_water(Vector2i(from.x, from.y)):
+	if cavern and MoverRouting.sunk_depth > 0 and field.is_water(Vector2i(from.x, from.y)):
 		if not field.is_water(Vector2i(to.x, to.y)):
 			return -1
 
@@ -748,20 +570,14 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 	var has_stairs: bool = entry[SE_HAS_STAIRS]
 
 	if passable_cells.has(to):
+		var pass_cost := cavern_step_cost(field, from, to, merc_size, 1) if cavern else 1
 		if h_diff > 0.5:
 			if h_diff <= 1.0:
-				return 3
+				return pass_cost + 2
 			if not can_climb or h_diff > 2.0:
 				return -1
 			return 3
-		if h_diff <= -1.0:
-			if fall_cost(int(floor(-h_diff)), merc_fall_tolerance) < 0:
-				return -1
-		elif absf(h_diff) > 0.25 and not (on_stairs or has_stairs):
-			return -1
-		if cavern:
-			return cavern_step_cost(field, from, to, merc_size, 1)
-		return 1
+		return _slope_cost(pass_cost, h_diff, on_stairs or has_stairs, merc_fall_tolerance)
 
 	var kind: int = entry[SE_KIND]
 	var base_cost: int = entry[SE_BASE]
@@ -794,20 +610,49 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 		else:
 			base_cost += 2
 
+	return _slope_cost(base_cost, h_diff, on_stairs or has_stairs, merc_fall_tolerance)
+
+
+#Pace cost of a cross-floor step: stair, well, roof fly, climb or drop link; -1 when no link joins the pair.
+static func _link_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea, merc_fall_tolerance: float,
+		is_flying: bool, merc_size: int, altitude: int) -> int:
+	var stair_cost := _stair_link_cost(from, to, field)
+	if stair_cost >= 0:
+		return stair_cost
+	var well_cost := _well_link_cost(from, to, field, is_flying, altitude)
+	if well_cost >= 0:
+		return well_cost
+	var roof_cost := _roof_fly_cost(from, to, field, is_flying, altitude)
+	if roof_cost >= 0:
+		return roof_cost
+	var climbs: bool = climbs_links(field, is_flying)
+	if climbs:
+		var up := climb_link(from, to, field)
+		if not up.is_empty():
+			return _link_climb_cost(up, field, merc_size)
+	var drop_cost := _drop_link_cost(from, to, field, merc_fall_tolerance, merc_size, is_flying)
+	if climbs and to.z < from.z:
+		var dl := drop_link(from, to, field)
+		if not dl.is_empty() and prefers_down_climb(int(dl["paces"]), merc_fall_tolerance, MoverRouting.climb_hp):
+			var down_cost := _link_climb_cost(dl, field, merc_size)
+			if down_cost >= 0:
+				return down_cost
+	return drop_cost
+
+
+#Pace of a level, falling or stair step from base_cost; -1 for a fall too severe or a slope off the stairs.
+static func _slope_cost(base_cost: int, h_diff: float, stairs: bool, tol: float) -> int:
 	if h_diff <= -1.0:
-		var fall := fall_cost(int(floor(-h_diff)), merc_fall_tolerance)
+		var fall := fall_cost(int(floor(-h_diff)), tol)
 		if fall < 0:
 			return -1
-		base_cost += fall
-
-	elif absf(h_diff) > 0.25:
-		if not (on_stairs or has_stairs):
+		return base_cost + fall
+	if absf(h_diff) > 0.25:
+		if not stairs:
 			return -1
 		if h_diff > 0.0:
-			base_cost += 1
-		else:
-			base_cost = maxi(0, base_cost - 1)
-
+			return base_cost + 1
+		return maxi(0, base_cost - 1)
 	return base_cost
 
 

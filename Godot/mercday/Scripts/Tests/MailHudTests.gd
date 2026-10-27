@@ -1,6 +1,6 @@
 class_name MailHudTests
 
-#Mail stage M5: the HUD MailButton (dot, slot, open state), the request_open route and the delivery sound.
+#The HUD MailButton (dot, slot, open state), the request_open route and the delivery sound.
 
 const SCREEN: Rect2 = Rect2(0, 0, 1280, 720)
 
@@ -15,28 +15,20 @@ static func run(res: Dictionary, host: Node) -> void:
 
 
 static func _rows() -> Array[Dictionary]:
-	var rows: Array[Dictionary] = [GuiMailTests._cells("H1", "mercday"),
-		GuiMailTests._cells("H2", "mercday", {"Folder": "News"}),
-		GuiMailTests._cells("H3", "mercday", {"Folder": "Bills"}),
-		GuiMailTests._cells("H4", "mercday", {"Folder": "Spam"})]
+	var rows: Array[Dictionary] = [MailFixtures.cells("H1", "mercday"),
+		MailFixtures.cells("H2", "mercday", {"Folder": "News"}),
+		MailFixtures.cells("H3", "mercday", {"Folder": "Bills"}),
+		MailFixtures.cells("H4", "mercday", {"Folder": "Spam"})]
 	return rows
 
 
 static func _boot(host: Node) -> GameHUD:
-	MailEffectsTests._boot_with(_rows())
-	MailCenter._due.clear()
+	MailFixtures.boot_quiet(_rows())
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	return hud
 
 
-static func _done(hud: GameHUD, host: Node) -> void:
-	hud.popup().close()
-	hud.queue_free()
-	await host.get_tree().process_frame
-
-
-#Test 42.
 static func _case_dot(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	var btn: MailButton = hud.mail_button
@@ -52,10 +44,9 @@ static func _case_dot(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "mail button dot follows unread() > 0 through deliver, read and archive",
 		empty_ok and live_ok and read_ok and second_ok and archived_ok,
 		"empty %s live %s read %s second %s archived %s" % [empty_ok, live_ok, read_ok, second_ok, archived_ok])
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)
 
 
-#Test 43.
 static func _case_slot(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	var mail_rect: Rect2 = hud.mail_button.get_global_rect()
@@ -78,19 +69,14 @@ static func _case_slot(res: Dictionary, host: Node) -> void:
 		hud.mail_button.icon_rect.icon_id == "mail" and hud.mail_button.icon_rect.texture != null
 			and hud.mail_button.tooltip_text == "" and hud.hud_tip.text_for(hud.mail_button) == MailButton.MAIL_TIP,
 		"id %s tip %s" % [hud.mail_button.icon_rect.icon_id, hud.hud_tip.text_for(hud.mail_button)])
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)
 
 
-#Test 44.
 static func _case_sound(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	await host.get_tree().process_frame
 	var heard := SoundTests.PlayLog.new()
-	AudioManager.played.connect(heard.record)
-	MailCenter.deliver(&"H1")
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
-	AudioManager.played.disconnect(heard.record)
+	await _deliver_heard(host, &"H1", heard)
 	var cfg: SfxConfig = GameSfx.config
 	var bus: String = AudioManager.bus_or_master(String(cfg.event_bus))
 	var on_bus: bool = false
@@ -101,29 +87,33 @@ static func _case_sound(res: Dictionary, host: Node) -> void:
 		heard.hits(cfg.message_basic) == 1 and on_bus
 			and is_equal_approx(heard.volume_of(cfg.message_basic), GameSfx.NOTICE_DB),
 		heard.text())
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)
 
 
-#Card 735: spam arrives silent and never lights the HUD dot; a live non-spam row still does.
+#Delivers one row and records every sound played until two frames have passed.
+static func _deliver_heard(host: Node, id: StringName, heard: SoundTests.PlayLog) -> MailInstance:
+	AudioManager.played.connect(heard.record)
+	var mail: MailInstance = MailCenter.deliver(id)
+	await TestFixtures.frames(host, 2)
+	AudioManager.played.disconnect(heard.record)
+	return mail
+
+
+#Spam arrives silent and never lights the HUD dot; a live non-spam row still does.
 static func _case_spam(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	await host.get_tree().process_frame
 	var heard := SoundTests.PlayLog.new()
-	AudioManager.played.connect(heard.record)
-	var spam: MailInstance = MailCenter.deliver(&"H4")
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
-	AudioManager.played.disconnect(heard.record)
+	var spam: MailInstance = await _deliver_heard(host, &"H4", heard)
 	var hits: int = heard.hits(GameSfx.config.message_basic)
 	var dark: bool = spam != null and spam.folder == &"spam" and not spam.read and not hud.mail_button.dot_visible()
 	MailCenter.deliver(&"H1")
 	var lit: bool = hud.mail_button.dot_visible()
 	TestFixtures.check(res, "an unread Spam row plays no message_basic and leaves the dot off; an Inbox row lights it",
 		hits == 0 and dark and lit, "hits %d dark %s lit %s" % [hits, dark, lit])
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)
 
 
-#Test 45.
 static func _case_route(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	var news: MailInstance = MailCenter.deliver(&"H2")
@@ -149,17 +139,17 @@ static func _case_route(res: Dictionary, host: Node) -> void:
 			and again.selected_id() == bill.id and again.current_tab() == bill.folder and hud.mail_button.button_pressed,
 		"view %s archived %s pressed %s" % [again != null, again.showing_archived() if again != null else false,
 			hud.mail_button.button_pressed])
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)
 
 
-#Test 52 and the other ways the Inbox leaves.
+#Every way the Inbox leaves unpresses the button.
 static func _case_unpress(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = await _boot(host)
 	var btn: MailButton = hud.mail_button
 	btn.button_pressed = true
 	await host.get_tree().process_frame
 	var opened: bool = (hud.popup().current() is MailViewer and btn.button_pressed
-		and btn.icon_rect.tint == SettingsButton.GLYPH_ON)
+		and btn.icon_rect.tint == SettingsButton.GLYPH_OPEN)
 	hud.open_viewer(&"finance")
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "mail button is unpressed after open_viewer(&\"finance\") replaces the Inbox",
@@ -178,4 +168,4 @@ static func _case_unpress(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "closing the Inbox or toggling the mail button off unpresses it and closes the view",
 		closed_ok and not btn.button_pressed and hud.popup().current() == null,
 		"after close %s after toggle %s current %s" % [closed_ok, btn.button_pressed, hud.popup().current()])
-	await _done(hud, host)
+	await MailFixtures.close_view(host, hud)

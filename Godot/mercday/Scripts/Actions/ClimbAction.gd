@@ -73,7 +73,7 @@ static func _route_target(merc: MercenaryData, state: BattleState, field: Battle
 	var row: Dictionary = state.climb_route(merc)
 	if row.is_empty():
 		return {}
-	if state.is_sunk(merc) or PathTargeter.is_flying(merc):
+	if state.is_sunk(merc) or merc.is_flying():
 		return {}
 	var link: Dictionary = row["link"] as Dictionary
 	if link.is_empty():
@@ -120,7 +120,7 @@ static func vault_ok(link: Dictionary, field: BattlefieldArea, merc_size: int) -
 #The climb link out of cell this merc wants to take up, fewest paces first; {} for none.
 static func _link_up(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
 		cell: Vector3i) -> Dictionary:
-	if state.is_sunk(merc) or PathTargeter.is_flying(merc):
+	if state.is_sunk(merc) or merc.is_flying():
 		return {}
 	var links: Array = field.climb_links_at(cell)
 	if links.is_empty():
@@ -157,7 +157,7 @@ static func _link_up(merc: MercenaryData, state: BattleState, field: Battlefield
 #The drop link out of cell this merc would rather climb down than fall, fewest paces first; {} for none.
 static func _link_down(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
 		cell: Vector3i) -> Dictionary:
-	if cell.z < 1 or PathTargeter.is_flying(merc):
+	if cell.z < 1 or merc.is_flying():
 		return {}
 	var links: Array = field.drop_links.get(cell, []) as Array
 	if links.is_empty():
@@ -169,7 +169,7 @@ static func _link_down(merc: MercenaryData, state: BattleState, field: Battlefie
 	if WeaponEvaluator.is_ranged_focused(merc) and bool(LineOfSight.check(state, merc, foe).get("visible", true)):
 		return {}
 	var merc_size := merc.unit_size()
-	var tol := PathTargeter.fall_tolerance(merc)
+	var tol := merc.fall_tolerance()
 	var best: Dictionary = {}
 	for link: Dictionary in links:
 		var paces: int = int(link["paces"])

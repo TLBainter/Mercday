@@ -41,6 +41,15 @@ func _ready() -> void:
 	hide()
 
 
+#A tip rooted on the viewport, not on host, so it floats free of the host's clip and stays out of the
+#window's own no-floating-node count; it is freed when host leaves the tree.
+static func rooted(scene: PackedScene, host: Node) -> TooltipPanel:
+	var tip: TooltipPanel = scene.instantiate() as TooltipPanel
+	host.get_tree().root.add_child(tip)
+	host.tree_exiting.connect(tip.queue_free, CONNECT_ONE_SHOT)
+	return tip
+
+
 func set_text(title: String, body: String) -> void:
 	title_label.text = title
 	title_label.visible = title != ""

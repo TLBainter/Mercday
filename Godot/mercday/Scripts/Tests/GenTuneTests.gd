@@ -30,12 +30,6 @@ static func run(res: Dictionary) -> void:
 		GenTune.set_value(key, before[key])
 
 
-static func _rng(seed_value: int) -> RandomNumberGenerator:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	return rng
-
-
 static func _case_keys(res: Dictionary) -> void:
 	var keys: Array[String] = GenTune.keys()
 	var ok: bool = keys.size() == 76 and keys.has("LIKELY_BASE") and keys.has("LOCAL_SLACK_LO_H") \
@@ -87,7 +81,7 @@ static func _case_report_reset(res: Dictionary) -> void:
 
 #The loop of GenLikelihood.count with an explicit chance.
 static func _mirror_count(seed_value: int, p: float) -> int:
-	var rng: RandomNumberGenerator = _rng(seed_value)
+	var rng: RandomNumberGenerator = TestFixtures.rng(seed_value)
 	var hits: int = 0
 	while rng.randf() < p * pow(GenConstants.CHAIN_DECAY, hits):
 		hits += 1
@@ -100,7 +94,7 @@ static func _case_step_reads(res: Dictionary) -> void:
 	var same: int = 0
 	var differs: int = 0
 	for s: int in range(1, 51):
-		var got: int = GenLikelihood.count(0.5, _rng(s))
+		var got: int = GenLikelihood.count(0.5, TestFixtures.rng(s))
 		same += 1 if got == _mirror_count(s, 0.9) else 0
 		differs += 1 if got != _mirror_count(s, 0.6) else 0
 	GenTune.reset()
@@ -123,7 +117,7 @@ static func _case_roll_count(res: Dictionary) -> void:
 	var expected: float = _expected_count(GenLikelihood.chance(0.5), GenConstants.CHAIN_DECAY)
 	var total: int = 0
 	for s: int in range(1, TRIALS + 1):
-		total += GenLikelihood.count(0.5, _rng(s))
+		total += GenLikelihood.count(0.5, TestFixtures.rng(s))
 	var mean: float = float(total) / float(TRIALS)
 	var ok: bool = absf(mean - expected) <= COUNT_TOLERANCE and is_equal_approx(snappedf(expected, 0.001), 0.809)
 	TestFixtures.check(res, "gen seeded: roll count at blended 0.5, seeds 1..1000, mean within 0.08 of 0.809", ok,
@@ -132,7 +126,7 @@ static func _case_roll_count(res: Dictionary) -> void:
 
 #The draw order of GenPromo.roll and _hit, one string of applied criteria per hit.
 static func _mirror_promo(seed_value: int, decay: float) -> Array[String]:
-	var rng: RandomNumberGenerator = _rng(seed_value)
+	var rng: RandomNumberGenerator = TestFixtures.rng(seed_value)
 	var active: Array[String] = ["types", "places", "issuers"]
 	var p: float = minf(GenConstants.PROMO_CHANCE_CAP, float(PROMO_CAMPAIGN["effect"]) / 100.0)
 	var chance: float = p
@@ -150,7 +144,7 @@ static func _mirror_promo(seed_value: int, decay: float) -> Array[String]:
 
 static func _promo_seq() -> Array[String]:
 	var out: Array[String] = []
-	for hit: Dictionary in GenPromo.hits(PROMO_CAMPAIGN, _rng(PROMO_SEED)):
+	for hit: Dictionary in GenPromo.hits(PROMO_CAMPAIGN, TestFixtures.rng(PROMO_SEED)):
 		var criteria: Array[String] = []
 		criteria.assign(hit["criteria"])
 		out.append("+".join(criteria) if int(hit["campaign_id"]) == 9 else "bad id")

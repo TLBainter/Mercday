@@ -86,11 +86,7 @@ func refresh() -> void:
 	_notes_value.amount = GameState.bank_notes
 	_total_value.amount = total
 	_total_value.value_color = GuiColors.CREAM if after >= 0 else GuiColors.RED
-	_after_value.amount = after
-	_after_value.value_color = GuiColors.GREEN if after >= 0 else GuiColors.RED
-	var open: bool = BazaarManager.can_checkout()
-	_checkout.disabled = not open
-	_checkout.modulate.a = 1.0 if open else BazaarUi.DIM
+	BazaarUi.paint_checkout(_after_value, after, _checkout)
 	_reason.text = BazaarManager.checkout_reason()
 	_reason.visible = _reason.text != ""
 

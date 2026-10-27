@@ -29,10 +29,7 @@ const MINUTES_PER_HOUR := CampaignClock.MINUTES_PER_HOUR
 
 #Whole days since Daith 1, 212; 0 is that first day.
 static func day_index(minute: int) -> int:
-	var days: int = int(minute / float(MINUTES_PER_DAY))
-	if minute < 0 and minute % MINUTES_PER_DAY != 0:
-		days -= 1
-	return days
+	return floori(minute / float(MINUTES_PER_DAY))
 
 
 #Minutes since midnight of the day that holds this minute.

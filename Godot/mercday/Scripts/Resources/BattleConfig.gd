@@ -9,8 +9,8 @@ class_name BattleConfig extends Resource
 @export var rand_factor_min: float = 0.1
 @export var rand_factor_max: float = 4.9
 #These two stat names are fixed: no resource overrides them and the sheets never rename the keys.
-@export var base_success_chance_stat: String = "base_success_chance"
-@export var reroll_stat: String = "reroll"
+const BASE_SUCCESS_CHANCE_STAT: String = "base_success_chance"
+const REROLL_STAT: String = "reroll"
 @export var fragility_success_threshold: int = 6  #d6 must roll at least this to count as a survival success; default 6
 @export var flee_gate: float = 51.0  #flee value (sheet plus battle swing) at or above which a merc rolls to flee each turn
 @export var flee_escape_paces: int = 15  #paces a merc on the map edge must bank off-map before it has fled

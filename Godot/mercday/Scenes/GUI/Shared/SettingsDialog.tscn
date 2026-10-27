@@ -7,6 +7,7 @@
 [node name="SettingsDialog" instance=ExtResource("1")]
 script = ExtResource("2")
 quality_path = NodePath("Box/Pad/Rows/QualityMenu")
+glow_path = NodePath("Box/Pad/Rows/GlowMenu")
 box_width = 420.0
 title = "Settings"
 confirm_text = "Done"
@@ -14,3 +15,7 @@ confirm_text = "Done"
 [node name="QualityMenu" parent="Box/Pad/Rows" instance=ExtResource("3")]
 layout_mode = 2
 label = "Map quality"
+
+[node name="GlowMenu" parent="Box/Pad/Rows" instance=ExtResource("3")]
+layout_mode = 2
+label = "Map glow"

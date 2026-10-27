@@ -111,7 +111,7 @@ func select_profile(new_kind: String, new_name: String) -> void:
 		(target as PoolPage).bind(profile)
 	_ensure_current()
 	var parents: Dictionary = lists.get("parents", {}) as Dictionary
-	_preview.fix(kind, profile_name, String(parents.get(profile_name, "")) if kind == "bloodline" else "")
+	_preview.fix(kind, profile_name, String(parents.get(profile_name, "")) if kind == BLOODLINE else "")
 	_update_buttons()
 	var path: String = AppearanceProfile.path_for(kind, profile_name)
 	_status.text = ("Loaded %s" if _committed != null else "New profile %s") % path
@@ -386,17 +386,7 @@ func _refresh_preview() -> void:
 
 
 func _copy(source: AppearanceProfile) -> AppearanceProfile:
-	var out := AppearanceProfile.new()
+	var out: AppearanceProfile = AppearanceProfile.new() if source == null else source.duplicate(true) as AppearanceProfile
 	out.kind = kind
 	out.profile_name = profile_name
-	if source == null:
-		return out
-	out.body_weights = source.body_weights.duplicate(true)
-	out.slot_odds = source.slot_odds.duplicate(true)
-	out.part_weights = source.part_weights.duplicate(true)
-	out.color_weights = source.color_weights.duplicate(true)
-	out.gear_weights = source.gear_weights.duplicate(true)
-	out.beard_female = source.beard_female
-	out.beard_kid = source.beard_kid
-	out.body_age = source.body_age
 	return out

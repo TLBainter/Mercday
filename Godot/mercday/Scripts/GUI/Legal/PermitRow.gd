@@ -162,8 +162,8 @@ func _refresh() -> void:
 		_show_only(false, false, false)
 		return
 	var state: int = LegalManager.permit_state(location_id, kind)
-	var home: bool = location_id == LegalManager.HOME_LOCATION and not tele
-	var short: bool = not home and LegalManager.permit_tier(kind) < place.scope
+	var home: bool = location_id == LegalManager.home_location and not tele
+	var short: bool = permit_short(location_id, kind, place.scope)
 	if state != LegalManager.STATE_NONE:
 		_show_only(true, false, false)
 		owned_label.text = _owned_text(state, home)
@@ -174,11 +174,7 @@ func _refresh() -> void:
 	note_label.visible = false
 	if short:
 		_show_only(false, false, true)
-		lock.feature = "%ss in %s" % [title_label.text, scope_text(place.scope)]
-		lock.upgrade = UpgradeDefs.name_of(LegalStyle.permit_upgrade(kind))
-		lock.upgrade_id = LegalStyle.permit_upgrade(kind)
-		lock.entitlement = TELE_KEY if tele else OPS_KEY
-		lock.tier = place.scope
+		fill_lock(lock, kind, place.scope)
 		lock.plan = SubscriptionManager.plan_name(SubscriptionManager.Plan.ENTERPRISE)
 		lock.required_plan = SubscriptionManager.Plan.ENTERPRISE
 		return
@@ -217,3 +213,19 @@ func _owned_text(state: int, home: bool) -> String:
 static func scope_text(scope: int) -> String:
 	var i: int = clampi(scope - 1, 0, SCOPE_TEXT.size() - 1)
 	return SCOPE_TEXT[i]
+
+
+#A permit falls short where its tier is under the location's scope; home Operations never does.
+static func permit_short(loc_id: int, permit: StringName, scope: int) -> bool:
+	var home: bool = loc_id == LegalManager.home_location and permit == LegalManager.PERMIT_OPS
+	return not home and LegalManager.permit_tier(permit) < scope
+
+
+#The lock fields a short permit shows wherever it is drawn.
+static func fill_lock(target: FeatureLock, permit: StringName, scope: int) -> void:
+	var upgrade_id: String = LegalStyle.permit_upgrade(permit)
+	target.feature = "%ss in %s" % [LegalStyle.permit_name(permit), scope_text(scope)]
+	target.upgrade = UpgradeDefs.name_of(upgrade_id)
+	target.upgrade_id = upgrade_id
+	target.entitlement = TELE_KEY if permit == LegalManager.PERMIT_TELE else OPS_KEY
+	target.tier = scope

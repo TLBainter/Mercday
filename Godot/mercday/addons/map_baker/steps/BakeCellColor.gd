@@ -10,13 +10,10 @@ const LAND_KEY := "src/map-color-land.png"
 const WATER_KEY := "src/map-color-water.png"
 const RESERVED_HEX := "#1a1616"
 const OPAQUE: int = 128
-const UNMATCHED_TO_RESERVED := false
 const TOP_HEX: int = 8
 
 
 func _init() -> void:
-	step_name = &"BakeCellColor"
-	stage = STAGE
 	inputs = PackedStringArray([LAND_KEY, WATER_KEY, "palette_table", "block_level", "river_mask", BakePalette.LAND_KEY])
 	optional = PackedStringArray(["pond_mask", "paint", BakeSunken.OVERRIDE_KEY, "trail_mask"])
 	outputs = PackedStringArray(["cell_color"])
@@ -66,8 +63,9 @@ func run(ctx: MapBakeContext) -> bool:
 	var un: Array = [res["unmatched_land"], res["unmatched_water"]]
 	var reserved_px: int = int(un[0].get(RESERVED_HEX, 0)) + int(un[1].get(RESERVED_HEX, 0))
 	ctx.log(("BakeCellColor: %d blocks, %d water, %d magma, %d reserved, empty blocks: %d; partial alpha land %d px, "
-		+ "water %d px; #1a1616 %d px; unmatched land %s, water %s") % [half.x * half.y, res["water"], res["magma"],
-		res["reserved"], res["empty"], res["partial_land"], res["partial_water"], reserved_px, _top(un[0]), _top(un[1])])
+		+ "water %d px; %s %d px; unmatched land %s, water %s") % [half.x * half.y, res["water"], res["magma"],
+		res["reserved"], res["empty"], res["partial_land"], res["partial_water"], RESERVED_HEX, reserved_px, _top(un[0]),
+		_top(un[1])])
 	if pond != null:
 		ctx.log("BakeCellColor: %d pond blocks, %d without a slot" % [res["pond"], res["pond_unslotted"]])
 	return not ctx.failed
@@ -78,7 +76,7 @@ static func index_of(rgb: Color, table: Dictionary, layer_base: int = -1) -> int
 	var hex: Dictionary = table["hex"]
 	if hex.has(key):
 		return int(hex[key])
-	if UNMATCHED_TO_RESERVED or key == RESERVED_HEX:
+	if key == RESERVED_HEX:
 		return BakePalette.RESERVED_INDEX
 	var src: Vector3i = Vector3i(rgb.r8, rgb.g8, rgb.b8)
 	var best: int = BakePalette.RESERVED_INDEX
@@ -120,7 +118,12 @@ static func color_blocks(land: Image, water: Image, levels: Image, rivers: Image
 	out.resize(bw * bh)
 	var unmatched: Array = [{}, {}]
 	var misses: Array = [{}, {}]
-	var counts: Array = [0, 0, 0, 0, 0, 0]
+	var water_n: int = 0
+	var magma_n: int = 0
+	var reserved_n: int = 0
+	var empty_n: int = 0
+	var pond_n: int = 0
+	var unslotted_n: int = 0
 	var li: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
 	var wi: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
 	for by: int in bh:
@@ -142,18 +145,18 @@ static func color_blocks(land: Image, water: Image, levels: Image, rivers: Image
 				result = int(table.get("settle:%d" % sp[b], result))
 			if not pd.is_empty() and pd[b] != 0:
 				var slot: Array = (table.get("pond", {}) as Dictionary).get(str(pd[b]), [])
-				counts[4] += 1
-				counts[5] += 1 if slot.is_empty() else 0
+				pond_n += 1
+				unslotted_n += 1 if slot.is_empty() else 0
 				result = int(slot[1 if (bx * 7 + by * 13) % 5 == 0 else 0]) if not slot.is_empty() else result
-			counts[0] += 1 if is_water else 0
-			counts[1] += 1 if magma.has(result) and li.has(result) else 0
-			counts[2] += 1 if result == BakePalette.RESERVED_INDEX else 0
-			counts[3] += 1 if result == BakePalette.EMPTY_INDEX else 0
+			water_n += 1 if is_water else 0
+			magma_n += 1 if magma.has(result) and li.has(result) else 0
+			reserved_n += 1 if result == BakePalette.RESERVED_INDEX else 0
+			empty_n += 1 if result == BakePalette.EMPTY_INDEX else 0
 			out[b] = result
-	return {"image": Image.create_from_data(bw, bh, false, Image.FORMAT_R8, out), "water": counts[0],
-		"magma": counts[1], "reserved": counts[2], "empty": counts[3], "partial_land": _partial(ld),
+	return {"image": Image.create_from_data(bw, bh, false, Image.FORMAT_R8, out), "water": water_n,
+		"magma": magma_n, "reserved": reserved_n, "empty": empty_n, "partial_land": _partial(ld),
 		"partial_water": _partial(wd), "unmatched_land": unmatched[0], "unmatched_water": unmatched[1],
-		"pond": counts[4], "pond_unslotted": counts[5]}
+		"pond": pond_n, "pond_unslotted": unslotted_n}
 
 
 static func _px_index(rgba: PackedByteArray, q: int, lut: Dictionary, misses: Dictionary, table: Dictionary,

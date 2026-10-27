@@ -1,5 +1,5 @@
 {
- "_doc": "Trade-route ground cells (1 px = one ½-res terrain cell = 2 map px). Each class has 2 variants (x, x+1): variant 1 on every 5th cell. Track cross-section = rut · center · rut; center = dirt (86 %), stone (7 %), grass tuft (6 %).",
+ "_doc": "Trade-route ground cells (1 px = one 1/2-res terrain cell = 2 map px). Each class has 2 variants (x, x+1): variant 1 on every 5th cell. Track cross-section = rut . center . rut; center = dirt (86 %), stone (7 %), grass tuft (6 %).",
  "tiles": [
   {
    "name": "dirt",

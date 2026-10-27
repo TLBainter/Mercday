@@ -119,6 +119,11 @@ static func hire(merc: MercenaryData, earlier: Array[MercenaryData], now: int) -
 		OPINION_MIN, OPINION_MAX)
 
 
+#Null, or dead once the results tell the death: no wage is owed.
+static func is_off_payroll(merc: MercenaryData) -> bool:
+	return merc == null or (merc.is_dead and not GameState.hides_death(merc))
+
+
 static func is_captive(merc: MercenaryData) -> bool:
 	if merc == null:
 		return false
@@ -129,7 +134,7 @@ static func is_captive(merc: MercenaryData) -> bool:
 static func month_expenses(mercs: Array[MercenaryData]) -> int:
 	var total: int = 0
 	for merc: MercenaryData in mercs:
-		if merc == null or (merc.is_dead and not GameState.hides_death(merc)) or is_captive(merc):
+		if is_off_payroll(merc) or is_captive(merc):
 			continue
 		total += merc.monthly_salary
 	return total
@@ -142,7 +147,7 @@ static func monthly_debit(mercs: Array[MercenaryData], stamp: String) -> Diction
 	var backpay: int = 0
 	var lines: Array[String] = []
 	for merc: MercenaryData in mercs:
-		if merc == null or (merc.is_dead and not GameState.hides_death(merc)):
+		if is_off_payroll(merc):
 			continue
 		if is_captive(merc):
 			merc.backpay += merc.monthly_salary
@@ -159,8 +164,9 @@ static func opinion_delta(old_salary: int, new_salary: int) -> int:
 	if old_salary <= 0:
 		return 0
 	var percent: float = float(new_salary - old_salary) * 100.0 / float(old_salary)
-	if percent >= 100.0:
-		return 4 + int(floorf((percent - 100.0) / RAISE_EXTRA_PERCENT))
+	var top: Array = RAISE_STEPS[0]
+	if percent >= float(top[0]):
+		return int(top[1]) + int(floorf((percent - float(top[0])) / RAISE_EXTRA_PERCENT))
 	for step: Array in RAISE_STEPS:
 		if percent >= float(step[0]):
 			return int(step[1])

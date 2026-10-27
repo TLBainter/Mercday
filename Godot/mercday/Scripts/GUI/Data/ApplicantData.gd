@@ -51,10 +51,6 @@ func rarity_rank() -> int:
 	return maxi(0, RARITIES.find(rarity))
 
 
-func is_walk_in() -> bool:
-	return campaign_id == WALK_IN
-
-
 func is_open() -> bool:
 	return status == STATUS_OPEN
 

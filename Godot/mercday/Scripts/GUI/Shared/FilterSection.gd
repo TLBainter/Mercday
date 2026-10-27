@@ -402,18 +402,9 @@ func _value_label(align: HorizontalAlignment) -> Label:
 	return label
 
 
-#The number as the prototype prints it: thousands grouped, then the unit of the row.
+#The number as printed: thousands grouped, then the unit of the row.
 func _format(v: float) -> String:
-	var whole: int = int(roundf(v))
-	var text: String = str(absi(whole))
-	var out: String = ""
-	while text.length() > 3:
-		out = "," + text.substr(text.length() - 3) + out
-		text = text.substr(0, text.length() - 3)
-	out = text + out
-	if whole < 0:
-		out = "-" + out
-	return out + String(_def.get("unit", ""))
+	return TransactionData.grouped(int(roundf(v))) + String(_def.get("unit", ""))
 
 
 func _push_value() -> void:
@@ -474,14 +465,7 @@ func _on_chips_changed(selected: Array) -> void:
 
 
 func _on_tile_pressed(key: Variant) -> void:
-	var picked: Array = _selection()
-	if picked.has(key):
-		picked.erase(key)
-	elif _single():
-		picked = [key]
-	else:
-		picked.append(key)
-	_value = picked
+	_value = ChipRow.toggled(_selection(), key, not _single())
 	_mark_tiles()
 	_emit()
 

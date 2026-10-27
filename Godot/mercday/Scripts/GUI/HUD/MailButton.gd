@@ -24,9 +24,3 @@ func dot_visible() -> bool:
 func refresh() -> void:
 	if _dot != null:
 		_dot.on = MailCenter.unread() - MailCenter.unread(&"spam") > 0
-
-
-#Sets the pressed look without emitting toggled, so following the Inbox never opens or closes it again.
-func set_open(on: bool) -> void:
-	set_pressed_no_signal(on)
-	_on_toggled(on)

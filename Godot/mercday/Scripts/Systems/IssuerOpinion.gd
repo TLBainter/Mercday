@@ -13,8 +13,6 @@ const SAT_PER_FACE: int = 10
 #satisfaction = (face + FACE_OFFSET) x SAT_PER_FACE.
 const FACE_OFFSET: int = 5
 const ORG_SEATS: int = ContractIssuer.ORGS
-const PEOPLE_SEATS: int = ContractIssuer.PEOPLE
-const PLACE_SEATS: int = ContractIssuer.PLACES
 const ORG_GROUP: String = "orgs"
 
 #Seat id -> {"name", "group", "satisfaction"}.

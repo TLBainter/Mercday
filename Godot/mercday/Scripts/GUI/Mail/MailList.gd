@@ -60,10 +60,6 @@ func rows() -> Array[MailRow]:
 	return _rows.duplicate()
 
 
-func is_archived() -> bool:
-	return archived_button.button_pressed
-
-
 #Sets the toggle without reporting it, for a viewer that jumps to an archived mail.
 func set_archived(on: bool) -> void:
 	archived_button.set_pressed_no_signal(on)

@@ -31,7 +31,6 @@ func _ready() -> void:
 	net_tile.draw.connect(_on_tile_draw)
 	expense_glyph.texture = CrewGlyphs.note(ResultsTimeline.FAILURE)
 	bonus_glyph.texture = CrewGlyphs.note(GuiColors.RAMP_YELLOW)
-	reward_glyph.texture = CrewGlyphs.note(GuiColors.CREAM)
 	apply_time(0.0)
 
 
@@ -64,6 +63,15 @@ func net_anchor() -> Vector2:
 	return net_box.get_global_rect().get_center()
 
 
+func _on_net_box_draw() -> void:
+	net_box.draw_rect(Rect2(0.0, 0.0, net_box.size.x, DIVIDER_PX), DIVIDER_COLOR)
+
+
+func _on_tile_draw() -> void:
+	NoteIcon.draw_tile(net_tile, Rect2(Vector2.ZERO, TILE_SIZE), true)
+
+
+#Read-only views the suites inspect; nothing in the game calls them.
 func reward_text() -> String:
 	return reward_value.text
 
@@ -98,11 +106,3 @@ func bonus_shown() -> bool:
 
 func net_color() -> Color:
 	return net_value.get_theme_color("font_color")
-
-
-func _on_net_box_draw() -> void:
-	net_box.draw_rect(Rect2(0.0, 0.0, net_box.size.x, DIVIDER_PX), DIVIDER_COLOR)
-
-
-func _on_tile_draw() -> void:
-	NoteIcon.draw_tile(net_tile, Rect2(Vector2.ZERO, TILE_SIZE), true)

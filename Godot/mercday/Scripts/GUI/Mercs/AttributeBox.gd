@@ -1,7 +1,7 @@
 class_name AttributeBox extends PanelContainer
 
 #One attribute square of the Overview tab: the three letter abbreviation beside the current value.
-#The maximum only shows in the tooltip (Q16). The number is what the test upgrade sells, so a box
+#The maximum only shows in the tooltip. The number is what the test upgrade sells, so a box
 #whose entitlement key is unmet keeps its abbreviation and shows the lock where the number sat.
 
 const FULL_NAMES: Dictionary = {

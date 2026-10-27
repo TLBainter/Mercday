@@ -10,8 +10,10 @@ const RUBBLE := "Cave-In Rubble"
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	PathCost.water_cost = 2
-	PathCost.sunk_depth = 0
+	var water: int = MoverRouting.water_cost
+	var sunk: int = MoverRouting.sunk_depth
+	MoverRouting.water_cost = 2
+	MoverRouting.sunk_depth = 0
 	_case_chance(res)
 	_case_queue_fires(res)
 	_case_seal(res)
@@ -29,19 +31,13 @@ static func run() -> bool:
 	_case_own_cell_los(res)
 	_case_dig_weapon(res)
 	_case_scatter_replace(res)
-	_case_pools(res)
+	_case_deep_pool(res)
+	_case_shallow_pool(res)
 	CaveInSystem.force_every = false
+	MoverRouting.water_cost = water
+	MoverRouting.sunk_depth = sunk
 	randomize()
 	return TestFixtures.summarize(res, "CAVEIN")
-
-
-#An open rectangle inset one cell from the border, every cell at the same clear height.
-static func _room(w: int, l: int, clear: float) -> BattlefieldArea:
-	var ceilings: Dictionary = {}
-	for y: int in range(1, l - 1):
-		for x: int in range(1, w - 1):
-			ceilings[Vector2i(x, y)] = clear
-	return TestFixtures.cavern_field(w, l, ceilings)
 
 
 #One open row across a w x 3 map with its entrance at the left end.
@@ -59,24 +55,17 @@ static func _merc(merc_name: String, size: int, swim: float = 0.0, vigor: int = 
 		"melee_accuracy": 50.0, "ranged_accuracy": 50.0, "thrown_accuracy": 50.0})
 
 
-#The sheet row when it is loaded, else the row 66 values built in code.
+#A one-merc state on f with merc placed at cell.
+static func _crew_state(f: BattlefieldArea, merc: MercenaryData, cell: Vector2i) -> BattleState:
+	var crew: Array[MercenaryData] = [merc]
+	var st := TestFixtures.field_state(f, crew)
+	TestFixtures.place(st, merc, cell)
+	return st
+
+
+#The sheet row, null when it is not loaded; _case_sheet fails then.
 static func _rubble_data() -> ObstacleData:
-	var sheet: ObstacleData = DataManager.obstacles_by_name.get(RUBBLE) as ObstacleData
-	if sheet != null:
-		return sheet
-	var d := ObstacleData.new()
-	d.obstacle_name = RUBBLE
-	d.obstacle_type = "Terrain"
-	d.size_x = 1.0
-	d.size_y = 1.0
-	d.size_z = 1.0
-	d.height = 1.0
-	d.health = 35
-	d.susceptible_to = "Strike, Acid"
-	d.immune_to = "Lacerate, Impale, Esoteric, Toxic"
-	d.climbable = false
-	d.moveable = false
-	return d
+	return DataManager.obstacles_by_name.get(RUBBLE) as ObstacleData
 
 
 #One rubble stack attached by hand, bottom cube first.
@@ -99,7 +88,7 @@ static func _rubble_states_gone(merc: MercenaryData) -> bool:
 
 
 static func _case_chance(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var crew: Array[MercenaryData] = [_merc("Watcher", 1)]
 	var st := TestFixtures.field_state(f, crew)
 	TestFixtures.check(res, "cave-in chance starts at 1", st.cave_in_chance == 1,
@@ -129,12 +118,10 @@ static func _case_chance(res: Dictionary) -> void:
 
 
 static func _case_queue_fires(res: Dictionary) -> void:
-	var f := _room(7, 5, 4.0)
+	var f := TestFixtures.cavern_room(7, 5, 4.0)
 	f.entrance_cells.append(Vector2i(1, 1))
 	var watcher := _merc("Watcher", 1)
-	var crew: Array[MercenaryData] = [watcher]
-	var st := TestFixtures.field_state(f, crew)
-	TestFixtures.place(st, watcher, Vector2i(1, 1))
+	var st := _crew_state(f, watcher, Vector2i(1, 1))
 	CaveInSystem.queue(st, 2)
 	st.round_number = 1
 	var early := CaveInSystem.end_of_round(st)
@@ -150,10 +137,20 @@ static func _case_queue_fires(res: Dictionary) -> void:
 
 static func _case_seal(res: Dictionary) -> void:
 	var fields := TestFixtures.seeded_caverns(SEAL_FIELDS)
-	var chosen: BattlefieldArea = null
-	var t_index: int = -1
-	var anchor := Vector2i(-1, -1)
-	var tunnel: Dictionary = {}
+	var site: Dictionary = _seal_site(fields)
+	if site.is_empty():
+		TestFixtures.check(res, "seal covers the tunnel width", false, "no tunnel to seal")
+		return
+	var chosen: BattlefieldArea = site["field"]
+	var anchor: Vector2i = site["anchor"]
+	var out: Dictionary = {}
+	var added := CaveInSystem._seal(chosen, int(site["index"]), anchor, CavernGenerator.chamber_index(chosen), 2, out)
+	_case_seal_shape(res, out, site["tunnel"] as Dictionary, anchor, added)
+	_case_sealed_solid(res, chosen, out)
+
+
+#The first tunnel with 5 or more free cells: its field, index, cell set and middle free cell; empty when none.
+static func _seal_site(fields: Array[BattlefieldArea]) -> Dictionary:
 	for f: BattlefieldArea in fields:
 		var chambers: Dictionary = CavernGenerator.chamber_index(f)
 		for i: int in range(f.cavern_tunnels.size()):
@@ -165,18 +162,12 @@ static func _case_seal(res: Dictionary) -> void:
 					free.append(cell)
 			if free.size() < 5:
 				continue
-			chosen = f
-			t_index = i
-			tunnel = cells
-			anchor = free[floori(float(free.size()) * 0.5)]
-			break
-		if chosen != null:
-			break
-	if chosen == null:
-		TestFixtures.check(res, "seal covers the tunnel width", false, "no tunnel to seal")
-		return
-	var out: Dictionary = {}
-	var added := CaveInSystem._seal(chosen, t_index, anchor, out, 2)
+			return {"field": f, "index": i, "tunnel": cells, "anchor": free[floori(float(free.size()) * 0.5)]}
+	return {}
+
+
+static func _case_seal_shape(res: Dictionary, out: Dictionary, tunnel: Dictionary, anchor: Vector2i,
+		added: int) -> void:
 	var outside: int = 0
 	var xs: Dictionary = {}
 	var ys: Dictionary = {}
@@ -192,6 +183,9 @@ static func _case_seal(res: Dictionary) -> void:
 		"%d of %d cell(s) off the tunnel" % [outside, out.size()])
 	TestFixtures.check(res, "seal runs two cells along one axis", mini(xs.size(), ys.size()) <= 2,
 		"%d column(s) by %d row(s)" % [xs.size(), ys.size()])
+
+
+static func _case_sealed_solid(res: Dictionary, chosen: BattlefieldArea, out: Dictionary) -> void:
 	var dry: Dictionary = {}
 	for cell: Vector2i in out.keys():
 		if not chosen.is_water(cell):
@@ -248,12 +242,10 @@ static func _case_cube_hp(res: Dictionary) -> void:
 
 
 static func _case_crush_fail(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var victim := _merc("Victim", 1)
-	var crew: Array[MercenaryData] = [victim]
-	var st := TestFixtures.field_state(f, crew)
 	var cell := Vector2i(2, 1)
-	TestFixtures.place(st, victim, cell)
+	var st := _crew_state(f, victim, cell)
 	var footprint: Dictionary = {cell: true}
 	var lines: Array[String] = []
 	var crushed := CaveInSystem._resolve_crush(victim, st, footprint, false, lines)
@@ -286,12 +278,10 @@ static func _case_crush_fail(res: Dictionary) -> void:
 
 
 static func _case_crush_pass(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var dodger := _merc("Dodger", 1)
-	var crew: Array[MercenaryData] = [dodger]
-	var st := TestFixtures.field_state(f, crew)
 	var cell := Vector2i(2, 1)
-	TestFixtures.place(st, dodger, cell)
+	var st := _crew_state(f, dodger, cell)
 	var footprint: Dictionary = {cell: true}
 	var lines: Array[String] = []
 	var crushed := CaveInSystem._resolve_crush(dodger, st, footprint, true, lines)
@@ -307,7 +297,7 @@ static func _case_crush_pass(res: Dictionary) -> void:
 	var spent := _merc("Spent", 1)
 	var nimble := _merc("Nimble", 1)
 	var pair: Array[MercenaryData] = [spent, nimble]
-	var st2 := TestFixtures.field_state(_room(5, 3, 4.0), pair)
+	var st2 := TestFixtures.field_state(TestFixtures.cavern_room(5, 3, 4.0), pair)
 	spent.current_ep = 0
 	spent.excess_ep = 0
 	nimble.current_ep = 2
@@ -324,12 +314,10 @@ static func _case_crush_pass(res: Dictionary) -> void:
 
 
 static func _case_pop(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var pinned := _merc("Pinned", 1)
-	var crew: Array[MercenaryData] = [pinned]
-	var st := TestFixtures.field_state(f, crew)
 	var cell := Vector2i(2, 1)
-	TestFixtures.place(st, pinned, cell)
+	var st := _crew_state(f, pinned, cell)
 	var stack: Array[int] = [10, 20, 30]
 	var obs := _put_rubble(f, cell, stack)
 	var lines: Array[String] = []
@@ -358,7 +346,7 @@ static func _case_pop(res: Dictionary) -> void:
 
 
 static func _case_types(res: Dictionary) -> void:
-	var f := _room(6, 3, 4.0)
+	var f := TestFixtures.cavern_room(6, 3, 4.0)
 	var crew: Array[MercenaryData] = [_merc("Tester", 1)]
 	var st := TestFixtures.field_state(f, crew)
 	var single: Array[int] = [40]
@@ -448,7 +436,7 @@ static func _case_settle(res: Dictionary) -> void:
 	var clean := _merc("Clean", 1)
 	var roster: Array[MercenaryData] = [marked, clean]
 	contract_run.team.assign(roster)
-	var st := TestFixtures.field_state(_room(5, 3, 4.0), roster)
+	var st := TestFixtures.field_state(TestFixtures.cavern_room(5, 3, 4.0), roster)
 	st.cave_in_marked[marked] = "crushed"
 	var lines := CaveInSystem.settle(contract_run, st, roster)
 	var marks: Array = contract_run.merc_marks.get(marked, []) as Array
@@ -463,7 +451,7 @@ static func _case_settle(res: Dictionary) -> void:
 
 static func _case_forced_start(res: Dictionary) -> void:
 	var forced: Array[MercenaryData] = [_merc("Forced", 1)]
-	var st := TestFixtures.field_state(_room(5, 3, 4.0), forced)
+	var st := TestFixtures.field_state(TestFixtures.cavern_room(5, 3, 4.0), forced)
 	CaveInSystem.force_every = true
 	var lines := CaveInSystem.on_battle_start(st)
 	var due: int = st.cave_in_due[0] if not st.cave_in_due.is_empty() else -1
@@ -473,7 +461,7 @@ static func _case_forced_start(res: Dictionary) -> void:
 		"due %s chance %d%%" % [str(st.cave_in_due), st.cave_in_chance])
 	CaveInSystem.force_every = false
 	var plain: Array[MercenaryData] = [_merc("Plain", 1)]
-	var st2 := TestFixtures.field_state(_room(5, 3, 4.0), plain)
+	var st2 := TestFixtures.field_state(TestFixtures.cavern_room(5, 3, 4.0), plain)
 	CaveInSystem.on_battle_start(st2)
 	TestFixtures.check(res, "battle start sets the base chance", st2.cave_in_chance == 1,
 		"chance %d%%" % st2.cave_in_chance)
@@ -500,7 +488,7 @@ static func _case_sheet(res: Dictionary) -> void:
 
 
 static func _case_viewer(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var stack: Array[int] = [120, 90]
 	_put_rubble(f, Vector2i(2, 1), stack)
 	var data := HtmlWireframeGenerator._extract_data(f)
@@ -516,14 +504,13 @@ static func _case_viewer(res: Dictionary) -> void:
 
 
 static func _case_own_cell_los(res: Dictionary) -> void:
-	var f := _room(7, 3, 6.0)
+	var f := TestFixtures.cavern_room(7, 3, 6.0)
 	var buried := _merc("Buried", 1)
 	var eyes := _merc("Eyes", 1)
 	var digger := _merc("Digger", 1)
 	var team_a: Array[MercenaryData] = [buried, digger]
 	var team_b: Array[MercenaryData] = [eyes]
-	var st := BattleState.create(team_a, team_b, null)
-	st.battlefield = f
+	var st := TestFixtures.battle_state(team_a, team_b, f)
 	var cell := Vector2i(2, 1)
 	TestFixtures.place(st, buried, cell)
 	TestFixtures.place(st, eyes, Vector2i(4, 1))
@@ -559,10 +546,16 @@ static func _case_own_cell_los(res: Dictionary) -> void:
 	var cleared := LineOfSight.check(st, eyes, buried)
 	TestFixtures.check(res, "cleared cell restores sight", bool(cleared["visible"]),
 		"visible %s blocker %s" % [str(cleared["visible"]), str(cleared["blocker"])])
+	_case_taller_over_rubble(res, f, eyes, team_b, cell)
+	_case_on_obstacle(res, eyes, team_b, cell)
+
+
+#f is the own-cell room after its rubble was cleared; eyes and team_b carry over from that case.
+static func _case_taller_over_rubble(res: Dictionary, f: BattlefieldArea, eyes: MercenaryData,
+		team_b: Array[MercenaryData], cell: Vector2i) -> void:
 	var giant := _merc("Giant", 3)
 	var giants: Array[MercenaryData] = [giant]
-	var st2 := BattleState.create(giants, team_b, null)
-	st2.battlefield = f
+	var st2 := TestFixtures.battle_state(giants, team_b, f)
 	TestFixtures.place(st2, giant, cell)
 	TestFixtures.place(st2, eyes, Vector2i(4, 1))
 	var short_stack: Array[int] = [80, 80]
@@ -571,11 +564,14 @@ static func _case_own_cell_los(res: Dictionary) -> void:
 	TestFixtures.check(res, "a taller merc shows over the rubble",
 		bool(over["visible"]) and str(over["cover"]) == "partial",
 		"visible %s cover %s" % [str(over["visible"]), str(over["cover"])])
-	var f3 := _room(7, 3, 6.0)
+
+
+static func _case_on_obstacle(res: Dictionary, eyes: MercenaryData, team_b: Array[MercenaryData],
+		cell: Vector2i) -> void:
+	var f3 := TestFixtures.cavern_room(7, 3, 6.0)
 	var climber := _merc("Climber", 1)
 	var climbers: Array[MercenaryData] = [climber]
-	var st3 := BattleState.create(climbers, team_b, null)
-	st3.battlefield = f3
+	var st3 := TestFixtures.battle_state(climbers, team_b, f3)
 	TestFixtures.place(st3, climber, cell)
 	TestFixtures.place(st3, eyes, Vector2i(4, 1))
 	var boulder := ObstacleData.new()
@@ -600,7 +596,7 @@ static func _case_scatter_replace(res: Dictionary) -> void:
 	if spike == null:
 		TestFixtures.check(res, "scatter replaced without a drop", false, "no Stalagmite row")
 		return
-	var f := _room(5, 3, 4.0)
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var crew: Array[MercenaryData] = [_merc("Sealer", 1)]
 	var st := TestFixtures.field_state(f, crew)
 	var cell := Vector2i(2, 1)
@@ -619,8 +615,8 @@ static func _case_scatter_replace(res: Dictionary) -> void:
 		dropped.size(), left])
 
 
-static func _case_pools(res: Dictionary) -> void:
-	var f := _room(5, 3, 4.0)
+static func _case_deep_pool(res: Dictionary) -> void:
+	var f := TestFixtures.cavern_room(5, 3, 4.0)
 	var cell := Vector2i(2, 1)
 	TestFixtures.flood(f, [cell], 5)
 	f.cavern_ceiling[cell] = -2.5
@@ -630,9 +626,7 @@ static func _case_pools(res: Dictionary) -> void:
 		str(CaveInSystem.is_submerged(f, cell))])
 	var sinker := _merc("Anvil", 1, 1.0)
 	sinker.equipped_armor = TestFixtures.swim_armor(false, true)
-	var crew: Array[MercenaryData] = [sinker]
-	var st := TestFixtures.field_state(f, crew)
-	TestFixtures.place(st, sinker, cell)
+	var st := _crew_state(f, sinker, cell)
 	var lines: Array[String] = []
 	CavernRules.on_enter_cell(sinker, Vector2i(1, 1), cell, st, lines)
 	var footprint: Dictionary = {cell: true}
@@ -650,7 +644,13 @@ static func _case_pools(res: Dictionary) -> void:
 	TestFixtures.check(res, "a submerged cell never buries",
 		not crushed.has(sinker) and not st.cave_in_buried.has(sinker),
 		"crushed %d buried %s" % [crushed.size(), str(st.cave_in_buried.has(sinker))])
-	var f2 := _room(5, 3, 4.0)
+
+
+static func _case_shallow_pool(res: Dictionary) -> void:
+	var cell := Vector2i(2, 1)
+	var lines: Array[String] = []
+	var footprint: Dictionary = {cell: true}
+	var f2 := TestFixtures.cavern_room(5, 3, 4.0)
 	TestFixtures.flood(f2, [cell], 2)
 	TestFixtures.check(res, "shallow pool takes a surfaced stack",
 		CaveInSystem.cube_count(f2, cell) == 3 and not CaveInSystem.is_submerged(f2, cell),
@@ -658,9 +658,7 @@ static func _case_pools(res: Dictionary) -> void:
 		str(CaveInSystem.is_submerged(f2, cell))])
 	var diver := _merc("Diver", 1, 1.0)
 	diver.equipped_armor = TestFixtures.swim_armor(false, true)
-	var divers: Array[MercenaryData] = [diver]
-	var st2 := TestFixtures.field_state(f2, divers)
-	TestFixtures.place(st2, diver, cell)
+	var st2 := _crew_state(f2, diver, cell)
 	CavernRules.on_enter_cell(diver, Vector2i(1, 1), cell, st2, lines)
 	CavernRules.on_surface(diver, st2, lines)
 	CaveInSystem._spawn_rubble(st2, footprint)
@@ -688,7 +686,7 @@ static func _case_pools(res: Dictionary) -> void:
 
 #A buried merc holding a Lacerate weapon digs with bare hands, so the swing can still hurt the cube.
 static func _case_dig_weapon(res: Dictionary) -> void:
-	var f := _room(5, 3, 6.0)
+	var f := TestFixtures.cavern_room(5, 3, 6.0)
 	var buried := _merc("Buried", 1)
 	var blade := WeaponData.new()
 	blade.item_name = "Test Blade"
@@ -702,20 +700,18 @@ static func _case_dig_weapon(res: Dictionary) -> void:
 	maul.item_name = "Test Maul"
 	maul.damage_types_1.assign(["Lacerate", "Strike"] as Array[String])
 	var rubble := _rubble_data()
-	var blade_out: bool = SpecialActionSystem._harmless_against(buried, blade, rubble)
-	var club_out: bool = SpecialActionSystem._harmless_against(buried, club, rubble)
-	var maul_out: bool = SpecialActionSystem._harmless_against(buried, maul, rubble)
+	var blade_out: bool = ObstacleAttack._harmless_against(buried, blade, rubble)
+	var club_out: bool = ObstacleAttack._harmless_against(buried, club, rubble)
+	var maul_out: bool = ObstacleAttack._harmless_against(buried, maul, rubble)
 	TestFixtures.check(res, "only a fully immune weapon yields to bare hands",
 		blade_out and not club_out and not maul_out,
 		"blade %s club %s maul %s" % [str(blade_out), str(club_out), str(maul_out)])
-	var swung := SpecialActionSystem._best_type(rubble, SpecialActionSystem._weapon_types(buried, maul),
+	var swung := ObstacleAttack._best_type(rubble, ObstacleAttack._weapon_types(buried, maul),
 		"Lacerate")
 	TestFixtures.check(res, "a mixed weapon swings the type the rubble takes", swung == "Strike",
 		"type %s" % swung)
-	var mercs: Array[MercenaryData] = [buried]
-	var st := TestFixtures.field_state(f, mercs)
 	var cell := Vector2i(2, 1)
-	TestFixtures.place(st, buried, cell)
+	var st := _crew_state(f, buried, cell)
 	var stack: Array[int] = [80]
 	_put_rubble(f, cell, stack)
 	var burial: Array[String] = []

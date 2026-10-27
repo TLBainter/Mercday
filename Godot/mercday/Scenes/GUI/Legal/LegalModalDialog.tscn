@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/FlushModalDialog.tscn" id="1"]
+
+[node name="LegalModalDialog" instance=ExtResource("1")]
+
+[node name="Rows" parent="Box/Pad"]
+theme_override_constants/separation = 10
+
+[node name="Head" parent="Box/Pad/Rows"]
+theme_override_constants/separation = 10
+
+[node name="Kicker" parent="Box/Pad/Rows/Head"]
+theme_type_variation = &""
+theme_override_colors/font_color = Color(0.611765, 0.776471, 0.937255, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="Buttons" parent="Box/Pad/Rows"]
+visible = false
+
+[node name="Close" parent="."]
+tooltip_text = "Close"

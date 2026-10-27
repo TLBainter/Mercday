@@ -95,7 +95,7 @@ static func merc_min_for(contract: ContractData) -> int:
 	return maxi(low, mini(1 + contract.required_roles.size(), ContractDataValidator.MERC_CAP))
 
 
-#One posting with its Q29 placeholders rolled once.
+#One posting; its expiry and distance are rolled once here.
 func post(contract: ContractData, now: int) -> BoardEntry:
 	var item := BoardEntry.new()
 	item.id = next_id
@@ -108,11 +108,21 @@ func post(contract: ContractData, now: int) -> BoardEntry:
 	item.distance_km = randi_range(cfg.board_distance_min_km, cfg.board_distance_max_km)
 	if contract != null and contract.local:
 		item.distance_km = 0
+		item.resolved_location = LocationPoint.home()
+	elif contract != null and item.resolved_location == null:
+		var side := RandomNumberGenerator.new()
+		side.seed = hash([now, item.id, hours])
+		var point: ResolvedLocation = LocationPoint.resolve(contract.location_a, side, "")
+		var home_px: Vector2 = LocationPoint.home().img_px
+		if point != null and str(RouteMeasure.measure(home_px, point.img_px, "caravan")["reason"]) != "no_network":
+			item.resolved_location = point
+			item.distance_km = clampi(GenPosting.measured_km(point), cfg.board_distance_min_km, cfg.board_distance_max_km)
+			item.mode_minutes = GenPosting.mode_minutes_of(point)
 	item.completion_hours = completion_hours(contract)
 	item.issuer_id = seat_for_row(contract, item.id)
 	item.issuer = issuer_text(contract, item.issuer_id)
 	item.issuer_type = issuer_word(contract, item.issuer_id)
-	item.deadline_minute = _placeholder_deadline(item)
+	item.deadline_minute = _direct_post_deadline(item)
 	item.merc_min = merc_min_for(contract)
 	item.image = ""
 	item.status = BoardEntry.STATUS_DRAFT
@@ -135,7 +145,7 @@ func expire_due(now: int) -> Array[BoardEntry]:
 
 
 #The soonest deadline still standing; -1 when nothing is on offer.
-func next_expiry_minute(_now: int) -> int:
+func next_expiry_minute() -> int:
 	var soonest: int = -1
 	for item: BoardEntry in entries:
 		if not item.is_open():
@@ -225,7 +235,8 @@ func post_pooled(item: BoardEntry, now: int) -> BoardEntry:
 	return item
 
 
-#Sends a team: the run is built by ContractRun.make with the travel mode, then the scheduler departs.
+#Sends a team: the run is built by ContractRun.make with the travel mode, the team's mishaps are rolled, then the
+#scheduler departs.
 func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int,
 		line_fn: Callable, leader_uid: int = -1, mode: String = "foot",
 		roles: Dictionary = {}, shown_odds: int = -1, odds_model: OddsModel = null) -> ContractScheduler:
@@ -243,6 +254,8 @@ func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int
 	target.verdict = ""
 	target.status = BoardEntry.STATUS_ACTIVE
 	target.closed_minute = -1
+	if target.contract != null:
+		run.emit(MishapRoller.roll_for_team(target.contract, team))
 	target.scheduler = ContractScheduler.create(run, travel_minutes, now)
 	return target.scheduler
 
@@ -267,13 +280,14 @@ func settle(entry_done: BoardEntry, now: int) -> String:
 		copy.reject_count = entry_done.reject_count
 		copy.value = entry_done.value
 		copy.contract.reward_notes = entry_done.contract.reward_notes
+		copy.contract.rolled_mishaps.clear()
 	return entry_done.verdict
 
 
-#Wave 1 placeholder: the rolled window is the time to leave on foot; GenDeadline replaces it.
-func _placeholder_deadline(item: BoardEntry) -> int:
+#Deadline of a direct post: leave on foot by the expiry, then complete; GenPosting sets generated deadlines.
+func _direct_post_deadline(item: BoardEntry) -> int:
 	return Reachability.arrival_minute(item.expires_minute,
-		Reachability.base_minutes(Reachability.FOOT, item.distance_km)) + Reachability.completion_minutes(item)
+		Reachability.entry_minutes(item, Reachability.FOOT)) + Reachability.completion_minutes(item)
 
 
 #Event hours (a check primary counts its Checks.tsv Time, an event style primary its row Time) plus the gaps;
@@ -290,7 +304,7 @@ static func completion_hours(contract: ContractData) -> int:
 		events += 1
 		primary_hours = 1
 		if CheckStore.is_check_name(contract.assigned_primary_event):
-			primary_hours = CheckStore.hours(CheckStore.parse(CheckStore.find(contract.assigned_primary_event)))
+			primary_hours = CheckMath.hours(CheckStore.parse(CheckStore.find(contract.assigned_primary_event)))
 		elif contract.style == "event" and contract.time_minutes > 0:
 			primary_hours = maxi(1, ceili(contract.time_minutes / 60.0))
 	if events <= 0:
@@ -310,7 +324,7 @@ static func timeline_hours(cell: String) -> int:
 			continue
 		var step: TimelineGrammar.Step = steps[index]
 		if step.kind == "check":
-			total += CheckStore.hours(CheckStore.parse(CheckStore.find(step.name)))
+			total += CheckMath.hours(CheckStore.parse(CheckStore.find(step.name)))
 		else:
 			total += maxi(1, ceili(float(step.time) / 60.0))
 		ended[step.id] = "success"
@@ -356,7 +370,7 @@ static func issuer_text(contract: ContractData, seat: int) -> String:
 	return "%s Issuer" % contract.contract_type if contract != null else "Issuer"
 
 
-#A typed row takes the seat of its group the entry id names; a blank row keeps the legacy entry id rule.
+#A typed row takes the seat of its group the entry id names; a blank row takes IssuerOpinion.seat_for_entry.
 static func seat_for_row(contract: ContractData, entry_id: int) -> int:
 	var group: String = group_of_word(contract.issuer_type) if contract != null else ""
 	if group == "":

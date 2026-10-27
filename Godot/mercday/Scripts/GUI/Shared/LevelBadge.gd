@@ -70,7 +70,6 @@ var _chip_gap: int = 0
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_PASS
 	mouse_entered.connect(show_tip)
-	mouse_exited.connect(hide_tip)
 	_own_hover()
 	_capture_chip()
 	_refresh()
@@ -116,9 +115,9 @@ func _apply_mode() -> void:
 	row.add_theme_constant_override(&"separation", 0 if size_mode == SizeMode.PAYROLL else _chip_gap)
 	match size_mode:
 		SizeMode.TILE:
-			_apply_plate(_plate_or(TILE_SIZE), 8, 20, _flat_plate(0))
+			_apply_plate(_plate_or(TILE_SIZE), 8, 20, GuiStyle.flat(PLATE_COLOR, 0, INK_COLOR, 0.0))
 		SizeMode.LARGE:
-			_apply_plate(LARGE_SIZE, 11, 44, _flat_plate(int(LARGE_BORDER_PX)))
+			_apply_plate(LARGE_SIZE, 11, 44, GuiStyle.flat(PLATE_COLOR, int(LARGE_BORDER_PX), INK_COLOR, 0.0))
 		SizeMode.PAYROLL:
 			_apply_plate(_plate_or(PAYROLL_SIZE), PAYROLL_KICKER_SIZE, PAYROLL_VALUE_SIZE, PAYROLL_STYLE)
 		_:
@@ -147,19 +146,6 @@ func _apply_plate(box_size: Vector2, tag_size: int, number_size: int, box: Style
 	_set_label(number_label, NUMBER_FONT, value_size if value_size > 0 else number_size, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-#The flat plate TILE and LARGE paint their bevel over.
-func _flat_plate(border: int) -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = PLATE_COLOR
-	box.set_border_width_all(border)
-	box.border_color = INK_COLOR
-	box.content_margin_left = 0.0
-	box.content_margin_top = 0.0
-	box.content_margin_right = 0.0
-	box.content_margin_bottom = 0.0
-	return box
-
-
 func _set_label(node: Label, font: Font, font_size: int, align: HorizontalAlignment) -> void:
 	node.horizontal_alignment = align
 	node.size_flags_horizontal = SIZE_EXPAND_FILL if align == HORIZONTAL_ALIGNMENT_CENTER else SIZE_FILL
@@ -169,13 +155,20 @@ func _set_label(node: Label, font: Font, font_size: int, align: HorizontalAlignm
 		node.add_theme_font_size_override("font_size", font_size)
 
 
-#A stylebox has no bevel, so TILE and LARGE paint the prototype's raised edges over it.
+#A stylebox has no bevel, so TILE and LARGE paint raised edges over it.
 func _draw() -> void:
 	if size_mode == SizeMode.CHIP or size_mode == SizeMode.PAYROLL:
 		return
 	var inset: float = 0.0 if size_mode == SizeMode.TILE else LARGE_BORDER_PX
 	var px: float = TILE_BEVEL_PX if size_mode == SizeMode.TILE else LARGE_BEVEL_PX
 	BevelButton.paint_edges(self, Rect2(Vector2.ZERO, size).grow(-inset), BEVEL_HI, BEVEL_LO, px)
+
+
+#A level with an empty bar, for places that show no XP.
+func set_level_only(new_level: int) -> void:
+	level = new_level
+	current_xp = 0
+	next_level_xp = 1
 
 
 #An owner that turned the badge's mouse input off gets no tip; the Row child still forwards hover
@@ -187,7 +180,3 @@ func show_tip() -> void:
 
 func hide_tip() -> void:
 	tip_node.hide_tip()
-
-
-func tip() -> XPTooltip:
-	return tip_node

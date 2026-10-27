@@ -1,12 +1,13 @@
 class_name GuiCalendarMailCases
 extends RefCounted
 
-#--gui-calendar-tests cases 11 and 15 plus the ruled MailDialog layout and View in Calendar checks, over R1 and a test B1 row.
+#The bill row and vacation request mail cases of --gui-calendar-tests, with the MailDialog layout and View in
+#Calendar checks, over R1 and a test B1 row.
 
 
-#Case 11: the bill row hands its mail to the Inbox and closes the calendar.
+#The bill row hands its mail to the Inbox and closes the calendar.
 static func bill_row(res: Dictionary, host: Node, dialog: CalendarDialog) -> void:
-	MailEffectsTests.sample_catalog()
+	MailFixtures.sample_catalog()
 	var mail: MailInstance = MailCenter.deliver(&"B1")
 	var bill: Bill = mail.bill if mail != null else null
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
@@ -35,16 +36,16 @@ static func bill_row(res: Dictionary, host: Node, dialog: CalendarDialog) -> voi
 	MailCenter.reset()
 
 
-#Case 15 with the layout and View in Calendar checks: two mailed PENDING requests and one auto row on one day.
+#Two mailed PENDING requests and one auto row on one day, with the layout and View in Calendar checks.
 static func mail_dialog(res: Dictionary, host: Node, dialog: CalendarDialog) -> void:
 	if GameState.mercs.is_empty():
-		for what: String in ["case 15 auto bar", "MailDialog layout", "View in Calendar", "case 15 answer"]:
+		for what: String in ["auto vacation bar", "MailDialog layout", "View in Calendar", "mailed request answer"]:
 			TestFixtures.check(res, what, false, "no merc on the roster")
 		return
 	var start: int = GameState.day() + 2
 	var by_mail: VacationRequest = _mailed(start)
 	var by_cal: VacationRequest = _mailed(start)
-	var auto: VacationRequest = GuiVacationTests._row(GameState.mercs[0].merc_uid, start, 3, VacationRequest.State.APPROVED)
+	var auto: VacationRequest = MailFixtures.vac_row(GameState.mercs[0].merc_uid, start, 3, VacationRequest.State.APPROVED)
 	auto.auto = true
 	BenefitsManager.book.rows.append(auto)
 	dialog.open_on(start)
@@ -95,8 +96,8 @@ static func _layout(res: Dictionary, host: Node, dialog: CalendarDialog, req: Va
 	await host.get_tree().process_frame
 	var mail_box: Control = dialog.mail_dialog.box
 	var rect: Rect2 = mail_box.get_global_rect()
-	var spill: String = GuiFrameTests._outside(mail_box, mail_box, rect)
-	var clipped: String = MailViewTests._clipped(mail_box, mail_box)
+	var spill: String = GuiFrameTests.outside(mail_box, mail_box, rect)
+	var clipped: String = MailFixtures.clipped(mail_box, mail_box)
 	var blocks: Array[MailBlock] = _blocks(dialog.mail_dialog)
 	var shown: bool = blocks.size() == 1 and dialog.mail_dialog.reader.scroll.get_global_rect().encloses(
 		blocks[0].get_global_rect())
@@ -111,7 +112,7 @@ static func _layout(res: Dictionary, host: Node, dialog: CalendarDialog, req: Va
 
 #A PENDING request with its R1 mail, as VacationMail sends it.
 static func _mailed(start: int) -> VacationRequest:
-	var req: VacationRequest = GuiVacationTests._row(GameState.mercs[0].merc_uid, start, 3, VacationRequest.State.PENDING)
+	var req: VacationRequest = MailFixtures.vac_row(GameState.mercs[0].merc_uid, start, 3, VacationRequest.State.PENDING)
 	BenefitsManager.book.rows.append(req)
 	var mail: MailInstance = MailCenter.deliver(MailCatalog.VAC_REQUEST, &"", req)
 	req.mail_id = mail.id if mail != null else &""
@@ -126,27 +127,31 @@ static func _blocks(mail: MailDialog) -> Array[MailBlock]:
 	return out
 
 
-#The drawn bar of a request on the shown grid, or {} when none.
-static func _bar(dialog: CalendarDialog, req: VacationRequest) -> Dictionary:
+#The week row and drawn bar of a request on the shown grid, or [] when none.
+static func _bar_row(dialog: CalendarDialog, req: VacationRequest) -> Array:
 	for row: WeekBars in dialog.grid.week_bars:
 		for bar: Dictionary in row.bars:
 			var event: CalendarEvent = bar["event"] as CalendarEvent
 			if event != null and is_same(event.ref, req):
-				return bar
-	return {}
+				return [row, bar]
+	return []
+
+
+#The drawn bar of a request on the shown grid, or {} when none.
+static func _bar(dialog: CalendarDialog, req: VacationRequest) -> Dictionary:
+	var found: Array = _bar_row(dialog, req)
+	return {} if found.is_empty() else found[1]
 
 
 #Clicks the first day of a request's bar in its top quarter, where a lane 2 bar overlaps lane 1; false with no bar.
 static func _click_bar(dialog: CalendarDialog, req: VacationRequest) -> bool:
-	for row: WeekBars in dialog.grid.week_bars:
-		for bar: Dictionary in row.bars:
-			var event: CalendarEvent = bar["event"] as CalendarEvent
-			if event != null and is_same(event.ref, req):
-				var click := InputEventMouseButton.new()
-				click.button_index = MOUSE_BUTTON_LEFT
-				click.pressed = true
-				var rect: Rect2 = bar["rect"]
-				click.position = rect.position + Vector2(4.0, rect.size.y / 4.0)
-				row.gui_input.emit(click)
-				return true
-	return false
+	var found: Array = _bar_row(dialog, req)
+	if found.is_empty():
+		return false
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var rect: Rect2 = found[1]["rect"]
+	click.position = rect.position + Vector2(4.0, rect.size.y / 4.0)
+	(found[0] as WeekBars).gui_input.emit(click)
+	return true

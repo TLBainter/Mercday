@@ -17,9 +17,13 @@ static func average_stat(team: Array[MercenaryData], key: String) -> float:
 	return total / float(count)
 
 
-static func context(team: Array[MercenaryData]) -> Dictionary:
+static func member_count(team: Array[MercenaryData]) -> int:
 	var count: int = 0
 	for merc: MercenaryData in team:
 		if merc != null:
 			count += 1
-	return {"average_level": average_stat(team, "level"), "merc_count": count}
+	return count
+
+
+static func context(team: Array[MercenaryData]) -> Dictionary:
+	return {"average_level": average_stat(team, "level"), "merc_count": member_count(team)}

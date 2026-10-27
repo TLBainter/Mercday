@@ -70,7 +70,7 @@ func show_mail(id: StringName) -> void:
 		show_sender_card()
 	if mail == null:
 		return
-	subject_label.text = MailText.fill(String(MailCatalog.row(mail.def_id).get("subject", "")), mail)
+	subject_label.text = MailText.subject(mail)
 	from_label.text = "From %s" % MailText.fill("{sender}", mail)
 	archive_button.text = "Restore" if mail.archived else "Archive"
 	archive_button.icon = null if mail.archived else Icons.baked("archive", 2, Icons.MODE_PLAIN, true)
@@ -85,7 +85,7 @@ func show_mail(id: StringName) -> void:
 
 #Opens the sender card under the From line; no mail, or a sender that no longer resolves, hides it.
 func show_sender_card() -> void:
-	var who: Object = MailCatalog.sender(mail.sender_id, mail.merc_uid) if mail != null else null
+	var who: Object = MailSenders.sender(mail.sender_id, mail.merc_uid) if mail != null else null
 	if who == null:
 		sender_card.hide_tip()
 		return
@@ -102,8 +102,7 @@ func reply_row(m: MailInstance) -> ValueRow:
 func _add_mail(m: MailInstance) -> void:
 	var meta: Label = Label.new()
 	meta.theme_type_variation = &"SmallLabel"
-	meta.text = "%s . %s %s" % [MailText.fill("{sender}", m), GuiDates.short_text(m.received_day),
-		TrynnCalendar.time_text(m.received_minute)]
+	meta.text = "%s . %s" % [MailText.fill("{sender}", m), GuiDates.day_time_text(m.received_day, m.received_minute)]
 	meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	thread_box.add_child(meta)
 	var body: Label = Label.new()
@@ -130,7 +129,7 @@ func _add_reply(m: MailInstance) -> void:
 	row.sub_text = String((picked[m.choice] as Dictionary)["label"]) if m.choice < picked.size() else ""
 	var answered: String = GuiDates.short_text(m.choice_day) if m.choice_day >= 0 else ""
 	if answered != "" and m.choice_minute >= 0:
-		answered = "%s %s" % [answered, TrynnCalendar.time_text(m.choice_minute)]
+		answered = GuiDates.day_time_text(m.choice_day, m.choice_minute)
 	row.value_text = answered
 
 

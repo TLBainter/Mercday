@@ -5,10 +5,9 @@
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/invest_switch.tres" id="3"]
 [ext_resource type="StyleBoxFlat" path="res://Resources/GUI/Theme/Styles/invest_row.tres" id="4"]
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="7"]
-[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/PixelifyRegular.tres" id="8"]
 [ext_resource type="Script" path="res://Scripts/GUI/Finance/Invest/InvestBevelButton.gd" id="9"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Finance/Invest/InvestQuantityField.tscn" id="10"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ValueRow.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Finance/Invest/InvestValueRow.tscn" id="11"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="5"]
 [ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_TradePanel.tres" id="6"]
 
@@ -47,11 +46,6 @@ theme_override_font_sizes/font_size = 12
 custom_minimum_size = Vector2(36, 28)
 layout_mode = 2
 script = ExtResource("9")
-fill = Color(0.121569, 0.207843, 0.376471, 1)
-lo = Color(0.0666667, 0.109804, 0.2, 1)
-hover_fill = Color(0.168627, 0.309804, 0.541176, 1)
-hover_move = 0
-hover_shade = 7
 
 [node name="Arrow" type="TextureRect" parent="Col/Switch/Row/SwapButton"]
 layout_mode = 1
@@ -78,53 +72,14 @@ layout_mode = 2
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="PriceRow" type="PanelContainer" parent="Col/Rows"]
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Col/Rows/PriceRow" instance=ExtResource("11")]
+[node name="PriceRow" parent="Col/Rows" instance=ExtResource("11")]
 layout_mode = 2
 
-[node name="Caption" parent="Col/Rows/PriceRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 13
-
-[node name="Value" parent="Col/Rows/PriceRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 12
-
-[node name="FeeRow" type="PanelContainer" parent="Col/Rows"]
-layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Col/Rows/FeeRow" instance=ExtResource("11")]
+[node name="FeeRow" parent="Col/Rows" instance=ExtResource("11")]
 layout_mode = 2
 
-[node name="Caption" parent="Col/Rows/FeeRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 13
-
-[node name="Value" parent="Col/Rows/FeeRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 12
-
-[node name="TotalRow" type="PanelContainer" parent="Col/Rows"]
+[node name="TotalRow" parent="Col/Rows" instance=ExtResource("11")]
 layout_mode = 2
-theme_override_styles/panel = ExtResource("4")
-
-[node name="Row" parent="Col/Rows/TotalRow" instance=ExtResource("11")]
-layout_mode = 2
-
-[node name="Caption" parent="Col/Rows/TotalRow/Row/Texts"]
-theme_override_fonts/font = ExtResource("8")
-theme_override_font_sizes/font_size = 13
-
-[node name="Value" parent="Col/Rows/TotalRow/Row"]
-size_flags_vertical = 1
-theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 12
 
 [node name="Cells" type="HBoxContainer" parent="Col"]
 layout_mode = 2
@@ -188,13 +143,7 @@ theme_override_fonts/font = ExtResource("7")
 theme_override_font_sizes/font_size = 12
 script = ExtResource("9")
 caption = "Buy 1 Share"
-hover_move = 0
-hover_shade = 7
 
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("5")
 hint = ExtResource("6")
-
-[editable path="Col/Rows/PriceRow/Row"]
-[editable path="Col/Rows/FeeRow/Row"]
-[editable path="Col/Rows/TotalRow/Row"]

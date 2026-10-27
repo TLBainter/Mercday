@@ -14,7 +14,7 @@ signal odd_job_resolved(target: Dictionary, success: bool)
 #scope is the permit tier a location needs: 1 most nations, 2 restricted, 3 another domain.
 #The place name is not held here: CampaignTypeDefs.permit_places() is the one source of the names.
 const LOCATIONS: Array[Dictionary] = [
-	{"id": 0, "nation": "Nation 1", "scope": 1, "ops_cost": 0,
+	{"id": 0, "nation": "Nation 1", "scope": 1, "ops_cost": 400,
 		"tele_cost": 300, "avg_difficulty": 1.5, "relationship": 2},
 	{"id": 1, "nation": "Nation 1", "scope": 1, "ops_cost": 400,
 		"tele_cost": 250, "avg_difficulty": 2.0, "relationship": 1},
@@ -32,7 +32,7 @@ const LOCATIONS: Array[Dictionary] = [
 		"ops_cost": 2600, "tele_cost": 1600, "avg_difficulty": 4.5, "relationship": 0},
 	{"id": 8, "nation": "Domain 2, Nation 7", "scope": 3,
 		"ops_cost": 3400, "tele_cost": 2000, "avg_difficulty": 5.0, "relationship": -1},
-	#PLACEHOLDER: the costs of ids 9 to 12 stand in until the designer tunes them.
+	#The costs of ids 9 to 12 are untuned.
 	{"id": 9, "nation": "Domain 3, Nation 8", "scope": 3,
 		"ops_cost": 4200, "tele_cost": 2400, "avg_difficulty": 5.0, "relationship": 0},
 	{"id": 10, "nation": "Domain 3, Nation 9", "scope": 3,
@@ -55,17 +55,17 @@ const JOB_BREAKOUT := &"breakout"
 const STATE_NONE: int = 0
 const STATE_ACTIVE: int = 1
 const STATE_INACTIVE: int = 2
-#The guild sits at location 0, so its operating permit can never fall out of reach.
-const HOME_LOCATION: int = 0
+#The guild sits at the GUILD_HOME location, so its operating permit can never fall out of reach.
+var home_location: int = -1
 #The separator every ledger label of this manager uses.
 const LABEL_JOIN: String = " - "
+const REDUCED_NOTE: String = "Reduced by who you know."
 #The whoKnows percentages by owned tier, 0 to 8; a tier past either end reads the nearest entry.
 const WHO_KNOWS_MONEY_PCT: Array[int] = [0, 5, 5, 20, 20, 25, 25, 25, 25]
 const WHO_KNOWS_PRISON_PCT: Array[int] = [0, 0, 5, 5, 15, 15, 20, 20, 20]
 const WHO_KNOWS_FEE_PCT: Array[int] = [0, 0, 0, 0, 0, 0, 0, 50, 100]
 
-#PLACEHOLDER: every figure below, and the starting permit, stand in until the real legal data exists.
-#Replace the block whole.
+#Every figure below and the starting permit are untuned; no legal data table exists.
 const MANAGER_SEED := 7
 const JOB_DAYS := 12
 const LATE_PCT := 2
@@ -77,7 +77,7 @@ const RENEGOTIATE_WIN := 0.5
 const RENEGOTIATE_LOSS := 1.25
 const BREAKOUT_LOSS := 1.5
 const START_PERMITS: Array[Dictionary] = [
-	{"loc": 0, "ops": true, "tele": false},
+	{"loc": -1, "ops": true, "tele": false},
 ]
 
 var permits: Dictionary = {}
@@ -108,12 +108,14 @@ func reset() -> void:
 	if _locations.is_empty():
 		_build_locations()
 	_resetting = true
+	home_location = loc_id_of(GenConstants.GUILD_HOME)
 	_clear_away_rows()
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = MANAGER_SEED
 	permits.clear()
 	for row: Dictionary in START_PERMITS:
-		permits[int(row["loc"])] = {"ops": bool(row["ops"]), "tele": bool(row["tele"])}
+		var loc: int = int(row["loc"])
+		permits[home_location if loc < 0 else loc] = {"ops": bool(row["ops"]), "tele": bool(row["tele"])}
 	fines.clear()
 	next_fine_id = 1
 	captured.clear()
@@ -216,8 +218,7 @@ func money_reduction() -> int:
 	return _who_knows_pct(WHO_KNOWS_MONEY_PCT)
 
 
-#The percentage whoKnows takes off a sentence. No prison time model exists yet, so nothing
-#reads this: CaptureData.sentence_days is set by whoever files the capture.
+#The percentage whoKnows takes off a sentence; add_capture cuts each new sentence by it.
 func prison_reduction() -> int:
 	return _who_knows_pct(WHO_KNOWS_PRISON_PCT)
 
@@ -252,7 +253,7 @@ func add_fine(loc_id: int, crime: String, mercs: Array[int], contract_id: int, a
 	made.amount = _less(amount, money_reduction())
 	if made.amount != amount:
 		made.previous_amount = amount
-		made.note = "Reduced by who you know."
+		made.note = REDUCED_NOTE
 	made.unread = true
 	fines.append(made)
 	fines_changed.emit()
@@ -274,7 +275,7 @@ func add_capture(merc_uid: int, loc_id: int, crime: String, contract_id: int, se
 	made.bail = _less(bail, money_reduction())
 	if made.bail != bail:
 		made.previous_bail = bail
-		made.note = "Reduced by who you know."
+		made.note = REDUCED_NOTE
 	made.unread = true
 	captured.append(made)
 	_hold_merc(made.merc_uid, GuiTypes.MercStatus.CAPTURED, -1)
@@ -343,7 +344,7 @@ func captures_at(loc_id: int) -> Array[CaptureData]:
 	return out
 
 
-#Good standing at a location: nothing owed there and nobody of ours held there.
+#Good standing at a location: nothing owed there and no guild merc held there.
 func good_standing(loc_id: int) -> bool:
 	return unpaid_fines(loc_id).is_empty() and captures_at(loc_id).is_empty()
 
@@ -385,9 +386,7 @@ func pay_bail(id: int) -> bool:
 #Hands the merc back when MercPool is holding one. Nothing else tracks a released merc yet, so
 #for a capture MercPool never took, dropping the row is the whole of the release.
 func _release(c: CaptureData) -> void:
-	var back: MercenaryData = null
-	if MercPool.has_method("take_captive"):
-		back = MercPool.take_captive(c.merc_uid)
+	var back: MercenaryData = MercPool.take_captive(c.merc_uid)
 	_free_merc(c.merc_uid)
 	if back == null:
 		back = GameState.merc_by_uid(c.merc_uid)
@@ -397,39 +396,38 @@ func _release(c: CaptureData) -> void:
 
 
 func has_unread_fine() -> bool:
-	for row: FineData in fines:
-		if row.unread:
-			return true
-	return false
+	return _any_unread(fines)
 
 
 func has_unread_capture() -> bool:
-	for row: CaptureData in captured:
-		if row.unread:
-			return true
-	return false
+	return _any_unread(captured)
 
 
 #Emits once when a row really turned read, so a listening screen or dot clears on the signal
 #and a second call from that same handler ends the chain.
 func mark_fines_seen() -> void:
-	var touched: bool = false
-	for row: FineData in fines:
-		if row.unread:
-			row.unread = false
-			touched = true
-	if touched:
-		fines_changed.emit()
+	_clear_unread(fines, fines_changed)
 
 
 func mark_captures_seen() -> void:
+	_clear_unread(captured, captures_changed)
+
+
+static func _any_unread(rows: Array) -> bool:
+	for row: Variant in rows:
+		if row.unread:
+			return true
+	return false
+
+
+func _clear_unread(rows: Array, changed: Signal) -> void:
 	var touched: bool = false
-	for row: CaptureData in captured:
+	for row: Variant in rows:
 		if row.unread:
 			row.unread = false
 			touched = true
 	if touched:
-		captures_changed.emit()
+		changed.emit()
 
 
 #The percentage counsel adds per merc on a Renegotiate. The entitlement carries the percentage
@@ -647,7 +645,7 @@ func _clear_away_rows() -> void:
 func permit_state(loc_id: int, kind: StringName) -> int:
 	if not has_permit(loc_id, kind):
 		return STATE_NONE
-	if loc_id == HOME_LOCATION and kind == PERMIT_OPS:
+	if loc_id == home_location and kind == PERMIT_OPS:
 		return STATE_ACTIVE
 	var place: LegalLocationData = location(loc_id)
 	if place == null:
@@ -689,19 +687,18 @@ func violations(loc_id: int) -> Array[Dictionary]:
 
 #One row turns read when its Review opens; the tab that lists it never clears the whole list.
 func mark_fine_read(id: int) -> void:
-	var f: FineData = fine(id)
-	if f == null or not f.unread:
-		return
-	f.unread = false
-	fines_changed.emit()
+	_mark_read(fine(id), fines_changed)
 
 
 func mark_capture_read(id: int) -> void:
-	var c: CaptureData = capture(id)
-	if c == null or not c.unread:
+	_mark_read(capture(id), captures_changed)
+
+
+func _mark_read(row: Variant, changed: Signal) -> void:
+	if row == null or not row.unread:
 		return
-	c.unread = false
-	captures_changed.emit()
+	row.unread = false
+	changed.emit()
 
 
 func paid_fines() -> Array[FineData]:

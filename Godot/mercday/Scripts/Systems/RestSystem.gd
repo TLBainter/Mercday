@@ -105,13 +105,12 @@ static func breather(merc: MercenaryData, run: ContractRun, urgency: float = 0.0
 			merc.current_ep, RestActions.max_of(merc, MAX_EP), merc.current_mp, RestActions.max_of(merc, MAX_MP)])
 		return lines
 	TraitRuntime.fire_rest("rest_start", KIND_BREATHER, merc, run, lines)
-	var fraction: float = PARTIAL_CAP
 	var ep_before: int = merc.current_ep
 	var mp_before: int = merc.current_mp
-	_top_up(merc, "current_ep", MAX_EP, fraction)
-	_top_up(merc, "current_mp", MAX_MP, fraction)
+	_top_up(merc, "current_ep", MAX_EP, PARTIAL_CAP)
+	_top_up(merc, "current_mp", MAX_MP, PARTIAL_CAP)
 	lines.append("BREATHER: %s EP %d -> %d, MP %d -> %d (%s)" % [merc.merc_name,
-		ep_before, merc.current_ep, mp_before, merc.current_mp, _cap_text(fraction)])
+		ep_before, merc.current_ep, mp_before, merc.current_mp, _cap_text(PARTIAL_CAP)])
 	RestActions.take(KIND_BREATHER, merc, lines)
 	TraitRuntime.fire_rest("rest_complete", KIND_BREATHER, merc, run, lines)
 	return lines
@@ -180,16 +179,7 @@ static func _unlock(merc: MercenaryData) -> void:
 
 
 static func respite_complete(merc: MercenaryData, now: int = -1) -> Array[String]:
-	var lines: Array[String] = []
-	if merc == null:
-		return lines
-	var minute: int = CampaignClock.now() if now < 0 else now
-	if _lockout_refusal(merc, KIND_RESPITE, minute, lines):
-		return lines
-	_respite_recover(merc, lines)
-	_unlock(merc)
-	TraitRuntime.fire_rest("rest_complete", KIND_RESPITE, merc, null, lines)
-	return lines
+	return _complete(merc, KIND_RESPITE, now, "")
 
 
 #Locks the merc out for a booked vacation from start_minute (now when -1) to until_minute; a Respite lockout gives way.
@@ -205,15 +195,21 @@ static func vacation_start(merc: MercenaryData, until_minute: int, start_minute:
 	return lines
 
 
-#A vacation over: the Respite recovery and its rest action (N8), never a Furlough; the idle tracker owns that.
+#A vacation over: the Respite recovery and its rest action, never a Furlough; the idle tracker owns that.
 static func vacation_complete(merc: MercenaryData, now: int = -1) -> Array[String]:
+	return _complete(merc, KIND_VACATION, now, "VACATION COMPLETE: %s")
+
+
+#Ends a Respite or vacation lockout with the Respite recovery; a non-empty header is logged before it.
+static func _complete(merc: MercenaryData, kind: String, now: int, header: String) -> Array[String]:
 	var lines: Array[String] = []
 	if merc == null:
 		return lines
 	var minute: int = CampaignClock.now() if now < 0 else now
-	if _lockout_refusal(merc, KIND_VACATION, minute, lines):
+	if _lockout_refusal(merc, kind, minute, lines):
 		return lines
-	lines.append("VACATION COMPLETE: %s" % merc.merc_name)
+	if header != "":
+		lines.append(header % merc.merc_name)
 	_respite_recover(merc, lines)
 	_unlock(merc)
 	TraitRuntime.fire_rest("rest_complete", KIND_RESPITE, merc, null, lines)
@@ -222,18 +218,17 @@ static func vacation_complete(merc: MercenaryData, now: int = -1) -> Array[Strin
 
 #Every recovery a Respite pays, with its RESPITE line and the lines of the states it ended.
 static func _respite_recover(merc: MercenaryData, lines: Array[String]) -> void:
-	var fraction: float = PARTIAL_CAP
 	var hp_before: int = merc.current_hp
 	var fatigue_before: int = ConstStates.get_count(merc, ConstStates.FATIGUED)
 	_top_up(merc, "current_ep", MAX_EP, 1.0)
 	_top_up(merc, "current_mp", MAX_MP, 1.0)
-	_top_up(merc, "current_hp", MAX_HP, fraction)
+	_top_up(merc, "current_hp", MAX_HP, PARTIAL_CAP)
 	var fatigue_kept: String = ""
 	if fatigue_before > 0:
 		fatigue_kept = reduce_fatigue(merc, KIND_RESPITE)
 	var keep: Array[String] = [ConstStates.FATIGUED]
 	var removed: Array[String] = clear_by_verb(merc, KIND_RESPITE, keep)
-	var detail: Array[String] = ["HP %d -> %d (%s)" % [hp_before, merc.current_hp, _cap_text(fraction)]]
+	var detail: Array[String] = ["HP %d -> %d (%s)" % [hp_before, merc.current_hp, _cap_text(PARTIAL_CAP)]]
 	detail.append(_pool_text(merc, "EP", merc.current_ep, MAX_EP))
 	detail.append(_pool_text(merc, "MP", merc.current_mp, MAX_MP))
 	if fatigue_before > 0:
@@ -289,16 +284,6 @@ static func idle_furlough(merc: MercenaryData, now: int, lines: Array[String]) -
 		return
 	_furlough_finish(merc, at, lines)
 	merc.idle_since_minute = -2
-
-
-#"Furlough 4/10 d": whole idle days so far over the days the Furlough needs; "" outside a counting window.
-static func furlough_note(merc: MercenaryData, now: int) -> String:
-	if merc == null or merc.idle_since_minute < 0:
-		return ""
-	var need: int = rest_minutes(merc, FURLOUGH_MINUTES)
-	var day: float = float(CampaignClock.MINUTES_PER_DAY)
-	var done: int = int(floor(float(mini(now - merc.idle_since_minute, need)) / day))
-	return "Furlough %d/%d d" % [done, int(ceil(float(need) / day))]
 
 
 #Every recovery a Furlough pays. A lockout already running (a Respite or a vacation) stays in place.
@@ -382,12 +367,7 @@ static func restring_weapons(merc: MercenaryData, detail: Array[String]) -> void
 		carried.append(merc.equipped_weapon)
 	if merc.offhand_weapon != null:
 		carried.append(merc.offhand_weapon)
-	for entry: Dictionary in merc.inventory:
-		if entry.get("type") != "weapon":
-			continue
-		var stowed: WeaponData = entry.get("data") as WeaponData
-		if stowed != null:
-			carried.append(stowed)
+	carried.append_array(merc.inventory_weapons())
 	var restrung: bool = false
 	for weapon: WeaponData in carried:
 		if not weapon.string_snapped:

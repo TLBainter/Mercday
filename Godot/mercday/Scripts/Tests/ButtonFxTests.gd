@@ -84,6 +84,15 @@ static func run(host: Node) -> bool:
 	return TestFixtures.summarize(res, "BUTTON FX")
 
 
+static func _wait(host: Node, seconds: float) -> void:
+	await host.get_tree().create_timer(seconds).timeout
+
+
+static func _unhover(host: Node, button: BevelButton) -> void:
+	button._fx.hover_out()
+	await _wait(host, 0.1)
+
+
 static func _button(host: Node, kind: StringName) -> BevelButton:
 	var button: BevelButton = BevelButton.make("Fx", kind, Vector2(120.0, 36.0))
 	host.add_child(button)
@@ -244,23 +253,22 @@ static func _case_slot(res: Dictionary, host: Node, slot: int) -> void:
 			seen = "busy %s off rest %s want [%s]" % [playing, mid, read]
 		elif held.has(entry):
 			label = "%s %s holds its target until the release" % [slot_name, entry]
-			await host.get_tree().create_timer(0.25).timeout
+			await _wait(host, 0.25)
 			var got: Variant = _read(button, read, base)
 			passed = _near(got, held[entry])
 			seen = "%s held %s want %s" % [read, got, held[entry]]
 		else:
 			label = "%s %s keeps looping until the release" % [slot_name, entry]
-			await host.get_tree().create_timer(0.3).timeout
+			await _wait(host, 0.3)
 			var early: Array[String] = _changed(button, base)
-			await host.get_tree().create_timer(1.5).timeout
+			await _wait(host, 1.5)
 			var looping: bool = button._fx.busy()
 			passed = early == [read] and looping
 			seen = "at 0.3s off rest %s want [%s], busy at 1.8s %s" % [early, read, looping]
 		if once:
-			await host.get_tree().create_timer(0.6 if entry == "PING" else 0.45).timeout
+			await _wait(host, 0.6 if entry == "PING" else 0.45)
 		else:
-			button._fx.hover_out()
-			await host.get_tree().create_timer(0.1).timeout
+			await _unhover(host, button)
 		var after: Array[String] = _changed(button, base)
 		var idle: bool = not button._fx.busy()
 		TestFixtures.check(res, label, passed and after.is_empty() and idle,
@@ -271,16 +279,15 @@ static func _case_slot(res: Dictionary, host: Node, slot: int) -> void:
 static func _case_stacking(res: Dictionary, host: Node) -> void:
 	var button: BevelButton = await _button(host, &"blue")
 	button._fx.hover_in(ButtonFx.HoverMove.LIFT, ButtonFx.HoverShade.LIGHTEN, 0, 0)
-	await host.get_tree().create_timer(0.2).timeout
+	await _wait(host, 0.2)
 	button._fx.click(ButtonFx.ClickMove.POP, ButtonFx.ClickShade.FLASH)
 	await TestFixtures.frames(host, 2)
 	var peak: Vector2 = button.scale
 	var flash: float = button.modulate.r
-	await host.get_tree().create_timer(0.45).timeout
+	await _wait(host, 0.45)
 	var kept: Vector2 = button.scale
 	var lit: float = button.modulate.r
-	button._fx.hover_out()
-	await host.get_tree().create_timer(0.1).timeout
+	await _unhover(host, button)
 	TestFixtures.check(res, "a click stacks on a held hover and the hover outlasts the click",
 		peak.x > 1.04 and flash > 1.15 and kept.is_equal_approx(Vector2(1.04, 1.04)) and is_equal_approx(lit, 1.15)
 		and button.scale.is_equal_approx(Vector2.ONE) and button.modulate.is_equal_approx(Color.WHITE),
@@ -292,9 +299,9 @@ static func _case_stacking(res: Dictionary, host: Node) -> void:
 static func _case_release(res: Dictionary, host: Node) -> void:
 	var button: BevelButton = await _button(host, &"blue")
 	button._fx.hover_in(ButtonFx.HoverMove.LIFT, 0, 0, 0)
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	button._fx.hover_out()
-	await host.get_tree().create_timer(ButtonFx.EXIT * 2.0).timeout
+	await _wait(host, ButtonFx.EXIT * 2.0)
 	TestFixtures.check(res, "the release is at least three times quicker than the ease in and ends in twice its length",
 		ButtonFx.EXIT * 3.0 <= ButtonFx.ENTER and button.scale.is_equal_approx(Vector2.ONE)
 		and not button._fx.busy(),
@@ -314,13 +321,12 @@ static func _case_resort(res: Dictionary, host: Node) -> void:
 	host.add_child(box)
 	await TestFixtures.frames(host, 2)
 	button._fx.hover_in(ButtonFx.HoverMove.RAISE, 0, 0, 0)
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var raised: Vector2 = button.position
 	spacer.custom_minimum_size = Vector2(0.0, 60.0)
-	await host.get_tree().create_timer(0.1).timeout
+	await _wait(host, 0.1)
 	var resorted: Vector2 = button.position
-	button._fx.hover_out()
-	await host.get_tree().create_timer(0.1).timeout
+	await _unhover(host, button)
 	TestFixtures.check(res, "a container sort under a held raise moves the base and keeps the raise",
 		raised.is_equal_approx(Vector2(0.0, 18.0)) and resorted.is_equal_approx(Vector2(0.0, 58.0))
 		and button.position.is_equal_approx(Vector2(0.0, 60.0)),
@@ -334,10 +340,9 @@ static func _case_modulate_base(res: Dictionary, host: Node) -> void:
 	var half: Color = Color(1.0, 1.0, 1.0, 0.5)
 	button.modulate = half
 	button._fx.hover_in(0, ButtonFx.HoverShade.LIGHTEN, 0, 0)
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var lit: Color = button.modulate
-	button._fx.hover_out()
-	await host.get_tree().create_timer(0.1).timeout
+	await _unhover(host, button)
 	TestFixtures.check(res, "lighten scales the modulate the caller set and gives it back at rest",
 		lit.is_equal_approx(Color(1.15, 1.15, 1.15, 0.5)) and button.modulate.is_equal_approx(half),
 		"lit %s want (1.15, 1.15, 1.15, 0.5), at rest %s want %s" % [lit, button.modulate, half])
@@ -347,12 +352,11 @@ static func _case_modulate_base(res: Dictionary, host: Node) -> void:
 static func _case_modulate_channel(res: Dictionary, host: Node) -> void:
 	var button: BevelButton = await _button(host, &"blue")
 	button._fx.hover_in(0, ButtonFx.HoverShade.LIGHTEN, 0, 0)
-	await host.get_tree().create_timer(0.2).timeout
+	await _wait(host, 0.2)
 	button.modulate.a = 0.5
 	await TestFixtures.frames(host, 2)
 	var lit: Color = button.modulate
-	button._fx.hover_out()
-	await host.get_tree().create_timer(0.1).timeout
+	await _unhover(host, button)
 	var half: Color = Color(1.0, 1.0, 1.0, 0.5)
 	TestFixtures.check(res, "an alpha write under a held lighten keeps the lit base clean and comes back at rest",
 		lit.is_equal_approx(Color(1.15, 1.15, 1.15, 0.5)) and button.modulate.is_equal_approx(half),
@@ -370,7 +374,7 @@ static func _case_drop(res: Dictionary, host: Node) -> void:
 	for hidden: bool in [false, true]:
 		button.disabled = false
 		button._fx.hover_in(ButtonFx.HoverMove.LIFT, 0, 0, 0)
-		await host.get_tree().create_timer(0.2).timeout
+		await _wait(host, 0.2)
 		var lifted: Vector2 = button.scale
 		button.disabled = not hidden
 		button.visible = not hidden
@@ -389,12 +393,12 @@ static func _case_active(res: Dictionary, host: Node) -> void:
 	solid.disabled = true
 	solid.disabled_solid = true
 	solid.mouse_entered.emit()
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var ring: float = solid._fx.ring().a
 	var grown: Vector2 = solid.scale
 	var playing: bool = solid._fx.busy()
 	solid.mouse_exited.emit()
-	await host.get_tree().create_timer(0.1).timeout
+	await _wait(host, 0.1)
 	TestFixtures.check(res, "a solid disabled button rings on hover without moving and settles on the release",
 		is_equal_approx(ring, 0.8) and grown.is_equal_approx(Vector2.ONE) and playing
 		and is_zero_approx(solid._fx.ring().a) and not solid._fx.busy() and solid.z_index == 0,
@@ -407,16 +411,16 @@ static func _case_active(res: Dictionary, host: Node) -> void:
 	#is_hovered follows the notification and the fx follows the signal, so the test sends both as a real hover does.
 	toggle.notification(Control.NOTIFICATION_MOUSE_ENTER)
 	toggle.mouse_entered.emit()
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var pressed_ring: float = toggle._fx.ring().a
 	var pressed_scale: Vector2 = toggle.scale
 	toggle.button_pressed = false
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var lifted: Vector2 = toggle.scale
 	var lifted_ring: float = toggle._fx.ring().a
 	toggle.notification(Control.NOTIFICATION_MOUSE_EXIT)
 	toggle.mouse_exited.emit()
-	await host.get_tree().create_timer(0.1).timeout
+	await _wait(host, 0.1)
 	TestFixtures.check(res, "a pressed toggle rings on hover and lifts once it is released under the cursor",
 		is_equal_approx(pressed_ring, 0.8) and pressed_scale.is_equal_approx(Vector2.ONE)
 		and lifted.is_equal_approx(Vector2(1.04, 1.04)) and is_zero_approx(lifted_ring)
@@ -450,7 +454,7 @@ static func _case_raise(res: Dictionary, host: Node) -> void:
 		var during: int = button.z_index
 		if settled != rest:
 			button.z_index = settled
-		await host.get_tree().create_timer(0.45).timeout
+		await _wait(host, 0.45)
 		passed = passed and during == rest + lift and button.z_index == settled and not button._fx.busy()
 		seen.append("z %d move %d: %d playing, %d settled, busy %s" % [rest, spec[1], during, button.z_index,
 			button._fx.busy()])
@@ -471,7 +475,7 @@ static func _case_hit(res: Dictionary, host: Node) -> void:
 	var rest: Rect2 = Rect2(shrunk.position, shrunk.size)
 	shrunk._fx.click(ButtonFx.ClickMove.SHRINK, 0)
 	#SHRINK is mid rise here, well under the 59/60 scale that puts the edge point outside the plain rect.
-	await host.get_tree().create_timer(0.04).timeout
+	await _wait(host, 0.04)
 	var squeeze: Vector2 = shrunk.scale
 	var edge: Array[bool] = _hits(shrunk, rest.position + Vector2(1.0, rest.size.y / 2.0))
 	var outside: Array[bool] = _hits(shrunk, rest.position + Vector2(-1.0, rest.size.y / 2.0))
@@ -479,10 +483,9 @@ static func _case_hit(res: Dictionary, host: Node) -> void:
 	var raised: BevelButton = await _button(host, &"blue")
 	rest = Rect2(raised.position, raised.size)
 	raised._fx.hover_in(ButtonFx.HoverMove.RAISE, 0, 0, 0)
-	await host.get_tree().create_timer(0.2).timeout
+	await _wait(host, 0.2)
 	var foot: Array[bool] = _hits(raised, rest.position + Vector2(rest.size.x / 2.0, rest.size.y - 1.0))
-	raised._fx.hover_out()
-	await host.get_tree().create_timer(0.1).timeout
+	await _unhover(host, raised)
 	var settled: Array[bool] = [raised._fx.is_processing(), raised._has_point(Vector2(1.0, 18.0)),
 		raised._has_point(Vector2(-1.0, 18.0))]
 	TestFixtures.check(res, "a moving button keeps its resting hit rect and the plain rect is back once it settles",
@@ -501,12 +504,12 @@ static func _case_sync(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	var blocked: bool = button._fx.busy()
 	button.disabled = false
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var grown: Vector2 = button.scale
 	var playing: bool = button._fx.busy()
 	button.notification(Control.NOTIFICATION_MOUSE_EXIT)
 	button.mouse_exited.emit()
-	await host.get_tree().create_timer(0.1).timeout
+	await _wait(host, 0.1)
 	var after: Array[String] = _changed(button, base)
 	TestFixtures.check(res, "a button enabled under a resting cursor starts its hover and the exit releases it",
 		not blocked and grown.is_equal_approx(Vector2(1.04, 1.04)) and playing and after.is_empty()
@@ -553,10 +556,10 @@ static func _case_wiring(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	var clicked: bool = button._fx.busy()
 	button.mouse_entered.emit()
-	await host.get_tree().create_timer(0.25).timeout
+	await _wait(host, 0.25)
 	var lifted: Vector2 = button.scale
 	button.mouse_exited.emit()
-	await host.get_tree().create_timer(0.1).timeout
+	await _wait(host, 0.1)
 	TestFixtures.check(res, "the rig is the one internal child and the button signals drive it",
 		owned and inner is ButtonFxRig and clicked and lifted.is_equal_approx(Vector2(1.04, 1.04))
 		and button.scale.is_equal_approx(Vector2.ONE),

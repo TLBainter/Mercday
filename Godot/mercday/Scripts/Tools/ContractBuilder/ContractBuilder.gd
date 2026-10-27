@@ -119,27 +119,13 @@ func go_previous() -> void:
 func jump_to(i: int) -> void:
 	if pages.is_empty() or i == index or i < 0 or i >= pages.size():
 		return
-	if i > index and not reachable(i):
+	if i > index and i > furthest():
 		return
 	pages[index].store_draft(draft)
 	show_page(i)
 
 
 #Hidden pages are loaded from the draft so their is_complete reads the current state.
-func reachable(i: int) -> bool:
-	pages[index].store_draft(draft)
-	_probing = true
-	var ok: bool = true
-	for p: int in range(index, mini(i, pages.size())):
-		if p != index:
-			pages[p].load_draft(draft)
-		if not pages[p].is_complete():
-			ok = false
-			break
-	_probing = false
-	return ok
-
-
 func furthest() -> int:
 	pages[index].store_draft(draft)
 	_probing = true

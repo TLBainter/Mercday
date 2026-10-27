@@ -65,7 +65,7 @@ static func team_flee_average(state: BattleState, team_index: int) -> float:
 	for merc: MercenaryData in team:
 		if not BattleState._is_alive(merc) or state.escaped.has(merc) or not is_humanoid(merc):
 			continue
-		if ConstStates.is_immune(merc, ConstStates.TERRIFIED):
+		if StateEffects.is_immune(merc, ConstStates.TERRIFIED):
 			continue
 		total += gate_aware_chance(merc, state)
 		count += 1
@@ -153,9 +153,8 @@ static func kidnap_bonus(attacker: MercenaryData, target: MercenaryData, state: 
 	return minf(ceiling, ceiling * likelihood * edge_closeness(attacker, state))
 
 
-static func kidnap_chance(attacker: MercenaryData, target: MercenaryData, state: BattleState,
-		grappling: bool) -> float:
-	return clampf(flee_chance(attacker, state) + kidnap_bonus(attacker, target, state, grappling), 0.0, 100.0)
+static func kidnap_chance(flee: float, bonus: float) -> float:
+	return clampf(flee + bonus, 0.0, 100.0)
 
 
 #True when this turn belongs to the kidnapper: the captor carrying its captive or the pending grabber.
@@ -170,7 +169,7 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 		return holds(merc, state) or state.kidnap_pending == merc
 	if state.kidnap_closed or FleeSystem.is_fleeing(merc):
 		return false
-	if not is_humanoid(merc) or ConstStates.is_immune(merc, ConstStates.TERRIFIED):
+	if not is_humanoid(merc) or StateEffects.is_immune(merc, ConstStates.TERRIFIED):
 		return false
 	if not team_ready(merc, state):
 		return false
@@ -182,7 +181,7 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 	var grappling := bool(pick.get("grappling", false))
 	var flee := flee_chance(merc, state)
 	var bonus := kidnap_bonus(merc, target, state, grappling)
-	var chance := kidnap_chance(merc, target, state, grappling)
+	var chance := kidnap_chance(flee, bonus)
 	rolls_made += 1
 	var roll := _d100()
 	var head := "  KIDNAP ROLL: %s d100 %d vs %.1f%% (flee %.1f + bonus %.1f) target %s" % [
@@ -217,7 +216,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 		FleeMover.run_turn(merc, state, lines, enhancements)
 		return
 	if state.distance_to(merc, target) > 1:
-		lines.append_array(MovementExecutor.run_move_arm(merc, {"type": "move", "action_name": "Move Close",
+		lines.append_array(MovementArms.run_move_arm(merc, {"type": "move", "action_name": "Move Close",
 				"target": target, "moves_allowed": 2, "reserve_ap": 0}, state, enhancements,
 				AutoBattle.new_turn(merc, state)))
 		if not BattleState._is_alive(merc) or state.distance_to(merc, target) > 1:

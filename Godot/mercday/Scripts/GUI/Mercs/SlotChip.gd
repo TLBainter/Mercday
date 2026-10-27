@@ -58,7 +58,7 @@ func _refresh() -> void:
 	queue_redraw()
 
 
-#A filled chip carries the prototype's raised bevel; a stylebox cannot draw one, so it is painted.
+#A filled chip carries a raised bevel; a stylebox cannot draw one, so it is painted.
 func _draw() -> void:
 	if not is_filled():
 		return

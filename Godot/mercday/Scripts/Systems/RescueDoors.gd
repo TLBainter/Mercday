@@ -14,19 +14,19 @@ static func reason(merc: MercenaryData, obs: Dictionary, state: BattleState) -> 
 	if RescueSystem.is_gate(state, obs):
 		return CAPTIVE_CELL if RescueTactics.gate_wanted(state) else BLOCKED_GATE
 	var rescue: Dictionary = state.rescue
-	if merc != (rescue.get("captive") as MercenaryData):
+	if merc != (rescue["captive"] as MercenaryData):
 		return ""
-	if not bool(rescue.get("freed", false)) or RescueSystem.needs(state) <= 0:
+	if not bool(rescue["freed"]) or RescueSystem.needs(state) <= 0:
 		return ""
 	return GEAR_CHEST if _holds_chest(state, obs) else ""
 
 
 #True when the room the door guards holds the captive's gear chest.
 static func _holds_chest(state: BattleState, obs: Dictionary) -> bool:
-	var chest: Vector3i = state.rescue.get("chest_cell", PathTargeter.NO_CELL) as Vector3i
+	var chest: Vector3i = state.rescue["chest_cell"] as Vector3i
 	if chest == PathTargeter.NO_CELL:
 		return false
-	var room: Dictionary = DungeonLocks.room_of(state.battlefield, obs)
+	var room: Dictionary = LockRoutes.room_of(state.battlefield, obs)
 	if room.is_empty() or int(room.get("floor", 0)) != chest.z:
 		return false
 	return (room.get("rect", Rect2i()) as Rect2i).has_point(Vector2i(chest.x, chest.y))

@@ -40,10 +40,8 @@ const ADDONS_LABEL: String = "Add-Ons"
 #A tooltip line with this amount prints its label alone, as a heading.
 const NO_AMOUNT: int = -1
 
-#PLACEHOLDER
-#The guild rate the prototype prints until real books add it up, and the pro-rating base of a
-#projection. The income line is the ledger income of the last RATE_DAYS days, read through income_in(),
-#not a placeholder rate.
+#The monthly guild bill, an untuned figure, and the pro-rating base of a projection. The income line
+#is the ledger income of the last RATE_DAYS days, read through income_in().
 const GUILD_RATE: int = 30
 const RATE_DAYS: int = 30
 
@@ -136,26 +134,21 @@ func monthly_income() -> int:
 	return income_in(RATE_DAYS)
 
 
-#Income the ledger has recorded across the last N days, today included.
+#Income the ledger has recorded across the last N days, today included; loan principal is borrowed, not earned.
 func income_in(days: int) -> int:
 	var start: int = _today() - days + 1
 	var total: int = 0
 	for row: TransactionData in transactions:
-		if row.amount > 0 and row.day_index >= start:
+		if _is_income(row) and row.day_index >= start:
 			total += row.amount
 	return total
-
-
-#What the roster costs a month; GameState owns the payroll debit itself.
-func payroll() -> int:
-	return GameState.month_expenses()
 
 
 #One instalment of every active loan.
 func loans_total() -> int:
 	var total: int = 0
-	for loan: Object in _active_loans():
-		total += _loan_payment(loan)
+	for loan: LoanData in _active_loans():
+		total += FinanceManager.loan_payment(loan)
 	return total
 
 
@@ -164,14 +157,9 @@ func ads() -> int:
 	return PromotionsManager.monthly_ad_bill()
 
 
-#The monthly guild bill.
-func guild_rate() -> int:
-	return GUILD_RATE
-
-
 #The combined Mercday bill of the 2nd: the guild rate plus the subscription and its add-ons.
 func guild_bill() -> int:
-	return guild_rate() + SubscriptionManager.monthly_cost()
+	return GUILD_RATE + SubscriptionManager.monthly_cost()
 
 
 #The monthly travel estimate in the budget.
@@ -184,13 +172,13 @@ func travel_forecast() -> Dictionary:
 	return TravelForecaster.new().forecast(transactions, _today())
 
 
-#BenefitForecaster over the books as they stand; the bonuses sit outside payroll(), so this adds to no row.
+#BenefitForecaster over the books as they stand; the bonuses sit outside the payroll row, so this adds to no row.
 func benefits_forecast() -> Dictionary:
 	return BenefitForecaster.new().forecast(transactions, _today())
 
 
 func monthly_expenses() -> int:
-	return payroll() + loans_total() + guild_bill() + travel_rate() + ads()
+	return GameState.month_expenses() + loans_total() + guild_bill() + travel_rate() + ads()
 
 
 func net_month() -> int:
@@ -204,7 +192,7 @@ func projection(h: int) -> Dictionary:
 	out.append(_row("notes", "Current Notes", "", GameState.bank_notes, 0))
 	out.append(_row("income", "Expected Income", "", _pro_rated(monthly_income(), days), 0))
 	var pay_day: int = int(BILL_DAYS["payroll"])
-	out.append(_row("payroll", "Payroll", _next_sub(next_in(pay_day)), -payroll(),
+	out.append(_row("payroll", "Payroll", _next_sub(next_in(pay_day)), -GameState.month_expenses(),
 		count_in(pay_day, days)))
 	var soonest: int = _soonest_loan_days()
 	var loan_sub: String = "No active loans" if soonest < 0 else _next_sub(soonest)
@@ -214,8 +202,7 @@ func projection(h: int) -> Dictionary:
 		count_in(guild_day, days)))
 	var travel: Dictionary = travel_forecast()
 	out.append(_row("travel", "Travel (est.)", _travel_sub(travel), -int(travel["total"]), 0))
-	var bills: Dictionary = _ad_bills(days)
-	out.append(_row("ads", "Ads", _promo_sub(""), -ads(), int(bills["count"])))
+	out.append(_row("ads", "Ads", _promo_sub(""), -ads(), _ad_bill_count(days)))
 	var total: int = 0
 	for row: Dictionary in out:
 		total += int(row["amount"])
@@ -227,12 +214,12 @@ func projection(h: int) -> Dictionary:
 #lines its tooltip lists. Every line item sits in exactly one row.
 func expense_breakdown() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	out.append({"key": "payroll", "label": "Payroll", "amount": payroll(),
+	out.append({"key": "payroll", "label": "Payroll", "amount": GameState.month_expenses(),
 		"sub": _bill_sub(int(BILL_DAYS["payroll"])), "lines": payroll_lines()})
 	var soonest: int = _soonest_loan_days()
 	var loan_sub: String = "No active loans"
 	if soonest >= 0:
-		loan_sub = "Next: %s" % GuiDates.from_now_text(soonest)
+		loan_sub = _next_sub(soonest)
 	out.append({"key": "loans", "label": "Loans", "amount": loans_total(), "sub": loan_sub,
 		"lines": loan_lines()})
 	out.append({"key": "guild", "label": GUILD_LABEL, "amount": guild_bill(),
@@ -260,7 +247,7 @@ func stat_cards() -> Array[Dictionary]:
 		"sub": GuiDates.day_text(_today()), "color": GuiColors.CREAM})
 	out.append({"key": "income", "label": "Monthly Income",
 		"value": TransactionData.grouped(monthly_income()),
-		"sub": "Contract rewards, last %d days" % RATE_DAYS, "color": GuiColors.GREEN})
+		"sub": "All income but loans, last %d days" % RATE_DAYS, "color": GuiColors.GREEN})
 	out.append({"key": "expenses", "label": "Monthly Expenses",
 		"value": TransactionData.grouped(monthly_expenses()),
 		"sub": "Payroll, loans, guild, travel, ads", "color": GuiColors.RED})
@@ -283,17 +270,17 @@ func _bill_day(day_index: int) -> void:
 		GameState.charge(SubscriptionManager.monthly_cost(), GameState.REASON_SUBSCRIPTION,
 			SUBSCRIPTION_LABEL)
 	if dom == int(BILL_DAYS["guild"]):
-		GameState.charge(guild_rate(), GameState.REASON_GUILD, GUILD_LABEL)
+		GameState.charge(GUILD_RATE, GameState.REASON_GUILD, GUILD_LABEL)
 
 
 #Base wages of the payroll, then the benefits BenefitForecaster expects over the next 30 days.
 func payroll_lines() -> Array[Dictionary]:
 	var crew: int = 0
 	for merc: MercenaryData in GameState.payroll_mercs():
-		if (not merc.is_dead or GameState.hides_death(merc)) and not SalarySystem.is_captive(merc):
+		if not SalarySystem.is_off_payroll(merc) and not SalarySystem.is_captive(merc):
 			crew += 1
 	var out: Array[Dictionary] = []
-	out.append(_line("Base Wages (%d %s)" % [crew, "merc" if crew == 1 else "mercs"], payroll()))
+	out.append(_line("Base Wages (%d %s)" % [crew, "merc" if crew == 1 else "mercs"], GameState.month_expenses()))
 	out.append(_line("Benefits", int(benefits_forecast()["total"])))
 	return out
 
@@ -301,24 +288,23 @@ func payroll_lines() -> Array[Dictionary]:
 #One line per active loan instalment, with the day of the month it lands on.
 func loan_lines() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for loan: Object in _active_loans():
-		var label: String = "%s (%s)" % [String(loan.get("lender")),
-			TrynnCalendar.ordinal(_field(loan, "bill_day", 0))]
-		out.append(_line(label, _loan_payment(loan)))
+	for loan: LoanData in _active_loans():
+		var label: String = "%s (%s)" % [loan.lender, TrynnCalendar.ordinal(loan.bill_day)]
+		out.append(_line(label, FinanceManager.loan_payment(loan)))
 	return out
 
 
 #The Mercday service, then the add-ons summed by the Customize category each one bills to.
 func guild_lines() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	out.append(_line(SERVICE_LABEL, guild_rate() + SubscriptionManager.service_fee()))
+	out.append(_line(SERVICE_LABEL, GUILD_RATE + SubscriptionManager.service_fee()))
 	var by_cat: Dictionary = {}
 	var order: Array[String] = TreeLayout.cat_ids()
 	for id: String in UpgradeDefs.ORDER:
 		var fee: int = SubscriptionManager.upgrade_fee(id)
 		if fee <= 0:
 			continue
-		var cat: String = TreeLayout.bill_cat(id)
+		var cat: String = TreeProgress.bill_cat(id)
 		if not order.has(cat):
 			order.append(cat)
 		by_cat[cat] = int(by_cat.get(cat, 0)) + fee
@@ -338,7 +324,7 @@ func income_lines() -> Array[Dictionary]:
 	var sums: Dictionary = {}
 	var other: Dictionary = {}
 	for row: TransactionData in transactions:
-		if row.amount <= 0 or row.day_index < start:
+		if not _is_income(row) or row.day_index < start:
 			continue
 		if row.category == OTHER_CATEGORY:
 			other[row.label] = int(other.get(row.label, 0)) + row.amount
@@ -389,6 +375,10 @@ func ad_lines() -> Array[Dictionary]:
 	return out
 
 
+func _is_income(row: TransactionData) -> bool:
+	return row.amount > 0 and row.reason != GameState.REASON_LOAN
+
+
 func _line(label: String, amount: int) -> Dictionary:
 	return {"label": label, "amount": amount}
 
@@ -425,38 +415,18 @@ func _promo_sub(suffix: String) -> String:
 	return "%d ongoing %s%s" % [count, "promo" if count == 1 else "promos", suffix]
 
 
-#What the campaigns bill inside the window, and how many charges that is.
-func _ad_bills(days: int) -> Dictionary:
-	var out: Dictionary = {"amount": 0, "count": 0}
-	for bill: Dictionary in PromotionsManager.ad_bill_days(_today(), maxi(0, days)):
-		out["amount"] = int(out["amount"]) + int(bill.get("amount", 0))
-		out["count"] = int(out["count"]) + 1
+#How many campaign charges fall inside the window.
+func _ad_bill_count(days: int) -> int:
+	return PromotionsManager.ad_bill_days(_today(), maxi(0, days)).size()
+
+
+#The loans with a payment still to make.
+func _active_loans() -> Array[LoanData]:
+	var out: Array[LoanData] = []
+	for loan: LoanData in FinanceManager.loans:
+		if loan.months - loan.paid > 0:
+			out.append(loan)
 	return out
-
-
-#The loans with a payment still to make; empty when no FinanceManager loan list exists.
-func _active_loans() -> Array[Object]:
-	var out: Array[Object] = []
-	var finance: Node = get_node_or_null("/root/FinanceManager")
-	if finance == null:
-		return out
-	var loans: Variant = finance.get("loans")
-	if not (loans is Array):
-		return out
-	for loan: Variant in (loans as Array):
-		if not (loan is Object):
-			continue
-		var held: Object = loan as Object
-		if _field(held, "months", 0) - _field(held, "paid", 0) > 0:
-			out.append(held)
-	return out
-
-
-func _loan_payment(loan: Object) -> int:
-	var finance: Node = get_node_or_null("/root/FinanceManager")
-	if finance == null or not finance.has_method("loan_payment"):
-		return 0
-	return int(finance.call("loan_payment", loan))
 
 
 #Whole days to the next payment of any active loan; -1 when none is due.
@@ -480,23 +450,11 @@ func _loan_bills_in(days: int) -> int:
 
 func _loan_due_days() -> Array[int]:
 	var out: Array[int] = []
-	var finance: Node = get_node_or_null("/root/FinanceManager")
-	if finance == null or not finance.has_method("next_due_minute"):
-		return out
-	for loan: Object in _active_loans():
-		var minute: int = int(finance.call("next_due_minute", _field(loan, "id", -1)))
+	for loan: LoanData in _active_loans():
+		var minute: int = FinanceManager.next_due_minute(loan.id)
 		if minute >= 0:
 			out.append(TrynnCalendar.day_index(minute))
 	return out
-
-
-static func _field(source: Object, key: String, fallback: int) -> int:
-	if source == null:
-		return fallback
-	var value: Variant = source.get(key)
-	if value == null:
-		return fallback
-	return int(value)
 
 
 #How many of the twenty bar cells light for a value against the tallest row.

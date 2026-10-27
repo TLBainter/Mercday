@@ -1,7 +1,7 @@
 class_name SalaryModule extends PanelContainer
 
 #The monthly wage chip at the foot of the merc card. The colour warns as the wage eats into the
-#bank (SCENES.md line 151) and a click hands the merc to the SalaryDialog.
+#bank and a click hands the merc to the SalaryDialog.
 
 const AFFORDABLE_SHARE: float = 0.1
 const EDGE_HI: Color = GuiColors.BLUE_HI
@@ -9,8 +9,7 @@ const EDGE_LO: Color = GuiColors.BLUE_LO
 const EDGE_PX: float = 3.0
 const TOOLTIP: String = "Click to manage salary"
 
-signal clicked
-#UiSfx clicks on this one; clicked stays the signal callers listen to.
+#UiSfx plays its click on this signal too.
 signal pressed
 
 @export var monthly_salary: int = 0:
@@ -67,5 +66,4 @@ func _gui_input(event: InputEvent) -> void:
 	var press := event as InputEventMouseButton
 	if press != null and press.pressed and press.button_index == MOUSE_BUTTON_LEFT:
 		pressed.emit()
-		clicked.emit()
 		accept_event()

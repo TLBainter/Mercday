@@ -145,7 +145,7 @@ static func _point_footprint(field: BattlefieldArea, tunnel_index: Dictionary, c
 				anchor = nb
 				break
 	if t >= 0 and not chamber_index.has(anchor):
-		if _seal(field, t, anchor, out) > 0:
+		if _seal(field, t, anchor, chamber_index, randi_range(1, SEAL_MAX), out) > 0:
 			return
 	_block(field, cell, out)
 
@@ -163,8 +163,8 @@ static func _random_open_cell(field: BattlefieldArea) -> Vector2i:
 	return OFF_MAP
 
 
-static func _seal(field: BattlefieldArea, t: int, anchor: Vector2i, out: Dictionary,
-		fixed_len: int = 0) -> int:
+static func _seal(field: BattlefieldArea, t: int, anchor: Vector2i, chambers: Dictionary, seal_len: int,
+		out: Dictionary) -> int:
 	if t < 0 or t >= field.cavern_tunnels.size():
 		return 0
 	var cells: Dictionary = {}
@@ -172,7 +172,6 @@ static func _seal(field: BattlefieldArea, t: int, anchor: Vector2i, out: Diction
 		cells[cell] = true
 	if not cells.has(anchor):
 		return 0
-	var chambers: Dictionary = CavernGenerator.chamber_index(field)
 	var rows: int = 0
 	var cols: int = 0
 	for cell: Vector2i in cells.keys():
@@ -181,7 +180,6 @@ static func _seal(field: BattlefieldArea, t: int, anchor: Vector2i, out: Diction
 		if cell.x == anchor.x and absi(cell.y - anchor.y) <= 3:
 			cols += 1
 	var along_x: bool = rows >= cols
-	var seal_len: int = fixed_len if fixed_len > 0 else randi_range(1, SEAL_MAX)
 	var lo: int = anchor.x if along_x else anchor.y
 	var hi: int = lo + seal_len - 1
 	var width: int = maxi(1, int(field.cavern_tunnels[t].get("width", 1)))
@@ -363,7 +361,7 @@ static func _resolve_crush(merc: MercenaryData, state: BattleState, footprint: D
 			state.set_position(merc, dest)
 			if sunk:
 				state.set_sunk(merc, field.water_depth(dest))
-			elif not PathTargeter.is_flying(merc):
+			elif not merc.is_flying():
 				state.set_height(merc, 0)
 			var from_for_entry: Vector2i = from
 			if field != null and field.is_water(from) and not is_submerged(field, from):
@@ -500,7 +498,7 @@ static func buried_turn(merc: MercenaryData, state: BattleState, enhancements: i
 		on_cell_cleared({}, cell, state, lines)
 		return lines
 	lines.append("  %s digs at the rubble." % BattleState.colored_name(merc, state))
-	lines.append_array(SpecialActionSystem.attack_obstacle_at(merc, state, obs, enhancements))
+	lines.append_array(ObstacleAttack.attack_obstacle_at(merc, state, obs, enhancements))
 	return lines
 
 
@@ -534,6 +532,8 @@ static func _mark_party(state: BattleState, lines: Array[String]) -> void:
 	if party.is_empty():
 		return
 	var reach: Dictionary = CavernGenerator.reachable_from(field, field.entrance_cells)
+	#A flood from an open cell is the whole component, so mercs inside it reuse it.
+	var comps: Array[Dictionary] = []
 	for merc: MercenaryData in party:
 		if str(state.cave_in_marked.get(merc, "")) == "crushed":
 			continue
@@ -542,8 +542,16 @@ static func _mark_party(state: BattleState, lines: Array[String]) -> void:
 			state.cave_in_marked[merc] = "cut_off"
 			lines.append("CUT OFF: %s" % BattleState.colored_name(merc, state))
 			continue
-		var starts: Array[Vector2i] = [cell]
-		var comp: Dictionary = CavernGenerator.reachable_from(field, starts)
+		var comp: Dictionary = {}
+		for known: Dictionary in comps:
+			if known.has(cell):
+				comp = known
+				break
+		if comp.is_empty():
+			var starts: Array[Vector2i] = [cell]
+			comp = CavernGenerator.reachable_from(field, starts)
+			if CavernGenerator._walkable_step(cell, cell, field):
+				comps.append(comp)
 		var outside: int = 0
 		for other: MercenaryData in party:
 			if other != merc and not comp.has(state.get_position(other)):

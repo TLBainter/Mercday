@@ -11,7 +11,6 @@ const ROWS: int = 8
 const CH_HIGHLIGHT: int = 0
 const CH_LIFT: int = 1
 const CH_DIM: int = 2
-const CH_SELECT: int = 3
 
 static var _image: Image = null
 static var _texture: ImageTexture = null

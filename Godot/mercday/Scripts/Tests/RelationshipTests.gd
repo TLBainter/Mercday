@@ -19,13 +19,7 @@ static func run() -> bool:
 
 
 static func _merc(name: String, wile: int) -> MercenaryData:
-	var m := MercenaryData.new()
-	m.merc_name = name
-	m.merc_uid = CampaignKnowledge.next_uid()
-	m.stats = {"size": 1, "maximum_hit_points": 20, "maximum_endurance_points": 5, "speed": 4.0,
-		"dexterity": 2, "vigor": 2, "cognition": 2, "wile": wile, "luck": 0, "pain_limit": 0}
-	BattleState.restore_pools(m, false)
-	return m
+	return TestFixtures.fixed_merc(name, {"wile": wile, "speed": 4.0})
 
 
 #Queues count forced rolls; the default failures keep a case that is not testing the bond check from drifting.

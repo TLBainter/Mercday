@@ -50,12 +50,6 @@ static func _fresh() -> void:
 	CheckSystem.forced_rolls.clear()
 
 
-#Queues count check dice that all read value.
-static func _force_check(value: int, count: int = 1) -> void:
-	for _i: int in range(count):
-		CheckSystem.forced_rolls.append(value)
-
-
 static func _reset_trigger() -> void:
 	EventTrigger.forced_d100 = -1
 	EventTrigger.missed_respites = 0
@@ -110,37 +104,11 @@ static func _pend(st: BattleState, grabber: MercenaryData, mark: MercenaryData, 
 
 
 static func _run(team: Array[MercenaryData]) -> ContractRun:
-	var r := ContractRun.new()
 	var c := ContractData.new()
 	c.contract_type = "Escort"
-	r.contract = c
 	var loc := LocationData.new()
 	loc.location_name = "Aerdis"
-	r.location = loc
-	r.team = team
-	return r
-
-
-static func _has_line(lines: Array[String], want: String) -> bool:
-	for line: String in lines:
-		if line == want:
-			return true
-	return false
-
-
-static func _has_prefix(lines: Array[String], prefix: String) -> bool:
-	for line: String in lines:
-		if line.begins_with(prefix):
-			return true
-	return false
-
-
-static func _names(mercs: Array[MercenaryData]) -> Array[String]:
-	var out: Array[String] = []
-	for merc: MercenaryData in mercs:
-		if merc != null:
-			out.append(merc.merc_name)
-	return out
+	return ContractFixtures.contract_run(c, team, loc)
 
 
 static func _case_humanoid(res: Dictionary) -> void:
@@ -227,7 +195,7 @@ static func _case_team_threshold(res: Dictionary) -> void:
 	var quiet: Array[String] = []
 	var rolled: bool = KidnapSystem.start_of_turn(calm, imm, quiet)
 	TestFixtures.check(res, "a Terrified-immune enemy never rolls to kidnap",
-		not rolled and KidnapSystem.rolls_made == 0 and not _has_prefix(quiet, "  KIDNAP ROLL:")
+		not rolled and KidnapSystem.rolls_made == 0 and TestFixtures.count_lines(quiet, "  KIDNAP ROLL:", true) == 0
 		and KidnapSystem.team_ready(calm, imm),
 		"rolled %s rolls %d ready %s lines %s" % [rolled, KidnapSystem.rolls_made,
 		KidnapSystem.team_ready(calm, imm), str(quiet)])
@@ -264,7 +232,7 @@ static func _case_bonus_cap(res: Dictionary) -> void:
 	TestFixtures.place(st, mark, Vector2i(1, 0))
 	var closeness: float = KidnapSystem.edge_closeness(grabber, st)
 	var bonus: float = KidnapSystem.kidnap_bonus(grabber, mark, st, true)
-	var chance: float = KidnapSystem.kidnap_chance(grabber, mark, st, true)
+	var chance: float = KidnapSystem.kidnap_chance(KidnapSystem.flee_chance(grabber, st), bonus)
 	TestFixtures.check(res, "likelihood and closeness of 1 give the full 50 point bonus",
 		is_equal_approx(closeness, 1.0) and is_equal_approx(bonus, 50.0),
 		"closeness %.4f bonus %.1f" % [closeness, bonus])
@@ -332,14 +300,14 @@ static func _case_roll_before_flee(res: Dictionary) -> void:
 	var flee: float = KidnapSystem.flee_chance(grabber, st)
 	var bonus: float = KidnapSystem.kidnap_bonus(grabber, guard, st, false)
 	var chance: float = clampf(flee + bonus, 0.0, 100.0)
-	_force_check(50)
+	TestFixtures.force_rolls(50)
 	KidnapSystem.forced_rolls.append(100)
 	var miss: Array[String] = []
 	var tried: bool = KidnapSystem.start_of_turn(grabber, st, miss)
 	var head: String = "  KIDNAP ROLL: Grabber d100 100 vs %.1f%% (flee %.1f + bonus %.1f) target Guard" % [
 		chance, flee, bonus]
 	TestFixtures.check(res, "a failed kidnap roll leaves the turn alone",
-		not tried and _has_line(miss, head + " -> tries") and not st.kidnap_triggered,
+		not tried and miss.has(head + " -> tries") and not st.kidnap_triggered,
 		"passed %s lines %s" % [tried, str(miss)])
 	KidnapSystem.forced_rolls.append(1)
 	var hit: Array[String] = []
@@ -347,7 +315,7 @@ static func _case_roll_before_flee(res: Dictionary) -> void:
 	var head2: String = "  KIDNAP ROLL: Grabber d100 1 vs %.1f%% (flee %.1f + bonus %.1f) target Guard" % [
 		chance, flee, bonus]
 	TestFixtures.check(res, "a passed kidnap roll takes the turn",
-		passed and _has_line(hit, head2 + " -> passes") and st.kidnap_triggered
+		passed and hit.has(head2 + " -> passes") and st.kidnap_triggered
 		and st.kidnap_pending == grabber and st.kidnap_pending_target == guard,
 		"passed %s lines %s" % [passed, str(hit)])
 	TestFixtures.check(res, "the kidnap roll draws no flee check",
@@ -418,12 +386,12 @@ static func _case_force_team_flee(res: Dictionary) -> void:
 		"intent %s/%s forced %s/%s" % [grabber.flee_intent, ally.flee_intent,
 		FleeSystem.forced.has(grabber), FleeSystem.forced.has(ally)])
 	TestFixtures.check(res, "a Terrified immune ally runs without the state",
-		ConstStates.is_immune(ally, ConstStates.TERRIFIED)
+		StateEffects.is_immune(ally, ConstStates.TERRIFIED)
 		and not ConstStates.has_state(ally, ConstStates.TERRIFIED) and ally.flee_intent,
-		"immune %s state %s" % [ConstStates.is_immune(ally, ConstStates.TERRIFIED),
+		"immune %s state %s" % [StateEffects.is_immune(ally, ConstStates.TERRIFIED),
 		ConstStates.has_state(ally, ConstStates.TERRIFIED)])
 	TestFixtures.check(res, "the break off line counts the allies",
-		_has_line(lines, "  KIDNAP FLEE: Grabber and 1 allies break off"), str(lines))
+		lines.has("  KIDNAP FLEE: Grabber and 1 allies break off"), str(lines))
 
 
 static func _case_grapple_success(res: Dictionary) -> void:
@@ -434,8 +402,8 @@ static func _case_grapple_success(res: Dictionary) -> void:
 	TestFixtures.place(st, grabber, Vector2i(0, 10))
 	TestFixtures.place(st, mark, Vector2i(1, 10))
 	_pend(st, grabber, mark, 2)
-	_force_check(50, 2)
-	_force_check(99, 2)
+	TestFixtures.force_rolls(50, 2)
+	TestFixtures.force_rolls(99, 2)
 	var lines: Array[String] = []
 	KidnapSystem.run_turn(grabber, st, lines, 0)
 	TestFixtures.check(res, "a landed grapple registers the pair",
@@ -447,7 +415,7 @@ static func _case_grapple_success(res: Dictionary) -> void:
 		st.kidnap_pending == null and st.kidnap_pending_target == null and not st.kidnap_closed,
 		"pending %s closed %s" % [str(st.kidnap_pending), st.kidnap_closed])
 	TestFixtures.check(res, "the grapple line reads holds",
-		_has_line(lines, "  GRAPPLE: Grabber vs Mark -> holds")
+		lines.has("  GRAPPLE: Grabber vs Mark -> holds")
 		and CheckSystem.forced_rolls.is_empty(),
 		"dice left %d lines %s" % [CheckSystem.forced_rolls.size(), str(lines)])
 	CheckSystem.forced_rolls.clear()
@@ -465,12 +433,12 @@ static func _case_grapple_failure(res: Dictionary) -> void:
 	TestFixtures.place(st, mark, Vector2i(1, 10))
 	TestFixtures.place(st, second, Vector2i(0, 11))
 	_pend(st, clumsy, mark, 2, false)
-	_force_check(50, 4)
+	TestFixtures.force_rolls(50, 4)
 	var lines: Array[String] = []
 	KidnapSystem.run_turn(clumsy, st, lines, 0)
 	TestFixtures.check(res, "a failed grapple gives up and closes the encounter",
-		_has_line(lines, "  GRAPPLE: Clumsy vs Mark -> fails")
-		and _has_line(lines, "  KIDNAP GRAPPLE: Clumsy gives up on Mark (grapple failed)")
+		lines.has("  GRAPPLE: Clumsy vs Mark -> fails")
+		and lines.has("  KIDNAP GRAPPLE: Clumsy gives up on Mark (grapple failed)")
 		and st.kidnap_closed, "closed %s lines %s" % [st.kidnap_closed, str(lines)])
 	TestFixtures.check(res, "a failed grapple registers no pair",
 		st.kidnap_captor.is_empty() and st.kidnap_pending == null
@@ -498,7 +466,7 @@ static func _case_pending_give_up(res: Dictionary) -> void:
 	var gone: Array[String] = []
 	KidnapSystem.run_turn(grabber, st, gone, 0)
 	TestFixtures.check(res, "a target out of reach ends the attempt",
-		_has_line(gone, "  KIDNAP GRAPPLE: Grabber gives up on Mark (out of reach)")
+		gone.has("  KIDNAP GRAPPLE: Grabber gives up on Mark (out of reach)")
 		and st.kidnap_closed and st.kidnap_pending == null,
 		"closed %s lines %s" % [st.kidnap_closed, str(gone)])
 	_fresh()
@@ -621,7 +589,7 @@ static func _case_captor_death(res: Dictionary) -> void:
 	var released: String = "  %s is no longer grappled: %s is dead" % [
 		BattleState.colored_name(captive, st), BattleState.colored_name(captor, st)]
 	TestFixtures.check(res, "a dead source ends the grapple and the pair",
-		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and _has_line(lines, released)
+		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and lines.has(released)
 		and st.kidnap_captor.is_empty() and KidnapSystem.drag_size(captor) == 0,
 		"held %s pairs %d drag %d lines %s" % [
 		ConstStates.has_state(captive, ConstStates.GRAPPLED), st.kidnap_captor.size(),
@@ -641,8 +609,8 @@ static func _case_captor_death(res: Dictionary) -> void:
 	var freed: String = "  %s is no longer grappled: %s is dead" % [
 		BattleState.colored_name(mark, st2), BattleState.colored_name(doomed, st2)]
 	TestFixtures.check(res, "a captor killed by the death test lets its captive go",
-		doomed.is_dead and _has_line(death, "  %s dies!" % BattleState.colored_name(doomed, st2))
-		and _has_line(death, freed) and not ConstStates.has_state(mark, ConstStates.GRAPPLED)
+		doomed.is_dead and death.has("  %s dies!" % BattleState.colored_name(doomed, st2))
+		and death.has(freed) and not ConstStates.has_state(mark, ConstStates.GRAPPLED)
 		and st2.kidnap_captor.is_empty() and KidnapSystem.drag_size(doomed) == 0,
 		"dead %s pairs %d lines %s" % [doomed.is_dead, st2.kidnap_captor.size(), str(death)])
 
@@ -657,9 +625,9 @@ static func _case_escape(res: Dictionary) -> void:
 	var lines: Array[String] = []
 	FleeMover.bank(captor, st, lines)
 	TestFixtures.check(res, "banking the fifth pace writes the flee and kidnap lines",
-		_has_line(lines, "  FLEE TRACK: Captor +2 paces (5/5)")
-		and _has_line(lines, "FLED: Captor escapes the battle")
-		and _has_line(lines, "KIDNAPPED: Captive is carried off the field by Captor"),
+		lines.has("  FLEE TRACK: Captor +2 paces (5/5)")
+		and lines.has("FLED: Captor escapes the battle")
+		and lines.has("KIDNAPPED: Captive is carried off the field by Captor"),
 		str(lines))
 	TestFixtures.check(res, "both captor and captive leave the field",
 		st.escaped.has(captor) and st.kidnapped.has(captive) and captive.off_field
@@ -679,7 +647,7 @@ static func _case_escape(res: Dictionary) -> void:
 	var free_lines: Array[String] = []
 	FleeMover.bank(runner, free_st, free_lines)
 	TestFixtures.check(res, "a plain flee-er still banks toward fifteen",
-		_has_line(free_lines, "  FLEE TRACK: Runner +2 paces (5/15)")
+		free_lines.has("  FLEE TRACK: Runner +2 paces (5/15)")
 		and not runner.off_field and free_st.escaped.is_empty(),
 		"off_field %s escaped %d lines %s" % [runner.off_field, free_st.escaped.size(),
 		str(free_lines)])
@@ -726,8 +694,8 @@ static func _case_settle(res: Dictionary) -> void:
 		and not str(entry.get("stamp", "")).is_empty(),
 		"captives %d entry %s" % [captives.size(), str(entry)])
 	TestFixtures.check(res, "the settle writes the mark and taken lines",
-		_has_line(lines, "KIDNAP MARK: Taken (Bandit)")
-		and _has_line(lines, "KIDNAPPED: Taken taken by Bandit"), str(lines))
+		lines.has("KIDNAP MARK: Taken (Bandit)")
+		and lines.has("KIDNAPPED: Taken taken by Bandit"), str(lines))
 	MercPool.clear()
 
 
@@ -780,7 +748,7 @@ static func _case_respite_pair(res: Dictionary) -> void:
 	var pair: Array[MercenaryData] = RespiteKidnapResolver.best_pair(mark, crew)
 	TestFixtures.check(res, "the two best estimates make the pair",
 		pair.size() == 2 and pair[0] == alpha and pair[1] == bravo,
-		"pair %s" % str(_names(pair)))
+		"pair %s" % str(TestFixtures.merc_names(pair)))
 	TestFixtures.check(res, "the estimates fall in crew order",
 		KidnapSystem.grapple_estimate(alpha, mark, null)
 		> KidnapSystem.grapple_estimate(bravo, mark, null)
@@ -810,7 +778,7 @@ static func _case_respite_target(res: Dictionary) -> void:
 	var picked: MercenaryData = RespiteKidnapResolver._pick_target(pool, crew)
 	TestFixtures.check(res, "a Surprised immune merc is never targeted",
 		not pool.has(shielded) and pool.size() == 2,
-		"pool %s" % str(_names(pool)))
+		"pool %s" % str(TestFixtures.merc_names(pool)))
 	TestFixtures.check(res, "the lowest Break Free odds is targeted",
 		picked == weak and RespiteKidnapResolver.break_free_odds(weak, crew)
 		< RespiteKidnapResolver.break_free_odds(strong, crew),
@@ -822,12 +790,12 @@ static func _case_respite_target(res: Dictionary) -> void:
 	var iron_team: Array[MercenaryData] = [ironhide]
 	var iron_run: ContractRun = _run(iron_team)
 	var iron_pool: Array[MercenaryData] = RespiteKidnapResolver.target_pool(iron_run)
-	_force_check(50)
+	TestFixtures.force_rolls(50)
 	var lines: Array[String] = []
 	var broke: bool = RespiteKidnapResolver.break_free_roll(ironhide, crew, lines)
 	TestFixtures.check(res, "a Grappled immune merc stays in the pool and cannot be held",
 		iron_pool.has(ironhide) and broke and CheckSystem.forced_rolls.size() == 1
-		and _has_line(lines,
+		and lines.has(
 		"KIDNAP BREAK FREE: Ironhide cannot be held (immune to Grappled) -> breaks free"),
 		"pool %d dice left %d lines %s" % [iron_pool.size(), CheckSystem.forced_rolls.size(),
 		str(lines)])
@@ -843,23 +811,23 @@ static func _case_notice_worst(res: Dictionary) -> void:
 	var guard_a: MercenaryData = TestFixtures.fixed_merc("GuardA", {"base_success_chance": 100.0})
 	var guard_b: MercenaryData = TestFixtures.fixed_merc("GuardB", {"base_success_chance": 0.0, "dexterity": 1})
 	var pair: Array[MercenaryData] = [guard_a, guard_b]
-	_force_check(50, 6)
+	TestFixtures.force_rolls(50, 6)
 	var lines: Array[String] = []
 	var spotter: MercenaryData = RespiteKidnapResolver.notice_interrupt(contract_run, pair, lines)
 	TestFixtures.check(res, "the Notice check is opposed by the worst kidnapper",
 		spotter == watcher and CheckSystem.forced_rolls.is_empty()
-		and _has_line(lines, "KIDNAP NOTICE: Watcher 2 successes vs GuardB 0 -> spots them"),
+		and lines.has("KIDNAP NOTICE: Watcher 2 successes vs GuardB 0 -> spots them"),
 		"spotter %s dice left %d lines %s" % [spotter.merc_name if spotter != null else "null",
 		CheckSystem.forced_rolls.size(), str(lines)])
 	CheckSystem.forced_rolls.clear()
 	var even_b: MercenaryData = TestFixtures.fixed_merc("GuardB", {"base_success_chance": 100.0})
 	var even_pair: Array[MercenaryData] = [guard_a, even_b]
-	_force_check(50, 6)
+	TestFixtures.force_rolls(50, 6)
 	var tie_lines: Array[String] = []
 	var tied: MercenaryData = RespiteKidnapResolver.notice_interrupt(contract_run, even_pair, tie_lines)
 	TestFixtures.check(res, "a tie goes to the kidnappers",
 		tied == null and CheckSystem.forced_rolls.is_empty()
-		and _has_line(tie_lines, "KIDNAP NOTICE: Watcher 2 successes vs GuardA 2 -> misses them"),
+		and tie_lines.has("KIDNAP NOTICE: Watcher 2 successes vs GuardA 2 -> misses them"),
 		"spotter %s dice left %d lines %s" % [tied.merc_name if tied != null else "null",
 		CheckSystem.forced_rolls.size(), str(tie_lines)])
 	CheckSystem.forced_rolls.clear()
@@ -869,14 +837,14 @@ static func _case_notice_worst(res: Dictionary) -> void:
 	var lucky_run: ContractRun = _run(lucky_team)
 	var was_banking: bool = CriticalSuccessSystem.banking
 	CriticalSuccessSystem.banking = true
-	_force_check(50, 5)
+	TestFixtures.force_rolls(50, 5)
 	var crit_lines: Array[String] = []
 	var crit_spotter: MercenaryData = RespiteKidnapResolver.notice_interrupt(lucky_run,
 		even_pair, crit_lines)
 	CriticalSuccessSystem.banking = was_banking
 	TestFixtures.check(res, "a lone critical wins the Notice",
 		crit_spotter == lucky and CheckSystem.forced_rolls.is_empty()
-		and _has_line(crit_lines, "KIDNAP NOTICE: Watcher 1 successes vs GuardA 2 -> spots them"),
+		and crit_lines.has("KIDNAP NOTICE: Watcher 1 successes vs GuardA 2 -> spots them"),
 		"spotter %s dice left %d lines %s" % [
 		crit_spotter.merc_name if crit_spotter != null else "null",
 		CheckSystem.forced_rolls.size(), str(crit_lines)])
@@ -889,41 +857,41 @@ static func _case_break_free_combined(res: Dictionary) -> void:
 	var bo: MercenaryData = TestFixtures.fixed_merc("Bo", {"base_success_chance": 100.0, "vigor": 1})
 	var pair: Array[MercenaryData] = [ann, bo]
 	var held: MercenaryData = TestFixtures.fixed_merc("Held", {"base_success_chance": 100.0})
-	_force_check(50, 4)
+	TestFixtures.force_rolls(50, 4)
 	var tie_lines: Array[String] = []
 	var tied: bool = RespiteKidnapResolver.break_free_roll(held, pair, tie_lines)
 	TestFixtures.check(res, "an equal total loses the Break Free",
 		not tied and CheckSystem.forced_rolls.is_empty()
-		and _has_line(tie_lines, "KIDNAP BREAK FREE: Held 2 successes vs 2 combined -> is taken"),
+		and tie_lines.has("KIDNAP BREAK FREE: Held 2 successes vs 2 combined -> is taken"),
 		"free %s dice left %d lines %s" % [tied, CheckSystem.forced_rolls.size(), str(tie_lines)])
 	CheckSystem.forced_rolls.clear()
 	var freer: MercenaryData = TestFixtures.fixed_merc("Freer", {"base_success_chance": 100.0, "vigor": 3})
-	_force_check(50, 5)
+	TestFixtures.force_rolls(50, 5)
 	var win_lines: Array[String] = []
 	var won: bool = RespiteKidnapResolver.break_free_roll(freer, pair, win_lines)
 	TestFixtures.check(res, "exceeding the combined total wins the Break Free",
 		won and CheckSystem.forced_rolls.is_empty()
-		and _has_line(win_lines, "KIDNAP BREAK FREE: Freer 3 successes vs 2 combined -> breaks free"),
+		and win_lines.has("KIDNAP BREAK FREE: Freer 3 successes vs 2 combined -> breaks free"),
 		"free %s dice left %d lines %s" % [won, CheckSystem.forced_rolls.size(), str(win_lines)])
 	CheckSystem.forced_rolls.clear()
 	var penned: MercenaryData = TestFixtures.fixed_merc("Penned", {"base_success_chance": 100.0, "vigor": 1})
-	_force_check(95, 3)
+	TestFixtures.force_rolls(95, 3)
 	var pen_lines: Array[String] = []
 	var penned_free: bool = RespiteKidnapResolver.break_free_roll(penned, pair, pen_lines)
 	TestFixtures.check(res, "two holds beat a single die",
 		not penned_free and CheckSystem.forced_rolls.is_empty()
-		and _has_line(pen_lines, "KIDNAP BREAK FREE: Penned 1 successes vs 2 combined -> is taken"),
+		and pen_lines.has("KIDNAP BREAK FREE: Penned 1 successes vs 2 combined -> is taken"),
 		"free %s dice left %d lines %s" % [penned_free, CheckSystem.forced_rolls.size(),
 		str(pen_lines)])
 	CheckSystem.forced_rolls.clear()
 	var loner: MercenaryData = TestFixtures.fixed_merc("Loner", {"base_success_chance": 100.0, "vigor": 1})
 	var empty_pair: Array[MercenaryData] = []
-	_force_check(95)
+	TestFixtures.force_rolls(95)
 	var lone_lines: Array[String] = []
 	var lone_free: bool = RespiteKidnapResolver.break_free_roll(loner, empty_pair, lone_lines)
 	TestFixtures.check(res, "no kidnapper leaves nothing to beat",
 		lone_free and CheckSystem.forced_rolls.is_empty()
-		and _has_line(lone_lines,
+		and lone_lines.has(
 		"KIDNAP BREAK FREE: Loner 1 successes vs 0 combined -> breaks free"),
 		"free %s dice left %d lines %s" % [lone_free, CheckSystem.forced_rolls.size(),
 		str(lone_lines)])
@@ -946,13 +914,13 @@ static func _case_break_free_contested(res: Dictionary) -> void:
 	TestFixtures.place(st, captor, Vector2i(5, 6))
 	_grapple(captive, captor)
 	captive.current_ap = 2
-	_force_check(50, 3)
+	TestFixtures.force_rolls(50, 3)
 	var won: Array[String] = SpecialActionSystem.execute({"action_name": "break_free"}, captive, st,
 		{"enhancements": 0})
 	var win_line: String = "  BREAK FREE: %s 2 successes vs %s 1 -> breaks free" % [
 		BattleState.colored_name(captive, st), BattleState.colored_name(captor, st)]
 	TestFixtures.check(res, "the grappler contests the roll and loses it",
-		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and _has_line(won, win_line)
+		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and won.has(win_line)
 		and CheckSystem.forced_rolls.is_empty(),
 		"held %s dice left %d lines %s" % [
 		ConstStates.has_state(captive, ConstStates.GRAPPLED), CheckSystem.forced_rolls.size(),
@@ -961,14 +929,14 @@ static func _case_break_free_contested(res: Dictionary) -> void:
 	_grapple(captive, captor)
 	captor.stats["vigor"] = 2
 	captive.current_ap = 2
-	_force_check(50, 4)
+	TestFixtures.force_rolls(50, 4)
 	var tied: Array[String] = SpecialActionSystem.execute({"action_name": "break_free"}, captive, st,
 		{"enhancements": 0})
 	var tie_line: String = "  BREAK FREE: %s 2 successes vs %s 2 -> stays held" % [
 		BattleState.colored_name(captive, st), BattleState.colored_name(captor, st)]
 	TestFixtures.check(res, "an equal contest keeps the hold",
-		ConstStates.has_state(captive, ConstStates.GRAPPLED) and _has_line(tied, tie_line)
-		and _has_line(tied, "  %s fails to break free!" % BattleState.colored_name(captive, st))
+		ConstStates.has_state(captive, ConstStates.GRAPPLED) and tied.has(tie_line)
+		and tied.has("  %s fails to break free!" % BattleState.colored_name(captive, st))
 		and CheckSystem.forced_rolls.is_empty(),
 		"held %s dice left %d lines %s" % [
 		ConstStates.has_state(captive, ConstStates.GRAPPLED), CheckSystem.forced_rolls.size(),
@@ -979,13 +947,13 @@ static func _case_break_free_contested(res: Dictionary) -> void:
 	captive.stats["base_success_chance"] = 50.0
 	_grapple(captive, captor)
 	captive.current_ap = 2
-	_force_check(60, 2)
+	TestFixtures.force_rolls(60, 2)
 	var resisted: Array[String] = SpecialActionSystem.execute({"action_name": "break_free"}, captive,
 		st, {"enhancements": 0})
 	var resist_line: String = "  BREAK FREE: %s Resist 2 successes vs trial 2 -> breaks free" % \
 		BattleState.colored_name(captive, st)
 	TestFixtures.check(res, "a dead grappler leaves the state Resist to beat",
-		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and _has_line(resisted, resist_line)
+		not ConstStates.has_state(captive, ConstStates.GRAPPLED) and resisted.has(resist_line)
 		and CheckSystem.forced_rolls.is_empty(),
 		"held %s dice left %d lines %s" % [
 		ConstStates.has_state(captive, ConstStates.GRAPPLED), CheckSystem.forced_rolls.size(),
@@ -995,13 +963,13 @@ static func _case_break_free_contested(res: Dictionary) -> void:
 	ghost.is_dead = true
 	_grapple(captive, ghost)
 	captive.current_ap = 2
-	_force_check(70, 4)
+	TestFixtures.force_rolls(70, 4)
 	var kept: Array[String] = SpecialActionSystem.execute({"action_name": "break_free"}, captive, st,
 		{"enhancements": 0})
 	var kept_line: String = "  BREAK FREE: %s Resist 0 successes vs trial 2 -> stays held" % \
 		BattleState.colored_name(captive, st)
 	TestFixtures.check(res, "a failed Resist keeps an uncontested hold",
-		ConstStates.has_state(captive, ConstStates.GRAPPLED) and _has_line(kept, kept_line)
+		ConstStates.has_state(captive, ConstStates.GRAPPLED) and kept.has(kept_line)
 		and CheckSystem.forced_rolls.is_empty(),
 		"held %s dice left %d lines %s" % [
 		ConstStates.has_state(captive, ConstStates.GRAPPLED), CheckSystem.forced_rolls.size(),
@@ -1018,13 +986,12 @@ static func _case_respite_to_battle(res: Dictionary) -> void:
 	var contract_run: ContractRun = _run(team)
 	var surprised: Array[MercenaryData] = []
 	for merc: MercenaryData in contract_run.living_team():
-		if not ConstStates.is_immune(merc, ConstStates.SURPRISED):
+		if not StateEffects.is_immune(merc, ConstStates.SURPRISED):
 			surprised.append(merc)
 	TestFixtures.check(res, "only the non immune mercs are caught out",
-		surprised.size() == 1 and surprised[0] == plain, "surprised %s" % str(_names(surprised)))
+		surprised.size() == 1 and surprised[0] == plain, "surprised %s" % str(TestFixtures.merc_names(surprised)))
 	var one: MercenaryData = TestFixtures.fixed_merc("Kidnapper One", {"base_success_chance": 100.0})
 	var two: MercenaryData = TestFixtures.fixed_merc("Kidnapper Two", {"base_success_chance": 100.0})
-	var crew: Array[MercenaryData] = [one, two]
 	var empty_b: Array[MercenaryData] = []
 	var st: BattleState = TestFixtures.battle_state(team, empty_b)
 	TestFixtures.place(st, plain, Vector2i(10, 10))
@@ -1040,8 +1007,8 @@ static func _case_respite_to_battle(res: Dictionary) -> void:
 		"engine:kidnap", rm)
 	var on_watcher: bool = StateCascade.apply_state(watcher, ConstStates.SURPRISED, null, "",
 		"engine:kidnap", rm)
-	TestFixtures.check(res, "a Notice or Break Free win opens a battle with the full crew",
-		crew.size() == 2 and on_plain and not on_watcher
+	TestFixtures.check(res, "the kidnap surprise lands on the plain merc and not on the immune one",
+		on_plain and not on_watcher
 		and ConstStates.has_state(plain, ConstStates.SURPRISED)
 		and not ConstStates.has_state(watcher, ConstStates.SURPRISED),
 		"plain %s watcher %s" % [on_plain, on_watcher])
@@ -1058,7 +1025,7 @@ static func _case_respite_capture(res: Dictionary) -> void:
 	var kept: MercenaryData = TestFixtures.fixed_merc("Kept")
 	var team: Array[MercenaryData] = [held, kept]
 	var contract_run: ContractRun = _run(team)
-	_force_check(50, 4)
+	TestFixtures.force_rolls(50, 4)
 	var roll_lines: Array[String] = []
 	var broke: bool = RespiteKidnapResolver.break_free_roll(held, pair, roll_lines)
 	var pair_names: String = " and ".join(contract_run.merc_names(pair))
@@ -1066,8 +1033,8 @@ static func _case_respite_capture(res: Dictionary) -> void:
 	var captives: Array[Dictionary] = MercPool.captives()
 	TestFixtures.check(res, "a failed Break Free captures with no battle",
 		not broke and pair_names == "Ann and Bo"
-		and _has_line(lines, "KIDNAP MARK: Held (Ann and Bo)")
-		and _has_line(lines, "KIDNAPPED: Held taken by Ann and Bo"),
+		and lines.has("KIDNAP MARK: Held (Ann and Bo)")
+		and lines.has("KIDNAPPED: Held taken by Ann and Bo"),
 		"free %s names '%s' lines %s" % [broke, pair_names, str(lines)])
 	var marks: Array = contract_run.merc_marks.get(held, [])
 	TestFixtures.check(res, "the captured merc is marked, stored and out of the party",
@@ -1095,7 +1062,7 @@ static func _case_respite_no_mark(res: Dictionary) -> void:
 		"pool %d notes %s taken %d team %d" % [pool.size(), str(notes), taken.size(),
 		contract_run.team.size()])
 	TestFixtures.check(res, "the crew leaving is written to the run log",
-		_has_line(contract_run.log_lines, "RESPITE KIDNAP: no mark among 1 resting mercs, 3 bandits leave"),
+		contract_run.log_lines.has("RESPITE KIDNAP: no mark among 1 resting mercs, 3 bandits leave"),
 		str(contract_run.log_lines))
 
 
@@ -1124,7 +1091,7 @@ static func _case_held_weapon_grapple(res: Dictionary) -> void:
 	TestFixtures.place(st, whip, Vector2i(0, 10))
 	TestFixtures.place(st, mark, Vector2i(1, 10))
 	TestFixtures.place(st, other, Vector2i(0, 11))
-	_force_check(99, 2)
+	TestFixtures.force_rolls(99, 2)
 	StateInfliction.inflict_default(mark, ConstStates.GRAPPLED, whip, st)
 	TestFixtures.check(res, "a weapon perk grapple registers no pair on its own",
 		ConstStates.has_state(mark, ConstStates.GRAPPLED)
@@ -1146,12 +1113,12 @@ static func _case_held_weapon_grapple(res: Dictionary) -> void:
 	var passed: bool = KidnapSystem.start_of_turn(whip, st, lines)
 	TestFixtures.check(res, "a passed roll registers the held pair at once",
 		passed and st.kidnap_captor.get(whip) == mark and KidnapSystem.drag_size(whip) == 1
-		and KidnapSystem.kidnaps_total == 1 and _has_prefix(lines, "  KIDNAP ROLL: Whip"),
+		and KidnapSystem.kidnaps_total == 1 and TestFixtures.count_lines(lines, "  KIDNAP ROLL: Whip", true) > 0,
 		"passed %s captive %s drag %d" % [passed, str(st.kidnap_captor.get(whip)),
 		KidnapSystem.drag_size(whip)])
 	var turn: Array[String] = []
 	KidnapSystem.run_turn(whip, st, turn, 0)
 	TestFixtures.check(res, "the holder takes the Kidnap Flee turn instead of a fresh grapple",
-		_has_line(turn, "  KIDNAP FLEE: Whip carries Mark toward the edge (0/5 paces)")
-		and not _has_prefix(turn, "  GRAPPLE:"), str(turn))
+		turn.has("  KIDNAP FLEE: Whip carries Mark toward the edge (0/5 paces)")
+		and TestFixtures.count_lines(turn, "  GRAPPLE:", true) == 0, str(turn))
 	CheckSystem.forced_rolls.clear()

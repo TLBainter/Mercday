@@ -31,7 +31,7 @@ static func _holds(img: Image, ink: Color) -> bool:
 	for y: int in img.get_height():
 		for x: int in img.get_width():
 			var px: Color = img.get_pixel(x, y)
-			if px.a > 0.0 and GuiIconTests.same_rgb(px, ink):
+			if px.a > 0.0 and TestFixtures.same_rgb(px, ink):
 				return true
 	return false
 
@@ -62,7 +62,7 @@ static func _case_sheet(res: Dictionary) -> void:
 		var blue_img: Image = CursorSheet.blue(id).get_image()
 		if orange_img.get_size() != CursorSheet.size(id) or blue_img.get_size() != CursorSheet.size(id):
 			sizes.append(id)
-		elif GuiIconTests.count_pixels(orange_img,
+		elif TestFixtures.count_pixels(orange_img,
 				func(x: int, y: int, px: Color) -> bool: return (px.a > 0.0) != (blue_img.get_pixel(x, y).a > 0.0)) > 0:
 			masks.append(id)
 	TestFixtures.check(res, "every orange and blue rect sits inside the atlas", outside.is_empty(),

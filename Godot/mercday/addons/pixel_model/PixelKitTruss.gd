@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitTruss extends RefCounted
 
-#Truss panels and piers of one rail span (MC:1099-1107), plus the box and shade helpers PixelKitRail shares.
+#Truss panels and piers of one rail span, plus the box and shade helpers PixelKitRail shares.
 
 const OFF: float = 5.05
 const TRUSS_H: float = 14.6
@@ -15,7 +15,9 @@ const R_MID: Rect2i = Rect2i(93, 0, 12, 7)
 const TEXEL_PX: float = 1.2
 
 
-static func add_span(b: PixelMeshBuilder, span: Dictionary, line: Dictionary) -> void:
+#clip = (c0, c1) in line sample units: the panels keep the whole-span layout and UVs; only the part inside is emitted.
+#A pier goes to the clip holding its s (c0 <= s < c1, or s <= c1 at the span end).
+static func add_span(b: PixelMeshBuilder, span: Dictionary, line: Dictionary, clip: Vector2) -> void:
 	var pts: PackedFloat32Array = PackedFloat32Array(line["pts"])
 	var ys: PackedFloat32Array = PackedFloat32Array(line["y"])
 	var a0: float = float(span["i0"])
@@ -23,12 +25,15 @@ static func add_span(b: PixelMeshBuilder, span: Dictionary, line: Dictionary) ->
 	var nm: int = int(span["n_mid"])
 	var ew: float = R_END.size.x * TEXEL_PX if nm > 0 else float(span["len"]) / 2.0
 	var mw: float = (float(span["len"]) - 2.0 * R_END.size.x * TEXEL_PX) / float(nm) if nm > 0 else 0.0
-	_panel(b, pts, ys, a0, a0 + ew, R_END, false)
+	_panel(b, pts, ys, a0, a0 + ew, R_END, false, clip)
 	for k: int in nm:
-		_panel(b, pts, ys, a0 + ew + k * mw, a0 + ew + (k + 1) * mw, R_MID, false)
-	_panel(b, pts, ys, a1 - ew, a1, R_END, true)
+		_panel(b, pts, ys, a0 + ew + k * mw, a0 + ew + (k + 1) * mw, R_MID, false, clip)
+	_panel(b, pts, ys, a1 - ew, a1, R_END, true, clip)
 	for pr: Dictionary in span["piers"]:
-		var f: Vector4 = frame_at(pts, float(pr["s"]))
+		var s: float = float(pr["s"])
+		if s < clip.x or s > clip.y or (s == clip.y and clip.y < a1):
+			continue
+		var f: Vector4 = frame_at(pts, s)
 		box(b, float(pr["x"]), float(pr["z"]), Vector2(f.w, -f.z), PIER_HALF_ALONG, Vector2(f.z, f.w), PIER_HALF_ACROSS,
 			float(pr["bottom"]), float(pr["top"]), PIER, PIER)
 
@@ -100,14 +105,16 @@ static func _at(pts: PackedFloat32Array, ys: PackedFloat32Array, a: float, acros
 
 
 static func _panel(b: PixelMeshBuilder, pts: PackedFloat32Array, ys: PackedFloat32Array, a0: float, a1: float, r: Rect2i,
-		mirror: bool) -> void:
-	if a1 - a0 < 0.05:
+		mirror: bool, clip: Vector2) -> void:
+	var s0: float = maxf(a0, clip.x)
+	var s1: float = minf(a1, clip.y)
+	if a1 - a0 < 0.05 or s1 <= s0:
 		return
-	var st: PackedFloat32Array = PackedFloat32Array([a0])
-	for k: int in range(floori(a0) + 1, ceili(a1)):
-		if k > a0 and k < a1:
+	var st: PackedFloat32Array = PackedFloat32Array([s0])
+	for k: int in range(floori(s0) + 1, ceili(s1)):
+		if k > s0 and k < s1:
 			st.append(float(k))
-	st.append(a1)
+	st.append(s1)
 	var w: float = float(r.size.x)
 	for sg: int in [-1, 1]:
 		for q: int in st.size() - 1:

@@ -1,19 +1,17 @@
 class_name StatCard extends PanelContainer
 
 #One of the three small fact boxes under the posting header: a caption, a value and a note.
-#The accent colour rides on the value for the Urgency card; the accent bar stays hidden.
+#An accented card shows its accent colour on the value.
 
 const VALUE_FONT: String = "res://Resources/GUI/Theme/Fonts/PixelifyRegular.tres"
 const ACCENT_FONT: String = "res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres"
 const VALUE_SIZE: int = 15
 const ACCENT_SIZE: int = 14
 const VALUE_COLOR: Color = GuiColors.CREAM
-const ACCENT_CAPTION: String = "Urgency"
 
 #When true the note rides to the right of the value instead of stacking under it.
 @export var note_inline: bool = false
 
-@onready var accent_bar: ColorRect = $Row/Accent
 @onready var caption_label: Label = $Row/Text/Caption
 @onready var value_label: Label = $Row/Text/ValueRow/Value
 @onready var note_inline_label: Label = $Row/Text/ValueRow/NoteInline
@@ -23,6 +21,7 @@ var caption: String = ""
 var value: String = ""
 var note: String = ""
 var accent: Color = GuiColors.ORANGE
+var accented: bool = false
 
 
 func _ready() -> void:
@@ -30,15 +29,16 @@ func _ready() -> void:
 
 
 func set_card(new_caption: String, new_value: String, new_note: String,
-		new_accent: Color = GuiColors.ORANGE) -> void:
+		new_accent: Color = GuiColors.ORANGE, new_accented: bool = false) -> void:
 	caption = new_caption
 	value = new_value
 	note = new_note
 	accent = new_accent
+	accented = new_accented
 	_refresh()
 
 
-#The value face, size and colour; the Urgency card calls it with the accent font and colour.
+#The value face, size and colour; an accented card calls it with the accent font and colour.
 func set_value_style(font: Font, size_px: int, color: Color) -> void:
 	if not is_node_ready():
 		return
@@ -58,7 +58,7 @@ func _refresh() -> void:
 		return
 	caption_label.text = caption.to_upper()
 	value_label.text = value
-	if caption == ACCENT_CAPTION:
+	if accented:
 		set_value_style(load(ACCENT_FONT) as Font, ACCENT_SIZE, accent)
 	else:
 		set_value_style(load(VALUE_FONT) as Font, VALUE_SIZE, VALUE_COLOR)
@@ -79,8 +79,6 @@ func _refresh() -> void:
 		note_inline_label.visible = false
 		note_label.text = note
 		note_label.visible = note != ""
-	accent_bar.color = accent
-	accent_bar.visible = false
 
 
 #Hours as a compact span: under a day stays in hours, longer reads as days and hours.

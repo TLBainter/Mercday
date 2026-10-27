@@ -141,8 +141,6 @@ static func jump_row_blocked(dest: Array) -> bool:
 	var door: Dictionary = dest[2] as Dictionary
 	if not door.is_empty() and not OpenCloseState.is_open(door):
 		return true
-	if dest.size() < 4:
-		return false
 	for obs: Dictionary in (dest[3] as Array):
 		if not OpenCloseState.is_open(obs):
 			return true
@@ -150,7 +148,7 @@ static func jump_row_blocked(dest: Array) -> bool:
 
 
 #Size independent landing table of `cell`, built once at the widest range asked for so far:
-#[landing, paces, door obstacle or {}, crossed doors, chebyshev distance] rows.
+#[landing, paces, door obstacle or {}, crossed doors] rows.
 static func _jump_geom(field: BattlefieldArea, cell: Vector3i, jump_range: int) -> Array:
 	if field.jump_geom.has(cell):
 		var entry: Array = field.jump_geom[cell]
@@ -176,7 +174,7 @@ static func _jump_geom(field: BattlefieldArea, cell: Vector3i, jump_range: int) 
 			var door: Dictionary = {}
 			if kind == JUMP_DEST_DOOR:
 				door = field.get_obs(Vector2i(jcell.x, jcell.y), jcell.z)
-			rows.append([jcell, cdist + h_cost, door, leap_doors(field, cell, jcell), cdist])
+			rows.append([jcell, cdist + h_cost, door, leap_doors(field, cell, jcell)])
 	field.jump_geom[cell] = [jump_range, rows]
 	return rows
 
@@ -195,8 +193,6 @@ static func jump_dests(field: BattlefieldArea, cell: Vector3i, jump_range: int, 
 		return hit
 	var out: Array = []
 	for g: Array in _jump_geom(field, cell, jump_range):
-		if (g[4] as int) > jump_range:
-			continue
 		if (g[1] as int) > jump_range:
 			continue
 		if PathCost.under_stair_blocked(g[0] as Vector3i, field, merc_size):
@@ -210,12 +206,12 @@ static func jump_dests(field: BattlefieldArea, cell: Vector3i, jump_range: int, 
 #stat and on every map without roofs. Geometry only, like jump_dests; the caller tests occupancy.
 #Cached on the field per [size, jump range, fall tolerance] until path_version is bumped.
 static func roof_jumps(cell: Vector3i, field: BattlefieldArea, merc_size: int) -> Array:
-	if PathCost.jump_roofs <= 0 or field == null or field.roof_cells.is_empty():
+	if MoverRouting.jump_roofs <= 0 or field == null or field.roof_cells.is_empty():
 		return []
 	var cell2 := Vector2i(cell.x, cell.y)
 	if not field.is_roof_footing(cell2, cell.z):
 		return []
-	var key: Array = [merc_size, PathCost.jump_roofs, PathCost.jump_fall]
+	var key: Array = [merc_size, MoverRouting.jump_roofs, MoverRouting.jump_fall]
 	if not field.roof_jump_cache.has(key):
 		field.roof_jump_cache[key] = {}
 	var by_cell: Dictionary = field.roof_jump_cache[key]
@@ -224,10 +220,10 @@ static func roof_jumps(cell: Vector3i, field: BattlefieldArea, merc_size: int) -
 		return hit
 	var rows: Array = []
 	var from_e: float = field.cell_base_elevation(cell2, cell.z)
-	for dx: int in range(-PathCost.jump_roofs, PathCost.jump_roofs + 1):
-		for dy: int in range(-PathCost.jump_roofs, PathCost.jump_roofs + 1):
+	for dx: int in range(-MoverRouting.jump_roofs, MoverRouting.jump_roofs + 1):
+		for dy: int in range(-MoverRouting.jump_roofs, MoverRouting.jump_roofs + 1):
 			var cdist := maxi(abs(dx), abs(dy))
-			if cdist == 0 or cdist > PathCost.jump_roofs:
+			if cdist == 0 or cdist > MoverRouting.jump_roofs:
 				continue
 			var land2 := Vector2i(cell2.x + dx, cell2.y + dy)
 			if not field.in_bounds_xy(land2.x, land2.y):
@@ -245,7 +241,7 @@ static func roof_jumps(cell: Vector3i, field: BattlefieldArea, merc_size: int) -
 				continue
 			var land_e: float = field.cell_base_elevation(land2, lz)
 			var rise: int = int(ceil(maxf(0.0, land_e - from_e)))
-			if cdist + rise > PathCost.jump_roofs:
+			if cdist + rise > MoverRouting.jump_roofs:
 				continue
 			if leap_wall_blocked(field, cell, Vector3i(land2.x, land2.y, cell.z)):
 				continue
@@ -254,7 +250,7 @@ static func roof_jumps(cell: Vector3i, field: BattlefieldArea, merc_size: int) -
 			var cost: int = cdist + rise
 			var drop: float = from_e - land_e
 			if drop >= 1.0:
-				var fall: int = PathCost.fall_cost(int(floor(drop)), PathCost.jump_fall)
+				var fall: int = PathCost.fall_cost(int(floor(drop)), MoverRouting.jump_fall)
 				if fall < 0:
 					continue
 				cost += fall
@@ -266,7 +262,7 @@ static func roof_jumps(cell: Vector3i, field: BattlefieldArea, merc_size: int) -
 #The roof leap this mover takes over the pair instead of walking it: {} for none, else {to, paces}.
 static func roof_jump_step(from: Vector3i, to: Vector3i, field: BattlefieldArea, is_flying: bool,
 		merc_size: int) -> Dictionary:
-	if is_flying or from.z == to.z or PathCost.jump_roofs <= 0 or field.roof_cells.is_empty():
+	if is_flying or from.z == to.z or MoverRouting.jump_roofs <= 0 or field.roof_cells.is_empty():
 		return {}
 	for row: Array in roof_jumps(from, field, merc_size):
 		if (row[0] as Vector3i) == to:

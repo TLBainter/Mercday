@@ -3,38 +3,53 @@ class_name SettlementLots
 extends RefCounted
 
 const K: float = MapConst.TEXEL_K
-const GAP: float = 16.0
-const DIRS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
-#Land depth Dl and water length Lp in kit units (ME:335-343); settlement-sites.json does not carry them.
+const GAP: float = SettlementStreets.GAP
+const DIRS: Array[Vector2i] = SettlementStreets.DIRS
+#Land depth Dl and water length Lp in kit units; settlement-sites.json does not carry them.
 const DOCK_DL_LP: Dictionary = {"dock": Vector2(5, 9), "harbor": Vector2(7, 6), "shipyard": Vector2(6, 8)}
+const DOCK_JOIN_PX := SettlementStation.FORCE_PX
 
 #MS build() locals shared by docks, lots, infill, gap fill, pack and gates of one build.
 static var state: Dictionary = {}
 
 static func docks(g: SettlementGrid, site: Dictionary, tier: Dictionary, field: Dictionary, sr: Dictionary,
 		ss: Dictionary, r: MapRng) -> Array[Dictionary]:
-	begin(g, site, tier, field, sr, ss, r, true); state["stage"] = "docks"
-	var out: Array[Dictionary] = []; var dstreets: Array[Dictionary] = []
-	field["dock_streets"] = dstreets; var dk: Dictionary = sr.get("DOCKS", {})
-	var o0: Vector2 = Vector2(state["ox"], state["oz"]); var rr: float = float(tier.get("radius", 46)) * 1.15
-	var rw: int = SettlementGrid.RW; var tip: int = int(MapRng.jround(float(dk.get("open", 44)) / 4.0))
-	var sd: int = int(MapRng.jround(float(dk.get("side", 12)) / 2.0)); var cand: Array[PackedFloat64Array] = []
+	begin(g, site, tier, field, sr, ss, r, true)
+	state["stage"] = "docks"
+	var out: Array[Dictionary] = []
+	var dstreets: Array[Dictionary] = []
+	var ddoors: Array[Dictionary] = []
+	field["dock_streets"] = dstreets
+	field["dock_doors"] = ddoors
+	var dk: Dictionary = sr.get("DOCKS", {})
+	var o0: Vector2 = Vector2(state["ox"], state["oz"])
+	var rr: float = float(tier.get("radius", 46)) * 1.15
+	var rw: int = SettlementGrid.RW
+	var tip: int = int(MapRng.jround(float(dk.get("open", 44)) / 4.0))
+	var sd: int = int(MapRng.jround(float(dk.get("side", 12)) / 2.0))
+	var cand: Array[PackedFloat64Array] = []
+	var nat: int = int(state["nat"])
 	for cz: int in range(maxi(1, int(o0.y - rr) >> 1), mini(SettlementGrid.RH - 2, int(o0.y + rr) >> 1) + 1):
 		for cx: int in range(maxi(1, int(o0.x - rr) >> 1), mini(rw - 2, int(o0.x + rr) >> 1) + 1):
-			var j: int = cz * rw + cx; var p: Vector2 = Vector2(cx * 2 + 1, cz * 2 + 1)
-			if int(state["nat"]) == 0 or not land(g, j) or g.occ[j] == 1 or p.distance_to(o0) > reach(p.x, p.y) * 1.15 \
+			var j: int = cz * rw + cx
+			var p: Vector2 = Vector2(cx * 2 + 1, cz * 2 + 1)
+			if nat == 0 or not SettlementStreets.land(g, j, nat) or g.occ[j] == 1 or p.distance_to(o0) > reach(p.x, p.y) * 1.15 \
 					or not fair_rect(p.x, p.y, p.x, p.y, GAP) or g.lvl[j] > SettlementGrid.LVL_MIN + int(dk.get("maxRise", 2)):
 				continue
 			for d: int in 4:
-				var o: int = DIRS[d].y * rw + DIRS[d].x; var lat: int = rw if DIRS[d].x != 0 else 1; var k: int = 0
-				while k < 40 and wet(g, j + o * (k + 1)): k += 1
+				var o: int = DIRS[d].y * rw + DIRS[d].x
+				var lat: int = rw if DIRS[d].x != 0 else 1
+				var k: int = 0
+				while k < 40 and wet(g, j + o * (k + 1)):
+					k += 1
 				if k > 0 and k * 2 >= int(dk.get("open", 44)) \
 						and wet(g, j + o * tip + lat * sd) and wet(g, j + o * tip - lat * sd):
 					cand.append(PackedFloat64Array([cx, cz, d,
 						p.distance_to(o0) + (g.lvl[j] - SettlementGrid.LVL_MIN) * 40, cand.size()]))
 	cand.sort_custom(func(a: PackedFloat64Array, b: PackedFloat64Array) -> bool:
 		return a[3] < b[3] or (a[3] == b[3] and a[4] < b[4]))
-	var style: StringName = state["style"]; var ds: Dictionary = (dk.get("kits", {}) as Dictionary).duplicate()
+	var style: StringName = state["style"]
+	var ds: Dictionary = (dk.get("kits", {}) as Dictionary).duplicate()
 	ds.merge((dk.get("styles", {}) as Dictionary).get(String(style), {}), true)
 	var want: int = int(SettlementStation.overrides(site).get("docks", 0))
 	if want <= 0:
@@ -42,42 +57,74 @@ static func docks(g: SettlementGrid, site: Dictionary, tier: Dictionary, field: 
 		want = mini(mx, maxi(1, int(MapRng.jround(float(state["target"]) / float(dk.get("per", 10))))))
 	var list: Array[String] = []
 	for k: Variant in (dk.get("capital", []) if String(site.get("kind", "")) == "capital" else []):
-		if float(ds.get(k, 0)) > 0.0: list.append(String(k))
-	var ks: Array[String] = []; var ws: PackedFloat64Array = []
+		if float(ds.get(k, 0)) > 0.0:
+			list.append(String(k))
+	var ks: Array[String] = []
+	var ws: PackedFloat64Array = []
 	for k: Variant in ds:
 		if float(ds[k]) > 0.0:
-			ks.append(String(k)); ws.append(float(ds[k]))
-	while not cand.is_empty() and list.size() < want and not ks.is_empty(): list.append(SettlementPack.wpick(ks, ws, r))
+			ks.append(String(k))
+			ws.append(float(ds[k]))
+	while not cand.is_empty() and list.size() < want and not ks.is_empty():
+		list.append(SettlementPack.wpick(ks, ws, r))
 	var done: Array[Vector2] = []
 	for id: String in list:
 		for ci: int in mini(cand.size(), 1500):
 			var c: Vector2 = Vector2(cand[ci][0], cand[ci][1]) * 2.0
-			if done.any(func(q: Vector2) -> bool: return q.distance_to(c) < float(dk.get("spacing", 34))): continue
-			var dir: String = "senw"[int(cand[ci][2])]; var wd: Vector2 = Vector2(kit_wd(ss, id + "_" + dir, style)) * K
+			if done.any(func(q: Vector2) -> bool: return q.distance_to(c) < float(dk.get("spacing", 34))):
+				continue
+			var dir: String = "senw"[int(cand[ci][2])]
+			var wd: Vector2 = Vector2(kit_wd(ss, id + "_" + dir, style)) * K
 			var variant: int = SettlementGenerator.kit_variant(r, id)
 			var dl: Vector2 = (DOCK_DL_LP.get(id, Vector2(5, 9)) as Vector2) * K
-			var x0: float = SettlementStation.ev(c.x + 1 - wd.x / 2.0)
-			var z0: float = SettlementStation.ev(c.y + 1 - wd.y / 2.0); var ld: PackedFloat64Array = []
-			var wr: PackedFloat64Array = []; var door: Vector2 = Vector2(x0 + wd.x / 2.0, z0 + wd.y / 2.0)
+			var x0: float = SettlementStreets.ev(c.x + 1 - wd.x / 2.0)
+			var z0: float = SettlementStreets.ev(c.y + 1 - wd.y / 2.0)
+			var ld: PackedFloat64Array = []
+			var wr: PackedFloat64Array = []
+			var door: Vector2 = Vector2(x0 + wd.x / 2.0, z0 + wd.y / 2.0)
 			if dir == "s" or dir == "n":
-				z0 = c.y + 2 - dl.x if dir == "s" else c.y - dl.y; var zs: float = z0 + (dl.x if dir == "s" else dl.y)
+				z0 = c.y + 2 - dl.x if dir == "s" else c.y - dl.y
+				var zs: float = z0 + (dl.x if dir == "s" else dl.y)
 				ld = [x0, z0, x0 + wd.x, zs] if dir == "s" else [x0, zs, x0 + wd.x, zs + dl.x]
 				wr = [x0, zs, x0 + wd.x, zs + dl.y] if dir == "s" else [x0, z0, x0 + wd.x, zs]
 				door.y = z0 - 2 if dir == "s" else zs + dl.x + 2
 			else:
-				x0 = c.x + 2 - dl.x if dir == "e" else c.x - dl.y; var xs: float = x0 + (dl.x if dir == "e" else dl.y)
+				x0 = c.x + 2 - dl.x if dir == "e" else c.x - dl.y
+				var xs: float = x0 + (dl.x if dir == "e" else dl.y)
 				ld = [x0, z0, xs, z0 + wd.y] if dir == "e" else [xs, z0, xs + dl.x, z0 + wd.y]
 				wr = [xs, z0, xs + dl.y, z0 + wd.y] if dir == "e" else [x0, z0, xs, z0 + wd.y]
 				door.x = x0 - 2 if dir == "e" else xs + dl.x + 2
-			if not fair_rect(ld[0], ld[1], ld[2], ld[3], GAP) or not SettlementStation.dock_scan(g, ld, true) \
-					or not SettlementStation.dock_scan(g, wr, false, float(dk.get("minWater", 0.7))):
+			if not fair_rect(ld[0], ld[1], ld[2], ld[3], GAP) or not dock_scan(g, ld, true) \
+					or not dock_scan(g, wr, false, float(dk.get("minWater", 0.7))):
 				continue
-			add(g, out, id, x0, z0, wd, "dock", dir, true, variant); done.append(c); var none: Array[Dictionary] = []
-			var cs: Dictionary = SettlementStreets.connect_street(g, Vector2i(SettlementStation.ev(door.x),
-				SettlementStation.ev(door.y)), none, 60, g.paint_code(style, &"street"))
-			if not cs.is_empty(): dstreets.append(cs)
+			add(g, out, id, x0, z0, wd, "dock", dir, true, variant)
+			done.append(c)
+			var dv: Vector2i = Vector2i(SettlementStreets.ev(door.x), SettlementStreets.ev(door.y))
+			var cs: Dictionary = SettlementStreets.connect_street(g, dv, 60, g.paint_code(style, &"street"))
+			if not cs.is_empty():
+				dstreets.append(cs)
+			else:
+				ddoors.append({"door": dv, "ld": ld, "ax": float(out.back()["x"]), "az": float(out.back()["z"])})
 			break
 	return out
+#Dock land part (shore: >= 75% own land, rest wet, <= 2 levels, low) or water part (wet fraction >= min_wet).
+static func dock_scan(g: SettlementGrid, q: PackedFloat64Array, shore: bool, min_wet: float = 0.0) -> bool:
+	var m: int = 1 if shore else 0; var n: int = 0; var hit: int = 0
+	var lo: int = 255; var hi: int = -1
+	for cz: int in range(floori(q[1] / 2.0) - m, ceili(q[3] / 2.0) + m):
+		for cx: int in range(floori(q[0] / 2.0) - m, ceili(q[2] / 2.0) + m):
+			var inner: bool = not shore or (cx >= floori(q[0] / 2.0) and cx < ceili(q[2] / 2.0) and cz >= floori(q[1] / 2.0)
+				and cz < ceili(q[3] / 2.0))
+			var j: int = g.idx(cx * 2, cz * 2); n += 1 if inner else 0
+			if j < 0 and inner and shore: return false
+			elif j < 0 or (not inner and g.occ[j] != 1): continue
+			elif g.occ[j] == 1 or (shore and g.occ[j] != 0): return false
+			elif shore and not SettlementStreets.land(g, j, int(state["nat"])) and not wet(g, j): return false
+			elif shore and SettlementStreets.land(g, j, int(state["nat"])):
+				hit += 1; lo = mini(lo, g.lvl[j]); hi = maxi(hi, g.lvl[j])
+			elif not shore and wet(g, j): hit += 1
+	if not shore: return n > 0 and float(hit) / float(n) >= min_wet
+	return n > 0 and float(hit) / float(n) >= 0.75 and hi - lo <= 1 and hi <= SettlementGrid.LVL_MIN + 2
 static func lots(g: SettlementGrid, site: Dictionary, tier: Dictionary, streets: Array[Dictionary],
 		field: Dictionary, sr: Dictionary, ss: Dictionary, r: MapRng) -> Array[Dictionary]:
 	if not _same(site, r) or state.get("stage", "") != "docks": begin(g, site, tier, field, sr, ss, r, true)
@@ -123,10 +170,6 @@ static func gates(g: SettlementGrid, site: Dictionary, streets: Array[Dictionary
 			if not seen.any(func(p: Vector2) -> bool: return p.distance_to(c) < 14.0):
 				seen.append(c); out.append(SettlementStation.bld(gk, x0, z0, wd, "gate", ax, false, variant))
 	return out
-static func choose(sr: Dictionary, style: StringName, zone: StringName, main: bool, counts: Dictionary,
-		r: MapRng) -> String:
-	var all: Dictionary = sr.get("STYLES", {})
-	return _pick(sr, all.get(String(style), all.get("buern", {})), zone, main, false, counts, r)
 static func kit_wd(ss: Dictionary, kit: String, style: StringName) -> Vector2i:
 	var row: Variant = ((ss.get("kits_style", {}) as Dictionary).get(String(style), {}) as Dictionary).get(kit, null)
 	if not (row is Dictionary): row = (ss.get("kits", {}) as Dictionary).get(kit, {})
@@ -169,7 +212,7 @@ static func dir_at(pts: Array, i: int) -> int:
 static func pt_dir(rd: Dictionary, i: int) -> int:
 	var dirs: Array = rd.get("dirs", [])
 	return int(dirs[i]) if i < dirs.size() else dir_at(rd.get("pts", []), i)
-#MS:225-248 lots(rd, small, fill, relax): both sides of every street point, then the back-row lot.
+#lots(rd, small, fill, relax): both sides of every street point, then the back-row lot.
 static func _walk(g: SettlementGrid, rd: Dictionary, small: bool, fill: bool, relax: bool, out: Array[Dictionary]) -> void:
 	var s: Dictionary = state; var r: MapRng = s["r"]; var tier: Dictionary = s["tier"]
 	var pts: Array = rd.get("pts", []); var w: int = int(rd.get("w", 2))
@@ -238,7 +281,5 @@ static func _pick(sr: Dictionary, stl: Dictionary, zone: StringName, main: bool,
 	return SettlementPack.wpick(ks, ws, r)
 static func _same(site: Dictionary, r: MapRng) -> bool:
 	return String(state.get("sid", "")) == String(site.get("id", "")) and state.get("r") == r
-static func land(g: SettlementGrid, j: int) -> bool:
-	return j >= 0 and g.dry_land(j) and g.nat[j] == int(state["nat"])
 static func wet(g: SettlementGrid, j: int) -> bool:
 	return j >= 0 and j < g.wet.size() and g.wet[j] != 0

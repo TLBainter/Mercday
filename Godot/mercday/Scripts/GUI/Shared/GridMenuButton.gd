@@ -1,7 +1,7 @@
 class_name GridMenuButton extends BevelButton
 
 #A 160x160 dashboard tile: an icon over a label strip. Named GridMenuButton because MenuButton
-#is a built-in Godot class (SCENES.md calls this atom MenuButton). locked greys the tile out and
+#is a built-in Godot class. locked greys the tile out and
 #swaps its click for locked_pressed; dot adds a NotificationDot above or below the lock badge.
 
 signal opened(scene: PackedScene)
@@ -58,8 +58,6 @@ func _init() -> void:
 	hover_shade = ButtonFx.HoverShade.GLOW
 	stay_move = ButtonFx.StayMove.NONE
 	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
 
 
 func _ready() -> void:
@@ -136,19 +134,8 @@ func _position_indicators() -> void:
 
 
 func _lock_badge_style() -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = GuiColors.INK
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.border_color = GuiColors.LOCK_RING
 	var art: Vector2i = Icons.size("lock") * LOCK_ICON_SCALE
 	var badge_pad_x: float = (LOCK_BADGE_SIZE.x - float(art.x)) / 2.0
 	var badge_pad_y: float = (LOCK_BADGE_SIZE.y - float(art.y)) / 2.0
-	style.content_margin_left = badge_pad_x
-	style.content_margin_right = badge_pad_x
-	style.content_margin_top = badge_pad_y
-	style.content_margin_bottom = badge_pad_y
-	return style
+	return GuiStyle.pad(GuiStyle.flat(GuiColors.INK, 2, GuiColors.LOCK_RING), badge_pad_x, badge_pad_y)
 

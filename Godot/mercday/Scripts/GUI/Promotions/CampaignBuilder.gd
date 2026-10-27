@@ -164,7 +164,7 @@ func _ready() -> void:
 	_build_rows()
 
 
-#Opens the modal on the defaults of the design prototype: Flyers, five days, no crew and no name.
+#Opens the modal on its defaults: Flyers, five days, no crew and no name.
 func open_for(wanted: StringName) -> void:
 	_mode = CampaignData.MODE_PROMO if String(wanted) == CampaignData.MODE_PROMO \
 		else CampaignData.MODE_JOB
@@ -244,7 +244,7 @@ func count_text() -> String:
 	return name_count.text if is_node_ready() else ""
 
 
-#Node.set_name is taken, so the name helper of the plan reads set_campaign_name here.
+#Node.set_name is taken, so the campaign name setter is set_campaign_name.
 func set_campaign_name(text: String) -> void:
 	_campaign_name = text.substr(0, NAME_MAX)
 	_apply()
@@ -489,9 +489,7 @@ func _style_name_field() -> void:
 	name_field.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_field.add_theme_font_override(&"font", FONT_BODY)
 	name_field.add_theme_font_size_override(&"font_size", NAME_SIZE)
-	var box: StyleBoxFlat = GuiStyle.flat(FIELD_BG, FIELD_RING_PX, FIELD_RING)
-	box.content_margin_left = FIELD_PAD
-	box.content_margin_right = FIELD_PAD
+	var box: StyleBoxFlat = GuiStyle.pad(GuiStyle.flat(FIELD_BG, FIELD_RING_PX, FIELD_RING), FIELD_PAD)
 	var hover: StyleBoxFlat = box.duplicate() as StyleBoxFlat
 	hover.border_color = ORANGE
 	name_field.add_theme_stylebox_override(&"normal", box)
@@ -514,12 +512,7 @@ func _build_launch() -> void:
 
 
 func _chip_box() -> StyleBoxFlat:
-	var box: StyleBoxFlat = GuiStyle.flat(CHIP_BG, CHIP_RING_PX, CHIP_RING)
-	box.content_margin_left = CHIP_PAD_X
-	box.content_margin_right = CHIP_PAD_X
-	box.content_margin_top = CHIP_PAD_Y
-	box.content_margin_bottom = CHIP_PAD_Y
-	return box
+	return GuiStyle.pad(GuiStyle.flat(CHIP_BG, CHIP_RING_PX, CHIP_RING), CHIP_PAD_X, CHIP_PAD_Y)
 
 
 func _on_name_done(text: String) -> void:

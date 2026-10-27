@@ -234,7 +234,7 @@ static func _case_recent(res: Dictionary) -> void:
 			and Color(org1.recent[0]["color"]) == ContractView.UNCLAIMED_COLOR,
 		"got %s" % str(org1.recent[0]))
 	TestFixtures.check(res, "a failed contract reads Failed in red",
-		String(org2.recent[0]["result"]) == ClientRegistry.FAILED_TEXT
+		String(org2.recent[0]["result"]) == ContractView.OUTCOME_FAILED
 			and Color(org2.recent[0]["color"]) == ClientRegistry.FAILED_COLOR,
 		"got %s" % str(org2.recent[0]))
 	TestFixtures.check(res, "an available contract keeps out of the recent list",
@@ -453,16 +453,15 @@ static func _client_picks(screen: ClientViewer) -> Dictionary:
 		"locations": filter.hidden_locations(), "changed": filter.is_changed()}
 
 
-#Designer rule 2026-10-04: the picks reset once the My Clients window is fully closed.
+#The picks reset once the My Clients window is fully closed.
 static func _case_reopen_clients(res: Dictionary, host: Node) -> void:
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	GameState.start_new_game()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await host.get_tree().process_frame
 	var screen: ClientViewer = hud.open_viewer(&"clients") as ClientViewer
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 2)
 	var subs: Array[String] = [] if screen == null else screen.registry().sub_types(ORGS, -1)
 	var places: Array[String] = [] if screen == null else screen.registry().location_names(ORGS, -1)
 	TestFixtures.check(res, "the HUD opens My Clients with orgs of two sub types and two places",
@@ -471,7 +470,7 @@ static func _case_reopen_clients(res: Dictionary, host: Node) -> void:
 		"rows %d subs %d places %d" % [screen.list.rows().size() if screen != null else -1, subs.size(),
 		places.size()])
 	if screen == null or subs.size() < 2 or places.size() < 2:
-		await GuiClickJBTests._close(host, hud)
+		await GuiFixtures.close(host, hud)
 		return
 	var first: Dictionary = _client_picks(screen)
 	var first_names: String = _row_names(screen)
@@ -491,13 +490,11 @@ static func _case_reopen_clients(res: Dictionary, host: Node) -> void:
 		all_moved and _row_names(screen) != first_names and screen.list.rows().size() < first_rows,
 		"picks %s rows %d of %d" % [str(moved), screen.list.rows().size(), first_rows])
 	hud.popup().close()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "closing My Clients frees its content", not is_instance_valid(screen),
 		"valid %s" % is_instance_valid(screen))
 	var again: ClientViewer = hud.open_viewer(&"clients") as ClientViewer
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 2)
 	var picks: Dictionary = {} if again == null else _client_picks(again)
 	TestFixtures.check(res, "a fully closed My Clients opens again with its sort and filter reset",
 		again != null and picks == first and first["key"] == &"recent" and bool(first["descending"])
@@ -505,7 +502,7 @@ static func _case_reopen_clients(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a fully closed My Clients opens again with its first list",
 		again != null and again.list.rows().size() == first_rows and _row_names(again) == first_names,
 		"rows %d of %d" % [again.list.rows().size() if again != null else -1, first_rows])
-	await GuiClickJBTests._close(host, hud)
+	await GuiFixtures.close(host, hud)
 
 
 static func _case_tabs(res: Dictionary, host: Node) -> void:
@@ -522,7 +519,7 @@ static func _case_tabs(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the start tab opens active", screen.current_tab() == ORGS
 		and tabs[2].active and not tabs[0].active,
 		"got %s active %s" % [str(screen.current_tab()), str(tabs[2].active)])
-	TestFixtures.check(res, "the tab row keeps the prototype height",
+	TestFixtures.check(res, "the tab row keeps the design height",
 		int(screen.tab_strip.custom_minimum_size.y) == TabButton.ACTIVE_HEIGHT,
 		"got %d" % int(screen.tab_strip.custom_minimum_size.y))
 	tabs[0].pressed.emit()
@@ -571,7 +568,7 @@ static func _case_list(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a row tooltip names where the client is",
 		first.tooltip_text == screen.registry().client(ORGS, 1).where_text(),
 		"got %s" % first.tooltip_text)
-	TestFixtures.check(res, "the list column keeps the prototype width",
+	TestFixtures.check(res, "the list column keeps the design width",
 		int(screen.list.custom_minimum_size.x) == ClientList.COLUMN_WIDTH,
 		"got %d" % int(screen.list.custom_minimum_size.x))
 	TestFixtures.check(res, "no empty panel shows while rows exist",
@@ -795,11 +792,11 @@ static func _case_stats(res: Dictionary, host: Node) -> void:
 		tiles[0].value_color == ClientOverview.CREAM and not tiles[0].show_glyph
 			and not tiles[2].show_glyph,
 		"got %s glyph %s" % [str(tiles[0].value_color), str(tiles[0].show_glyph)])
-	TestFixtures.check(res, "the stats grid holds the six prototype cells",
+	TestFixtures.check(res, "the stats grid holds the six design cells",
 		over.stats_grid.get_child_count() == 6 and over.stats_grid.columns == 3,
 		"got %d cells in %d columns" % [over.stats_grid.get_child_count(),
 			over.stats_grid.columns])
-	TestFixtures.check(res, "the stats grid keeps the prototype height and never stretches",
+	TestFixtures.check(res, "the stats grid keeps the design height and never stretches",
 		is_equal_approx(over.stats_grid.custom_minimum_size.y, float(ClientOverview.GRID_HEIGHT))
 			and over.stats_grid.size_flags_vertical == Control.SIZE_SHRINK_BEGIN,
 		"got %f flags %d" % [over.stats_grid.custom_minimum_size.y,
@@ -1090,7 +1087,7 @@ static func _case_show_client(res: Dictionary, host: Node) -> void:
 static func _case_from_game(res: Dictionary, host: Node) -> void:
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	GameState.start_new_game()
-	GuiSortTests._fill_board()
+	GuiFixtures.fill_board()
 	var reg: ClientRegistry = ClientRegistry.from_game()
 	TestFixtures.check(res, "the live registry seeds one org per stock company",
 		reg.count(ORGS) == StockMarket.company_count(),
@@ -1122,8 +1119,7 @@ static func _case_from_game(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the live viewer opens on the orgs tab",
 		screen.current_tab() == ORGS, "got %s" % str(screen.current_tab()))
 	GameState.contracts_changed.emit()
-	await host.get_tree().process_frame
-	await host.get_tree().process_frame
+	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "a board change rebuilds the registry",
 		screen.list.rows().size() > 0, "got %d rows" % screen.list.rows().size())
 	await _shut(host, screen)
@@ -1135,33 +1131,9 @@ static func _case_window_fit(res: Dictionary, host: Node) -> void:
 	var kinds: Callable = func(_screen: Control) -> Array: return ClientRegistry.KINDS
 	var open_kind: Callable = func(screen: Control, kind: StringName) -> void:
 		(screen as ClientViewer).open_tab(kind)
-	await check_tabs_fit(res, host, VIEWER,
+	await GuiFixtures.check_tabs_fit(res, host, VIEWER,
 		"the %s tab of a new game fits the window and clears the close X", kinds, open_kind)
-	await check_tabs_fit(res, host, VIEWER,
+	await GuiFixtures.check_tabs_fit(res, host, VIEWER,
 		"the %s tab with clients fits the window and clears the close X", kinds, open_kind,
-		func() -> void: GuiSortTests._fill_board())
+		func() -> void: GuiFixtures.fill_board())
 
-
-#Opens the scene on a fresh game, then checks each tab key leaves the window report clean in the band.
-#A valid prepare runs on the fresh game before the scene opens.
-static func check_tabs_fit(res: Dictionary, host: Node, scene: PackedScene, label_fmt: String,
-		keys_of: Callable, open_tab: Callable, prepare: Callable = Callable()) -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
-	SubscriptionManager.max_out()
-	if prepare.is_valid():
-		prepare.call()
-	var screen: Control = scene.instantiate() as Control
-	host.add_child(screen)
-	await host.get_tree().process_frame
-	screen.position = Vector2.ZERO
-	screen.size = GuiAcceptTests.BAND_SIZE
-	for key: Variant in keys_of.call(screen):
-		open_tab.call(screen, key)
-		await host.get_tree().process_frame
-		await host.get_tree().process_frame
-		var bad: PackedStringArray = GuiAcceptTests.window_report(screen)
-		TestFixtures.check(res, label_fmt % key, bad.is_empty(), "; ".join(bad))
-	await _shut(host, screen)

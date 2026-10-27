@@ -14,14 +14,12 @@ const CELL_COLUMNS: int = 5
 const TEAM_COLUMNS: int = 3
 const PORTRAIT_SIDE: float = 48.0
 const DASH_BORDER: int = 2
-const CAPTIONS: Array[String] = ["Amount", "Term", "Monthly", "First Payment Due", "Interest",
-	"Total Repaid"]
-const NOTES_CELLS: Array[bool] = [true, false, true, false, true, true]
 const SCENE_PATH: String = "res://Scenes/GUI/Finance/Loans/LoanRequestConfirm.tscn"
 
 var _snap: Dictionary = {}
 var _rate_label: Label = null
-var _cells: Array[Dictionary] = []
+var _cells: Array[Control] = []
+var _cell_texts: Array[String] = []
 var _away: Label = null
 var _team_box: VBoxContainer = null
 var _team_art: Array[MercPortrait] = []
@@ -69,13 +67,13 @@ func cell_count() -> int:
 func cell_caption(index: int) -> String:
 	if index < 0 or index >= _cells.size():
 		return ""
-	return String(_cells[index]["caption"])
+	return LoanStyle.TERM_CAPTIONS[index]
 
 
 func cell_text(index: int) -> String:
-	if index < 0 or index >= _cells.size():
+	if index < 0 or index >= _cell_texts.size():
 		return ""
-	return String(_cells[index]["text"])
+	return _cell_texts[index]
 
 
 func away_text() -> String:
@@ -116,8 +114,8 @@ func _cell_grid() -> GridContainer:
 	grid.columns = CELL_COLUMNS
 	grid.add_theme_constant_override("h_separation", CELL_GAP)
 	grid.add_theme_constant_override("v_separation", CELL_GAP)
-	for i: int in CAPTIONS.size():
-		grid.add_child(_cell(CAPTIONS[i], NOTES_CELLS[i]))
+	for i: int in LoanStyle.TERM_CAPTIONS.size():
+		grid.add_child(_cell(LoanStyle.TERM_CAPTIONS[i], LoanStyle.TERM_NOTES[i]))
 	return grid
 
 
@@ -126,7 +124,7 @@ func _cell(caption: String, notes: bool) -> PanelContainer:
 	var cell: PanelContainer = GuiStyle.stat_cell(caption, value, GuiColors.ROW_FILL)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(cell.get_child(0) as VBoxContainer).add_theme_constant_override("separation", 5)
-	_cells.append({"caption": caption, "node": value, "notes": notes, "text": ""})
+	_cells.append(value)
 	return cell
 
 
@@ -146,29 +144,13 @@ func _envoy_block() -> VBoxContainer:
 func _write() -> void:
 	var amount: int = int(_snap.get("amount", 0))
 	var interest: int = int(_snap.get("interest", 0))
-	var rate: float = float(_snap.get("rate", 0.0))
 	title = String(_snap.get("lender", ""))
-	_rate_label.text = LoanLogic.percent_text(rate) + INTEREST_SUFFIX
-	_rate_label.add_theme_color_override("font_color", LoanLogic.rate_color(rate))
-	_set_cell(0, TransactionData.grouped(amount), amount)
-	_set_cell(1, LoanLogic.term_label(int(_snap.get("term", 0))), 0)
-	_set_cell(2, TransactionData.grouped(int(_snap.get("monthly", 0))),
-		int(_snap.get("monthly", 0)))
-	_set_cell(3, LoanLogic.months_label(int(_snap.get("first_due",
-		LoanLogic.FIRST_DUE_FAIR))), 0)
-	_set_cell(4, TransactionData.grouped(interest), interest)
-	_set_cell(5, TransactionData.grouped(amount + interest), amount + interest)
+	LoanStyle.set_rate(_rate_label, float(_snap.get("rate", 0.0)), INTEREST_SUFFIX)
+	_cell_texts = LoanStyle.write_terms(_cells, amount, int(_snap.get("term", 0)), int(_snap.get("monthly", 0)),
+		int(_snap.get("first_due", LoanLogic.FIRST_DUE_FAIR)), interest)
 	_away.text = String(_snap.get("away", ""))
 	_write_team()
 	LoanStyle.set_odds(_odds_label, _meter, odds())
-
-
-func _set_cell(index: int, text: String, amount: int) -> void:
-	if index < 0 or index >= _cells.size():
-		return
-	var row: Dictionary = _cells[index]
-	row["text"] = text
-	LoanStyle.set_value(row["node"] as Control, text, amount)
 
 
 func _write_team() -> void:

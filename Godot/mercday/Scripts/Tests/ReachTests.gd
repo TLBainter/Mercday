@@ -25,6 +25,7 @@ static func run() -> bool:
 	_case_auto_reject(res)
 	_case_plan_travel(res)
 	GenPlaceTests.add_cases(res)
+	GenAccessCases.add_cases(res)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "REACH")
 
@@ -42,9 +43,9 @@ static func _case_base_minutes(res: Dictionary) -> void:
 	TestFixtures.check(res, "foot covers 30 km in one day", Reachability.base_minutes("foot", 30) == DAY,
 		"got %d" % Reachability.base_minutes("foot", 30))
 	var foot_31: int = Reachability.base_minutes("foot", 31)
-	TestFixtures.check(res, "foot 31 km runs past one day, minute for minute as GameState.travel_minutes",
-		foot_31 > DAY and foot_31 == GameState.travel_minutes("foot", 31),
-		"got %d travel_minutes %d" % [foot_31, GameState.travel_minutes("foot", 31)])
+	TestFixtures.check(res, "foot 31 km runs past one day, minute for minute as a dispatch leg",
+		foot_31 > DAY and foot_31 == DispatchLogic.leg_minutes({"key": "foot"}, 31),
+		"got %d leg_minutes %d" % [foot_31, DispatchLogic.leg_minutes({"key": "foot"}, 31)])
 	TestFixtures.check(res, "an airship covers 300 km in one day",
 		Reachability.base_minutes("airship", 300) == DAY,
 		"got %d" % Reachability.base_minutes("airship", 300))
@@ -54,9 +55,9 @@ static func _case_base_minutes(res: Dictionary) -> void:
 	var odd: Array[String] = []
 	for key: String in ALL_KEYS + ["glider"]:
 		for km: int in [0, 10, 31, 125, 240]:
-			if Reachability.base_minutes(key, km) != GameState.travel_minutes(key, km):
+			if Reachability.base_minutes(key, km) != DispatchLogic.leg_minutes({"key": key}, km):
 				odd.append("%s %d" % [key, km])
-	TestFixtures.check(res, "every leg prices in the minutes GameState.travel_minutes gives", odd.is_empty(),
+	TestFixtures.check(res, "every dispatch leg prices in the minutes Reachability gives", odd.is_empty(),
 		"differ %s" % str(odd))
 
 
@@ -104,7 +105,7 @@ static func _parity(res: Dictionary, mode_key: String, km: int, order_minute: in
 	GuildRoster.set_roster(team)
 	var contract_run: ContractRun = TestFixtures.run_for(team, ContractGenerator.generate("Military"))
 	var scheduler: ContractScheduler = ContractScheduler.create(contract_run,
-		GameState.travel_minutes(mode_key, km), CampaignClock.now())
+		Reachability.base_minutes(mode_key, km), CampaignClock.now())
 	var arrived: int = -1
 	var steps: int = 0
 	while arrived < 0 and not scheduler.is_done() and steps < STEP_CAP:
@@ -226,12 +227,14 @@ static func _case_best_mode(res: Dictionary) -> void:
 	TestFixtures.check(res, "a deep bank with the permit teleports",
 		Reachability.best_mode(far, now, 1000, true, 1) == "teleport",
 		"got %s fares %s" % [Reachability.best_mode(far, now, 1000, true, 1), str(fares)])
+	#At 200 km a bank of 30 pays the horse fare 10, the fastest it can pay
 	TestFixtures.check(res, "a bank of 30 takes the fastest mode it can pay",
-		Reachability.best_mode(far, now, 30, true, 1) == "foot",
+		Reachability.best_mode(far, now, 30, true, 1) == "horse",
 		"got %s fares %s" % [Reachability.best_mode(far, now, 30, true, 1), str(fares)])
-	TestFixtures.check(res, "a bank of 250 rides the train, not the dearer airship",
-		Reachability.best_mode(far, now, 250, true, 1) == "train",
-		"got %s fares %s" % [Reachability.best_mode(far, now, 250, true, 1), str(fares)])
+	#The teleport fare is 250, so a bank of 250 teleports; 60 pays the train 50 not the airship 70
+	TestFixtures.check(res, "a bank of 60 rides the train, not the dearer airship",
+		Reachability.best_mode(far, now, 60, true, 1) == "train",
+		"got %s fares %s" % [Reachability.best_mode(far, now, 60, true, 1), str(fares)])
 	TestFixtures.check(res, "without the permit the airship is the fastest",
 		Reachability.best_mode(far, now, 1000, false, 1) == "airship",
 		"got %s" % Reachability.best_mode(far, now, 1000, false, 1))
@@ -309,12 +312,14 @@ static func _case_plan_travel(res: Dictionary) -> void:
 	var keys: Array = ALL_KEYS.duplicate()
 	var train_fare: int = DispatchLogic.travel_cost(GuiTypes.travel_mode("train"), 3, 2, 100)
 	var dear: Dictionary = DispatchLogic.plan_travel(modes, 1000, 3, 2, 100, ["train", "airship"], keys)
+	#The cheapest return at 100 km is the caravan
 	TestFixtures.check(res, "no reward cap: a venture dearer than a tenth of a 500 reward goes when cheapest",
-		_key(dear, "venture") == "train" and _key(dear, "ret") == "foot" and train_fare > 50,
+		_key(dear, "venture") == "train" and _key(dear, "ret") == "caravan" and train_fare > 50,
 		"got %s then %s fare %d" % [_key(dear, "venture"), _key(dear, "ret"), train_fare])
 	var gated: Dictionary = DispatchLogic.plan_travel(modes, 1000, 3, 2, 100, ["horse", "airship"], keys)
-	TestFixtures.check(res, "the venture never leaves the in-time keys, even for cheaper foot",
-		_key(gated, "venture") == "horse" and _key(gated, "ret") == "foot",
+	#The return is the caravan
+	TestFixtures.check(res, "the venture never leaves the in-time keys, even for a cheaper return mode",
+		_key(gated, "venture") == "horse" and _key(gated, "ret") == "caravan",
 		"got %s then %s" % [_key(gated, "venture"), _key(gated, "ret")])
 	var horse_fare: int = DispatchLogic.travel_cost(GuiTypes.travel_mode("horse"), 3, 2, 100)
 	var exact: Dictionary = DispatchLogic.plan_travel(modes, train_fare + horse_fare, 3, 2, 100, ["train"],

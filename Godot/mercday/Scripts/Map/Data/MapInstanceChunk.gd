@@ -1,7 +1,7 @@
 @tool
 class_name MapInstanceChunk extends Resource
 
-#Ground chunk (E44): one MultiMesh per kit part; part meshes are kit files loaded from Baked/kits, saved by path.
+#Ground chunk: one MultiMesh per kit part; part meshes are kit files loaded from Baked/kits, saved by path.
 
 @export var models: PackedStringArray = PackedStringArray()
 @export var parts: Array[MultiMesh] = []

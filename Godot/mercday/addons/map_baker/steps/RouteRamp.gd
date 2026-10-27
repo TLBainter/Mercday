@@ -1,7 +1,7 @@
 @tool
 class_name RouteRamp extends MapBakeStep
 
-#Smooths level steps along trail lines into ramps (R1 rules 32-33, MC:830-835), then RouteApron adds bridge pads,
+#Smooths level steps along trail lines into ramps, then RouteApron adds bridge pads,
 #the road bed apron and a map-wide despike; all written as the route_level overlay.
 
 const STAGE := 5
@@ -12,8 +12,6 @@ const RW: int = MapConst.BLOCKS_X
 const RH: int = MapConst.BLOCKS_Y
 
 func _init() -> void:
-	step_name = &"RouteRamp"
-	stage = STAGE
 	inputs = PackedStringArray(["route_lines", "block_level", "settle_level", "occupancy", "settle_owner", "bridge_occ",
 		"river_mask", "bridge_list"])
 	optional = PackedStringArray(["rail_mask"])
@@ -58,11 +56,7 @@ func run(ctx: MapBakeContext) -> bool:
 		ap[3], unstep, ap[4]])
 	return true
 
-#Cells changed. levels is edited in place; block != 0 cells never change, block 2 (deck) also skips the step.
-static func ramp(levels: PackedByteArray, lines: Array, block: PackedByteArray, rw: int, rh: int) -> int:
-	return _ramp(levels, lines, block, rw, rh).x
-
-#Vector2i(cells changed, passes run).
+#Vector2i(cells changed, passes run). levels is edited in place; block != 0 cells never change, block 2 (deck) skips the step.
 static func _ramp(levels: PackedByteArray, lines: Array, block: PackedByteArray, rw: int, rh: int) -> Vector2i:
 	var ter: PackedByteArray = _ter()
 	var orig: Dictionary = {}
@@ -100,7 +94,7 @@ static func _ramp(levels: PackedByteArray, lines: Array, block: PackedByteArray,
 		passes += 1
 	return Vector2i(orig.keys().filter(func(j: int) -> bool: return levels[j] != int(orig[j])).size(), passes)
 
-#Cells changed. While a dry centre cell has a free 8-neighbour 2+ terraces above it (B18), the higher cell drops to
+#Cells changed. While a dry centre cell has a free 8-neighbour 2+ terraces above it, the higher cell drops to
 #one terrace above it; a held higher cell (bridge end pad, block 3) makes the lower cell rise instead.
 static func _unstep(levels: PackedByteArray, lines: Array, block: PackedByteArray, settle: PackedByteArray,
 		bridges: Array, rw: int, rh: int) -> int:

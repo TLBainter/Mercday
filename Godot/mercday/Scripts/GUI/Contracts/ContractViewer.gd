@@ -10,7 +10,7 @@ const MISSING_MERC_TEXT: String = "Merc viewer not available"
 #The results panel belongs to the Results screen; the viewer only hosts it over itself.
 const RESULTS_SCENE: String = "res://Scenes/GUI/Results/ContractResults.tscn"
 #Every range key opened up, so revealing a posting is never undone by a stale slider.
-const OPEN_RANGES: Dictionary = {"difficulty_min": 0.0, "difficulty_max": 5.0, "reward_min": 0}
+const OPEN_RANGES: Dictionary = {"difficulty_min": 0.0, "difficulty_max": ContractList.DIFFICULTY_MAX, "reward_min": 0}
 #Without the list the screen is as wide as the popup that hosts it.
 const NO_LIST_WIDTH: float = ViewerPopup.CONTRACT_WIDTH
 
@@ -32,9 +32,11 @@ var campaign_filter: int = 0
 
 #The scene's own minimum, which the screen keeps while the list shows.
 var _list_minimum: Vector2 = Vector2.ZERO
-var _pending: String = ""
+enum Pending { NONE, REJECT, CANCEL }
+
+var _pending: Pending = Pending.NONE
 var _pending_id: int = -1
-#A stand-in for the results panel, so the host can be exercised before that screen exists.
+#Overrides RESULTS_SCENE when set; the suites hand in a stub panel.
 var results_scene: PackedScene = null
 var _results_panel: Control = null
 
@@ -127,7 +129,7 @@ func _mark_viewed(entry_id: int) -> void:
 		GameState.mark_posting_seen(entry_id)
 
 
-#Turns the posting's own filter option on and opens every range back up (PROTO applyOpen 703).
+#Turns the posting's own filter option on and opens every range back up.
 func _reveal(entry_id: int) -> void:
 	var view: ContractView = _view_of(entry_id)
 	if view == null:
@@ -148,7 +150,7 @@ func _open_ranges(rules: Dictionary, panel: ContractFilterPanel) -> void:
 
 #Opens the results panel over the viewer for a settled posting nobody has read yet. Without that
 #scene on disk the posting is simply marked read, so the board never keeps a row nobody can open.
-#The entry is claimed the moment the panel opens (PROTO selectContract 686), so the X and Esc
+#The entry is claimed the moment the panel opens, so the X and Esc
 #cannot leave a posting nobody can open again.
 func open_results(entry_id: int) -> bool:
 	if entry_id < 0 or not GameState.is_unclaimed(entry_id):
@@ -209,11 +211,10 @@ func _results_scene() -> PackedScene:
 
 func _on_results_finished(entry_id: int) -> void:
 	close_results()
-	GameState.mark_seen(entry_id)
 	_on_results_changed(entry_id)
 
 
-#Claiming a result never touches the filter (designer rule 2026-10-12). The claimed posting leaves Unclaimed Results
+#Claiming a result never touches the filter. The claimed posting leaves Unclaimed Results
 #and, with its own option off, leaves the list, so _rebuild() falls back to first_id().
 func _on_results_changed(entry_id: int) -> void:
 	_rebuild()
@@ -285,14 +286,14 @@ func _on_dispatched(run: ActiveRun) -> void:
 func _on_dispatch_failed(entry_id: int) -> void:
 	var next_id: int = next_available(entry_id)
 	if next_id < 0:
-		next_id = _first_listed_available()
+		next_id = next_available(-1)
 	popup.close()
 	if next_id < 0 or not list_panel.has_id(next_id):
 		next_id = list_panel.first_id()
 	select_entry(next_id)
 
 
-#The first AVAILABLE posting listed after this one, or -1 when there is none.
+#The first AVAILABLE posting listed after this one, or -1 when there is none; -1 searches the whole list.
 func next_available(entry_id: int) -> int:
 	var ids: Array[int] = list_panel.listed_ids()
 	var at: int = ids.find(entry_id)
@@ -302,46 +303,38 @@ func next_available(entry_id: int) -> int:
 	return -1
 
 
-#The first AVAILABLE posting anywhere in the list, for when nothing follows the failed one.
-func _first_listed_available() -> int:
-	for id_value: int in list_panel.listed_ids():
-		if _is_available(id_value):
-			return id_value
-	return -1
-
-
 func _is_available(entry_id: int) -> bool:
 	var view: ContractView = _view_of(entry_id)
 	return view != null and view.status == GuiTypes.ContractStatus.AVAILABLE
 
 
 func _on_reject(entry_id: int) -> void:
-	_pending = "reject"
+	_pending = Pending.REJECT
 	_pending_id = entry_id
 	confirm_dialog.ask("Are you sure?", "This posting will be removed.", "Yes", "Cancel",
 		ConfirmDialog.Severity.RED)
 
 
 func _on_cancel_dispatch(entry_id: int) -> void:
-	_pending = "cancel"
+	_pending = Pending.CANCEL
 	_pending_id = entry_id
 	confirm_dialog.ask("Are you sure?", "The travel money comes back and the posting reopens.",
 		"Yes", "Cancel", ConfirmDialog.Severity.RED)
 
 
 func _on_confirmed() -> void:
-	var kind: String = _pending
+	var kind: Pending = _pending
 	var entry_id: int = _pending_id
-	_pending = ""
+	_pending = Pending.NONE
 	_pending_id = -1
-	if kind == "reject":
+	if kind == Pending.REJECT:
 		GameState.reject(entry_id)
-	elif kind == "cancel":
+	elif kind == Pending.CANCEL:
 		GameState.cancel_dispatch(entry_id)
 
 
 func _on_cancelled() -> void:
-	_pending = ""
+	_pending = Pending.NONE
 	_pending_id = -1
 
 

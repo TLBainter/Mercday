@@ -3,6 +3,10 @@ class_name NameGenerator
 const VOWELS: String = "aeiou"
 const VOWELS_Y: String = "aeiouy"
 const H_TRIGGERS: String = "bdfjlmnpvx"
+const EXCLUSIONS_TXT: String = "res://TSVs/NameExclusions.txt"
+const PREFAB_TSV: String = "res://TSVs/Names_Prefab.tsv"
+const GEN_TSV: String = "res://TSVs/Names_Gen.tsv"
+const GEN_KEYS: Array[String] = ["prefix1", "middlefix1", "suffix1", "prefix2", "middlefix2", "suffix2"]
 
 static var _excluded_words: Array[String] = []
 static var _excluded_syllables: Array[String] = []
@@ -26,13 +30,67 @@ static func put_recent(saved: Array[Dictionary]) -> void:
 	_recent_first_names = saved[1]
 
 
-#Receives the pools read from the TSV sheets; called once while the data loads.
-static func install_pools(excluded_words: Array[String], excluded_syllables: Array[String],
-		pools: Dictionary, prefab_pools: Dictionary) -> void:
-	_excluded_words = excluded_words
-	_excluded_syllables = excluded_syllables
-	_pools = pools
-	_prefab_pools = prefab_pools
+#Reads the exclusion list and the name sheets into the pools; called once while the data loads.
+static func load_pools() -> void:
+	_excluded_words = []
+	_excluded_syllables = []
+	_pools = {}
+	_prefab_pools = {}
+	_load_exclusions()
+	_load_prefab_names()
+	_load_names()
+
+
+static func _load_exclusions() -> void:
+	if not FileAccess.file_exists(EXCLUSIONS_TXT):
+		push_error("NameGenerator: cannot open %s" % EXCLUSIONS_TXT)
+		return
+	var section: String = ""
+	for raw: String in FileAccess.get_file_as_string(EXCLUSIONS_TXT).split("\n"):
+		var line: String = raw.strip_edges()
+		if line.is_empty() or line.begins_with("#"):
+			continue
+		if line == "[words]":
+			section = "words"
+		elif line == "[syllables]":
+			section = "syllables"
+		elif section == "words":
+			_excluded_words.append(line.to_lower())
+		elif section == "syllables":
+			_excluded_syllables.append(line.to_lower())
+
+
+static func _load_prefab_names() -> void:
+	if not FileAccess.file_exists(PREFAB_TSV):
+		push_error("NameGenerator: cannot open %s" % PREFAB_TSV)
+		return
+	for row: PackedStringArray in TsvReader.data_rows(PREFAB_TSV, 0):
+		var region: String = TsvReader.row_get(row, 0)
+		if not _prefab_pools.has(region):
+			_prefab_pools[region] = {"first": [], "last": []}
+		_add_to_pool(_prefab_pools[region], "first", TsvReader.row_get(row, 1))
+		_add_to_pool(_prefab_pools[region], "last", TsvReader.row_get(row, 2))
+
+
+static func _load_names() -> void:
+	if not FileAccess.file_exists(GEN_TSV):
+		push_error("NameGenerator: cannot open %s" % GEN_TSV)
+		return
+	for row: PackedStringArray in TsvReader.data_rows(GEN_TSV, 0):
+		var region: String = TsvReader.row_get(row, 0)
+		if not _pools.has(region):
+			_pools[region] = {
+				"prefix1": [], "middlefix1": [], "suffix1": [],
+				"prefix2": [], "middlefix2": [], "suffix2": []
+			}
+		var pool: Dictionary = _pools[region]
+		for c: int in GEN_KEYS.size():
+			_add_to_pool(pool, GEN_KEYS[c], TsvReader.row_get(row, c + 1))
+
+
+static func _add_to_pool(pool: Dictionary, key: String, value: String) -> void:
+	if not value.is_empty():
+		(pool[key] as Array).append(value)
 
 
 static func generate(location: LocationData) -> String:
@@ -81,25 +139,16 @@ static func _resolve_name(region: String, is_surname: bool, prefab_out: Array = 
 static func make_full_name(region: String) -> String:
 	for _i: int in range(20):
 		if region == "Aldurstein" and Rng.rand_float() < 0.5:
-			var first_a: String = _generate_part(region, false)
-			var first_b: String = _generate_part(region, false)
-			if first_a.is_empty() or first_b.is_empty():
+			var aldurstein: String = _aldurstein_name(region)
+			if aldurstein.is_empty():
 				continue
-			first_a = _finish_part(first_a, region)
-			first_b = _finish_part(first_b, region)
-			if _is_excluded(first_a) or _is_excluded(first_b):
-				continue
-			while first_b.length() > 1 and (first_b.length() > 6 or not _is_v(first_b[first_b.length() - 1].to_lower(), false)):
-				first_b = first_b.substr(0, first_b.length() - 1)
-			return first_a + " " + first_b + "dottir"
+			return aldurstein
 		var first: String = _resolve_name(region, false)
 		if first.is_empty() or first.length() < 2 or _is_excluded(first) or _has_digraph_conflict(first):
 			continue
 		var rec_first: Array = _recent_first_names.get(region, []) as Array
 		if _first_name_conflicts(first, rec_first):
-			var rerolled_f: String = _resolve_name(region, false)
-			if not rerolled_f.is_empty() and not _is_excluded(rerolled_f) and not _has_digraph_conflict(rerolled_f):
-				first = rerolled_f
+			first = _reroll_if_valid(first, region, false)
 		var pfab_flag: Array = []
 		var last: String = _resolve_name(region, true, pfab_flag)
 		var use_pfab_last: bool = pfab_flag[0]
@@ -118,29 +167,48 @@ static func make_full_name(region: String) -> String:
 			continue
 		var rec_last: Array = _recent_surnames.get(region, []) as Array
 		if rec_last.has(last):
-			var rerolled2: String = _resolve_name(region, true)
-			if not rerolled2.is_empty() and not _is_excluded(rerolled2):
-				last = rerolled2
+			last = _reroll_if_valid(last, region, true)
 		if not first.is_empty() and not last.is_empty():
 			if first[first.length() - 1].to_lower() == last[last.length() - 1].to_lower():
-				var rerolled: String = _resolve_name(region, true)
-				if not rerolled.is_empty() and not _is_excluded(rerolled):
-					last = rerolled
+				last = _reroll_if_valid(last, region, true)
 		if (first + " " + last).length() <= 64:
-			if not _recent_surnames.has(region):
-				_recent_surnames[region] = []
-			var reg_rec: Array = _recent_surnames[region] as Array
-			reg_rec.append(last)
-			if reg_rec.size() > 5:
-				reg_rec.pop_front()
-			if not _recent_first_names.has(region):
-				_recent_first_names[region] = []
-			var reg_rec_f: Array = _recent_first_names[region] as Array
-			reg_rec_f.append(first)
-			if reg_rec_f.size() > 5:
-				reg_rec_f.pop_front()
+			_remember(_recent_surnames, region, last)
+			_remember(_recent_first_names, region, first)
 			return first + " " + last
 	return "Unknown"
+
+
+#Two generated first names, the second cut to a vowel ending, plus "dottir"; "" when a part fails.
+static func _aldurstein_name(region: String) -> String:
+	var first_a: String = _generate_part(region, false)
+	var first_b: String = _generate_part(region, false)
+	if first_a.is_empty() or first_b.is_empty():
+		return ""
+	first_a = _finish_part(first_a, region)
+	first_b = _finish_part(first_b, region)
+	if _is_excluded(first_a) or _is_excluded(first_b):
+		return ""
+	while first_b.length() > 1 and (first_b.length() > 6 or not _is_v(first_b[first_b.length() - 1].to_lower(), false)):
+		first_b = first_b.substr(0, first_b.length() - 1)
+	return first_a + " " + first_b + "dottir"
+
+
+#A fresh draw for the part, kept only when valid; first names also reject digraph conflicts.
+static func _reroll_if_valid(current: String, region: String, is_surname: bool) -> String:
+	var rerolled: String = _resolve_name(region, is_surname)
+	if rerolled.is_empty() or _is_excluded(rerolled) or (not is_surname and _has_digraph_conflict(rerolled)):
+		return current
+	return rerolled
+
+
+#Pushes the part onto the region's recent list, keeping the last five.
+static func _remember(recent: Dictionary, region: String, part: String) -> void:
+	if not recent.has(region):
+		recent[region] = []
+	var list: Array = recent[region] as Array
+	list.append(part)
+	if list.size() > 5:
+		list.pop_front()
 
 
 static func _generate_part(region: String, is_surname: bool) -> String:
@@ -319,11 +387,11 @@ static func _post_process(name: String, region: String) -> String:
 		"Rossade":   r = _pp_rossade(r)
 		"Zukei":     r = _collapse_doubles(r)
 	r = _collapse_repeating(r)
-	r = _fix_triple_same_consonant(r)
+	r = _collapse_triples(r, _three_same_consonants)
 	if region != "Copari" and region != "Cyfrolaef":
-		r = _fix_triple_vowels(r)
+		r = _collapse_triples(r, _three_vowels)
 	if region != "Kathaya" and region != "Cyfrolaef":
-		r = _fix_triple_consonants(r)
+		r = _collapse_triples(r, _three_consonants)
 	return r
 
 
@@ -427,24 +495,12 @@ static func _collapse_triples(name: String, predicate: Callable) -> String:
 	return result
 
 
-static func _fix_triple_vowels(name: String) -> String:
-	return _collapse_triples(name, _three_vowels)
-
-
 static func _three_vowels(a: String, b: String, c: String) -> bool:
 	return _is_v(a, false) and _is_v(b, false) and _is_v(c, false)
 
 
-static func _fix_triple_consonants(name: String) -> String:
-	return _collapse_triples(name, _three_consonants)
-
-
 static func _three_consonants(a: String, b: String, c: String) -> bool:
 	return _is_hard(a) and _is_hard(b) and _is_hard(c)
-
-
-static func _fix_triple_same_consonant(name: String) -> String:
-	return _collapse_triples(name, _three_same_consonants)
 
 
 static func _three_same_consonants(a: String, b: String, c: String) -> bool:
@@ -534,8 +590,7 @@ static func _has_prefab(region: String, is_surname: bool) -> bool:
 
 static func _pick_prefab(region: String, is_surname: bool) -> String:
 	var key: String = "last" if is_surname else "first"
-	var arr: Array = _prefab_pools[region][key] as Array
-	return _pick(arr) if not arr.is_empty() else ""
+	return _pick(_prefab_pools[region][key] as Array)
 
 
 static func _is_v(c: String, use_y: bool) -> bool:

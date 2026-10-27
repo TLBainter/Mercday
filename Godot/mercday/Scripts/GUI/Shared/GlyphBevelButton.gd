@@ -5,6 +5,4 @@ class_name GlyphBevelButton extends BevelButton
 #the caption label that one adds for its Max button.
 
 func _apply_boxes() -> void:
-	var box := StyleBoxEmpty.new()
-	for state: StringName in STATES:
-		add_theme_stylebox_override(state, box)
+	GuiStyle.set_all_boxes(self, StyleBoxEmpty.new(), STATES)

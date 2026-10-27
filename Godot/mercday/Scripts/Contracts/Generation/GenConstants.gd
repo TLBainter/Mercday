@@ -48,19 +48,21 @@ static var MATCH_MAX: float = 0.90
 static var TYPE_REPEAT_FACTOR: float = 0.25
 static var BALANCE_SHARE: float = 0.5
 static var LONG_HOURS: int = 20
-static var NEAR_KM: int = 40
-static var FAR_KM: int = 80
+#Bands: near under NEAR_KM, far to FAR_KM, extreme over FAR_KM, cross-continental over 2499 km.
+static var NEAR_KM: int = 100
+static var FAR_KM: int = 999
 
-#Distance from the guild by country name.
+#Fallback caravan route km from Kahfald to each capital label (no route network).
 const DISTANCE_KM: Dictionary = {
-	"Buern": 10, "Aerdis": 25, "Aldurstein": 40, "Zukei": 55, "Rossade": 70, "Copari": 85,
-	"Miliim": 100, "Vaernebo": 115, "Cyfrolaef": 120, "Kathaya": 130, "Suorr": 140, "Kahfald": 150, "Cipex": 160,
+	"Buern": 979, "Aerdis": 1397, "Aldurstein": 641, "Zukei": 2152, "Rossade": 853, "Copari": 621,
+	"Miliim": 998, "Vaernebo": 1258, "Cyfrolaef": 600, "Kathaya": 0, "Suorr": 438, "Kahfald": 0, "Cipex": 465,
 }
 #Nationless water (Locations.tsv parent of the seas); drawn only when a row lists it or a child, at a flat distance.
 const OPEN_WATER: String = "Open Water"
-const OPEN_WATER_KM: int = 80
-static var DISTANCE_JITTER: float = 0.2
-const GUILD_HOME: String = "Buern"
+const OPEN_WATER_KM: int = 525
+static var DISTANCE_JITTER: float = 0.0
+const GUILD_HOME: String = "Kahfald"
+const GUILD_HOME_NATION: String = "Kathaya"
 #Reserved Possible Locations entry: the issuer's own place.
 const ISSUER_LOCATION: String = "Issuer Location"
 #The player guild name the %guildname% tag fills; configurable later.
@@ -81,7 +83,7 @@ static var QUALITY_W_NEAR: float = 0.30
 static var QUALITY_W_SHORT: float = 0.20
 static var QUALITY_W_GENEROUS: float = 0.20
 static var QUALITY_W_MATCH: float = 0.30
-static var QUALITY_KM_SPAN: float = 120.0
+static var QUALITY_KM_SPAN: float = 999.0
 static var QUALITY_HOURS_SPAN: float = 40.0
 static var QUALITY_MATCH_FULL: float = 3.0
 static var PROMO_QUALITY_LIFT: float = 0.75
@@ -99,7 +101,7 @@ static var VALUE_MEAN_FACE: int = 0
 static var VALUE_MEAN_DIFFICULTY: float = 2.75
 static var VALUE_MEAN_HOURS: float = 8.0
 static var VALUE_MEAN_URGENCY: float = 0.5
-static var VALUE_MEAN_KM: int = 70
+static var VALUE_MEAN_KM: int = 525
 static var VALUE_MEAN_TEAM: int = 2
 static var QUALITY_MULT_LO: float = 0.75
 static var QUALITY_MULT_HI: float = 1.25
@@ -113,7 +115,7 @@ static var REJECT_COOLDOWN_RECOVERY: float = 0.25
 static var SLACK_LO: float = 0.10
 static var SLACK_HI: float = 1.00
 static var SLACK_OPINION_H: int = 4
-static var DEADLINE_MIN_H: int = 12
+static var DEADLINE_MIN_H: int = 24
 #Local rows: slack in hours by quality, so a poor job in town is urgent and a good one is not.
 static var LOCAL_SLACK_LO_H: int = 12
 static var LOCAL_SLACK_HI_H: int = 60

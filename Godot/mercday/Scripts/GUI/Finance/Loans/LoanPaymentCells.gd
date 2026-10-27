@@ -154,10 +154,6 @@ func _place_tip() -> void:
 		size.x - TIP_WIDTH)), -(_tip.get_combined_minimum_size().y + TIP_GAP))
 
 
-func tip_left() -> float:
-	return _tip.position.x if _tip != null else 0.0
-
-
 #The strip less its gaps, shared evenly between the cells; 0 when there are none.
 func _cell_width() -> float:
 	var count: int = _rows.size()

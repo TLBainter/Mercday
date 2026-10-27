@@ -1,6 +1,6 @@
 class_name SortDirToggle extends BevelButton
 
-#The shared sort direction button (README I6): two stacked arrows, the live one lit and the other
+#The shared sort direction button: two stacked arrows, the live one lit and the other
 #dim. Descending wears the orange fill, ascending the blue one, and each direction names itself in
 #the tooltip. BaseButton already owns the name toggled, so the flip signal is direction_changed.
 
@@ -13,7 +13,7 @@ const TRI_GAP: float = 4.0
 #One row per direction: the fill, its bevel pair, the lit and dim arrow colours and the tooltip.
 const LOOKS: Dictionary = {
 	true: {"fill": GuiColors.ORANGE, "hi": GuiColors.ORANGE_HI, "lo": GuiColors.ORANGE_LO,
-		"lit": GuiColors.INK, "dim": Color("#7a4a1a"), "tip": "Highest to lowest"},
+		"lit": GuiColors.INK, "dim": GuiColors.ORANGE_DIM, "tip": "Highest to lowest"},
 	false: {"fill": GuiColors.BLUE, "hi": GuiColors.BLUE_HI, "lo": GuiColors.BLUE_LO,
 		"lit": GuiColors.CREAM, "dim": GuiColors.MUTED, "tip": "Lowest to highest"},
 }

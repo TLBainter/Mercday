@@ -48,10 +48,6 @@ const ICON_SCALE: int = LockPanel.ICON_SCALE
 @onready var backing: ColorRect = $Backing
 @onready var panel: PanelContainer = $Panel
 @onready var lock_panel: LockPanel = $Panel/Pad/Lock
-@onready var lock_icon: TextureRect = $Panel/Pad/Lock/IconRow/LockIcon
-@onready var line1_label: Label = $Panel/Pad/Lock/Line1
-@onready var line2_label: Label = $Panel/Pad/Lock/Line2
-@onready var take_me_there_button: Button = $Panel/Pad/Lock/Buttons/TakeMeThere
 
 
 func _ready() -> void:

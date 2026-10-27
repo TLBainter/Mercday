@@ -52,7 +52,7 @@ static func is_valid(merc: MercenaryData, target: MercenaryData, key: String, st
 			return false
 		if state != null and CombatApplicator.known_immune(merc, target, state_name, str(opt.get("label", ""))):
 			return false
-	if bool(opt.get("flyer_only", false)) and not PathTargeter.is_flying(target):
+	if bool(opt.get("flyer_only", false)) and not target.is_flying():
 		return false
 	if bool(opt.get("drop", false)):
 		return target.weapon_drawn and target.equipped_weapon != null and not target.equipped_weapon.is_virtual
@@ -69,10 +69,6 @@ static func call_line_text(merc: MercenaryData, text: String, v: int, state: Bat
 	return "  %s calls the shot: %s (%d)!" % [BattleState.colored_name(merc, state), text, v]
 
 
-static func hp_total(target: MercenaryData) -> int:
-	return ExcessPool.hp_total(target)
-
-
 #A critical always lands; otherwise the target must mark HP past the defence, not the min 1 floor alone,
 #and one core success must be left over after the called shot cost.
 static func landed(atk: Dictionary, hp_before: int, target: MercenaryData) -> bool:
@@ -82,11 +78,11 @@ static func landed(atk: Dictionary, hp_before: int, target: MercenaryData) -> bo
 		return false
 	if bool(atk.get("min_1_only", false)):
 		return false
-	return hp_before - hp_total(target) >= 1
+	return hp_before - ExcessPool.hp_total(target) >= 1
 
 
 static func after_hit(merc: MercenaryData, target: MercenaryData, key: String, atk: Dictionary,
-		hp_before: int, state: BattleState) -> Array[String]:
+		hp_before: int, state: BattleState, enhancements: int = 0) -> Array[String]:
 	var lines: Array[String] = []
 	if not OPTIONS.has(key) or target == null:
 		return lines
@@ -103,12 +99,12 @@ static func after_hit(merc: MercenaryData, target: MercenaryData, key: String, a
 	calls_landed += 1
 	if target.is_dead or target.off_field:
 		return lines
-	lines.append_array(apply_effect(merc, target, key, atk, state))
+	lines.append_array(apply_effect(merc, target, key, atk, state, enhancements))
 	return lines
 
 
 static func apply_effect(merc: MercenaryData, target: MercenaryData, key: String, atk: Dictionary,
-		state: BattleState) -> Array[String]:
+		state: BattleState, enhancements: int = 0) -> Array[String]:
 	var lines: Array[String] = []
 	var opt: Dictionary = OPTIONS.get(key, {})
 	if opt.is_empty():
@@ -126,7 +122,7 @@ static func apply_effect(merc: MercenaryData, target: MercenaryData, key: String
 		lines.append("  %s strikes a grievous wound!" % BattleState.colored_name(merc, state))
 		if not bool(atk.get("critical", false)):
 			lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_crit", target, atk, state,
-				int(atk.get("enhancements", 0))))
+				enhancements))
 		return lines
 	if bool(opt.get("drop", false)):
 		if target.weapon_drawn and target.equipped_weapon != null and not target.equipped_weapon.is_virtual:
@@ -197,40 +193,12 @@ static func perk_ready(merc: MercenaryData, target: MercenaryData, info: Diction
 	if state.distance_to(merc, target) > 1:
 		return false
 	var parts: PackedStringArray = info.get("parts", PackedStringArray())
-	var flags := _perk_flags(info)
+	var flags := perk_flags(info)
 	if flags.has("two_handed") and not WeaponArmorPerkLibrary.is_wielding_two_handed(merc):
 		return false
 	if flags.has("neck_facing_away") and not faces_away(target, merc, state):
 		return false
 	return parts.size() > int(info.get("effect_start", 2)) + 1
-
-
-static func perk_value(merc: MercenaryData, target: MercenaryData, info: Dictionary,
-		state: BattleState) -> float:
-	if merc == null or target == null:
-		return 0.0
-	var parts: PackedStringArray = info.get("parts", PackedStringArray())
-	var start := int(info.get("effect_start", 2))
-	if parts.size() <= start + 1:
-		return 0.0
-	var v := int(parts[start + 1])
-	var weapon: WeaponData = merc.equipped_weapon
-	var p_land := float(CalledShotOdds.expected_marked(CalledShotOdds.marked_context(merc, target, state, 0), v)["land"])
-	var raw := PerkValuation.raw_damage(merc, weapon, 0)
-	var defense := PerkValuation.expected_defense(target)
-	var pain := float(target.stats.get("pain_limit", 0))
-	var hp := float(maxi(1, hp_total(target)))
-	var flags := _perk_flags(info)
-	var worth := 0.0
-	if flags.has("damage") and flags.has("pain_limit"):
-		worth = maxf(pain, raw - float(v))
-		if pain >= hp:
-			worth += PerkValuation.kill_value(target, state)
-	else:
-		worth = maxf(0.0, raw - float(v) - defense)
-		if raw - float(v) >= pain and pain > 0.0 and needs_head(target):
-			worth += PerkValuation.kill_value(target, state)
-	return p_land * worth
 
 
 static func perk_called_shot(merc: MercenaryData, perk: TraitData, target: MercenaryData,
@@ -241,11 +209,11 @@ static func perk_called_shot(merc: MercenaryData, perk: TraitData, target: Merce
 	if parts.size() <= start + 1:
 		return lines
 	var v := int(parts[start + 1])
-	var flags := _perk_flags(info)
+	var flags := perk_flags(info)
 	lines.append("  %s %s" % [BattleState.colored_name(merc, state), PerkActionExecutor._perk_announce(perk)])
 	lines.append(call_line_text(merc, _perk_label(perk), v, state))
 	calls_made += 1
-	var hp_before := hp_total(target)
+	var hp_before := ExcessPool.hp_total(target)
 	target.active_states.erase("pain_fired")
 	var res := PerkActionExecutor._perk_attack(merc, target, state, enhancements, 0, 0, 0, "",
 		_perk_label(perk), v, "CalledShot")
@@ -256,11 +224,11 @@ static func perk_called_shot(merc: MercenaryData, perk: TraitData, target: Merce
 	calls_landed += 1
 	if flags.has("damage") and flags.has("pain_limit"):
 		var pain := int(target.stats.get("pain_limit", 0))
-		var dealt := hp_before - hp_total(target)
+		var dealt := hp_before - ExcessPool.hp_total(target)
 		if pain > dealt and BattleState._is_alive(target):
 			lines.append_array(CombatApplicator.deal_direct(merc, target, pain - dealt,
 				PerkActionExecutor._perk_damage_type(merc), state, "Atlas Vertebra"))
-	if flags.has("debilitated_on_1hp") and BattleState._is_alive(target) and hp_total(target) <= 1:
+	if flags.has("debilitated_on_1hp") and BattleState._is_alive(target) and ExcessPool.hp_total(target) <= 1:
 		_apply_state(merc, target, "Debilitated", 0, state, lines)
 	if flags.has("instant_kill_on_pain") and BattleState._is_alive(target) \
 			and bool(target.active_states.get("pain_fired", false)):
@@ -283,7 +251,7 @@ static func _perk_label(perk: TraitData) -> String:
 	return name
 
 
-static func _perk_flags(info: Dictionary) -> PackedStringArray:
+static func perk_flags(info: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	var parts: PackedStringArray = info.get("parts", PackedStringArray())
 	var start := int(info.get("effect_start", 2)) + 2

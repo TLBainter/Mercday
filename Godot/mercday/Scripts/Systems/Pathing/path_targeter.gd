@@ -30,20 +30,6 @@ const MOVE_FAR_WEIGHTS: Dictionary = {
 }
 
 
-#Single source of truth for whether a merc moves as a flyer this turn.
-static func is_flying(merc: MercenaryData) -> bool:
-	return int(merc.stats.get("fly", 0)) > 0 and not StateEffects.is_blocked(merc, "ability:fly")
-
-
-#Fall risk this mover accepts: hp share plus the better of parkour and tolerance, clamped.
-static func fall_tolerance(merc: MercenaryData) -> float:
-	var hp_ratio := clampf(float(merc.current_hp) / float(maxi(1, int(merc.stats.get("maximum_hit_points", 1)))), 0.1, 1.0)
-	var break_fall := maxf(
-		clampf(float(merc.stats.get("parkour", 0.0)) / 100.0, 0.0, 1.0),
-		clampf(float(merc.stats.get("tolerance", 0.0)) / 100.0, 0.0, 1.0))
-	return clampf(hp_ratio + break_fall, 0.2, 2.0)
-
-
 #Cost-ordered flood from `from`; returns Dictionary[Vector3i -> int] (node -> minimal cost).
 #Nodes reachable only via jump have cost >= JUMP_COST_OFFSET.
 #max_walk_cost < 0 floods the whole component; otherwise walk cells stop at that cost.
@@ -58,7 +44,7 @@ static func reachable_from(
 		merc_size: int = 1,
 		altitude: int = 0,
 		max_walk_cost: int = -1) -> Dictionary:
-	var search := ReachSearch.create(
+	var search := ReachSearch.new(
 		from, field, passable, tolerance, flying, can_climb, jump_range, merc_size, altitude)
 	if max_walk_cost < 0:
 		search.ensure_all()
@@ -307,13 +293,8 @@ static func _ally_score(
 			continue
 
 		if weights.has("angle_diversity") and ally_goal != NO_CELL:
-			var cand_dx := float(candidate.x - target_pos.x)
-			var cand_dy := float(candidate.y - target_pos.y)
-			var ally_dx := float(ally_goal.x - target_pos.x)
-			var ally_dy := float(ally_goal.y - target_pos.y)
-			var cand_len := maxf(0.001, sqrt(cand_dx * cand_dx + cand_dy * cand_dy))
-			var ally_len := maxf(0.001, sqrt(ally_dx * ally_dx + ally_dy * ally_dy))
-			var cos_angle := (cand_dx * ally_dx + cand_dy * ally_dy) / (cand_len * ally_len)
+			var cos_angle := _cos2(float(candidate.x - target_pos.x), float(candidate.y - target_pos.y),
+				float(ally_goal.x - target_pos.x), float(ally_goal.y - target_pos.y))
 			if cos_angle < 0.0:
 				score += float(weights["angle_diversity"])
 
@@ -322,13 +303,8 @@ static func _ally_score(
 			var to_cand_dist := maxi(absi(candidate.x - from.x), absi(candidate.y - from.y))
 			var to_ally_dist := maxi(absi(ally_pos.x - from.x), absi(ally_pos.y - from.y))
 			if to_ally_dist > 0 and to_ally_dist < to_cand_dist:
-				var dir_cx := float(candidate.x - from.x)
-				var dir_cy := float(candidate.y - from.y)
-				var dir_ax := float(ally_pos.x - from.x)
-				var dir_ay := float(ally_pos.y - from.y)
-				var clen := maxf(0.001, sqrt(dir_cx * dir_cx + dir_cy * dir_cy))
-				var alen := maxf(0.001, sqrt(dir_ax * dir_ax + dir_ay * dir_ay))
-				var dot := (dir_cx * dir_ax + dir_cy * dir_ay) / (clen * alen)
+				var dot := _cos2(float(candidate.x - from.x), float(candidate.y - from.y),
+					float(ally_pos.x - from.x), float(ally_pos.y - from.y))
 				if dot >= 0.7:
 					score += float(weights["corridor_crowded"])
 					if weights.has("pace_block"):
@@ -338,6 +314,22 @@ static func _ally_score(
 							score += float(weights["pace_block"])
 
 	return score
+
+
+#Cosine of the angle between offsets (ax, ay) and (bx, by); a zero offset counts as length 0.001.
+static func _cos2(ax: float, ay: float, bx: float, by: float) -> float:
+	var a_len := maxf(0.001, sqrt(ax * ax + ay * ay))
+	var b_len := maxf(0.001, sqrt(bx * bx + by * by))
+	return (ax * bx + ay * by) / (a_len * b_len)
+
+
+#The cells of `cells` that `reach` holds, in order.
+static func _keep_reachable(cells: Array[Vector3i], reach: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for c: Vector3i in cells:
+		if reach.has(c):
+			out.append(c)
+	return out
 
 
 #Returns the best node to approach `target` from, or NO_CELL if none reachable.
@@ -357,9 +349,9 @@ static func best_approach_cell(
 	if from == target_pos:
 		return from
 
-	var flying := is_flying(merc)
+	var flying := merc.is_flying()
 	var can_climb := true
-	var tolerance := fall_tolerance(merc)
+	var tolerance := merc.fall_tolerance()
 	var ally_passable := state.ally_passable_3d(merc)
 	var merc_size := int(merc.stats.get("size", 1))
 	var altitude := state.get_height(merc)
@@ -397,21 +389,20 @@ static func best_approach_cell(
 	if stop_dist_override < 0 and not state.get_allies(merc).has(target):
 		var mw := merc.equipped_weapon
 		melee = mw != null and not mw.is_ranged
-	var candidates := approach_candidates(target_pos, stop_dist, field, flying, state, merc, merc_size,
-		target, altitude, melee)
+	var ring_at := func(d: int) -> Array[Vector3i]:
+		return approach_candidates(target_pos, d, field, flying, state, merc, merc_size, target, altitude, melee)
+	var candidates: Array[Vector3i] = ring_at.call(stop_dist)
 	#No ring cell sees the target: close in one ring at a time, then take the plain ring rather than stand still.
 	if candidates.is_empty() and target != null:
 		var ring_d := maxi(1, stop_dist) - 1
 		while candidates.is_empty() and ring_d >= 1:
-			candidates = approach_candidates(target_pos, ring_d, field, flying, state, merc, merc_size,
-				target, altitude, melee)
+			candidates = ring_at.call(ring_d)
 			ring_d -= 1
 		var fallback := "closer"
 		#A wider ring that sees the target comes before a plain ring that leaves the mover standing blind.
 		var see_d := maxi(1, stop_dist) + 1
 		while candidates.is_empty() and see_d <= stop_dist + 2:
-			candidates = approach_candidates(target_pos, see_d, field, flying, state, merc, merc_size,
-				target, altitude, melee)
+			candidates = ring_at.call(see_d)
 			fallback = "wider"
 			see_d += 1
 		if candidates.is_empty():
@@ -421,26 +412,19 @@ static func best_approach_cell(
 			EncounterLogger.log_verbose("MOVE RING FALLBACK: %s near %s %s cands=%d" % [
 				merc.merc_name, target.merc_name, fallback, candidates.size()])
 
-	var reachable_candidates: Array[Vector3i] = []
-	for c: Vector3i in candidates:
-		if reachable.has(c):
-			reachable_candidates.append(c)
+	var reachable_candidates := _keep_reachable(candidates, reachable)
 	#The whole ring may sit beyond the default bound: grow the flood to it, then to wider rings so a merc
 	#boxed out by an occupied cell still moves nearer. The capped growth runs first, the full one after it.
 	if reachable_candidates.is_empty() and target != null:
 		var cap: int = -1 if state.far_full.has(merc) else ReachCache.far_cap_for(merc, state)
 		for _attempt: int in range(2):
 			reachable = ReachCache.reachable_far_for(merc, state, candidates, ReachCache.RING_SLACK, cap)
-			for fc: Vector3i in candidates:
-				if reachable.has(fc):
-					reachable_candidates.append(fc)
+			reachable_candidates.append_array(_keep_reachable(candidates, reachable))
 			var wide_d := stop_dist + 1
 			while reachable_candidates.is_empty() and wide_d <= stop_dist + 3:
 				var wide := approach_candidates(target_pos, wide_d, field, flying, state, merc, merc_size)
 				reachable = ReachCache.reachable_far_for(merc, state, wide, ReachCache.RING_SLACK, cap)
-				for wc: Vector3i in wide:
-					if reachable.has(wc):
-						reachable_candidates.append(wc)
+				reachable_candidates.append_array(_keep_reachable(wide, reachable))
 				if not reachable_candidates.is_empty() and EncounterLogger.is_active():
 					EncounterLogger.log_verbose("MOVE RING WIDER: %s near %s d=%d cands=%d" % [
 						merc.merc_name, target.merc_name, wide_d, reachable_candidates.size()])
@@ -465,7 +449,7 @@ static func best_approach_cell(
 	if reachable_candidates.is_empty():
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("MOVE NO CELL: %s near %s cands=%d reach=%d door_pen=%d" % [
-				merc.merc_name, target.merc_name, candidates.size(), reachable.size(), PathCost.door_pace_penalty])
+				merc.merc_name, target.merc_name, candidates.size(), reachable.size(), MoverRouting.door_pace_penalty])
 		_note_blocked(state, target)
 		return NO_CELL
 

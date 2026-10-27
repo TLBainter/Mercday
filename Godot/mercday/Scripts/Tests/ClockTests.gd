@@ -76,24 +76,17 @@ static func _case_line(res: Dictionary) -> void:
 	var mins: String = CampaignClock.line("breather", 10)
 	TestFixtures.check(res, "line prints minutes below an hour", mins.contains("+10 min"),
 		"expected +10 min in %s" % mins)
-	var odd: String = CampaignClock.delta_text(90)
-	TestFixtures.check(res, "delta_text prints a part hour in hours and minutes", odd == "+1 h 30 min",
-		"expected +1 h 30 min, got %s" % odd)
-	var part_hour: String = CampaignClock.delta_text(400)
-	TestFixtures.check(res, "delta_text splits a span below a day", part_hour == "+6 h 40 min",
-		"expected +6 h 40 min, got %s" % part_hour)
-	var ten_days: String = CampaignClock.delta_text(14400)
-	TestFixtures.check(res, "delta_text prints whole days", ten_days == "+10 d",
-		"expected +10 d, got %s" % ten_days)
-	var one_day: String = CampaignClock.delta_text(1440)
-	TestFixtures.check(res, "delta_text prints one whole day", one_day == "+1 d",
-		"expected +1 d, got %s" % one_day)
-	var part_day: String = CampaignClock.delta_text(1500)
-	TestFixtures.check(res, "delta_text prints a part day in days and hours", part_day == "+1 d 1 h",
-		"expected +1 d 1 h, got %s" % part_day)
-	var many_days: String = CampaignClock.delta_text(12000)
-	TestFixtures.check(res, "delta_text splits a span above a day", many_days == "+8 d 8 h",
-		"expected +8 d 8 h, got %s" % many_days)
+	var cases: Array = [
+		[90, "+1 h 30 min", "delta_text prints a part hour in hours and minutes"],
+		[400, "+6 h 40 min", "delta_text splits a span below a day"],
+		[14400, "+10 d", "delta_text prints whole days"],
+		[1440, "+1 d", "delta_text prints one whole day"],
+		[1500, "+1 d 1 h", "delta_text prints a part day in days and hours"],
+		[12000, "+8 d 8 h", "delta_text splits a span above a day"],
+	]
+	for c: Array in cases:
+		var got: String = CampaignClock.delta_text(int(c[0]))
+		TestFixtures.check(res, str(c[2]), got == str(c[1]), "expected %s, got %s" % [str(c[1]), got])
 
 
 static func _case_rollover(res: Dictionary) -> void:

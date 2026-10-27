@@ -1,5 +1,5 @@
 class_name GenProvision
-#Moves pooled entries onto the roster in priority order, one per issuer, up to the room (proposal 5.15, 5.16).
+#Moves pooled entries onto the roster in priority order, one per issuer, up to the room.
 
 
 #Posted count; skips busy issuers and rejects pooled at now; a story or short-slack entry gets a fresh deadline.

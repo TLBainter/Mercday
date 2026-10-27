@@ -1,8 +1,8 @@
 @tool
 class_name BakeFortresses extends MapBakeStep
 
-#Pre-town structures in MC:552-568 order: temples, landmarks, the citadel mound and its bridge, the five castles.
-#Their cells are reserved in fort_occ before any town grows (D2, D5, D25); mound terraces go to mound_level.
+#Pre-town structures in JS order: temples, landmarks, the citadel mound and its bridge, the five castles.
+#Their cells are reserved in fort_occ before any town grows; mound terraces go to mound_level.
 
 const STAGE := 4
 const SS_KEY := "src/settlement-sites.json"
@@ -13,8 +13,6 @@ const BRIDGE_D := 4.0
 const NONE := Vector2i(-1, -1)
 
 func _init() -> void:
-	step_name = &"BakeFortresses"
-	stage = STAGE
 	inputs = PackedStringArray([SS_KEY, "block_level", "block_nation", "river_mask", "rail_mask", "rail_aligned"])
 	optional = PackedStringArray(["bridge_occ"])
 	outputs = PackedStringArray(["fort_layout", "fort_occ", "mound_level", "structure_footprints"])
@@ -32,7 +30,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var grid: SettlementGrid = SettlementGrid.from_images(imgs[0], imgs[1], imgs[2], imgs[3], null, null)
 	var lines: Variant = ctx.get_value("rail_aligned")
 	if lines is Array:
-		grid.gap = SettlementGrid.rail_gap(lines as Array)
+		grid.gap = SettlementGrid.rail_gap(RailJunction.trunks(lines as Array))
 	var bo: Image = ctx.get_image("bridge_occ")
 	if bo != null:
 		grid.bridge = SettlementGrid.bytes_of(bo)
@@ -68,7 +66,7 @@ func run(ctx: MapBakeContext) -> bool:
 	ctx.log("forts %d temples %d landmarks %d mound %d" % [counts["castle"], counts["temple"], counts["landmark"], raised])
 	return not ctx.failed
 
-#MC:525-531 level codes: top = base + raise, rings down 1 per step px, east cut at base - 1; sets m.base; returns changes.
+#Mound level codes: top = base + raise, rings down 1 per step px, east cut at base - 1; sets m.base; returns changes.
 static func mound_levels(grid: SettlementGrid, m: Dictionary) -> int:
 	var mx: int = int(m.get("x", 0))
 	var mz: int = int(m.get("z", 0))
@@ -114,10 +112,6 @@ static func mound_levels(grid: SettlementGrid, m: Dictionary) -> int:
 				n += 1
 	return n
 
-#MS:97-103 search with integer footprint px; returns the footprint top-left, or (-1, -1) when nothing fits.
-static func ring_place(grid: SettlementGrid, x: int, z: int, w: int, d: int, _rng: MapRng) -> Vector2i:
-	return _ring(grid, x, z, float(w), float(d))
-
 #Rings d = 0..RING_MAX step 2 in JS order; footprint plus 1 cell dry, free, one nation, off rail_hard, span <= 2.
 static func _ring(grid: SettlementGrid, x: int, z: int, fw: float, fd: float) -> Vector2i:
 	for dd: int in range(0, RING_MAX + 1, RING_STEP):
@@ -130,11 +124,11 @@ static func _ring(grid: SettlementGrid, x: int, z: int, fw: float, fd: float) ->
 					return Vector2i(x0, z0)
 	return NONE
 
-#MS:60 ev(): JS Math.round, then down to even.
+#ev(): JS Math.round, then down to even.
 static func ev(v: float) -> int:
 	return (int(MapRng.jround(v)) >> 1) << 1
 
-#Footprint px: the row's unrounded fw, fd, else w, d, else kits W, D times TEXEL_K (doubled for an exact landmark, MC:557).
+#Footprint px: the row's unrounded fw, fd, else w, d, else kits W, D times TEXEL_K (doubled for an exact landmark).
 static func dims(ss: Dictionary, row: Dictionary, kit: String, exact: bool) -> Vector2:
 	if float(row.get("fw", 0)) > 0.0 and float(row.get("fd", 0)) > 0.0:
 		return Vector2(float(row["fw"]), float(row["fd"]))
@@ -175,7 +169,7 @@ static func _place(ctx: MapBakeContext, grid: SettlementGrid, ss: Dictionary, ro
 	if kind != "castle":
 		els.back()["keep"] = [floori(x0 / 2.0), floori(z0 / 2.0), ceili((x0 + fp.x) / 2.0) - 1, ceili((z0 + fp.y) / 2.0) - 1]
 
-#MC:556-559: placed as given; base level at the 35% quantile; footprint and the 7 x 7 cell pit reserved.
+#Placed as given; base level at the 35% quantile; footprint and the 7 x 7 cell pit reserved.
 static func _exact(grid: SettlementGrid, x: int, z: int, x0: float, z0: float, fp: Vector2) -> int:
 	var v: Array[int] = _claim(grid, floori(x0 / 2.0), floori(z0 / 2.0), ceili((x0 + fp.x) / 2.0) - 1,
 		ceili((z0 + fp.y) / 2.0) - 1, SettlementGrid.OCC_BLD)
@@ -198,7 +192,7 @@ static func _claim(grid: SettlementGrid, a: int, c: int, b: int, d: int, code: i
 	v.sort()
 	return v
 
-#MC:562-565: bridge over the east cut, footprint plus 1 cell reserved; the mound itself is one element.
+#Bridge over the east cut, footprint plus 1 cell reserved; the mound itself is one element.
 static func _mound_rows(grid: SettlementGrid, ss: Dictionary, m: Dictionary, els: Array[Dictionary]) -> void:
 	if not m.has("base"):
 		return

@@ -260,7 +260,7 @@ func ranges() -> Dictionary:
 	return _ranges.duplicate()
 
 
-#One filter range. A bound dragged past the other pushes it, as the prototype sliders do: the
+#One filter range. A bound dragged past the other pushes it: the
 #side that moved keeps the value it was given and the side that stood still follows it. The
 #moved side is the one that differs from the range the page holds; Min wins when both differ.
 func set_filter(key: String, low: float, high: float) -> void:
@@ -461,10 +461,7 @@ func _list_box() -> PanelContainer:
 	var shell := PanelContainer.new()
 	shell.add_theme_stylebox_override("panel", style)
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var scroll: ScrollContainer = GuiStyle.scroll()
 	_list = GuiStyle.vbox(LIST_GAP)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
@@ -580,7 +577,7 @@ func _write_cards(base_rows: int) -> void:
 	_empty_label.text = LoanRows.empty_text(_view, base_rows)
 
 
-#Never build an array literal, a typed local or a typed parameter that carries one of the five
+#No array literal, typed local or typed parameter carries one of the five
 #members before it is checked: when the modal host is gone first, a member can hold a freed
 #object, and the engine prints error lines the moment a typed container takes that value.
 func _modals() -> Array[Node]:

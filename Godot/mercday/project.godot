@@ -131,3 +131,11 @@ map_block_level={
 "type": "sampler2D",
 "value": ""
 }
+map_light_map={
+"type": "sampler2D",
+"value": ""
+}
+map_glow_level={
+"type": "int",
+"value": 1
+}

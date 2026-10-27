@@ -24,7 +24,7 @@ static func _roof_object_row_warnings() -> Array[String]:
 	var out: Array[String] = []
 	for name_val: String in RoofBuilder.ROOF_ROWS:
 		if DataManager.get_obstacle_by_name(name_val) == null:
-			out.append(area_warning("Obstacles.tsv: roof object row %s is missing" % name_val))
+			out.append(ContractDataValidator.area_warning("Obstacles.tsv: roof object row %s is missing" % name_val))
 	return out
 
 
@@ -179,42 +179,3 @@ static func _is_room(room_name: String) -> bool:
 
 static func building_warning(sheet_row: int, column: String, detail: String) -> String:
 	return ContractDataValidator.warning("Buildings.tsv", sheet_row, column, detail)
-
-
-#Areas.tsv Environments keys and the contract-hosting Locations rows whose resolved Environments no Area row covers.
-static func area_warnings() -> Array[String]:
-	var out: Array[String] = []
-	var known: Dictionary = {}
-	for key: String in DataManager.locations:
-		var loc: LocationData = DataManager.locations[key] as LocationData
-		if loc != null:
-			known[loc.environment.strip_edges().to_lower()] = true
-	for area: Dictionary in DataManager.areas_pool:
-		if not ContractTerrain.drawable(area):
-			continue
-		for env: String in (area.get("environments", {}) as Dictionary):
-			if not known.has(env):
-				out.append(area_warning("Areas.tsv row %d Environments: unknown environment %s"
-					% [int(area.get("row", 0)), env]))
-	for key: String in DataManager.locations:
-		var loc: LocationData = DataManager.locations[key] as LocationData
-		if loc == null or not loc.hosts_contracts():
-			continue
-		for env_name: String in ContractTerrain.terrain_environments(loc):
-			if not _env_drawn(env_name):
-				out.append(area_warning("Locations.tsv: %s Environment %s is named by no Areas.tsv row"
-					% [loc.location_name, env_name]))
-	out.append_array(building_warnings())
-	return out
-
-
-static func area_warning(detail: String) -> String:
-	return "ContractResourceBuilder: %s" % detail
-
-
-static func _env_drawn(env_name: String) -> bool:
-	var env: String = env_name.to_lower()
-	for area: Dictionary in DataManager.areas_pool:
-		if ContractTerrain.drawable(area) and int((area.get("environments", {}) as Dictionary).get(env, 0)) > 0:
-			return true
-	return false

@@ -44,7 +44,7 @@ static func pick_target(
 					mult += 0.5
 			else:
 				if dist <= weapon.melee_range:
-					mult += 0.5 + 1.0
+					mult += 1.5
 
 		if is_ranged and state != null and state.last_attacked.get(attacker) == enemy:
 			mult += 0.5
@@ -130,14 +130,20 @@ static func _enemy_in_intended_range(
 	return state.distance_to(attacker, enemy) <= weapon.ranged_intended_range
 
 
-static func pick_move_target(
+#Enemy to walk toward and the turn's blocked targets with this merc's standing blocks added.
+static func pick_move_target(merc: MercenaryData, ctx: Dictionary, state: BattleState) -> Dictionary:
+	var blocked: Dictionary = (ctx.get("blocked_targets", {}) as Dictionary).duplicate()
+	return {"target": _move_target(merc, ctx, state, blocked), "blocked": blocked}
+
+
+static func _move_target(
 		merc: MercenaryData,
 		ctx: Dictionary,
-		state: BattleState) -> MercenaryData:
-	var blocked: Dictionary = ctx.get("blocked_targets", {})
+		state: BattleState,
+		blocked: Dictionary) -> MercenaryData:
 	var perm: Dictionary = state.movement_blocked.get(merc, {}) as Dictionary
 	for pb: MercenaryData in perm.keys():
-		if MovementExecutor.move_block_holds(merc, pb, state, int(perm[pb])):
+		if MoveBlocks.move_block_holds(merc, pb, state, int(perm[pb])):
 			blocked[pb] = true
 
 	var enemies: Array = ctx.get("enemies", [])
@@ -166,64 +172,47 @@ static func pick_move_target(
 	if not team_pref.is_empty():
 		candidates = team_pref
 
+	var interior := state.battlefield != null and state.battlefield.is_interior_map
+	var walk := func(e: MercenaryData) -> float:
+		return float(state.path_distance_to(merc, e)) if interior else float(state.distance_to(merc, e))
 	if not valid.is_empty():
 		var valid_candidates: Array = valid.filter(func(e: MercenaryData) -> bool: return candidates.has(e))
 		if not valid_candidates.is_empty():
-			var nearest: MercenaryData = null
-			var best_score := INF
-			var interior := state.battlefield != null and state.battlefield.is_interior_map
-			for enemy: MercenaryData in valid_candidates:
-				var d := state.path_distance_to(merc, enemy) if interior else state.distance_to(merc, enemy)
-				var max_hp := float(enemy.stats.get("maximum_hit_points", 1))
-				var hp_ratio := clampf(float(enemy.current_hp) / max_hp, 0.0, 1.0)
-				var s := d - (1.0 - hp_ratio) - FleeSystem.pursuit_paces(enemy, state)
-				if s < best_score:
-					best_score = s
-					nearest = enemy
+			var nearest := _nearest_by(valid_candidates, func(e: MercenaryData) -> float:
+				var hp_ratio := clampf(e.hp_ratio(), 0.0, 1.0)
+				return walk.call(e) - (1.0 - hp_ratio) - FleeSystem.pursuit_paces(e, state))
 			if nearest != null:
 				return nearest
 
 	if merc.last_seen_position != Vector3i(-1, -1, -1) and not candidates.is_empty():
-		var best_enemy: MercenaryData = null
-		var best_dist := INF
-		for enemy: MercenaryData in candidates:
-			var epos := state.pos3(enemy)
-			var d := _pos_distance(merc.last_seen_position, epos)
-			if d < best_dist:
-				best_dist = d
-				best_enemy = enemy
+		var best_enemy := _nearest_by(candidates, func(e: MercenaryData) -> float:
+			return _pos_distance(merc.last_seen_position, state.pos3(e)))
 		if best_enemy != null:
 			return best_enemy
 
 	if not merc.last_known_enemy_positions.is_empty():
 		var merc_pos := state.pos3(merc)
-		var best_dist := INF
-		var best_enemy: MercenaryData = null
-		for enemy: MercenaryData in merc.last_known_enemy_positions.keys():
-			if not candidates.has(enemy):
-				continue
-			var known_pos: Vector3i = merc.last_known_enemy_positions[enemy] as Vector3i
-			var d := _pos_distance(known_pos, merc_pos)
-			d -= FleeSystem.pursuit_paces(enemy, state)
-			if d < best_dist:
-				best_dist = d
-				best_enemy = enemy
+		var known: Array = merc.last_known_enemy_positions.keys().filter(
+			func(e: MercenaryData) -> bool: return candidates.has(e))
+		var best_enemy := _nearest_by(known, func(e: MercenaryData) -> float:
+			return _pos_distance(merc.last_known_enemy_positions[e] as Vector3i, merc_pos) - FleeSystem.pursuit_paces(e, state))
 		if best_enemy != null:
 			return best_enemy
 
-	if not candidates.is_empty():
-		var interior2 := state.battlefield != null and state.battlefield.is_interior_map
-		var nearest: MercenaryData = null
-		var best_dist := INF
-		for enemy: MercenaryData in candidates:
-			var d := float(state.path_distance_to(merc, enemy)) if interior2 else float(state.distance_to(merc, enemy))
-			d -= FleeSystem.pursuit_paces(enemy, state)
-			if d < best_dist:
-				best_dist = d
-				nearest = enemy
-		return nearest
+	return _nearest_by(candidates, func(e: MercenaryData) -> float:
+		return walk.call(e) - FleeSystem.pursuit_paces(e, state))
 
-	return null
+
+#First of `pool` with the lowest distance(enemy) below INF; null when the pool is empty.
+static func _nearest_by(pool: Array, distance: Callable) -> MercenaryData:
+	var nearest: MercenaryData = null
+	var best := INF
+	for enemy: MercenaryData in pool:
+		var d: float = distance.call(enemy)
+		if d < best:
+			best = d
+			nearest = enemy
+	return nearest
 
 
 static func _flank_ally_at_current_pos(

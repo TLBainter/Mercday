@@ -23,8 +23,6 @@ static func run() -> bool:
 	return TestFixtures.summarize(res, "INVENTORY")
 
 
-#Helpers
-
 #Ammo names registered in DataManager for the suite; erased again when the run ends.
 static var _test_ammo: Array[String] = []
 
@@ -157,12 +155,6 @@ static func _set_limit(m: MercenaryData, limit: float) -> void:
 		m.stats_baseline["weight_limit"] = limit
 
 
-#Clears the merc's starting gear without a log.
-static func _strip(m: MercenaryData) -> void:
-	var none: Array[String] = []
-	StartingGear.clear_gear(m, none)
-
-
 static func _packed_weapons(merc: MercenaryData) -> int:
 	var count: int = 0
 	for entry: Dictionary in merc.inventory:
@@ -181,8 +173,6 @@ static func _has_ranged(merc: MercenaryData) -> bool:
 			return true
 	return false
 
-
-#Cases
 
 static func _case_carried_weight(res: Dictionary) -> void:
 	var m := _merc("Bram")
@@ -306,7 +296,7 @@ static func _case_settle(res: Dictionary) -> void:
 	TestFixtures.check(res, "the loaded merc starts two over its limit",
 		Encumbrance.carried_weight(m) == 8 and Encumbrance.weight_limit(m) == 6,
 		"carried %d against a limit of %d" % [Encumbrance.carried_weight(m), Encumbrance.weight_limit(m)])
-	var lines: Array[String] = LoadoutDecision.settle(m)
+	var lines: Array[String] = LoadoutSettler.settle(m)
 	TestFixtures.check(res, "settle drops the heavy packed weapon first",
 		lines.size() == 2 and lines[0].begins_with("LOADOUT DROP: Fen drops Bent Rail")
 		and lines[0].ends_with("-> 5/6"), "got %s" % " | ".join(lines))
@@ -318,7 +308,7 @@ static func _case_settle(res: Dictionary) -> void:
 		"holding %s" % ("nothing" if m.equipped_weapon == null else m.equipped_weapon.item_name))
 	var solo := _merc("Gale")
 	solo.equipped_weapon = _weapon("Great Maul", 8, "2d8")
-	var solo_lines: Array[String] = LoadoutDecision.settle(solo)
+	var solo_lines: Array[String] = LoadoutSettler.settle(solo)
 	TestFixtures.check(res, "a merc keeps its only weapon and stays over",
 		solo.equipped_weapon != null and solo_lines.size() == 1 and solo_lines[0].contains("over by 2"),
 		"got %s" % " | ".join(solo_lines))
@@ -329,14 +319,14 @@ static func _case_settle(res: Dictionary) -> void:
 	_ammo("Test Slugs", 1, 10, ["Cannon"])
 	gunner.ammo_inventory["Test Rounds"] = 10
 	gunner.ammo_inventory["Test Slugs"] = 10
-	var gun_lines: Array[String] = LoadoutDecision.settle(gunner)
+	var gun_lines: Array[String] = LoadoutSettler.settle(gunner)
 	TestFixtures.check(res, "ammo no carried weapon can fire goes first",
 		gun_lines.size() >= 2 and gun_lines[0].contains("drops Test Slugs")
 		and gun_lines[1].contains("drops Test Rounds"), "got %s" % " | ".join(gun_lines))
 	var light := _merc("Isen")
 	light.equipped_weapon = _weapon("Knife", 1, "1d4")
 	TestFixtures.check(res, "settle says nothing under the limit",
-		LoadoutDecision.settle(light).is_empty(),
+		LoadoutSettler.settle(light).is_empty(),
 		"carried %d against a limit of %d" % [Encumbrance.carried_weight(light), Encumbrance.weight_limit(light)])
 	TestFixtures.check(res, "the rules line prints the burden constants",
 		LoadoutDecision.loadout_rules_line().contains("at limit 1.0"), LoadoutDecision.loadout_rules_line())
@@ -417,7 +407,7 @@ static func _case_tiny_limit_pools(res: Dictionary) -> void:
 	var m: MercenaryData = _tiny_limit_merc(0)
 	var pools: Dictionary = _install_heavy_pools()
 	var heavy_ranged: int = DataManager.weapons_ordinary_ranged.size() + DataManager.weapons_common_ranged.size()
-	_strip(m)
+	TestFixtures.clear_gear(m)
 	var before: Array[String] = m.passive_effects.duplicate()
 	var drawn: Array[String] = StartingGear.step_gear(m)
 	_restore_pools(pools)
@@ -438,7 +428,7 @@ static func _case_tiny_limit_pools(res: Dictionary) -> void:
 static func _case_drop_order(res: Dictionary) -> void:
 	var m: MercenaryData = _tiny_limit_merc(2, 2.0)
 	var pools: Dictionary = _install_heavy_pools()
-	_strip(m)
+	TestFixtures.clear_gear(m)
 	var drawn: Array[String] = StartingGear.step_gear(m)
 	_restore_pools(pools)
 	TestFixtures.check(res, "the ranged weapon is dropped before the armor",
@@ -459,7 +449,7 @@ static func _case_pool_draws(res: Dictionary) -> void:
 	var with_all: int = 0
 	for i: int in range(40):
 		var m: MercenaryData = MercGenerator.generate(i)
-		_strip(m)
+		TestFixtures.clear_gear(m)
 		_set_limit(m, 4.0)
 		var drawn: Array[String] = StartingGear.step_gear(m)
 		var carried: int = Encumbrance.carried_weight(m)
@@ -485,7 +475,7 @@ static func _case_pool_draws(res: Dictionary) -> void:
 static func _case_tiny_limit_leaves_no_reserve(res: Dictionary) -> void:
 	var m: MercenaryData = _tiny_limit_merc(1)
 	var pools: Dictionary = _install_heavy_pools()
-	_strip(m)
+	TestFixtures.clear_gear(m)
 	StartingGear.step_gear(m)
 	_restore_pools(pools)
 	TestFixtures.check(res, "a tiny limit leaves no weapon in the pack",

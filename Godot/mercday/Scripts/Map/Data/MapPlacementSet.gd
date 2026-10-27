@@ -51,9 +51,8 @@ func pos(i: int) -> Vector3:
 
 
 func chunk_of(i: int) -> int:
-	var cx: int = clampi(floori(xform[5 * i] / MapConst.CHUNK_PX), 0, MapConst.CHUNKS_X - 1)
-	var cy: int = clampi(floori(xform[5 * i + 2] / MapConst.CHUNK_PX), 0, MapConst.CHUNKS_Y - 1)
-	return cy * MapConst.CHUNKS_X + cx
+	var c: Vector2i = MapSpace.chunk_at(xform[5 * i], xform[5 * i + 2])
+	return c.y * MapConst.CHUNKS_X + c.x
 
 
 func sort_by_chunk() -> void:

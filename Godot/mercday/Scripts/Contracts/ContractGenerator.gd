@@ -1,6 +1,6 @@
 class_name ContractGenerator
 
-#Builds one contract instance from a contract type: locations, description, primary event and mishaps.
+#Builds one contract instance from a contract type: locations, description and primary event; mishaps roll at dispatch.
 
 const MAX_LOCATION_ROLLS := 100
 #The contract level is drawn this far either side of the guild average; every step doubles the difficulty.
@@ -102,14 +102,14 @@ static func _build(config: ContractConfig, contract: ContractData, label: String
 
 #The daily round's path: a copy of row built at the given level and difficulty, location A among place when it can host.
 static func generate_row(row: ContractData, level: int, difficulty: float, place: String,
-		rng: RandomNumberGenerator = null, issuer_name: String = "") -> ContractData:
+		rng: RandomNumberGenerator = null, issuer_name: String = "", loc_rng: RandomNumberGenerator = null) -> ContractData:
 	if row == null:
 		return null
 	var places: Array[String] = []
 	if place != "":
 		places.append(place)
 	return _finish(ContractLibrary.config(), row.duplicate(true) as ContractData, level, difficulty, 0.0, places, rng,
-		issuer_name)
+		issuer_name, loc_rng)
 
 
 #A set Max Mercs or Min Mercs is clamped to 1..MERC_CAP, a blank one takes the config default; min never passes max.
@@ -128,7 +128,7 @@ static func set_merc_range(config: ContractConfig, contract: ContractData) -> vo
 #contract is always a library copy, so the issuer pick from the row's list never reaches the row.
 static func _finish(config: ContractConfig, contract: ContractData, level: int, difficulty: float,
 		average_level: float, location_names: Array[String], rng: RandomNumberGenerator = null,
-		issuer_name: String = "") -> ContractData:
+		issuer_name: String = "", loc_rng: RandomNumberGenerator = null) -> ContractData:
 	var name: String = contract.contract_name
 	contract.issuer = issuer_name if issuer_name != "" else GenIssuer.choose_name(contract.issuer, rng)
 	contract.reward_notes = config.default_reward_notes
@@ -140,8 +140,9 @@ static func _finish(config: ContractConfig, contract: ContractData, level: int, 
 		apply_difficulty(contract, average_level)
 	clamp_to_row(contract)
 	var home: Array[String] = [GenConstants.GUILD_HOME]
-	var a: LocationData = pick_location_among(home if contract.local else location_pool(contract, location_names))
-	var b: LocationData = pick_location_b(a)
+	var a: LocationData = pick_location_among(home if contract.local else location_pool(contract, location_names),
+		loc_rng)
+	var b: LocationData = pick_location_b(a, loc_rng)
 	contract.location_a = a.location_name if a != null else ""
 	contract.location_b = b.location_name if b != null else ""
 	contract.target_name = target_name(contract, a)
@@ -162,7 +163,7 @@ static func _finish(config: ContractConfig, contract: ContractData, level: int, 
 	else:
 		push_warning("ContractGenerator: %s has no primary event" % name)
 	contract.assigned_primary_event = primary
-	contract.rolled_mishaps.assign(MishapRoller.roll(contract, config))
+	contract.rolled_mishaps.clear()
 	contract.team_uids.clear()
 	contract.status = BoardEntry.STATUS_DRAFT
 	return contract
@@ -198,7 +199,7 @@ static func roll_difficulty() -> float:
 
 #The guild level the work is written for: a triangular draw a quarter either side of the roster average.
 static func roll_contract_level(average_level: float) -> int:
-	return maxi(1, int(roundf(OpponentGenerator.triangular(average_level * LEVEL_SPREAD_LOW,
+	return maxi(1, int(roundf(OpponentFormula.triangular(average_level * LEVEL_SPREAD_LOW,
 		average_level, average_level * LEVEL_SPREAD_HIGH))))
 
 
@@ -212,7 +213,7 @@ static func snap_half(x: float) -> float:
 
 
 #A blank Possible Locations draws among the nations; regions and settlements come only from a row that lists them.
-static func pick_location_a() -> LocationData:
+static func pick_location_a(loc_rng: RandomNumberGenerator = null) -> LocationData:
 	var keys: Array = []
 	for key: String in DataManager.locations.keys():
 		var loc: LocationData = DataManager.locations[key] as LocationData
@@ -223,7 +224,7 @@ static func pick_location_a() -> LocationData:
 	if keys.is_empty():
 		return null
 	for _i: int in range(MAX_LOCATION_ROLLS):
-		var loc: LocationData = DataManager.locations[keys[randi() % keys.size()]] as LocationData
+		var loc: LocationData = DataManager.locations[keys[_draw(loc_rng, keys.size())]] as LocationData
 		if loc != null and ContractTerrain.has_terrain(loc) and _hosts_contracts(loc):
 			return loc
 	push_error("ContractGenerator: no location with terrain after %d rolls" % MAX_LOCATION_ROLLS)
@@ -252,9 +253,9 @@ static func location_pool(contract: ContractData, location_names: Array[String])
 
 
 #Location A among the named places that can host a contract; pick_location_a() when none of them can.
-static func pick_location_among(location_names: Array[String]) -> LocationData:
+static func pick_location_among(location_names: Array[String], loc_rng: RandomNumberGenerator = null) -> LocationData:
 	if location_names.is_empty():
-		return pick_location_a()
+		return pick_location_a(loc_rng)
 	var pool: Array[LocationData] = []
 	for key: String in DataManager.locations.keys():
 		var loc: LocationData = DataManager.locations[key] as LocationData
@@ -263,15 +264,20 @@ static func pick_location_among(location_names: Array[String]) -> LocationData:
 		if ContractTerrain.has_terrain(loc) and _hosts_contracts(loc):
 			pool.append(loc)
 	if pool.is_empty():
-		return pick_location_a()
-	return pool[randi() % pool.size()]
+		return pick_location_a(loc_rng)
+	return pool[_draw(loc_rng, pool.size())]
+
+
+#A side stream draw when the caller has one, else the global draw.
+static func _draw(loc_rng: RandomNumberGenerator, n: int) -> int:
+	return loc_rng.randi_range(0, n - 1) if loc_rng != null else randi() % n
 
 
 static func _hosts_contracts(loc: LocationData) -> bool:
 	return loc != null and loc.hosts_contracts()
 
 
-static func pick_location_b(a: LocationData) -> LocationData:
+static func pick_location_b(a: LocationData, loc_rng: RandomNumberGenerator = null) -> LocationData:
 	var countries: Array[LocationData] = []
 	for key: String in DataManager.locations.keys():
 		var loc: LocationData = DataManager.locations[key] as LocationData
@@ -287,10 +293,10 @@ static func pick_location_b(a: LocationData) -> LocationData:
 				continue
 		candidates.append(loc)
 	if not candidates.is_empty():
-		return candidates[randi() % candidates.size()]
+		return candidates[_draw(loc_rng, candidates.size())]
 	push_warning("ContractGenerator: no opponent country for '%s'" % (a.location_name if a != null else ""))
 	if not countries.is_empty():
-		return countries[randi() % countries.size()]
+		return countries[_draw(loc_rng, countries.size())]
 	return null
 
 

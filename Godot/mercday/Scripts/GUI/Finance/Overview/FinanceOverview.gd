@@ -22,10 +22,10 @@ func _ready() -> void:
 	stats.add_theme_constant_override("separation", STAT_GAP)
 	stats.resized.connect(_fit_tiles)
 	visibility_changed.connect(_on_visibility_changed)
-	FinanceLedger.changed.connect(_on_books_changed)
-	GameState.money_changed.connect(_on_money_changed)
-	GameState.day_changed.connect(_on_day_changed)
-	SubscriptionManager.changed.connect(_on_books_changed)
+	FinanceLedger.changed.connect(mark_dirty)
+	GameState.money_changed.connect(mark_dirty.unbind(1))
+	GameState.day_changed.connect(mark_dirty.unbind(1))
+	SubscriptionManager.changed.connect(mark_dirty)
 	_refresh()
 
 
@@ -109,15 +109,3 @@ func _fit_tiles() -> void:
 		var tile: StatTile = _tiles[key] as StatTile
 		if absf(tile.custom_minimum_size.x - want) >= TILE_TOLERANCE:
 			tile.custom_minimum_size = Vector2(want, tile.custom_minimum_size.y)
-
-
-func _on_books_changed() -> void:
-	mark_dirty()
-
-
-func _on_money_changed(_bank_notes: int) -> void:
-	mark_dirty()
-
-
-func _on_day_changed(_day_index: int) -> void:
-	mark_dirty()

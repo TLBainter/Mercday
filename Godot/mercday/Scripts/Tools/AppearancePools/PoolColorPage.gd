@@ -5,8 +5,8 @@ class_name PoolColorPage extends PoolPage
 #its tick and weight write color_weights[group][row] for every row of the fold. Equipment 1-5 share the common
 #palette and custom colors; traditions show them only. The custom color picker is a panel drawn in the page.
 
-const SHARED_GROUPS: Array[String] = ["skin", "hair", "eyes", "eye_white"]
-const GROUPS: Array[String] = ["skin", "hair", "eyes", "eye_white", "equip1", "equip2", "equip3", "equip4", "equip5"]
+const SHARED_GROUPS: Array[String] = CharacterOdds.SHARED_GROUPS
+const GROUPS: Array[String] = SHARED_GROUPS + CharacterParts.EQUIP_GROUPS
 #Section titles that differ from the capitalized group name.
 const TITLES: Dictionary = {"eyes": "Pupil", "eye_white": "Eye Whites", "equip1": "Equipment 1",
 	"equip2": "Equipment 2", "equip3": "Equipment 3", "equip4": "Equipment 4", "equip5": "Equipment 5"}

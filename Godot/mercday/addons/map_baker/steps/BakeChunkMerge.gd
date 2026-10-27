@@ -8,8 +8,6 @@ const MAX_SURFACES := 256
 const INDEX_FILE := "index.tres"
 const SPIN: float = 6.2832
 func _init() -> void:
-	step_name = &"BakeChunkMerge"
-	stage = STAGE
 	inputs = PackedStringArray(["kits/*", "place_foliage", "place_ground", "block_nation"])
 	outputs = PackedStringArray(["props/foliage/*", "props/foliage/index", "props/ground/*", "props/ground/index"])
 	run_last = true
@@ -22,10 +20,8 @@ func run(ctx: MapBakeContext) -> bool:
 		if src == null: return ctx.fail("BakeChunkMerge: %s missing" % LAYERS[layer])
 		var work: MapPlacementSet = src.duplicate() as MapPlacementSet
 		work.sort_by_chunk()
-		var dir: String = ctx.path_of("props/%s/*" % layer).trim_suffix("/*") + "/"
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
-		var idx: MapChunkIndex = MapChunkIndex.new()
-		idx.layer = StringName(layer)
+		var dir: String = layer_dir(ctx, layer)
+		var idx: MapChunkIndex = new_index(StringName(layer))
 		var ok: bool = _foliage(ctx, work, kdir, dir, idx, nation) if layer == "foliage" \
 			else _ground(ctx, work, kdir, dir, idx, nation)
 		if not ok or not _finish(ctx, idx, dir): return false
@@ -40,15 +36,7 @@ static func _foliage(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, d
 	for c: Vector2i in _chunks(work):
 		var mesh: ArrayMesh = merge(work, c, kits, nation, copy_tag, cap)
 		if mesh == null: return ctx.fail("BakeChunkMerge: %s chunk %02d_%02d did not merge" % [idx.layer, c.x, c.y])
-		var sv: PackedInt32Array = PackedInt32Array()
-		var n: int = 0
-		for s: int in mesh.get_surface_count():
-			sv.append(mesh.surface_get_array_len(s))
-			n += sv[s]
-			st[2] = maxi(st[2], sv[s])
-		st[0] += n
-		st[1] += sv.size()
-		if not sv.is_empty() and not _save(ctx, idx, dir, c, mesh, mesh.get_aabb(), n, sv): return false
+		if not save_mesh(ctx, idx, dir, c, mesh, st): return false
 	ctx.log("merge %s chunks %d verts %d surfaces %d max_surface %d" % [idx.layer, idx.coords.size(), st[0], st[1], st[2]])
 	return true
 static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, dir: String, idx: MapChunkIndex,
@@ -63,19 +51,23 @@ static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, di
 	for m: String in work.models:
 		var key: String = "ice" if m.begins_with("ice/") else m.substr(0, m.rfind("/"))
 		if not kits.has(key): return ctx.fail("BakeChunkMerge: kit %s for %s missing in %s" % [key, m, kdir])
-	var st: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
+	var instances: int = 0
+	var verts: int = 0
+	var parts: int = 0
+	var max_parts: int = 0
+	var max_verts: int = 0
 	for c: Vector2i in _chunks(work):
 		var chunk: MapInstanceChunk = GroundInstancer.build(work, c, kits, nation)
 		if chunk == null: return ctx.fail("BakeChunkMerge: ground chunk %02d_%02d did not build" % [c.x, c.y])
 		var n: int = chunk.total_verts()
 		if not _save(ctx, idx, dir, c, chunk, chunk.aabb, n, chunk.part_verts): return false
-		st[0] += chunk.total_instances()
-		st[1] += n
-		st[2] += chunk.parts.size()
-		st[3] = maxi(st[3], chunk.parts.size())
-		st[4] = maxi(st[4], n)
+		instances += chunk.total_instances()
+		verts += n
+		parts += chunk.parts.size()
+		max_parts = maxi(max_parts, chunk.parts.size())
+		max_verts = maxi(max_verts, n)
 	ctx.log("merge ground chunks %d instances %d verts %d parts %d max_parts %d max_verts %d" % [idx.coords.size(),
-		st[0], st[1], st[2], st[3], st[4]])
+		instances, verts, parts, max_parts, max_verts])
 	return true
 #One chunk (unsorted sets sorted on a copy): kits in world space, CUSTOM0.x block_nation, UV2.y the hash angle.
 #copy_tag also writes the placement tag y and z into CUSTOM0.y and z, and a nonzero tag nation into CUSTOM0.x with the
@@ -146,6 +138,26 @@ static func _chunks(work: MapPlacementSet) -> Array[Vector2i]:
 	return out
 static func _load(path: String) -> Resource:
 	return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) if FileAccess.file_exists(path) else null
+static func layer_dir(ctx: MapBakeContext, layer: String) -> String:
+	var dir: String = ctx.path_of("props/%s/*" % layer).trim_suffix("/*") + "/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	return dir
+static func new_index(layer: StringName) -> MapChunkIndex:
+	var idx: MapChunkIndex = MapChunkIndex.new()
+	idx.layer = layer
+	return idx
+#Saves a merged mesh with at least one surface; st gains verts, surfaces and the largest surface.
+static func save_mesh(ctx: MapBakeContext, idx: MapChunkIndex, dir: String, c: Vector2i, mesh: ArrayMesh,
+		st: PackedInt32Array) -> bool:
+	var sv: PackedInt32Array = PackedInt32Array()
+	var n: int = 0
+	for s: int in mesh.get_surface_count():
+		sv.append(mesh.surface_get_array_len(s))
+		n += sv[s]
+		st[2] = maxi(st[2], sv[s])
+	st[0] += n
+	st[1] += sv.size()
+	return sv.is_empty() or _save(ctx, idx, dir, c, mesh, mesh.get_aabb(), n, sv)
 static func _save(ctx: MapBakeContext, idx: MapChunkIndex, dir: String, c: Vector2i, res: Resource, box: AABB, n: int,
 		sv: PackedInt32Array) -> bool:
 	var path: String = dir + "chunk_%02d_%02d.res" % [c.x, c.y]

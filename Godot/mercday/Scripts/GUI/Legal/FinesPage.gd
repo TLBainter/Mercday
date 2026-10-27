@@ -23,8 +23,8 @@ var filter: StringName = FILTER_OUTSTANDING
 
 var count_label: Label = null
 var owed_label: NotesLabel = null
-var outstanding_button: Button = null
-var paid_button: Button = null
+var outstanding_button: BevelButton = null
+var paid_button: BevelButton = null
 var due_head: Label = null
 var empty_label: Label = null
 
@@ -154,7 +154,7 @@ func _row_data() -> Array:
 func _new_row(made: Control) -> void:
 	super(made)
 	made.name = "Fine%d" % made.get_index()
-	(made as FineRow).review_pressed.connect(_on_review)
+	(made as FineRow).review_pressed.connect(review_pressed.emit)
 
 
 func _fill_row(line: Node, data: Variant) -> void:
@@ -174,13 +174,5 @@ func _write_head() -> void:
 
 func _apply_filter_style() -> void:
 	var paid: bool = showing_paid()
-	var outstanding_bevel: BevelButton = outstanding_button as BevelButton
-	if outstanding_bevel != null:
-		outstanding_bevel.kind = &"neutral" if paid else &"orange"
-	var paid_bevel: BevelButton = paid_button as BevelButton
-	if paid_bevel != null:
-		paid_bevel.kind = &"orange" if paid else &"neutral"
-
-
-func _on_review(id: int) -> void:
-	review_pressed.emit(id)
+	outstanding_button.kind = &"neutral" if paid else &"orange"
+	paid_button.kind = &"orange" if paid else &"neutral"

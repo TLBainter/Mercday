@@ -26,7 +26,6 @@ const STYLE_BODY: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/filte
 const STYLE_SECTION: StyleBoxFlat = preload("res://Resources/GUI/Theme/Styles/filter_tile_off.tres")
 const STYLE_BADGE: StyleBoxFlat = preload(
 	"res://Resources/GUI/Theme/Styles/filter_group_badge.tres")
-const STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus", &"disabled"]
 const FONT_TITLE: Font = GuiStyle.SILK
 const FONT_BADGE: Font = GuiStyle.SILK_BOLD
 
@@ -139,8 +138,7 @@ func refresh() -> void:
 	badge.visible = _count > 0
 	badge_label.text = str(_count)
 	caret.texture = caret_texture(open, CARET_COLOR)
-	for state: StringName in STATES:
-		head.add_theme_stylebox_override(state, STYLE_HEAD_OPEN if open else STYLE_HEAD_CLOSED)
+	GuiStyle.set_all_boxes(head, STYLE_HEAD_OPEN if open else STYLE_HEAD_CLOSED, GuiStyle.ALL_BOX_STATES)
 
 
 #The caret of the header: the atlas caret, down when the group is open and right when it is shut.

@@ -11,6 +11,8 @@ static func run(host: Node) -> bool:
 	await _case_frame_open(res, host)
 	await _case_signal(res, host)
 	await _case_null_paths(res, host)
+	await _case_widget_lock(res, host)
+	await _case_toggle_button(res, host)
 	return TestFixtures.summarize(res, "MAIN MENU TOGGLE")
 
 
@@ -19,7 +21,7 @@ static func _boot(host: Node) -> GameHUD:
 	var hud: GameHUD = (load(HUD_SCENE) as PackedScene).instantiate()
 	hud.autostart = false
 	host.add_child(hud)
-	hud.wire_for_test()
+	hud.wire()
 	await host.get_tree().process_frame
 	return hud
 
@@ -111,4 +113,48 @@ static func _case_null_paths(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "unset node paths do not crash and the state still flips",
 		not toggle.is_menu_visible(), "visible %s" % toggle.is_menu_visible())
 	toggle.queue_free()
+	GuiFrameStack.clear()
+
+
+static func _case_widget_lock(res: Dictionary, host: Node) -> void:
+	var rig: Node = await GuiHudTests.widgets_rig(host)
+	var toggle: MainMenuToggle = rig.get_node("Toggle") as MainMenuToggle
+	var widgets: MapWidgets = rig.get_node("Widgets") as MapWidgets
+	var home: GuildHomeButton = widgets.home_button()
+	var shown: bool = widgets.is_locked() and home.disabled
+	toggle.set_menu_visible(false)
+	TestFixtures.check(res, "the menu locks the widgets and hiding it frees them", shown and not widgets.is_locked()
+		and not home.disabled and home.mouse_filter != Control.MOUSE_FILTER_IGNORE, "shown %s" % shown)
+	var frame: Control = Control.new()
+	rig.add_child(frame)
+	GuiFrameStack.push(frame)
+	TestFixtures.check(res, "an open frame locks the widgets", widgets.is_locked() and home.disabled
+		and home.mouse_filter == Control.MOUSE_FILTER_IGNORE, "locked %s" % widgets.is_locked())
+	GuiFrameStack.remove(frame)
+	TestFixtures.check(res, "closing the frame restores the widgets", not widgets.is_locked() and not home.disabled
+		and home.mouse_filter != Control.MOUSE_FILTER_IGNORE, "locked %s" % widgets.is_locked())
+	rig.queue_free()
+
+
+static func _case_toggle_button(res: Dictionary, host: Node) -> void:
+	var rig: Node = await GuiHudTests.widgets_rig(host)
+	var toggle: MainMenuToggle = rig.get_node("Toggle") as MainMenuToggle
+	var tip: HudTooltip = rig.get_node("Tip") as HudTooltip
+	var button: MenuToggleButton = MenuToggleButton.new()
+	button.toggle_path = NodePath("../Toggle")
+	button.tooltip_path = NodePath("../Tip")
+	rig.add_child(button)
+	TestFixtures.check(res, "the toggle button starts as Hide Main Menu", tip.text_for(button) == "Hide Main Menu",
+		"text '%s'" % tip.text_for(button))
+	toggle.set_menu_visible(false)
+	TestFixtures.check(res, "hiding the menu retexts it Show Main Menu", tip.text_for(button) == "Show Main Menu",
+		"text '%s'" % tip.text_for(button))
+	var frame: Control = Control.new()
+	rig.add_child(frame)
+	GuiFrameStack.push(frame)
+	var under: bool = button.disabled
+	GuiFrameStack.remove(frame)
+	TestFixtures.check(res, "the toggle button disables only under a frame", under and not button.disabled,
+		"under %s now %s" % [under, button.disabled])
+	rig.queue_free()
 	GuiFrameStack.clear()

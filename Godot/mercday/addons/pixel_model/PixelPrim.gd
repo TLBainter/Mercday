@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrim extends RefCounted
 
-#Base part emitter (port of MC:1160-1188): world frame, face tex and tint lookup, and the triangle cell split.
+#Base part emitter: world frame, face tex and tint lookup, and the triangle cell split.
 #Rectangle faces stay one quad (the shader wraps tiles); triangle faces split into texture-sized cells.
 
 const K: float = 1.4
@@ -80,8 +80,8 @@ func split(b: PixelMeshBuilder, pts: Array[Vector3], code: int, r: Rect2i, tint:
 	var hq: float = maxf(l3(pts[0], pts[1]), l3(pts[2], pts[3]))
 	if wq < 0.01 or hq < 0.01:
 		return
-	var nu: int = maxi(1, ceili(wq / tw - 0.02))
-	var nv: int = maxi(1, ceili(hq / th - 0.02))
+	var nu: int = tile_count(wq, tw)
+	var nv: int = tile_count(hq, th)
 	for i: int in nu:
 		var ua: float = float(i) * tw / wq
 		var ub: float = 1.0 if i == nu - 1 else minf(1.0, float(i + 1) * tw / wq)
@@ -91,6 +91,11 @@ func split(b: PixelMeshBuilder, pts: Array[Vector3], code: int, r: Rect2i, tint:
 			var cell: Array[Vector3] = quad4(bilerp(pts, ua, va), bilerp(pts, ua, vb), bilerp(pts, ub, va),
 				bilerp(pts, ub, vb))
 			b.emit_quad(cell, code, r, tint, (ub - ua) * wq, (vb - va) * hq)
+
+
+#Whole tiles of size tile along span, at least one; a 2% overhang does not start another.
+static func tile_count(span: float, tile: float) -> int:
+	return maxi(1, ceili(span / tile - 0.02))
 
 
 static func bilerp(pts: Array[Vector3], u: float, v: float) -> Vector3:

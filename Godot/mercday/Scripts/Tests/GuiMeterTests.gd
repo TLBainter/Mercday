@@ -1,6 +1,6 @@
 class_name GuiMeterTests
 
-#The ten S1B GUI atoms: statics and instanced scene behaviour.
+#The ten shared GUI atoms: statics and instanced scene behaviour.
 #Run: godot --headless --path . -- --gui-meter-tests
 
 const NOTE_ICON_SCENE := "res://Scenes/GUI/Shared/NoteIcon.tscn"
@@ -27,10 +27,6 @@ static func run(host: Node) -> bool:
 	await _case_weight_bar(res, host)
 	await _case_merc_count(res, host)
 	return TestFixtures.summarize(res, "GUI METER")
-
-
-static func _near(a: float, b: float, eps: float = 0.001) -> bool:
-	return absf(a - b) <= eps
 
 
 static func _case_difficulty_stars(res: Dictionary, host: Node) -> void:
@@ -195,10 +191,10 @@ static func _case_status_mark(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "StatusMark min size", node.custom_minimum_size == Vector2(32, 32),
 		str(node.custom_minimum_size))
-	TestFixtures.check(res, "StatusMark hides icon when none", node.icon_rect.visible == false, "")
+	TestFixtures.check(res, "StatusMark hides icon when none", not node.icon_rect.visible, "")
 	node.status = GuiTypes.ContractStatus.COMPLETED
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "StatusMark shows icon when present", node.icon_rect.visible == true, "")
+	TestFixtures.check(res, "StatusMark shows icon when present", node.icon_rect.visible, "")
 	TestFixtures.check(res, "StatusMark carries the mark id at the mark scale",
 		node.icon_rect.icon_id == "check_lg" and node.icon_rect.pixel_scale == 2,
 		"id '%s' scale %d" % [node.icon_rect.icon_id, node.icon_rect.pixel_scale])
@@ -208,20 +204,20 @@ static func _case_status_mark(res: Dictionary, host: Node) -> void:
 
 
 static func _case_urgency_pulse(res: Dictionary, host: Node) -> void:
-	TestFixtures.check(res, "UrgencyPulse alpha_at(0,2.6)", _near(UrgencyPulse.alpha_at(0.0, 2.6), 0.04),
+	TestFixtures.check(res, "UrgencyPulse alpha_at(0,2.6)", TestFixtures.near(UrgencyPulse.alpha_at(0.0, 2.6), 0.04, 0.001),
 		str(UrgencyPulse.alpha_at(0.0, 2.6)))
-	TestFixtures.check(res, "UrgencyPulse alpha_at(1.3,2.6)", _near(UrgencyPulse.alpha_at(1.3, 2.6), 0.38),
+	TestFixtures.check(res, "UrgencyPulse alpha_at(1.3,2.6)", TestFixtures.near(UrgencyPulse.alpha_at(1.3, 2.6), 0.38, 0.001),
 		str(UrgencyPulse.alpha_at(1.3, 2.6)))
-	TestFixtures.check(res, "UrgencyPulse alpha_at(2.6,2.6)", _near(UrgencyPulse.alpha_at(2.6, 2.6), 0.04),
+	TestFixtures.check(res, "UrgencyPulse alpha_at(2.6,2.6)", TestFixtures.near(UrgencyPulse.alpha_at(2.6, 2.6), 0.04, 0.001),
 		str(UrgencyPulse.alpha_at(2.6, 2.6)))
 	var node: UrgencyPulse = load(URGENCY_PULSE_SCENE).instantiate()
 	host.add_child(node)
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "UrgencyPulse inactive by default", node.is_processing() == false, "")
-	TestFixtures.check(res, "UrgencyPulse alpha zero inactive", _near(node.color.a, 0.0), str(node.color.a))
+	TestFixtures.check(res, "UrgencyPulse inactive by default", not node.is_processing(), "")
+	TestFixtures.check(res, "UrgencyPulse alpha zero inactive", TestFixtures.near(node.color.a, 0.0, 0.001), str(node.color.a))
 	node.active = true
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "UrgencyPulse processes when active", node.is_processing() == true, "")
+	TestFixtures.check(res, "UrgencyPulse processes when active", node.is_processing(), "")
 	node.queue_free()
 
 
@@ -247,7 +243,7 @@ static func _case_resource_bar(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "ResourceBar default fill is the HP red",
 		node.fill_color.is_equal_approx(Color("#d6453d")), str(node.fill_color))
 	TestFixtures.check(res, "XPTooltip fill is the XP gold",
-		XPTooltip.FILL_COLOR.is_equal_approx(Color("#f2d43d")), str(XPTooltip.FILL_COLOR))
+		XPTooltip.FILL_COLOR.is_equal_approx(Color("#f2d33d")), str(XPTooltip.FILL_COLOR))
 	await host.get_tree().process_frame
 	var head_end: float = node.name_label.get_global_rect().end.y
 	var cells_top: float = node.cells.get_global_rect().position.y
@@ -260,13 +256,13 @@ static func _case_resource_bar(res: Dictionary, host: Node) -> void:
 
 
 static func _case_weight_bar(res: Dictionary, host: Node) -> void:
-	TestFixtures.check(res, "WeightBar fraction(5,10)", _near(WeightBar.fraction(5.0, 10.0), 0.5),
+	TestFixtures.check(res, "WeightBar fraction(5,10)", TestFixtures.near(WeightBar.fraction(5.0, 10.0), 0.5, 0.001),
 		str(WeightBar.fraction(5.0, 10.0)))
-	TestFixtures.check(res, "WeightBar fraction(15,10)", _near(WeightBar.fraction(15.0, 10.0), 1.0),
+	TestFixtures.check(res, "WeightBar fraction(15,10)", TestFixtures.near(WeightBar.fraction(15.0, 10.0), 1.0, 0.001),
 		str(WeightBar.fraction(15.0, 10.0)))
-	TestFixtures.check(res, "WeightBar fraction(1,0)", _near(WeightBar.fraction(1.0, 0.0), 0.0),
+	TestFixtures.check(res, "WeightBar fraction(1,0)", TestFixtures.near(WeightBar.fraction(1.0, 0.0), 0.0, 0.001),
 		str(WeightBar.fraction(1.0, 0.0)))
-	TestFixtures.check(res, "WeightBar is_over(11,10)", WeightBar.is_over(11.0, 10.0) == true, "")
+	TestFixtures.check(res, "WeightBar is_over(11,10)", WeightBar.is_over(11.0, 10.0), "")
 	TestFixtures.check(res, "WeightBar filled_cells(5,12)", WeightBar.filled_cells(5.0, 12.0) == 5,
 		str(WeightBar.filled_cells(5.0, 12.0)))
 	TestFixtures.check(res, "WeightBar filled_cells(20,12) stops at the capacity",
@@ -277,10 +273,10 @@ static func _case_weight_bar(res: Dictionary, host: Node) -> void:
 	node.current_wt = 11.0
 	node.capacity = 10.0
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "WeightBar flag visible when over", node.flag_label.visible == true, "")
+	TestFixtures.check(res, "WeightBar flag visible when over", node.flag_label.visible, "")
 	node.current_wt = 5.0
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "WeightBar flag hidden under capacity", node.flag_label.visible == false, "")
+	TestFixtures.check(res, "WeightBar flag hidden under capacity", not node.flag_label.visible, "")
 	node.capacity = 12.0
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "WeightBar draws one cell per unit of capacity", node.cell_count() == 12,

@@ -18,6 +18,11 @@ static func short_text(day_index: int) -> String:
 	return "%d %s" % [int(date["day"]), str(date["month_name"]).substr(0, MONTH_LETTERS)]
 
 
+#The short date of a day index, then the clock time of an absolute minute.
+static func day_time_text(day_index: int, minute: int) -> String:
+	return "%s %s" % [short_text(day_index), TrynnCalendar.time_text(minute)]
+
+
 #"1 Day", "3 Days": the count, then the word with an s unless the count is exactly one.
 static func plural(n: int, word: String) -> String:
 	return str(n) + " " + word + ("" if n == 1 else "s")

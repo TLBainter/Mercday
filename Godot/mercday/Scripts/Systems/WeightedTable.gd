@@ -113,7 +113,7 @@ static func _build_table(
 	for item: Dictionary in items:
 		var name: String = str(item.get("name", ""))
 		if working.has(name):
-			table.append({"name": name, "pct": working[name] as float, "tier": str(item.get("rarity", "Common"))})
+			table.append({"name": name, "pct": working[name] as float})
 	for fixed_name: String in pre_allocated:
 		var already: bool = false
 		for item: Dictionary in items:
@@ -121,7 +121,7 @@ static func _build_table(
 				already = true
 				break
 		if not already:
-			table.append({"name": fixed_name, "pct": working.get(fixed_name, 0.0) as float, "tier": "(fixed)"})
+			table.append({"name": fixed_name, "pct": working.get(fixed_name, 0.0) as float})
 
 	table.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return (a.get("pct", 0.0) as float) > (b.get("pct", 0.0) as float))

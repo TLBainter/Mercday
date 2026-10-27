@@ -1,6 +1,6 @@
 class_name VacationDesire
 
-#Vacation desire v2, -100..+100, derived on demand and never stored. Constants are PLACEHOLDER tuning values.
+#Vacation desire, -100..+100, derived on demand and never stored. The constants are untuned.
 
 const W_FURLOUGH := 25.0
 const W_DEFICIT := 25.0
@@ -79,7 +79,7 @@ static func severity(m: MercenaryData) -> float:
 	return maxf(worst, float(penalty) / float(maxi(1, total)))
 
 
-#Once per game day per employed living merc, whatever its status (VacationBook.day_passed step 4).
+#Once per game day per employed living merc, whatever its status (VacationBook.day_passed).
 static func day_tick(m: MercenaryData) -> void:
 	var v: float = vulnerability(m)
 	m.furlough_pressure += v

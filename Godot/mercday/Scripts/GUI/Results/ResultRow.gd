@@ -119,7 +119,7 @@ func apply_time(t: float) -> void:
 	status_label.text = ResultsTimeline.status_text(_member, t)
 	status_label.add_theme_color_override("font_color",
 			ResultsTimeline.status_color(_member, t))
-	var pay_color: Color = ResultsTimeline.pay_color(_member, _index, t, _failed)
+	var pay_color: Color = ResultsTimeline.pay_color(_member, t, _failed)
 	pay_label.text = ResultsTimeline.pay_text(_member, _index, t, _failed)
 	pay_label.add_theme_color_override("font_color", pay_color)
 	pay_glyph.texture = CrewGlyphs.note(pay_color)
@@ -134,7 +134,7 @@ func apply_time(t: float) -> void:
 	if shown:
 		var pop: float = ResultsTimeline.fate_scale(t)
 		fate_overlay.scale = Vector2(pop, pop)
-	mvp_label.visible = ResultsTimeline.mvp_on(_member, t, _failed)
+	mvp_label.visible = ResultsTimeline.mvp_on(_member, t)
 	for row: Dictionary in _bars:
 		var stats: Vector3i = _stats(String(row["key"]))
 		var shown_now: int = int(round(ResultsTimeline.bar_value(stats.z, stats.x, t)))
@@ -158,83 +158,6 @@ func _badge_on() -> bool:
 #The centre of the pay cell in global coordinates: the flying notes land here.
 func pay_anchor() -> Vector2:
 	return pay_label.get_global_rect().get_center()
-
-
-func member() -> ResultMemberData:
-	return _member
-
-
-func status_text() -> String:
-	return status_label.text
-
-
-func pay_text() -> String:
-	return pay_label.text
-
-
-func xp_text() -> String:
-	return xp_value.text
-
-
-func xp_number_text() -> String:
-	return xp_number.text
-
-
-func xp_fill() -> float:
-	return _fill
-
-
-func level_text() -> String:
-	return level_label.text
-
-
-func plus_shown() -> bool:
-	return plus_label.visible
-
-
-func mvp_shown() -> bool:
-	return mvp_label.visible
-
-
-func overlay_shown() -> bool:
-	return fate_overlay.visible
-
-
-func badge_id() -> String:
-	return portrait.badge_id()
-
-
-func portrait_shown() -> bool:
-	return portrait.visible
-
-
-func ring_color() -> Color:
-	return _ring
-
-
-func filtered() -> bool:
-	return plate.material != null
-
-
-func bar_fill(key: String) -> float:
-	for row: Dictionary in _bars:
-		if String(row["key"]) == key:
-			return float(row["fill"])
-	return 0.0
-
-
-func bar_node(key: String) -> ResourceBar:
-	for row: Dictionary in _bars:
-		if String(row["key"]) == key:
-			return row["bar"] as ResourceBar
-	return null
-
-
-func bar_text(key: String) -> String:
-	for row: Dictionary in _bars:
-		if String(row["key"]) == key:
-			return (row["value"] as Label).text
-	return ""
 
 
 func _apply_filter(t: float) -> void:
@@ -321,3 +244,80 @@ func _on_level_draw() -> void:
 func _on_mvp_draw() -> void:
 	var rect := Rect2(Vector2.ZERO, mvp_label.size)
 	BevelButton.paint_edges(mvp_label, rect, MVP_HI, MVP_LO, MVP_BEVEL)
+
+
+#Read-only views the suites inspect; nothing in the game calls them.
+func member() -> ResultMemberData:
+	return _member
+
+
+func status_text() -> String:
+	return status_label.text
+
+
+func pay_text() -> String:
+	return pay_label.text
+
+
+func xp_text() -> String:
+	return xp_value.text
+
+
+func xp_number_text() -> String:
+	return xp_number.text
+
+
+func xp_fill() -> float:
+	return _fill
+
+
+func level_text() -> String:
+	return level_label.text
+
+
+func plus_shown() -> bool:
+	return plus_label.visible
+
+
+func mvp_shown() -> bool:
+	return mvp_label.visible
+
+
+func overlay_shown() -> bool:
+	return fate_overlay.visible
+
+
+func badge_id() -> String:
+	return portrait.badge_id()
+
+
+func portrait_shown() -> bool:
+	return portrait.visible
+
+
+func ring_color() -> Color:
+	return _ring
+
+
+func filtered() -> bool:
+	return plate.material != null
+
+
+func bar_fill(key: String) -> float:
+	return float(_bar_row(key).get("fill", 0.0))
+
+
+func bar_node(key: String) -> ResourceBar:
+	return _bar_row(key).get("bar") as ResourceBar
+
+
+func bar_text(key: String) -> String:
+	var row: Dictionary = _bar_row(key)
+	return "" if row.is_empty() else (row["value"] as Label).text
+
+
+func _bar_row(key: String) -> Dictionary:
+	for row: Dictionary in _bars:
+		if String(row["key"]) == key:
+			return row
+	return {}

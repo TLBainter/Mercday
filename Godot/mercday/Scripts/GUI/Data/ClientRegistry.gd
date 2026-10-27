@@ -30,8 +30,6 @@ const LOC_INDEX_STEP: int = 5
 const LOC_KIND_STEP: int = 3
 const ACTIVE_TEXT: String = "Active"
 const DONE_TEXT: String = "Completed"
-const FAILED_TEXT: String = "Failed"
-const SUCCESS_TEXT: String = "Succeeded"
 const ACTIVE_COLOR: Color = GuiColors.LIGHT_BLUE
 const DONE_COLOR: Color = GuiColors.GREEN
 const FAILED_COLOR: Color = GuiColors.RED
@@ -170,7 +168,7 @@ static func kind_label(kind: StringName) -> String:
 	return KIND_LABELS[i]
 
 
-#Everything the live game can tell us about clients today: board entries, stock companies and
+#Everything the live game knows about clients today: board entries, stock companies and
 #the lender relationships, each one reached only when the build carries it.
 static func from_game() -> ClientRegistry:
 	var reg := ClientRegistry.new()
@@ -199,50 +197,23 @@ static func from_game() -> ClientRegistry:
 	return reg
 
 
-#The stock companies when the build carries the market autoload, else no company at all.
+#The stock companies on the market.
 static func market_companies() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var market: Node = autoload_node(&"StockMarket")
-	if market == null or not market.has_method("company_count"):
-		return out
-	if not market.has_method("company"):
-		return out
-	var n: int = int(market.call("company_count"))
-	for k: int in range(n):
-		var row: Variant = market.call("company", k)
-		if row is Dictionary:
-			out.append(row)
+	for k: int in range(StockMarket.company_count()):
+		out.append(StockMarket.company(k))
 	return out
 
 
 #Lender name to relationship, so a company that also lends keeps one opinion of the guild.
 static func lender_relationships() -> Dictionary:
 	var out: Dictionary = {}
-	var finance: Node = autoload_node(&"FinanceManager")
-	if finance == null or not finance.has_method("lenders"):
-		return out
-	var rows: Variant = finance.call("lenders")
-	if not (rows is Array):
-		return out
-	for row: Variant in rows:
-		if not (row is Dictionary):
-			continue
-		var d: Dictionary = row
+	for d: Dictionary in FinanceManager.lenders():
 		var lender: String = String(d.get("name", ""))
 		if lender.is_empty() or not d.has("rel"):
 			continue
 		out[lender] = int(d["rel"])
 	return out
-
-
-static func autoload_node(node_name: StringName) -> Node:
-	var loop: MainLoop = Engine.get_main_loop()
-	if not (loop is SceneTree):
-		return null
-	var tree: SceneTree = loop
-	if tree.root == null:
-		return null
-	return tree.root.get_node_or_null(NodePath(node_name))
 
 
 #The relationship a seat starts at: the lender's own rel for an org whose company lends, else the seeded roll.
@@ -362,14 +333,14 @@ func _tally(row: ClientData, view: ContractView, unclaimed: bool, paid: Dictiona
 		result = ContractView.UNCLAIMED_TEXT
 		color = ContractView.UNCLAIMED_COLOR
 	elif is_done:
-		if view.outcome == FAILED_TEXT:
-			result = FAILED_TEXT
+		if view.outcome == ContractView.OUTCOME_FAILED:
+			result = ContractView.OUTCOME_FAILED
 			color = FAILED_COLOR
 			row.failed += 1
 		else:
 			result = DONE_TEXT
 			color = DONE_COLOR
-			if view.outcome == SUCCESS_TEXT:
+			if view.outcome == ContractView.OUTCOME_SUCCEEDED:
 				row.succeeded += 1
 				row.paid += int(paid.get(view.entry_id, view.reward))
 	var row_name: String = view.name

@@ -25,23 +25,9 @@ static func execute_attack(
 	var total_enhancements := extra_enhancements
 
 	var los_windows: Array[Vector3i] = []
-	if state != null and target != null and state.battlefield != null:
-		var los := LineOfSight.check(state, attacker, target)
-		los_windows.assign(los["windows"] as Array)
-		if EncounterLogger.is_active():
-			EncounterLogger.log_verbose("LOS: %s->%s visible=%s cover=%s via=%s blocker=%s" % [
-				attacker.merc_name, target.merc_name, str(los["visible"]),
-				str(los["cover"]), str(los["via"]), str(los["blocker"])])
-		if not (los["visible"] as bool):
-			if EncounterLogger.is_active():
-				EncounterLogger.log_line("LOS: %s cannot see %s (%s)" % [
-					attacker.merc_name, target.merc_name, str(los["blocker"])])
-			var dt_blocked := "Strike"
-			if weapon != null:
-				dt_blocked = _pick_damage_type(weapon.damage_types_1)
-			var blocked_result := _empty_attack_result(dt_blocked, false, false, is_throw)
-			blocked_result["no_los"] = true
-			return blocked_result
+	var blocked_result := _los_gate(attacker, target, state, is_throw, los_windows)
+	if not blocked_result.is_empty():
+		return blocked_result
 
 	var total_flaws := extra_flaws
 	var flat_threshold_bonus := 0.0
@@ -50,28 +36,9 @@ static func execute_attack(
 		total_flaws += WeaponReactiveSystem.incoming_attack_flaws(attacker, target, state)
 
 	var kind := "thrown" if is_throw else ("ranged" if is_ranged else "melee")
-	var atk_mod := StateEffects.attack_modifier(attacker, kind)
-	var atk_states: Array = atk_mod["states"]
-	#A weapon perk exempts its wielder from the Threatened flaw.
-	if atk_states.has(ConstStates.THREATENED) \
-			and WeaponArmorPerkLibrary.has_weapon_passive(attacker, "weapon_passive:ignore_threatened"):
-		atk_mod["flaws"] = maxi(0, int(atk_mod["flaws"]) - 1)
-		atk_states.erase(ConstStates.THREATENED)
-	total_flaws += int(atk_mod["flaws"])
-	total_enhancements += int(atk_mod["enhancements"])
-	var atk_states_text := CheckSystem.states_text(atk_states)
-	if EncounterLogger.is_active() and atk_states_text != "":
-		EncounterLogger.log_verbose("ATTACK STATE MOD: %s %s flaws=%d enh=%d states=%s" % [
-			attacker.merc_name, kind, int(atk_mod["flaws"]), int(atk_mod["enhancements"]), atk_states_text])
-
-	if target != null:
-		var tgt_mod := StateEffects.attack_vs_modifier(target, kind)
-		total_flaws += int(tgt_mod["flaws"])
-		total_enhancements += int(tgt_mod["enhancements"])
-		var tgt_states_text := CheckSystem.states_text(tgt_mod["states"])
-		if EncounterLogger.is_active() and tgt_states_text != "":
-			EncounterLogger.log_verbose("TARGET STATE MOD: %s %s flaws=%d enh=%d states=%s" % [
-				target.merc_name, kind, int(tgt_mod["flaws"]), int(tgt_mod["enhancements"]), tgt_states_text])
+	var mods := _state_mods(attacker, target, kind)
+	total_flaws += mods.x
+	total_enhancements += mods.y
 
 	#A weapon perk raises the threshold of every attack made with the weapon it belongs to.
 	flat_threshold_bonus += WeaponArmorPerkLibrary.attack_threshold_bonus(attacker)
@@ -82,47 +49,11 @@ static func execute_attack(
 	var core_successes := int(check_result["successes"])
 	var critical := bool(check_result.get("critical", false))
 
-	var dmg_formula := ""
-	var damage_type := "Strike"
-	var weapon_die_successes := 0
-	var flat_bonus := 0
-
-	if weapon != null:
-		dmg_formula = weapon.damage_formula_1
-		damage_type = _pick_damage_type(weapon.damage_types_1)
-		if is_ranged and damage_type == "Varies" and attacker.ammo_loaded_type != "":
-			var ammo_data: AmmoData = DataManager.ammo.get(attacker.ammo_loaded_type)
-			if ammo_data != null and not ammo_data.damage_types_1.is_empty():
-				damage_type = _pick_damage_type(ammo_data.damage_types_1)
-		var parsed := parse_damage_formula(dmg_formula)
-		flat_bonus = parsed["flat_bonus"]
-		if not parsed["is_todo"]:
-			var num_dice: int = parsed["num_dice"]
-			#Both hands on a flexible melee weapon add one damage die.
-			if not is_ranged and not is_throw and WeaponArmorPerkLibrary.is_flex_grip(weapon, attacker) \
-					and WeaponArmorPerkLibrary.is_wielding_two_handed(attacker):
-				num_dice += 1
-				if EncounterLogger.is_active():
-					EncounterLogger.log_verbose("TWO_HANDED: %s rolls %dd%d (+1 die)" % [
-						attacker.merc_name, num_dice, int(parsed["die_sides"])])
-			var threshold := float(check_result["threshold"])
-			var die_threshold := floori(threshold / 100.0 * float(parsed["die_sides"]))
-			for _d: int in range(num_dice):
-				if randi_range(1, parsed["die_sides"]) <= die_threshold:
-					weapon_die_successes += 1
-		#Perk dice granted before the swing are spent by this attack.
-		var extra_dice: Array = attacker.active_states.get("extra_weapon_dice", []) as Array
-		if not extra_dice.is_empty():
-			attacker.active_states.erase("extra_weapon_dice")
-			var extra_hits := 0
-			var extra_threshold := float(check_result["threshold"])
-			for sides: int in extra_dice:
-				if sides > 0 and randi_range(1, sides) <= floori(extra_threshold / 100.0 * float(sides)):
-					extra_hits += 1
-			weapon_die_successes += extra_hits
-			if EncounterLogger.is_active():
-				EncounterLogger.log_verbose("EXTRA DICE: %s rolls %d extra dice for %d successes" % [
-					attacker.merc_name, extra_dice.size(), extra_hits])
+	var dmg := _weapon_damage(attacker, weapon, is_ranged, is_throw, float(check_result["threshold"]))
+	var dmg_formula: String = dmg["formula"]
+	var damage_type: String = dmg["type"]
+	var weapon_die_successes: int = dmg["die_successes"]
+	var flat_bonus: int = dmg["flat_bonus"]
 
 	#A firearm swung as a club rolls melee accuracy and hits for a flat amount.
 	if not makeshift.is_empty():
@@ -148,13 +79,7 @@ static func execute_attack(
 		result["misfired"] = true
 		return result
 
-	var window_lines: Array[String] = []
-	for wp: Vector3i in los_windows:
-		if state.battlefield.break_window(Vector2i(wp.x, wp.y), wp.z):
-			var wl := "  The shot shatters a window at (%d,%d) F%d." % [wp.x, wp.y, wp.z]
-			window_lines.append(wl)
-			if EncounterLogger.is_active():
-				EncounterLogger.log_line(wl)
+	var window_lines := _break_windows(state, los_windows)
 
 	var weapon_broke := false
 	if weapon != null and weapon.fragility > 0 and weapon.current_fragility > 0:
@@ -182,6 +107,120 @@ static func execute_attack(
 	return result
 
 
+#Fills los_windows from the line of sight; returns the no_los result when the target cannot be seen, else {}.
+static func _los_gate(attacker: MercenaryData, target: MercenaryData, state: BattleState, is_throw: bool,
+		los_windows: Array[Vector3i]) -> Dictionary:
+	if state == null or target == null or state.battlefield == null:
+		return {}
+	var weapon := attacker.equipped_weapon
+	var los := LineOfSight.check(state, attacker, target)
+	los_windows.assign(los["windows"] as Array)
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("LOS: %s->%s visible=%s cover=%s via=%s blocker=%s" % [
+			attacker.merc_name, target.merc_name, str(los["visible"]),
+			str(los["cover"]), str(los["via"]), str(los["blocker"])])
+	if los["visible"] as bool:
+		return {}
+	if EncounterLogger.is_active():
+		EncounterLogger.log_line("LOS: %s cannot see %s (%s)" % [
+			attacker.merc_name, target.merc_name, str(los["blocker"])])
+	var dt_blocked := "Strike"
+	if weapon != null:
+		dt_blocked = _pick_damage_type(weapon.damage_types_1)
+	var blocked_result := _empty_attack_result(dt_blocked, false, false, is_throw)
+	blocked_result["no_los"] = true
+	return blocked_result
+
+
+#Attacker and target state modifiers for this attack kind as (flaws, enhancements).
+static func _state_mods(attacker: MercenaryData, target: MercenaryData, kind: String) -> Vector2i:
+	var total_flaws := 0
+	var total_enhancements := 0
+	var atk_mod := StateEffects.attack_modifier(attacker, kind)
+	var atk_states: Array = atk_mod["states"]
+	#A weapon perk exempts its wielder from the Threatened flaw.
+	if atk_states.has(ConstStates.THREATENED) \
+			and WeaponArmorPerkLibrary.has_weapon_passive(attacker, "weapon_passive:ignore_threatened"):
+		atk_mod["flaws"] = maxi(0, int(atk_mod["flaws"]) - 1)
+		atk_states.erase(ConstStates.THREATENED)
+	total_flaws += int(atk_mod["flaws"])
+	total_enhancements += int(atk_mod["enhancements"])
+	var atk_states_text := CheckSystem.states_text(atk_states)
+	if EncounterLogger.is_active() and atk_states_text != "":
+		EncounterLogger.log_verbose("ATTACK STATE MOD: %s %s flaws=%d enh=%d states=%s" % [
+			attacker.merc_name, kind, int(atk_mod["flaws"]), int(atk_mod["enhancements"]), atk_states_text])
+
+	if target != null:
+		var tgt_mod := StateEffects.attack_vs_modifier(target, kind)
+		total_flaws += int(tgt_mod["flaws"])
+		total_enhancements += int(tgt_mod["enhancements"])
+		var tgt_states_text := CheckSystem.states_text(tgt_mod["states"])
+		if EncounterLogger.is_active() and tgt_states_text != "":
+			EncounterLogger.log_verbose("TARGET STATE MOD: %s %s flaws=%d enh=%d states=%s" % [
+				target.merc_name, kind, int(tgt_mod["flaws"]), int(tgt_mod["enhancements"]), tgt_states_text])
+	return Vector2i(total_flaws, total_enhancements)
+
+
+#The weapon's damage formula and type, and the weapon and perk dice rolled against the threshold.
+static func _weapon_damage(attacker: MercenaryData, weapon: WeaponData, is_ranged: bool, is_throw: bool,
+		threshold: float) -> Dictionary:
+	var dmg_formula := ""
+	var damage_type := "Strike"
+	var weapon_die_successes := 0
+	var flat_bonus := 0
+
+	if weapon != null:
+		dmg_formula = weapon.damage_formula_1
+		damage_type = _pick_damage_type(weapon.damage_types_1)
+		if is_ranged and damage_type == "Varies" and attacker.ammo_loaded_type != "":
+			var ammo_data: AmmoData = DataManager.ammo.get(attacker.ammo_loaded_type)
+			if ammo_data != null and not ammo_data.damage_types_1.is_empty():
+				damage_type = _pick_damage_type(ammo_data.damage_types_1)
+		var parsed := parse_damage_formula(dmg_formula)
+		flat_bonus = parsed["flat_bonus"]
+		if not parsed["is_todo"]:
+			var num_dice: int = parsed["num_dice"]
+			#Both hands on a flexible melee weapon add one damage die.
+			if not is_ranged and not is_throw and WeaponArmorPerkLibrary.is_flex_grip(weapon, attacker) \
+					and WeaponArmorPerkLibrary.is_wielding_two_handed(attacker):
+				num_dice += 1
+				if EncounterLogger.is_active():
+					EncounterLogger.log_verbose("TWO_HANDED: %s rolls %dd%d (+1 die)" % [
+						attacker.merc_name, num_dice, int(parsed["die_sides"])])
+			for _d: int in range(num_dice):
+				if _die_hits(int(parsed["die_sides"]), threshold):
+					weapon_die_successes += 1
+		#Perk dice granted before the swing are spent by this attack.
+		var extra_dice: Array = attacker.active_states.get("extra_weapon_dice", []) as Array
+		if not extra_dice.is_empty():
+			attacker.active_states.erase("extra_weapon_dice")
+			var extra_hits := 0
+			for sides: int in extra_dice:
+				if sides > 0 and _die_hits(sides, threshold):
+					extra_hits += 1
+			weapon_die_successes += extra_hits
+			if EncounterLogger.is_active():
+				EncounterLogger.log_verbose("EXTRA DICE: %s rolls %d extra dice for %d successes" % [
+					attacker.merc_name, extra_dice.size(), extra_hits])
+	return {"formula": dmg_formula, "type": damage_type, "die_successes": weapon_die_successes, "flat_bonus": flat_bonus}
+
+
+static func _break_windows(state: BattleState, los_windows: Array[Vector3i]) -> Array[String]:
+	var window_lines: Array[String] = []
+	for wp: Vector3i in los_windows:
+		if state.battlefield.break_window(Vector2i(wp.x, wp.y), wp.z):
+			var wl := "  The shot shatters a window at (%d,%d) F%d." % [wp.x, wp.y, wp.z]
+			window_lines.append(wl)
+			if EncounterLogger.is_active():
+				EncounterLogger.log_line(wl)
+	return window_lines
+
+
+#One weapon die rolls a success at or under the check threshold scaled to its sides.
+static func _die_hits(sides: int, threshold: float) -> bool:
+	return randi_range(1, sides) <= floori(threshold / 100.0 * float(sides))
+
+
 #The accuracy check an attack rolls; the formula follows the throw, the shot or the swing being made.
 static func attack_check_def(weapon: WeaponData, is_throw: bool, is_ranged: bool, enhancements: int, flaws: int,
 		flat_threshold_bonus: float) -> Dictionary:
@@ -196,17 +235,10 @@ static func attack_check_def(weapon: WeaponData, is_throw: bool, is_ranged: bool
 		accuracy_formula = "ranged_accuracy"
 	else:
 		accuracy_formula = "melee_accuracy"
-	return {
-		"stat_keys": stat_keys,
-		"circumstances": circumstances,
-		"knowledges": [],
-		"tools": [],
-		"formula": accuracy_formula,
-		"enhancements": enhancements,
-		"flaws": flaws,
-		"flat_threshold_bonus": flat_threshold_bonus,
-		"weapon": weapon,
-	}
+	var d := CheckSystem.check_def(stat_keys, circumstances, accuracy_formula, enhancements, flaws)
+	d["flat_threshold_bonus"] = flat_threshold_bonus
+	d["weapon"] = weapon
+	return d
 
 
 #The shot spends its round and rolls for a jam; true when it misfired and the attack ends there.

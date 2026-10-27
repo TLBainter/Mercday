@@ -24,32 +24,18 @@ static func _resolve_check(merc: MercenaryData, check_def: Dictionary) -> Dictio
 	var success_chance := _evaluate_formula(str(check_def.get("formula", "0")), merc)
 	var flat_bonus: float = float(check_def.get("flat_threshold_bonus", 0.0))
 
-	var k_bonus := 0
-	var k_name := ""
 	var k_names: Array = []
 	k_names.append_array(check_def.get("knowledges", []))
 	k_names.append_array(ambient_knowledges)
-	for kname in k_names:
-		for k: UtilityTraitData in merc.knowledges:
-			if k.utility_name == str(kname):
-				k_bonus = 1
-				k_name = k.utility_name
-				break
-		if k_bonus > 0:
-			break
+	var k := _first_owned(k_names, merc.knowledges, false)
+	var k_bonus := 0 if k == null else 1
+	var k_name := "" if k == null else k.utility_name
 	if k_name != "":
 		k_bonus += int(merc.trained_bonus.get("knowledge:" + k_name, 0))
 
-	var t_bonus := 0
-	var t_name := ""
-	for tname in check_def.get("tools", []):
-		for t: UtilityTraitData in merc.tools:
-			if t.utility_name.begins_with(str(tname)):
-				t_bonus = 1
-				t_name = t.utility_name
-				break
-		if t_bonus > 0:
-			break
+	var t := _first_owned(check_def.get("tools", []), merc.tools, true)
+	var t_bonus := 0 if t == null else 1
+	var t_name := "" if t == null else t.utility_name
 	if t_name != "":
 		t_bonus += int(merc.trained_bonus.get("tool:" + t_name, 0))
 
@@ -65,15 +51,13 @@ static func _resolve_check(merc: MercenaryData, check_def: Dictionary) -> Dictio
 	flaws += int(mod["flaws"])
 	var circ_name := _circumstance_name_for_stat(merc, chosen_stat, circ_names)
 	var circ_bonus := _circumstance_bonus_for_stat(merc, chosen_stat, circ_names)
-	var bsc := clampf(float(merc.stats.get(_CONFIG.base_success_chance_stat, 0.0)), 0.0, 100.0)
+	var bsc := _base_success(merc)
 	var threshold := clampf(success_chance + circ_bonus + bsc + flat_bonus, 0.01, 100.0)
 	return {
 		"threshold": threshold,
 		"raw": success_chance + circ_bonus + bsc + flat_bonus,
 		"chosen_stat": chosen_stat,
-		"enhancements": enhancements,
-		"flaws": flaws,
-		"dice_bonus": dice_bonus,
+		"pool": _dice_pool(int(merc.stats.get(chosen_stat, 0)) + dice_bonus, enhancements, flaws),
 		"k_bonus": k_bonus,
 		"t_bonus": t_bonus,
 		"k_name": k_name,
@@ -82,6 +66,24 @@ static func _resolve_check(merc: MercenaryData, check_def: Dictionary) -> Dictio
 		"auto_fail": bool(mod["auto_fail"]),
 		"mod": mod,
 	}
+
+
+#First wanted name the merc owns, matched exactly or, with by_prefix, as the start of the owned name; else null.
+static func _first_owned(wanted: Array, owned: Array[UtilityTraitData], by_prefix: bool) -> UtilityTraitData:
+	for want in wanted:
+		for u: UtilityTraitData in owned:
+			if u.utility_name == str(want) or (by_prefix and u.utility_name.begins_with(str(want))):
+				return u
+	return null
+
+
+#Reroll chance stat as a percent, 0 to 100.
+static func _reroll_percent(merc: MercenaryData) -> float:
+	return clampf(float(merc.stats.get(BattleConfig.REROLL_STAT, 0.0)), 0.0, 100.0)
+
+
+static func _base_success(merc: MercenaryData) -> float:
+	return clampf(float(merc.stats.get(BattleConfig.BASE_SUCCESS_CHANCE_STAT, 0.0)), 0.0, 100.0)
 
 
 #The dice a check rolls: normal dice from the core stat and enhancements, less flaws.
@@ -107,8 +109,6 @@ static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary
 	var mod: Dictionary = prep["mod"]
 	var chosen_stat: String = prep["chosen_stat"]
 	var threshold: float = prep["threshold"]
-	var enhancements: int = prep["enhancements"]
-	var flaws: int = prep["flaws"]
 	var mod_states := states_text(mod["states"])
 
 	if bool(mod["auto_fail"]):
@@ -123,10 +123,8 @@ static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary
 			merc.merc_name, chosen_stat, float(mod["threshold"]), int(mod["flaws"]),
 			int(mod["enhancements"]), mod_states])
 
-	var reroll_threshold := clampf(float(merc.stats.get(_CONFIG.reroll_stat, 0.0)), 0.0, 100.0)
-	var stat_value := int(merc.stats.get(chosen_stat, 0)) + int(prep["dice_bonus"])
-
-	var pool := _dice_pool(stat_value, enhancements, flaws)
+	var reroll_threshold := _reroll_percent(merc)
+	var pool: Dictionary = prep["pool"]
 	var instances: Array[bool] = []
 	for _i: int in int(pool["hard"]):
 		instances.append(true)
@@ -140,28 +138,15 @@ static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary
 	var rerolls := 0
 
 	for is_hard: bool in instances:
-		var init_val: int
-		var init_entry: Variant
-		if is_hard:
-			var pair := _roll_pair()
-			init_val = pair[1]
-			init_entry = pair
-		else:
-			init_val = Dice.d100(forced_rolls)
-			init_entry = init_val
+		var init_entry: Variant = _roll_die(is_hard)
+		var init_val: int = init_entry[1] if is_hard else init_entry
 		roll1.append(init_entry)
 
-		var final_val := init_val
 		var final_entry: Variant = init_entry
 		if float(init_val) > threshold and float(Dice.d100(forced_rolls)) <= reroll_threshold:
 			rerolls += 1
-			if is_hard:
-				var pair := _roll_pair()
-				final_val = pair[1]
-				final_entry = pair
-			else:
-				final_val = Dice.d100(forced_rolls)
-				final_entry = final_val
+			final_entry = _roll_die(is_hard)
+		var final_val: int = final_entry[1] if is_hard else final_entry
 		roll2.append(final_entry)
 
 		if float(final_val) <= threshold:
@@ -203,7 +188,7 @@ static func _result(prep: Dictionary, successes: int, failures: int, roll1: Arra
 
 #Counts one real use of a Knowledge, Tool or Circumstance; the estimators never call it.
 static func _record_use(merc: MercenaryData, prefix: String, name: String) -> void:
-	if merc == null or name == "":
+	if name == "":
 		return
 	var key: String = prefix + ":" + name
 	merc.use_counts[key] = int(merc.use_counts.get(key, 0)) + 1
@@ -221,7 +206,7 @@ static func expected_success_chance(merc: MercenaryData, check_def: Dictionary, 
 	return _pool_tail(prep, trial)
 
 
-#Unclamped threshold sum a check would use, 0.0 when a state auto-fails it; stage 5 halves it for retries.
+#Unclamped threshold sum a check would use, 0.0 when a state auto-fails it; CheckMath.half_def halves it for retries.
 static func threshold_for(merc: MercenaryData, check_def: Dictionary) -> float:
 	var prep := _resolve_check(merc, check_def)
 	if bool(prep["auto_fail"]):
@@ -313,17 +298,12 @@ static func _prepare(merc: MercenaryData, check_def: Dictionary) -> Dictionary:
 	if bool(prep["auto_fail"]):
 		return {"auto_fail": true, "threshold": 0.0, "dice": 1, "normal": 1, "hard": 0, "p": 0.0,
 			"reroll": 0.0, "luck": 0.0}
-	var chosen_stat: String = prep["chosen_stat"]
-	var enhancements: int = prep["enhancements"]
-	var flaws: int = prep["flaws"]
 	var threshold: float = prep["threshold"]
-
-	var stat_value := int(merc.stats.get(chosen_stat, 0)) + int(prep["dice_bonus"])
-	var pool := _dice_pool(stat_value, enhancements, flaws)
+	var pool: Dictionary = prep["pool"]
 	var hard := int(pool["hard"])
 	var normal := mini(int(pool["normal"]), maxi(0, 64 - hard))
 	var p := threshold / 100.0
-	var reroll := clampf(float(merc.stats.get(_CONFIG.reroll_stat, 0.0)) / 100.0, 0.0, 1.0)
+	var reroll := _reroll_percent(merc) / 100.0
 	return {"auto_fail": false, "threshold": threshold, "dice": normal + hard,
 		"normal": normal, "hard": hard, "p": p, "reroll": reroll,
 		"luck": float(merc.stats.get("luck", 0.0))}
@@ -431,14 +411,11 @@ static func _evaluate_formula(formula: String, merc: MercenaryData) -> float:
 		if err != OK:
 			push_warning("CheckSystem: formula parse error: " + formula)
 			return 0.0
-		_expr_cache[cache_key] = {"expr": new_expr, "var_names": names}
+		_expr_cache[cache_key] = new_expr
 
-	var cached: Dictionary = _expr_cache[cache_key]
-	var expr: Expression = cached["expr"]
-	var var_names: Array[String] = cached["var_names"]
-
+	var expr: Expression = _expr_cache[cache_key]
 	var var_values: Array = []
-	for key: String in var_names:
+	for key: String in names:
 		if key == "rand_factor":
 			var_values.append(Rng.rand_range_f(_CONFIG.rand_factor_min, _CONFIG.rand_factor_max))
 		else:
@@ -460,8 +437,8 @@ static func _choose_stat(
 ) -> String:
 	if stat_keys.size() <= 1:
 		return stat_keys[0] if stat_keys.size() > 0 else ""
-	var p_reroll := clampf(float(merc.stats.get(_CONFIG.reroll_stat, 0.0)) / 100.0, 0.0, 1.0)
-	var bsc := clampf(float(merc.stats.get(_CONFIG.base_success_chance_stat, 0.0)), 0.0, 100.0)
+	var p_reroll := _reroll_percent(merc) / 100.0
+	var bsc := _base_success(merc)
 	var best_stat := stat_keys[0]
 	var best_expected := -1.0
 	for sk: String in stat_keys:
@@ -508,10 +485,24 @@ static func _circumstance_name_for_stat(
 	return ""
 
 
+#One die: a d100, or for a hard die the [low, high] pair whose high roll counts.
+static func _roll_die(is_hard: bool) -> Variant:
+	if is_hard:
+		return _roll_pair()
+	return Dice.d100(forced_rolls)
+
+
 static func _roll_pair() -> Array[int]:
 	var a := Dice.d100(forced_rolls)
 	var b := Dice.d100(forced_rolls)
 	return [mini(a, b), maxi(a, b)]
+
+
+#A check def on the given stats with no knowledges or tools; the formula names the success chance.
+static func check_def(stat_keys: Array, circumstances: Array, formula: String, enhancements: int = 0,
+		flaws: int = 0) -> Dictionary:
+	return {"stat_keys": stat_keys, "circumstances": circumstances, "knowledges": [], "tools": [],
+		"formula": formula, "enhancements": enhancements, "flaws": flaws, "flat_threshold_bonus": 0.0}
 
 
 #A luck check def on one stat and its circumstances; the enhancements key is set only when nonzero.

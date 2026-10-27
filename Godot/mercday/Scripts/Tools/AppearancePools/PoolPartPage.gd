@@ -5,7 +5,7 @@ class_name PoolPartPage extends PoolPage
 #filtered cells, a None cell and the unit fill odds. The body page writes body_weights and has no odds or None;
 #every other page writes part_weights[slot] by family. The hair pages share the hair link's odds and None.
 
-const BODY_SLOT: String = "body"
+const BODY_SLOT: String = CharacterParts.BODY_SLOT
 const ALL: String = "All"
 const GENDERS: Array[String] = ["All", "F", "M", "K", "U"]
 const GENDER_JOIN: String = "/"
@@ -14,7 +14,7 @@ const THUMB_ORDER: Array[String] = ["M", "F", "K", "U"]
 const GRID_SEPARATION: int = 8
 const ODDS_STEP: float = 0.05
 const CLOAK_SLOT: String = "cloak1"
-const PARTNER_SLOT: String = "cloak2"
+const PARTNER_SLOT: String = CharacterParts.CLOAK_FRONT_SLOT
 const CLOAK_LONG: String = "_SV_Cloak1"
 const CLOAK_SHORT: String = "_Cloak"
 const ODDS_TIP: String = "Checked parts fill the slot; None sets the empty chance"
@@ -30,7 +30,7 @@ const BEARD_FEMALE_TIP: String = "Female bodies may roll a beard from the male b
 const BEARD_KID_TIP: String = "Kid bodies may roll a beard from the male beard parts. Default off."
 const AGE_ITEMS: Array[String] = ["Any", "Kid only", "Adult only"]
 #AppearanceProfile.AGE_* in AGE_ITEMS order.
-const AGE_VALUES: Array[String] = ["", "kid", "adult"]
+const AGE_VALUES: Array[String] = [AppearanceProfile.AGE_ANY, AppearanceProfile.AGE_KID, AppearanceProfile.AGE_ADULT]
 const AGE_TIP: String = "Kid only always rolls the K body; Adult only never does.\n" \
 	+ "The Ancestries.tsv Size 0-1 rule still forces kids."
 
@@ -86,7 +86,7 @@ func tick_filtered(on: bool) -> void:
 	for cell: PartCell in visible_cells():
 		cell.set_state(on, cell.weight())
 		_store(cell)
-	_after_edit()
+	_update_controls()
 	_rebalance(null)
 	edited.emit()
 
@@ -295,15 +295,9 @@ func _sets_unit() -> bool:
 	if profile == null or odds_unit.is_empty():
 		return false
 	for s: String in CharacterOdds.unit_slots(odds_unit):
-		var weights: Dictionary = _weights(s)
-		for key: Variant in weights:
-			if float(weights[key]) > 0.0:
-				return true
+		if AppearanceProfile.has_weight(_weights(s)):
+			return true
 	return false
-
-
-func _after_edit() -> void:
-	_update_controls()
 
 
 func _update_controls() -> void:
@@ -389,7 +383,7 @@ func _update_coverage() -> void:
 
 func _on_cell(cell: PartCell) -> void:
 	_store(cell)
-	_after_edit()
+	_update_controls()
 	_rebalance(cell)
 	edited.emit()
 

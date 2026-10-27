@@ -15,34 +15,10 @@ const TESTING_AREA: String = "res://Scenes/GUI/testingArea.tscn"
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	_case_no_coupling(res)
-	_case_gui_flags(res)
 	_case_hook(res)
 	_case_rows(res)
 	_case_entry_text(res)
 	return TestFixtures.summarize(res, "LAUNCH COUPLING")
-
-
-static func _files(dir: String, ext: String, skip_prefix: String = "") -> Array[String]:
-	var out: Array[String] = []
-	var d: DirAccess = DirAccess.open(dir)
-	if d == null:
-		return out
-	for sub: String in d.get_directories():
-		var sub_path: String = dir.path_join(sub)
-		if skip_prefix != "" and sub_path.begins_with(skip_prefix):
-			continue
-		out.append_array(_files(sub_path, ext, skip_prefix))
-	for f: String in d.get_files():
-		if f.get_extension() == ext:
-			out.append(dir.path_join(f))
-	return out
-
-
-static func _text(path: String) -> String:
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return ""
-	return f.get_as_text()
 
 
 #Returns text with every GDScript comment removed; a # inside a quoted string does not start a comment.
@@ -73,8 +49,8 @@ static func _test_class_names() -> Array[String]:
 	var names: Array[String] = []
 	var rx: RegEx = RegEx.new()
 	rx.compile(r"(?m)^class_name\s+(\w+)")
-	for path: String in _files(TESTS_DIR, "gd"):
-		var m: RegExMatch = rx.search(_text(path))
+	for path: String in TestFixtures.files_under(TESTS_DIR, "gd"):
+		var m: RegExMatch = rx.search(FileAccess.get_file_as_string(path))
 		if m != null:
 			names.append(m.get_string(1))
 	return names
@@ -89,8 +65,8 @@ static func _case_no_coupling(res: Dictionary) -> void:
 		rx.compile(r"\b%s\b" % n)
 		rxs.append(rx)
 	var offenders: Array[String] = []
-	for path: String in _files(SCRIPTS_DIR, "gd", TESTS_DIR):
-		var text: String = _text(path)
+	for path: String in TestFixtures.files_under(SCRIPTS_DIR, "gd", TESTS_DIR):
+		var text: String = FileAccess.get_file_as_string(path)
 		text = _code(text)
 		if path == HOOK_PATH:
 			var kept: PackedStringArray = []
@@ -106,17 +82,11 @@ static func _case_no_coupling(res: Dictionary) -> void:
 	TestFixtures.check(res, "no script outside Scripts/Tests names a test class or path",
 		offenders.is_empty(), "; ".join(offenders))
 	var scene_offenders: Array[String] = []
-	for path: String in _files(SCENES_DIR, "tscn", SCENES_TESTS_DIR):
-		if path != TESTING_AREA and _text(path).contains("Scripts/Tests/"):
+	for path: String in TestFixtures.files_under(SCENES_DIR, "tscn", SCENES_TESTS_DIR):
+		if path != TESTING_AREA and FileAccess.get_file_as_string(path).contains("Scripts/Tests/"):
 			scene_offenders.append(path)
 	TestFixtures.check(res, "no scene outside Scenes/Tests references Scripts/Tests",
 		scene_offenders.is_empty(), "; ".join(scene_offenders))
-
-
-static func _case_gui_flags(res: Dictionary) -> void:
-	TestFixtures.check(res, "HarnessHook.GUI_FLAGS equals HarnessEntry.GUI_FLAGS",
-		HarnessHook.GUI_FLAGS == HarnessEntry.GUI_FLAGS,
-		"hook %s entry %s" % [HarnessHook.GUI_FLAGS, HarnessEntry.GUI_FLAGS])
 
 
 static func _case_hook(res: Dictionary) -> void:
@@ -143,7 +113,7 @@ static func _case_rows(res: Dictionary) -> void:
 		if not ResourceLoader.exists(path):
 			bad.append("%s missing %s" % [row[0], path])
 			continue
-		var m: RegExMatch = rx.search(_text(path))
+		var m: RegExMatch = rx.search(FileAccess.get_file_as_string(path))
 		if m == null:
 			bad.append("%s has no static func run" % row[0])
 			continue
@@ -158,7 +128,7 @@ static func _case_entry_text(res: Dictionary) -> void:
 	var strings: RegEx = RegEx.new()
 	strings.compile("\"[^\"\n]*\"")
 	var code: PackedStringArray = []
-	for line: String in _text(ENTRY_PATH).split("\n"):
+	for line: String in FileAccess.get_file_as_string(ENTRY_PATH).split("\n"):
 		code.append(strings.sub(line, "", true))
 	var rx: RegEx = RegEx.new()
 	rx.compile(r"[A-Z][A-Za-z]+(Tests|Probe)\.run")

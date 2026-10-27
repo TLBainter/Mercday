@@ -102,14 +102,14 @@ static func apply_leaf(effect: String, owner: MercenaryData, target: MercenaryDa
 		_apply_state_removal(effect, target, ctx)
 		return
 	if effect.begins_with("damage_dealt:"):
-		ctx["damage"] = maxi(0, int(ctx.get("damage", 0)) + _amount(effect.get_slice(":", 1)) * mult)
+		ctx["damage"] = maxi(0, int(ctx.get("damage", 0)) + TraitDSL.signed_int(effect.get_slice(":", 1)) * mult)
 		return
 	if effect.begins_with("damage_taken:"):
 		var parts: PackedStringArray = effect.split(":")
 		var floor_value: int = 0
 		if parts.size() >= 4 and parts[2] == "min":
 			floor_value = int(parts[3])
-		var taken: int = int(ctx.get("damage", 0)) + _amount(parts[1]) * mult
+		var taken: int = int(ctx.get("damage", 0)) + TraitDSL.signed_int(parts[1]) * mult
 		if int(ctx.get("damage", 0)) > 0:
 			ctx["damage"] = maxi(floor_value, taken)
 		else:
@@ -120,11 +120,6 @@ static func apply_leaf(effect: String, owner: MercenaryData, target: MercenaryDa
 		return
 	TraitRuntime._warn_once("effect:" + effect.get_slice(":", 0),
 		"%s: unimplemented effect '%s'" % [td.trait_name, effect])
-
-
-static func _amount(token: String) -> int:
-	var op: int = -1 if token.begins_with("-") else 1
-	return int(token.trim_prefix("+").trim_prefix("-")) * op
 
 
 #The three part split a leaf effect needs; warns and reports an empty array when the form is wrong.
@@ -152,17 +147,15 @@ static func _apply_stat(effect: String, owner: MercenaryData, target: MercenaryD
 	if store == "max" or (store == "dead" and key.begins_with("max_")):
 		kind = "max"
 	var value: String = parts[2]
-	var sign_op: float = -1.0 if value.begins_with("-") else 1.0
 	var delta: float = 0.0
 	if value.ends_with("%"):
-		var pct: float = float(value.trim_suffix("%").trim_prefix("+").trim_prefix("-"))
-		delta = pct * sign_op * float(mult) / 100.0
+		delta = TraitDSL.signed_float(value.trim_suffix("%")) * float(mult) / 100.0
 		if kind == "max":
 			delta = round(_stat_value(target, key) * delta)
 		else:
 			kind = "percent"
 	else:
-		delta = float(value.trim_prefix("+").trim_prefix("-")) * sign_op * float(mult)
+		delta = TraitDSL.signed_float(value) * float(mult)
 	if is_zero_approx(delta):
 		return
 	var bond_max_hp: bool = scope == TraitRuntime.SCOPE_BOND and key == "maximum_hit_points"
@@ -233,7 +226,7 @@ static func _apply_resource(effect: String, target: MercenaryData, ctx: Dictiona
 		return
 	if target == null:
 		return
-	var amount: int = _amount(parts[2]) * mult
+	var amount: int = TraitDSL.signed_int(parts[2]) * mult
 	if parts[1] == "excess_ep_or_mp" or TraitRuntime.EXCESS_POOLS.has(parts[1]):
 		_apply_excess(parts[1], target, ctx, amount, td)
 		return

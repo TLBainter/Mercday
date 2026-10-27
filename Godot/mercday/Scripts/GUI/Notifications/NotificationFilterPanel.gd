@@ -45,8 +45,8 @@ var _rows: Array[Button] = []
 
 
 func _ready() -> void:
-	_heading = get_node_or_null(heading_path) as Label
-	_options = get_node_or_null(options_path) as VBoxContainer
+	_heading = get_node(heading_path) as Label
+	_options = get_node(options_path) as VBoxContainer
 	z_index = POPUP_Z
 	custom_minimum_size.x = BOX_WIDTH
 	_apply_heading()
@@ -95,13 +95,13 @@ func row_fg(option: String) -> Color:
 
 
 func _apply_heading() -> void:
-	if _heading == null:
+	if not is_node_ready():
 		return
 	_heading.text = heading_text
 
 
 func _rebuild() -> void:
-	if _options == null:
+	if not is_node_ready():
 		return
 	GuiNodes.clear(_options)
 	_rows.clear()
@@ -134,31 +134,29 @@ func _restyle() -> void:
 
 
 func _fit() -> void:
-	if _options == null:
-		return
-	var box: Control = _options.get_parent() as Control
-	var inner: float = 0.0 if box == null else box.get_combined_minimum_size().y
+	var inner: float = (_options.get_parent() as Control).get_combined_minimum_size().y
 	custom_minimum_size = Vector2(BOX_WIDTH, inner + PAD * 2.0)
 	size = custom_minimum_size
 
 
 func _row_box(fill: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.set_corner_radius_all(0)
-	box.content_margin_left = ROW_PAD_X
-	box.content_margin_right = ROW_PAD_X
+	var box: StyleBoxFlat = GuiStyle.flat(fill, 0, GuiColors.CLEAR, ROW_PAD_X)
 	box.content_margin_top = ROW_PAD_Y
 	box.content_margin_bottom = ROW_PAD_Y
 	return box
 
 
-#The box: a hard shadow, then the orange ring outside the fill, then the fill.
 func _draw() -> void:
-	var w: float = size.x
-	var h: float = size.y
-	draw_rect(Rect2(SHADOW_OFFSET - SHADOW_SPREAD, SHADOW_OFFSET - SHADOW_SPREAD,
+	paint_frame(self, SHADOW_OFFSET, BG_COLOR)
+
+
+#The popup frame, shared with the notification panel: a hard shadow, then the orange ring outside
+#the fill, then the fill.
+static func paint_frame(canvas: Control, shadow_offset: float, fill: Color) -> void:
+	var w: float = canvas.size.x
+	var h: float = canvas.size.y
+	canvas.draw_rect(Rect2(shadow_offset - SHADOW_SPREAD, shadow_offset - SHADOW_SPREAD,
 		w + SHADOW_SPREAD * 2.0, h + SHADOW_SPREAD * 2.0), SHADOW_COLOR)
-	draw_rect(Rect2(-RING_WIDTH, -RING_WIDTH, w + RING_WIDTH * 2.0, h + RING_WIDTH * 2.0),
+	canvas.draw_rect(Rect2(-RING_WIDTH, -RING_WIDTH, w + RING_WIDTH * 2.0, h + RING_WIDTH * 2.0),
 		RING_COLOR)
-	draw_rect(Rect2(0.0, 0.0, w, h), BG_COLOR)
+	canvas.draw_rect(Rect2(0.0, 0.0, w, h), fill)

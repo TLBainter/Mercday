@@ -7,15 +7,15 @@ class_name BakeBudgetCheck extends MapBakeStep
 const STAGE := 1
 const REPORT_FILE := "budget_report.json"
 const PROPS_LAYERS: PackedStringArray = ["props", "foliage", "ground"]
-const SPLIT_LAYERS: PackedStringArray = ["foliage", "settlements", "forts", "routes", "rail"]
+const SPLIT_LAYERS: PackedStringArray = ["foliage", "settlements", "forts", "routes", "rail", "structures"]
+const STRUCT_DRAW_CAP := 20
 
 
 func _init() -> void:
-	step_name = &"BakeBudgetCheck"
-	stage = STAGE
 	inputs = PackedStringArray(["terrain/index"])
 	optional = PackedStringArray(["cell_color", "palette", "props/foliage/index", "props/ground/index",
-		"props/settlements/index", "props/forts/index", "props/routes/index", "props/rail/index"])
+		"props/settlements/index", "props/forts/index", "props/routes/index", "props/rail/index",
+		"props/structures/index"])
 	outputs = PackedStringArray(["budget_report"])
 	run_last = true
 
@@ -72,6 +72,8 @@ func check_index(idx: MapChunkIndex, cap: int) -> PackedStringArray:
 		if i >= idx.surface_verts.size():
 			continue
 		var sv: PackedInt32Array = idx.surfaces_of(i)
+		if idx.layer == MapConst.STRUCT_LAYER and sv.size() > STRUCT_DRAW_CAP:
+			out.append("%s chunk %d,%d has %d surfaces, cap %d" % [idx.layer, int(c.x), int(c.y), sv.size(), STRUCT_DRAW_CAP])
 		for s: int in sv.size():
 			if sv[s] > cap:
 				out.append("%s chunk %d,%d surface %d has %d vertices, cap %d" % [idx.layer, int(c.x), int(c.y), s, sv[s], cap])

@@ -9,8 +9,6 @@ const JSON_KEY := "src/map-region.json"
 const WATER_NAMES: PackedStringArray = ["Marric Sea", "Gledd Sea", "Halen Ocean"]
 
 func _init() -> void:
-	step_name = &"BakeRegionIds"
-	stage = STAGE
 	inputs = PackedStringArray([PNG_KEY, JSON_KEY, "block_nation"])
 	outputs = PackedStringArray(["region_id", "regions"])
 
@@ -38,19 +36,7 @@ func _decode(src: Image, list: Array) -> PackedByteArray:
 	lut.resize(1 << 24)
 	for i: int in list.size():
 		lut[Color.html(String((list[i] as Dictionary)["color"])).to_rgba32() >> 8] = i + 1
-	var d: PackedByteArray = src.get_data()
-	var stride: int = MapConst.IMG_W * 4
-	var out: PackedByteArray = PackedByteArray()
-	out.resize(MapConst.BLOCKS_X * MapConst.BLOCKS_Y)
-	for by: int in MapConst.BLOCKS_Y:
-		for bx: int in MapConst.BLOCKS_X:
-			for o: int in [stride + 4, 0, 4, stride]:
-				var p: int = by * 2 * stride + bx * 8 + o
-				var id: int = lut[(d[p] << 16) | (d[p + 1] << 8) | d[p + 2]] if d[p + 3] >= 128 else 0
-				if id != 0:
-					out[by * MapConst.BLOCKS_X + bx] = id
-					break
-	return out
+	return BakeNations.decode_blocks(src, lut)
 
 #Anchor = label_x, label_y when authored, else the block centre nearest the region centroid (image px).
 func _rows(list: Array, ids: PackedByteArray, nat: PackedByteArray) -> Array:

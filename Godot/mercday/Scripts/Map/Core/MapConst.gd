@@ -1,18 +1,21 @@
 @tool
 class_name MapConst extends RefCounted
-#Every map constant the bake steps and the runtime read; values from plan section 7 and the budgets in section 8.
-#Units: image px on the 5696x2960 source, map px = image px - (PAD_L, PAD_T), 1 map px = 1 km = 1 world unit.
+#Every map constant the bake steps and the runtime read.
+#Distances: 1 map px = KM_PER_PX km; WORLD_PER_PX stays 1 world unit.
 
 const PAD_L: int = 800
 const PAD_T: int = 500
 const PAD_R: int = 800
 const PAD_B: int = 300
-const IMG_W: int = 5696
-const IMG_H: int = 2960
+const IMG_W: int = PAD_L + PLAY_W + PAD_R
+const IMG_H: int = PAD_T + PLAY_H + PAD_B
 const PLAY_W: int = 4096
 const PLAY_H: int = 2160
 const PLAY_RECT: Rect2i = Rect2i(800, 500, 4096, 2160)
 const WORLD_PER_PX: float = 1.0
+const KM_PER_PX: float = 0.6293  #200 km / 317.8 px, Alcazar Central (3096,1341) to Sierra (2854,1547) labels
+const GLOW_NONE: int = 0
+const GLOW_MINIMAL: int = 1
 
 const BLOCK_PX: int = 2
 const CHUNK_BLOCKS: int = 128
@@ -23,6 +26,8 @@ const BLOCKS_X: int = 2848
 const BLOCKS_Y: int = 1480
 
 const SEA_GRAY: int = 77
+#sea_frac byte at or above which a block counts as sea.
+const SEA_BYTE: int = 128
 const TERRACE: float = 10.5 / 255.0
 const WATER_H: float = 77.0 / 255.0
 const SEA_BED: float = WATER_H - 0.06
@@ -46,7 +51,6 @@ const FACE_W: float = 0.78
 const FACE_E: float = 0.50
 const FACE_N: float = 0.45
 const WATER_SIDE: float = 0.8
-const OFF_MAP_FRAME: float = 20000.0
 const FAR_PLANE: float = 30000.0
 const DEEP_SEA: Color = Color("#263e62")
 
@@ -91,6 +95,7 @@ const SETTLE_LAYERS: PackedStringArray = ["settlements", "forts"]
 const SETTLE_HIT_PRIORITY: int = 1
 const ROUTE_LAYER: StringName = &"routes"
 const RAIL_LAYER: StringName = &"rail"
+const STRUCT_LAYER: StringName = &"structures"
 const SETTLE_LABEL_MIN_ELEMENTS: int = 3
 const POPUP_MS: int = 160
 
@@ -102,7 +107,6 @@ const NIGHT_MUL: Vector3 = Vector3(0.30, 0.34, 0.55)
 const NIGHT_DIRTY_STEP: float = 1.0 / 64.0
 #Rim and glow colours per nation live in MapNations.
 const GLOW_CRATER_PX: float = 260.0
-const LIGHT_ALPHA_MIN: float = 0.5
 const FIRE_FRAMES: int = 4
 const FIRE_W: int = 5
 const FIRE_H: int = 8
@@ -111,13 +115,26 @@ const FIRE_FPS: int = 6
 const NIGHT_START_MIN: int = 21 * 60
 const NIGHT_END_MIN: int = 5 * 60
 const NIGHT_RAMP_MIN: int = 120
+#Daylight tint keys over the day: x minute of day, yzw rgb. Linear between keys; first and last share a colour.
+#Blue before dawn, faint purple, golden hour, white day, golden hour, red, purple, blue into night.
+const DAYLIGHT_DIRTY_STEP: float = 1.0 / 64.0
+const DAYLIGHT_KEYS: Array[Vector4] = [
+	Vector4(0.0, 0.82, 0.88, 1.0),
+	Vector4(270.0, 0.82, 0.88, 1.0),
+	Vector4(330.0, 0.96, 0.82, 1.0),
+	Vector4(390.0, 1.0, 0.76, 0.50),
+	Vector4(480.0, 1.0, 0.92, 0.80),
+	Vector4(570.0, 1.0, 1.0, 1.0),
+	Vector4(960.0, 1.0, 1.0, 1.0),
+	Vector4(1050.0, 1.0, 0.93, 0.80),
+	Vector4(1110.0, 1.0, 0.72, 0.42),
+	Vector4(1170.0, 1.0, 0.58, 0.50),
+	Vector4(1230.0, 0.88, 0.66, 0.98),
+	Vector4(1290.0, 0.82, 0.88, 1.0),
+	Vector4(1440.0, 0.82, 0.88, 1.0),
+]
 
-const MODE_FOOT: int = 1
-const MODE_CARAVAN: int = 2
-const MODE_TRAIN: int = 4
 const CURVE_BAKE_INTERVAL: float = 4.0
-const ROUTE_PAIR_RADIUS: float = 520.0
-const ROUTE_PAIR_COUNT: int = 2
 
 const LABEL_LEAD: int = 10
 const LABEL_TITLE: int = 20
@@ -140,5 +157,16 @@ const GROUND_CHUNK_VERTS: int = 500000
 const STRUCT_CHUNK_VERTS: int = 20000
 const TERRAIN_TOTAL_VERTS: int = 2000000
 const BAKED_CAP_BYTES: int = 268435456
-const DRAW_CALLS_MAX: int = 120
 const CENSUS_TOLERANCE: float = 0.05
+
+static func km(px: float) -> float:
+	return px * KM_PER_PX
+
+static func px_of_km(km_value: float) -> float:
+	return km_value / KM_PER_PX
+
+#Block index of the map px point (x, z), or -1 when it falls off the block grid.
+static func cell(x: float, z: float) -> int:
+	var cx: int = int(MapRng.jround(x)) >> 1
+	var cz: int = int(MapRng.jround(z)) >> 1
+	return -1 if cx < 0 or cz < 0 or cx >= BLOCKS_X or cz >= BLOCKS_Y else cz * BLOCKS_X + cx

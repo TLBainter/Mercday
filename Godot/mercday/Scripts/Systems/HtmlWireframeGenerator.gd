@@ -107,14 +107,9 @@ static func _extract_obstacles(field: BattlefieldArea) -> Array:
 			"size": obs.get("size", 1),
 			"cell_type": obs.get("cell_type", ""),
 			"orient": obs.get("orientation", "v"),
-			"size_x": d.size_x if d != null else 1.0,
-			"size_y": d.size_y if d != null else 1.0,
-			"size_z": d.size_z if d != null else 1.0,
-			"pw": obs.get("pw", ceili(d.size_x) if d != null else 1),
-			"ph": obs.get("ph", ceili(d.size_y) if d != null else 1),
-			"name": d.obstacle_name.to_lower() if d != null else "",
-			"type": d.obstacle_type.to_lower() if d != null else "",
-			"narrow": d.narrow if d != null else false,
+			"size_x": 1.0, "size_y": 1.0, "size_z": 1.0,
+			"pw": obs.get("pw", 1), "ph": obs.get("ph", 1),
+			"name": "", "type": "", "narrow": false,
 			"broken": obs.get("broken", false) as bool,
 			"hanging": obs.get("hanging", false) as bool,
 			"rubble": obs.get("rubble", false) as bool,
@@ -124,6 +119,10 @@ static func _extract_obstacles(field: BattlefieldArea) -> Array:
 			"bars": obs.get("bars", false) as bool,
 			"lock_d": int(obs.get("lock_difficulty", 0)),
 		}
+		if d != null:
+			entry.merge({"size_x": d.size_x, "size_y": d.size_y, "size_z": d.size_z,
+				"pw": obs.get("pw", ceili(d.size_x)), "ph": obs.get("ph", ceili(d.size_y)),
+				"name": d.obstacle_name.to_lower(), "type": d.obstacle_type.to_lower(), "narrow": d.narrow}, true)
 		if bool(obs.get("roof_object", false)):
 			entry["roof_obj"] = 1
 		if field.is_city and obs.has("city"):
@@ -168,7 +167,6 @@ static func _extract_cavern(field: BattlefieldArea, data: Dictionary) -> void:
 			"name": str(ch.get("name", "")),
 			"level": float(ch.get("level", 0.0)),
 			"px": peak.x, "py": peak.y,
-			"peak_size": int(ch.get("peak_size", 1)),
 			"peak_clearance": float(ch.get("peak_clearance", 0.0)),
 			"flooded": ch.get("flooded", false) as bool,
 			"depth": int(ch.get("depth", 0)),
@@ -201,8 +199,6 @@ static func _extract_city(field: BattlefieldArea) -> Dictionary:
 		"side_b": int(spawn.get("side_b", -1)),
 		"a": [field.spawn_center_a.x, field.spawn_center_a.y],
 		"b": [field.spawn_center_b.x, field.spawn_center_b.y],
-		"buildings_a": _as_int_array(spawn.get("buildings_a", [])),
-		"buildings_b": _as_int_array(spawn.get("buildings_b", [])),
 		"outdoor_a": int(spawn.get("outdoor_a", 0)),
 		"outdoor_b": int(spawn.get("outdoor_b", 0)),
 	}
@@ -215,13 +211,6 @@ static func _extract_city(field: BattlefieldArea) -> Dictionary:
 		doors.append([int(door.get("building", -1)), String(door.get("kind", "")),
 			dv.x, dv.y, ov.x, ov.y])
 	out["doors"] = doors
-	return out
-
-
-static func _as_int_array(values: Variant) -> Array:
-	var out: Array = []
-	for v: Variant in (values as Array):
-		out.append(int(v))
 	return out
 
 

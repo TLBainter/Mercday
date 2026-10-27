@@ -29,21 +29,6 @@ const MIN_PANELS: int = 11
 const GRID: float = 16.0
 
 
-class AnyLog extends Logger:
-	var errors: int = 0
-	var warnings: int = 0
-	var first: String = ""
-
-	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
-			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
-		if error_type == ERROR_TYPE_WARNING:
-			warnings += 1
-		else:
-			errors += 1
-		if first == "":
-			first = "%s %s" % [code, rationale]
-
-
 static func run(res: Dictionary, host: Node) -> void:
 	await _case_scenes(res, host)
 	await _case_start(res, host)
@@ -69,7 +54,7 @@ static func run(res: Dictionary, host: Node) -> void:
 #it starts hidden and closed and draws PopupFrame, client_popup on ClientFilterButton, or its own override
 #of the panel slot (UnitDropdown), which a PopupPanel read under the same name.
 static func _case_scenes(res: Dictionary, host: Node) -> void:
-	var sink: AnyLog = AnyLog.new()
+	var sink: MercdaveScopeCases.WarnLog = MercdaveScopeCases.WarnLog.new()
 	var bad: Array[String] = []
 	var looks: Array[String] = []
 	var sizes: Array[String] = []
@@ -104,10 +89,10 @@ static func _case_scenes(res: Dictionary, host: Node) -> void:
 		if node != null:
 			node.queue_free()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 each converted scene loads with no error and no warning", bad.is_empty(), str(bad))
-	TestFixtures.check(res, "16 every converted DropPanel starts hidden and closed and keeps its PopupPanel stylebox",
+	TestFixtures.check(res, "each converted scene loads with no error and no warning", bad.is_empty(), str(bad))
+	TestFixtures.check(res, "every converted DropPanel starts hidden and closed and keeps its PopupPanel stylebox",
 		looks.is_empty() and panels >= MIN_PANELS, "panels %d off %s" % [panels, looks])
-	TestFixtures.check(res, "16 every converted DropPanel has the minimum size a PopupPanel gives the same content",
+	TestFixtures.check(res, "every converted DropPanel has the minimum size a PopupPanel gives the same content",
 		sizes.is_empty() and panels >= MIN_PANELS, "panels %d off %s" % [panels, sizes])
 
 
@@ -138,33 +123,31 @@ static func _twin_size(panel: DropPanel) -> Vector2:
 #Items 3 and 4 with no frame: a panel built in code starts hidden, a second hide fires no popup_hide,
 #and a popup under no frame draws at z 1 or more.
 static func _case_start(res: Dictionary, host: Node) -> void:
-	var hits: Array[int] = [0]
 	var panel: DropPanel = DropPanel.new()
-	panel.popup_hide.connect(func() -> void: hits[0] += 1)
+	var hits := TestFixtures.count_signal(panel.popup_hide)
 	var closed_at_init: bool = not panel.visible and not panel.is_open()
 	host.add_child(panel)
 	await TestFixtures.frames(host, 1)
 	panel.hide()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 a DropPanel built in code starts hidden and hiding it again fires no popup_hide",
-		closed_at_init and not panel.visible and not panel.is_open() and hits[0] == 0, "hits %d" % hits[0])
+	TestFixtures.check(res, "a DropPanel built in code starts hidden and hiding it again fires no popup_hide",
+		closed_at_init and not panel.visible and not panel.is_open() and hits.count == 0, "hits %d" % hits.count)
 	panel.popup(Rect2i(40, 40, 120, 60))
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 a panel opened under no frame draws at z 1 or more",
+	TestFixtures.check(res, "a panel opened under no frame draws at z 1 or more",
 		GuiFrameStack.top() == null and panel.is_open() and panel.visible and panel.z_index >= 1,
 		"top %s z %d" % [GuiFrameStack.top(), panel.z_index])
 	panel.hide()
-	TestFixtures.check(res, "16 closing an open panel fires popup_hide once", hits[0] == 1, "hits %d" % hits[0])
+	TestFixtures.check(res, "closing an open panel fires popup_hide once", hits.count == 1, "hits %d" % hits.count)
 	panel.queue_free()
 	await TestFixtures.frames(host, 1)
 
 
 #Ruling 9: hiding the parent of an open panel closes it once, and showing the parent again leaves it closed.
 static func _case_parent_hide(res: Dictionary, host: Node) -> void:
-	var hits: Array[int] = [0]
 	var holder: Control = Control.new()
 	var panel: DropPanel = DropPanel.new()
-	panel.popup_hide.connect(func() -> void: hits[0] += 1)
+	var hits := TestFixtures.count_signal(panel.popup_hide)
 	holder.add_child(panel)
 	host.add_child(holder)
 	await TestFixtures.frames(host, 1)
@@ -173,12 +156,12 @@ static func _case_parent_hide(res: Dictionary, host: Node) -> void:
 	var opened: bool = panel.is_open() and panel.is_visible_in_tree()
 	holder.hide()
 	await TestFixtures.frames(host, 1)
-	var closed: bool = not panel.is_open() and not panel.visible and hits[0] == 1
+	var closed: bool = not panel.is_open() and not panel.visible and hits.count == 1
 	holder.show()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 hiding the parent of an open panel closes it once and showing the parent keeps it closed",
-		opened and closed and not panel.is_open() and not panel.visible and hits[0] == 1,
-		"opened %s closed %s open %s visible %s hits %d" % [opened, closed, panel.is_open(), panel.visible, hits[0]])
+	TestFixtures.check(res, "hiding the parent of an open panel closes it once and showing the parent keeps it closed",
+		opened and closed and not panel.is_open() and not panel.visible and hits.count == 1,
+		"opened %s closed %s open %s visible %s hits %d" % [opened, closed, panel.is_open(), panel.visible, hits.count])
 	holder.queue_free()
 	await TestFixtures.frames(host, 1)
 
@@ -204,7 +187,7 @@ static func _build(host: Node, win: SubWindow, content: Control) -> Array[Dictio
 	out.append({"tag": "OptionDropdown", "panel": drop.menu, "opener": drop.toggle, "box": drop,
 		"want": func() -> Vector2: return _dropdown_size(drop)})
 	var slot: TeamSlot = _place(content, SLOT_SCENE, Vector2(440, 20)) as TeamSlot
-	slot.set_slot(1, "Optional")
+	slot.set_slot(1, false)
 	var role: OptionDropdown = slot.role_option
 	out.append({"tag": "TeamSlot Role", "panel": role.menu, "opener": role.toggle, "box": slot,
 		"want": func() -> Vector2: return _dropdown_size(role)})
@@ -267,7 +250,7 @@ static func _case_marker(res: Dictionary, host: Node, layer: MercdaveLayer, kit:
 	var reset: Control = panel.reset_button
 	var at: int = Mercdave.marks.find(id)
 	var mark: Vector2 = layer.markers[at].global_position if at >= 0 and at < layer.markers.size() else Vector2(-1, -1)
-	TestFixtures.check(res, "16 a HelpTarget inside the open ContractFilterPanel gets a marker at its top left",
+	TestFixtures.check(res, "a HelpTarget inside the open ContractFilterPanel gets a marker at its top left",
 		not marked_closed and panel.is_open() and at >= 0
 			and mark.is_equal_approx(reset.get_global_rect().position + MercdaveScopeCases.MARK_OFFSET),
 		"closed %s marks %s mark %s reset %s" % [marked_closed, Mercdave.marks, mark, reset.get_global_rect()])
@@ -275,7 +258,7 @@ static func _case_marker(res: Dictionary, host: Node, layer: MercdaveLayer, kit:
 	clip.add_child(twin)
 	twin.global_position = reset.global_position
 	twin.size = reset.size
-	TestFixtures.check(res, "16 a top level panel escapes the clip_contents of its ancestors (HintScope.on_screen)",
+	TestFixtures.check(res, "a top level panel escapes the clip_contents of its ancestors (HintScope.on_screen)",
 		clip.clip_contents and not clip.get_global_rect().intersects(reset.get_global_rect())
 			and HintScope.on_screen(reset) and not HintScope.on_screen(twin),
 		"clip %s reset %s on %s twin %s" % [clip.get_global_rect(), reset.get_global_rect(),
@@ -294,22 +277,20 @@ static func _case_drop(res: Dictionary, host: Node, layer: MercdaveLayer, win: S
 	var tag: String = kit["tag"]
 	var panel: DropPanel = kit["panel"] as DropPanel
 	var opener: BaseButton = kit["opener"] as BaseButton
-	var hits: Array[int] = [0]
-	var count: Callable = func() -> void: hits[0] += 1
-	panel.popup_hide.connect(count)
+	var hits := TestFixtures.count_signal(panel.popup_hide)
 	opener.pressed.emit()
 	await TestFixtures.frames(host, 1)
 	var top: Control = GuiFrameStack.top()
 	var none: Array[Control] = []
-	TestFixtures.check(res, "16 %s opens as a visible top level Control inside its frame" % tag,
+	TestFixtures.check(res, "%s opens as a visible top level Control inside its frame" % tag,
 		panel.is_open() and panel.is_visible_in_tree() and panel.top_level and top == win
 			and panel.get_viewport() == win.get_viewport() and HintScope.owner_of(panel, top, none) == win,
 		"open %s visible %s top %s" % [panel.is_open(), panel.is_visible_in_tree(), top])
-	TestFixtures.check(res, "16 %s draws above its frame and under the MercDave layer" % tag,
+	TestFixtures.check(res, "%s draws above its frame and under the MercDave layer" % tag,
 		panel.z_index > win.z_index and panel.z_index < GuiFrameStack.HINT_Z, "z %d frame %d" % [panel.z_index, win.z_index])
 	var want: Vector2 = (kit["want"] as Callable).call()
 	var below: float = opener.get_global_rect().end.y
-	TestFixtures.check(res, "16 %s keeps its look: PopupFrame, the size it asked for, right under its opener" % tag,
+	TestFixtures.check(res, "%s keeps its look: PopupFrame, the size it asked for, right under its opener" % tag,
 		panel.get_theme_stylebox("panel") == load(FRAME_STYLE) and panel.size.is_equal_approx(want)
 			and is_equal_approx(panel.global_position.y, below),
 		"size %s want %s y %.1f below %.1f" % [panel.size, want, panel.global_position.y, below])
@@ -320,9 +301,9 @@ static func _case_drop(res: Dictionary, host: Node, layer: MercdaveLayer, win: S
 		keep_out.append((button as Control).get_global_rect())
 	var on_card: Vector2 = _free_point(layer.card.get_global_rect(), keep_out, false)
 	await _click(host, on_card)
-	TestFixtures.check(res, "16 %s stays open after a click on the MercDave card" % tag,
-		on_card.x >= 0.0 and layer.card.visible and panel.is_open() and panel.visible and hits[0] == 0,
-		"point %s card %s open %s hits %d" % [on_card, layer.card.visible, panel.is_open(), hits[0]])
+	TestFixtures.check(res, "%s stays open after a click on the MercDave card" % tag,
+		on_card.x >= 0.0 and layer.card.visible and panel.is_open() and panel.visible and hits.count == 0,
+		"point %s card %s open %s hits %d" % [on_card, layer.card.visible, panel.is_open(), hits.count])
 	Mercdave.close()
 	await TestFixtures.frames(host, 1)
 	var away: Array[Rect2] = avoid.duplicate()
@@ -330,25 +311,25 @@ static func _case_drop(res: Dictionary, host: Node, layer: MercdaveLayer, win: S
 	away.append(opener.get_global_rect())
 	var outside: Vector2 = _free_point(area, away, true)
 	await _click(host, outside)
-	TestFixtures.check(res, "16 %s closes on an outside click and fires popup_hide once" % tag,
-		outside.x >= 0.0 and not panel.visible and not panel.is_open() and hits[0] == 1,
-		"point %s visible %s hits %d" % [outside, panel.visible, hits[0]])
+	TestFixtures.check(res, "%s closes on an outside click and fires popup_hide once" % tag,
+		outside.x >= 0.0 and not panel.visible and not panel.is_open() and hits.count == 1,
+		"point %s visible %s hits %d" % [outside, panel.visible, hits.count])
 	opener.pressed.emit()
 	await TestFixtures.frames(host, 1)
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 %s closes on Esc (popup_hide once) and its frame stays open" % tag,
-		not panel.visible and hits[0] == 2 and win.visible and GuiFrameStack.top() == win,
-		"visible %s hits %d frame %s" % [panel.visible, hits[0], win.visible])
+	TestFixtures.check(res, "%s closes on Esc (popup_hide once) and its frame stays open" % tag,
+		not panel.visible and hits.count == 2 and win.visible and GuiFrameStack.top() == win,
+		"visible %s hits %d frame %s" % [panel.visible, hits.count, win.visible])
 	opener.pressed.emit()
 	await TestFixtures.frames(host, 1)
 	var was_open: bool = panel.is_open()
 	await _click(host, opener.get_global_rect().get_center())
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 %s stays closed after a press and release on its opener" % tag,
-		was_open and not panel.visible and not panel.is_open() and hits[0] == 3,
-		"was %s visible %s hits %d" % [was_open, panel.visible, hits[0]])
-	panel.popup_hide.disconnect(count)
+	TestFixtures.check(res, "%s stays closed after a press and release on its opener" % tag,
+		was_open and not panel.visible and not panel.is_open() and hits.count == 3,
+		"was %s visible %s hits %d" % [was_open, panel.visible, hits.count])
+	hits.stop()
 	if panel.visible:
 		panel.hide()
 	await TestFixtures.frames(host, 1)
@@ -360,12 +341,12 @@ static func _case_two_escapes(res: Dictionary, host: Node, win: SubWindow, kit: 
 	(kit["opener"] as BaseButton).pressed.emit()
 	await TestFixtures.frames(host, 1)
 	var opened: bool = panel.is_open()
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 1)
 	var first_ok: bool = opened and not panel.visible and win.visible and GuiFrameStack.top() == win
-	_push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "16 the first Esc hides the open panel and the second closes its frame",
+	TestFixtures.check(res, "the first Esc hides the open panel and the second closes its frame",
 		first_ok and not win.visible and GuiFrameStack.top() != win,
 		"first %s frame %s top %s" % [first_ok, win.visible, GuiFrameStack.top()])
 
@@ -408,10 +389,3 @@ static func _click(host: Node, point: Vector2) -> void:
 		click.global_position = point
 		host.get_viewport().push_input(click, true)
 	await TestFixtures.frames(host, 1)
-
-
-static func _push_escape(host: Node) -> void:
-	var event: InputEventAction = InputEventAction.new()
-	event.action = &"ui_cancel"
-	event.pressed = true
-	host.get_viewport().push_input(event)

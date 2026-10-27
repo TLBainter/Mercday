@@ -6,7 +6,6 @@ class_name InvestPosition extends InvestValueCard
 var company_id: int = -1
 
 var _shares: int = 0
-var _value: float = 0.0
 var _pct: float = 0.0
 var _dividends: int = 0
 var _payouts: int = 0
@@ -32,8 +31,7 @@ func refresh() -> void:
 	if not is_node_ready():
 		return
 	title_label.text = title_text()
-	value_notes.font_size = VALUE_SIZE
-	value_notes.text_override = InvestText.value_text(_value)
+	_show_value()
 	gain_label.text = gain_text()
 	dividends_label.text = dividends_text()
 
@@ -47,10 +45,6 @@ func title_text() -> String:
 	if name_text == "":
 		return "Position"
 	return "%s Position" % name_text
-
-
-func value_text() -> String:
-	return InvestText.value_text(_value)
 
 
 #"+38 notes over 2 dividend payouts": what the holding has paid and how many times it paid.

@@ -18,7 +18,7 @@ static func resample(p: PackedVector2Array, step: float) -> PackedVector2Array:
 	out[out.size() - 1] = p[p.size() - 1]
 	return out
 
-#Rule 26: 1 px resample, then box smooth; a point moves only onto an open cell of its own level.
+#1 px resample, then box smooth; a point moves only onto an open cell of its own level.
 static func smooth(raw: PackedVector2Array, g: Dictionary) -> PackedVector2Array:
 	var p: PackedVector2Array = resample(raw, 1.0)
 	var e0: PackedByteArray = PackedByteArray()
@@ -39,17 +39,21 @@ static func smooth(raw: PackedVector2Array, g: Dictionary) -> PackedVector2Array
 		p = q
 	return p
 
-#Rule 28: drop a point that steps back, stands still or sits off the chord of its +-3 neighbours.
+#Drops a point that steps back, stands still or sits off the chord of its +-3 neighbours.
 static func despike(line: PackedVector2Array) -> PackedVector2Array:
-	for _pass: int in RouteShape.DESPIKE_PASSES:
+	return _drop_passes(line, RouteShape.DESPIKE_PASSES, 1, func(l: PackedVector2Array, i: int) -> bool:
+		var a: Vector2 = l[i] - l[i - 1]
+		var b: Vector2 = l[i + 1] - l[i]
+		var mid: Vector2 = (l[maxi(0, i - 3)] + l[mini(l.size() - 1, i + 3)]) / 2.0
+		return a.dot(b) < 0.0 or absf(a.x) + absf(a.y) < 0.05 or l[i].distance_to(mid) > RouteShape.DESPIKE_PX)
+
+#Up to passes sweeps from start dropping line[i] when test(line, i) holds and its neighbours stay within 3 px.
+static func _drop_passes(line: PackedVector2Array, passes: int, start: int, test: Callable) -> PackedVector2Array:
+	for _pass: int in passes:
 		var n0: int = line.size()
-		var i: int = 1
-		while i < line.size() - 1:
-			var a: Vector2 = line[i] - line[i - 1]
-			var b: Vector2 = line[i + 1] - line[i]
-			var mid: Vector2 = (line[maxi(0, i - 3)] + line[mini(line.size() - 1, i + 3)]) / 2.0
-			var bad: bool = a.dot(b) < 0.0 or absf(a.x) + absf(a.y) < 0.05 or line[i].distance_to(mid) > RouteShape.DESPIKE_PX
-			if bad and line[i + 1].distance_to(line[i - 1]) <= 3.0:
+		var i: int = start
+		while i < line.size() - start:
+			if test.call(line, i) and line[i + 1].distance_to(line[i - 1]) <= 3.0:
 				line.remove_at(i)
 			else:
 				i += 1
@@ -62,7 +66,7 @@ static func kink(line: PackedVector2Array, i: int) -> float:
 	var b: Vector2 = line[i + KINK_W] - line[i]
 	return absf(atan2(a.cross(b), a.dot(b)))
 
-#Rule 29: the sharpest point of each corner is replaced by a chord or a curve when every new px is walkable.
+#The sharpest point of each corner is replaced by a chord or a curve when every new px is walkable.
 static func unkink(line: PackedVector2Array, g: Dictionary) -> PackedVector2Array:
 	var th: float = deg_to_rad(RouteShape.KINK_DEG)
 	for _pass: int in RouteShape.UNKINK_PASSES:
@@ -138,7 +142,7 @@ static func fill(line: PackedVector2Array) -> PackedVector2Array:
 		out.append(line[q])
 	return out
 
-#Rule 30: a point 2+ levels off its predecessor snaps to the nearest raw cell centre within LEDGE_PX.
+#A point 2+ levels off its predecessor snaps to the nearest raw cell centre within LEDGE_PX.
 static func ledge(line: PackedVector2Array, raw: PackedVector2Array, g: Dictionary) -> PackedVector2Array:
 	for i: int in range(1, line.size()):
 		var lp: int = RouteShape.level_at(g, line[i - 1])
@@ -156,22 +160,12 @@ static func ledge(line: PackedVector2Array, raw: PackedVector2Array, g: Dictiona
 	return line
 
 static func hooks(line: PackedVector2Array) -> PackedVector2Array:
-	for _pass: int in RouteShape.HOOK_PASSES:
-		var n0: int = line.size()
-		var i: int = 2
-		while i < line.size() - 2:
-			var a: Vector2 = line[i] - line[i - 2]
-			var b: Vector2 = line[i + 2] - line[i]
-			var back: bool = minf(a.length(), b.length()) < 0.001 or a.normalized().dot(b.normalized()) < RouteShape.HOOK_COS
-			if back and line[i + 1].distance_to(line[i - 1]) <= 3.0:
-				line.remove_at(i)
-			else:
-				i += 1
-		if line.size() == n0:
-			break
-	return line
+	return _drop_passes(line, RouteShape.HOOK_PASSES, 2, func(l: PackedVector2Array, i: int) -> bool:
+		var a: Vector2 = l[i] - l[i - 2]
+		var b: Vector2 = l[i + 2] - l[i]
+		return minf(a.length(), b.length()) < 0.001 or a.normalized().dot(b.normalized()) < RouteShape.HOOK_COS)
 
-#Rule 31: drop a line end that still touches water within TRIM_PX of a bridge end, at most TRIM_MAX points per end.
+#Drops a line end that still touches water within TRIM_PX of a bridge end, at most TRIM_MAX points per end.
 static func trim(line: PackedVector2Array, g: Dictionary) -> PackedVector2Array:
 	var ends: PackedVector2Array = g["bends"]
 	for at_end: bool in [false, true]:

@@ -38,12 +38,7 @@ static func apply(contract: ContractData, team: Array[MercenaryData]) -> Diction
 		for display: String in contract.circumstance_boosts:
 			if not bool(merc.circumstance_flags.get(display, false)):
 				continue
-			var percent: float = float(contract.circumstance_boosts[display])
-			var existing: float = float(merc.circumstance_additional_bonus.get(display, 0.0))
-			var delta: float = percent / 100.0 * (15.0 + existing)
-			StatCalculator.prime(merc)
-			merc.circumstance_additional_bonus[display] = existing + delta
-			StatCalculator.refresh(merc)
+			var delta: float = add_circumstance(merc, display, float(contract.circumstance_boosts[display]))
 			circ_deltas[display] = float(circ_deltas.get(display, 0.0)) + delta
 			lines.append("CONTRACT CIRCUMSTANCE: %s %s +%.2f" % [merc.merc_name, display, delta])
 		if not circ_deltas.is_empty():
@@ -60,15 +55,7 @@ static func revert(record: Dictionary) -> Array[String]:
 	for merc: MercenaryData in circ_map:
 		if merc == null:
 			continue
-		var deltas: Dictionary = circ_map[merc] as Dictionary
-		var displays: Array = deltas.keys()
-		displays.reverse()
-		for display: String in displays:
-			var delta: float = float(deltas[display])
-			StatCalculator.prime(merc)
-			merc.circumstance_additional_bonus[display] = float(merc.circumstance_additional_bonus.get(display, 0.0)) - delta
-			StatCalculator.refresh(merc)
-			lines.append("CONTRACT BOOST REVERTED: %s %s -%.2f" % [merc.merc_name, display, delta])
+		lines.append_array(remove_circumstances(merc, circ_map[merc] as Dictionary, "CONTRACT BOOST REVERTED:"))
 	var stat_map: Dictionary = record.get("stats", {}) as Dictionary
 	for merc: MercenaryData in stat_map:
 		if merc == null:
@@ -83,6 +70,87 @@ static func revert(record: Dictionary) -> Array[String]:
 			lines.append("CONTRACT BOOST REVERTED: %s %s -%s%%" % [merc.merc_name, key, _pct_text(fraction * 100.0)])
 	record["stats"] = {}
 	record["circ"] = {}
+	return lines
+
+
+#Adds percent of (15 + the current extra) to one circumstance bonus and returns the amount added.
+static func add_circumstance(merc: MercenaryData, display: String, percent: float) -> float:
+	var existing: float = float(merc.circumstance_additional_bonus.get(display, 0.0))
+	var delta: float = percent / 100.0 * (15.0 + existing)
+	StatCalculator.prime(merc)
+	merc.circumstance_additional_bonus[display] = existing + delta
+	StatCalculator.refresh(merc)
+	return delta
+
+
+#Takes each display's added amount back off, last added first; one prefixed log line per display.
+static func remove_circumstances(merc: MercenaryData, deltas: Dictionary, prefix: String) -> Array[String]:
+	var lines: Array[String] = []
+	var displays: Array = deltas.keys()
+	displays.reverse()
+	for display: String in displays:
+		var delta: float = float(deltas[display])
+		StatCalculator.prime(merc)
+		merc.circumstance_additional_bonus[display] = float(merc.circumstance_additional_bonus.get(display, 0.0)) - delta
+		StatCalculator.refresh(merc)
+		lines.append("%s %s %s -%.2f" % [prefix, merc.merc_name, display, delta])
+	return lines
+
+
+#Matched knowledge, tool and own-tradition values of a Checks.tsv row, summed as threshold points.
+static func row_points(merc: MercenaryData, parsed: Dictionary) -> float:
+	if merc == null or parsed.is_empty():
+		return 0.0
+	var total: float = 0.0
+	for entry: Dictionary in parsed.get("knowledges", []):
+		if knowledge_matches(merc, String(entry.get("name", ""))):
+			total += float(entry.get("percent", 0))
+	for entry: Dictionary in parsed.get("tools", []):
+		if tool_matches(merc, String(entry.get("name", ""))):
+			total += float(entry.get("percent", 0))
+	for entry: Dictionary in parsed.get("traditions", []):
+		if tradition_matches(merc, String(entry.get("name", ""))):
+			total += float(entry.get("value", 0))
+	return total
+
+
+#A check row's points as one delta that never takes the stat below 0; then its circumstance percents.
+static func apply_check_boosts(merc: MercenaryData, parsed: Dictionary, base0: float,
+		floor_delta: float = 0.0) -> Dictionary:
+	var lines: Array[String] = []
+	var record: Dictionary = {"merc": merc, "delta": 0.0, "circ": {}, "lines": lines}
+	if merc == null or parsed.is_empty():
+		return record
+	var points: float = row_points(merc, parsed)
+	if points != 0.0:
+		var delta: float = maxf(-(base0 + floor_delta), points)
+		OverallSuccess.apply_delta(merc, delta)
+		record["delta"] = delta
+		lines.append("CHECK BOOST: %s row %+d points -> delta %.1f" % [merc.merc_name, roundi(points), delta])
+	var circ: Dictionary = record["circ"]
+	for entry: Dictionary in parsed.get("circumstances", []):
+		var display: String = String(entry.get("name", ""))
+		var circ_percent: float = float(entry.get("percent", 0))
+		if circ_percent <= 0.0 or not bool(merc.circumstance_flags.get(display, false)):
+			continue
+		var circ_delta: float = add_circumstance(merc, display, circ_percent)
+		circ[display] = float(circ.get(display, 0.0)) + circ_delta
+		lines.append("CHECK CIRCUMSTANCE: %s %s +%.2f" % [merc.merc_name, display, circ_delta])
+	return record
+
+
+static func revert_check_boosts(record: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	if record.is_empty():
+		return lines
+	var merc: MercenaryData = record.get("merc") as MercenaryData
+	if merc != null:
+		lines.append_array(remove_circumstances(merc, record.get("circ", {}) as Dictionary, "CHECK BOOST REVERTED:"))
+		var delta: float = float(record.get("delta", 0.0))
+		if delta != 0.0:
+			OverallSuccess.revert_event_delta({merc: delta})
+			lines.append("CHECK BOOST REVERTED: %s row delta %.1f" % [merc.merc_name, delta])
+	record.clear()
 	return lines
 
 

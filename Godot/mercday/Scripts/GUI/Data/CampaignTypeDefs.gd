@@ -1,6 +1,6 @@
 class_name CampaignTypeDefs
 
-#The five ad campaign types of DATA_DELTA I3, one row each, so no screen branches per type. Word
+#The five ad campaign types, one row each, so no screen branches per type. Word
 #of Mouth carries no daily price: its crew is paid as an Odd Job, so per_day stays 0 and cost()
 #reads the crew instead. gate names the SubscriptionManager entitlement key that unlocks the type,
 #guild_only keeps a type off the Job Ads tab, picks names the single extra choice the builder asks
@@ -29,9 +29,7 @@ const CAP_KEY: String = "maxPromoDays"
 const BOOST_KEY: String = "adBoost"
 const LONG_PROMOS_ID: String = "longpromos"
 
-#PLACEHOLDER
-#Prices, quality stars, the effect percentages and the nine location names are the design prototype's own
-#placeholder numbers.
+#Prices, quality stars, the effect percentages and the nine location names are untuned stand-ins.
 const TYPES: Array[Dictionary] = [
 	{"key": &"wom", "name": "Word of Mouth", "stars": 1, "per_day": 0, "gate": "oddJobs",
 		"guild_only": false, "picks": "", "icon": "wom",

@@ -1,7 +1,7 @@
 @tool
 class_name RouteBuild extends MapBakeStep
 const STAGE := 5
-const HELPER_REV := 3
+const HELPER_REV := 8
 const END_BRIDGE_PX: float = 12.0
 const JUNCTION_PX: float = 4.0
 const TOWN_CELLS: int = 2
@@ -27,8 +27,6 @@ var _g: Array[PackedByteArray] = []
 var _grp: PackedByteArray
 
 func _init() -> void:
-	step_name = &"RouteBuild"
-	stage = STAGE
 	inputs = PackedStringArray(["route_lines", "bridge_list", "settlements", "labels", "block_level", "settle_level",
 		"route_level", "block_nation", "occupancy", "settle_owner", "bridge_occ", BakeCellColor.LAND_KEY,
 		BakePalette.LAND_KEY, "rail_aligned", "station_list"])
@@ -60,6 +58,7 @@ func run(ctx: MapBakeContext) -> bool:
 		_add_node(RouteNode.Kind.BRIDGE, Vector2(float(e[0]), float(e[1])), _deck[i >> 1], &"", i >> 1)
 	_load_lines((rl as Dictionary).get("lines", []))
 	for e: int in _end.size(): _resolve(e)
+	_snap_rows()
 	var edges: Array[RouteEdge] = []
 	for li: int in _lines.size():
 		_cross(li)
@@ -87,7 +86,6 @@ static func xz_len(pts: PackedVector3Array) -> float:
 	return total
 func _add_rows(rows: Array) -> void:
 	_rows = rows
-	var first: Dictionary = RouteNodes.row_index(rows)
 	_row_node.resize(rows.size())
 	_owner_node.clear()
 	for i: int in rows.size():
@@ -95,8 +93,27 @@ func _add_rows(rows: Array) -> void:
 		var p: Vector2 = Vector2(float(row.get("label_x", 0)), float(row.get("label_z", 0)))
 		var kind: int = RouteNode.Kind.STATION if String(row.get("kind", "")) == "station" else RouteNode.Kind.SETTLEMENT
 		_add_node(kind, p, NAN, StringName(String(row.get("id", ""))), -1)
-		_row_node[i] = maxi(rows.find(first.get(String(row.get("name", "")), row)), 0)
+		_row_node[i] = i
+		for j: int in range(i - 1, -1, -1): _row_node[i] = _row_node[j] if _touch(rows[j], row) else _row_node[i]
 		if int(row.get("owner", 0)) != 0: _owner_node.get_or_add(int(row.get("owner", 0)), _row_node[i])
+static func _touch(u: Dictionary, w: Dictionary) -> bool:
+	var a: Array = u.get("rect", []) + w.get("rect", [])
+	return a.size() == 8 and String(u.get("name", "")) == String(w.get("name", "")) and float(a[0]) <= float(a[6]) \
+		and float(a[4]) <= float(a[2]) and float(a[1]) <= float(a[7]) and float(a[5]) <= float(a[3])
+#A row node whose label lies outside its rect moves onto its resolved line end nearest the label.
+func _snap_rows() -> void:
+	for i: int in _rows.size():
+		var r: PackedFloat32Array = PackedFloat32Array((_rows[i] as Dictionary).get("rect", []))
+		if _row_node[i] != i or r.size() < 4 or _node_pt[i].clamp(Vector2(r[0], r[1]), Vector2(r[2], r[3])) == _node_pt[i]:
+			continue
+		var p: Vector2 = Vector2.INF
+		for e: int in _end.size():
+			var q: Vector2 = _lines[e >> 1][0] if (e & 1) == 0 else _lines[e >> 1][_lines[e >> 1].size() - 1]
+			p = q if _end[e] == i and _node_pt[i].distance_to(q) < _node_pt[i].distance_to(p) else p
+		if p == Vector2.INF: continue
+		_node_pt[i] = p
+		_nodes[i].pos = MapSpace.img_to_world(p, _y(p))
+		_nodes[i].nation = _g[0][_j(p)] & 0x7F
 func _load_lines(lines: Array) -> void:
 	_lines.clear()
 	_splits.clear()
@@ -114,7 +131,7 @@ func _load_lines(lines: Array) -> void:
 			for q: Vector2 in [pts[k], pts[k + 1]]:
 				var key: Vector2i = Vector2i(floori(q.x / BUCKET_PX), floori(q.y / BUCKET_PX))
 				(_buckets.get_or_add(key, []) as Array).append(((_lines.size() - 1) << 20) | k)
-#Own bridge_a/b end (preset in _load_lines), then temple ring rect, D50: town rect or streets, bridge end, node, line, free.
+#Own bridge_a/b end (preset in _load_lines), then temple ring rect, town rect or streets, bridge end, node, line, free.
 func _resolve(e: int) -> int:
 	if _end[e] != -1: return _end[e]
 	_end[e] = BUSY
@@ -126,7 +143,7 @@ func _resolve(e: int) -> int:
 	n = n if n >= 0 else _on_line(e >> 1, p)
 	_end[e] = n if n >= 0 else _add_node(RouteNode.Kind.JUNCTION, p, NAN, &"", -1)
 	return _end[e]
-#Row node of the temple whose rect grown by (MARGIN_CELLS + 1) * 2 + 1 px holds p (#904 ring ends), else -1.
+#Row node of the temple whose rect grown by (MARGIN_CELLS + 1) * 2 + 1 px holds p (ring ends), else -1.
 func _temple(p: Vector2) -> int:
 	var g: float = float((RouteTemples.MARGIN_CELLS + 1) * 2 + 1)
 	for i: int in _rows.size():
@@ -136,12 +153,14 @@ func _temple(p: Vector2) -> int:
 				and p.x <= float(r[2]) + g and p.y >= float(r[1]) - g and p.y <= float(r[3]) + g:
 			return _row_node[i]
 	return -1
+#Town row node: the containing rect with the nearest label (ties keep the lower row), else streets.
 func _town(p: Vector2, rect_only: bool = false) -> int:
+	var hit: int = -1
 	for i: int in _rows.size():
 		var r: Array = (_rows[i] as Dictionary).get("rect", [])
-		if r.size() >= 4 and p.x >= float(r[0]) and p.x <= float(r[2]) and p.y >= float(r[1]) and p.y <= float(r[3]):
-			return _row_node[i]
-	if rect_only: return -1
+		if r.size() >= 4 and p.x >= float(r[0]) and p.x <= float(r[2]) and p.y >= float(r[1]) and p.y <= float(r[3]) \
+				and (hit < 0 or p.distance_squared_to(_node_pt[i]) < p.distance_squared_to(_node_pt[hit])): hit = i
+	if hit >= 0 or rect_only: return _row_node[hit] if hit >= 0 else -1
 	var best: int = -1
 	var best_d: int = 2 * TOWN_CELLS * TOWN_CELLS + 1
 	for dz: int in range(-TOWN_CELLS, TOWN_CELLS + 1):
@@ -178,14 +197,14 @@ func _on_line(own: int, p: Vector2) -> int:
 	return n
 func _cross(li: int) -> void:
 	var pts: PackedVector2Array = _lines[li]
+	var cum: PackedFloat64Array = _cum(pts)
 	var hit: Dictionary = {}
 	for k: int in range(1, pts.size() - 1):
-		var n: int = _town(pts[k], true)
+		var n: int = _town(pts[k], true) if minf(cum[k], cum[cum.size() - 1] - cum[k]) > JUNCTION_PX else -1
 		if n >= 0 and String((_rows[n] as Dictionary).get("kind", "")) in ["city", "capital"] and n not in [_end[li * 2],
 				_end[li * 2 + 1]] and (not hit.has(n) or pts[k].distance_to(_node_pt[n]) < pts[hit[n]].distance_to(_node_pt[n])):
 			hit[n] = k
-	for n: int in hit:
-		_splits[li].append([_cum(pts)[int(hit[n])], n])
+	for n: int in hit: _splits[li].append([cum[int(hit[n])], n])
 func _piece_edges(li: int, edges: Array[RouteEdge]) -> void:
 	var cuts: Array = _splits[li].duplicate()
 	cuts.sort_custom(func(u: Array, w: Array) -> bool: return float(u[0]) < float(w[0]))
@@ -195,8 +214,13 @@ func _piece_edges(li: int, edges: Array[RouteEdge]) -> void:
 		for side: int in 2:
 			var n: RouteNode = _nodes[int(cuts[i + side][1])]
 			var v: Vector3 = pts[side * (pts.size() - 1)]
-			if n.kind in [RouteNode.Kind.JUNCTION, RouteNode.Kind.BRIDGE] and _node_pt[n.id].distance_to(Vector2(v.x, v.z)) > 1e-3:
-				pts.insert(side * pts.size(), Vector3(_node_pt[n.id].x, n.pos.y, _node_pt[n.id].y))
+			if n.kind in [RouteNode.Kind.JUNCTION, RouteNode.Kind.BRIDGE]:
+				var np: Vector2 = _node_pt[n.id]
+				var d: float = np.distance_to(Vector2(v.x, v.z))
+				if d > JUNCTION_PX or pts.size() < 2: pts.insert(side * pts.size(), Vector3(np.x, n.pos.y, np.y))
+				else: pts[side * (pts.size() - 1)] = Vector3(np.x, n.pos.y, np.y)
+				var adj: int = side * (pts.size() - 3) + 1
+				if pts.size() > 2 and np.distance_to(Vector2(pts[adj].x, pts[adj].z)) <= 1e-2: pts.remove_at(adj)
 		if int(cuts[i][1]) != int(cuts[i + 1][1]) or _nodes[int(cuts[i][1])].kind == RouteNode.Kind.JUNCTION:
 			_add_edge(edges, int(cuts[i][1]), int(cuts[i + 1][1]), pts, -1)
 func _add_edge(edges: Array[RouteEdge], na: int, nb: int, pts: PackedVector3Array, bridge: int,
@@ -212,7 +236,7 @@ func _add_edge(edges: Array[RouteEdge], na: int, nb: int, pts: PackedVector3Arra
 	e.a = na
 	e.b = nb
 	e.mode_mask = mode
-	e.length_km = xz_len(pts) * MapConst.WORLD_PER_PX
+	e.length_km = MapConst.km(xz_len(pts))
 	e.bridge_id = bridge
 	e.nation = _g[0][_j(Vector2(pts[pts.size() >> 1].x, pts[pts.size() >> 1].z))] & 0x7F
 	count.resize(RouteLand.GROUPS)

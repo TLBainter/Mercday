@@ -25,7 +25,7 @@ static func run(host: Node, count: int, difficulty: float = 0.0) -> void:
 		var ctx := GenerationContext.new()
 		ctx.difficulty = difficulty if difficulty > 0.0 else 1.0 + float(i % 9) * 0.5
 		var t0 := Time.get_ticks_msec()
-		var field := BattlefieldArea.generate_random(null, ctx, "Dungeon")
+		var field := MapFactory.generate_random(null, ctx, "Dungeon")
 		var ms: int = Time.get_ticks_msec() - t0
 		var violations: Array[String] = DungeonGenerator.validate(field)
 		var st: Dictionary = field.dungeon_stats
@@ -39,13 +39,8 @@ static func run(host: Node, count: int, difficulty: float = 0.0) -> void:
 			field.width, field.length, chambers, cells,
 			int(st.get("halls", 0)), int(st.get("loops", 0)), int(st.get("dead_ends", 0)),
 			int(st.get("walls", 0)), field.footprint_union.size(), fill_min, ms, violations.size()])
-		for v: String in violations:
-			print("DUNGEON %d VIOLATION: %s" % [i, v])
-		if violations.is_empty():
+		if GenFixtures.report_roll("DUNGEON %d" % i, field, violations):
 			clean += 1
-		else:
-			for line: String in field.generation_log:
-				print("DUNGEON %d LOG: %s" % [i, line])
 		if i < DUMP_FIRST or not violations.is_empty():
 			GenFixtures.dump(field, SUB_DIR, "dungeon_gen_%03d" % i)
 			index_lines.append(INDEX_FMT % [i, field.dungeon_difficulty, floors, chambers, cells,

@@ -34,7 +34,7 @@ func can_execute(merc: MercenaryData, ctx: Dictionary) -> bool:
 		return false
 	#A walk onto the cell a planned climb or leap already owns buys nothing, so it yields the slot.
 	if execution_type == "move" or action_name == "withdraw":
-		return not MovementExecutor.move_yields(merc, state, action_name)
+		return not MovementArms.move_yields(merc, state, action_name)
 	return true
 
 
@@ -76,8 +76,7 @@ func _resolve_target(merc: MercenaryData, ctx: Dictionary) -> MercenaryData:
 			var best_score := INF
 			for enemy: MercenaryData in ctx.get("enemies", []):
 				var d := state.distance_to(merc, enemy)
-				var max_hp: float = float(enemy.stats.get("maximum_hit_points", 1))
-				var hp_ratio := clampf(float(enemy.current_hp) / max_hp, 0.0, 1.0)
+				var hp_ratio := clampf(enemy.hp_ratio(), 0.0, 1.0)
 				var score := d - (1.0 - hp_ratio)
 				if score < best_score:
 					best_score = score
@@ -91,8 +90,7 @@ func _resolve_target(merc: MercenaryData, ctx: Dictionary) -> MercenaryData:
 			var enemies: Array = ctx.get("enemies", [])
 			var allies: Array = ctx.get("allies", [])
 			for ally: MercenaryData in allies:
-				var max_hp := int(ally.stats.get("maximum_hit_points", 1))
-				if float(ally.current_hp) / float(max_hp) <= 0.30:
+				if ally.hp_ratio() <= 0.30:
 					for enemy: MercenaryData in enemies:
 						if state.distance_to(ally, enemy) <= 1:
 							return ally
@@ -120,7 +118,5 @@ func _resolve_target(merc: MercenaryData, ctx: Dictionary) -> MercenaryData:
 func _resolve_draw_weapon(merc: MercenaryData) -> WeaponData:
 	if merc.equipped_weapon != null:
 		return merc.equipped_weapon
-	for entry in merc.inventory:
-		if entry.get("type") == "weapon":
-			return entry.get("data")
-	return null
+	var carried := merc.inventory_weapons()
+	return null if carried.is_empty() else carried[0]

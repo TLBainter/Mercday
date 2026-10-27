@@ -11,6 +11,11 @@ static func base(merc: MercenaryData) -> float:
 	return float(merc.stats.get(STAT_KEY, 0.0))
 
 
+#base shifted by net percent, never below 0.
+static func scaled(base_value: float, net: float) -> float:
+	return maxf(0.0, base_value * (1.0 + net / 100.0))
+
+
 #The event's Knowledges plus extra (area) names, stacked by relevance_for.
 static func relevance_percent(merc: MercenaryData, event: EventData, extra: Array[String] = []) -> float:
 	var knowledges: Array[String] = []
@@ -67,7 +72,7 @@ static func for_merc(contract: ContractData, team: Array[MercenaryData], merc: M
 	var base_value: float = base(merc)
 	var parts: Dictionary = _parts(contract, team, merc, event, leader, extra)
 	var net: float = float(parts["net"])
-	var value: float = maxf(0.0, base_value * (1.0 + net / 100.0))
+	var value: float = scaled(base_value, net)
 	return {
 		"base": base_value,
 		"boost_percent": float(parts["boost"]),

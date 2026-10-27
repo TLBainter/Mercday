@@ -17,10 +17,9 @@ static func execute_perk_action(
 		target: MercenaryData,
 		state: BattleState,
 		enhancements: int) -> Array[String]:
-	var lines: Array[String] = []
 	var dsl := WeaponArmorPerkLibrary.action_dsl(perk)
 	if not dsl.begins_with("action:"):
-		return lines
+		return []
 	var parts := dsl.split(":")
 	var ap_cost := int(parts[1])
 	var ap_before := merc.current_ap
@@ -59,6 +58,16 @@ static func execute_perk_action(
 		return wile_lines
 
 	var effect := parts[effect_start] if parts.size() > effect_start else ""
+	var lines := _effect_lines(effect, parts, effect_start, merc, perk, target, state, enhancements)
+	if lines.is_empty():
+		return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+	return lines
+
+
+#Each arm returns no lines when its guard fails, and the caller then refunds the action.
+static func _effect_lines(effect: String, parts: PackedStringArray, effect_start: int, merc: MercenaryData,
+		perk: TraitData, target: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+	var lines: Array[String] = []
 	match effect:
 		"attack_already_damaged":
 			var attacks_taken: int = state.escalation.get(merc, {}).get("Attack", 0)
@@ -66,11 +75,11 @@ static func execute_perk_action(
 				var uppercut := _perk_attack(merc, target, state, enhancements, 0, 0, 0, "uses Uppercut!", "Uppercut")
 				lines.append_array(uppercut["lines"] as Array[String])
 			else:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 		"attack_all_adjacent_max_1":
 			var adj_enemies := CombatApplicator.get_enemies_within(merc, 1, state)
 			if adj_enemies.is_empty():
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(_perk_spin(merc, adj_enemies, state, enhancements))
 		"attack_fully_loaded":
 			if PerkValuation.sees_target(merc, target, state) and merc.equipped_weapon != null \
@@ -78,22 +87,22 @@ static func execute_perk_action(
 				var rapid_fire := _perk_attack(merc, target, state, enhancements, 0, 0, 0, "fires rapidly!", "Rapid-Fire")
 				lines.append_array(rapid_fire["lines"] as Array[String])
 			else:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 		"attack_plus_2":
 			if target == null or not WeaponArmorPerkLibrary.is_wielding_two_handed(merc):
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var impale := _perk_attack(merc, target, state, enhancements, 0, 2, 0, _perk_announce(perk), "Impale")
 			lines.append_array(impale["lines"] as Array[String])
 			lines.append_array(_direct_behind(merc, target, state, str((impale["atk"] as Dictionary)["damage_type"])))
 		"attack_within_1":
 			if target == null or state.battlefield == null or state.distance_to(merc, target) > 1:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var rapid := _perk_attack(merc, target, state, enhancements + 1, 0, 2, 0, _perk_announce(perk), "Rapidity")
 			lines.append_array(rapid["lines"] as Array[String])
 		"called_shot":
 			var called_info := PerkValuation.parse_action(perk)
 			if not CalledShotSystem.perk_ready(merc, target, called_info, state):
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(CalledShotSystem.perk_called_shot(merc, perk, target, called_info, state, enhancements))
 		"dex_check":
 			var suave := CheckSystem.make_check(merc, PerkValuation.dex_check_def())
@@ -106,7 +115,7 @@ static func execute_perk_action(
 				EncounterLogger.log_verbose("SUAVE: %s gains %d temp ReP" % [merc.merc_name, gained])
 		"enhance_attacks_vs_target":
 			if target == null:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			merc.active_states["oppress_target"] = target
 			merc.active_states["oppress_until_round"] = state.round_number + 1
 			lines.append("  %s singles out %s (%s)." % [
@@ -114,7 +123,7 @@ static func execute_perk_action(
 		"after_damage":
 			var dealt_before := int(state.damage_dealt_this_round.get(merc, {}).get(target, 0))
 			if target == null or dealt_before <= 0:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var wtype := WeaponArmorPerkLibrary.weapon_type_key(merc.equipped_weapon)
 			var sweep_flaws := int(merc.turn_weapon_attacks.get(wtype, 0))
 			var sweep := _perk_attack(merc, target, state, enhancements, sweep_flaws, 0, 0, _perk_announce(perk), "Sweep")
@@ -123,12 +132,12 @@ static func execute_perk_action(
 			var stat_name := parts[effect_start + 1] if parts.size() > effect_start + 1 else ""
 			var stat_lines := _perk_weapon_stat(merc, state, stat_name, WeaponArmorPerkLibrary.perk_display_name(perk))
 			if stat_lines.is_empty():
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(stat_lines)
 		"direct_1_all":
 			var arc := PerkValuation.arc_targets(merc, state)
 			if arc.size() < 2:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var arc_amount := 2 if WeaponArmorPerkLibrary.is_level_20(merc) else 1
 			var arc_type := _perk_damage_type(merc)
 			lines.append("  %s sweeps a wide arc!" % BattleState.colored_name(merc, state))
@@ -137,11 +146,9 @@ static func execute_perk_action(
 		"spend_ep":
 			var k := PerkValuation.rampage_ep(merc)
 			if k < 1:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var k_cost := CombatApplicator.state_ep_cost(merc, k, "reaction", 0)
-			var k_pay := ExcessPool.pay_ep(merc, k_cost)
-			ep_excess += int(k_pay["from_excess"])
-			ep_real += int(k_pay["from_ep"])
+			ExcessPool.pay_ep(merc, k_cost)
 			merc.active_states["rampage_bonus"] = int(merc.active_states.get("rampage_bonus", 0)) + k
 			merc.active_states["rampage_until_round"] = state.round_number + 1
 			lines.append("  %s works up a rampage (+%d damage, %d EP)." % [
@@ -150,11 +157,11 @@ static func execute_perk_action(
 			var dest := WeaponReactiveSystem.pull_destination(merc, target, 3, state) if target != null \
 				else WeaponReactiveSystem.NO_CELL
 			if dest == WeaponReactiveSystem.NO_CELL:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(_perk_stampede(merc, target, dest, state, enhancements, perk))
 		"attack":
 			if not PerkValuation.sees_target(merc, target, state):
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var draw := _perk_attack(merc, target, state, enhancements, 0, 0, 0, _perk_announce(perk), "Overdraw")
 			lines.append_array(draw["lines"] as Array[String])
 			var push := maxi(0, int((draw["atk"] as Dictionary).get("core_successes", 0)) - 1)
@@ -163,11 +170,11 @@ static func execute_perk_action(
 		"attack_up_to_3":
 			var crowd := PerkValuation.burst_targets(merc, target, state)
 			if crowd.is_empty():
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(_artillery_burst(merc, crowd, state, enhancements, perk))
 		"15_bullets_min":
 			if not PerkValuation.sees_target(merc, target, state) or merc.ammo_loaded < 15:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			var dump := int(float(merc.ammo_loaded) / 5.0)
 			merc.ammo_loaded = 0
 			lines.append("  %s empties the magazine into %s!" % [
@@ -177,7 +184,7 @@ static func execute_perk_action(
 		"spend_ammo":
 			var b := PerkValuation.wild_shot_bullets(merc)
 			if not PerkValuation.sees_target(merc, target, state) or b < 1:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			merc.ammo_loaded -= b
 			var wild := _perk_attack(merc, target, state, enhancements + b, 0, 0, b, _perk_announce(perk), "Wild-Shot")
 			lines.append_array(wild["lines"] as Array[String])
@@ -186,10 +193,10 @@ static func execute_perk_action(
 			if not PerkValuation.sees_target(merc, target, state) or bow == null or not bow.is_ranged or bow.string_snapped \
 					or merc.ammo_loaded <= 0 or state.battlefield == null \
 					or state.distance_to(merc, target) > bow.ranged_extended_range:
-				return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+				return lines
 			lines.append_array(_perk_over_extend(merc, target, state, enhancements, perk))
 		_:
-			return _abort_perk_action(merc, ap_before, excess_before, ep_excess, ep_real, rep_paid)
+			pass
 	return lines
 
 
@@ -322,7 +329,7 @@ static func _do_wile_terror(merc: MercenaryData, perk: TraitData, spec: Dictiona
 		return lines
 	var bullets := 0
 	if bool(spec["spend_ammo"]):
-		bullets = ActionDispatcher.bully_bullets(merc.ammo_loaded, targets.size())
+		bullets = bully_bullets(merc.ammo_loaded, targets.size())
 		if bullets < 5:
 			return lines
 	if bool(spec["on_draw"]) and not merc.weapon_drawn:
@@ -340,7 +347,7 @@ static func _do_wile_terror(merc: MercenaryData, perk: TraitData, spec: Dictiona
 	else:
 		lines.append("  %s uses %s!" % [BattleState.colored_name(merc, state), WeaponArmorPerkLibrary.perk_display_name(perk)])
 	if bool(spec["once"]):
-		merc.active_states[ActionDispatcher.perk_used_key(perk)] = true
+		merc.active_states[perk_used_key(perk)] = true
 	var resist_spec := "Resist:Wile:%d" % int(spec["trial"])
 	for enemy: MercenaryData in targets:
 		if CombatApplicator.known_immune(merc, enemy, ConstStates.TERRIFIED, "terrified"):
@@ -359,10 +366,13 @@ static func _perk_spin(merc: MercenaryData, adj_enemies: Array[MercenaryData], s
 	var out: Array[String] = []
 	out.append("  %s spins!" % BattleState.colored_name(merc, state))
 	for enemy: MercenaryData in adj_enemies:
-		var atk := AttackSystem.execute_attack(merc, enhancements, 0, enemy)
+		var atk := AttackSystem.execute_attack(merc, enhancements, 0, enemy, false, state)
+		CombatApplicator.note_attack(merc, enemy)
 		state.record_action(merc, "Attack")
-		if atk.get("misfired", false):
-			out.append("  %s misfires!" % BattleState.colored_name(merc, state))
+		if _attack_refused(atk):
+			out.append_array(_attack_refusal_lines(merc, enemy, state, atk))
+			if atk.get("no_los", false):
+				continue
 			break
 		elif atk.get("damage", 0) > 0:
 			out.append_array(CombatApplicator.apply_hit(merc, enemy, atk, 1, atk["damage_type"], state))
@@ -440,7 +450,7 @@ static func _direct_behind(merc: MercenaryData, target: MercenaryData, state: Ba
 	pool.append_array(state.get_enemies(merc))
 	pool.append_array(state.get_allies(merc))
 	for other: MercenaryData in pool:
-		if other == merc or other == target or not BattleState._is_alive(other) or other.off_field:
+		if other == merc or other == target:
 			continue
 		if state.get_floor(other) != floor_num or state.get_position(other) != behind:
 			continue
@@ -466,3 +476,13 @@ static func _attack_refusal_lines(merc: MercenaryData, target: MercenaryData, st
 	elif atk.get("no_los", false) and target != null:
 		out.append("  %s cannot see %s." % [BattleState.colored_name(merc, state), BattleState.colored_name(target, state)])
 	return out
+
+
+#Auto-Rifle Bully spend: 5 rounds per target, at most 15, always leaving 5 in the magazine.
+static func bully_bullets(ammo_loaded: int, target_count: int) -> int:
+	var spare := int(float(ammo_loaded - 5) / 5.0) * 5
+	return mini(spare, mini(5 * maxi(1, target_count), 15))
+
+
+static func perk_used_key(perk: TraitData) -> String:
+	return "perk_used_" + perk.trait_name

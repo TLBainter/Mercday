@@ -56,7 +56,7 @@ func _ready() -> void:
 		box.content_margin_bottom = PANEL_MARGIN
 		add_theme_stylebox_override("panel", box)
 	_salary_filter = salary.mouse_filter
-	salary.clicked.connect(_on_salary_clicked)
+	salary.pressed.connect(_on_salary_clicked)
 	_gate.changed.connect(_apply_locks)
 	_apply_locks()
 
@@ -204,12 +204,7 @@ func _apply_status() -> void:
 		note_label.hide()
 		return
 	var shown: int = shown_status()
-	strip.status = shown
-	strip.add_theme_color_override("font_color", GuiTypes.merc_status_color(shown))
-	MercStatusStrip.dress_time_tag(time_tag, int(round(view.status_time_left_hours * 60.0)))
-	var note: String = view.loan_note(shown)
-	note_label.text = note
-	note_label.visible = note != ""
+	strip.dress(shown, time_tag, view.status_minutes(), note_label, view.loan_note(shown))
 
 
 func _apply_locks() -> void:

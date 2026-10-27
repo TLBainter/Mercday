@@ -1,10 +1,8 @@
 @tool
 class_name PixelKitRuinsOverlap extends RefCounted
 
-#ME:913-937 deOverlap: settle or drop interpenetrating rotated groups, then ground hanging groups.
+#deOverlap: settle or drop interpenetrating rotated groups, then ground hanging groups.
 
-const K: float = 1.4
-const KY: float = 1.6
 const E: float = 0.06
 const LAT: int = 6
 const SETTLE: float = 0.88
@@ -36,7 +34,7 @@ static func de_overlap(parts: Array[PixelPart]) -> Array[PixelPart]:
 				for p: PixelPart in mov:
 					p.tilt = p.tilt * SETTLE
 					p.pitch = p.pitch * SETTLE
-					_add_keys(p)
+					PixelKitHelpers.add_keys(p, ["tilt", "pitch"])
 				ok = not _clash(mov, other)
 				s += 1
 			if not ok:
@@ -129,14 +127,6 @@ static func _any_in(g: Array, drop: Dictionary) -> bool:
 	return false
 
 
-static func _add_keys(p: PixelPart) -> void:
-	var ks: PackedStringArray = p.js_keys.duplicate()
-	for k: String in ["tilt", "pitch"]:
-		if not ks.has(k):
-			ks.append(k)
-	p.js_keys = ks
-
-
 static func _clash(ga: Array, gb: Array) -> bool:
 	for pa: PixelPart in ga:
 		for pb: PixelPart in gb:
@@ -162,31 +152,31 @@ static func _hits(pa: PixelPart, pb: PixelPart) -> bool:
 			var sy: float = pa.y + pa.h * (j + 0.5) / LAT
 			for k: int in LAT:
 				var sz: float = pa.z - pa.d / 2 + pa.d * (k + 0.5) / LAT
-				var dx: float = (sx - ra[0]) * K
-				var dy: float = (sy - ra[1]) * KY
-				var dz: float = -(sz - ra[2]) * K
+				var dx: float = (sx - ra[0]) * PixelPrim.K
+				var dy: float = (sy - ra[1]) * PixelPrim.KY
+				var dz: float = -(sz - ra[2]) * PixelPrim.K
 				var nx: float = dx * ra[3] - dy * ra[4]
 				dy = dx * ra[4] + dy * ra[3]
 				dx = nx
 				var nz: float = dz * ra[5] - dy * ra[6]
 				dy = dz * ra[6] + dy * ra[5]
 				dz = nz
-				if _in_b(pb, rb, dx + ra[0] * K, dy + ra[1] * KY, dz - ra[2] * K):
+				if _in_b(pb, rb, dx + ra[0] * PixelPrim.K, dy + ra[1] * PixelPrim.KY, dz - ra[2] * PixelPrim.K):
 					return true
 	return false
 
 
 static func _in_b(pb: PixelPart, rb: PackedFloat64Array, wx: float, wy: float, wz: float) -> bool:
-	var dx: float = wx - rb[0] * K
-	var dy: float = wy - rb[1] * KY
-	var dz: float = wz + rb[2] * K
+	var dx: float = wx - rb[0] * PixelPrim.K
+	var dy: float = wy - rb[1] * PixelPrim.KY
+	var dz: float = wz + rb[2] * PixelPrim.K
 	var nz: float = dz * rb[5] + dy * rb[6]
 	dy = -dz * rb[6] + dy * rb[5]
 	dz = nz
 	var nx: float = dx * rb[3] + dy * rb[4]
 	dy = -dx * rb[4] + dy * rb[3]
 	dx = nx
-	var px: float = dx / K + rb[0]
-	var py: float = dy / KY + rb[1]
-	var pz: float = -dz / K + rb[2]
+	var px: float = dx / PixelPrim.K + rb[0]
+	var py: float = dy / PixelPrim.KY + rb[1]
+	var pz: float = -dz / PixelPrim.K + rb[2]
 	return absf(px - pb.x) < pb.w / 2 - E and py > pb.y + E and py < pb.y + pb.h - E and absf(pz - pb.z) < pb.d / 2 - E

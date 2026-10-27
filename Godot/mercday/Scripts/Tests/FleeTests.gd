@@ -5,7 +5,7 @@ class_name FleeTests
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	_fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	_case_stat_formula(res)
 	_case_swing(res)
@@ -18,6 +18,7 @@ static func run() -> bool:
 	_case_turn_start(res)
 	_case_escape_goal(res)
 	_case_withdraw(res)
+	_case_move_far_reserve(res)
 	_case_run_turn(res)
 	_case_bank(res)
 	_case_pick_target(res)
@@ -29,24 +30,15 @@ static func run() -> bool:
 	_case_pool(res)
 	_case_settle_clear(res)
 	_case_disabled(res)
-	_fresh()
+	_case_approach_gate(res)
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	return TestFixtures.summarize(res, "FLEE")
 
 
-static func _fresh() -> void:
-	FleeSystem.reset()
-	FleeSystem.forced.clear()
-	CheckSystem.forced_rolls.clear()
-
-
-static func _merc(merc_name: String, flee: float) -> MercenaryData:
-	return TestFixtures.fixed_merc(merc_name, {"luck": 5.0, "flee": flee})
-
-
 #An enemy whose only action is an Advantage Attack on a mover leaving its melee range.
 static func _reactor(merc_name: String) -> MercenaryData:
-	var m := _merc(merc_name, 0.0)
+	var m := GuiFixtures.flee_merc(merc_name, 0.0)
 	var drawn := WeaponTypeFacet.new()
 	drawn.is_required = true
 	drawn.require_drawn = true
@@ -89,24 +81,18 @@ static func _path_state(m: MercenaryData, foe: MercenaryData, field: Battlefield
 	TestFixtures.place(st, m, at)
 	TestFixtures.place(st, foe, foe_at)
 	MovementExecutor.clear_caches()
-	FleeSystem.begin_battle(st)
+	FleeSystem.begin_battle()
 	return st
-
-
-static func _flee_on(m: MercenaryData) -> void:
-	m.flee_intent = true
-	var rm: Array[String] = ["interact"]
-	StateCascade.apply_state(m, ConstStates.TERRIFIED, null, "", "engine:flee", rm)
 
 
 #A fresh flee state: one merc at this flee against one foe, hp set when above zero, passive added before the state exists.
 static func _solo(merc_name: String, flee: float, foe_name: String, hp: int = 19,
 		passive: String = "") -> Dictionary:
-	_fresh()
-	var m := _merc(merc_name, flee)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc(merc_name, flee)
 	if not passive.is_empty():
 		m.passive_effects.append(passive)
-	var foe := _merc(foe_name, 0.0)
+	var foe := GuiFixtures.flee_merc(foe_name, 0.0)
 	var a: Array[MercenaryData] = [m]
 	var b: Array[MercenaryData] = [foe]
 	var st := TestFixtures.battle_state(a, b)
@@ -179,13 +165,13 @@ static func _case_stat_formula(res: Dictionary) -> void:
 
 
 static func _case_swing(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Sam Swing", 0.0)
-	var d := _merc("Dan Dead", 0.0)
-	var r := _merc("Rex Out", 0.0)
-	var e := _merc("Eve Gone", 0.0)
-	var f1 := _merc("Foe Hurt", 0.0)
-	var f2 := _merc("Foe Whole", 0.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Sam Swing", 0.0)
+	var d := GuiFixtures.flee_merc("Dan Dead", 0.0)
+	var r := GuiFixtures.flee_merc("Rex Out", 0.0)
+	var e := GuiFixtures.flee_merc("Eve Gone", 0.0)
+	var f1 := GuiFixtures.flee_merc("Foe Hurt", 0.0)
+	var f2 := GuiFixtures.flee_merc("Foe Whole", 0.0)
 	var a: Array[MercenaryData] = [m, d, r, e]
 	var b: Array[MercenaryData] = [f1, f2]
 	var st := TestFixtures.battle_state(a, b)
@@ -204,16 +190,16 @@ static func _case_swing(res: Dictionary) -> void:
 
 
 static func _case_spread(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Pip Spread", 54.0)
-	var t1 := _merc("Tod Runs", 0.0)
-	var t2 := _merc("Ula Gone", 0.0)
-	var t3 := _merc("Vic Stays", 0.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Pip Spread", 54.0)
+	var t1 := GuiFixtures.flee_merc("Tod Runs", 0.0)
+	var t2 := GuiFixtures.flee_merc("Ula Gone", 0.0)
+	var t3 := GuiFixtures.flee_merc("Vic Stays", 0.0)
 	var a: Array[MercenaryData] = [m, t1, t2, t3]
-	var b: Array[MercenaryData] = [_merc("Foe Two", 0.0)]
+	var b: Array[MercenaryData] = [GuiFixtures.flee_merc("Foe Two", 0.0)]
 	var st := TestFixtures.battle_state(a, b)
 	var lines: Array[String] = []
-	_flee_on(t1)
+	GuiFixtures.flee_on(t1)
 	st.remove_from_field(t2, "fled", lines)
 	m.current_hp = 19
 	var sp := FleeSystem.spread(m, st)
@@ -290,9 +276,9 @@ static func _case_apply_source(res: Dictionary) -> void:
 	TestFixtures.check(res, "flee Terrified has no timer and an engine flee source",
 		st.get_state_timer(m, ConstStates.TERRIFIED).is_empty() and _find_source(m, "engine", "flee"),
 		"sources %s" % str(StateSources.state_sources(m, ConstStates.TERRIFIED)))
-	_fresh()
-	var k := _merc("Kit Kept", 60.0)
-	var foe := _merc("Foe Six", 0.0)
+	GuiFixtures.fresh_flee()
+	var k := GuiFixtures.flee_merc("Kit Kept", 60.0)
+	var foe := GuiFixtures.flee_merc("Foe Six", 0.0)
 	var a: Array[MercenaryData] = [k]
 	var b: Array[MercenaryData] = [foe]
 	var st2 := TestFixtures.battle_state(a, b)
@@ -311,17 +297,17 @@ static func _case_apply_source(res: Dictionary) -> void:
 
 
 static func _case_aid(res: Dictionary) -> void:
-	_fresh()
-	var helper := _merc("Hana Help", 0.0)
-	var m := _merc("Milo Fled", 0.0)
-	var foe := _merc("Foe Seven", 0.0)
+	GuiFixtures.fresh_flee()
+	var helper := GuiFixtures.flee_merc("Hana Help", 0.0)
+	var m := GuiFixtures.flee_merc("Milo Fled", 0.0)
+	var foe := GuiFixtures.flee_merc("Foe Seven", 0.0)
 	var a: Array[MercenaryData] = [helper, m]
 	var b: Array[MercenaryData] = [foe]
 	var st := TestFixtures.battle_state(a, b)
 	TestFixtures.place(st, helper, Vector2i(5, 5))
 	TestFixtures.place(st, m, Vector2i(6, 5))
 	TestFixtures.place(st, foe, Vector2i(20, 20))
-	_flee_on(m)
+	GuiFixtures.flee_on(m)
 	m.flee_abandons = true
 	m.flee_escape_paces = 4
 	helper.current_ap = 5
@@ -340,12 +326,12 @@ static func _case_aid(res: Dictionary) -> void:
 
 
 static func _case_turn_start(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Lev Loop", 10.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Lev Loop", 10.0)
 	var a: Array[MercenaryData] = [m]
-	var b: Array[MercenaryData] = [_merc("Foe Eight", 0.0)]
+	var b: Array[MercenaryData] = [GuiFixtures.flee_merc("Foe Eight", 0.0)]
 	var st := TestFixtures.battle_state(a, b)
-	_flee_on(m)
+	GuiFixtures.flee_on(m)
 	st.set_state_timer(m, ConstStates.TERRIFIED, 3, "Resist:Wile:3")
 	var lines: Array[String] = []
 	var kept := FleeSystem.start_of_turn(m, st, lines)
@@ -361,40 +347,40 @@ static func _case_turn_start(res: Dictionary) -> void:
 
 
 static func _case_escape_goal(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Nia Near", 0.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Nia Near", 0.0)
 	var field := TestFixtures.exterior_field()
-	var st := _path_state(m, _merc("Foe Far", 0.0), field, Vector2i(3, 5), Vector2i(20, 20))
+	var st := _path_state(m, GuiFixtures.flee_merc("Foe Far", 0.0), field, Vector2i(3, 5), Vector2i(20, 20))
 	var g := FleeGoal.escape_goal(m, st)
 	var probe: Array = [g]
 	var cost := int(ReachCache.reachable_far_for(m, st, probe).get(g, -1))
 	TestFixtures.check(res, "open field goal is an edge cell 3 paces off", _edge(g, field) and cost == 3,
 		"goal %s cost %d" % [str(g), cost])
-	_fresh()
-	var n := _merc("Ola Corner", 0.0)
-	var st2 := _path_state(n, _merc("Foe Near", 0.0), TestFixtures.exterior_field(), Vector2i(1, 5),
+	GuiFixtures.fresh_flee()
+	var n := GuiFixtures.flee_merc("Ola Corner", 0.0)
+	var st2 := _path_state(n, GuiFixtures.flee_merc("Foe Near", 0.0), TestFixtures.exterior_field(), Vector2i(1, 5),
 		Vector2i(0, 4))
 	var g2 := FleeGoal.escape_goal(n, st2)
 	TestFixtures.check(res, "goal skips the edge cell beside an enemy",
 		g2 != PathTargeter.NO_CELL and g2 != Vector3i(0, 5, 0) and _cheb(Vector2i(g2.x, g2.y), Vector2i(0, 4)) > 1,
 		"goal %s" % str(g2))
-	_fresh()
+	GuiFixtures.fresh_flee()
 	var walled := TestFixtures.exterior_field()
 	for y: int in range(walled.length):
 		TestFixtures.put(walled, Vector3i(0, y, 0), {"cell_type": "wall", "height": 4.0})
-	var w := _merc("Pia Wall", 0.0)
-	var st3 := _path_state(w, _merc("Foe Wall", 0.0), walled, Vector2i(3, 5), Vector2i(20, 20))
+	var w := GuiFixtures.flee_merc("Pia Wall", 0.0)
+	var st3 := _path_state(w, GuiFixtures.flee_merc("Foe Wall", 0.0), walled, Vector2i(3, 5), Vector2i(20, 20))
 	var g3 := FleeGoal.escape_goal(w, st3)
 	TestFixtures.check(res, "walled edge column is never the goal", g3 != PathTargeter.NO_CELL and g3.x != 0,
 		"goal %s" % str(g3))
-	_fresh()
+	GuiFixtures.fresh_flee()
 	var boxed := TestFixtures.exterior_field()
 	for dx: int in range(-1, 2):
 		for dy: int in range(-1, 2):
 			if dx != 0 or dy != 0:
 				TestFixtures.put(boxed, Vector3i(5 + dx, 5 + dy, 0), {"cell_type": "wall", "height": 4.0})
-	var bx := _merc("Quin Boxed", 0.0)
-	var st4 := _path_state(bx, _merc("Foe Box", 0.0), boxed, Vector2i(5, 5), Vector2i(20, 20))
+	var bx := GuiFixtures.flee_merc("Quin Boxed", 0.0)
+	var st4 := _path_state(bx, GuiFixtures.flee_merc("Foe Box", 0.0), boxed, Vector2i(5, 5), Vector2i(20, 20))
 	var g4 := FleeGoal.escape_goal(bx, st4)
 	TestFixtures.check(res, "boxed-in merc gets no goal", g4 == PathTargeter.NO_CELL, "goal %s" % str(g4))
 	st4.battlefield = null
@@ -403,12 +389,12 @@ static func _case_escape_goal(res: Dictionary) -> void:
 
 
 static func _case_withdraw(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Rui Withdraw", 0.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Rui Withdraw", 0.0)
 	var r := _reactor("Foe Blade")
 	var st := _path_state(m, r, TestFixtures.exterior_field(), Vector2i(3, 5), Vector2i(4, 5))
 	_arm(r)
-	_flee_on(m)
+	GuiFixtures.flee_on(m)
 	var facet := AdvantageThreatFacet.new()
 	var ctx := {"state": st}
 	var danger := FleeGoal.in_danger(m, st)
@@ -441,13 +427,37 @@ static func _case_withdraw(res: Dictionary) -> void:
 		"in_danger %s facet %.1f" % [calm, calm_score])
 
 
+#A Move Far with no goal cell picks its retreat within the paces left after the Attack it holds back.
+static func _case_move_far_reserve(res: Dictionary) -> void:
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Rui Retreat", 0.0)
+	var foe := GuiFixtures.flee_merc("Foe Near", 0.0)
+	_arm(m)
+	var st := _path_state(m, foe, TestFixtures.exterior_field(), Vector2i(12, 12), Vector2i(13, 12))
+	st.start_of_turn(m)
+	m.current_ap = 6
+	m.excess_ap = 0
+	var held: Dictionary = MovementDecider.plan_moves(m, st.get_enemies(m), st)
+	var free_paces := int(PaceBudget.turn_paces(m, st, 0)["paces"])
+	var reach: Dictionary = ReachCache.reachable_for(m, st)
+	var turn: Dictionary = AutoBattle.new_turn(m, st)
+	var dec: Dictionary = {"type": "move", "action_name": "Move Far", "target": foe,
+		"moves_allowed": int(held["moves_allowed"]), "reserve_ap": int(held["reserve_ap"])}
+	MovementArms.run_move_arm(m, dec, st, 0, turn)
+	var goal: Vector3i = st.move_goals.get(m, st.pos3(m)) as Vector3i
+	var goal_cost := int(reach.get(goal, -1))
+	TestFixtures.check(res, "Move Far plans its retreat on the paces left after the held Attack",
+		int(held["paces"]) < free_paces and goal_cost >= 0 and goal_cost <= int(held["paces"]),
+		"held %d free %d goal %s cost %d" % [int(held["paces"]), free_paces, str(goal), goal_cost])
+
+
 static func _case_run_turn(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Cal Turn", 0.0)
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Cal Turn", 0.0)
 	var r := _reactor("Foe Twelve")
 	var st := _path_state(m, r, TestFixtures.exterior_field(), Vector2i(3, 5), Vector2i(4, 5))
 	_arm(r)
-	_flee_on(m)
+	GuiFixtures.flee_on(m)
 	st.start_of_turn(m)
 	var lines: Array[String] = []
 	FleeMover.run_turn(m, st, lines, 0)
@@ -456,11 +466,11 @@ static func _case_run_turn(res: Dictionary) -> void:
 	TestFixtures.check(res, "run_turn withdraws before the first Move",
 		w >= 0 and mv > w and FleeSystem.withdraws == 1 and m.advantage_immune,
 		"withdraw %d move %d lines %s" % [w, mv, str(lines)])
-	_fresh()
-	var e := _merc("Dee Edge", 0.0)
-	var st2 := _path_state(e, _merc("Foe Thirteen", 0.0), TestFixtures.exterior_field(), Vector2i(1, 5),
+	GuiFixtures.fresh_flee()
+	var e := GuiFixtures.flee_merc("Dee Edge", 0.0)
+	var st2 := _path_state(e, GuiFixtures.flee_merc("Foe Thirteen", 0.0), TestFixtures.exterior_field(), Vector2i(1, 5),
 		Vector2i(20, 20))
-	_flee_on(e)
+	GuiFixtures.flee_on(e)
 	st2.start_of_turn(e)
 	var lines2: Array[String] = []
 	FleeMover.run_turn(e, st2, lines2, 0)
@@ -471,11 +481,11 @@ static func _case_run_turn(res: Dictionary) -> void:
 
 
 static func _case_bank(res: Dictionary) -> void:
-	_fresh()
-	var m := _merc("Sol Edge", 0.0)
-	var st := _path_state(m, _merc("Foe Stays", 0.0), TestFixtures.exterior_field(), Vector2i(0, 5),
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Sol Edge", 0.0)
+	var st := _path_state(m, GuiFixtures.flee_merc("Foe Stays", 0.0), TestFixtures.exterior_field(), Vector2i(0, 5),
 		Vector2i(20, 20))
-	_flee_on(m)
+	GuiFixtures.flee_on(m)
 	m.flee_escape_paces = 12
 	m.current_ap = 2
 	var edge := FleeGoal.on_edge(m, st)
@@ -496,10 +506,10 @@ static func _case_bank(res: Dictionary) -> void:
 
 
 static func _case_pick_target(res: Dictionary) -> void:
-	_fresh()
-	var att := _merc("Tam Hunter", 0.0)
-	var runner := _merc("Foe Runner", 0.0)
-	var stayer := _merc("Foe Stayer", 0.0)
+	GuiFixtures.fresh_flee()
+	var att := GuiFixtures.flee_merc("Tam Hunter", 0.0)
+	var runner := GuiFixtures.flee_merc("Foe Runner", 0.0)
+	var stayer := GuiFixtures.flee_merc("Foe Stayer", 0.0)
 	var a: Array[MercenaryData] = [att]
 	var b: Array[MercenaryData] = [runner, stayer]
 	var st := TestFixtures.battle_state(a, b)
@@ -510,7 +520,7 @@ static func _case_pick_target(res: Dictionary) -> void:
 	att.weapon_drawn = false
 	st.priority_targets.append(runner)
 	st.priority_targets.append(stayer)
-	_flee_on(runner)
+	GuiFixtures.flee_on(runner)
 	runner.flee_escape_paces = 15
 	var pool: Array = [runner, stayer]
 	var hits := 0
@@ -521,19 +531,19 @@ static func _case_pick_target(res: Dictionary) -> void:
 
 
 static func _case_escaping_bonus(res: Dictionary) -> void:
-	_fresh()
-	var att := _merc("Uma Hunter", 0.0)
-	var leader := _merc("Foe Leader", 0.0)
+	GuiFixtures.fresh_flee()
+	var att := GuiFixtures.flee_merc("Uma Hunter", 0.0)
+	var leader := GuiFixtures.flee_merc("Foe Leader", 0.0)
 	leader.auras.append({"state": ConstStates.EMBOLDENED, "paces": 5,
 		"gate": "sight_or_hearing", "source": "Leadership"})
-	var grunt := _merc("Foe Grunt", 0.0)
-	var prio := _merc("Foe Prize", 0.0)
+	var grunt := GuiFixtures.flee_merc("Foe Grunt", 0.0)
+	var prio := GuiFixtures.flee_merc("Foe Prize", 0.0)
 	var a: Array[MercenaryData] = [att]
 	var b: Array[MercenaryData] = [leader, grunt, prio]
 	var st := TestFixtures.battle_state(a, b)
-	_flee_on(leader)
-	_flee_on(grunt)
-	_flee_on(prio)
+	GuiFixtures.flee_on(leader)
+	GuiFixtures.flee_on(grunt)
+	GuiFixtures.flee_on(prio)
 	prio.flee_escape_paces = 5
 	st.priority_targets.append(prio)
 	var lb := FleeSystem.escaping_bonus(leader, st)
@@ -547,27 +557,11 @@ static func _case_escaping_bonus(res: Dictionary) -> void:
 		"grunt %s prize %s" % [from_grunt, from_prio])
 
 
-#Settles a battle in which runner fled the field, over a roster of the party.
-static func _fled_settle(party: Array[MercenaryData], foe: MercenaryData, runner: MercenaryData,
-		abandons: bool) -> Dictionary:
-	var b: Array[MercenaryData] = [foe]
-	var st := TestFixtures.battle_state(party, b)
-	var lines: Array[String] = []
-	_flee_on(runner)
-	runner.flee_abandons = abandons
-	st.remove_from_field(runner, "fled", lines)
-	var cr := ContractRun.new()
-	cr.team.assign(party)
-	var roster: Array[MercenaryData] = []
-	roster.assign(party)
-	return {"run": cr, "out": FleeSettlement.settle(cr, st, roster)}
-
-
 static func _case_settle_return(res: Dictionary) -> void:
-	_fresh()
+	GuiFixtures.fresh_flee()
 	var p := TestFixtures.sheet_merc("Vera Back")
 	var a: Array[MercenaryData] = [p]
-	var settled := _fled_settle(a, _merc("Foe Nine", 0.0), p, false)
+	var settled := GuiFixtures.fled_settle(a, GuiFixtures.flee_merc("Foe Nine", 0.0), p, false)
 	var cr: ContractRun = settled["run"]
 	var out: Array[String] = settled["out"]
 	var marks: Array = cr.merc_marks.get(p, [])
@@ -580,12 +574,12 @@ static func _case_settle_return(res: Dictionary) -> void:
 
 
 static func _case_settle_abandon(res: Dictionary) -> void:
-	_fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	var q := TestFixtures.sheet_merc("Wes Gone")
 	var stay := TestFixtures.sheet_merc("Xia Stays")
 	var a: Array[MercenaryData] = [q, stay]
-	var settled := _fled_settle(a, _merc("Foe Ten", 0.0), q, true)
+	var settled := GuiFixtures.fled_settle(a, GuiFixtures.flee_merc("Foe Ten", 0.0), q, true)
 	var cr: ContractRun = settled["run"]
 	var out: Array[String] = settled["out"]
 	var lp_line := TestFixtures.has_line(out, "LIFEPATH FORCED") and LifepathProgression.has_event(q, "Coward's Way Out")
@@ -598,12 +592,12 @@ static func _case_settle_abandon(res: Dictionary) -> void:
 
 
 static func _case_settle_held(res: Dictionary) -> void:
-	_fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	var q := TestFixtures.sheet_merc("Cid Twice")
 	var a: Array[MercenaryData] = [q]
 	LifepathProgression.force(q, "Coward's Way Out")
-	var settled := _fled_settle(a, _merc("Foe Fourteen", 0.0), q, true)
+	var settled := GuiFixtures.fled_settle(a, GuiFixtures.flee_merc("Foe Fourteen", 0.0), q, true)
 	var cr: ContractRun = settled["run"]
 	var out: Array[String] = settled["out"]
 	TestFixtures.check(res, "an abandoner already holding the event logs neither lifepath line",
@@ -616,12 +610,12 @@ static func _case_settle_held(res: Dictionary) -> void:
 
 
 static func _case_settle_npc(res: Dictionary) -> void:
-	_fresh()
+	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	var p := TestFixtures.sheet_merc("Yan Party")
-	var npc := _merc("Foe Coward", 0.0)
+	var npc := GuiFixtures.flee_merc("Foe Coward", 0.0)
 	var a: Array[MercenaryData] = [p]
-	var settled := _fled_settle(a, npc, npc, true)
+	var settled := GuiFixtures.fled_settle(a, npc, npc, true)
 	var cr: ContractRun = settled["run"]
 	var out: Array[String] = settled["out"]
 	TestFixtures.check(res, "an NPC escapee is neither pooled nor marked",
@@ -631,7 +625,7 @@ static func _case_settle_npc(res: Dictionary) -> void:
 
 static func _case_pool(res: Dictionary) -> void:
 	MercPool.clear()
-	var pm := _merc("Zoe Pool", 0.0)
+	var pm := GuiFixtures.flee_merc("Zoe Pool", 0.0)
 	MercPool.add(pm)
 	MercPool.add(pm)
 	var dup := MercPool.count()
@@ -643,17 +637,17 @@ static func _case_pool(res: Dictionary) -> void:
 
 
 static func _case_settle_clear(res: Dictionary) -> void:
-	_fresh()
+	GuiFixtures.fresh_flee()
 	var p := TestFixtures.sheet_merc("Abi Clear")
-	var b1 := _merc("Foe Fled", 0.0)
-	var b2 := _merc("Foe Scared", 0.0)
+	var b1 := GuiFixtures.flee_merc("Foe Fled", 0.0)
+	var b2 := GuiFixtures.flee_merc("Foe Scared", 0.0)
 	var a: Array[MercenaryData] = [p]
 	var b: Array[MercenaryData] = [b1, b2]
 	var st := TestFixtures.battle_state(a, b)
 	var lines: Array[String] = []
-	_flee_on(p)
+	GuiFixtures.flee_on(p)
 	st.remove_from_field(p, "fled", lines)
-	_flee_on(b1)
+	GuiFixtures.flee_on(b1)
 	b1.flee_abandons = true
 	b1.flee_escape_paces = 5
 	b1.advantage_immune = true
@@ -694,3 +688,20 @@ static func _case_disabled(res: Dictionary) -> void:
 		not r2 and FleeSystem.checks_rolled == 0 and FleeSystem.forced_rolls.size() == 2,
 		"checks %d rolls left %d" % [FleeSystem.checks_rolled, FleeSystem.forced_rolls.size()])
 	FleeSystem.forced_rolls.clear()
+
+
+#Move Far needs an enemy that closed on the merc during its own last turn.
+static func _case_approach_gate(res: Dictionary) -> void:
+	var stayer := GuiFixtures.flee_merc("Ada Approach", 0.0)
+	var closer := GuiFixtures.flee_merc("Foe Closer", 0.0)
+	closer.stats["pace"] = 4
+	var st := TestFixtures.duel(stayer, closer)
+	TestFixtures.place(st, closer, Vector2i(10, 4))
+	var ctx := {"state": st, "enemies": [closer]}
+	var facet := EnemyApproachingFacet.new()
+	st.position_history[closer] = [Vector2i(14, 4), Vector2i(10, 4)]
+	var closing := facet.evaluate(stayer, ctx)
+	st.position_history[closer] = [Vector2i(10, 4), Vector2i(10, 4)]
+	var standing := facet.evaluate(stayer, ctx)
+	TestFixtures.check(res, "an enemy that walked 4 paces closer permits Move Far and one that stood still does not",
+		closing == 1.0 and standing == 0.0, "closing %s standing %s" % [str(closing), str(standing)])

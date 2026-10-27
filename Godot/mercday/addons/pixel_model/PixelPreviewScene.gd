@@ -67,6 +67,7 @@ func bind_globals() -> void:
 	MapNations.bind_all()
 	MapUniforms.bind_texture(&"map_group_state", MapGroupState.texture())
 	MapUniforms.set_night(1.0 if _night else 0.0)
+	MapUniforms.set_daylight(Vector3.ONE)
 	MapUniforms.set_wind(1.0 if _wind else 0.0)
 
 

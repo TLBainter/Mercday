@@ -12,7 +12,7 @@ const TRIES: int = 6
 const CORRIDOR_MIN: int = 14
 
 
-#Legacy rows keep the old interior generator body; every Buildings.tsv row without a layout is one.
+#Legacy rows take the InteriorGenerator legacy body; every Buildings.tsv row without a layout is one.
 static func is_legacy(area_data: Dictionary) -> bool:
 	if not area_data.has("building"):
 		return true
@@ -187,10 +187,8 @@ static func _suffix_fits(room_type: String, f: int, top_floor: int) -> bool:
 #Violations of a generated planned building; an empty array means the field is good.
 static func validate(area: BattlefieldArea) -> Array[String]:
 	var out: Array[String] = []
-	if area == null:
-		return out
 	var plan: Dictionary = area.building_plan
-	if plan.is_empty() or bool(plan.get("legacy", false)):
+	if plan.is_empty():
 		return out
 	var front: String = String(plan.get("front", "W"))
 	var main_room: String = String(plan.get("main_room", ""))
@@ -264,74 +262,3 @@ static func _has_room_on_floor(area: BattlefieldArea, room_name: String, f: int)
 			return true
 	return false
 
-
-#Roof Objects cell: comma separated tokens, each "Name" or "Name xN"; unknown names are dropped.
-static func roof_objects_cell(text: String, row_name: String) -> Array:
-	var out: Array = []
-	for raw: String in text.split(",", false):
-		var token: String = raw.strip_edges()
-		if token == "":
-			continue
-		var count: int = 1
-		var name_part: String = token
-		var cut: int = token.rfind(" x")
-		if cut > 0:
-			var tail: String = token.substr(cut + 2).strip_edges()
-			if tail.is_valid_int():
-				count = maxi(1, tail.to_int())
-				name_part = token.substr(0, cut).strip_edges()
-		if not RoofObjects.OBJECTS.has(name_part):
-			push_warning("DataManager: Buildings.tsv row '%s' unknown roof object '%s'" % [row_name, name_part])
-			continue
-		out.append({"name": name_part, "count": count})
-	return out
-
-
-#The three name lists joined in order, each name kept once.
-static func dedup_names(first: Array[String], second: Array[String], third: Array[String]) -> Array[String]:
-	var out: Array[String] = []
-	var seen: Dictionary = {}
-	var joined: Array[String] = first.duplicate()
-	joined.append_array(second)
-	joined.append_array(third)
-	for entry: String in joined:
-		if entry == "" or seen.has(entry):
-			continue
-		seen[entry] = true
-		out.append(entry)
-	return out
-
-
-#"5 to 8" -> (5,8); "7" -> (7,7); blank -> (0,0); a low end above the high end swaps.
-static func range_cell(cell: String) -> Vector2i:
-	var text: String = cell.strip_edges()
-	if text == "":
-		return Vector2i.ZERO
-	if text.is_valid_int():
-		return Vector2i(int(text), int(text))
-	var parts: PackedStringArray = text.split(" to ", false)
-	if parts.size() == 2 and parts[0].strip_edges().is_valid_int() and parts[1].strip_edges().is_valid_int():
-		var lo: int = int(parts[0].strip_edges())
-		var hi: int = int(parts[1].strip_edges())
-		return Vector2i(mini(lo, hi), maxi(lo, hi))
-	push_warning("DataManager: Buildings.tsv bad range cell '%s'" % cell)
-	return Vector2i.ZERO
-
-
-#"Few, Lookout Many" -> {"level": "Few", "rooms": {"Lookout": "Many"}}; a blank cell means Normal.
-static func windows_cell(cell: String) -> Dictionary:
-	var out: Dictionary = {"level": "Normal", "rooms": {}}
-	var entries: Array[String] = TsvReader.split_field(cell)
-	if entries.is_empty():
-		return out
-	out["level"] = entries[0]
-	for i: int in range(1, entries.size()):
-		var parts: PackedStringArray = entries[i].split(" ", false)
-		if parts.size() < 2:
-			continue
-		var level: String = parts[parts.size() - 1]
-		parts.remove_at(parts.size() - 1)
-		var room_name: String = " ".join(parts).strip_edges()
-		if room_name != "":
-			(out["rooms"] as Dictionary)[room_name] = level
-	return out

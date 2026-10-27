@@ -1,7 +1,7 @@
 class_name OddJobCrew extends Control
 
 #The shared crew block: Send Mercs (EnvoySlot rows), Pay Mercs and the merc picker modal, wired
-#together. Wave 3 screens configure this one widget rather than rebuilding crew UI of their own.
+#together. The Odd Job dialog, Hiring, the loan request and the campaign builder all use this widget.
 
 signal team_changed(team: Array[int])
 signal pay_changed(per: int)
@@ -10,15 +10,13 @@ signal take_me_there(target: Dictionary)
 @export var max_mercs: int = 0:
 	set(v):
 		max_mercs = v
-		var cap: int = maxi(1, max_mercs)
-		if team.size() > cap:
-			team = team.slice(0, cap)
+		if team.size() > _cap():
+			team = team.slice(0, _cap())
 		if is_node_ready():
 			_rebuild()
 @export var team: Array[int] = []:
 	set(v):
-		var cap: int = maxi(1, max_mercs)
-		team = v.slice(0, cap) if v.size() > cap else v.duplicate()
+		team = v.slice(0, _cap()) if v.size() > _cap() else v.duplicate()
 		if is_node_ready():
 			_rebuild()
 		team_changed.emit(team)
@@ -75,7 +73,7 @@ signal take_me_there(target: Dictionary)
 func _ready() -> void:
 	send_panel.slot_pressed.connect(open_picker)
 	send_panel.remove_pressed.connect(_remove_at)
-	send_panel.take_me_there.connect(func(target: Dictionary) -> void: take_me_there.emit(target))
+	send_panel.take_me_there.connect(take_me_there.emit)
 	picker_node.picked.connect(_on_picker_picked)
 	picker_node.removed.connect(_on_picker_removed)
 	pay_panel.pay_changed.connect(_on_pay_changed)
@@ -94,8 +92,7 @@ func total() -> int:
 func add_merc(id: int) -> void:
 	if team.has(id):
 		return
-	var cap: int = maxi(1, max_mercs)
-	if team.size() >= cap:
+	if team.size() >= _cap():
 		return
 	var new_team: Array[int] = team.duplicate()
 	new_team.append(id)
@@ -109,18 +106,9 @@ func remove_merc(id: int) -> void:
 	_remove_at(pos)
 
 
-#Test probe: sets the pay each merc gets.
-func set_pay(per_in: int) -> void:
-	per = per_in
-
-
 func open_picker(slot_index: int) -> void:
 	var filled: bool = slot_index < team.size()
 	picker_node.open_for(slot_index, _picker_rows(slot_index), filled)
-
-
-func picker() -> MercPicker:
-	return picker_node
 
 
 func _remove_at(slot_index: int) -> void:
@@ -134,6 +122,8 @@ func _remove_at(slot_index: int) -> void:
 func _on_picker_picked(id: int, slot_index: int) -> void:
 	var new_team: Array[int] = team.duplicate()
 	var existing_pos: int = new_team.find(id)
+	if existing_pos == slot_index:
+		return
 	var target: int = slot_index
 	if existing_pos != -1:
 		new_team.remove_at(existing_pos)
@@ -164,9 +154,12 @@ func _lookup(id: int) -> Dictionary:
 	return {"id": id, "name": "", "fit": 0.5}
 
 
+func _cap() -> int:
+	return maxi(1, max_mercs)
+
+
 func _slot_rows() -> Array[Dictionary]:
-	var cap: int = maxi(1, max_mercs)
-	var shown: int = mini(cap, team.size() + 1)
+	var shown: int = mini(_cap(), team.size() + 1)
 	var rows: Array[Dictionary] = []
 	for i: int in shown:
 		if i < team.size():

@@ -55,7 +55,7 @@ const BADGE_LOW: int = 4
 const FIXED_CAMPAIGN: int = 1
 #The board applicant the fixed case moves onto that posting, so the page lists two.
 const MOVED: int = 3
-#The board _lay_board lands: BOARD_ADS Flyers job ads of BOARD_DAYS days launched together and BOARD_STEPS
+#The board lay_board lands: BOARD_ADS Flyers job ads of BOARD_DAYS days launched together and BOARD_STEPS
 #arrival steps, so applicants 20 to 27 arrive; each then takes its row of the sort fields and senders below.
 const BOARD_ADS: int = 4
 const BOARD_DAYS: int = 7
@@ -114,8 +114,8 @@ static func run(host: Node) -> bool:
 	return TestFixtures.summarize(res, "GUI HIRING")
 
 
-#Every case starts on the board of _lay_board, then Enterprise with no upgrade tier.
-static func _fresh(ent: Dictionary = {}) -> void:
+#Every case starts on the board of lay_board, then Enterprise with no upgrade tier.
+static func fresh(ent: Dictionary = {}) -> void:
 	TestFixtures.reset_generator_rolls()
 	seed(7)
 	TestFixtures.fix_applicant_seed()
@@ -123,7 +123,7 @@ static func _fresh(ent: Dictionary = {}) -> void:
 	GameState.start_new_game()
 	LegalManager.reset()
 	PromotionsManager.reset()
-	_lay_board()
+	lay_board()
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	if not ent.is_empty():
@@ -133,7 +133,7 @@ static func _fresh(ent: Dictionary = {}) -> void:
 #Lands the eight applicants the cases read through the arrival path on a maxed plan, then lays the BOARD
 #rows over their sort fields and senders and rerolls each merc under a fixed tradition, so the card widths hold.
 #The plan tiers and the bank are put back; overrides are not.
-static func _lay_board() -> void:
+static func lay_board() -> void:
 	var traditions: Array[String] = TraitFilterDefs.traditions()
 	var plan: int = SubscriptionManager.plan()
 	var tiers: Dictionary = SubscriptionManager.tiers().duplicate()
@@ -144,7 +144,7 @@ static func _lay_board() -> void:
 	for _i: int in BOARD_ADS:
 		var ad: CampaignData = TestFixtures.launch_campaign({"type": &"flyers", "days": BOARD_DAYS})
 		if ad == null:
-			push_error("_lay_board could not launch a Flyers job ad")
+			push_error("lay_board could not launch a Flyers job ad")
 		else:
 			ads.append(ad)
 	TestFixtures.pass_days(BOARD_STEPS * 3)
@@ -154,10 +154,10 @@ static func _lay_board() -> void:
 	for i: int in BOARD_FROM.size():
 		var a: ApplicantData = _applicant(i)
 		if a == null:
-			push_error("_lay_board landed no applicant %d" % _id(i))
+			push_error("lay_board landed no applicant %d" % _id(i))
 			continue
 		a.tradition = traditions[(i * 3 + 1) % traditions.size()]
-		PromotionsManager._give_merc(a, a.level)
+		PromotionsManager._generator.give_merc(a, a.level)
 		a.fit = BOARD_FIT[i]
 		a.uniq = float(BOARD_UNIQ[i])
 		a.rarity = ApplicantData.RARITIES[BOARD_RARITY[i]]
@@ -168,52 +168,12 @@ static func _lay_board() -> void:
 	PromotionsManager.applicants_changed.emit()
 
 
-#GuiCrewTests, GuiMercTests and GuiTreeTests still call this; it forwards to TestFixtures.frames.
-static func _frames(host: Node, count: int = 2) -> void:
-	await TestFixtures.frames(host, count)
-
-
-static func _open(host: Node, ent: Dictionary = {}, fixed: int = HiringTab.NO_FIXED) -> HiringTab:
-	_fresh(ent)
-	var page: HiringTab = PAGE.instantiate() as HiringTab
-	page.custom_minimum_size = PAGE_SIZE
-	page.fixed_campaign = fixed
-	host.add_child(page)
-	page.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	page.size = PAGE_SIZE
-	await TestFixtures.frames(host, 3)
-	return page
-
-
-#Opens the page with a full bank and the first applicant's offer dialog; returns [page, applicant, dialog].
-static func _open_offer(host: Node, ent: Dictionary = {}) -> Array:
-	var page: HiringTab = await _open(host, ent)
-	GameState.bank_notes = RICH
-	var one: ApplicantData = _priced(0)
-	page.press_offer(one.id)
-	await TestFixtures.frames(host, 1)
-	return [page, one, page.offer_dialog()]
-
-
-static func _shut(host: Node, page: HiringTab) -> void:
-	page.queue_free()
-	await TestFixtures.frames(host, 2)
-
-
 static func _id(index: int) -> int:
 	return PromotionsManager.FIRST_APPLICANT_ID + index
 
 
 static func _applicant(index: int) -> ApplicantData:
 	return PromotionsManager.applicant_of(_id(index))
-
-
-#An applicant re-priced at DIALOG_ASK for the cases that test the offer arithmetic.
-static func _priced(index: int) -> ApplicantData:
-	var a: ApplicantData = _applicant(index)
-	if a != null:
-		a.ask = DIALOG_ASK
-	return a
 
 
 #The applicant ids ordered on one field the way the Hiring sort orders them: ties on the lower id.
@@ -238,20 +198,15 @@ static func _def_keys(defs: Array[Dictionary]) -> Array[String]:
 	return out
 
 
-static func _fill_roster() -> void:
-	while PromotionsManager.free_slots() > 0 and not GameState.mercs.is_empty():
-		GameState.mercs.append(GameState.mercs[0])
-
-
 static func _wait_clear(host: Node, banner: HiringNotice) -> void:
 	var until: int = Time.get_ticks_msec() + WAIT_MS
 	while banner.showing() and Time.get_ticks_msec() < until:
 		await host.get_tree().process_frame
 
 
-#L: the two columns, the panel it wraps and the grid under the header.
+#The two columns, the panel it wraps and the grid under the header.
 static func _case_layout(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var panel: TraitFilterPanel = page.filter_panel()
 	var col: PanelContainer = page.filter_column()
 	var grid: GridContainer = page.card_grid()
@@ -293,15 +248,15 @@ static func _case_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the card grid sits in a scroll that never runs sideways",
 		scroll != null and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
 		"%s" % [scroll])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
 #The page mounts to its full size with no anchor warning.
 static func _case_mount_size(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	TestFixtures.check(res, "the page mounts at 1280 x 720", page.size == PAGE_SIZE,
 		"%s" % [page.size])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
 static func _has_scroll(node: Node, skip: Node) -> bool:
@@ -324,9 +279,9 @@ static func _scroll_of(node: Node) -> ScrollContainer:
 	return null
 
 
-#H: the sort controls and their defaults.
+#The sort controls and their defaults.
 static func _case_header(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var pick: OptionDropdown = page.sort_dropdown()
 	var keys: Array[String] = []
 	var all_on: bool = true
@@ -357,12 +312,12 @@ static func _case_header(res: Dictionary, host: Node) -> void:
 	page.set_descending(false)
 	TestFixtures.check(res, "a direction change reaches the toggle", not toggle.descending,
 		"desc %s" % [toggle.descending])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#C: the count line under the header.
+#The count line under the header.
 static func _case_counts(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	TestFixtures.check(res, "the count line reads all eight with no filter",
 		page.count_text() == "8 of 8 applicants shown", "%s" % [page.count_text()])
 	var asks: Array[int] = []
@@ -394,12 +349,12 @@ static func _case_counts(res: Dictionary, host: Node) -> void:
 		"%s" % [page.card_ids()])
 	TestFixtures.check(res, "the total counts every applicant on the list",
 		page.total_count() == PromotionsManager.applicants.size(), "%d" % [page.total_count()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#S: the four sorts, both directions.
+#The four sorts, both directions.
 static func _case_sorts(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var rows: Array = [[&"fit", FIT_DESC, FIT_ASC],
 		[&"salary", _order_by("ask", true), _order_by("ask", false)],
 		[&"level", _order_by("level", true), _order_by("level", false)],
@@ -415,12 +370,12 @@ static func _case_sorts(res: Dictionary, host: Node) -> void:
 		await TestFixtures.frames(host, 1)
 		TestFixtures.check(res, "%s sorts the grid upward" % [key], page.card_ids() == row[2],
 			"%s" % [page.card_ids()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#M: every applicant is a full merc rolled the moment it appeared, and the draws repeat under a fixed seed.
+#Every applicant is a full merc rolled the moment it appeared, and the draws repeat under a fixed seed.
 static func _case_generated(res: Dictionary) -> void:
-	_fresh()
+	fresh()
 	var total: int = PromotionsManager.applicants.size()
 	var no_merc: Array[String] = []
 	var bad_name: Array[String] = []
@@ -457,7 +412,7 @@ static func _case_generated(res: Dictionary) -> void:
 		view.hp > 0 and view.hp_max > 0 and view.uid == first.id
 		and view.monthly_salary == first.ask and view.name == first.name,
 		"hp %d/%d uid %d" % [view.hp, view.hp_max, view.uid])
-	_fresh()
+	fresh()
 	var again: Array[int] = []
 	for a: ApplicantData in PromotionsManager.applicants:
 		again.append(a.level)
@@ -479,9 +434,9 @@ static func _case_generated(res: Dictionary) -> void:
 		PromotionsManager.merc_of(pick) == null, "still held")
 
 
-#E: the two empty lines.
+#The two empty lines.
 static func _case_empty(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	TestFixtures.check(res, "a filled grid carries no empty line", page.empty_text() == "",
 		"%s" % [page.empty_text()])
 	page.filter_panel().press_value("salary", NO_MATCH)
@@ -502,12 +457,12 @@ static func _case_empty(res: Dictionary, host: Node) -> void:
 		"%s" % [page.empty_text()])
 	TestFixtures.check(res, "the empty label carries that text",
 		page.empty_label().text == page.empty_text(), "%s" % [page.empty_label().text])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#R: the card rows of a campaign applicant, a walk-in and an ended campaign.
+#The card rows of a campaign applicant, a walk-in and an ended campaign.
 static func _case_rows(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var first: ApplicantData = _applicant(0)
 	var card: ApplicantCard = page.card_of(first.id)
 	var card_keys: Array[String] = [] if card == null else card.row_keys()
@@ -559,13 +514,13 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 		ended.name_text() == first.name, "%s" % [ended.name_text()])
 	TestFixtures.check(res, "the card names the tradition",
 		ended.tradition_text() == first.tradition, "%s" % [ended.tradition_text()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 	await _case_plain_fit(res, host)
 
 
 #The plain hiring page keeps the stored fit, and show_hiring without a contract leaves the page unrated.
 static func _case_plain_fit(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var kept: bool = page != null and not page.has_fit_contract() and not page.card_ids().is_empty()
 	var bad: String = ""
 	for id: int in page.card_ids():
@@ -575,7 +530,7 @@ static func _case_plain_fit(res: Dictionary, host: Node) -> void:
 			bad = str(id)
 	TestFixtures.check(res, "the plain hiring page keeps the stored fit", kept and bad == "",
 		"unrated %s bad card '%s'" % [str(kept), bad])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 	var popup: ViewerPopup = ViewerPopup.show_hiring(host, FinanceViewer.NO_FIXED)
 	await TestFixtures.frames(host, 3)
 	var viewer: FinanceViewer = popup.current() as FinanceViewer if popup != null else null
@@ -588,14 +543,14 @@ static func _case_plain_fit(res: Dictionary, host: Node) -> void:
 		await TestFixtures.frames(host, 2)
 
 
-#I: the identity rows behind hiringDiscrim and background.
+#The identity rows behind hiringDiscrim and background.
 static func _case_identity(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var card: ApplicantCard = page.card_of(_id(0))
 	TestFixtures.check(res, "the identity rows stay off the card while locked",
 		card.row_keys() == BASE_ROWS, "%s" % [card.row_keys()])
-	await _shut(host, page)
-	var open_page: HiringTab = await _open(host, IDENTITY_ENT)
+	await GuiFixtures.shut_page(host, page)
+	var open_page: HiringTab = await GuiFixtures.open_hiring(host, IDENTITY_ENT)
 	var first: ApplicantData = _applicant(0)
 	var full: ApplicantCard = open_page.card_of(first.id)
 	var full_keys: Array[String] = [] if full == null else full.row_keys()
@@ -638,12 +593,12 @@ static func _case_identity(res: Dictionary, host: Node) -> void:
 			trio[2].position.x]
 	TestFixtures.check(res, "three cards with wide fit rows sit side by side with no overlap",
 		trio_ok, trio_msg)
-	await _shut(host, open_page)
+	await GuiFixtures.shut_page(host, open_page)
 
 
-#D: the unseen dot.
+#The unseen dot.
 static func _case_dot(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var unseen: ApplicantCard = page.card_of(_id(3))
 	var seen: ApplicantCard = page.card_of(_id(0))
 	var dot_size: Vector2 = Vector2.ZERO if unseen.dot() == null else unseen.dot().size
@@ -659,27 +614,27 @@ static func _case_dot(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "View marks the applicant seen",
 		not PromotionsManager.applicant_of(_id(3)).unseen and not page.card_of(_id(3)).dot_on(),
 		"unseen %s" % [PromotionsManager.applicant_of(_id(3)).unseen])
-	await _shut(host, page)
-	var offer_page: HiringTab = await _open(host)
+	await GuiFixtures.shut_page(host, page)
+	var offer_page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
 	offer_page.press_offer(_id(5))
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "Offer marks the applicant seen",
 		not PromotionsManager.applicant_of(_id(5)).unseen,
 		"unseen %s" % [PromotionsManager.applicant_of(_id(5)).unseen])
-	await _shut(host, offer_page)
-	var reject_page: HiringTab = await _open(host)
+	await GuiFixtures.shut_page(host, offer_page)
+	var reject_page: HiringTab = await GuiFixtures.open_hiring(host)
 	reject_page.press_reject(_id(5))
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "Reject marks the applicant seen",
 		not PromotionsManager.applicant_of(_id(5)).unseen,
 		"unseen %s" % [PromotionsManager.applicant_of(_id(5)).unseen])
-	await _shut(host, reject_page)
+	await GuiFixtures.shut_page(host, reject_page)
 
 
-#T: the four card states and the buttons they block.
+#The four card states and the buttons they block.
 static func _case_status(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var card: ApplicantCard = page.card_of(_id(0))
 	TestFixtures.check(res, "an open applicant says nothing and rings blue",
 		card.status_text() == "" and card.ring_color().is_equal_approx(GuiColors.BLUE),
@@ -724,18 +679,18 @@ static func _case_status(res: Dictionary, host: Node) -> void:
 		taken.status_text() == "Accepted your counter-offer"
 		and taken.ring_color().is_equal_approx(GuiColors.GREEN),
 		"%s, %s" % [taken.status_text(), taken.ring_color()])
-	_fill_roster()
+	GuiFixtures.fill_roster(false)
 	page.refresh()
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "Offer reads the slot block with no free slot",
 		page.card_of(one.id).offer_block() == "No free merc slots.",
 		"%s" % [page.card_of(one.id).offer_block()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#V: the applicant popup.
+#The applicant popup.
 static func _case_view(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var view_card: ApplicantCard = page.card_of(_id(0))
 	var view_btn: Button = view_card.view_button()
 	var view_hover: StyleBoxFlat = view_btn.get_theme_stylebox(&"hover") as StyleBoxFlat
@@ -783,12 +738,12 @@ static func _case_view(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "View on an applicant that is gone opens nothing",
 		page.applicant_popup() == null, "popup %s" % [page.applicant_popup()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#J: the reject confirm.
+#The reject confirm.
 static func _case_reject(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var who: String = _applicant(0).name
 	page.press_reject(_id(0))
 	await TestFixtures.frames(host, 1)
@@ -813,12 +768,12 @@ static func _case_reject(res: Dictionary, host: Node) -> void:
 		"left %d" % [PromotionsManager.applicants.size()])
 	TestFixtures.check(res, "the count line follows the reject",
 		page.count_text() == "7 of 7 applicants shown", "%s" % [page.count_text()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#F: the dialog title, width and five facts.
+#The dialog title, width and five facts.
 static func _case_facts(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host)
+	var opened: Array = await GuiFixtures.open_offer(host)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -874,7 +829,7 @@ static func _case_facts(res: Dictionary, host: Node) -> void:
 		dialog.title_text() == "Counter-Offer - %s" % one.name, "%s" % [dialog.title_text()])
 	TestFixtures.check(res, "a counter box is 1000 px wide", dialog.box_px() == 1000,
 		"%d px" % [dialog.box_px()])
-	_fill_roster()
+	GuiFixtures.fill_roster(false)
 	GameState.roster_changed.emit()
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the slots fact turns red with no free slot",
@@ -882,12 +837,12 @@ static func _case_facts(res: Dictionary, host: Node) -> void:
 		"%s" % [dialog.fact_color("slots")])
 	TestFixtures.check(res, "the slots fact reads no free slot as zero",
 		dialog.fact_text("slots") == "0", "%s" % [dialog.fact_text("slots")])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#Q: the stepper and the centred offer row.
+#The stepper and the centred offer row.
 static func _case_stepper(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host)
+	var opened: Array = await GuiFixtures.open_offer(host)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -919,22 +874,22 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 	dialog.set_amount(one.ask * 9)
 	TestFixtures.check(res, "an amount over the ceiling clamps to it",
 		dialog.amount() == one.ask * 3, "%d" % [dialog.amount()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
 #Every button label under the dialog box that reads like one of the dropped quick picks.
 static func _pick_labels(dialog: HireOfferDialog) -> Array[String]:
 	var out: Array[String] = []
-	for node: Node in GuiAcceptTests._collect(dialog.box, Button):
+	for node: Node in GuiFixtures.collect(dialog.box, Button):
 		var text: String = (node as Button).text
 		if text == "Asking" or text.ends_with("%"):
 			out.append(text)
 	return out
 
 
-#O: the Guild Opinion row.
+#The Guild Opinion row.
 static func _case_opinion(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
 	page.press_offer(_id(0))
 	await TestFixtures.frames(host, 1)
@@ -944,13 +899,11 @@ static func _case_opinion(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the locked row shows the feature lock",
 		dialog.opinion_lock() != null and dialog.opinion_lock().visible,
 		"visible %s" % [dialog.opinion_lock() != null and dialog.opinion_lock().visible])
-	await _shut(host, page)
-	var open_page: HiringTab = await _open(host, OPINION_ENT)
-	GameState.bank_notes = RICH
-	var one: ApplicantData = _priced(0)
-	open_page.press_offer(one.id)
-	await TestFixtures.frames(host, 1)
-	var open_dialog: HireOfferDialog = open_page.offer_dialog()
+	await GuiFixtures.shut_page(host, page)
+	var opinion: Array = await GuiFixtures.open_offer(host, OPINION_ENT)
+	var open_page: HiringTab = opinion[0]
+	var one: ApplicantData = opinion[1]
+	var open_dialog: HireOfferDialog = opinion[2]
 	TestFixtures.check(res, "the entitlement opens Guild Opinion", not open_dialog.opinion_locked(),
 		"locked %s" % [open_dialog.opinion_locked()])
 	var open_lock: FeatureLock = open_dialog.opinion_lock()
@@ -973,12 +926,12 @@ static func _case_opinion(res: Dictionary, host: Node) -> void:
 	open_dialog.set_amount(roundi(float(one.ask) * 0.8))
 	TestFixtures.check(res, "a counter-offer is worth nothing yet",
 		open_dialog.opinion_text() == "+0", "%s" % [open_dialog.opinion_text()])
-	await _shut(host, open_page)
+	await GuiFixtures.shut_page(host, open_page)
 
 
-#N: the three hints.
+#The three hints.
 static func _case_hints(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host)
+	var opened: Array = await GuiFixtures.open_offer(host)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -993,12 +946,12 @@ static func _case_hints(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "below the rate the hint warns of a refusal",
 		dialog.hint_text() == "Below their asking rate. They may refuse.",
 		"%s" % [dialog.hint_text()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#B: the counter block, the crew and the Odd Jobs lock.
+#The counter block, the crew and the Odd Jobs lock.
 static func _case_counter_block(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host)
+	var opened: Array = await GuiFixtures.open_offer(host)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -1020,13 +973,11 @@ static func _case_counter_block(res: Dictionary, host: Node) -> void:
 		"%s" % [dialog.add_lock().get_parent().name])
 	TestFixtures.check(res, "no crew is handed out while Odd Jobs is locked",
 		dialog.crew() == null, "crew %s" % [dialog.crew()])
-	await _shut(host, page)
-	var one_seat: HiringTab = await _open(host, CREW_ENT)
-	GameState.bank_notes = RICH
-	var two: ApplicantData = _priced(0)
-	one_seat.press_offer(two.id)
-	await TestFixtures.frames(host, 1)
-	var seat_dialog: HireOfferDialog = one_seat.offer_dialog()
+	await GuiFixtures.shut_page(host, page)
+	var seat: Array = await GuiFixtures.open_offer(host, CREW_ENT)
+	var one_seat: HiringTab = seat[0]
+	var two: ApplicantData = seat[1]
+	var seat_dialog: HireOfferDialog = seat[2]
 	seat_dialog.set_amount(two.ask - 60)
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "one Odd Jobs tier hands over a crew of one",
@@ -1040,13 +991,11 @@ static func _case_counter_block(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the crew is 130 px tall",
 		seat_dialog.crew().custom_minimum_size.y == 130.0,
 		"%s" % [seat_dialog.crew().custom_minimum_size])
-	await _shut(host, one_seat)
-	var three_seats: HiringTab = await _open(host, CREW3_ENT)
-	GameState.bank_notes = RICH
-	var third: ApplicantData = _priced(0)
-	three_seats.press_offer(third.id)
-	await TestFixtures.frames(host, 1)
-	var wide_dialog: HireOfferDialog = three_seats.offer_dialog()
+	await GuiFixtures.shut_page(host, one_seat)
+	var wide: Array = await GuiFixtures.open_offer(host, CREW3_ENT)
+	var three_seats: HiringTab = wide[0]
+	var third: ApplicantData = wide[1]
+	var wide_dialog: HireOfferDialog = wide[2]
 	wide_dialog.set_amount(third.ask - 60)
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "three Odd Jobs tiers hand over three slots",
@@ -1059,12 +1008,12 @@ static func _case_counter_block(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the widest box fits the page with the crew and the odds on it",
 		wide_box != null and wide_box.size.x == 1000.0 and wide_box.size.y <= PAGE_SIZE.y,
 		"%s" % [Vector2.ZERO if wide_box == null else wide_box.size])
-	await _shut(host, three_seats)
+	await GuiFixtures.shut_page(host, three_seats)
 
 
-#K: the success odds text, colour and cells.
+#The success odds text, colour and cells.
 static func _case_odds(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host, CREW_ENT)
+	var opened: Array = await GuiFixtures.open_offer(host, CREW_ENT)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -1094,12 +1043,12 @@ static func _case_odds(res: Dictionary, host: Node) -> void:
 		"%d from %d" % [dialog.odds(), bare])
 	TestFixtures.check(res, "the crew the dialog hands over holds that merc",
 		dialog.team() == [uid], "%s" % [dialog.team()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#X: the action text, the block reasons and the two ways out.
+#The action text, the block reasons and the two ways out.
 static func _case_blocks(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host, CREW_ENT)
+	var opened: Array = await GuiFixtures.open_offer(host, CREW_ENT)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -1133,7 +1082,7 @@ static func _case_blocks(res: Dictionary, host: Node) -> void:
 	crew.remove_merc(GameState.mercs[0].merc_uid)
 	dialog.set_amount(one.ask)
 	var keep: Array[MercenaryData] = GameState.mercs.duplicate()
-	_fill_roster()
+	GuiFixtures.fill_roster(false)
 	GameState.roster_changed.emit()
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "no free slot blocks the hire",
@@ -1152,12 +1101,12 @@ static func _case_blocks(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the red X is the Cancel of the dialog", not dialog.is_open(),
 		"open %s" % [dialog.is_open()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#G: the hire confirm and what it signs.
+#The hire confirm and what it signs.
 static func _case_hire(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
 	var one: ApplicantData = _applicant(0)
 	var who: String = one.name
@@ -1206,12 +1155,12 @@ static func _case_hire(res: Dictionary, host: Node) -> void:
 		"%d" % [-1 if hired_direct == null else hired_direct.monthly_salary])
 	TestFixtures.check(res, "the hire signs on the merc rolled when the applicant appeared",
 		rolled != null and hired_direct == rolled, "rolled %s" % [rolled != null])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#P: sending a counter-offer.
+#Sending a counter-offer.
 static func _case_send_counter(res: Dictionary, host: Node) -> void:
-	var opened: Array = await _open_offer(host, CREW_ENT)
+	var opened: Array = await GuiFixtures.open_offer(host, CREW_ENT)
 	var page: HiringTab = opened[0]
 	var one: ApplicantData = opened[1]
 	var dialog: HireOfferDialog = opened[2]
@@ -1237,20 +1186,27 @@ static func _case_send_counter(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the card shows the answer is out",
 		page.card_of(one.id) != null and page.card_of(one.id).is_pending(),
 		"pending %s" % [page.card_of(one.id) != null and page.card_of(one.id).is_pending()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#Y: the answer that lands three days later.
-static func _case_resolve(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+#Opens the page with a full bank and counters one applicant 60 under its ask, the answer forced by odds.
+static func _countered(host: Node, index: int, odds: int) -> HiringTab:
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
-	var one: ApplicantData = _priced(0)
-	var who: String = one.name
-	var offer: int = one.ask - 60
-	var before: int = GameState.mercs.size()
-	PromotionsManager.counter(one.id, offer)
-	one.counter_odds = 100
+	var a: ApplicantData = GuiFixtures.priced_applicant(index)
+	PromotionsManager.counter(a.id, a.ask - 60)
+	a.counter_odds = odds
 	await TestFixtures.frames(host, 1)
+	return page
+
+
+#The answer that lands three days later.
+static func _case_resolve(res: Dictionary, host: Node) -> void:
+	var page: HiringTab = await _countered(host, 0, 100)
+	var one: ApplicantData = _applicant(0)
+	var who: String = one.name
+	var offer: int = one.counter_offer
+	var before: int = GameState.mercs.size()
 	GameState.day_changed.emit(GameState.day() + PromotionsManager.COUNTER_DAYS)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "a forced pass reads as accepted",
@@ -1272,16 +1228,12 @@ static func _case_resolve(res: Dictionary, host: Node) -> void:
 		"%s" % [page.notice().text()])
 	TestFixtures.check(res, "the accepted notice is green",
 		page.notice().color().is_equal_approx(GuiColors.GREEN), "%s" % [page.notice().color()])
-	await _shut(host, page)
-	var slot_page: HiringTab = await _open(host)
-	GameState.bank_notes = RICH
-	var three: ApplicantData = _priced(2)
+	await GuiFixtures.shut_page(host, page)
+	var slot_page: HiringTab = await _countered(host, 2, 100)
+	var three: ApplicantData = _applicant(2)
 	var name_three: String = three.name
-	var offer_three: int = three.ask - 60
-	PromotionsManager.counter(three.id, offer_three)
-	three.counter_odds = 100
-	await TestFixtures.frames(host, 1)
-	_fill_roster()
+	var offer_three: int = three.counter_offer
+	GuiFixtures.fill_roster(false)
 	var full_roster: int = GameState.mercs.size()
 	GameState.day_changed.emit(GameState.day() + PromotionsManager.COUNTER_DAYS)
 	await TestFixtures.frames(host, 2)
@@ -1301,15 +1253,11 @@ static func _case_resolve(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the card of a no-slot accept shows the accepted text",
 		card_three != null and card_three.status_text() == ApplicantCard.ACCEPTED_TEXT,
 		"%s" % ["" if card_three == null else card_three.status_text()])
-	await _shut(host, slot_page)
-	var refuse_page: HiringTab = await _open(host)
-	GameState.bank_notes = RICH
-	var two: ApplicantData = _priced(1)
+	await GuiFixtures.shut_page(host, slot_page)
+	var refuse_page: HiringTab = await _countered(host, 1, 0)
+	var two: ApplicantData = _applicant(1)
 	var name_two: String = two.name
 	var rate: int = two.ask
-	PromotionsManager.counter(two.id, rate - 60)
-	two.counter_odds = 0
-	await TestFixtures.frames(host, 1)
 	GameState.day_changed.emit(GameState.day() + PromotionsManager.COUNTER_DAYS)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "a forced refusal reads as refused",
@@ -1324,12 +1272,12 @@ static func _case_resolve(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the refusal notice is red",
 		refuse_page.notice().color().is_equal_approx(GuiColors.RAMP_RED),
 		"%s" % [refuse_page.notice().color()])
-	await _shut(host, refuse_page)
+	await GuiFixtures.shut_page(host, refuse_page)
 
 
-#W: the notice banner itself.
+#The notice banner itself.
 static func _case_notice(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	var banner: HiringNotice = page.notice()
 	TestFixtures.check(res, "the banner starts out of the way",
 		banner != null and not banner.showing(), "showing %s" % [banner.showing()])
@@ -1360,12 +1308,12 @@ static func _case_notice(res: Dictionary, host: Node) -> void:
 		"showing %s" % [banner.showing()])
 	page.show()
 	await TestFixtures.frames(host, 1)
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#A: the page opening on a stored hire filter.
+#The page opening on a stored hire filter.
 static func _case_shown(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.open_hiring(3)
 	page.page_shown()
 	await TestFixtures.frames(host, 1)
@@ -1384,12 +1332,12 @@ static func _case_shown(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "page_shown marks nobody seen",
 		PromotionsManager.applicant_of(_id(3)).unseen,
 		"unseen %s" % [PromotionsManager.applicant_of(_id(3)).unseen])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#U: the two ways a lock asks for the Plans page.
+#The two ways a lock asks for the Plans page.
 static func _case_plans(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
 	var seen: Array[Dictionary] = []
 	var grab := func(target: Dictionary) -> void:
@@ -1399,7 +1347,7 @@ static func _case_plans(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "a filter lock asks for the Plans page", seen.size() == 1
 		and String(seen[0].get("row", "")) == "hiringDiscrim", "%s" % [seen])
-	_priced(0)
+	GuiFixtures.priced_applicant(0)
 	page.press_offer(_id(0))
 	await TestFixtures.frames(host, 1)
 	var dialog: HireOfferDialog = page.offer_dialog()
@@ -1412,17 +1360,18 @@ static func _case_plans(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the dialog closes on the way to Plans", not dialog.is_open(),
 		"open %s" % [dialog.is_open()])
 	GameState.go_to_plans_requested.disconnect(grab)
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#G2: the runtime glyphs the page draws instead of a PNG.
+#The runtime glyphs the page draws instead of a PNG.
 static func _case_glyphs(res: Dictionary, host: Node) -> void:
 	var eye: Texture2D = Icons.tex("eye", true)
 	TestFixtures.check(res, "the eye glyph is the 12 x 8 atlas cut",
 		eye != null and eye.get_size() == Vector2(12, 8), "%s" % [eye])
 	TestFixtures.check(res, "the atlas cut is cached", Icons.tex("eye", true) == eye,
 		"%s" % [eye])
-	var hatch: ImageTexture = HiringGlyphs.hatch(ApplicantCard.HATCH_SIDE)
+	var hatch: ImageTexture = GuiGlyphs.hatch(GuiColors.BLUE_LO, GuiColors.ROW_FILL, 4,
+		Vector2i(ApplicantCard.HATCH_SIDE, ApplicantCard.HATCH_SIDE))
 	TestFixtures.check(res, "the portrait hatch is square at the side it was asked for",
 		hatch != null and hatch.get_size() == Vector2(ApplicantCard.HATCH_SIDE,
 			ApplicantCard.HATCH_SIDE),
@@ -1430,15 +1379,15 @@ static func _case_glyphs(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 1)
 
 
-#M: the modal host with and without a layer above the page.
+#The modal host with and without a layer above the page.
 static func _case_modal_host(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	TestFixtures.check(res, "with no layer above it the page is its own modal host",
 		page.modal_host() == page, "%s" % [page.modal_host()])
 	TestFixtures.check(res, "the dialog sits on the page",
 		page.offer_dialog().get_parent() == page, "%s" % [page.offer_dialog().get_parent()])
-	await _shut(host, page)
-	_fresh()
+	await GuiFixtures.shut_page(host, page)
+	fresh()
 	var frame := Control.new()
 	var layer := Control.new()
 	layer.name = "ModalLayer"
@@ -1458,9 +1407,9 @@ static func _case_modal_host(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 
 
-#Z: a refresh while the page is away.
+#A refresh while the page is away.
 static func _case_hidden(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	page.hide()
 	await TestFixtures.frames(host, 1)
 	var before: int = page.shown_count()
@@ -1474,12 +1423,12 @@ static func _case_hidden(res: Dictionary, host: Node) -> void:
 		page.shown_count() == before - 1, "%d from %d" % [page.shown_count(), before])
 	TestFixtures.check(res, "the count line catches up with it",
 		page.count_text() == "7 of 7 applicants shown", "%s" % [page.count_text()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
-#F2: the offer page as a frame of the modal ladder.
+#The offer page as a frame of the modal ladder.
 static func _case_offer_frame(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host)
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
 	GameState.bank_notes = RICH
 	GuiFrameStack.clear()
 	page.press_offer(_id(0))
@@ -1496,7 +1445,7 @@ static func _case_offer_frame(res: Dictionary, host: Node) -> void:
 	host.add_child(above)
 	await TestFixtures.frames(host, 1)
 	GuiFrameStack.push(above)
-	GuiContractTests._push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "Esc under a frame above it leaves the offer page open",
 		dialog.is_open() and GuiFrameStack.depth() == 2,
@@ -1504,7 +1453,7 @@ static func _case_offer_frame(res: Dictionary, host: Node) -> void:
 	GuiFrameStack.remove(above)
 	above.queue_free()
 	await TestFixtures.frames(host, 1)
-	GuiContractTests._push_escape(host)
+	TestFixtures.push_cancel(host)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "Esc on the top frame closes the offer page alone",
 		not dialog.is_open() and GuiFrameStack.depth() == 0,
@@ -1517,12 +1466,12 @@ static func _case_offer_frame(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the offer page dismisses through a core bevel button",
 		cancel != null and cancel.kind == &"blue" and cancel.fill.is_equal_approx(GuiColors.BLUE),
 		"%s" % [&"" if cancel == null else cancel.kind])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)
 
 
 #The page held to one posting the way the View Applicants window opens it: no filters, one campaign.
 static func _case_fixed(res: Dictionary, host: Node) -> void:
-	var page: HiringTab = await _open(host, {}, FIXED_CAMPAIGN)
+	var page: HiringTab = await GuiFixtures.open_hiring(host, {}, FIXED_CAMPAIGN)
 	var col: PanelContainer = page.filter_column()
 	var panel: TraitFilterPanel = page.filter_panel()
 	TestFixtures.check(res, "a fixed page hides the filter column", col != null and not col.visible,
@@ -1595,4 +1544,4 @@ static func _case_fixed(res: Dictionary, host: Node) -> void:
 		"empty %s, grid %s" % [page.empty_label().visible, page.card_grid().visible])
 	TestFixtures.check(res, "a fixed page with no layer above it is still its own modal host",
 		page.modal_host() == page, "%s" % [page.modal_host()])
-	await _shut(host, page)
+	await GuiFixtures.shut_page(host, page)

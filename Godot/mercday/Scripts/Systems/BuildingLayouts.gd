@@ -25,15 +25,6 @@ static func rect_of(geo: FloorGeo, t_lo: int, t_hi: int, s_lo: int, s_hi: int) -
 	return Rect2i(mini(a.x, b.x), mini(a.y, b.y), absi(a.x - b.x) + 1, absi(a.y - b.y) + 1)
 
 
-#Orientation of a wall that runs along t, and of one that runs along s.
-static func _orient_t(geo: FloorGeo) -> String:
-	return _wall_orient(geo.front)
-
-
-static func _orient_s(geo: FloorGeo) -> String:
-	return _cross_orient(geo.front)
-
-
 static func _front_we(geo: FloorGeo) -> bool:
 	var front: String = geo.front
 	return front == "W" or front == "E"
@@ -211,7 +202,7 @@ static func shop_floor(area: BattlefieldArea, f: int, plan: Dictionary, geo: Flo
 			_wall_line(area, f, cell(geo, sa - 1, ms), cell(geo, sa - 1, sn - 1), wall_data, fh)
 		_record(area, result, _pick_room(plan, f, geo), rect_of(geo, sa, sb, ms + 1, sn - 1), f, false)
 		var dc: Vector2i = cell(geo, (sa + sb) >> 1, ms)
-		_door(area, Vector3i(dc.x, dc.y, f), fh, _orient_t(geo))
+		_door(area, Vector3i(dc.x, dc.y, f), fh, _wall_orient(geo.front))
 	return result
 
 
@@ -273,7 +264,7 @@ static func hall_floor(area: BattlefieldArea, f: int, plan: Dictionary, geo: Flo
 		_wall_line(area, f, cell(geo, hall_lo, sn - end_len - 1), cell(geo, hall_hi, sn - end_len - 1),
 			wall_data, fh)
 		var dc: Vector2i = cell(geo, (hall_lo + hall_hi) >> 1, sn - end_len - 1)
-		_door(area, Vector3i(dc.x, dc.y, f), fh, _orient_t(geo))
+		_door(area, Vector3i(dc.x, dc.y, f), fh, _wall_orient(geo.front))
 		_record(area, result, _pick_room(plan, f, geo), rect_of(geo, hall_lo, hall_hi, sn - end_len, sn - 1),
 			f, false)
 	var picked: Array = _floor_room(plan, f, geo)
@@ -317,7 +308,7 @@ static func _hall_strip(area: BattlefieldArea, f: int, plan: Dictionary, geo: Fl
 			_wall_line(area, f, cell(geo, t_lo, sa - 1), cell(geo, t_hi, sa - 1), wall_data, fh)
 		_record(area, result, _pick_room(plan, f, geo), rect_of(geo, t_lo, t_hi, sa, sb), f, false)
 		var dc: Vector2i = cell(geo, wall_t, (sa + sb) >> 1)
-		_door(area, Vector3i(dc.x, dc.y, f), fh, _orient_s(geo))
+		_door(area, Vector3i(dc.x, dc.y, f), fh, _cross_orient(geo.front))
 
 
 #Market stall shell: the ring is open floor, four awning posts, one room record, no walls.
@@ -477,7 +468,7 @@ static func _open_inside(area: BattlefieldArea, inn: Vector3i, fh: int, orientat
 		return
 	if ct == "stairs" or ct == "stair_run" or ct == "reserved_stairwell" or ct == "door":
 		return
-	InteriorGenerator._clear_cell(area, inn)
+	area.clear_cell(inn)
 	area.building_interiors[inn] = true
 
 
@@ -517,7 +508,7 @@ static func place_doors(area: BattlefieldArea, plan: Dictionary, geo: FloorGeo,
 	area.building_plan["front_door"] = door_p
 	if corridor and not chosen.is_empty():
 		_room_path(area, door_p + inward(front), front, chosen["rect"] as Rect2i, fh, true)
-		_mark_main(area, chosen)
+		_rename(area, chosen, chosen["room"] as ObstacleData, true)
 	if int(plan.get("entrances", 1)) < 2:
 		return
 	var back: String = opposite(front)
@@ -628,13 +619,6 @@ static func _label_for(area: BattlefieldArea, rec: Dictionary) -> Dictionary:
 			continue
 		return label
 	return {}
-
-
-static func _mark_main(area: BattlefieldArea, rec: Dictionary) -> void:
-	rec["main"] = true
-	var label: Dictionary = _label_for(area, rec)
-	if not label.is_empty():
-		label["main"] = true
 
 
 static func _rename(area: BattlefieldArea, rec: Dictionary, room: ObstacleData, is_main: bool) -> void:

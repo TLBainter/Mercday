@@ -106,7 +106,7 @@ func show_result(data: ContractResultData) -> void:
 #Places the clock by hand; the panel stops running so a test can read one moment.
 func set_time(t: float) -> void:
 	_running = false
-	_clock = clampf(t, 0.0, ResultsTimeline.total_time(_result))
+	_clock = clampf(t, 0.0, ResultsTimeline.end_time(_result))
 	_apply()
 
 
@@ -115,7 +115,7 @@ func time() -> float:
 
 
 func skip_to_end() -> void:
-	set_time(ResultsTimeline.total_time(_result))
+	set_time(ResultsTimeline.end_time(_result))
 
 
 func is_finished() -> bool:
@@ -128,7 +128,7 @@ func press_continue() -> void:
 	_report()
 
 
-#Esc acts as Continue once the tally ends; before that it closes early, as the old window did. The
+#Esc acts as Continue once the tally ends; before that it closes early. The
 #entry was claimed when the panel opened, so an early close loses nothing.
 func press_escape() -> void:
 	_report()
@@ -147,60 +147,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		press_escape()
 
 
-func result() -> ContractResultData:
-	return _result
-
-
-func rows() -> Array[ResultRow]:
-	return _rows
-
-
-func row_of(index: int) -> ResultRow:
-	if index < 0 or index >= _rows.size():
-		return null
-	return _rows[index]
-
-
-func notes() -> NotesEarned:
-	return notes_box
-
-
-func verdict_box() -> VerdictBox:
-	return verdict
-
-
-func gain_dialog() -> LevelUpDialog:
-	return _gain_dialog
-
-
-func gains_left() -> int:
-	return _gains.size()
-
-
-func running() -> bool:
-	return _running
-
-
-func title_color() -> Color:
-	return title_label.get_theme_color("font_color")
-
-
-func continue_style() -> Color:
-	return continue_button.fill
-
-
-func continue_ready() -> bool:
-	return not continue_button.disabled
-
-
-func panel_size() -> Vector2:
-	return panel.size
-
-
 func _process(delta: float) -> void:
 	if not _running:
 		return
-	var span: float = ResultsTimeline.total_time(_result)
+	var span: float = ResultsTimeline.end_time(_result)
 	_clock = minf(_clock + delta, span)
 	if _clock >= span:
 		_running = false
@@ -368,3 +318,54 @@ func _on_notes_draw() -> void:
 
 func _local(point: Vector2) -> Vector2:
 	return point - note_layer.global_position
+
+
+#Read-only views the suites inspect; nothing in the game calls them.
+func result() -> ContractResultData:
+	return _result
+
+
+func rows() -> Array[ResultRow]:
+	return _rows
+
+
+func row_of(index: int) -> ResultRow:
+	if index < 0 or index >= _rows.size():
+		return null
+	return _rows[index]
+
+
+func notes() -> NotesEarned:
+	return notes_box
+
+
+func verdict_box() -> VerdictBox:
+	return verdict
+
+
+func gain_dialog() -> LevelUpDialog:
+	return _gain_dialog
+
+
+func gains_left() -> int:
+	return _gains.size()
+
+
+func running() -> bool:
+	return _running
+
+
+func title_color() -> Color:
+	return title_label.get_theme_color("font_color")
+
+
+func continue_style() -> Color:
+	return continue_button.fill
+
+
+func continue_ready() -> bool:
+	return not continue_button.disabled
+
+
+func panel_size() -> Vector2:
+	return panel.size

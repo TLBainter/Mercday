@@ -35,7 +35,6 @@ static func get_triggered_reactions(
 				continue
 			if not action.can_execute(reactor, ctx):
 				continue
-			var score := action.decision.evaluate(reactor, ctx)
-			if score >= action.decision.threshold:
+			if action.decision.passes(reactor, ctx):
 				result.append({"reactor": reactor, "reaction": action})
 	return result

@@ -55,9 +55,7 @@ static func fill_header(posting: ContractView, title: Label, kind: Label, rating
 	pay.text = "%d" % posting.reward
 	count.required = posting.merc_min
 	count.allowed = posting.merc_max
-	marker.level = posting.contract_level
-	marker.current_xp = 0
-	marker.next_level_xp = 1
+	marker.set_level_only(posting.contract_level)
 
 
 static func deadline_line(posting: ContractView) -> String:

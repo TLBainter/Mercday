@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitBuern extends RefCounted
 
-#Buern family kits (ME:162-189). The style is an "@style" id suffix, else the call style when it is a Buern family style.
+#Buern family kits. The style is an "@style" id suffix, else the call style when it is a Buern family style.
 
 const U: String = PixelKitBuildingHelpers.UNSET
 const IDS: PackedStringArray = ["hut", "stall", "dar", "riad", "tower_house", "domed", "hammam", "merchant",
@@ -134,7 +134,7 @@ static func _kit(k: String, t: String, rng: MapRng, p: Array[PixelPart]) -> Vect
 					lat(c.x, c.y, 8, 2, 2, PixelKitBuildingHelpers.ONION, "dome_stripe", PixelKitBuildingHelpers.pal(t, "stripe"))])
 			return Vector2(8, 8)
 		"shatyor":
-			p.append(bbox(2, 2, 0, 4, 4, 7))
+			p.append(PixelKitBuildingHelpers.bbox(2, 2, 0, 4, 4, 7))
 			par(p, 2, 2, 7, 4, 4, t, true)
 			p.append_array([lat(2, 2, 7, 3, 2, PixelKitBuildingHelpers.CYL, "brick_red", U), lat(2, 2, 9, 3, 6, TENT, "roof_tile_s",
 				PixelKitBuildingHelpers.pal(t, "tent")),
@@ -147,7 +147,7 @@ static func _kit(k: String, t: String, rng: MapRng, p: Array[PixelPart]) -> Vect
 				cbox(4.5, 4.5, 11, 2, 2, t)])
 			return Vector2(6, 6)
 		"kremlin_tower":
-			p.append(bbox(2, 2, 0, 4, 4, 8))
+			p.append(PixelKitBuildingHelpers.bbox(2, 2, 0, 4, 4, 8))
 			par(p, 2, 2, 8, 4, 4, t, true)
 			p.append_array([PixelKitBuildingHelpers.roofp(&"pyr", 2, 2, 8, 3, 3, 5, "roof_tile_s", PixelKitBuildingHelpers.pal(t,
 				"tent")),
@@ -167,11 +167,7 @@ static func cbox(x: float, z: float, y: float, w: float, d: float, t: String) ->
 	return p
 
 
-static func bbox(x: float, z: float, y: float, w: float, d: float, h: float) -> PixelPart:
-	return PixelKitBuildingHelpers.box(x, z, y, w, d, h, "brick_red", U, "sw1")
-
-
-#ME:124 par: four parapet walls on a w x d block; bk is the brick swallowtail kind with a null tint
+#par: four parapet walls on a w x d block; bk is the brick swallowtail kind with a null tint
 static func par(p: Array[PixelPart], x: float, z: float, y: float, w: float, d: float, t: String,
 		bk: bool = false) -> void:
 	var c: String = "merlon_swallowtail" if bk else "merlon_step"

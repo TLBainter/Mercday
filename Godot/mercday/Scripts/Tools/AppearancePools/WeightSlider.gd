@@ -51,10 +51,6 @@ func set_editable(on: bool) -> void:
 	_label.modulate.a = 1.0 if on else DIM_ALPHA
 
 
-func is_editable() -> bool:
-	return _slider.editable
-
-
 func _on_value(_v: float) -> void:
 	_label.text = str(value())
 	changed.emit(value())

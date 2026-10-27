@@ -1,13 +1,12 @@
 class_name JumpTableTests
 extends RefCounted
 
-#Shared jump landing table: PathJump.jump_dests must match a live rebuild of the old loop on a city
+#Shared jump landing table: PathJump.jump_dests must match a live rebuild of the uncached reference loop on a city
 #map and on an interior map, the table must grow with the range, and bump_path_version must clear it.
 #CityTests.run() calls run_cases.
 
 const CITY_TIER := "Small"
 const CITY_SEED := 7501
-const CITY_TRIES := 5
 const CITY_STRIDE := 7
 const CITY_CAP := 400
 const INTERIOR_SEED := 7502
@@ -58,7 +57,7 @@ static func _sample_cells(field: BattlefieldArea, stride: int, cap: int) -> Arra
 	return out
 
 
-#A private copy of the pre-table jump_dests loop; reads nothing cached.
+#A private copy of the uncached jump_dests loop; reads nothing cached.
 static func _reference(field: BattlefieldArea, cell: Vector3i, jump_range: int, merc_size: int) -> Array:
 	var out: Array = []
 	var cell_h: float = field.cell_base_elevation(Vector2i(cell.x, cell.y), cell.z)
@@ -149,23 +148,25 @@ static func _pick_cell(res: Dictionary, field: BattlefieldArea, label: String) -
 
 
 static func _case_city(res: Dictionary) -> void:
-	var field: BattlefieldArea = CityFillTests.city_map(CITY_TIER, CITY_SEED, CITY_TRIES)
+	var field: BattlefieldArea = TestFixtures.city_gen(CITY_TIER, CITY_SEED, CityGenTests.ROW)
 	if _guard_map(res, field, "jumptable_city_matches", "no Small map"):
 		return
-	var cells: Array[Vector3i] = _sample_cells(field, CITY_STRIDE, CITY_CAP)
-	var out: Dictionary = _compare(field, cells, CITY_REQUESTS)
-	var bad: String = String(out["bad"])
-	TestFixtures.check(res, "jumptable_city_matches", bad.is_empty(),
-		"%d cell(s) %d row(s)" % [cells.size(), int(out["rows"])] if bad.is_empty() else bad)
+	_check_table(res, field, "jumptable_city_matches", CITY_STRIDE, CITY_CAP, CITY_REQUESTS)
 
 
 static func _case_interior(res: Dictionary, field: BattlefieldArea) -> void:
 	if _guard_map(res, field, "jumptable_interior_matches"):
 		return
-	var cells: Array[Vector3i] = _sample_cells(field, 1, INTERIOR_CAP)
-	var out: Dictionary = _compare(field, cells, INTERIOR_REQUESTS)
+	_check_table(res, field, "jumptable_interior_matches", 1, INTERIOR_CAP, INTERIOR_REQUESTS)
+
+
+#Compares the jump table against the reference rows over the sampled cells and records one check under label.
+static func _check_table(res: Dictionary, field: BattlefieldArea, label: String, stride: int, cap: int,
+		requests: Array[Array]) -> void:
+	var cells: Array[Vector3i] = _sample_cells(field, stride, cap)
+	var out: Dictionary = _compare(field, cells, requests)
 	var bad: String = String(out["bad"])
-	TestFixtures.check(res, "jumptable_interior_matches", bad.is_empty(),
+	TestFixtures.check(res, label, bad.is_empty(),
 		"%d cell(s) %d row(s)" % [cells.size(), int(out["rows"])] if bad.is_empty() else bad)
 
 

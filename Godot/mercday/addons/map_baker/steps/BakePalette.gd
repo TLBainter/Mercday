@@ -16,14 +16,11 @@ const RESERVED_COLOR := Color8(255, 0, 255)
 const EMPTY_COLOR := Color8(110, 110, 110)
 const TONES: PackedStringArray = ["light", "base", "dark"]
 const MAX_ID := 30
-const MISSING_USE_CLASS_COLOR := true
 const SETTLE_TOP := 125
 const POND_RGB: Array[Color] = [Color8(86, 62, 40), Color8(70, 50, 32), Color8(60, 100, 120)]
 
 
 func _init() -> void:
-	step_name = &"BakePalette"
-	stage = STAGE
 	inputs = PackedStringArray([LAND_KEY, WATER_KEY])
 	optional = PackedStringArray(["pond_keys", "settle_paint", "trail_mask"])
 	outputs = PackedStringArray(["palette", "palette_table"])
@@ -99,11 +96,8 @@ static func pack(land: Dictionary, water: Dictionary) -> Dictionary:
 				error = "class %s id %d is out of range" % [cname, id]
 				continue
 			table[layer[2]][cname] = base + id * 4 + 1
-			var has_row: bool = covered.has(cname)
-			if not has_row:
+			if not covered.has(cname):
 				missing.append(cname)
-				if not MISSING_USE_CLASS_COLOR:
-					warnings.append("BakePalette: %s has no lookup row; reserved colour until given" % cname)
 			if base == WATER_BASE and id == 0 and Color(String(c["base"])) != MapConst.DEEP_SEA:
 				warnings.append("BakePalette: water class 0 base %s is not #263e62" % String(c["base"]))
 			for t: int in 3:
@@ -112,8 +106,7 @@ static func pack(land: Dictionary, water: Dictionary) -> Dictionary:
 				if hexes.has(tone_hex):
 					error = "duplicate colour %s" % tone_hex
 				hexes[tone_hex] = index
-				if has_row or MISSING_USE_CLASS_COLOR:
-					img.set_pixel(index, 0, Color(tone_hex))
+				img.set_pixel(index, 0, Color(tone_hex))
 				if base == 0 and cname.to_lower() == "magma":
 					magma.append(index)
 		for key: String in lookup:

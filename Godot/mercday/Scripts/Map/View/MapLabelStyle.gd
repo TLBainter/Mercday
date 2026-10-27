@@ -7,6 +7,12 @@ const WATER_COLOR: Color = Color("#9cc6ef")
 const LAND_COLOR: Color = Color("#f3ead7")
 const LEAD_COLOR: Color = Color("#e8d9b8")
 const OUTLINE_COLOR: Color = Color("#0a0f1c")
+const CHIP: Color = Color("#0e1628")
+const ORANGE: Color = Color("#f28c28")
+const ICON_COLOR: Dictionary = {"capital": Color("#f2d33d"), "city": LAND_COLOR, "poi": WATER_COLOR,
+	"volcano": Color("#ff7a1a")}
+const ICON_ID: Dictionary = {"capital": "map_capital", "city": "map_city", "poi": "map_poi", "volcano": "map_poi",
+	"station": "map_station"}
 const OUTLINE_WHITE: Color = Color.WHITE
 const OUTLINE_SIZE: int = 1
 const CHIP_BORDER: int = 2
@@ -50,6 +56,18 @@ static func outline(nation: int, t: float) -> Color:
 	return OUTLINE_COLOR.lerp(OUTLINE_WHITE, t) if MapNations.outline_white(nation) else OUTLINE_COLOR
 
 
+#Atlas icon id of a pin: a station or volcano type wins over the category; anything unlisted is a point of interest.
+static func icon_id_for(typ: String, cat: String) -> String:
+	var key: String = typ if typ == "station" or typ == "volcano" else cat
+	return String(ICON_ID.get(key, ICON_ID["poi"]))
+
+
+#Type colour of a pin's ring and chip border at rest; a volcano keeps its own colour, anything unlisted is a POI.
+static func pin_color(typ: String, cat: String) -> Color:
+	var key: String = "volcano" if typ == "volcano" else cat
+	return ICON_COLOR.get(key, ICON_COLOR["poi"]) as Color
+
+
 static func is_pinned(tier: int) -> bool:
 	return tier == MapLabelSet.Tier.CAPITAL or tier == MapLabelSet.Tier.CITY or tier == MapLabelSet.Tier.POI
 
@@ -61,7 +79,7 @@ static func font_for(tier: int) -> FontVariation:
 #The chip behind a pinned name: CHIP fill, a 2 px border and padding, so the Label's own size holds it.
 static func new_chip() -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = MapLabels.CHIP
+	box.bg_color = CHIP
 	box.set_border_width_all(CHIP_BORDER)
 	box.content_margin_left = CHIP_PAD.x
 	box.content_margin_right = CHIP_PAD.x
@@ -82,7 +100,7 @@ static func apply(label: Label, set: MapLabelSet, i: int, t: float, chip: StyleB
 	var box: StyleBoxFlat = null
 	if is_pinned(tier):
 		box = chip if chip != null else new_chip()
-		box.border_color = MapLabels.pin_color(set.types[i], category).lerp(MapLabels.ORANGE, t)
+		box.border_color = pin_color(set.types[i], category).lerp(ORANGE, t)
 	var tint: Color = color(tier, category)
 	var ring: Color = OUTLINE_COLOR
 	if tier == MapLabelSet.Tier.NATION:

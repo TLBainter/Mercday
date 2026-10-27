@@ -18,11 +18,7 @@ static func container_scale(band: Vector2, vp: Vector2i) -> Vector2:
 	return band / Vector2(vp)
 
 
-#Native px per viewport px; nearest filtering stays even only when this is a whole number.
-static func ratio(ws: float, f: float) -> float:
-	return ws / f
-
-
+#r is native px per viewport px (window scale / factor); nearest filtering stays even only when it is a whole number.
 static func is_integer_ratio(r: float) -> bool:
 	return absf(r - roundf(r)) <= 0.01
 

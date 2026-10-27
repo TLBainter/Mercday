@@ -13,7 +13,6 @@ const DYING         := "Dying"
 const EMBOLDENED    := "Emboldened"
 const FATIGUED      := "Fatigued"
 const FLANKED       := "Flanked"
-const FLYING        := "Flying"
 const GRAPPLED      := "Grappled"
 const GROUNDED      := "Grounded"
 const HIDDEN        := "Hidden"
@@ -51,7 +50,7 @@ const APPLIED_BY_KEY := "_applied_by"
 const SOURCE_KINDS: Array[String] = ["state", "trait", "inflict", "engine"]
 
 #An "until:<verb>" tail on an apply: token replaces the removal verbs the source is ended by.
-const UNTIL_VERBS: Array[String] = ["respite", "furlough", "none"]
+const UNTIL_REMOVAL: Dictionary = {"respite": ["respite"], "furlough": ["furlough"], "none": ["cause"]}
 
 #Units of a "time:N:<unit>" removal that run on the campaign clock instead of inside an encounter.
 const CAMPAIGN_UNITS: Array[String] = ["hour", "hours", "day", "days"]
@@ -70,7 +69,7 @@ static func load_from_tsv(path: String) -> void:
 	for row: PackedStringArray in TsvReader.load_tsv(path).slice(1):
 		if row.size() < 1:
 			continue
-		var state_name: String = row[0].strip_edges() if row.size() > 0 else ""
+		var state_name: String = row[0].strip_edges()
 		if state_name == "":
 			continue
 		var effects: Array[String] = []
@@ -93,12 +92,7 @@ static func load_from_tsv(path: String) -> void:
 
 
 static func has_state(merc: MercenaryData, state_name: String) -> bool:
-	var entry = merc.active_states.get(state_name)
-	if entry == null:
-		return false
-	if entry is Dictionary:
-		return entry.get("count", 0) > 0
-	return int(entry) > 0
+	return get_count(merc, state_name) > 0
 
 
 #Names of the known states the merc holds at a count above zero, in active_states order.
@@ -126,24 +120,6 @@ static func get_source(merc: MercenaryData, state_name: String) -> MercenaryData
 	return null
 
 
-#"passive" when a passive_effects token grants immunity, "state" when an active state token does, else "".
-static func immune_source(merc: MercenaryData, state_name: String) -> String:
-	if state_name in NEVER_IMMUNE:
-		return ""
-	var want := StateTokens.normalize_token(state_name)
-	if merc.passive_effects.has("immune:" + want):
-		return "passive"
-	for e: Dictionary in StateEffects.active_effects(merc, "immune"):
-		var p: PackedStringArray = e["parts"]
-		if p.size() >= 2 and p[1].split(",").has(want):
-			return "state"
-	return ""
-
-
-static func is_immune(merc: MercenaryData, state_name: String) -> bool:
-	return immune_source(merc, state_name) != ""
-
-
 #States.tsv "Inflict Default": {"inflict", "duration", "remove"} from the "|" parts, {} when there is none.
 static func inflict_default(state_name: String) -> Dictionary:
 	var data: Dictionary = DATA.get(state_name, {})
@@ -162,59 +138,12 @@ static func has_inflict_default(state_name: String) -> bool:
 	return not inflict_default(state_name).is_empty()
 
 
-#True when a passive_effects token or an active effect reads "<verb>:<state_name>".
-static func _has_state_token(merc: MercenaryData, verb: String, state_name: String) -> bool:
-	var want := StateTokens.normalize_token(state_name)
-	for tok: String in merc.passive_effects:
-		var pp := tok.split(":")
-		if pp.size() >= 2 and pp[0] == verb and pp[1].split(",").has(want):
-			return true
-	for e: Dictionary in StateEffects.active_effects(merc, verb):
-		var p: PackedStringArray = e["parts"]
-		if p.size() >= 2 and p[1].split(",").has(want):
-			return true
-	return false
-
-
-#susceptible:<state> flaws the resist roll, protected:<state> enhances it; susceptible wins, nothing stacks.
-static func resist_bias(merc: MercenaryData, state_name: String) -> Dictionary:
-	if _has_state_token(merc, "susceptible", state_name):
-		return {"enhancements": 0, "flaws": 1, "token": "susceptible"}
-	if _has_state_token(merc, "protected", state_name):
-		return {"enhancements": 1, "flaws": 0, "token": "protected"}
-	return {"enhancements": 0, "flaws": 0, "token": ""}
-
-
 #Size used against a knockdown; protected:deposed counts the merc as one Size larger.
 static func knockdown_size(merc: MercenaryData) -> int:
 	var size := int(merc.stats.get("size", 1))
-	if _has_state_token(merc, "protected", DEPOSED):
+	if StateEffects.has_state_token(merc, "protected", DEPOSED):
 		return size + 1
 	return size
-
-
-#False with a warning when an immune:<x> token names Dying or Climbing; other tokens pass.
-static func immune_token_allowed(token: String, where: String) -> bool:
-	var parts := token.split(":")
-	if parts.size() < 2 or parts[0] != "immune":
-		return true
-	for spec: String in parts[1].split(","):
-		var named := state_from_token(spec)
-		if named == "":
-			named = _never_immune_name(spec)
-		if named in NEVER_IMMUNE:
-			push_warning("%s: immunity to %s is not allowed, token %s ignored" % [where, named, token])
-			return false
-	return true
-
-
-#Matches a NEVER_IMMUNE state by token before States.tsv has finished filling ALL.
-static func _never_immune_name(spec: String) -> String:
-	var wanted := StateTokens.normalize_token(spec)
-	for state_name: String in NEVER_IMMUNE:
-		if StateTokens.normalize_token(state_name) == wanted:
-			return state_name
-	return ""
 
 
 static func state_from_token(token: String) -> String:

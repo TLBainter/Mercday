@@ -16,7 +16,6 @@ const GROUP_MAX := 4
 const GROUP_TRIES := 6
 const GROUP_SIZE := Vector2i(1, 3)
 const SIDES: Array[int] = [-1, 1]
-const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 
 
 #Lamp posts, then sidewalk objects, then alley scatter. Runs after CityAccess.build.
@@ -49,7 +48,7 @@ static func _lamp_posts(area: BattlefieldArea, lamps: Array[ObstacleData], taken
 			continue
 		var data: ObstacleData = lamps[randi() % lamps.size()]
 		var sid: int = int(street.get("id", -1))
-		var carriage: int = BattlefieldArea.SURF_MAIN if kind == "main" else BattlefieldArea.SURF_SIDE
+		var carriage: int = CityGrid.KIND_SURF[kind]
 		var span: Vector2i = LAMP_MAIN if kind == "main" else LAMP_SIDE
 		var spacing: int = randi_range(span.x, span.y)
 		var shortest: int = RUN_MAIN if kind == "main" else RUN_SIDE
@@ -263,7 +262,7 @@ static func _alley_cells(area: BattlefieldArea, sid: int, street: Dictionary) ->
 				owned[Vector2i(x, y)] = true
 	var edge: Dictionary = {}
 	for cell: Vector2i in owned.keys():
-		for d: Vector2i in DIRS:
+		for d: Vector2i in CityGrid.DIRS4:
 			var n: Vector2i = cell + d
 			if area.in_bounds_xy(n.x, n.y) and CityGrid.is_street(CityGrid.surf(area, n.x, n.y)):
 				continue
@@ -299,7 +298,7 @@ static func _group(area: BattlefieldArea, pool: Array[ObstacleData], edges: Arra
 static func _beside(area: BattlefieldArea, from: Vector2i, eset: Dictionary,
 		pool: Array[ObstacleData]) -> Vector2i:
 	var open: Array[Vector2i] = []
-	for d: Vector2i in DIRS:
+	for d: Vector2i in CityGrid.DIRS4:
 		if eset.has(from + d):
 			open.append(from + d)
 	while not open.is_empty():

@@ -1,7 +1,7 @@
 class_name RelationshipsTab extends VBoxContainer
 
 #The guild card over a three wide grid of coworker cards. The sort key is the only control; a pair
-#with no recorded history reads neutral (G9) and carries no date stamps.
+#with no recorded history reads neutral and carries no date stamps.
 
 const CARD_SCENE: PackedScene = preload("res://Scenes/GUI/Mercs/RelationshipCard.tscn")
 
@@ -35,9 +35,7 @@ func set_view(new_view: MercView) -> void:
 
 func cards() -> Array[RelationshipCard]:
 	var out: Array[RelationshipCard] = []
-	if not is_node_ready():
-		return out
-	out.assign(GuiNodes.children_of(grid, RelationshipCard))
+	GuiNodes.children_into(out, grid, RelationshipCard)
 	return out
 
 
@@ -54,6 +52,7 @@ func _rebuild() -> void:
 		return
 	GuiNodes.clear(grid)
 	if view == null:
+		guild.set_opinion(0)
 		count_label.text = "0"
 		return
 	guild.set_opinion(view.guild_opinion)

@@ -88,12 +88,7 @@ static func _token_weight(merc: MercenaryData, parts: PackedStringArray, ctx: Di
 
 
 static func _block_weight(parts: PackedStringArray) -> float:
-	var subject := PackedStringArray()
-	for i: int in range(1, parts.size()):
-		if parts[i] == "except":
-			break
-		subject.append(parts[i])
-	match ":".join(subject):
+	match ":".join(PackedStringArray(StateEffects.block_subject(parts))):
 		"action:all":
 			return 1.0
 		"action:move":
@@ -148,7 +143,7 @@ static func _vs_scale(merc: MercenaryData, spec: String, ctx: Dictionary) -> flo
 	for k: String in kinds:
 		match k:
 			"melee":
-				scale = maxf(scale, 1.5 if _enemy_adjacent(merc, ctx) else 1.0)
+				scale = maxf(scale, 1.5 if _adjacent_enemies(merc, ctx) > 0 else 1.0)
 			"ranged":
 				scale = maxf(scale, 1.0 if _has_ranged_enemy(merc, ctx) else 0.0)
 			_:
@@ -186,14 +181,15 @@ static func _enemy_list(merc: MercenaryData, ctx: Dictionary) -> Array[Mercenary
 	return out
 
 
-static func _enemy_adjacent(merc: MercenaryData, ctx: Dictionary) -> bool:
+static func _adjacent_enemies(merc: MercenaryData, ctx: Dictionary) -> int:
 	var state: BattleState = ctx.get("state")
+	var count := 0
 	if state == null:
-		return false
+		return count
 	for e: MercenaryData in _enemy_list(merc, ctx):
 		if state.distance_to(merc, e) <= 1:
-			return true
-	return false
+			count += 1
+	return count
 
 
 static func _has_ranged_enemy(merc: MercenaryData, ctx: Dictionary) -> bool:
@@ -247,11 +243,9 @@ static func removal_chance(actor: MercenaryData, target: MercenaryData, state_na
 		if source != null:
 			return CheckSystem.opposed_win_chance(target, check_def, source,
 				SpecialActionSystem.break_free_def())
-		var default_spec := ConstStates.inflict_default(state_name)
-		if not default_spec.is_empty():
-			var spec := StateInfliction.parse_resist(str(default_spec["inflict"]))
-			if not spec.is_empty():
-				return StateInfliction.resist_chance(target, spec, state_name)
+		var spec := SpecialActionSystem.break_free_resist(state_name)
+		if not spec.is_empty():
+			return StateInfliction.resist_chance(target, spec, state_name)
 		return CheckSystem.expected_success_chance(target, check_def, 1)
 	if ConstStates.has_removal(state_name, "interact:"):
 		var spec := StateInfliction.parse_resist(
@@ -292,11 +286,7 @@ static func setup(merc: MercenaryData, state_name: String, ctx: Dictionary) -> f
 	var state: BattleState = ctx.get("state")
 	var value := 0.0
 	if state_name == ConstStates.DEPOSED:
-		var adjacent := 0
-		if state != null:
-			for e: MercenaryData in _enemy_list(merc, ctx):
-				if state.distance_to(merc, e) <= 1:
-					adjacent += 1
+		var adjacent := _adjacent_enemies(merc, ctx)
 		if adjacent > 0:
 			value += minf(0.15 * float(adjacent), 0.3)
 		elif _has_ranged_enemy(merc, ctx):
@@ -413,11 +403,7 @@ static func _scan_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionar
 		if ally.weapon_drawn and ally.equipped_weapon != null:
 			ally_value = minf(ally_value * 1.2, 1.0)
 		var reach := 0.0 if dist <= 1 else 0.2 + 0.05 * float(dist - 1)
-		var setup_ally := 0.0
-		for e: MercenaryData in _enemy_list(ally, ctx):
-			if state.distance_to(ally, e) <= 1:
-				setup_ally = 0.15
-				break
+		var setup_ally := 0.15 if _adjacent_enemies(ally, ctx) > 0 else 0.0
 		for sname: String in ConstStates.held_state_names(ally):
 			var flee_hold := sname == ConstStates.TERRIFIED and FleeSystem.is_flee_terrified(ally)
 			if not flee_hold and not ConstStates.has_removal(sname, "interact:"):
@@ -449,7 +435,7 @@ static func aid_decision(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
 	if bool(verdict["adjacent"]):
 		return {"type": "special", "action_name": "aid_ally", "target": ally,
 			"state_name": str(verdict["state"])}
-	var cell := MovementExecutor.compute_move_position(
+	var cell := MoveGoal.compute_move_position(
 		merc, ally, "Move Close", state, null, 1, _enemy_list(merc, ctx))
 	if cell == PathTargeter.NO_CELL:
 		return {"type": "none"}

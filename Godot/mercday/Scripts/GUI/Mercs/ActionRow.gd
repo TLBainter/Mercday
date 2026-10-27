@@ -2,7 +2,7 @@ class_name ActionRow extends PanelContainer
 
 #One action of the Actions tab: the name, the cost as pips and a number, and the battles it has
 #been used in. A turn action is orange and priced in AP, a reactive one blue and priced in EP.
-#The description stays blank until ActionData carries one (Q19).
+#The description stays blank until ActionData carries one.
 
 const TURN_COLOR: Color = GuiColors.ORANGE
 const REACTIVE_COLOR: Color = GuiColors.LIGHT_BLUE

@@ -1,7 +1,6 @@
 class_name LoanSlider extends PixelSlider
 
-#A PixelSlider with a snap point and a thumb in the fill colour, for the request window and the
-#loan filters.
+#A PixelSlider with a snap point and a thumb in the fill colour, for the request window.
 
 const SLIDER_HEIGHT: float = 22.0
 
@@ -29,13 +28,6 @@ func _snap(v: float) -> float:
 	if absf(stepped - snap_to) <= snap_range * span:
 		return clampf(snap_to, min_value, max_value)
 	return stepped
-
-
-func snapped_to_marker() -> bool:
-	if is_nan(snap_to):
-		return false
-	return is_equal_approx(value, clampf(snap_to, min_value, max_value))
-
 
 
 #The loan sliders paint the thumb in the fill colour.

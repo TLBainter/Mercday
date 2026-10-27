@@ -32,7 +32,7 @@ func _notification(what: int) -> void:
 
 
 func present() -> void:
-	if not visible:
+	if not visible and _sounds_on():
 		UiSfx.play_summon(summon_sfx)
 	show()
 	_layout()
@@ -41,7 +41,7 @@ func present() -> void:
 
 
 func close() -> void:
-	if visible:
+	if visible and _sounds_on():
 		UiSfx.play_dismiss(dismiss_sfx)
 	hide()
 	GuiFrameStack.remove(self)
@@ -107,3 +107,8 @@ func _unhook_viewport() -> void:
 	if _viewport_hook.size_changed.is_connected(_on_viewport_resized):
 		_viewport_hook.size_changed.disconnect(_on_viewport_resized)
 	_viewport_hook = null
+
+
+#Tool subclasses turn the sounds off in the editor, which has no UiSfx or GameSfx autoload.
+func _sounds_on() -> bool:
+	return true

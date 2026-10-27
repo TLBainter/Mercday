@@ -13,12 +13,18 @@ const BOX_BG: Color = GuiColors.ROW_FILL
 const BOX_RING: Color = GuiColors.BLUE_HI
 const BOX_RING_WIDTH: int = 2
 const COLUMN_WIDTH: int = 60
+const COMPACT_PORTRAIT_PX: int = 34
+const COMPACT_COLUMN_WIDTH: int = 46
+const COMPACT_ROLE_H: float = 12.0
 #Over a settled crew; a running one keeps the caption the scene gives it.
 const SETTLED_CAPTION: String = "Crew"
 
 @onready var caption_label: Label = $Caption
 @onready var columns: HBoxContainer = $Columns
 @onready var tooltip: CrewTooltip = $Tip
+
+#The map module strip: smaller columns, a 12 px role strip and no caption.
+@export var compact: bool = false
 
 var run: ActiveRun = null
 var members: Array[ResultMemberData] = []
@@ -28,6 +34,7 @@ var _run_caption: String = ""
 
 func _ready() -> void:
 	_run_caption = caption_label.text
+	caption_label.visible = not compact
 	_refresh()
 
 
@@ -82,7 +89,7 @@ func _size_columns() -> void:
 		if stack == null:
 			continue
 		var holder: Control = child as Control
-		holder.custom_minimum_size = Vector2(float(COLUMN_WIDTH),
+		holder.custom_minimum_size = Vector2(float(COMPACT_COLUMN_WIDTH if compact else COLUMN_WIDTH),
 			stack.get_combined_minimum_size().y)
 
 
@@ -114,7 +121,7 @@ func _settled_column(member: ResultMemberData) -> Button:
 func _make_column(view: MercView, role_text: String, badge: bool = true) -> Button:
 	var holder: Button = Button.new()
 	holder.flat = true
-	holder.custom_minimum_size = Vector2(COLUMN_WIDTH, 0)
+	holder.custom_minimum_size = Vector2(COMPACT_COLUMN_WIDTH if compact else COLUMN_WIDTH, 0)
 	var stack: VBoxContainer = VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -124,6 +131,8 @@ func _make_column(view: MercView, role_text: String, badge: bool = true) -> Butt
 	role.theme_type_variation = &"SmallLabel"
 	role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	role.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if compact:
+		role.custom_minimum_size.y = COMPACT_ROLE_H
 	if role_text == ContractResultData.ROLE_LEADER:
 		role.add_theme_color_override("font_color", LEADER_COLOR)
 	stack.add_child(role)
@@ -134,7 +143,7 @@ func _make_column(view: MercView, role_text: String, badge: bool = true) -> Butt
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var portrait: MercPortrait = PORTRAIT_SCENE.instantiate()
-	portrait.pixel_size = PORTRAIT_PX
+	portrait.pixel_size = COMPACT_PORTRAIT_PX if compact else PORTRAIT_PX
 	portrait.show_badge = badge
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(portrait)

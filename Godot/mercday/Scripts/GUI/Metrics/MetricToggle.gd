@@ -8,9 +8,8 @@ class_name MetricToggle extends BevelButton
 
 const ON_TEXT: Color = GuiColors.CREAM
 const OFF_TEXT: Color = GuiColors.DIM_TEXT
-const OFF_BG := Color(0.086275, 0.137255, 0.247059, 1)
+const OFF_BG := GuiColors.NAVY_ROW
 const OFF_BORDER: Color = GuiColors.BLUE_LO
-const Y_OFF_BG := Color(0.086275, 0.137255, 0.247059, 1)
 const Y_OFF_TEXT: Color = GuiColors.MUTED
 const Y_ON_TEXT: Color = GuiColors.INK
 const ARROW_GOOD: Color = GuiColors.GREEN
@@ -65,14 +64,7 @@ func _init() -> void:
 	_pct = NAN
 	set_colors(OFF_BG, OFF_BORDER, OFF_BG.darkened(0.25), OFF_TEXT)
 	active_kind = &"blue"
-	click_move = ButtonFx.ClickMove.NONE
-	click_shade = ButtonFx.ClickShade.FLASH
-	hover_move = ButtonFx.HoverMove.NONE
-	hover_shade = ButtonFx.HoverShade.LIGHTEN
-	stay_move = ButtonFx.StayMove.NONE
-	stay_shade = ButtonFx.StayShade.NONE
-	active_move = ButtonFx.HoverMove.NONE
-	active_shade = ButtonFx.HoverShade.RING
+	use_row_fx()
 
 
 func _ready() -> void:
@@ -194,7 +186,7 @@ func refresh() -> void:
 	arrow.visible = compare_visible() and not locked
 	arrow.queue_redraw()
 	var lit: bool = _focused and button_pressed
-	var box: StyleBoxFlat = GuiStyle.flat(color if lit else Y_OFF_BG)
+	var box: StyleBoxFlat = GuiStyle.flat(color if lit else OFF_BG)
 	GuiStyle.set_all_boxes(y_button, box, STATES)
 	GuiStyle.set_all_font_colors(y_button, Y_ON_TEXT if lit else Y_OFF_TEXT, Y_TEXT_KEYS)
 

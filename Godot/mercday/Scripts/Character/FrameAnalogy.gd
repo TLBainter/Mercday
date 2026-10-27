@@ -9,7 +9,7 @@ const GRID: Vector2i = CharacterPartsBuilder.GRID
 const CELL: Vector2i = CharacterPartsBuilder.CELL
 const SOLID_ALPHA: int = CharacterPartsBuilder.SOLID_ALPHA
 #Frame side 64 as a shift and a mask, so a frame-local index splits into x and y without division.
-const SIDE: int = 64
+const SIDE: int = FRAME.x
 const SIDE_BITS: int = 6
 const SIDE_MASK: int = 63
 const PIXELS: int = SIDE * SIDE
@@ -32,9 +32,9 @@ static var _patch_offs: PackedInt32Array = []
 #{"sheet": CELL RGBA8, "confidence": CELL L8, "mean_error", "low", "seconds"}; drawn0 is 64x64 or a CELL.
 static func derive(base: Image, drawn0: Image, radius: int = 10) -> Dictionary:
 	var started: int = Time.get_ticks_usec()
-	var ref: Image = _rgba8(base)
+	var ref: Image = CharacterParts.rgba8(base)
 	var drawn_img: Image = drawn0.get_region(Rect2i(Vector2i.ZERO, FRAME)) if drawn0.get_size() == CELL else drawn0
-	var drawn: PackedByteArray = _rgba8(drawn_img).get_data()
+	var drawn: PackedByteArray = CharacterParts.rgba8(drawn_img).get_data()
 	var ref_data: PackedByteArray = ref.get_data()
 	var sheet: Image = Image.create_empty(CELL.x, CELL.y, false, Image.FORMAT_RGBA8)
 	var confidence: Image = Image.create_empty(CELL.x, CELL.y, false, Image.FORMAT_L8)
@@ -90,7 +90,7 @@ static func derive(base: Image, drawn0: Image, radius: int = 10) -> Dictionary:
 
 #Frames 0..8 of band 0, then column 0 of bands 1..5, side by side and scaled up with nearest sampling.
 static func review_strip(sheet: Image, scale: int = 4) -> Image:
-	var src: Image = _rgba8(sheet)
+	var src: Image = CharacterParts.rgba8(sheet)
 	var frames: Array[int] = []
 	for f: int in range(GRID.x):
 		frames.append(f)
@@ -118,51 +118,43 @@ static func _match_frame(b_pad: PackedInt32Array, b_solid: PackedByteArray, a_pa
 		var x: int = p & SIDE_MASK
 		var y: int = p >> SIDE_BITS
 		var pb: int = _pad_index(p)
-		var best: float = INF
-		var best_q: int = -1
-		var best_e: int = 0
+		var best: Array = [INF, -1, 0]
 		var coherent: PackedInt32Array = []
 		if x > 0 and q_of[p - 1] >= 0 and (q_of[p - 1] & SIDE_MASK) < SIDE_MASK:
 			coherent.append(q_of[p - 1] + 1)
 		if y > 0 and q_of[p - SIDE] >= 0 and q_of[p - SIDE] + SIDE < PIXELS:
 			coherent.append(q_of[p - SIDE] + SIDE)
 		for q: int in coherent:
-			if a_solid[q] == 0:
-				continue
-			var limit: int = NO_LIMIT if best == INF else int(best / COHERENCE)
-			var e: int = _patch_error(b_pad, pb, a_pad, _pad_index(q), limit)
-			if float(e) * COHERENCE < best:
-				best = float(e) * COHERENCE
-				best_q = q
-				best_e = e
+			_try_candidate(b_pad, pb, a_pad, a_solid, q, COHERENCE, best)
 		for k: int in range(0, window.size(), 2):
-			if best == 0.0:
+			if best[0] == 0.0:
 				break
 			var qx: int = x + window[k]
 			var qy: int = y + window[k + 1]
 			if qx < 0 or qy < 0 or qx >= SIDE or qy >= SIDE:
 				continue
-			var q: int = (qy << SIDE_BITS) + qx
-			if a_solid[q] == 0:
-				continue
-			var e: int = _patch_error(b_pad, pb, a_pad, _pad_index(q), NO_LIMIT if best == INF else int(best))
-			if float(e) < best:
-				best = float(e)
-				best_q = q
-				best_e = e
+			_try_candidate(b_pad, pb, a_pad, a_solid, (qy << SIDE_BITS) + qx, 1.0, best)
 		#No solid A pixel inside the window: the whole of frame 0 is searched instead.
-		if best_q < 0:
+		if best[1] < 0:
 			for q: int in range(PIXELS):
-				if a_solid[q] == 0:
-					continue
-				var e: int = _patch_error(b_pad, pb, a_pad, _pad_index(q), NO_LIMIT if best == INF else int(best))
-				if float(e) < best:
-					best = float(e)
-					best_q = q
-					best_e = e
-		q_of[p] = best_q
-		e_of[p] = best_e
+				_try_candidate(b_pad, pb, a_pad, a_solid, q, 1.0, best)
+		q_of[p] = best[1]
+		e_of[p] = best[2]
 	return [q_of, e_of]
+
+
+#Scores solid A pixel q for the B patch at pb, its error weighted by scale; a lower score replaces best
+#[score, q, raw error].
+static func _try_candidate(b_pad: PackedInt32Array, pb: int, a_pad: PackedInt32Array, a_solid: PackedByteArray, q: int,
+		scale: float, best: Array) -> void:
+	if a_solid[q] == 0:
+		return
+	var score: float = best[0]
+	var e: int = _patch_error(b_pad, pb, a_pad, _pad_index(q), NO_LIMIT if score == INF else int(score / scale))
+	if float(e) * scale < score:
+		best[0] = float(e) * scale
+		best[1] = q
+		best[2] = e
 
 
 #Squared RGBA difference over the 5x5 neighbourhood, centre first; stops once the sum passes limit.
@@ -312,11 +304,4 @@ static func _window_offsets(radius: int) -> PackedInt32Array:
 	for o: Vector3i in order:
 		out.append(o.z)
 		out.append(o.y)
-	return out
-
-
-static func _rgba8(img: Image) -> Image:
-	var out: Image = img.duplicate() as Image
-	if out.get_format() != Image.FORMAT_RGBA8:
-		out.convert(Image.FORMAT_RGBA8)
 	return out

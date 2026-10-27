@@ -1,11 +1,11 @@
 class_name OptimizeVacationTests
 
-#Mail plan M2: Optimize's vacation screen, the PENDING odds penalty and the trip day span. Plan tests 112-114.
+#Optimize's vacation screen, the PENDING odds penalty and the trip day span.
 #Run inside the gui-mail-tests harness flag.
 
 const WINDOW: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchWindow.tscn")
 const DAY: int = CampaignClock.MINUTES_PER_DAY
-#DispatchWindow._best_unplaced takes the free merc with the highest team chance however low (card 659). SUNK_ROW
+#DispatchWindow._best_unplaced takes the free merc with the highest team chance however low. SUNK_ROW
 #docks every merc 1 percent and LOW_ROW docks a merc of cognition 1 another 4.
 const SUNK_ROW: Dictionary = {"expr": "team.merc_count >= 1", "percent": 1.0}
 const LOW_ROW: Dictionary = {"expr": "cognition <= 1", "percent": 4.0}
@@ -58,9 +58,11 @@ static func _uids_of(views: Array[MercView]) -> Array[int]:
 
 #The screened plan, as DispatchWindow.optimize builds it: the pool's uids and the penalised odds.
 static func _screened(views: Array[MercView], book: VacationBook, from_day: int, to_day: int,
-		weights: Dictionary) -> Dictionary:
+		weights: Dictionary, cap: int = 0) -> Dictionary:
 	var screen: Dictionary = DispatchLogic.vacation_screen(views, book, from_day, to_day)
 	var request: Dictionary = _request(_uids_of(screen["pool"] as Array[MercView]), weights)
+	if cap > 0:
+		request["cap"] = cap
 	request["chance_fn"] = DispatchLogic.vacation_odds(request["chance_fn"] as Callable, screen["pending"] as Array[int])
 	return DispatchLogic.optimize_plan(request)
 
@@ -76,7 +78,7 @@ static func _case_trip_days(res: Dictionary) -> void:
 	var night: Vector2i = DispatchLogic.trip_days(d * DAY + 23 * 60, 10.0)
 	var long_day: Vector2i = DispatchLogic.trip_days(d * DAY + 10 * 60, 30.0)
 	var short_day: Vector2i = DispatchLogic.trip_days(d * DAY + 10 * 60, 10.0)
-	TestFixtures.check(res, "112 trip_days: 23:00 starts the next day; 10:00 with 30 h ends a day later, with 10 h the same day",
+	TestFixtures.check(res, "trip_days: 23:00 starts the next day; 10:00 with 30 h ends a day later, with 10 h the same day",
 		night.x == d + 1 and long_day == Vector2i(d, d + 1) and short_day == Vector2i(d, d),
 		"night %s 30 h %s 10 h %s" % [night, long_day, short_day])
 
@@ -87,15 +89,15 @@ static func _case_screen(res: Dictionary) -> void:
 	var weights: Dictionary = {1: 60, 2: 40, 3: 30}
 	var views: Array[MercView] = _views([1, 2, 3] as Array[int])
 	var rows: Array[VacationRequest] = [
-		GuiVacationTests._row(1, to_day, 3, VacationRequest.State.APPROVED),
-		GuiVacationTests._row(2, from_day - 3, 3, VacationRequest.State.APPROVED),
-		GuiVacationTests._row(3, to_day + 1, 2, VacationRequest.State.TAKEN),
+		MailFixtures.vac_row(1, to_day, 3, VacationRequest.State.APPROVED),
+		MailFixtures.vac_row(2, from_day - 3, 3, VacationRequest.State.APPROVED),
+		MailFixtures.vac_row(3, to_day + 1, 2, VacationRequest.State.TAKEN),
 	]
 	var book: VacationBook = _book_with(rows)
 	var screen: Dictionary = DispatchLogic.vacation_screen(views, book, from_day, to_day)
 	var plan: Dictionary = _screened(views, book, from_day, to_day, weights)
 	var team: Array[int] = plan["team"]
-	TestFixtures.check(res, "112 an APPROVED row over the trip leaves the best merc out; rows the day before or after do not",
+	TestFixtures.check(res, "an APPROVED row over the trip leaves the best merc out; rows the day before or after do not",
 		_uids_of(screen["pool"] as Array[MercView]) == [2, 3] and (screen["pending"] as Array[int]).is_empty()
 			and team == [2],
 		"pool %s pending %s team %s" % [_uids_of(screen["pool"] as Array[MercView]), screen["pending"], team])
@@ -105,11 +107,11 @@ static func _case_penalty(res: Dictionary) -> void:
 	var from_day: int = 300
 	var to_day: int = 302
 	var views: Array[MercView] = _views([1, 2, 3] as Array[int])
-	var rows: Array[VacationRequest] = [GuiVacationTests._row(1, from_day + 1, 4, VacationRequest.State.PENDING)]
+	var rows: Array[VacationRequest] = [MailFixtures.vac_row(1, from_day + 1, 4, VacationRequest.State.PENDING)]
 	var book: VacationBook = _book_with(rows)
 	var near: Dictionary = _screened(views, book, from_day, to_day, {1: 69, 2: 50, 3: 40})
 	var far: Dictionary = _screened(views, book, from_day, to_day, {1: 71, 2: 50, 3: 40})
-	TestFixtures.check(res, "113 a PENDING merc 19 points ahead is left out, 21 points ahead is picked (penalty 20)",
+	TestFixtures.check(res, "a PENDING merc 19 points ahead is left out, 21 points ahead is picked (penalty 20)",
 		(near["team"] as Array[int]) == [2] and (far["team"] as Array[int]) == [1]
 			and DispatchLogic.VACATION_PENALTY == 20,
 		"19 ahead %s 21 ahead %s" % [near["team"], far["team"]])
@@ -124,12 +126,8 @@ static func _case_unscreened(res: Dictionary) -> void:
 	var plain_request: Dictionary = _request(uids, weights)
 	plain_request["cap"] = 4
 	var plain: Dictionary = DispatchLogic.optimize_plan(plain_request)
-	var screen: Dictionary = DispatchLogic.vacation_screen(views, _book_with([] as Array[VacationRequest]), 1, 9)
-	var request: Dictionary = _request(_uids_of(screen["pool"] as Array[MercView]), weights)
-	request["cap"] = 4
-	request["chance_fn"] = DispatchLogic.vacation_odds(request["chance_fn"] as Callable, screen["pending"] as Array[int])
-	var screened: Dictionary = DispatchLogic.optimize_plan(request)
-	TestFixtures.check(res, "114 with no vacation rows the screened picks and leader equal the unscreened result",
+	var screened: Dictionary = _screened(views, _book_with([] as Array[VacationRequest]), 1, 9, weights, 4)
+	TestFixtures.check(res, "with no vacation rows the screened picks and leader equal the unscreened result",
 		screened["team"] == plain["team"] and int(screened["leader_uid"]) == int(plain["leader_uid"])
 			and is_equal_approx(float(screened["p"]), float(plain["p"])),
 		"screened %s plain %s" % [screened, plain])
@@ -165,7 +163,7 @@ static func _case_fill(res: Dictionary, host: Node) -> void:
 	BenefitsManager.book.rows.clear()
 	var view: ContractView = _open_view()
 	if view == null:
-		TestFixtures.check(res, "112 the board lists an open posting for the dispatch window", false, "none")
+		TestFixtures.check(res, "the board lists an open posting for the dispatch window", false, "none")
 		return
 	view.merc_min = 1
 	view.merc_max = 1
@@ -177,7 +175,7 @@ static func _case_fill(res: Dictionary, host: Node) -> void:
 	var plain_team: Array[int] = window.team_uids()
 	var plain_roles: Array[String] = window.roles.duplicate()
 	var unscreened: Dictionary = DispatchLogic.optimize_plan(window.optimize_request())
-	TestFixtures.check(res, "114 the window's Optimize with no vacation rows equals the unscreened plan",
+	TestFixtures.check(res, "the window's Optimize with no vacation rows equals the unscreened plan",
 		window.last_plan["team"] == unscreened["team"] and plain_team == (unscreened["team"] as Array[int])
 			and plain_roles[0] == ContractResultData.ROLE_LEADER,
 		"window %s unscreened %s" % [window.last_plan["team"], unscreened["team"]])
@@ -187,12 +185,12 @@ static func _case_fill(res: Dictionary, host: Node) -> void:
 	window._screen = {}
 	var top: int = _refill(window)
 	var trip: Vector2i = DispatchLogic.trip_days(CampaignClock.now(), 24.0)
-	var barred: VacationBook = _book_with([GuiVacationTests._row(top, trip.x, 2, VacationRequest.State.APPROVED)]
+	var barred: VacationBook = _book_with([MailFixtures.vac_row(top, trip.x, 2, VacationRequest.State.APPROVED)]
 		as Array[VacationRequest])
 	var picks: Array[int] = []
 	window._screen = DispatchLogic.vacation_screen(window.candidates, barred, trip.x, trip.y)
 	picks.append(_refill(window))
-	var asked: VacationBook = _book_with([GuiVacationTests._row(top, trip.x, 2, VacationRequest.State.PENDING)]
+	var asked: VacationBook = _book_with([MailFixtures.vac_row(top, trip.x, 2, VacationRequest.State.PENDING)]
 		as Array[VacationRequest])
 	window._screen = DispatchLogic.vacation_screen(window.candidates, asked, trip.x, trip.y)
 	picks.append(_refill(window))
@@ -295,5 +293,5 @@ static func _fixture_views(cognitions: Array[int]) -> Array[MercView]:
 static func _screen_for(window: DispatchWindow, trip: Vector2i, states: Dictionary) -> Dictionary:
 	var rows: Array[VacationRequest] = []
 	for uid: int in states:
-		rows.append(GuiVacationTests._row(uid, trip.x, 2, int(states[uid])))
+		rows.append(MailFixtures.vac_row(uid, trip.x, 2, int(states[uid])))
 	return DispatchLogic.vacation_screen(window.candidates, _book_with(rows), trip.x, trip.y)

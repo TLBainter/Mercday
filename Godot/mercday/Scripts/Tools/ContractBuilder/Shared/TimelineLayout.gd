@@ -1,14 +1,14 @@
 class_name TimelineLayout extends RefCounted
 
-#The drawn shape of a timeline's steps for the step tree: one record per step in drawn order (TimelineGrammar.tree_order).
+#The drawn shape of a timeline's steps for the step tree: one record per step in drawn order (TimelineTree.tree_order).
 
 const DEPTH_CAP: int = 4
 const INDENT: float = 20.0
 
 
 static func build(steps: Array) -> Array[Dictionary]:
-	var up: Array[int] = TimelineGrammar.parents(steps)
-	var drawn: Array[int] = TimelineGrammar.tree_order(steps)
+	var up: Array[int] = TimelineTree.parents(steps)
+	var drawn: Array[int] = TimelineTree.tree_order(steps)
 	var spine: Array[int] = []
 	for i: int in drawn:
 		if up[i] < 0:
@@ -32,7 +32,7 @@ static func build(steps: Array) -> Array[Dictionary]:
 			record["last_in_slot"] = slot.back() == i
 		out.append(record)
 	for i: int in drawn:
-		var below: Array[int] = TimelineGrammar.descendants(steps, i)
+		var below: Array[int] = TimelineTree.descendants(steps, i)
 		if below.is_empty() or up[i] >= 0:
 			continue
 		var last: int = -1

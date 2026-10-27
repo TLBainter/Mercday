@@ -46,13 +46,7 @@ static func place(card_h: float, box: Rect2, marks: Array[Rect2], current: int, 
 	var current_rect: Rect2 = marks[current] if 0 <= current and current < marks.size() else Rect2()
 	if current_rect.has_area() and current_rect.position.y >= area.end.y:
 		return above_bar(current_rect, card_h, area)
-	var options: Array[Rect2] = []
-	if current_rect.has_area():
-		for rect: Rect2 in beside(current_rect, card_h, area):
-			if not heavy(rect, marks, current):
-				options.append(rect)
-	for spot: Vector2 in SPOTS:
-		options.append(Rect2(spot, Vector2(FREE_W, card_h)))
+	var options: Array[Rect2] = candidates(current_rect, card_h, marks, current, area)
 	var best: Rect2 = options[0]
 	var best_score: float = INF
 	for rect: Rect2 in options:
@@ -61,6 +55,18 @@ static func place(card_h: float, box: Rect2, marks: Array[Rect2], current: int, 
 			best = rect
 			best_score = value
 	return clamp_top(best, area)
+
+
+#The free placement candidates in order: the rects beside target that are not heavy, then the SPOTS.
+static func candidates(target: Rect2, card_h: float, marks: Array[Rect2], current: int, area: Rect2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if target.has_area():
+		for rect: Rect2 in beside(target, card_h, area):
+			if not heavy(rect, marks, current):
+				out.append(rect)
+	for spot: Vector2 in SPOTS:
+		out.append(Rect2(spot, Vector2(FREE_W, card_h)))
+	return out
 
 
 #The rects beside target, DOCK_GAP from it after the top clamp, that fit the band: right, left, below, above.

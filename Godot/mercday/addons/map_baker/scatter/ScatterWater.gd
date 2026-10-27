@@ -1,8 +1,8 @@
 @tool
 class_name ScatterWater extends RefCounted
 
-#Water, river rock and bank passes (C12 steps 4-6, MC:1023-1037) plus the ice mountain claim (MC:947-951).
-#rtop takes river cells only; hgt already holds river blocks one terrace down (E35).
+#Water, river rock and bank passes plus the ice mountain claim.
+#rtop takes river cells only; hgt already holds river blocks one terrace down.
 
 var grid: ScatterGrid
 var counts: Dictionary = {"ice_mountain": 0, "water": 0, "river": 0}
@@ -15,7 +15,7 @@ var _zones: ScatterZones = null
 var _icy_reg: PackedByteArray = PackedByteArray()
 
 
-#zones, when given, marks every water px in an icyRegionCat region as icy (card #799).
+#zones, when given, marks every water px in an icyRegionCat region as icy.
 func setup(scatter_grid: ScatterGrid, water_code: PackedByteArray, zones: ScatterZones = null) -> void:
 	grid = scatter_grid
 	_wc = water_code
@@ -38,7 +38,7 @@ func setup(scatter_grid: ScatterGrid, water_code: PackedByteArray, zones: Scatte
 	_icy_reg = zones.region_cat_set(cat if cat is Array else [cat]) if zones != null else PackedByteArray()
 
 
-#Mask 1 and 2 both count: the JS riv covers every non-sea water px (MC:102, MC:1025), so lakes are rivers here.
+#Mask 1 and 2 both count: the JS riv covers every non-sea water px, so lakes are rivers here.
 func is_riv(j: int) -> bool:
 	return grid.river[j] != 0
 
@@ -80,7 +80,7 @@ func wprop(id: StringName, x: int, z: int, gy: float, ok_c: Callable) -> bool:
 		return false
 	grid.mark(cells, 3)
 	var fd: float = float(k["D"]) * ScatterGrid.K
-	grid.place(id, x, gy, float(z) - fd / 2.0 + fd, -1)
+	grid.place(id, x, gy, float(z) + fd / 2.0, -1)
 	return true
 
 
@@ -105,7 +105,7 @@ func ice_mountain() -> int:
 			gmin = minf(gmin, grid.hgt[j])
 		grid.mark(cells, 3)
 		var fd: float = float(k["D"]) * ScatterGrid.K
-		grid.place(id, x, maxf(MapConst.WATER_H + t, MapRng.jround(gmin / t) * t), z - fd / 2.0 + fd, -1)
+		grid.place(id, x, maxf(MapConst.WATER_H + t, MapRng.jround(gmin / t) * t), z + fd / 2.0, -1)
 		n += 1
 	counts["ice_mountain"] = n
 	return n

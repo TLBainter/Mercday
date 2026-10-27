@@ -26,10 +26,11 @@ const SLOT_FOLDERS: Dictionary = {
 	"hat": "Clothing/Hat", "headband": "Clothing/Headband and Horns", "mask": "Clothing/Mask",
 	"glasses": "Clothing/Glasses", "neck": "Clothing/Neck", "accessory": "Clothing/Other Accessory",
 }
+const KEY_FORM: String = "%d,%d,%d"
 const KEY_GROUPS: Dictionary = {
-	"249,193,157": "skin", "44,128,203": "eyes", "252,203,10": "hair", "79,65,60": "hair",
-	"100,87,82": "hair", "184,146,197": "hair", "211,206,199": "hair", "230,214,189": "hair",
-	"250,249,249": "hair", "250,250,240": "eye_white",
+	KEY_FORM % CharacterParts.SKIN_KEY: "skin", KEY_FORM % CharacterParts.EYES_KEY: "eyes", "252,203,10": "hair",
+	"79,65,60": "hair", "100,87,82": "hair", "184,146,197": "hair", "211,206,199": "hair", "230,214,189": "hair",
+	"250,249,249": "hair", KEY_FORM % CharacterParts.EYE_WHITE_KEY: "eye_white",
 }
 const PALETTE_SOURCES: Dictionary = {
 	"skin": ["HC9_grad_skin.png"], "hair": ["MZ_grad_hair.png"], "eyes": ["MZ_grad_eyes.png"],
@@ -284,7 +285,8 @@ static func _eye_centers(base: Image, mask: Image) -> Array:
 		for y: int in range(FRAME.y):
 			for x: int in range(FRAME.x):
 				var i: int = ((origin.y + y) * CELL.x + origin.x + x) * 4
-				if mdata[i] == 44 and mdata[i + 1] == 128 and mdata[i + 2] == 203 and mdata[i + 3] > 0 \
+				if mdata[i] == CharacterParts.EYES_KEY[0] and mdata[i + 1] == CharacterParts.EYES_KEY[1] \
+						and mdata[i + 2] == CharacterParts.EYES_KEY[2] and mdata[i + 3] > 0 \
 						and bdata[i + 3] >= SOLID_ALPHA:
 					lo = Vector2i(mini(lo.x, x), mini(lo.y, y))
 					hi = Vector2i(maxi(hi.x, x), maxi(hi.y, y))
@@ -351,8 +353,7 @@ static func shift_frames(img: Image, offsets: Array[Vector2i]) -> Image:
 
 #Rows of a gradient sheet, each 256 wide; drops a row equal to the last kept one and near-white separators.
 static func gradient_rows(img: Image) -> Array[PackedColorArray]:
-	var src: Image = img.duplicate() as Image
-	src.convert(Image.FORMAT_RGBA8)
+	var src: Image = CharacterParts.rgba8(img)
 	var rows: Array[PackedColorArray] = []
 	for y: int in src.get_height():
 		var row: PackedColorArray = PackedColorArray()
@@ -562,18 +563,14 @@ static func _fold_index(parts: Array[Dictionary], shapes: Dictionary, crosses: D
 #Non-empty slot and family cells of PartOverrides.tsv: {id: {"slot": s, "family": f}}, empty cells absent.
 static func _overrides() -> Dictionary:
 	var out: Dictionary = {}
-	if not FileAccess.file_exists(CharacterParts.OVERRIDES_FILE):
-		return out
-	var lines: PackedStringArray = FileAccess.get_file_as_string(CharacterParts.OVERRIDES_FILE).split("\n")
-	for i: int in range(1, lines.size()):
-		var cells: PackedStringArray = lines[i].split("\t")
+	for line: Dictionary in CharacterParts.read_overrides():
 		var row: Dictionary = {}
-		if cells.size() > 1 and not cells[1].strip_edges().is_empty():
-			row["slot"] = cells[1].strip_edges()
-		if cells.size() > 2 and not cells[2].strip_edges().is_empty():
-			row["family"] = cells[2].strip_edges()
+		if not String(line["slot"]).is_empty():
+			row["slot"] = line["slot"]
+		if not String(line["family"]).is_empty():
+			row["family"] = line["family"]
 		if not row.is_empty():
-			out[cells[0].strip_edges()] = row
+			out[line["id"]] = row
 	return out
 
 
@@ -634,7 +631,7 @@ static func _fold_strays(base: Image, mask: Image) -> Image:
 
 
 static func _key_text(rgb: int) -> String:
-	return "%d,%d,%d" % [rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF]
+	return KEY_FORM % [rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF]
 
 
 static func _dist_sq(a: int, b: int) -> int:
@@ -678,9 +675,9 @@ static func _write_palettes(pal_dir: String, out_abs: String, errors: Array[Stri
 					rows.append(row)
 		if rows.is_empty():
 			continue
-		var out: Image = Image.create_empty(256, rows.size(), false, Image.FORMAT_RGBA8)
+		var out: Image = Image.create_empty(PaletteRamp.WIDTH, rows.size(), false, Image.FORMAT_RGBA8)
 		for y: int in rows.size():
-			for x: int in 256:
+			for x: int in PaletteRamp.WIDTH:
 				out.set_pixel(x, y, rows[y][mini(x, rows[y].size() - 1)])
 		var rel: String = "palettes/%s.png" % group
 		if save_png(out,out_abs.path_join(rel), errors):
@@ -694,7 +691,8 @@ static func _write_index(out_abs: String, parts: Array[Dictionary], palettes: Di
 	var lines: PackedStringArray = PackedStringArray()
 	for p: Dictionary in parts:
 		lines.append(" " + JSON.stringify(p, "", false))
-	var head: String = "{\"version\": 1, \"cell\": [%d, %d], \"frame\": [64, 64], \"grid\": [9, 6],\n" % [CELL.x, CELL.y]
+	var head: String = "{\"version\": 1, \"cell\": [%d, %d], \"frame\": [%d, %d], \"grid\": [%d, %d],\n" % [CELL.x, CELL.y,
+		FRAME.x, FRAME.y, GRID.x, GRID.y]
 	head += " \"slots\": %s,\n \"palettes\": %s,\n \"overrides_folded\": true,\n \"parts\": [\n" % [
 		JSON.stringify(SLOTS), JSON.stringify(palettes, "", false)]
 	var text: String = head + ",\n".join(lines) + "\n]}\n"

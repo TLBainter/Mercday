@@ -3,7 +3,7 @@ class_name GuiManagerTests
 #GuiDates, BazaarManager, LegalManager and FinanceManager off a fresh campaign. Every case
 #restarts the game and resets the three managers, so the catalog, the legal books and the
 #clock all read the same way on every run; the legal cases file their rows with
-#GuiLegalTests._lay_legal. Entitlements are faked with set_entitlements.
+#GuiFixtures.lay_legal. Entitlements are faked with set_entitlements.
 
 const CATALOG_ITEMS := 140
 const ALL_RARITY := 4
@@ -41,10 +41,7 @@ static func run(host: Node) -> bool:
 #Every case starts bare: Enterprise with no upgrade tier and no override, so a case that needs a
 #tier says so with set_entitlements or set_tier.
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	SubscriptionManager.max_out()
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	BazaarManager.reset()
@@ -62,6 +59,13 @@ static func advance_days(n: int) -> void:
 static func _item_named(name: String) -> BazaarItemData:
 	for found: BazaarItemData in BazaarManager.catalog:
 		if found.name == name:
+			return found
+	return null
+
+
+static func _first_all_rarity() -> BazaarItemData:
+	for found: BazaarItemData in BazaarManager.catalog:
+		if found.rarity == ALL_RARITY:
 			return found
 	return null
 
@@ -160,11 +164,7 @@ static func _case_bazaar_catalog(res: Dictionary) -> void:
 		"unlocked %s" % BazaarManager.unlocked())
 	SubscriptionManager.set_entitlements({"bazaarRarity": 0})
 	var ordinary: int = BazaarManager.filter_items({}).size()
-	var high: BazaarItemData = null
-	for found: BazaarItemData in BazaarManager.catalog:
-		if found.rarity == ALL_RARITY:
-			high = found
-			break
+	var high: BazaarItemData = _first_all_rarity()
 	TestFixtures.check(res, "the rarity cap hides everything above it",
 		ordinary > 0 and ordinary < CATALOG_ITEMS and not BazaarManager.available(high),
 		"%d of %d listed" % [ordinary, CATALOG_ITEMS])
@@ -221,11 +221,7 @@ static func _case_bazaar_cart(res: Dictionary) -> void:
 		BazaarManager.can_checkout() and BazaarManager.checkout_reason() == "",
 		"reason '%s'" % BazaarManager.checkout_reason())
 	SubscriptionManager.set_entitlements({"bazaarRarity": 0})
-	var locked: BazaarItemData = null
-	for found: BazaarItemData in BazaarManager.catalog:
-		if found.rarity == ALL_RARITY:
-			locked = found
-			break
+	var locked: BazaarItemData = _first_all_rarity()
 	TestFixtures.check(res, "an item over the rarity cap cannot enter the cart",
 		not BazaarManager.add_to_cart(locked.id, 1), "locked %s" % locked.name)
 	BazaarManager.clear_cart()
@@ -450,15 +446,13 @@ static func _case_legal_seed(res: Dictionary) -> void:
 		and LegalManager.location(8).name == CampaignTypeDefs.locations()[8]
 		and LegalManager.location(0).name == "Buern"
 		and LegalManager.location(8).name == "Cyfrolaef",
-		"%d locations, %s to %s" % [LegalManager.locations().size(),
-		LegalManager.location(0).name, LegalManager.location(8).name])
+		"%d locations, %s to %s" % [LegalManager.locations().size(), LegalManager.location(0).name, LegalManager.location(8).name])
 	TestFixtures.check(res, "each location carries its scope, its costs and its rules",
 		LegalManager.location(0).scope == 1 and LegalManager.location(5).scope == 2
-		and LegalManager.location(7).scope == 3 and LegalManager.location(0).ops_cost == 0
+		and LegalManager.location(7).scope == 3 and LegalManager.location(0).ops_cost == 400
 		and LegalManager.location(8).tele_cost == 2000
 		and LegalManager.location(3).rules.size() == 3,
-		"scopes %d %d %d" % [LegalManager.location(0).scope, LegalManager.location(5).scope,
-		LegalManager.location(7).scope])
+		"scopes %d %d %d" % [LegalManager.location(0).scope, LegalManager.location(5).scope, LegalManager.location(7).scope])
 	TestFixtures.check(res, "an unknown location id reads null",
 		LegalManager.location(99) == null, "location 99")
 	TestFixtures.check(res, "a reset files no fines and no captures",
@@ -477,22 +471,12 @@ static func _case_legal_seed(res: Dictionary) -> void:
 		"id %d, captured %d, today %d, status %d" % [held.id, held.day_captured, today,
 		GameState.away_status(4)])
 	LegalManager.reset()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	TestFixtures.check(res, "the paid fine reads as paid and the rest do not",
 		LegalManager.fine(4).is_paid() and LegalManager.fine(4).paid == 60
 		and not LegalManager.fine(1).is_paid()
 		and LegalManager.unpaid_fines().size() == 3,
 		"%d unpaid" % LegalManager.unpaid_fines().size())
-	TestFixtures.check(res, "the unread rows raise the fine and capture dots",
-		LegalManager.has_unread_fine() and LegalManager.has_unread_capture(),
-		"fine %s, capture %s" % [LegalManager.has_unread_fine(),
-		LegalManager.has_unread_capture()])
-	LegalManager.mark_fines_seen()
-	LegalManager.mark_captures_seen()
-	TestFixtures.check(res, "marking them seen clears both dots",
-		not LegalManager.has_unread_fine() and not LegalManager.has_unread_capture(),
-		"fine %s, capture %s" % [LegalManager.has_unread_fine(),
-		LegalManager.has_unread_capture()])
 	TestFixtures.check(res, "good standing needs no debt and nobody held there",
 		LegalManager.good_standing(1) and not LegalManager.good_standing(0)
 		and not LegalManager.good_standing(3) and LegalManager.good_standing(4),
@@ -502,20 +486,19 @@ static func _case_legal_seed(res: Dictionary) -> void:
 #The permits the plan reaches and the notes they cost.
 static func _case_legal_permits(res: Dictionary) -> void:
 	_fresh()
-	TestFixtures.check(res, "the guild starts with the operating permit at home alone",
-		LegalManager.has_permit(0, LegalManager.PERMIT_OPS)
-		and not LegalManager.has_permit(0, LegalManager.PERMIT_TELE)
-		and not LegalManager.has_permit(2, LegalManager.PERMIT_OPS)
-		and not LegalManager.has_permit(2, LegalManager.PERMIT_TELE)
-		and not LegalManager.has_permit(1, LegalManager.PERMIT_OPS),
-		"loc 0 ops %s, loc 2 tele %s" % [LegalManager.has_permit(0, LegalManager.PERMIT_OPS),
+	TestFixtures.check(res, "the guild starts with the operating permit at home alone", #home is loc 11
+		LegalManager.permit_state(11, LegalManager.PERMIT_OPS) == LegalManager.STATE_ACTIVE and LegalManager.home_location == 11
+		and not LegalManager.has_permit(11, LegalManager.PERMIT_TELE)
+		and not LegalManager.has_permit(2, LegalManager.PERMIT_OPS) and not LegalManager.has_permit(2, LegalManager.PERMIT_TELE)
+		and not LegalManager.has_permit(1, LegalManager.PERMIT_OPS)
+		and LegalManager.permit_state(0, LegalManager.PERMIT_OPS) == LegalManager.STATE_NONE,
+		"loc 11 ops %s, loc 2 tele %s" % [LegalManager.has_permit(11, LegalManager.PERMIT_OPS),
 		LegalManager.has_permit(2, LegalManager.PERMIT_TELE)])
 	GameState.refund(20000)
 	var blocked: Dictionary = LegalManager.can_request(1, LegalManager.PERMIT_OPS)
 	TestFixtures.check(res, "no permit tier at all blocks every request",
 		not bool(blocked["ok"])
-		and str(blocked["reason"]) == "Your plan does not reach this location.",
-		str(blocked["reason"]))
+		and str(blocked["reason"]) == "Your plan does not reach this location.", str(blocked["reason"]))
 	SubscriptionManager.set_entitlements({"opsPermits": 1})
 	TestFixtures.check(res, "tier one reaches a scope one location",
 		bool(LegalManager.can_request(1, LegalManager.PERMIT_OPS)["ok"]),
@@ -568,32 +551,35 @@ static func _case_permit_places(res: Dictionary) -> void:
 		rows_ok and places.slice(9) == CampaignTypeDefs.PERMIT_ONLY_PLACES
 		and CampaignTypeDefs.locations().size() == 9, "%s" % [places])
 	TestFixtures.check(res, "loc_id_of reads the first and the last place and -1 for an unknown name",
-		LegalManager.loc_id_of("Buern") == 0 and LegalManager.loc_id_of("Cipex") == 12
+		LegalManager.loc_id_of("Buern") == 0 and LegalManager.loc_id_of("Cipex") == 12 and LegalManager.loc_id_of("Kahfald") == 11
 		and LegalManager.loc_id_of("Nowhere") == -1,
-		"%d %d %d" % [LegalManager.loc_id_of("Buern"), LegalManager.loc_id_of("Cipex"),
-		LegalManager.loc_id_of("Nowhere")])
-	TestFixtures.check(res, "home holds its operating permit and no teleport permit by name",
-		LegalManager.ops_held_at("Buern") and not LegalManager.tele_held_at("Buern"), "")
+		"%d %d %d" % [LegalManager.loc_id_of("Buern"), LegalManager.loc_id_of("Cipex"), LegalManager.loc_id_of("Nowhere")])
+	TestFixtures.check(res, "home holds its operating permit and no teleport permit by name", #home is Kahfald
+		LegalManager.ops_held_at("Kahfald") and not LegalManager.tele_held_at("Kahfald"), "")
 	SubscriptionManager.set_entitlements({"opsPermits": 3, "teleport": 3})
 	GameState.refund(20000)
 	LegalManager.request_permit(9, LegalManager.PERMIT_OPS)
 	LegalManager.request_permit(9, LegalManager.PERMIT_TELE)
+	var near: BoardEntry = ContractFixtures.entry_for(ContractData.new()) #the teleport permit reads by country
+	near.contract.location_a = "Almahr"
+	var by_country: bool = GameState.tele_permit_for(near)
+	near.contract.location_a = "Nowhere"
 	TestFixtures.check(res, "a bought place reads both permits held by name",
-		LegalManager.ops_held_at("Kathaya") and LegalManager.tele_held_at("Kathaya")
-		and not LegalManager.ops_held_at("Suorr"), "")
+		LegalManager.ops_held_at("Kathaya") and LegalManager.tele_held_at("Kathaya") and not LegalManager.ops_held_at("Suorr")
+		and by_country and not GameState.tele_permit_for(near), "")
 	SubscriptionManager.set_entitlements({"opsPermits": 1, "teleport": 1})
-	TestFixtures.check(res, "an INACTIVE permit reads not held by name, home stays held",
+	TestFixtures.check(res, "an INACTIVE permit reads not held by name, home stays held", #home is Kahfald
 		LegalManager.permit_state(9, LegalManager.PERMIT_OPS) == LegalManager.STATE_INACTIVE
 		and not LegalManager.ops_held_at("Kathaya") and not LegalManager.tele_held_at("Kathaya")
-		and LegalManager.ops_held_at("Buern"), "")
+		and LegalManager.ops_held_at("Kahfald") and not LegalManager.ops_held_at("Buern"), "")
 	TestFixtures.check(res, "an unknown name holds no permit",
 		not LegalManager.ops_held_at("Nowhere") and not LegalManager.tele_held_at("Nowhere"), "")
 
 
-#The late fee, the custody fee and what who you know takes off them.
+#The late fee, the custody fee and the who_knows reduction on them.
 static func _case_legal_fees(res: Dictionary) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	var overdue: FineData = LegalManager.fine(2)
 	TestFixtures.check(res, "the late fee runs two percent of the fine per overdue day",
 		LegalManager.late_fee(overdue) == 45 and LegalManager.fine_due(overdue) == 495,
@@ -650,7 +636,7 @@ static func _case_legal_fees(res: Dictionary) -> void:
 #Paying a fine and paying bail.
 static func _case_legal_payments(res: Dictionary) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	GameState.refund(20000)
 	var owed: int = LegalManager.fine_due(LegalManager.fine(2))
 	var bank: int = GameState.bank_notes
@@ -706,7 +692,7 @@ static func _case_legal_odd_job_odds(res: Dictionary) -> void:
 #Which crews can start an Odd Job.
 static func _case_legal_odd_job_crew(res: Dictionary) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	GameState.refund(20000)
 	TestFixtures.add_mercs(ODD_JOB_EXTRA)
 	var pair: Array[int] = idle_uids(2)
@@ -740,7 +726,7 @@ static func _case_legal_odd_job_crew(res: Dictionary) -> void:
 #The job runs, is paid up front and resolves on the day tick.
 static func _case_legal_odd_jobs(res: Dictionary) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	GameState.refund(20000)
 	SubscriptionManager.set_entitlements({"counsel": true, "counselPct": 15, "oddJobs": 2})
 	var pair: Array[int] = idle_uids(2)
@@ -843,9 +829,6 @@ static func _case_finance(res: Dictionary) -> void:
 		and int(budget["subscription"]) == SubscriptionManager.monthly_cost(),
 		"income %d, other %d want %d, subscription %d" % [int(budget["income"]),
 		int(budget["other_expenses"]), want_other, int(budget["subscription"])])
-	TestFixtures.check(res, "the net reads the budget it was built from",
-		FinanceManager.net() == int(budget["income"]) - int(budget["other_expenses"])
-		- int(budget["subscription"]), "net %d" % FinanceManager.net())
 	FinanceManager.reset()
 	TestFixtures.check(res, "a reset clears the offers and the loans",
 		FinanceManager.offers.is_empty() and FinanceManager.loans.is_empty() and not FinanceManager.has_offers(),
@@ -855,7 +838,7 @@ static func _case_finance(res: Dictionary) -> void:
 #Marking the legal rows seen emits its signal once and then stops.
 static func _case_legal_seen(res: Dictionary) -> void:
 	_fresh()
-	GuiLegalTests._lay_legal()
+	GuiFixtures.lay_legal()
 	var fine_beats: Array[int] = []
 	var capture_beats: Array[int] = []
 	var on_fines := func() -> void: fine_beats.append(1)

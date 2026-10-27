@@ -1,8 +1,7 @@
 class_name OddJobWindow extends ModalDialog
 
 #The modal Odd Job dialog: facts, the shared crew block, success odds and the send/cancel pair.
-#Reused as-is by Legal, Promotions, Hiring and the loan request (wave 3), each supplying its own
-#config. The window never spends notes; the host spends on the sent signal.
+#LegalViewer opens it with its own config. The window never spends notes; the host spends on the sent signal.
 
 signal sent(team: Array[int], per: int)
 
@@ -92,10 +91,6 @@ func open(config: Dictionary) -> void:
 
 func crew() -> OddJobCrew:
 	return crew_node
-
-
-func press_send() -> void:
-	press_confirm()
 
 
 #Test probe: writes an outcome line in green for a success or red for a failure.
@@ -215,7 +210,6 @@ func _style_static() -> void:
 	send_button.add_theme_font_override(&"font", GuiStyle.SILK_BOLD)
 	send_button.add_theme_font_size_override(&"font_size", 13)
 	outcome_label.add_theme_font_size_override(&"font_size", 13)
-	outcome_label.add_theme_color_override(&"font_color", OUTCOME_COLOR)
 	outcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 

@@ -1,6 +1,7 @@
 class_name CityTests
 
 #Building records on one map: stamping, floor planes per building, stair run lists, reach, LOS and site clamps.
+#run() is also the --city-tests entry for the other city suites and sets their order.
 #Run: godot --headless --path . -- --city-tests
 
 const SEED := 9100
@@ -317,7 +318,7 @@ static func _case_reach(res: Dictionary, city: Dictionary) -> void:
 static func _case_path(res: Dictionary, city: Dictionary) -> void:
 	var map: BattlefieldArea = city["map"]
 	#Doors generate shut; the default penalty of -1 plans no route through a shut door.
-	PathCost.set_door_penalty(0)
+	MoverRouting.set_door_penalty(0)
 	var manor: Dictionary = map.buildings[MANOR]
 	var tower: Dictionary = map.buildings[TOWER]
 	var door: Vector3i = manor["front_door"]
@@ -329,7 +330,7 @@ static func _case_path(res: Dictionary, city: Dictionary) -> void:
 		var path: Array[Vector3i] = Pathfinder.find_path(from, target, map)
 		ok = not path.is_empty()
 		detail = "%s to %s, %d step(s)" % [str(from), str(target), path.size()]
-	PathCost.set_door_penalty(-1)
+	MoverRouting.set_door_penalty(-1)
 	TestFixtures.check(res, "a merc walks from the manor door to the watchtower top floor", ok, detail)
 
 

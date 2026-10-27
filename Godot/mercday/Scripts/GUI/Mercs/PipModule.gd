@@ -1,7 +1,7 @@
 class_name PipModule extends PanelContainer
 
-#One level-up mode in the CoachDialog: the mode's icon in a dark box beside its name. Three states,
-#all from the prototype: selected carries the orange ring, idle the blue one, and a locked row goes
+#One level-up mode in the CoachDialog: the mode's icon in a dark box beside its name. Three states:
+#selected carries the orange ring, idle the blue one, and a locked row goes
 #flat with a FeatureLock at the right that names the upgrade the mode's gate needs. The row is a
 #panel with a flat Button under it so the lock keeps its own press, and the lock's own hover asks
 #the dialog to drop the module tooltip.
@@ -11,8 +11,6 @@ signal hover_started(module: PipModule)
 signal hover_ended
 
 const MODULE_HEIGHT: float = 44.0
-const ICON_BOX: Vector2 = Vector2(30.0, 30.0)
-const ICON_PX: int = 3
 const PAD_LEFT: int = 8
 const PAD_RIGHT: int = 10
 const SELECTED_BG: Color = GuiColors.ROW_HOVER
@@ -36,7 +34,7 @@ const CURRENT_FOOT: String = "Current plan"
 	set(value):
 		mode = value
 		_refresh()
-#The 8 x 8 colour art of the mode, baked at ICON_PX.
+#The 8 x 8 colour art of the mode, baked at MercGlyphs.PIP_SCALE.
 @export var icon: Texture2D = null:
 	set(value):
 		icon = value

@@ -20,7 +20,6 @@ const CELL_RATE: int = 1
 const CELL_TERM: int = 2
 const CELL_MONTHLY: int = 3
 const CELL_FIRST: int = 4
-const CELL_TOTAL: int = 5
 const SCENE_PATH: String = "res://Scenes/GUI/Finance/Loans/LoanAcceptConfirm.tscn"
 
 var _base_id: int = -1
@@ -128,10 +127,7 @@ func list_box() -> VBoxContainer:
 func _list_box() -> PanelContainer:
 	var shell: PanelContainer = LoanStyle.panel(GuiColors.INK, 8, 8)
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var scroll: ScrollContainer = GuiStyle.scroll()
 	_list = GuiStyle.vbox(CARD_GAP)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
@@ -211,44 +207,30 @@ func _cell(cells: Array[Dictionary], base: Dictionary, row: Dictionary,
 
 #The pair one cell compares: x is the offer being taken, y the alternate offer.
 func _values(base: Dictionary, row: Dictionary, index: int) -> Vector2:
-	if index == CELL_AMOUNT:
-		return Vector2(float(_amount(base)), float(_amount(row)))
-	if index == CELL_RATE:
-		return Vector2(_rate(base), _rate(row))
-	if index == CELL_TERM:
-		return Vector2(float(_term(base)), float(_term(row)))
-	if index == CELL_MONTHLY:
-		return Vector2(float(LoanLogic.payment(_amount(base), _rate(base), _term(base))),
-			float(LoanLogic.payment(_amount(row), _rate(row), _term(row))))
-	if index == CELL_FIRST:
-		return Vector2(float(_first_due(base)), float(_first_due(row)))
-	return Vector2(float(_total(base)), float(_total(row)))
+	return Vector2(_value(LoanRows.offered(base), index), _value(LoanRows.offered(row), index))
+
+
+func _value(terms: Dictionary, index: int) -> float:
+	var amount: int = int(terms["amount"])
+	var rate: float = float(terms["rate"])
+	match index:
+		CELL_AMOUNT:
+			return float(amount)
+		CELL_RATE:
+			return rate
+		CELL_TERM:
+			return float(terms["term"])
+		CELL_MONTHLY:
+			return float(LoanLogic.payment(amount, rate, int(terms["term"])))
+		CELL_FIRST:
+			return float(terms["first_due"])
+	return float(LoanLogic.repaid(amount, rate))
 
 
 func _value_text(index: int, value: float) -> String:
 	if index == CELL_RATE:
-		return "%d%%" % roundi(value * 100.0)
-	return "%d mo" % roundi(value)
-
-
-func _amount(row: Dictionary) -> int:
-	return int(row.get("offer_amount", row.get("amount", 0)))
-
-
-func _rate(row: Dictionary) -> float:
-	return float(row.get("offer_rate", row.get("rate", 0.0)))
-
-
-func _term(row: Dictionary) -> int:
-	return maxi(1, int(row.get("offer_term", row.get("term", 1))))
-
-
-func _first_due(row: Dictionary) -> int:
-	return int(row.get("offer_first_due", row.get("first_due", LoanLogic.FIRST_DUE_FAIR)))
-
-
-func _total(row: Dictionary) -> int:
-	return roundi(float(_amount(row)) * (1.0 + _rate(row)))
+		return LoanLogic.whole_percent(value)
+	return LoanLogic.months_label(roundi(value))
 
 
 func _cells(index: int) -> Array:

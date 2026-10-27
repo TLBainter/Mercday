@@ -14,6 +14,7 @@ static func run() -> bool:
 	_case_reactions_spends(res)
 	_case_reactions_criticals(res)
 	_case_reactions_obliteration(res)
+	_case_reactions_chain(res)
 	_case_reactions_answers(res)
 	_case_actions(res)
 	_case_actions_singles(res)
@@ -413,6 +414,63 @@ static func _case_reactions_obliteration(res: Dictionary) -> void:
 		not ghost_ok and not ghost.is_dead, "%d line(s)" % ghost_lines.size())
 
 
+#Katana Chain after a kill: the second attack, its misfire and no-shot lines, the EP refund and the range flaw.
+static func _case_reactions_chain(res: Dictionary) -> void:
+	var hit: Array = _chain_setup("Chainer")
+	var hit_ep: int = ExcessPool.available_ep(hit[0])
+	var hit_lines: Array[String] = CombatApplicator.handle_on_kill_perks(hit[0], hit[1], hit[3])
+	TestFixtures.check(res, "Katana Chain attacks a second foe within 2 paces after a kill for 1 EP",
+		TestFixtures.has_line(hit_lines, "Katana Chain against") and ExcessPool.available_ep(hit[0]) == hit_ep - 1
+		and hit[3].last_attacked.get(hit[0]) == hit[2],
+		"EP %d to %d | %s" % [hit_ep, ExcessPool.available_ep(hit[0]), " | ".join(hit_lines)])
+
+	var jam: Array = _chain_setup("Jammer", 2)
+	(jam[0] as MercenaryData).weapon_misfired = true
+	var jam_ep: int = ExcessPool.available_ep(jam[0])
+	var jam_lines: Array[String] = CombatApplicator.handle_on_kill_perks(jam[0], jam[1], jam[3])
+	TestFixtures.check(res, "A jammed Chain shot logs a misfire and keeps the EP spent",
+		TestFixtures.has_line(jam_lines, "misfires!") and ExcessPool.available_ep(jam[0]) == jam_ep - 1,
+		"EP %d to %d | %s" % [jam_ep, ExcessPool.available_ep(jam[0]), " | ".join(jam_lines)])
+
+	var dry: Array = _chain_setup("Dry", 2)
+	(dry[0] as MercenaryData).ammo_loaded = 0
+	var dry_ep: int = ExcessPool.available_ep(dry[0])
+	var dry_lines: Array[String] = CombatApplicator.handle_on_kill_perks(dry[0], dry[1], dry[3])
+	TestFixtures.check(res, "An empty Chain shot logs no shot and refunds the EP",
+		TestFixtures.has_line(dry_lines, "has no shot!") and ExcessPool.available_ep(dry[0]) == dry_ep,
+		"EP %d to %d | %s" % [dry_ep, ExcessPool.available_ep(dry[0]), " | ".join(dry_lines)])
+
+	var near_used: int = _chain_rolls_used(_chain_setup("Inside", 2))
+	var far_used: int = _chain_rolls_used(_chain_setup("Beyond", 1))
+	TestFixtures.check(res, "A Chain shot past the intended range takes the range flaw and rolls fewer dice",
+		far_used < near_used, "%d roll(s) inside the range, %d past it" % [near_used, far_used])
+
+
+#[killer, slain foe, second foe two paces off, state]; intended > 0 makes the katana a loaded ranged weapon.
+static func _chain_setup(killer_name: String, intended: int = 0) -> Array:
+	var killer := TestFixtures.armed(killer_name, "Katana", "Katana|Katana Chain")
+	var slain := TestFixtures.sheet_merc(killer_name + " Slain")
+	var next := TestFixtures.sheet_merc(killer_name + " Next")
+	var foes: Array[MercenaryData] = [slain, next]
+	var state := TestFixtures.crowd(killer, foes, [Vector2i(5, 4), Vector2i(6, 4)], false, true)
+	slain.current_hp = 0
+	slain.is_dead = true
+	if intended > 0:
+		_ranged(killer, intended, 6)
+		_load_ammo(killer, 4, "Arrow")
+	return [killer, slain, next, state]
+
+
+#The forced rolls a Chain shot draws when every die fails.
+static func _chain_rolls_used(setup: Array) -> int:
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.force_rolls(100, 80)
+	CombatApplicator.handle_on_kill_perks(setup[0], setup[1], setup[3])
+	var used: int = 80 - CheckSystem.forced_rolls.size()
+	CheckSystem.forced_rolls.clear()
+	return used
+
+
 #The reactions that answer a shove and the parry that follows a deflection.
 static func _case_reactions_answers(res: Dictionary) -> void:
 	var crosser := TestFixtures.armed("Crosser", "Light Crossbow", "Light Crossbow|Light Crossbow Shove-Shot")
@@ -552,6 +610,32 @@ static func _case_actions_singles(res: Dictionary) -> void:
 	TestFixtures.check(res, "Uppercut is a stateful attack the target can answer with Deflection",
 		bool(deflector.active_states.get("perk_once:Short Sword|Short Sword Deflection", false)),
 		"deflection fired: %s" % str(deflector.active_states.has("perk_once:Short Sword|Short Sword Deflection")))
+
+	var spinner := TestFixtures.armed("Spinner", "Flail", "Flail|Flail Spin")
+	spinner.equipped_weapon.melee_range = 1
+	var spun_deflector := TestFixtures.armed("Spun Deflector", "Short Sword", "Short Sword|Short Sword Deflection")
+	var spun := TestFixtures.sheet_merc("Spun")
+	var spin_foes: Array[MercenaryData] = [spun_deflector, spun]
+	var spin_state := TestFixtures.crowd(spinner, spin_foes, [Vector2i(5, 4), Vector2i(4, 5)], true, true)
+	spun_deflector.current_ep = maxi(spun_deflector.current_ep, 8)
+	PerkActionExecutor.execute_perk_action(spinner, TestFixtures.weapon_row("Flail|Flail Spin"), spun,
+		spin_state, 0)
+	TestFixtures.check(res, "Spin counts each swing as an attack the target can answer with Deflection",
+		spinner.turn_attack_total == 2
+			and bool(spun_deflector.active_states.get("perk_once:Short Sword|Short Sword Deflection", false)),
+		"%d attack(s) counted" % spinner.turn_attack_total)
+
+	var mower := TestFixtures.armed("Mower", "Scythe", "Scythe|Scythe Mow")
+	mower.equipped_weapon.melee_range = 1
+	var mown := TestFixtures.sheet_merc("Mown")
+	var mow_state := TestFixtures.duel(mower, mown)
+	mower.current_ap = 6
+	var reach_before: int = WeaponArmorPerkLibrary.get_effective_melee_range(mower)
+	PerkActionExecutor.execute_perk_action(mower, TestFixtures.weapon_row("Scythe|Scythe Mow"), mown,
+		mow_state, 0)
+	var reach_after: int = WeaponArmorPerkLibrary.get_effective_melee_range(mower)
+	TestFixtures.check(res, "Scythe Mow grants Extend and the scythe reaches 2 paces",
+		reach_before == 1 and reach_after == 2, "%d then %d paces" % [reach_before, reach_after])
 
 
 #The action perks that close the distance and push the target away.
@@ -826,6 +910,20 @@ static func _case_passives_reload(res: Dictionary) -> void:
 			and WeaponArmorPerkLibrary.get_active_weapon_perks(improviser).size() == 1,
 		"%s for %d ReP" % [picked, 2 - improviser.current_rep])
 
+	improviser.active_states.erase("makeshift_perk_active")
+	improviser.current_rep = 2
+	TestFixtures.place(scrap_state, scrapped, Vector2i(6, 4))
+	TestFixtures.attach(scrap_state.battlefield,
+		{"pos": Vector3i(5, 4, 0), "floor": 0, "cell_type": "wall", "height": 4.0})
+	var blind_turn := {}
+	var blind_decision := {"type": "attack", "action_name": "Attack", "target": scrapped, "called_shot": ""}
+	AttackArm.run_attack_arm(improviser, blind_decision, scrap_state, 0, 0, blind_turn)
+	TestFixtures.check(res, "a borrowed makeshift perk ends with an attack that cannot see its target",
+		improviser.current_rep == 1 and bool(blind_turn.get("stop", false))
+			and not improviser.active_states.has("makeshift_perk_active"),
+		"ReP %d, still borrowed: %s" % [improviser.current_rep,
+			str(improviser.active_states.has("makeshift_perk_active"))])
+
 	var blower := TestFixtures.armed("Blower", "Blowgun", "Blowgun|Blowgun Quick Reload")
 	_ranged(blower, 0, 0, 1)
 	var darted := TestFixtures.sheet_merc("Darted")
@@ -874,6 +972,22 @@ static func _case_passives_reach(res: Dictionary) -> void:
 	var flank_lines: Array[String] = BattleStateUpdater.update_auto_states(flanked, flank_state)
 	TestFixtures.check(res, "Saber Flank flanks the creature beside its holder",
 		ConstStates.has_state(flanked, ConstStates.FLANKED), " | ".join(flank_lines))
+
+	var hemmed := TestFixtures.sheet_merc("Hemmed")
+	var west := TestFixtures.sheet_merc("West Flanker")
+	var east := TestFixtures.sheet_merc("East Flanker")
+	var hem_foes: Array[MercenaryData] = [west, east]
+	var hem_state := TestFixtures.crowd(hemmed, hem_foes, [Vector2i(3, 4), Vector2i(5, 4)])
+	hem_state.floors[west] = 1
+	hem_state.floors[east] = 1
+	BattleStateUpdater.update_auto_states(hemmed, hem_state)
+	var upstairs: bool = ConstStates.has_state(hemmed, ConstStates.FLANKED)
+	hem_state.floors[west] = 0
+	hem_state.floors[east] = 0
+	BattleStateUpdater.update_auto_states(hemmed, hem_state)
+	TestFixtures.check(res, "enemies on the floor above do not flank, the same pair beside it does",
+		not upstairs and ConstStates.has_state(hemmed, ConstStates.FLANKED),
+		"upstairs %s, beside %s" % [str(upstairs), str(ConstStates.has_state(hemmed, ConstStates.FLANKED))])
 
 
 #The gates that sit over the perk action, the reaction EP reserve and the perk spends.

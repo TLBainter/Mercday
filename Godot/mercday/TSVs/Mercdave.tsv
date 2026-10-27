@@ -105,7 +105,6 @@ scene_WeightBar	scene_WeightBar	placeholder: scene_WeightBar hint text
 scene_MercSelector	scene_MercSelector	placeholder: scene_MercSelector hint text	
 scene_TypeSelector	scene_TypeSelector	placeholder: scene_TypeSelector hint text	
 scene_MetricToggle	scene_MetricToggle	placeholder: scene_MetricToggle hint text	
-scene_GraphTabs	scene_GraphTabs	placeholder: scene_GraphTabs hint text	
 scene_LineChart	scene_LineChart	placeholder: scene_LineChart hint text	
 scene_AdsTab	scene_AdsTab	placeholder: scene_AdsTab hint text	
 scene_CampaignCard	scene_CampaignCard	placeholder: scene_CampaignCard hint text	

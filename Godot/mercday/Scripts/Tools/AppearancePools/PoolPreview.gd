@@ -120,9 +120,9 @@ func picked(kind: String) -> String:
 
 
 func pool() -> ResolvedPool:
-	var ancestry: String = picked("ancestry")
+	var ancestry: String = picked(ANCESTRY)
 	var body_size: int = int(_sizes.get(ancestry, AppearancePoolsData.DEFAULT_SIZE))
-	var out: ResolvedPool = AppearanceRules.resolve_names(ancestry, picked("bloodline"), picked("tradition"), "", "",
+	var out: ResolvedPool = AppearanceRules.resolve_names(ancestry, picked(BLOODLINE), picked("tradition"), "", "",
 		body_size)
 	out.strict = _strict.button_pressed
 	return out

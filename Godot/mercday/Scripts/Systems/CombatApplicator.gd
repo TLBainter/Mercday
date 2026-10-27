@@ -1,15 +1,8 @@
 class_name CombatApplicator
 
-const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
-
-#Whether the last apply_damage marked hit points only through a damage type's min 1 floor.
-static var last_min_1_only: bool = false
-
 static func get_enemies_within(merc: MercenaryData, paces: int, state: BattleState) -> Array[MercenaryData]:
 	var result: Array[MercenaryData] = []
 	for enemy: MercenaryData in state.get_enemies(merc):
-		if not BattleState._is_alive(enemy):
-			continue
 		if state.battlefield == null or state.distance_to(merc, enemy) <= paces:
 			result.append(enemy)
 	return result
@@ -58,9 +51,10 @@ static func apply_damage(
 		state: BattleState,
 		extra_enhancements: int = 0,
 		force_direct: bool = false,
-		defense_flaws: int = 0) -> Array[String]:
+		defense_flaws: int = 0,
+		hit_out: Dictionary = {}) -> Array[String]:
 	var lines: Array[String] = []
-	last_min_1_only = false
+	hit_out["min_1_only"] = false
 	if defender == null:
 		push_error("apply_damage: defender is null (attacker=%s damage=%d type=%s)" % [
 			attacker.merc_name if attacker != null else "null", damage, damage_type])
@@ -76,9 +70,8 @@ static func apply_damage(
 		res = _resolve_defence(attacker, defender, damage, damage_type, state, extra_enhancements, lines,
 			defense_flaws)
 	if res.is_empty():
-		last_min_1_only = false
 		return lines
-	#Nested damage resolves its own defence, so this hit's flag is held here and written back at the end.
+	#Whether hit points were marked only through the damage type's min 1 floor.
 	var floor_only: bool = bool(res.get("min_1_only", false))
 	var def_name: String = res["def_name"]
 	var final_dmg := _apply_hp_and_states(attacker, defender, damage_type, state, res, lines)
@@ -86,12 +79,10 @@ static func apply_damage(
 		def_name, bool(res["free_def"]), lines)
 	state.record_damage_dealt(attacker, defender, final_dmg)
 	LifepathTally.record_damage_taken(defender, final_dmg, damage_type)
-	if attacker != null and attacker != defender and state != null \
-			and int(state._merc_team_index.get(attacker, -1)) \
-			!= int(state._merc_team_index.get(defender, -2)):
+	if attacker != null and attacker != defender and state != null and state.are_opponents(attacker, defender):
 		LifepathTally.record_damage_dealt_total(attacker, final_dmg)
 	_apply_element_effects(attacker, defender, damage_type, state, final_dmg, def_name, lines)
-	last_min_1_only = floor_only
+	hit_out["min_1_only"] = floor_only
 	return lines
 
 
@@ -232,6 +223,9 @@ static func _check_pain_and_dying(attacker: MercenaryData, defender: MercenaryDa
 
 	if state.no_death_removal and (final_dmg >= 1 or defender.current_hp <= 0) \
 			and ExcessPool.hp_total(defender) <= 1:
+		#A War bout knockout counts as a kill for the hitter.
+		if not defender.off_field and attacker != null and state.are_opponents(attacker, defender):
+			LifepathTally.record_kill(attacker)
 		BattleStateUpdater.remove_without_death(defender, state, lines)
 	elif final_dmg >= 1 and was_dying:
 		BattleStateUpdater.kill(defender, attacker, state, lines, "  %s is dead!" % def_name,
@@ -271,10 +265,8 @@ static func _try_obliterate(attacker: MercenaryData, defender: MercenaryData, st
 			break
 	if found == null:
 		return false
-	var cost := state_ep_cost(attacker, 1, "reaction")
-	if cost < 0 or ExcessPool.available_ep(attacker) < cost:
+	if try_pay_ep(attacker, 1, "reaction").is_empty():
 		return false
-	ExcessPool.pay_ep(attacker, cost)
 	BattleStateUpdater.kill(defender, attacker, state, lines,
 		"  %s obliterates %s!" % [BattleState.colored_name(attacker, state), def_name],
 		"OBLITERATION: %s destroys %s (no death test)" % [attacker.merc_name, defender.merc_name])
@@ -396,8 +388,7 @@ static func apply_hit(attacker: MercenaryData, defender: MercenaryData, atk: Dic
 		damage_type: String, state: BattleState, extra_enhancements: int = 0) -> Array[String]:
 	var hp_before: int = ExcessPool.hp_total(defender)
 	var lines := apply_damage(attacker, defender, damage, damage_type, state, extra_enhancements, false,
-		WeaponArmorPerkLibrary.defense_flaws_against(attacker, defender))
-	atk["min_1_only"] = last_min_1_only
+		WeaponArmorPerkLibrary.defense_flaws_against(attacker, defender), atk)
 	_tally_damage(attacker, defender, atk, hp_before)
 	lines.append_array(apply_item_inflicts(attacker, defender, atk, hp_before, state))
 	return lines
@@ -424,10 +415,9 @@ static func reaction_attack(reactor: MercenaryData, target: MercenaryData, state
 	var lines: Array[String] = []
 	if reactor == null or target == null or not BattleState._is_alive(target):
 		return lines
-	var react_ep := state_ep_cost(reactor, 1, "reaction")
-	if react_ep < 0 or ExcessPool.available_ep(reactor) < react_ep:
+	var react_paid := try_pay_ep(reactor, 1, "reaction")
+	if react_paid.is_empty():
 		return lines
-	var react_paid := ExcessPool.pay_ep(reactor, react_ep)
 	state.last_attacked[reactor] = target
 	if reactor.equipped_weapon != null and reactor.equipped_weapon.is_ranged:
 		state.record_ranged_targeted(target)
@@ -610,8 +600,7 @@ static func handle_on_kill_perks(
 		#destroy_body is resolved by _try_obliterate before the target ever reaches Dying.
 		if kill_effect != "attack_new_target":
 			continue
-		var kill_ep := state_ep_cost(attacker, 1, "reaction")
-		if kill_ep < 0 or ExcessPool.available_ep(attacker) < kill_ep:
+		if payable_ep_cost(attacker, 1, "reaction") < 0:
 			continue
 		var nearby := get_enemies_within(attacker, 2, state)
 		nearby.erase(defender)
@@ -623,19 +612,8 @@ static func handle_on_kill_perks(
 			break
 		if new_target == null:
 			continue
-		ExcessPool.pay_ep(attacker, kill_ep)
-		var was_in_reaction: bool = bool(attacker.active_states.get("in_reaction", false))
-		attacker.active_states["in_reaction"] = true
-		var atk := AttackSystem.execute_attack(attacker, 0, 0, new_target, false, state)
-		note_attack(attacker, new_target)
-		lines.append("  %s spends 1 EP (Chain) to attack %s!" % [BattleState.colored_name(attacker, state), BattleState.colored_name(new_target, state)])
-		if atk.get("damage", 0) > 0:
-			lines.append_array(apply_hit(attacker, new_target, atk, atk["damage"], atk["damage_type"], state))
-		else:
-			lines.append("  %s misses %s." % [BattleState.colored_name(attacker, state), BattleState.colored_name(new_target, state)])
-			lines.append_array(WeaponReactiveSystem.after_attack_resolved(attacker, new_target, atk, state))
-		if not was_in_reaction:
-			attacker.active_states.erase("in_reaction")
+		lines.append_array(reaction_attack(attacker, new_target, state, 0, 0,
+			WeaponArmorPerkLibrary.perk_display_name(perk)))
 
 	return lines
 
@@ -661,13 +639,27 @@ static func handle_on_pain_perks(
 					BattleState.colored_name(defender, state), amt, timing])
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_actions(attacker):
 		if perk.effect_dsl.begins_with("reactive_action:on_pain:repeat_pain_response"):
-			var pain_ep := state_ep_cost(attacker, 1, "reaction")
-			if pain_ep >= 0 and ExcessPool.available_ep(attacker) >= pain_ep:
-				ExcessPool.pay_ep(attacker, pain_ep)
+			if not try_pay_ep(attacker, 1, "reaction").is_empty():
 				lines.append("  %s spends 1 EP - Pain repeats!" % BattleState.colored_name(attacker, state))
 				lines.append_array(apply_pain_limit_checks(defender, 1, BattleState.colored_name(defender, state)))
 			break
 	return lines
+
+
+#EP a spend costs when the merc can pay it; -1 when a state blocks the spend or the merc is short.
+static func payable_ep_cost(merc: MercenaryData, base: int, purpose: String) -> int:
+	var cost := state_ep_cost(merc, base, purpose)
+	if cost < 0 or ExcessPool.available_ep(merc) < cost:
+		return -1
+	return cost
+
+
+#Pays a spend's EP when it is payable; the pay_ep split, or empty when it is not.
+static func try_pay_ep(merc: MercenaryData, base: int, purpose: String) -> Dictionary:
+	var cost := payable_ep_cost(merc, base, purpose)
+	if cost < 0:
+		return {}
+	return ExcessPool.pay_ep(merc, cost)
 
 
 #EP a spend costs after the state multipliers; blocked is returned when a state blocks the spend.
@@ -707,7 +699,7 @@ static func remove_on_damage(defender: MercenaryData, damage_type: String, state
 	return lines
 
 
-#Artillery Suppress: the shell suppresses everyone near the target. Build C sets suppress_pending.
+#Artillery Suppress: the shell suppresses everyone near the target. AttackArm sets suppress_pending.
 static func resolve_suppress(merc: MercenaryData, target: MercenaryData, damage_type: String,
 		state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
@@ -721,7 +713,7 @@ static func resolve_suppress(merc: MercenaryData, target: MercenaryData, damage_
 	nearby.append_array(state.get_allies(merc))
 	var caught: Array[MercenaryData] = []
 	for other: MercenaryData in nearby:
-		if other == merc or not BattleState._is_alive(other) or other.off_field:
+		if other == merc:
 			continue
 		if state.get_floor(other) != state.get_floor(target) or state.distance_to(other, target) > 5:
 			continue

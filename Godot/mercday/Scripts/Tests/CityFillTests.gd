@@ -36,11 +36,6 @@ static func run_cases(res: Dictionary, maps: Array[Dictionary]) -> void:
 	_case_spawn_battle(res)
 
 
-#The city map of tier generated from seed_base; _tries is ignored and stays only for callers that pass it.
-static func city_map(tier: String, seed_base: int, _tries: int = 1) -> BattlefieldArea:
-	return TestFixtures.city_gen(tier, seed_base, CityGenTests.ROW)
-
-
 static func _note(bad: Array[String], hits: int, text: String) -> int:
 	if hits < PER_MAP:
 		bad.append(text)
@@ -281,8 +276,8 @@ static func _case_doors(res: Dictionary, maps: Array[Dictionary]) -> void:
 		var doors: Array = access.get("doors", [])
 		var protected: Dictionary = access.get("protected", {})
 		var reach0: PackedByteArray = access.get("reach0", PackedByteArray())
-		var flood_a: PackedByteArray = CityAccess.flood(map, map.spawn_center_a, true)
-		var flood_b: PackedByteArray = CityAccess.flood(map, map.spawn_center_b, true)
+		var flood_a: PackedByteArray = CityGrid.flood(map, map.spawn_center_a, true)
+		var flood_b: PackedByteArray = CityGrid.flood(map, map.spawn_center_b, true)
 		var want: Dictionary = {}
 		for rec: Dictionary in map.buildings:
 			var id: int = int(rec.get("id", -1))
@@ -334,7 +329,7 @@ static func _door_check(map: BattlefieldArea, e: Dictionary, s: int, protected: 
 	var side: String = String(rec.get("front", ""))
 	if kind == "back":
 		side = BuildingLayouts.opposite(side)
-	var raw: Vector2i = Vector2i(door.x, door.y) - CityAccess._inward(side)
+	var raw: Vector2i = Vector2i(door.x, door.y) - BuildingLayouts.inward_step(side)
 	if not bool(e.get("yard", false)):
 		if outside != raw:
 			return _note(bad, hits, "s%d building %d %s door exit %d,%d is not step %d,%d"
@@ -541,7 +536,7 @@ static func _legal_check(map: BattlefieldArea, obs: Dictionary, s: int, bad: Arr
 		if not anchor and String(held.get("cell_type", "")) != "reserved":
 			return _note(bad, hits, "s%d object %s cell %d,%d holds no reserved entry"
 				% [s, data.obstacle_name, c.x, c.y])
-		if blocking and CityAccess.narrow_gap(map, c):
+		if blocking and CityGates.narrow_gap(map, c):
 			return _note(bad, hits, "s%d object %s blocks the narrow gap at %d,%d"
 				% [s, data.obstacle_name, c.x, c.y])
 	return hits
@@ -846,7 +841,7 @@ static func _case_spawn_battle(res: Dictionary) -> void:
 	for i: int in range(BATTLE_MAPS):
 		if picked.size() >= BATTLE_USE:
 			break
-		var map: BattlefieldArea = city_map("Medium", BATTLE_SEED + i)
+		var map: BattlefieldArea = TestFixtures.city_gen("Medium", BATTLE_SEED + i, CityGenTests.ROW)
 		if CitySpawns.window_posts(map, 0).is_empty():
 			continue
 		picked.append(map)
@@ -861,7 +856,7 @@ static func _case_spawn_battle(res: Dictionary) -> void:
 			TestFixtures.city_melee("B3"), TestFixtures.city_melee("B4")]
 		var st: BattleState = BattleState.create(team_a, team_b, map2)
 		var rosters: Array = [team_a, team_b]
-		var taken: Dictionary = {}
+		foot.append_array(GenFixtures.shared_cells(st))
 		for t: int in range(2):
 			var zone: Dictionary = CitySpawns.outdoor_zone(map2, t)
 			var posts: Dictionary = {}
@@ -873,9 +868,6 @@ static func _case_spawn_battle(res: Dictionary) -> void:
 				var pos: Vector2i = st.get_position(merc)
 				var fl: int = st.get_floor(merc)
 				var key := Vector3i(pos.x, pos.y, fl)
-				if taken.has(key):
-					foot.append("%s shares cell %d,%d floor %d" % [merc.merc_name, pos.x, pos.y, fl])
-				taken[key] = true
 				var ranged: bool = WeaponEvaluator.is_ranged_focused(merc)
 				if posts.has(key) and ranged:
 					on_post += 1

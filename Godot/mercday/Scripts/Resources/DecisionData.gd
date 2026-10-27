@@ -3,8 +3,10 @@ class_name DecisionData extends Resource
 @export var facets: Array[DecisionFacet] = []
 @export var threshold: float = 0.5
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
-	return float(_run(merc, ctx, null)["score"])
+#True when no required facet vetoes and the score meets the threshold.
+func passes(merc: MercenaryData, ctx: Dictionary) -> bool:
+	var run := _run(merc, ctx, null)
+	return bool(run["passed"]) and float(run["score"]) >= threshold
 
 
 func evaluate_verbose(merc: MercenaryData, ctx: Dictionary) -> Dictionary:

@@ -1,7 +1,7 @@
 @tool
 class_name PixelKitWalls extends RefCounted
 
-#Great wall and palisade part builders (ME:586-613, MC:917-918). Never registered in PixelKitBuilder; no kit files.
+#Great wall and palisade part builders. Never registered in PixelKitBuilder; no kit files.
 #Callers are WallMesh and BakePalisades. The brazier flame is dropped; its fire row comes from BakeWalls.
 
 const IDS: PackedStringArray = ["gw_brazier", "gw_butt", "gw_door", "gw_grate", "gw_merlon", "gw_seg", "gw_tower",
@@ -19,7 +19,6 @@ const FOOT: Dictionary = {
 	"pal_gate_z": Vector2(0.8, 4), "pal_gate_zR": Vector2(0.8, 4),
 }
 
-static var _atlas: PixelAtlas = null
 static var _cache: Dictionary = {}
 
 
@@ -61,10 +60,8 @@ static func emit_box(b: PixelMeshBuilder, centre: Vector3, size: Vector3, tex: S
 
 
 static func new_builder() -> PixelMeshBuilder:
-	if _atlas == null:
-		_atlas = PixelAtlas.load_default()
 	var b: PixelMeshBuilder = PixelMeshBuilder.new()
-	b.begin(_atlas)
+	b.begin(PixelAtlas.shared())
 	return b
 
 

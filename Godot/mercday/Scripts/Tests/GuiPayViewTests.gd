@@ -57,10 +57,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	BenefitsManager.reset()
 	SubscriptionManager.max_out()
 	GuiFrameStack.clear()
@@ -173,16 +170,13 @@ static func _numbers(page: PayrollTab, field: String) -> Array[int]:
 	return out
 
 
-static func _falls(list: Array[int]) -> bool:
-	for i: int in list.size() - 1:
-		if list[i] < list[i + 1]:
-			return false
-	return true
-
-
-static func _rises(list: Array[int]) -> bool:
-	for i: int in list.size() - 1:
-		if list[i] > list[i + 1]:
+#True when no neighbour pair steps against the order; names compare the way the page sorts them.
+static func _ordered(values: Array, descending: bool) -> bool:
+	var sense: int = -1 if descending else 1
+	for i: int in values.size() - 1:
+		var order: int = (String(values[i]).naturalnocasecmp_to(values[i + 1]) if values[i] is String
+			else signi(int(values[i]) - int(values[i + 1])))
+		if order * sense > 0:
 			return false
 	return true
 
@@ -192,20 +186,6 @@ static func _names(page: PayrollTab) -> Array[String]:
 	for i: int in page.row_count():
 		out.append(page.row_text(i, "name"))
 	return out
-
-
-static func _a_to_z(names: Array[String]) -> bool:
-	for i: int in names.size() - 1:
-		if names[i].naturalnocasecmp_to(names[i + 1]) > 0:
-			return false
-	return true
-
-
-static func _z_to_a(names: Array[String]) -> bool:
-	for i: int in names.size() - 1:
-		if names[i].naturalnocasecmp_to(names[i + 1]) < 0:
-			return false
-	return true
 
 
 #The frame the hover card is placed inside: the page when it has a size, the viewport otherwise.
@@ -226,9 +206,9 @@ static func _case_stats(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the page titles the merc list",
 		page.head.caption_label.text == PayrollTab.TITLE_TEXT, page.head.caption_label.text)
 	TestFixtures.check(res, "the payroll tile carries the monthly wage bill",
-		page.stat_text("payroll") == str(BenefitsManager.payroll_total())
+		page.stat_text("payroll") == str(GameState.month_expenses())
 			and page.payroll_tile.label == PayrollTab.PAYROLL_LABEL,
-		"tile '%s' total %d" % [page.stat_text("payroll"), BenefitsManager.payroll_total()])
+		"tile '%s' total %d" % [page.stat_text("payroll"), GameState.month_expenses()])
 	TestFixtures.check(res, "the wage bill reads in the spend colour",
 		page.stat_color("payroll") == GuiColors.RED, str(page.stat_color("payroll")))
 	TestFixtures.check(res, "the payday tile counts the days to the next wages",
@@ -269,7 +249,7 @@ static func _case_stats(res: Dictionary, host: Node) -> void:
 	var uid: int = _paid_uid()
 	var _after: int = BenefitsManager.apply_salary(uid, BenefitsManager.salary_of(uid) + 500)
 	TestFixtures.check(res, "a wage written through the manager redraws the bill",
-		page.stat_text("payroll") == str(BenefitsManager.payroll_total())
+		page.stat_text("payroll") == str(GameState.month_expenses())
 			and page.stat_text("payroll") != before,
 		"bill '%s' was '%s'" % [page.stat_text("payroll"), before])
 	TestFixtures.check(res, "an unknown tile key reads empty",
@@ -291,36 +271,36 @@ static func _case_sort(res: Dictionary, host: Node) -> void:
 			and page.row_count() == GameState.roster.size(),
 		"key %s down %s rows %d" % [page.sort_key(), page.descending(), page.row_count()])
 	TestFixtures.check(res, "the wage rows run down the list",
-		_falls(_numbers(page, "salary")), str(_numbers(page, "salary")))
+		_ordered(_numbers(page, "salary"), true), str(_numbers(page, "salary")))
 	page.set_descending(false)
 	TestFixtures.check(res, "the direction toggle turns the wages around",
-		not page.descending() and _rises(_numbers(page, "salary")),
+		not page.descending() and _ordered(_numbers(page, "salary"), false),
 		str(_numbers(page, "salary")))
 	page.set_descending(true)
 	page.set_sort("guild")
 	TestFixtures.check(res, "the guild opinion row sorts on the opinion",
 		page.sort_key() == "guild" and page.sort_button.selected == 1
-			and _falls(_numbers(page, "guild")),
+			and _ordered(_numbers(page, "guild"), true),
 		"key %s pick %d %s" % [page.sort_key(), page.sort_button.selected,
 			str(_numbers(page, "guild"))])
 	page.set_descending(false)
 	TestFixtures.check(res, "the ascending opinion runs the other way",
-		_rises(_numbers(page, "guild")), str(_numbers(page, "guild")))
+		_ordered(_numbers(page, "guild"), false), str(_numbers(page, "guild")))
 	page.set_descending(true)
 	page.set_sort("level")
 	TestFixtures.check(res, "the level row sorts on the level",
-		page.sort_key() == "level" and _falls(_numbers(page, "level")),
+		page.sort_key() == "level" and _ordered(_numbers(page, "level"), true),
 		str(_numbers(page, "level")))
 	page.set_descending(false)
 	TestFixtures.check(res, "the ascending level runs the other way",
-		_rises(_numbers(page, "level")), str(_numbers(page, "level")))
+		_ordered(_numbers(page, "level"), false), str(_numbers(page, "level")))
 	page.set_descending(true)
 	page.set_sort("name")
 	TestFixtures.check(res, "the name row reads A to Z with the toggle down",
-		page.sort_key() == "name" and _a_to_z(_names(page)), str(_names(page)))
+		page.sort_key() == "name" and _ordered(_names(page), false), str(_names(page)))
 	page.set_descending(false)
 	TestFixtures.check(res, "the toggle turns the names around",
-		_z_to_a(_names(page)), str(_names(page)))
+		_ordered(_names(page), true), str(_names(page)))
 	page.set_descending(true)
 	page.set_sort("nope")
 	TestFixtures.check(res, "an unknown sort key is refused",
@@ -494,6 +474,16 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a fired merc reads off the page even with that row shown",
 		gone and fired_at < 0 and _strip_color(page, uid_c) == Color(0.0, 0.0, 0.0, 0.0),
 		"gone %s at %d" % [gone, fired_at])
+	await _gone_rows(res, host)
+	TestFixtures.check(res, "an index off the list reads empty and cream",
+		page.row_text(99, "name") == "" and page.row_color(99, "salary") == GuiColors.CREAM
+			and page.row_uid(-1) == 0,
+		"'%s'" % page.row_text(99, "name"))
+	await _close(page, host)
+
+
+#A fired row and a dead row built on their own: the band text and the gone colour.
+static func _gone_rows(res: Dictionary, host: Node) -> void:
 	var fired_row: PayrollItem = ROW_SCENE.instantiate() as PayrollItem
 	host.add_child(fired_row)
 	await host.get_tree().process_frame
@@ -520,11 +510,6 @@ static func _case_rows(res: Dictionary, host: Node) -> void:
 			str(dead_row.strip.get_theme_color("font_color"))])
 	dead_row.queue_free()
 	await host.get_tree().process_frame
-	TestFixtures.check(res, "an index off the list reads empty and cream",
-		page.row_text(99, "name") == "" and page.row_color(99, "salary") == GuiColors.CREAM
-			and page.row_uid(-1) == 0,
-		"'%s'" % page.row_text(99, "name"))
-	await _close(page, host)
 
 
 #A press on a row opens the wage box on that merc; the hover card gets out of the way first.
@@ -572,7 +557,7 @@ static func _case_press(res: Dictionary, host: Node) -> void:
 			and BenefitsManager.salary_of(uid) == opening + 100,
 		"row '%s' wage %d" % [page.row_text(at, "salary"), BenefitsManager.salary_of(uid)])
 	TestFixtures.check(res, "the wage bill follows the change",
-		page.stat_text("payroll") == str(BenefitsManager.payroll_total()),
+		page.stat_text("payroll") == str(GameState.month_expenses()),
 		page.stat_text("payroll"))
 	await _close(page, host)
 
@@ -649,7 +634,7 @@ static func _case_tooltip(res: Dictionary, host: Node) -> void:
 		is_equal_approx(tip.position.x, 100.0 + 200.0 + PayrollTooltip.GAP)
 			and is_equal_approx(tip.position.y, 60.0),
 		"at %s frame %s" % [tip.position, frame])
-	TestFixtures.check(res, "the card is never narrower than the prototype card",
+	TestFixtures.check(res, "the card is never narrower than PayrollTooltip.WIDTH",
 		tip.size.x >= PayrollTooltip.WIDTH, str(tip.size))
 	var edge: float = frame.x - 200.0
 	tip.show_for(uid, Rect2(edge, 60.0, 100.0, PayrollItem.ROW_HEIGHT))
@@ -904,6 +889,16 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 	var step: PayrollStepper = STEP_SCENE.instantiate() as PayrollStepper
 	host.add_child(step)
 	await host.get_tree().process_frame
+	await _stepper_bounds(res, host, step)
+	_stepper_looks(res, step)
+	await _stepper_lock(res, host, step)
+	_stepper_hold_ramp(res)
+	step.queue_free()
+	await host.get_tree().process_frame
+
+
+#The bounds, the stride, the rejected flash and a ceiling moved under the value.
+static func _stepper_bounds(res: Dictionary, host: Node, step: PayrollStepper) -> void:
 	step.min_value = 0
 	step.max_value = 10
 	step.step = 1
@@ -950,6 +945,10 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 	step.max_value = 10
 	TestFixtures.check(res, "a ceiling set under the value pulls the value down at once",
 		step.value == 10, str(step.value))
+
+
+#What each look shows, where it reads the value and how wide the compact row runs.
+static func _stepper_looks(res: Dictionary, step: PayrollStepper) -> void:
 	TestFixtures.check(res, "the tall look shows the display and sizes to its own content",
 		not step.compact and step.display.visible and not step.compact_row.visible
 			and step.custom_minimum_size == step.display.get_combined_minimum_size(),
@@ -975,6 +974,10 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the compact row width is the sum of its three parts",
 		is_equal_approx(step.compact_row.get_combined_minimum_size().x, expect_total),
 		"%.1f vs %.1f" % [step.compact_row.get_combined_minimum_size().x, expect_total])
+
+
+#The locked look in both sizes, then the unlock that hands the hover back to the buttons.
+static func _stepper_lock(res: Dictionary, host: Node, step: PayrollStepper) -> void:
 	step.compact = false
 	step.size = Vector2(320.0, PayrollStepper.DISPLAY_HEIGHT)
 	var held: int = step.value
@@ -1030,6 +1033,10 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 			and step.minus_button.mouse_filter == Control.MOUSE_FILTER_STOP,
 		"plus %s filter %d" % [str(_hover_at(step, step.plus_button)),
 			step.plus_button.mouse_filter])
+
+
+#The hold ramp: the delay, the rise and the ceiling of the repeat rate.
+static func _stepper_hold_ramp(res: Dictionary) -> void:
 	TestFixtures.check(res, "a held button waits out the delay before it repeats",
 		is_equal_approx(PayrollLogic.hold_rate(0.2), 0.0)
 			and is_equal_approx(PayrollLogic.hold_rate(PayrollLogic.HOLD_DELAY_SECONDS),
@@ -1043,8 +1050,6 @@ static func _case_stepper(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the repeat stops rising at its ceiling",
 		is_equal_approx(PayrollLogic.hold_rate(3.0), PayrollLogic.HOLD_RATE_MAX),
 		str(PayrollLogic.hold_rate(3.0)))
-	step.queue_free()
-	await host.get_tree().process_frame
 
 
 #Firing from the page: the wage box, the fire confirm over it and what the list does after.
@@ -1080,8 +1085,8 @@ static func _case_fire(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "confirming the fire marks the merc and drops the opinion",
 		fires.size() == 1 and int(fires[0]) == uid and BenefitsManager.is_fired(uid)
-			and GuiPayrollTests._left_opinion(uid) == want and not dialog.visible,
-		"fires %s opinion %d wanted %d" % [str(fires), GuiPayrollTests._left_opinion(uid), want])
+			and GuiFixtures.left_opinion(uid) == want and not dialog.visible,
+		"fires %s opinion %d wanted %d" % [str(fires), GuiFixtures.left_opinion(uid), want])
 	TestFixtures.check(res, "the fired merc leaves the default list",
 		_index_of(page, uid) < 0, "at %d" % _index_of(page, uid))
 	page.set_status_shown(GuiTypes.MercStatus.FIRED, true)
@@ -1091,7 +1096,7 @@ static func _case_fire(res: Dictionary, host: Node) -> void:
 			and GameState.removed_by_uid(uid) != null,
 		"at %d removed %d" % [at, GameState.removed_count()])
 	TestFixtures.check(res, "the wage bill no longer pays the fired merc",
-		page.stat_text("payroll") == str(BenefitsManager.payroll_total()),
+		page.stat_text("payroll") == str(GameState.month_expenses()),
 		page.stat_text("payroll"))
 	page.press_row(at)
 	TestFixtures.check(res, "a fired merc has no row to press, so the page opens nothing",
@@ -1225,13 +1230,6 @@ static func _vacation_steppers(box: VacationDialog) -> Array[PayrollStepper]:
 		box.gap_step]
 
 
-static func _esc() -> InputEventKey:
-	var k := InputEventKey.new()
-	k.keycode = KEY_ESCAPE
-	k.pressed = true
-	return k
-
-
 #The two full frame dialogs: top_level after fit, push on open and answer Esc only while they
 #are the top frame; a frame pushed above them absorbs the key instead.
 static func _case_modal_escape(res: Dictionary, host: Node) -> void:
@@ -1255,12 +1253,12 @@ static func _check_escape(res: Dictionary, host: Node, dialog: GuiModal, blocker
 		dialog.top_level and GuiFrameStack.top() == dialog,
 		"top_level %s top %s" % [dialog.top_level, str(GuiFrameStack.top())])
 	GuiFrameStack.push(blocker)
-	host.get_viewport().push_input(_esc())
+	host.get_viewport().push_input(TestFixtures.key_event(KEY_ESCAPE))
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a frame above the %s keeps Esc from closing it" % label,
 		dialog.is_open(), "open %s" % dialog.is_open())
 	GuiFrameStack.remove(blocker)
-	host.get_viewport().push_input(_esc())
+	host.get_viewport().push_input(TestFixtures.key_event(KEY_ESCAPE))
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the %s closes alone on Esc once it is the top frame" % label,
 		not dialog.is_open() and GuiFrameStack.top() != dialog,

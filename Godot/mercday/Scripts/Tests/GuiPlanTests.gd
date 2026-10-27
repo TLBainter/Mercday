@@ -2,47 +2,30 @@ class_name GuiPlanTests
 extends RefCounted
 
 #The subscription model: the upgrade table, the derived entitlement keys, the money and day
-#helpers on GameState, the coached level-up modes and the shared pulse clock. No scene is built
-#here; every case drives the autoloads straight.
+#helpers on GameState, the coached level-up modes and the shared pulse clock. The cases drive the
+#autoloads straight; only the fit case builds a scene, the Subscription viewer.
 
 const VIEWER: PackedScene = preload("res://Scenes/GUI/Subscription/SubscriptionViewer.tscn")
 #Every key entitlements() must carry, each in its exact spelling.
-const EXPECTED_KEYS: Array[String] = ["plan", "metrics", "contract_metrics", "merc_metrics",
-	"guild_opinion", "client_opinion", "peer", "fastmetrics", "pip", "lvSupport", "lvDefensive",
-	"lvOffensive", "lvExisting", "lvNewSkills", "lvUniversal", "lvAncestral", "lvTradition",
-	"lvSpell", "oddJobs", "bazaar", "bazaarRarity", "bazaarSpeed", "opsPermits", "teleport",
-	"representation", "counsel", "counselPct", "whoKnows", "promotions", "hiringDiscrim",
-	"discrim", "background", "criminal", "education", "skilltest", "aptitude", "brawn",
-	"readiness", "personality", "seats", "contracts", "adDirect", "adRadio", "adSponsor",
-	"jobPostings", "maxPromoDays", "adBoost", "guildPromo", "gpMinDifficulty", "gpMaxDifficulty",
-	"gpContractType", "perMerc", "maxMercs", "maxContracts", "ancestry", "bloodline", "age",
-	"heritage", "perks", "drawbacks", "skills", "lifepath", "criminality", "contractMetrics",
-	"mercMetrics", "guildOpinion", "clientOpinion", "relationships", "physical", "cognition",
-	"vigor", "dexterity", "wile", "tools", "knowledges", "surveyRefresh", "predictive",
-	"veryFast"]
+const EXPECTED_KEYS: Array[String] = ["plan", "metrics", "fastmetrics", "pip", "lvSupport",
+	"lvDefensive", "lvOffensive", "lvExisting", "lvNewSkills", "lvUniversal", "lvAncestral",
+	"lvTradition", "lvSpell", "oddJobs", "bazaar", "bazaarRarity", "bazaarSpeed", "opsPermits",
+	"teleport", "representation", "counsel", "counselPct", "whoKnows", "promotions",
+	"hiringDiscrim", "discrim", "background", "seats", "contracts", "adDirect", "adRadio",
+	"adSponsor", "jobPostings", "maxPromoDays", "adBoost", "guildPromo", "gpMinDifficulty",
+	"gpMaxDifficulty", "gpContractType", "perMerc", "maxMercs", "maxContracts", "ancestry",
+	"bloodline", "age", "heritage", "perks", "drawbacks", "skills", "lifepath", "criminality",
+	"contractMetrics", "mercMetrics", "guildOpinion", "clientOpinion", "relationships",
+	"physical", "cognition", "vigor", "dexterity", "wile", "tools", "knowledges", "surveyRefresh",
+	"predictive", "veryFast"]
 #Keys the plan alone decides, so a paid plan that bought no upgrade still reads them.
 const PLAN_DERIVED_KEYS: Array[String] = ["plan", "metrics", "physical", "veryFast", "perMerc",
 	"maxMercs", "maxContracts"]
-#The prototype keys an upgrade tier buys; every one of them is closed until Enterprise buys it.
-const PROTO_UPGRADE_KEYS: Array[String] = ["ancestry", "bloodline", "age", "heritage", "perks",
+#The keys an upgrade tier buys; every one of them is closed until Enterprise buys it.
+const UPGRADE_KEYS: Array[String] = ["ancestry", "bloodline", "age", "heritage", "perks",
 	"drawbacks", "skills", "lifepath", "criminality", "contractMetrics", "mercMetrics",
 	"guildOpinion", "clientOpinion", "relationships", "cognition", "vigor", "dexterity", "wile",
 	"tools", "knowledges", "predictive"]
-#The prototype spelling of a key wave 1 already carries; both must always read the same.
-const ALIAS_KEYS: Dictionary = {
-	"contractMetrics": "contract_metrics",
-	"mercMetrics": "merc_metrics",
-	"guildOpinion": "guild_opinion",
-	"clientOpinion": "client_opinion",
-	"relationships": "peer",
-	"criminality": "criminal",
-	"tools": "skilltest",
-	"knowledges": "education",
-	"cognition": "aptitude",
-	"vigor": "brawn",
-	"dexterity": "readiness",
-	"wile": "personality",
-}
 
 
 static func run(host: Node) -> bool:
@@ -56,7 +39,6 @@ static func run(host: Node) -> bool:
 	await _case_set_tier(res, host)
 	await _case_derived_keys(res, host)
 	await _case_overrides(res, host)
-	await _case_pair_spellings(res, host)
 	await _case_costs(res, host)
 	await _case_caps(res, host)
 	await _case_money(res, host)
@@ -67,7 +49,7 @@ static func run(host: Node) -> bool:
 	await _case_promo_keys(res, host)
 	await _case_promo_costs(res, host)
 	await _case_promo_to_hiring(res, host)
-	await _case_proto_keys(res, host)
+	await _case_upgrade_keys(res, host)
 	await _case_fit(res, host)
 	SubscriptionManager.max_out()
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
@@ -76,13 +58,10 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 
 
-#Case 1: the ported table holds together, prices add up and categories answer for their members.
+#The upgrade table holds together, prices add up and categories answer for their members.
 static func _case_table(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var bad: Array[String] = []
@@ -142,7 +121,7 @@ static func _case_table(res: Dictionary, host: Node) -> void:
 			UpgradeDefs.bill_category("criminal"), UpgradeDefs.bill_category("education")])
 
 
-#Case 2: a requirement adds the tiers of every upgrade it names.
+#A requirement adds the tiers of every upgrade it names.
 static func _case_requirements(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an upgrade with no requirement is always buyable",
@@ -168,7 +147,7 @@ static func _case_requirements(res: Dictionary, host: Node) -> void:
 		"pip %s" % str(UpgradeDefs.dependants_of("pip")))
 
 
-#Case 3: the state max_out() leaves: Enterprise with every upgrade at its top tier, and the entitlements it grants.
+#The state max_out() leaves: Enterprise with every upgrade at its top tier, and the entitlements it grants.
 static func _case_default_state(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.max_out()
@@ -182,8 +161,8 @@ static func _case_default_state(res: Dictionary, host: Node) -> void:
 		TestFixtures.detail(bad, UpgradeDefs.ORDER.size(), "upgrades"))
 	var ent: Dictionary = SubscriptionManager.entitlements()
 	TestFixtures.check(res, "the default still pays for the five metrics keys",
-		bool(ent["metrics"]) and bool(ent["contract_metrics"]) and int(ent["merc_metrics"]) == 3
-			and bool(ent["guild_opinion"]) and bool(ent["client_opinion"])
+		bool(ent["metrics"]) and bool(ent["contractMetrics"]) and int(ent["mercMetrics"]) == 3
+			and bool(ent["guildOpinion"]) and bool(ent["clientOpinion"])
 			and SubscriptionManager.merc_slots() == 3,
 		"metrics %s, slots %d" % [ent["metrics"], SubscriptionManager.merc_slots()])
 	var missing: Array[String] = []
@@ -199,7 +178,7 @@ static func _case_default_state(res: Dictionary, host: Node) -> void:
 		"plan %s as %s" % [ent["plan"], SubscriptionManager.plan_name()])
 
 
-#Case 4: dropping the plan drops every upgrade with it.
+#Dropping the plan drops every upgrade with it.
 static func _case_downgrade(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.max_out()
@@ -229,7 +208,7 @@ static func _case_downgrade(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 
 
-#Case 5: what set_tier refuses.
+#What set_tier refuses.
 static func _case_set_tier(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
@@ -260,7 +239,7 @@ static func _case_set_tier(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 
 
-#Case 6: every derived key against a hand written state.
+#Every derived key against a hand written state.
 static func _case_derived_keys(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE,
@@ -294,15 +273,15 @@ static func _case_derived_keys(res: Dictionary, host: Node) -> void:
 			ent["whoKnows"]])
 	TestFixtures.check(res, "the insight keys split their tiers from their flags",
 		int(ent["discrim"]) == 3 and not bool(ent["hiringDiscrim"]) and int(ent["background"]) == 5
-			and bool(ent["criminal"]) and bool(ent["education"]) and bool(ent["skilltest"])
-			and bool(ent["aptitude"]) and not bool(ent["brawn"]) and bool(ent["readiness"])
-			and not bool(ent["personality"]),
-		"discrim %d, hiring %s, brawn %s" % [ent["discrim"], ent["hiringDiscrim"], ent["brawn"]])
+			and bool(ent["criminality"]) and bool(ent["knowledges"]) and bool(ent["tools"])
+			and bool(ent["cognition"]) and not bool(ent["vigor"]) and bool(ent["dexterity"])
+			and not bool(ent["wile"]),
+		"discrim %d, hiring %s, vigor %s" % [ent["discrim"], ent["hiringDiscrim"], ent["vigor"]])
 	TestFixtures.check(res, "the metrics keys read their own tiers",
-		bool(ent["metrics"]) and bool(ent["contract_metrics"]) and int(ent["merc_metrics"]) == 2
-			and bool(ent["guild_opinion"]) and not bool(ent["client_opinion"])
-			and bool(ent["peer"]) and int(ent["fastmetrics"]) == 3,
-		"merc metrics %d, client %s" % [ent["merc_metrics"], ent["client_opinion"]])
+		bool(ent["metrics"]) and bool(ent["contractMetrics"]) and int(ent["mercMetrics"]) == 2
+			and bool(ent["guildOpinion"]) and not bool(ent["clientOpinion"])
+			and bool(ent["relationships"]) and int(ent["fastmetrics"]) == 3,
+		"merc metrics %d, client %s" % [ent["mercMetrics"], ent["clientOpinion"]])
 	TestFixtures.check(res, "the caps and the advertising keys read their own tiers",
 		int(ent["seats"]) == 2 and int(ent["contracts"]) == 3 and not bool(ent["promotions"])
 			and not bool(ent["jobPostings"]) and int(ent["maxPromoDays"]) == 0
@@ -322,11 +301,11 @@ static func _case_derived_keys(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 
 
-#Case 7: the override layer sits on top of the derived keys until a reset.
+#The override layer sits on top of the derived keys until a reset.
 static func _case_overrides(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.max_out()
-	SubscriptionManager.set_entitlements({"bazaar": false, "bazaarRarity": 1, "merc_metrics": 1})
+	SubscriptionManager.set_entitlements({"bazaar": false, "bazaarRarity": 1, "mercMetrics": 1})
 	var ent: Dictionary = SubscriptionManager.entitlements()
 	TestFixtures.check(res, "an override wins over the derived key",
 		not bool(ent["bazaar"]) and int(ent["bazaarRarity"]) == 1
@@ -345,35 +324,7 @@ static func _case_overrides(res: Dictionary, host: Node) -> void:
 		"read only %s" % SubscriptionManager.entitlements().is_read_only())
 
 
-#Case 7b: an override through one spelling of a metrics pair reads back under the other, so a
-#screen that knows only the prototype spelling and one that knows only the wave 1 spelling agree.
-static func _case_pair_spellings(res: Dictionary, host: Node) -> void:
-	await host.get_tree().process_frame
-	SubscriptionManager.max_out()
-	SubscriptionManager.set_entitlements({"mercMetrics": 1})
-	var camel: Dictionary = SubscriptionManager.entitlements()
-	TestFixtures.check(res, "a camel override reads back under the wave 1 spelling",
-		int(camel["merc_metrics"]) == 1 and int(camel["mercMetrics"]) == 1
-			and SubscriptionManager.merc_slots() == 1,
-		"merc_metrics %s, mercMetrics %s" % [str(camel["merc_metrics"]),
-			str(camel["mercMetrics"])])
-	SubscriptionManager.max_out()
-	SubscriptionManager.set_entitlements({"guild_opinion": false})
-	var snake: Dictionary = SubscriptionManager.entitlements()
-	TestFixtures.check(res, "a wave 1 override reads back under the prototype spelling",
-		not bool(snake["guildOpinion"]) and not bool(snake["guild_opinion"]),
-		"guildOpinion %s, guild_opinion %s" % [str(snake["guildOpinion"]),
-			str(snake["guild_opinion"])])
-	SubscriptionManager.set_entitlements({"contract_metrics": false, "contractMetrics": true})
-	var both: Dictionary = SubscriptionManager.entitlements()
-	TestFixtures.check(res, "a pair handed both spellings keeps the value each one was given",
-		not bool(both["contract_metrics"]) and bool(both["contractMetrics"]),
-		"contract_metrics %s, contractMetrics %s" % [str(both["contract_metrics"]),
-			str(both["contractMetrics"])])
-	SubscriptionManager.max_out()
-
-
-#Case 8: the monthly bill.
+#The monthly bill.
 static func _case_costs(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var mercs: int = GameState.mercs.size()
@@ -396,7 +347,7 @@ static func _case_costs(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 
 
-#Case 9: the roster and board caps per plan.
+#The roster and board caps per plan.
 static func _case_caps(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.FREE, {})
@@ -419,7 +370,7 @@ static func _case_caps(res: Dictionary, host: Node) -> void:
 			SubscriptionManager.max_contracts()])
 
 
-#Case 10: the bank helpers and the day the campaign stands on.
+#The bank helpers and the day the campaign stands on.
 static func _case_money(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var held: int = GameState.bank_notes
@@ -449,7 +400,7 @@ static func _case_money(res: Dictionary, host: Node) -> void:
 		"got %s" % str(seen))
 
 
-#Case 11: the coached level-up modes, their gates and the engine field they mirror onto.
+#The coached level-up modes, their gates and the engine field they mirror onto.
 static func _case_pip(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.max_out()
@@ -493,7 +444,7 @@ static func _case_pip(res: Dictionary, host: Node) -> void:
 	GameState.set_level_mode(uid, "Auto")
 
 
-#Case 12: the mode table itself and the art it names.
+#The mode table itself and the art it names.
 static func _case_pip_defs(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the table holds the fourteen modes in three groups",
@@ -532,7 +483,7 @@ static func _case_pip_defs(res: Dictionary, host: Node) -> void:
 		"combat %s" % PipDefs.group_color(PipDefs.GROUP_COMBAT).to_html(false))
 
 
-#Case 13: the one pulse clock every glow reads.
+#The one pulse clock every glow reads.
 static func _case_pulse(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the pulse rises over the first fourteen percent of the cycle",
@@ -570,7 +521,7 @@ static func _case_pulse(res: Dictionary, host: Node) -> void:
 	PulseClock.reset()
 
 
-#Case 14: the Promotions branch of the upgrade table.
+#The Promotions branch of the upgrade table.
 static func _case_promo_table(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var counts: Dictionary = {"promotions": 1, "promomethods": 3, "longpromos": 5, "marketing": 6,
@@ -642,7 +593,7 @@ static func _case_promo_table(res: Dictionary, host: Node) -> void:
 		"promotions %s" % str(UpgradeDefs.dependants_of("promotions")))
 
 
-#Case 15: the promotions entitlement keys, tier by tier and plan by plan.
+#The promotions entitlement keys, tier by tier and plan by plan.
 static func _case_promo_keys(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
@@ -721,7 +672,7 @@ static func _case_promo_keys(res: Dictionary, host: Node) -> void:
 		"days %d, boost %d" % [full["maxPromoDays"], full["adBoost"]])
 
 
-#Case 16: the monthly bill for the promotions branch.
+#The monthly bill for the promotions branch.
 static func _case_promo_costs(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE,
@@ -738,7 +689,7 @@ static func _case_promo_costs(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.max_out()
 
 
-#Case 17: the hand off from Promotions to Hiring and the money the HUD flies.
+#The hand off from Promotions to Hiring and the money the HUD flies.
 static func _case_promo_to_hiring(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var seen: Array[int] = []
@@ -772,8 +723,8 @@ static func _case_promo_to_hiring(res: Dictionary, host: Node) -> void:
 		"flown %s, bank %d of %d" % [str(flown), GameState.bank_notes, held])
 
 
-#Case 18: the prototype key spellings the wave 2 screens read, and the ladders behind them.
-static func _case_proto_keys(res: Dictionary, host: Node) -> void:
+#The upgrade keys each plan holds shut, the tier ladders that open them and the plan caps.
+static func _case_upgrade_keys(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
 	var bare: Dictionary = SubscriptionManager.entitlements()
@@ -781,7 +732,7 @@ static func _case_proto_keys(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "bare Enterprise opens no new upgrade key",
 		leaks.is_empty() and bool(bare["physical"]) and bool(bare["veryFast"])
 			and int(bare["perMerc"]) == 15,
-		TestFixtures.detail(leaks, PROTO_UPGRADE_KEYS.size(), "keys"))
+		TestFixtures.detail(leaks, UPGRADE_KEYS.size(), "keys"))
 	var ladder: Array[String] = _ladder_steps("discrim", ["ancestry", "bloodline", "age"])
 	TestFixtures.check(res, "the discrimination tiers open ancestry, bloodline and age in order",
 		ladder.is_empty(), TestFixtures.detail(ladder, 12, "steps"))
@@ -808,7 +759,7 @@ static func _case_proto_keys(res: Dictionary, host: Node) -> void:
 		pro_leaks.is_empty() and bool(pro["physical"]) and bool(pro["veryFast"])
 			and int(pro["perMerc"]) == 5 and int(pro["maxMercs"]) == 8
 			and int(pro["maxContracts"]) == 8,
-		TestFixtures.detail(pro_leaks, PROTO_UPGRADE_KEYS.size(), "keys"))
+		TestFixtures.detail(pro_leaks, UPGRADE_KEYS.size(), "keys"))
 	SubscriptionManager.set_state(SubscriptionManager.Plan.FREE, {})
 	var free: Dictionary = SubscriptionManager.entitlements()
 	TestFixtures.check(res, "Free pays for no mercs and holds the five slot caps",
@@ -816,23 +767,13 @@ static func _case_proto_keys(res: Dictionary, host: Node) -> void:
 			and int(free["maxMercs"]) == 5 and int(free["maxContracts"]) == 5,
 		"perMerc %d, mercs %d, contracts %d" % [int(free["perMerc"]), int(free["maxMercs"]),
 			int(free["maxContracts"])])
-	var splits: Array[String] = []
-	SubscriptionManager.max_out()
-	var full: Dictionary = SubscriptionManager.entitlements()
-	for state: Dictionary in [full, bare, pro]:
-		for key: Variant in ALIAS_KEYS:
-			var old_key: String = String(ALIAS_KEYS[key])
-			if state[key] != state[old_key]:
-				splits.append("%s vs %s" % [key, old_key])
-	TestFixtures.check(res, "every prototype alias reads its wave 1 spelling", splits.is_empty(),
-		TestFixtures.detail(splits, ALIAS_KEYS.size() * 3, "aliases"))
 	SubscriptionManager.max_out()
 
 
-#The new upgrade keys that are open, which on any state below a bought tier must be none.
+#The upgrade keys that are open, which on any state below a bought tier must be none.
 static func _upgrade_leaks(ent: Dictionary) -> Array[String]:
 	var leaks: Array[String] = []
-	for key: String in PROTO_UPGRADE_KEYS:
+	for key: String in UPGRADE_KEYS:
 		if _is_open(ent[key]):
 			leaks.append(key)
 	if String(ent["surveyRefresh"]) != "none":

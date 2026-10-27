@@ -11,10 +11,7 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 	if event == null or run == null:
 		return out
 	if run.living_team().is_empty():
-		var no_team: Array[String] = ["no living mercs"]
-		out["notes"] = no_team
-		run.emit("EVENT SKIPPED: %s (no living mercs)" % event.event_name)
-		return out
+		return EventRunner.skip_no_team(out, run, event)
 	var crew_list: Array[MercenaryData] = crew(event, run)
 	if crew_list.is_empty():
 		var no_crew: Array[String] = ["no enemies"]
@@ -69,7 +66,7 @@ static func crew(event: EventData, run: ContractRun) -> Array[MercenaryData]:
 static func target_pool(run: ContractRun) -> Array[MercenaryData]:
 	var out: Array[MercenaryData] = []
 	for merc: MercenaryData in run.living_team():
-		if ConstStates.is_immune(merc, ConstStates.SURPRISED):
+		if StateEffects.is_immune(merc, ConstStates.SURPRISED):
 			continue
 		out.append(merc)
 	return out
@@ -108,16 +105,22 @@ static func party_delta(run: ContractRun, event: EventData, merc: MercenaryData)
 	return float(info["delta"])
 
 
+#Runs check with the merc's event delta applied, then reverts the delta; returns what check returns.
+static func _with_delta(run: ContractRun, event: EventData, merc: MercenaryData, check: Callable) -> Variant:
+	var delta: float = party_delta(run, event, merc)
+	OverallSuccess.apply_delta(merc, delta)
+	var out: Variant = check.call()
+	OverallSuccess.revert_event_delta({merc: delta})
+	return out
+
+
 #Ordering proxy only: the target's mean Break Free successes, with its delta, less both kidnappers' mean holds.
 static func break_free_odds(target: MercenaryData, pair: Array[MercenaryData], run: ContractRun = null,
 		event: EventData = null) -> float:
 	if target == null:
 		return 0.0
 	var check_def: Dictionary = SpecialActionSystem.break_free_def()
-	var delta: float = party_delta(run, event, target)
-	OverallSuccess.apply_delta(target, delta)
-	var odds: float = CheckSystem.expected_successes(target, check_def)
-	OverallSuccess.revert_event_delta({target: delta})
+	var odds: float = _with_delta(run, event, target, CheckSystem.expected_successes.bind(target, check_def))
 	for member: MercenaryData in pair:
 		if member == null:
 			continue
@@ -131,12 +134,10 @@ static func notice_interrupt(run: ContractRun, pair: Array[MercenaryData], lines
 	if run == null or pair.is_empty():
 		return null
 	for merc: MercenaryData in run.living_team():
-		if not ConstStates.is_immune(merc, ConstStates.SURPRISED):
+		if not StateEffects.is_immune(merc, ConstStates.SURPRISED):
 			continue
-		var delta: float = party_delta(run, event, merc)
-		OverallSuccess.apply_delta(merc, delta)
-		var watch: Dictionary = CheckSystem.make_check(merc, CheckSystem.notice_def())
-		OverallSuccess.revert_event_delta({merc: delta})
+		var watch: Dictionary = _with_delta(run, event, merc,
+			CheckSystem.make_check.bind(merc, CheckSystem.notice_def()))
 		var worst: Dictionary = {}
 		var worst_name: String = ""
 		for member: MercenaryData in pair:
@@ -162,15 +163,12 @@ static func break_free_roll(target: MercenaryData, pair: Array[MercenaryData], l
 		run: ContractRun = null, event: EventData = null) -> bool:
 	if target == null:
 		return true
-	if ConstStates.is_immune(target, ConstStates.GRAPPLED):
+	if StateEffects.is_immune(target, ConstStates.GRAPPLED):
 		lines.append("KIDNAP BREAK FREE: %s cannot be held (immune to Grappled) -> breaks free"
 			% target.merc_name)
 		return true
 	var check_def: Dictionary = SpecialActionSystem.break_free_def()
-	var delta: float = party_delta(run, event, target)
-	OverallSuccess.apply_delta(target, delta)
-	var result: Dictionary = CheckSystem.make_check(target, check_def)
-	OverallSuccess.revert_event_delta({target: delta})
+	var result: Dictionary = _with_delta(run, event, target, CheckSystem.make_check.bind(target, check_def))
 	var combined: int = 0
 	var held_crit: bool = false
 	for member: MercenaryData in pair:
@@ -192,7 +190,7 @@ static func to_battle(event: EventData, run: ContractRun, crew_list: Array[Merce
 		base_opts: Dictionary = {}) -> Dictionary:
 	var surprised: Array[MercenaryData] = []
 	for merc: MercenaryData in run.living_team():
-		if not ConstStates.is_immune(merc, ConstStates.SURPRISED):
+		if not StateEffects.is_immune(merc, ConstStates.SURPRISED):
 			surprised.append(merc)
 	var adjacent: Dictionary = {}
 	if target != null:

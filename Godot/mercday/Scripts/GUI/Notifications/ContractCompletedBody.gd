@@ -17,14 +17,11 @@ var _row: NotificationData = null
 
 
 func _ready() -> void:
-	_reward = get_node_or_null(reward_label_path) as Label
-	_glyph = get_node_or_null(note_glyph_path) as TextureRect
+	_reward = get_node(reward_label_path) as Label
+	_glyph = get_node(note_glyph_path) as TextureRect
 	#A STOP tile inside the row would drop its hover and replay it on the way back.
-	var note_box: Control = get_node_or_null(note_box_path) as Control
-	if note_box != null:
-		note_box.mouse_filter = MOUSE_FILTER_IGNORE
-	if _glyph != null:
-		_glyph.texture = CrewGlyphs.note(NOTE_COLOR)
+	(get_node(note_box_path) as Control).mouse_filter = MOUSE_FILTER_IGNORE
+	_glyph.texture = CrewGlyphs.note(NOTE_COLOR)
 	_build_stars()
 	_refresh()
 
@@ -67,5 +64,4 @@ func _build_stars() -> void:
 func _refresh() -> void:
 	if _stars != null:
 		_stars.value = difficulty()
-	if _reward != null:
-		_reward.text = reward_text()
+	_reward.text = reward_text()

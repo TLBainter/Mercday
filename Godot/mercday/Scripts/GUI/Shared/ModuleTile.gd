@@ -181,6 +181,7 @@ func _build_stats() -> void:
 		var value: Label = _value_label()
 		value.add_theme_color_override(&"font_color", STAT_COLORS[i])
 		(panel.get_child(0) as HBoxContainer).add_child(value)
+		GuiNodes.ignore_mouse(panel)
 		_stat_values.append(value)
 
 
@@ -211,17 +212,14 @@ func _build_side() -> void:
 func _stat_panel(row_name: String) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.name = row_name
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override(&"panel", STYLE_STAT)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.name = "Row"
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override(&"separation", 4)
 	panel.add_child(row)
 	var key_label: Label = Label.new()
 	key_label.name = "Key"
 	key_label.text = row_name
-	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GuiStyle.paint(key_label, FONT_LABEL, STAT_LABEL_SIZE, LABEL_COLOR)
 	key_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(key_label)
@@ -232,7 +230,6 @@ func _stat_panel(row_name: String) -> PanelContainer:
 func _value_label() -> Label:
 	var value: Label = Label.new()
 	value.name = "Value"
-	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	value.add_theme_font_override(&"font", FONT_VALUE)
 	value.add_theme_font_size_override(&"font_size", STAT_VALUE_SIZE)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

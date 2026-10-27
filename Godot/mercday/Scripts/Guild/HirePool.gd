@@ -67,24 +67,12 @@ static func level_for(centre: float, rng: RandomNumberGenerator) -> int:
 	return clampi(roundi(level), 1, GenConstants.LEVEL_CAP)
 
 
-#Per open contract the merc's solo odds against each available merc's: below 0, equal 3, above 5, meaned over
-#the available mercs (the applicant's own odds stars with none); fit is the half-star mean over the contracts, 0 with none.
-static func fit(merc: MercenaryData, contracts: Array[ContractData], available: Array[MercenaryData] = []) -> float:
-	if contracts.is_empty() or merc == null:
-		return 0.0
-	var others: Array[MercenaryData] = []
-	for m: MercenaryData in available:
-		if m != null and m.merc_uid != merc.merc_uid:
-			others.append(m)
-	return fit_against(merc, standing(contracts, others))
-
-
 #One row per open contract: the model prepared on the available mercs and each one's solo odds in it.
-#Built once per pool pass; every candidate is then priced against it by fit_against.
-static func standing(contracts: Array[ContractData], available: Array[MercenaryData]) -> Array[Dictionary]:
+#Built once per pool pass, or for one contract with a seed_key; every candidate is then priced against it by fit_against.
+static func standing(contracts: Array[ContractData], available: Array[MercenaryData], seed_key: int = 0) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for c: ContractData in contracts:
-		var model: OddsModel = OddsEstimator.prepare(c, available)
+		var model: OddsModel = OddsEstimator.prepare(c, available, seed_key)
 		var others: Array[int] = []
 		var solo: Array[int] = [0]
 		for m: MercenaryData in available:
@@ -137,7 +125,7 @@ static func solo_model(contract: ContractData, merc: MercenaryData) -> OddsModel
 		return model
 	var team: Array[MercenaryData] = [merc]
 	Rng.push(model.rng)
-	OddsEstimator._fill(model, contract, team)
+	OddsEstimator.fill(model, contract, team)
 	Rng.pop()
 	return model
 
@@ -146,6 +134,17 @@ static func pair_seed(contract: ContractData, merc: MercenaryData) -> int:
 	var uid: int = merc.merc_uid if merc != null else 0
 	var cid: int = contract.get_instance_id() if contract != null else 0
 	return hash([uid, cid])
+
+
+#The seed for a single-contract standing: equal for one contract and one free roster within a session.
+static func standing_seed(contract: ContractData, available: Array[MercenaryData]) -> int:
+	var uids: Array[int] = []
+	for m: MercenaryData in available:
+		if m != null:
+			uids.append(m.merc_uid)
+	uids.sort()
+	var h: int = hash([contract.get_instance_id() if contract != null else 0, uids])
+	return h if h != 0 else 1
 
 
 static func is_refresh_day(date: Dictionary) -> bool:
@@ -158,7 +157,3 @@ static func hire_charge(salary: int, days_to_payday: int, month_days: int) -> in
 	if month_days <= 0:
 		return salary
 	return mini(salary, ceili(float(salary) * days_to_payday / month_days))
-
-
-static func job_quality(opinion: float, match_pct: float) -> float:
-	return GenQuality.promo_lift(opinion, match_pct)

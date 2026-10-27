@@ -15,7 +15,7 @@ class_name SfxConfig extends Resource
 @export var equip: SoundLibrary
 @export var unequip: SoundLibrary
 @export var hover: SoundLibrary
-#The hover of a disabled control; null keeps disabled controls silent until the designer supplies files.
+#The hover of a disabled control; null keeps disabled controls silent until a file is set.
 @export var hover_disabled: SoundLibrary = null
 #A press on a disabled control; null falls back to the reject cue.
 @export var click_disabled: SoundLibrary = null

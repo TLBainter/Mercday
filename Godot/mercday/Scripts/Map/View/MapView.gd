@@ -6,9 +6,7 @@ signal hovered(kind: int, id: int)
 signal clicked(kind: int, id: int)
 
 const CLICK_SLOP: float = 4.0
-const KIT_KEY: Key = KEY_F7
-const QUALITY_KEY: Key = KEY_F8
-const QUALITY_SHOW_SECS: float = 2.0
+const NO_BAKE_WARNING: String = "MapView: no baked terrain at " + MapData.TERRAIN_INDEX + "; the map stays hidden"
 #LOW's band px per render px.
 const LOW_SHRINK: int = 2
 
@@ -27,16 +25,17 @@ var _press_at: Vector2 = Vector2.ZERO
 #kind, id and 1 when the cursor is over the map image (0 is off the map).
 var _hover: Vector3i = Vector3i.ZERO
 var _mouse_in: bool = false
-#Debug foliage kit readout, built on the first KIT_KEY press.
-var _kit_label: Label = null
-var _kit_readout: MapKitReadout = null
+#F7/F8 debug readouts, built on the first key press after the map readies.
+var _debug: MapDebugReadout = null
 #Label overlay; while it holds a hovered or pinned record the map hover follows that record.
 var _labels: MapLabels = null
-#Debug map quality readout, built on the first QUALITY_KEY press.
-var _quality_label: Label = null
-var _quality_timer: Timer = null
 #Band px per render px; MapPicker divides by it.
 var render_scale: Vector2 = Vector2(LOW_SHRINK, LOW_SHRINK)
+#Night driver, fire frame clock and fire cards; game branch only.
+var _day: MapDayNight = null
+var _anim: MapAnimClock = null
+var _sprites: MapInstanceLayer = null
+var _vehicle_hit: Callable = Callable()
 
 
 #The saved scene shares the editor world so the map shows in the 3D tab; the game gets a private world.
@@ -52,7 +51,7 @@ func _ready() -> void:
 		_editor_preview()
 		return
 	if not MapData.has_bake():
-		push_warning("MapView: no baked terrain at " + MapData.TERRAIN_INDEX + "; the map stays hidden")
+		push_warning(NO_BAKE_WARNING)
 		_container.visible = false
 		_gate.set_locked(true)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -74,13 +73,32 @@ func _ready() -> void:
 	get_window().size_changed.connect(_requality)
 	GuiFrameStack.add_changed_hook(_on_frames_changed)
 	_on_frames_changed()
+	_sprites = get_node("Container/Viewport/Sprites") as MapInstanceLayer
+	_anim = MapAnimClock.new()
+	_day = MapDayNight.new()
+	add_child(_anim)
+	add_child(_day)
+	_sprites.setup_fires()
+	_camera.view_rect_changed.connect(_sprites.set_window)
+	_sprites.set_window(_camera.view_rect_img())
+	_day.bind(_anim, _sprites)
+	if GameState.clock != null:
+		_day.bind_clock(GameState.clock)
+	else:
+		_day.refresh(CampaignClock.now(), true)
+	MapUniforms.set_glow_level(GameSettings.map_glow_level)
+	if not GameSettings.map_glow_changed.is_connected(MapUniforms.set_glow_level):
+		GameSettings.map_glow_changed.connect(MapUniforms.set_glow_level)
+	var rig: MapVehicleRig = MapVehicleRig.new()
+	add_child(rig)
+	rig.setup(self, _camera, _anim, _sprites)
 
 
 #The editor tab shows the start pose only: no gate statics, dirty hook, frame hooks, picker or input.
 func _editor_preview() -> void:
 	set_process(false)
 	if not MapData.has_bake():
-		push_warning("MapView: no baked terrain at " + MapData.TERRAIN_INDEX + "; the map stays hidden")
+		push_warning(NO_BAKE_WARNING)
 	_camera.set_gate(_gate)
 	for layer: MapLayer in _layers:
 		layer.set_gate(_gate)
@@ -91,6 +109,8 @@ func _exit_tree() -> void:
 		return
 	GuiFrameStack.remove_changed_hook(_on_frames_changed)
 	MapGroupState.set_dirty_hook(Callable())
+	if _day != null:
+		_day.unbind_clock()
 
 
 #Runs after the highlight and lift eases; stops once no ease writes group state.
@@ -116,6 +136,11 @@ func gate() -> MapRenderGate:
 
 func picker() -> MapPicker:
 	return _picker
+
+
+#The vehicle rig's hit_pose; a linked vehicle under the cursor takes the hover and the click.
+func set_vehicle_hit(f: Callable) -> void:
+	_vehicle_hit = f
 
 
 func highlight() -> MapHighlight:
@@ -146,7 +171,7 @@ func apply_quality(q: int) -> void:
 	_container.position = Vector2.ZERO
 	_container.size = Vector2(_vp.size)
 	_container.scale = MapRenderScale.container_scale(band, _vp.size)
-	var even: bool = MapRenderScale.is_integer_ratio(MapRenderScale.ratio(ws, f))
+	var even: bool = MapRenderScale.is_integer_ratio(ws / f)
 	_container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if even else CanvasItem.TEXTURE_FILTER_LINEAR
 	render_scale = band / Vector2(_vp.size)
 	_gate.mark_dirty()
@@ -156,7 +181,7 @@ func _requality() -> void:
 	apply_quality(GameSettings.map_quality)
 
 
-#MainMenuToggle calls it (ESC now, MenuToggleButton in stage 9); the menu locks input, the gate follows frames only.
+#MainMenuToggle calls it when the main menu shows or hides; the menu locks input, the gate follows frames only.
 func set_menu_open(v: bool) -> void:
 	_menu_open = v
 	if MapData.has_bake():
@@ -187,6 +212,8 @@ func set_locked(v: bool) -> void:
 
 func _on_frames_changed() -> void:
 	_refresh_lock()
+	if _day != null:
+		_day.refresh(CampaignClock.now())
 
 
 func _refresh_lock() -> void:
@@ -235,8 +262,8 @@ func _hover_at(band_px: Vector2) -> void:
 	var rec: int = _labels.hovered_record() if _labels != null else -1
 	var hit: Vector3i = _pick_record(rec) if rec >= 0 else _pick(band_px)
 	_set_hover(hit.x, hit.y, hit.z != 0)
-	if _kit_label != null and _kit_label.visible:
-		_show_kit(_picker.band_to_img(band_px))
+	if _debug != null:
+		_debug.hover(band_px)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -245,62 +272,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if key.keycode == KIT_KEY:
-		_toggle_kit()
-	elif key.keycode == QUALITY_KEY:
-		_cycle_quality()
-	else:
-		return
-	get_viewport().set_input_as_handled()
-
-
-func _toggle_kit() -> void:
-	if _kit_label == null:
-		_kit_readout = MapKitReadout.new()
-		_kit_label = _debug_label(8.0)
-	_kit_label.visible = not _kit_label.visible
-	if _kit_label.visible:
-		_show_kit(_picker.band_to_img(get_local_mouse_position()))
-
-
-func _cycle_quality() -> void:
-	GameSettings.set_map_quality((GameSettings.map_quality + 1) % GameSettings.QUALITY_NAMES.size())
-	if _quality_label == null:
-		_quality_label = _debug_label(28.0)
-		_quality_timer = Timer.new()
-		_quality_timer.one_shot = true
-		_quality_timer.wait_time = QUALITY_SHOW_SECS
-		_quality_timer.timeout.connect(_quality_label.hide)
-		add_child(_quality_timer)
-	_quality_label.text = "map quality " + GameSettings.QUALITY_NAMES[GameSettings.map_quality]
-	_quality_label.show()
-	_quality_timer.start()
-
-
-func _debug_label(y: float) -> Label:
-	var label: Label = Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.position = Vector2(8.0, y)
-	label.add_theme_font_size_override("font_size", 12)
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.0, 0.0, 0.0, 0.75)
-	bg.set_content_margin_all(4.0)
-	label.add_theme_stylebox_override("normal", bg)
-	label.visible = false
-	add_child(label)
-	return label
-
-
-func _show_kit(img: Vector2) -> void:
-	var hit: Dictionary = _kit_readout.nearest(img)
-	if hit.is_empty():
-		_kit_label.text = "no foliage within %d px" % int(MapKitReadout.MAX_DIST)
-		return
-	var px: Vector2 = hit["px"]
-	_kit_label.text = "kit %s  px %d,%d  dist %.1f" % [hit["model"], int(px.x), int(px.y), float(hit["dist"])]
+	if _debug == null:
+		_debug = MapDebugReadout.new(self, _picker)
+	if _debug.press(key.keycode):
+		get_viewport().set_input_as_handled()
 
 
 func _pick(band_px: Vector2) -> Vector3i:
+	if _vehicle_hit.is_valid():
+		var id: int = int((_vehicle_hit.call(band_px) as Dictionary).get("id", -1))
+		if id >= 0:
+			return Vector3i(MapGroupState.Kind.VEHICLE, mini(id + 1, 255), 1)
 	return _vec_of(_picker.pick(band_px))
 
 

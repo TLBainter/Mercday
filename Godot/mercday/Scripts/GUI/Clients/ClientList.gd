@@ -32,12 +32,9 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(float(COLUMN_WIDTH), 0.0)
 	sort_button.options = ClientRegistry.sort_labels()
 	sort_button.selected = 0
-	if not sort_button.sort_changed.is_connected(_on_query):
-		sort_button.sort_changed.connect(_on_query)
-	if not dir_toggle.direction_changed.is_connected(_on_dir):
-		dir_toggle.direction_changed.connect(_on_dir)
-	if not filter.changed.is_connected(_on_filter):
-		filter.changed.connect(_on_filter)
+	sort_button.sort_changed.connect(query_changed.emit.unbind(1))
+	dir_toggle.direction_changed.connect(query_changed.emit.unbind(1))
+	filter.changed.connect(query_changed.emit)
 	empty_panel.visible = false
 
 
@@ -128,15 +125,3 @@ func _draw() -> void:
 	draw_rect(Rect2(0.0, 0.0, size.x, LIP_PX), LIP_COLOR)
 	var inner: Rect2 = Rect2(Vector2.ZERO, size).grow_individual(-OUTLINE_PX, -LIP_PX, -OUTLINE_PX, -OUTLINE_PX)
 	BevelButton.paint_edges(self, inner, BEVEL_HI, BEVEL_LO, BEVEL_PX)
-
-
-func _on_query(_index: int) -> void:
-	query_changed.emit()
-
-
-func _on_dir(_down: bool) -> void:
-	query_changed.emit()
-
-
-func _on_filter() -> void:
-	query_changed.emit()

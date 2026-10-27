@@ -3,7 +3,7 @@ class_name GenQuality
 
 
 static func score(km: int, hours: float, satisfaction: int, matched: int) -> float:
-	var q: float = GenConstants.QUALITY_W_NEAR * (1.0 - float(km) / GenConstants.QUALITY_KM_SPAN) \
+	var q: float = GenConstants.QUALITY_W_NEAR * maxf(0.0, 1.0 - float(km) / GenConstants.QUALITY_KM_SPAN) \
 			+ GenConstants.QUALITY_W_SHORT * (1.0 - hours / GenConstants.QUALITY_HOURS_SPAN) \
 			+ GenConstants.QUALITY_W_GENEROUS * float(satisfaction) / 100.0 \
 			+ GenConstants.QUALITY_W_MATCH * minf(1.0, float(matched) / GenConstants.QUALITY_MATCH_FULL)

@@ -10,13 +10,14 @@ const SPAWN_FIELDS := 5
 
 static func run() -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	PathCost.water_cost = 2
-	PathCost.sunk_depth = 0
+	MoverRouting.water_cost = 2
+	MoverRouting.sunk_depth = 0
 	var fields := TestFixtures.seeded_caverns(SEEDS)
 	_case_generation(res, fields)
 	_case_pool_terrain(res, fields)
 	_case_clearance(res)
 	_case_crawl_pricing(res)
+	_case_passable_drop(res)
 	_case_water_pricing(res)
 	_case_sunk_pathing(res)
 	_case_enter_water(res)
@@ -31,8 +32,8 @@ static func run() -> bool:
 	_case_pool_los(res)
 	_case_spawns(res, fields)
 	_case_routing(res)
-	PathCost.water_cost = 2
-	PathCost.sunk_depth = 0
+	MoverRouting.water_cost = 2
+	MoverRouting.sunk_depth = 0
 	randomize()
 	return TestFixtures.summarize(res, "CAVERN")
 
@@ -47,21 +48,14 @@ static func _corridor() -> BattlefieldArea:
 
 #An open 5x3 room on a 7x5 map whose middle row is a pool three paces deep, floor at -3.
 static func _pool_field() -> BattlefieldArea:
-	var ceilings: Dictionary = {}
-	for y: int in range(1, 4):
-		for x: int in range(1, 6):
-			ceilings[Vector2i(x, y)] = 3.0
-	var f := TestFixtures.cavern_field(7, 5, ceilings)
+	var f := TestFixtures.cavern_room(7, 5, 3.0)
 	TestFixtures.flood(f, [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)], POOL_DEPTH)
 	return f
 
 
 #One open row across a 13x3 map, six paces of clearance; cells x 5..7 are a pool three paces deep.
 static func _ledge_field() -> BattlefieldArea:
-	var ceilings: Dictionary = {}
-	for x: int in range(1, 12):
-		ceilings[Vector2i(x, 1)] = 6.0
-	var f := TestFixtures.cavern_field(13, 3, ceilings)
+	var f := TestFixtures.cavern_room(13, 3, 6.0)
 	TestFixtures.flood(f, [Vector2i(5, 1), Vector2i(6, 1), Vector2i(7, 1)], POOL_DEPTH)
 	return f
 
@@ -126,7 +120,7 @@ static func _pool_surfaces(f: BattlefieldArea, open: Dictionary) -> Dictionary:
 static func _case_pool_terrain(res: Dictionary, fields: Array[BattlefieldArea]) -> void:
 	var swimmer := _merc("Otter", 1, 1.0)
 	var crew: Array[MercenaryData] = [swimmer]
-	PathCost.set_water_cost(swimmer, TestFixtures.field_state(_pool_field(), crew))
+	MoverRouting.set_water_cost(swimmer, TestFixtures.field_state(_pool_field(), crew))
 	var eps: float = CavernGenerator.EPS
 	var slope: float = CavernGenerator.SLOPE
 	var top: float = float(CavernGenerator.MAX_CLEARANCE)
@@ -167,7 +161,8 @@ static func _case_pool_terrain(res: Dictionary, fields: Array[BattlefieldArea]) 
 					continue
 				if _step(f, rim, cell, 1) < 1 or _step(f, cell, rim, 1) < 1:
 					bad_step += 1
-	PathCost.water_cost = 2
+	MoverRouting.water_cost = 2
+	MoverRouting.sunk_depth = 0
 	TestFixtures.check(res, "seeded caverns hold a pool", pools > 0,
 		"%d pool(s) and %d water cell(s) over %d fields" % [pools, wet, fields.size()])
 	TestFixtures.check(res, "pool floors sit depth under the surface", bad_floor == 0,
@@ -195,8 +190,6 @@ static func _case_clearance(res: Dictionary) -> void:
 
 
 static func _case_crawl_pricing(res: Dictionary) -> void:
-	PathCost.water_cost = 2
-	PathCost.sunk_depth = 0
 	var f := _corridor()
 	var enter := _step(f, Vector2i(2, 1), Vector2i(3, 1), 2)
 	var under := _step(f, Vector2i(3, 1), Vector2i(4, 1), 2)
@@ -216,6 +209,22 @@ static func _case_crawl_pricing(res: Dictionary) -> void:
 	TestFixtures.check(res, "small walker upright", small_ok, "size 1 costs %s" % str(small))
 
 
+#A drop onto an ally or corridor cell costs the same fall surcharge as the same drop onto an open cell.
+static func _case_passable_drop(res: Dictionary) -> void:
+	var ceilings: Dictionary = {}
+	for x: int in range(1, 8):
+		ceilings[Vector2i(x, 1)] = 6.0
+	var f := TestFixtures.cavern_field(9, 3, ceilings)
+	f.terrain_heights[Vector2i(3, 1)] = 2.0
+	f.ground_heights[Vector2i(3, 1)] = 2.0
+	var from := Vector3i(3, 1, 0)
+	var to := Vector3i(4, 1, 0)
+	var open_cost := PathCost.cell_pace_cost(from, to, f, {}, 1.0, false, false, 1)
+	var ally_cost := PathCost.cell_pace_cost(from, to, f, {to: true}, 1.0, false, false, 1)
+	TestFixtures.check(res, "drop onto a passable cell pays the fall", open_cost > 1 and ally_cost == open_cost,
+		"open %d, passable %d" % [open_cost, ally_cost])
+
+
 static func _case_water_pricing(res: Dictionary) -> void:
 	var f := _pool_field()
 	var swimmer := _merc("Otter", 1, 1.0)
@@ -228,15 +237,15 @@ static func _case_water_pricing(res: Dictionary) -> void:
 	var st := TestFixtures.field_state(f, crew)
 	var dry := Vector2i(1, 2)
 	var wet := Vector2i(2, 2)
-	PathCost.set_water_cost(swimmer, st)
-	var swim_cost := PathCost.water_cost
+	MoverRouting.set_water_cost(swimmer, st)
+	var swim_cost := MoverRouting.water_cost
 	var swim_step := _step(f, dry, wet, 1)
-	PathCost.set_water_cost(heavy, st)
-	var heavy_cost := PathCost.water_cost
-	PathCost.set_water_cost(lubber, st)
-	var lubber_cost := PathCost.water_cost
-	PathCost.set_water_cost(sinker, st)
-	var sink_cost := PathCost.water_cost
+	MoverRouting.set_water_cost(heavy, st)
+	var heavy_cost := MoverRouting.water_cost
+	MoverRouting.set_water_cost(lubber, st)
+	var lubber_cost := MoverRouting.water_cost
+	MoverRouting.set_water_cost(sinker, st)
+	var sink_cost := MoverRouting.water_cost
 	var sink_step := _step(f, dry, wet, 1)
 	TestFixtures.check(res, "swimmer water pace", swim_cost == 1, "swimmer cost %d" % swim_cost)
 	TestFixtures.check(res, "halved swim pace", heavy_cost == 2, "halve_swim cost %d" % heavy_cost)
@@ -246,16 +255,15 @@ static func _case_water_pricing(res: Dictionary) -> void:
 	TestFixtures.check(res, "swimmer step priced", swim_step == 1, "step onto water %d" % swim_step)
 	TestFixtures.check(res, "sinker step priced", sink_step == CavernRules.SINK_PACE_COST,
 		"step onto water %d" % sink_step)
-	PathCost.water_cost = 2
+	MoverRouting.water_cost = 2
 
 
 static func _case_sunk_pathing(res: Dictionary) -> void:
 	var f := _pool_field()
-	PathCost.water_cost = 2
-	PathCost.sunk_depth = POOL_DEPTH
+	MoverRouting.sunk_depth = POOL_DEPTH
 	var out := _step(f, Vector2i(2, 2), Vector2i(2, 1), 1)
 	var across := _step(f, Vector2i(2, 2), Vector2i(3, 2), 1)
-	PathCost.sunk_depth = 0
+	MoverRouting.sunk_depth = 0
 	TestFixtures.check(res, "sunk cannot walk out", out == -1, "water to dry %d" % out)
 	TestFixtures.check(res, "sunk swims across", across == 2, "water to water %d" % across)
 
@@ -318,7 +326,7 @@ static func _case_climb_out(res: Dictionary) -> void:
 	var guard: int = 0
 	while st.is_sunk(diver) and guard < 6:
 		guard += 1
-		MovementExecutor.execute_climb(diver, decision, "Climb", st)
+		ClimbExecutor.execute_climb(diver, decision, "Climb", st)
 	TestFixtures.check(res, "climb leaves the pool", not st.is_sunk(diver) and st.get_position(diver) == rim,
 		"pos (%d,%d) sunk %s" % [st.get_position(diver).x, st.get_position(diver).y, str(st.is_sunk(diver))])
 	TestFixtures.check(res, "climb clears drowning", not ConstStates.has_state(diver, ConstStates.DROWNING),
@@ -485,10 +493,7 @@ static func _case_stalactite(res: Dictionary, fields: Array[BattlefieldArea]) ->
 	var bad_clearance: int = 0
 	var bad_variant: int = 0
 	for f: BattlefieldArea in fields:
-		for obs: Dictionary in f.obstacles:
-			var d: ObstacleData = obs.get("data") as ObstacleData
-			if d == null or d.obstacle_name != "Stalactite":
-				continue
+		for obs: Dictionary in _stalactites(f):
 			found += 1
 			var cell := BattlefieldArea.cell_of(obs.get("pos", Vector2i.ZERO))
 			var restore: float = float(obs.get("restore_clearance", 0.0))
@@ -508,10 +513,7 @@ static func _case_stalactite(res: Dictionary, fields: Array[BattlefieldArea]) ->
 static func _case_stalactite_break(res: Dictionary, fields: Array[BattlefieldArea]) -> void:
 	for i: int in range(fields.size() - 1, SPAWN_FIELDS - 1, -1):
 		var f := fields[i]
-		for obs: Dictionary in f.obstacles:
-			var d: ObstacleData = obs.get("data") as ObstacleData
-			if d == null or d.obstacle_name != "Stalactite":
-				continue
+		for obs: Dictionary in _stalactites(f):
 			var cell := BattlefieldArea.cell_of(obs.get("pos", Vector2i.ZERO))
 			var restore: float = float(obs.get("restore_clearance", 0.0))
 			var crew: Array[MercenaryData] = [_merc("Breaker", 1)]
@@ -522,6 +524,12 @@ static func _case_stalactite_break(res: Dictionary, fields: Array[BattlefieldAre
 				"clearance %.2f, wanted %.2f" % [f.clearance(cell), restore])
 			return
 	TestFixtures.check(res, "broken stalactite frees the roof", false, "no stalactite to break")
+
+
+static func _stalactites(f: BattlefieldArea) -> Array[Dictionary]:
+	return f.obstacles.filter(func(obs: Dictionary) -> bool:
+		var d: ObstacleData = obs.get("data") as ObstacleData
+		return d != null and d.obstacle_name == "Stalactite")
 
 
 static func _case_los(res: Dictionary) -> void:
@@ -597,20 +605,16 @@ static func _case_spawns(res: Dictionary, fields: Array[BattlefieldArea]) -> voi
 			team_a.append(_merc("A%d" % k, 1))
 			team_b.append(_merc("B%d" % k, 1))
 		var st := BattleState.create(team_a, team_b, f)
-		for m: MercenaryData in team_a:
+		for m: MercenaryData in team_a + team_b:
 			placed += 1
 			var pos := st.get_position(m)
 			if f.is_water(pos):
 				wet += 1
-			if not f.spawn_zone_a.has(pos) and _entrance_dist(f, pos) > 4:
+			if m in team_b:
+				if not f.spawn_zone_b.has(pos):
+					out_of_zone += 1
+			elif not f.spawn_zone_a.has(pos) and _entrance_dist(f, pos) > 4:
 				far += 1
-		for m: MercenaryData in team_b:
-			placed += 1
-			var pos_b := st.get_position(m)
-			if f.is_water(pos_b):
-				wet += 1
-			if not f.spawn_zone_b.has(pos_b):
-				out_of_zone += 1
 	TestFixtures.check(res, "party spawns at an entrance", far == 0,
 		"%d merc(s) over 4 cells from an entrance" % far)
 	TestFixtures.check(res, "enemy spawns in its chamber", out_of_zone == 0,

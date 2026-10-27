@@ -5,7 +5,6 @@ class_name RouteTemples extends RefCounted
 const KIND: String = "temple"
 const MARGIN_CELLS: int = 1
 const SOUTH_PX: float = 4096.0
-const BLOCKED: float = 1.0e30
 
 
 #Element id to keep Rect2i (cells) for every temple in element order; a malformed keep maps to Rect2i().
@@ -55,8 +54,8 @@ static func block(cost: PackedFloat32Array, list: Array, w: int, h: int) -> int:
 		var g: Rect2i = r.grow(MARGIN_CELLS).intersection(Rect2i(0, 0, w, h))
 		for z: int in range(g.position.y, g.end.y):
 			for x: int in range(g.position.x, g.end.x):
-				n += 1 if cost[z * w + x] < BLOCKED else 0
-				cost[z * w + x] = BLOCKED
+				n += 1 if cost[z * w + x] < RouteSearch.BLOCKED else 0
+				cost[z * w + x] = RouteSearch.BLOCKED
 	return n
 
 
@@ -86,7 +85,7 @@ static func edge_cell(cost: PackedFloat32Array, r: Rect2i, toward_px: Vector2, w
 	for z: int in range(maxi(g.position.y, 0), mini(g.end.y, h)):
 		for x: int in range(maxi(g.position.x, 0), mini(g.end.x, w)):
 			var ring: bool = z == g.position.y or z == g.end.y - 1 or x == g.position.x or x == g.end.x - 1
-			if not ring or cost[z * w + x] >= BLOCKED:
+			if not ring or cost[z * w + x] >= RouteSearch.BLOCKED:
 				continue
 			var p: Vector2 = Vector2(2 * x + 1, 2 * z + 1)
 			var d: float = p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, c, toward_px))

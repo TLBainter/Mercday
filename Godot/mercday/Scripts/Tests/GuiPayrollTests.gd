@@ -60,10 +60,7 @@ static func run(host: Node) -> bool:
 
 
 static func _fresh() -> void:
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	BenefitsManager.reset()
 
 
@@ -114,12 +111,6 @@ static func _set_months(uid: int, months: int) -> void:
 	GameState.refresh_views()
 
 
-#The mood a merc left the guild with: the payroll no longer holds a removed merc, the record does.
-static func _left_opinion(uid: int) -> int:
-	var record: RemovedMercRecord = GameState.removed_by_uid(uid)
-	return record.guild_opinion if record != null else 0
-
-
 static func _rest(uid: int, kind: String) -> void:
 	var merc: MercenaryData = GameState.merc_by_uid(uid)
 	if merc == null:
@@ -159,8 +150,10 @@ static func _case_defaults(res: Dictionary) -> void:
 	TestFixtures.check(res, "policy gap is three", policy.gap == 3, str(policy.gap))
 	TestFixtures.check(res, "policy gap is months", policy.gap_unit == "months", policy.gap_unit)
 	TestFixtures.check(res, "policy needs approval", policy.approval, "approval off")
-	TestFixtures.check(res, "vacation mirror matches the policy",
-		BenefitsManager.vacation == policy.to_dict(), str(BenefitsManager.vacation))
+	TestFixtures.check(res, "the policy dict matches the policy",
+		policy.to_dict() == {"start": 3, "add_days": 1, "every": 1, "unit": "years", "max_len": 1,
+			"max_unit": "weeks", "max_at": 2, "gap": 3, "gap_unit": "months", "approval": true},
+		str(policy.to_dict()))
 	TestFixtures.check(res, "nothing taken yet", BenefitsManager.vacation_taken.is_empty(),
 		str(BenefitsManager.vacation_taken.size()))
 	TestFixtures.check(res, "nobody fired yet", BenefitsManager.fired.is_empty(),
@@ -169,10 +162,7 @@ static func _case_defaults(res: Dictionary) -> void:
 
 static func _case_benefit_clamp(res: Dictionary) -> void:
 	_fresh()
-	var hits: Array[int] = [0]
-	var counter: Callable = func() -> void:
-		hits[0] += 1
-	BenefitsManager.changed.connect(counter)
+	var hits := TestFixtures.count_signal(BenefitsManager.changed)
 	BenefitsManager.set_benefit("profit", -5)
 	TestFixtures.check(res, "a percent below zero clamps to zero",
 		BenefitsManager.benefit("profit") == 0, str(BenefitsManager.benefit("profit")))
@@ -194,12 +184,12 @@ static func _case_benefit_clamp(res: Dictionary) -> void:
 	BenefitsManager.set_benefit("odd", 140)
 	TestFixtures.check(res, "notes have no ceiling", BenefitsManager.odd_default == 140,
 		str(BenefitsManager.odd_default))
-	TestFixtures.check(res, "every set emits changed", hits[0] == 7, str(hits[0]))
+	TestFixtures.check(res, "every set emits changed", hits.count == 7, str(hits.count))
 	BenefitsManager.set_benefit("nope", 5)
-	TestFixtures.check(res, "an unknown benefit is ignored", hits[0] == 7, str(hits[0]))
+	TestFixtures.check(res, "an unknown benefit is ignored", hits.count == 7, str(hits.count))
 	TestFixtures.check(res, "an unknown benefit reads zero",
 		BenefitsManager.benefit("nope") == 0, str(BenefitsManager.benefit("nope")))
-	BenefitsManager.changed.disconnect(counter)
+	hits.stop()
 
 
 static func _case_benefit_rows(res: Dictionary) -> void:
@@ -316,9 +306,10 @@ static func _case_policy_clamp(res: Dictionary) -> void:
 	BenefitsManager.set_vacation({"gap_unit": "days"})
 	TestFixtures.check(res, "an unknown gap unit falls back to months",
 		BenefitsManager.policy().gap_unit == "months", BenefitsManager.policy().gap_unit)
-	TestFixtures.check(res, "the vacation mirror follows every change",
-		int(BenefitsManager.vacation["gap"]) == BenefitsManager.policy().gap,
-		str(BenefitsManager.vacation))
+	TestFixtures.check(res, "the policy dict follows every change",
+		BenefitsManager.policy().to_dict() == {"start": 0, "add_days": 1, "every": 1, "unit": "months",
+			"max_len": 12, "max_unit": "weeks", "max_at": 0, "gap": 24, "gap_unit": "months", "approval": true},
+		str(BenefitsManager.policy().to_dict()))
 
 
 static func _row_text(rows: Array[Dictionary], key: String) -> String:
@@ -680,14 +671,10 @@ static func _case_apply_salary(res: Dictionary) -> void:
 		String(flat_view["delta_text"]) == "", String(flat_view["delta_text"]))
 	TestFixtures.check(res, "an unchanged wage leaves the old-wage note blank",
 		String(flat_view["was"]) == "", String(flat_view["was"]))
-	var seen: Dictionary = {"n": 0}
-	var counter: Callable = func() -> void:
-		seen["n"] = int(seen["n"]) + 1
-	BenefitsManager.changed.connect(counter)
+	var seen := TestFixtures.count_signal(BenefitsManager.changed)
 	var after: int = BenefitsManager.apply_salary(uid, 115)
-	TestFixtures.check(res, "a raise tells the screens once", int(seen["n"]) == 1,
-		str(seen["n"]))
-	BenefitsManager.changed.disconnect(counter)
+	TestFixtures.check(res, "a raise tells the screens once", seen.count == 1, str(seen.count))
+	seen.stop()
 	TestFixtures.check(res, "the raise moves the mood as previewed", after == 1, str(after))
 	TestFixtures.check(res, "the raise is written", BenefitsManager.salary_of(uid) == 115,
 		str(BenefitsManager.salary_of(uid)))
@@ -778,16 +765,15 @@ static func _case_payroll_rows(res: Dictionary) -> void:
 	TestFixtures.check(res, "payroll keeps the roster order", order, str(rows.size()))
 	var uid: int = _uid(0)
 	_set_pay(uid, 120, 0)
-	rows = BenefitsManager.payroll_rows()
 	var shown: MercView = BenefitsManager.view_of(uid)
 	shown.level = 7
 	rows = BenefitsManager.payroll_rows()
 	TestFixtures.check(res, "a level reads as two digits",
-		String(rows[0]["level_text"]) == "%02d" % shown.level, String(rows[0]["level_text"]))
+		String(rows[0]["level_text"]) == "07", String(rows[0]["level_text"]))
 	shown.level = 14
 	rows = BenefitsManager.payroll_rows()
 	TestFixtures.check(res, "a level of ten or more reads as it stands",
-		String(rows[0]["level_text"]) == "%02d" % shown.level, String(rows[0]["level_text"]))
+		String(rows[0]["level_text"]) == "14", String(rows[0]["level_text"]))
 	TestFixtures.check(res, "an available merc is not locked", not bool(rows[0]["locked"]),
 		str(rows[0]["locked"]))
 	TestFixtures.check(res, "an unlocked row has no lock note",
@@ -820,7 +806,7 @@ static func _case_payroll_rows(res: Dictionary) -> void:
 	TestFixtures.check(res, "the row of a merc let go is off the list", not found, str(gone))
 	var want: int = maxi(0, before - wage)
 	TestFixtures.check(res, "the wage bill drops the merc let go",
-		BenefitsManager.payroll_total() == want, str(BenefitsManager.payroll_total()))
+		GameState.month_expenses() == want, str(GameState.month_expenses()))
 
 
 #Hand-set trait lists on the views; nothing here refreshes them away.
@@ -936,10 +922,7 @@ static func _case_fire_summary(res: Dictionary) -> void:
 static func _case_fire(res: Dictionary) -> void:
 	_fresh()
 	TestFixtures.add_mercs(FIRE_ROSTER - GameState.mercs.size())
-	var seen: Dictionary = {"n": 0}
-	var counter: Callable = func() -> void:
-		seen["n"] = int(seen["n"]) + 1
-	BenefitsManager.changed.connect(counter)
+	var seen := TestFixtures.count_signal(BenefitsManager.changed)
 	var uid: int = _uid(0)
 	_set_pay(uid, BASE_SALARY, 5)
 	var kept: MercenaryData = GameState.merc_by_uid(uid)
@@ -947,7 +930,7 @@ static func _case_fire(res: Dictionary) -> void:
 	var roster_size: int = GameState.roster.size()
 	TestFixtures.check(res, "an available merc can be let go", BenefitsManager.fire(uid), str(uid))
 	TestFixtures.check(res, "firing a happy merc drops the mood to minus two",
-		_left_opinion(uid) == -2, str(_left_opinion(uid)))
+		GuiFixtures.left_opinion(uid) == -2, str(GuiFixtures.left_opinion(uid)))
 	TestFixtures.check(res, "a merc let go is remembered", BenefitsManager.is_fired(uid), str(uid))
 	TestFixtures.check(res, "a merc let go leaves the guild the same minute",
 		GameState.merc_by_uid(uid) == null and GameState.roster.size() == roster_size - 1,
@@ -968,19 +951,18 @@ static func _case_fire(res: Dictionary) -> void:
 		str(BenefitsManager.status_of(uid)))
 	TestFixtures.check(res, "a merc let go cannot be let go twice",
 		not BenefitsManager.fire(uid), str(uid))
-	TestFixtures.check(res, "letting a merc go tells the screens once", int(seen["n"]) == 1,
-		str(seen["n"]))
-	BenefitsManager.changed.disconnect(counter)
+	TestFixtures.check(res, "letting a merc go tells the screens once", seen.count == 1, str(seen.count))
+	seen.stop()
 	var neutral: int = _uid(1)
 	_set_pay(neutral, BASE_SALARY, 0)
 	BenefitsManager.fire(neutral)
 	TestFixtures.check(res, "firing a neutral merc drops the mood three",
-		_left_opinion(neutral) == -3, str(_left_opinion(neutral)))
+		GuiFixtures.left_opinion(neutral) == -3, str(GuiFixtures.left_opinion(neutral)))
 	var angry: int = _uid(2)
 	_set_pay(angry, BASE_SALARY, SalarySystem.OPINION_MIN)
 	BenefitsManager.fire(angry)
 	TestFixtures.check(res, "firing an angry merc cannot drop the mood further",
-		_left_opinion(angry) == SalarySystem.OPINION_MIN, str(_left_opinion(angry)))
+		GuiFixtures.left_opinion(angry) == SalarySystem.OPINION_MIN, str(GuiFixtures.left_opinion(angry)))
 	var resting: int = _uid(3)
 	_rest(resting, RestSystem.KIND_BREATHER)
 	TestFixtures.check(res, "a resting merc can be let go", BenefitsManager.fire(resting),
@@ -1057,7 +1039,7 @@ static func _case_tick(res: Dictionary) -> void:
 	TestFixtures.check(res, "the first tick after a reset only records the day",
 		int(seen["n"]) == 0, str(seen["n"]))
 	BenefitsManager.tick(first)
-	TestFixtures.check(res, "one day calls the profit share once", int(seen["n"]) == 0,
+	TestFixtures.check(res, "a repeated tick on the same day calls nothing", int(seen["n"]) == 0,
 		str(seen["n"]))
 	BenefitsManager.tick(first + CampaignClock.MINUTES_PER_DAY)
 	TestFixtures.check(res, "the second of the month calls nothing", int(seen["n"]) == 0,
@@ -1086,10 +1068,9 @@ static func _case_tick(res: Dictionary) -> void:
 static func _case_payday(res: Dictionary) -> void:
 	_fresh()
 	var now: int = CampaignClock.now()
-	var due: int = BenefitsManager.next_payday_minute()
+	var due: int = GameState.next_payday_minute()
 	TestFixtures.check(res, "the next payday is the minute GameState owns and is ahead of the clock",
-		due > now and due == GameState.next_payday_minute(),
-		"due %d state %d now %d" % [due, GameState.next_payday_minute(), now])
+		due == now + 39 * TrynnCalendar.MINUTES_PER_DAY, "due %d now %d" % [due, now])
 	TestFixtures.check(res, "the minutes left are the gap to that minute",
 		BenefitsManager.payday_minutes_left() == due - now,
 		"left %d gap %d" % [BenefitsManager.payday_minutes_left(), due - now])
@@ -1131,15 +1112,14 @@ static func _case_payday(res: Dictionary) -> void:
 		BenefitsManager.payday_text())
 	CampaignClock.advance_to(due)
 	TestFixtures.check(res, "the payday minute itself points at the next month",
-		BenefitsManager.next_payday_minute() > due
+		GameState.next_payday_minute() > due
 			and BenefitsManager.payday_minutes_left() > 0,
-		"next %d due %d" % [BenefitsManager.next_payday_minute(), due])
+		"next %d due %d" % [GameState.next_payday_minute(), due])
 	CampaignClock.reset()
 	BenefitsManager.reset()
 
 
-#The simultaneous vacation bound: the manager takes 0 to 50 mercs away at once and the dialog
-#floors its own field at one.
+#The simultaneous vacation bound: the manager takes 0 to 50 mercs away at once.
 static func _case_max_at(res: Dictionary) -> void:
 	_fresh()
 	BenefitsManager.set_vacation({"max_at": 999})
@@ -1147,11 +1127,7 @@ static func _case_max_at(res: Dictionary) -> void:
 		BenefitsManager.policy().max_at == VacationPolicy.MAX_AT_MAX
 			and VacationPolicy.MAX_AT_MAX == 50,
 		"max_at %d cap %d" % [BenefitsManager.policy().max_at, VacationPolicy.MAX_AT_MAX])
-	var rows: Array[Dictionary] = BenefitsManager.vacation_rows()
-	var text: String = ""
-	for row: Dictionary in rows:
-		if String(row.get("key", "")) == "max_at":
-			text = String(row.get("value_text", ""))
+	var text: String = _row_text(BenefitsManager.vacation_rows(), "max_at")
 	TestFixtures.check(res, "the Simultaneous row reads the capped count",
 		text == GuiDates.plural(50, "Merc"), text)
 	BenefitsManager.set_vacation({"max_at": -4})

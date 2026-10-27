@@ -24,25 +24,33 @@ static func load_tsv(path: String) -> Array[PackedStringArray]:
 
 #Reads a TSV into one dictionary per data row, keyed by the header cell text.
 static func load_header_rows(path: String) -> Array[Dictionary]:
+	return header_rows(load_tsv(path), path.get_file())
+
+
+#Header-keyed rows; a repeated header keeps its first column. Without keep a blank first cell skips the row,
+#with keep a row stays when keep returns true for its dictionary.
+static func header_rows(rows: Array[PackedStringArray], source: String,
+		keep: Callable = Callable()) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var rows: Array[PackedStringArray] = load_tsv(path)
 	if rows.size() < 2:
 		return out
 	var header: Array[String] = []
 	for c: int in range(rows[0].size()):
-		header.append(row_get(rows[0], c))
+		var key: String = row_get(rows[0], c)
+		if key != "" and header.has(key):
+			push_warning("TsvReader: %s duplicate column %s" % [source, key])
+			key = ""
+		header.append(key)
 	for i: int in range(1, rows.size()):
 		var row: PackedStringArray = rows[i]
-		if row_get(row, 0) == "":
+		if not keep.is_valid() and row_get(row, 0) == "":
 			continue
 		var d: Dictionary = {}
 		for c: int in range(header.size()):
-			if header[c] == "":
-				continue
-			if d.has(header[c]):
-				push_warning("TsvReader: %s duplicate column %s" % [path.get_file(), header[c]])
-				continue
-			d[header[c]] = row_get(row, c)
+			if header[c] != "":
+				d[header[c]] = row_get(row, c)
+		if keep.is_valid() and not keep.call(d):
+			continue
 		d["_row"] = i + 1
 		out.append(d)
 	return out

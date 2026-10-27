@@ -39,17 +39,23 @@ func _ready() -> void:
 	level_badge.mouse_filter = MOUSE_FILTER_IGNORE
 	mouse_entered.connect(_on_entered)
 	mouse_exited.connect(_on_exited)
-	story_icon = IconRect.new()
-	story_icon.name = "Story"
-	story_icon.icon_id = STORY_ICON
-	story_icon.trimmed = true
-	story_icon.pixel_scale = 1
-	story_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	story_icon.mouse_filter = MOUSE_FILTER_IGNORE
+	story_icon = make_story_icon("Story")
 	story_icon.visible = false
 	line.add_child(story_icon)
 	line.move_child(story_icon, 0)
 	_refresh()
+
+
+#The scroll mark a story posting wears, here and on the detail panel; it never takes the mouse.
+static func make_story_icon(node_name: String) -> IconRect:
+	var icon := IconRect.new()
+	icon.name = node_name
+	icon.icon_id = STORY_ICON
+	icon.trimmed = true
+	icon.pixel_scale = 1
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 
 func set_view(new_view: ContractView) -> void:

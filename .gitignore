@@ -20,3 +20,7 @@ _logs/
 
 # Design reference files, not game assets
 /Design Files/
+
+# Stray downloads (oops)
+/Art/Itch/_downloads/
+/Godot/mercday_appdata/

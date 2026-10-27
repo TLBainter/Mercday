@@ -14,4 +14,3 @@ size_flags_horizontal = 3
 
 [node name="Detail" parent="." instance=ExtResource("3")]
 layout_mode = 2
-custom_minimum_size = Vector2(210, 0)

@@ -80,10 +80,6 @@ static func _note_line(s: String) -> void:
 
 
 static func _leader(enemies: Array[MercenaryData]) -> MercenaryData:
-	if enemies.is_empty():
-		return null
-	if enemies[0] != null and enemies[0].merc_name.begins_with(LEADER_PREFIX):
-		return enemies[0]
 	for enemy: MercenaryData in enemies:
 		if enemy != null and enemy.merc_name.begins_with(LEADER_PREFIX):
 			return enemy
@@ -310,9 +306,7 @@ static func _print_aura(records: Array[Dictionary]) -> void:
 	print("Leader took %s of the merc damage, even split %s, mean per-event focus %s" % [
 		TestFixtures.pct(TestFixtures.mean_valid(records, "share")), TestFixtures.pct(_even_share(records)),
 		TestFixtures.ratio(TestFixtures.mean_valid(records, "focus"))])
-	var grunt_rate: float = -1.0
-	if grunts > 0:
-		grunt_rate = float(grunt_deaths) / float(grunts) * 100.0
+	var grunt_rate: float = BatchReport.share(grunt_deaths, grunts)
 	print("Leader death rate: %s, grunt death rate: %s (%d of %d grunts)" % [
 		TestFixtures.pct(_leader_death_rate(records)), TestFixtures.pct(grunt_rate), grunt_deaths, grunts])
 	print("Crew was the leader alone: %d event(s)" % alone)
@@ -335,9 +329,7 @@ static func _leader_death_rate(rows: Array[Dictionary]) -> float:
 		counted += 1
 		if bool(record["leader_died"]):
 			died += 1
-	if counted == 0:
-		return -1.0
-	return float(died) / float(counted) * 100.0
+	return BatchReport.share(died, counted)
 
 
 #Only the events behind the printed share mean set the baseline, so the pair covers the same rows.

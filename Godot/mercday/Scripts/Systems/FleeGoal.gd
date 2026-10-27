@@ -106,8 +106,8 @@ static func _score_reachable(merc: MercenaryData, state: BattleState, cells: Arr
 static func _goal_ok(cell: Vector3i, reach: Dictionary, merc: MercenaryData, state: BattleState) -> bool:
 	if not reach.has(cell) or int(reach[cell]) >= PathTargeter.JUMP_COST_OFFSET:
 		return false
-	return PathHelper.is_goal_passable(cell, state.battlefield, PathTargeter.fall_tolerance(merc), true,
-			int(merc.stats.get("size", 1)), PathTargeter.is_flying(merc), state.get_height(merc), state, merc)
+	return PathHelper.is_goal_passable(cell, state.battlefield, merc.fall_tolerance(), true,
+			int(merc.stats.get("size", 1)), merc.is_flying(), state.get_height(merc), state, merc)
 
 
 static func _foe_beside(cell: Vector3i, foe_cells: Array[Vector3i]) -> bool:

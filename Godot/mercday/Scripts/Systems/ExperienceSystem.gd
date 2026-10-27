@@ -80,9 +80,9 @@ static func _write_level(merc: MercenaryData, level: int) -> void:
 	StatCalculator.refresh(merc)
 
 
-#`dealt` is attacker -> {target -> total damage} for the whole encounter.
+#`dealt` is attacker -> {target -> total damage} for the whole encounter; half pays each merc half its total.
 static func award_encounter(team_a: Array[MercenaryData], enemies: Array[MercenaryData],
-		dealt: Dictionary, event_name: String) -> Array[String]:
+		dealt: Dictionary, event_name: String, half: bool = false) -> Array[String]:
 	var lines: Array[String] = []
 	var levels: Dictionary = {}
 	for merc: MercenaryData in team_a:
@@ -114,7 +114,13 @@ static func award_encounter(team_a: Array[MercenaryData], enemies: Array[Mercena
 		if not totals.has(merc):
 			continue
 		var detail: Array[String] = details[merc]
-		lines.append_array(award(merc, int(totals[merc]), "%s: %s" % [event_name, ", ".join(detail)]))
+		var paid: int = int(totals[merc])
+		var reason: String = "%s: %s" % [event_name, ", ".join(detail)]
+		if half:
+			paid = int(paid / 2.0)
+			reason += " (half)"
+		LifepathTally.record_battle_xp(merc, paid)
+		lines.append_array(award(merc, paid, reason))
 	return lines
 
 
@@ -139,22 +145,9 @@ static func award_contract(run: ContractRun) -> Array[String]:
 	return lines
 
 
-#PLACEHOLDER rule until the fight names an MVP: the living member credited with the most successful
-#outcomes, else the first living member. Ties go to the earlier team member; -1 when nobody lives.
+#The living member MvpScore ranks first; -1 when nobody lives.
 static func pick_mvp(run: ContractRun) -> int:
-	run.mvp_uid = -1
-	var best_wins: int = -1
-	for merc: MercenaryData in run.living_team():
-		var wins: int = 0
-		for outcome: Dictionary in run.outcomes:
-			if not bool(outcome.get("success", false)):
-				continue
-			var by_uid: bool = int(outcome.get("merc_uid", -1)) == merc.merc_uid
-			if by_uid or String(outcome.get("merc", "")) == merc.merc_name:
-				wins += 1
-		if wins > best_wins:
-			best_wins = wins
-			run.mvp_uid = merc.merc_uid
+	run.mvp_uid = MvpScore.pick(run)
 	return run.mvp_uid
 
 

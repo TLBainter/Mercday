@@ -42,10 +42,10 @@ class Acc:
 
 
 static func run() -> bool:
-	var levels := BattleHarness.probe_levels(DEFAULT_LEVELS)
-	var n := maxi(1, BattleHarness.arg_int("--probe-n", 1000))
-	var trials := maxi(1, BattleHarness.arg_int("--probe-trials", 64))
-	seed(BattleHarness.arg_int("--probe-seed", 4242))
+	var levels := HarnessFlags.probe_levels(DEFAULT_LEVELS)
+	var n := maxi(1, HarnessFlags.arg_int("--probe-n", 1000))
+	var trials := maxi(1, HarnessFlags.arg_int("--probe-trials", 64))
+	seed(HarnessFlags.arg_int("--probe-seed", 4242))
 	var saved_level := MercGenerator.forced_level
 	var saved_every := CalledShotSystem.force_every
 	var saved_option := CalledShotSystem.force_option
@@ -88,7 +88,7 @@ static func _run_decision(level: int, index: int, trials: int, acc: Acc) -> void
 		return
 	var state := _field(merc, enemy, acc)
 	acc.decisions += 1
-	if PathTargeter.is_flying(enemy):
+	if enemy.is_flying():
 		acc.flyers += 1
 	if CalledShotSystem.is_valid(merc, enemy, "wrist", state):
 		acc.armed += 1
@@ -312,7 +312,7 @@ static func _sample(level: int, index: int, merc: MercenaryData, enemy: Mercenar
 		keys: Array, worth: Dictionary, acc: Acc) -> void:
 	var pick := str(keys[0])
 	var called := pick != ""
-	var wanted := index < SAMPLE_HEAD or (called and int(acc.called_samples) < SAMPLE_CALLED)
+	var wanted := index < SAMPLE_HEAD or (called and acc.called_samples < SAMPLE_CALLED)
 	if not wanted:
 		return
 	if called:
@@ -333,17 +333,17 @@ static func _print_level(level: int, n: int, acc: Acc, ms: int) -> void:
 		parts.append("%s=%d" % [key, int(picks.get(key, 0))])
 	print("PROBE LEVEL %d: %s" % [level, " ".join(parts)])
 	print("PROBE LEVEL %d RIGHT: total=%d called=%d/%d plain=%d/%d wrong_called=%d should_have_attacked=%d heuristic_agree=%d" % [
-		level, int(acc.right_total), int(acc.called_right), int(acc.called_total),
-		int(acc.plain_right), int(acc.plain_total), int(acc.wrong_called),
-		int(acc.should_have_attacked), int(acc.heuristic_agree)])
+		level, acc.right_total, acc.called_right, acc.called_total,
+		acc.plain_right, acc.plain_total, acc.wrong_called,
+		acc.should_have_attacked, acc.heuristic_agree])
 	print("PROBE LEVEL %d MISSED: %s" % [level, _counts_text(acc.missed)])
 	print("PROBE LEVEL %d WRONG_OPTION: %s" % [level, _counts_text(acc.wrong_option)])
-	var called := float(maxi(1, int(acc.called_total)))
-	var decisions := float(maxi(1, int(acc.decisions)))
+	var called := float(maxi(1, acc.called_total))
+	var decisions := float(maxi(1, acc.decisions))
 	print("PROBE LEVEL %d DAMAGE: plain_mean=%.2f called_mean=%.2f called_land=%.3f gain_mean=%.2f dmg_cost_mean=%.2f" % [
-		level, float(acc.sum_plain_mean) / decisions, float(acc.sum_called_mean) / called,
-		float(acc.sum_called_land) / called, float(acc.sum_gain) / called,
-		float(acc.sum_dmg_cost) / called])
+		level, acc.sum_plain_mean / decisions, acc.sum_called_mean / called,
+		acc.sum_called_land / called, acc.sum_gain / called,
+		acc.sum_dmg_cost / called])
 	var calib: Dictionary = acc.calib
 	var order: Array[String] = ["plain"]
 	for key: String in CalledShotSystem.OPTIONS:
@@ -364,8 +364,8 @@ static func _print_level(level: int, n: int, acc: Acc, ms: int) -> void:
 		float(plain_row.get("est_crit", 0.0)) / plain_rows,
 		float(plain_row.get("meas_crit", 0.0)) / plain_rows])
 	print("PROBE LEVEL %d CONTEXT: flyers=%d armed=%d ranged_mercs=%d no_option=%d unaffordable=%d templates_failed=%d ammo_topped=%d" % [
-		level, int(acc.flyers), int(acc.armed), int(acc.ranged_mercs), int(acc.no_option),
-		int(acc.unaffordable), int(acc.templates_failed), int(acc.ammo_topped)])
+		level, acc.flyers, acc.armed, acc.ranged_mercs, acc.no_option,
+		acc.unaffordable, acc.templates_failed, acc.ammo_topped])
 	print("PROBE LEVEL %d MS: %d" % [level, ms])
 
 

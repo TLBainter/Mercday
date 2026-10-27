@@ -57,6 +57,7 @@ static func run() -> bool:
 	await _case_reject(res)
 	_case_standing(res)
 	_case_red_settle(res)
+	await _case_mishap_settle(res)
 	_case_discard(res)
 	await _case_night_queue(res)
 	await _case_night_cancel(res)
@@ -128,6 +129,14 @@ static func _active_run(uids: Array[int], cost: int) -> ActiveRun:
 		member.merc_uid = uid
 		contract_run.team.append(member)
 	return contract_run
+
+
+#The merc_uids of the first count mercs on the state's roster.
+static func _uids(state: Variant, count: int) -> Array[int]:
+	var out: Array[int] = []
+	for merc: MercenaryData in (state.mercs as Array[MercenaryData]).slice(0, count):
+		out.append(merc.merc_uid)
+	return out
 
 
 #The listed view of this board entry, or null when it is not listed.
@@ -212,7 +221,7 @@ static func _case_launch_posting(res: Dictionary) -> void:
 	TestFixtures.check(res, "the launch opens one posting",
 		entries.size() == OPENING_POSTINGS and open.size() == OPENING_POSTINGS,
 		"entries %d open %d" % [entries.size(), open.size()])
-	var seats: int = IssuerOpinion.ORG_SEATS + IssuerOpinion.PEOPLE_SEATS + IssuerOpinion.PLACE_SEATS
+	var seats: int = ContractIssuer.ORGS + ContractIssuer.PEOPLE + ContractIssuer.PLACES
 	var off_seat: Array[String] = []
 	var early: Array[String] = []
 	for entry: BoardEntry in entries:
@@ -335,7 +344,7 @@ static func _case_dispatch(res: Dictionary) -> void:
 	var seat: int = entry.issuer_id
 	IssuerOpinion._set_satisfaction(seat, MID_SAT)
 	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var contract_run: ActiveRun = _active_run(uids, 10)
 	var before: int = int(state.bank_notes)
 	var sent: bool = state.dispatch(entry.id, contract_run)
@@ -388,8 +397,7 @@ static func _case_dispatch_roles(res: Dictionary) -> void:
 	entry.contract = entry.contract.duplicate() as ContractData
 	var guide: Array[String] = ["Guide"]
 	entry.contract.required_roles = guide
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var plain: ActiveRun = _active_run(uids, 10)
 	plain.team[0].role = ContractResultData.ROLE_LEADER
 	plain.team[1].role = "Support"
@@ -484,7 +492,6 @@ static func _case_red_settle(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = [(state.mercs as Array[MercenaryData])[0]]
 	var scheduler: ContractScheduler = state.board.activate(entry.id, team, 0, CampaignClock.now(), Callable())
 	scheduler.phase = ContractScheduler.Phase.DONE
-	scheduler.all_dead = false
 	scheduler.run.verdict = BoardEntry.STATUS_SUCCEEDED
 	scheduler.run.reward_paid = SETTLE_REWARD
 	state.bank_notes = SETTLE_BANK
@@ -496,6 +503,65 @@ static func _case_red_settle(res: Dictionary) -> void:
 		and IssuerOpinion.satisfaction(seat) == MID_SAT + SEAT_WIN,
 		"%s verdict %s bank %d" % [_standing(seat), entry.verdict, int(state.bank_notes)])
 	_drop(state)
+
+
+#A settled run feeds the global mishap tally: a clean win grows it, a run whose mishap fired zeroes it.
+static func _case_mishap_settle(res: Dictionary) -> void:
+	var state: Variant = _state()
+	var entry: BoardEntry = _open_entry(state)
+	var team: Array[MercenaryData] = [(state.mercs as Array[MercenaryData])[0]]
+	var scheduler: ContractScheduler = state.board.activate(entry.id, team, 0, CampaignClock.now(), Callable())
+	var run: ContractRun = scheduler.run
+	scheduler.phase = ContractScheduler.Phase.DONE
+	run.verdict = BoardEntry.STATUS_SUCCEEDED
+	run.mishap_fired = false
+	team[0].stats["luck"] = 0.0
+	state._clock_depth += 1
+	state._settle(entry)
+	state._clock_depth -= 1
+	TestFixtures.check(res, "a clean win grows the mishap tally by the step and the streak",
+		MishapTally.clean_streak == 1 and absf(MishapTally.accrued - 3.3) < 0.001
+		and run.log_lines.has("MISHAP TALLY: clean -> accrued 3.3, streak 1"),
+		"accrued %.2f streak %d" % [MishapTally.accrued, MishapTally.clean_streak])
+	_drop(state)
+	state = _state()
+	_top_up(state, 4)
+	var fired: BoardEntry = _pool_entry(state)
+	var uids: Array[int] = _uids(state, 2)
+	MishapTally.accrued = 50.0
+	MishapTally.clean_streak = 3
+	MishapRoller.forced_d100 = 1
+	if fired != null:
+		fired.mode_minutes = {} #Measured minutes win over distance_km
+		fired.distance_km = LATE_KM
+	var sent: bool = fired != null and state.dispatch(fired.id, _active_run(uids, 10))
+	MishapRoller.forced_d100 = -1
+	var fired_run: ContractRun = fired.scheduler.run if sent and fired.scheduler != null else null
+	if fired_run != null:
+		await _settle(state, fired)
+	TestFixtures.check(res, "a run whose mishap fired zeroes the mishap tally",
+		fired_run != null and fired_run.mishap_fired and MishapTally.accrued == 0.0 and MishapTally.clean_streak == 0,
+		"sent %s mishaps %s verdict %s accrued %.2f streak %d" % [str(sent),
+		"none" if fired == null else str(fired.contract.rolled_mishaps), "none" if fired == null else fired.verdict,
+		MishapTally.accrued, MishapTally.clean_streak])
+	_drop(state)
+	MishapTally.reset()
+
+
+#An open travelling posting whose mishap pool holds Tavern Brawl; the first travelling one is given it if none does.
+static func _pool_entry(state: Variant) -> BoardEntry:
+	var open: Array[BoardEntry] = state.board.available()
+	var fallback: BoardEntry = null
+	for item: BoardEntry in open:
+		if item.contract == null or item.contract.local:
+			continue
+		if item.contract.mishap_pool.has("Tavern Brawl"):
+			return item
+		if fallback == null:
+			fallback = item
+	if fallback != null:
+		fallback.contract.mishap_pool.assign(["Tavern Brawl"])
+	return fallback
 
 
 #Guild successes and failures, then those of the seat's issuer group.
@@ -525,8 +591,7 @@ static func _case_discard(res: Dictionary) -> void:
 	TestFixtures.check(res, "discard_unknown", not state.discard(entry.id),
 		"a missing posting was discarded")
 	var second: BoardEntry = _open_entry(state)
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var sent: bool = state.dispatch(second.id, _active_run(uids, 0))
 	TestFixtures.check(res, "discard_setup_dispatch", sent, "the test dispatch failed")
 	TestFixtures.check(res, "discard_refuses_active", not state.discard(second.id),
@@ -549,7 +614,7 @@ static func _case_night_queue(res: Dictionary) -> void:
 	await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
 	var entry: BoardEntry = _open_entry(state)
 	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var before: int = int(state.bank_notes)
 	var contract_run: ActiveRun = _active_run(uids, 20)
 	var sent: bool = state.dispatch(entry.id, contract_run)
@@ -596,8 +661,7 @@ static func _case_night_cancel(res: Dictionary) -> void:
 	var state: Variant = _state()
 	await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
 	var entry: BoardEntry = _open_entry(state)
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var before: int = int(state.bank_notes)
 	state.dispatch(entry.id, _active_run(uids, 20))
 	var cancelled: bool = state.cancel_dispatch(entry.id)
@@ -635,7 +699,7 @@ static func _case_night_departs(res: Dictionary) -> void:
 	var entry: BoardEntry = _open_entry(state)
 	entry.expires_minute = CampaignClock.now() + 3 * CampaignClock.MINUTES_PER_HOUR
 	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid, mercs[1].merc_uid]
+	var uids: Array[int] = _uids(state, 2)
 	var contract_run: ActiveRun = _active_run(uids, 20)
 	state.dispatch(entry.id, contract_run)
 	var queued_line: String = entry.log_lines[0] if not entry.log_lines.is_empty() else ""
@@ -646,7 +710,7 @@ static func _case_night_departs(res: Dictionary) -> void:
 		"queued %d" % (state.queued as Dictionary).size())
 	TestFixtures.check(res, "depart_on_contract", mercs[0].on_contract and mercs[1].on_contract,
 		"the team never left")
-	var travel: int = int(state.travel_minutes("foot", entry.distance_km))
+	var travel: int = int(Reachability.base_minutes("foot", entry.distance_km))
 	var due: int = contract_run.depart_minute + travel
 	var moved: bool = entry.scheduler != null and (entry.scheduler.next_minute == due
 		or (entry.scheduler.phase != ContractScheduler.Phase.DONE
@@ -683,10 +747,10 @@ static func _case_night_refusal(res: Dictionary) -> void:
 	var missed: BoardEntry = open[0]
 	var met: BoardEntry = open[1]
 	var wake: int = ContractScheduler.next_wake_minute(CampaignClock.now())
+	for item: BoardEntry in [missed, met]: item.mode_minutes = {} #_foot_deadline reads base_minutes: km fallback
 	missed.deadline_minute = _foot_deadline(missed, wake) - 1
 	met.deadline_minute = _foot_deadline(met, wake)
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid]
+	var uids: Array[int] = _uids(state, 1)
 	var before: int = int(state.bank_notes)
 	var refused: bool = not state.dispatch(missed.id, _active_run(uids, FARE))
 	TestFixtures.check(res, "a night dispatch whose 6:00 departure misses the deadline is refused",
@@ -735,7 +799,7 @@ static func _case_sweep_expired(res: Dictionary) -> void:
 	_drop(state)
 
 
-#Card 844: a departure re-price five points or more under the shown odds raises one Odds Dropped notice.
+#A departure re-price five points or more under the shown odds raises one Odds Dropped notice.
 static func _case_odds_drop(res: Dictionary) -> void:
 	var state: Variant = _state()
 	var entry: BoardEntry = _open_entry(state)
@@ -839,9 +903,9 @@ static func _case_late_arrival(res: Dictionary) -> void:
 	var seat: int = entry.issuer_id
 	IssuerOpinion._set_satisfaction(seat, MID_SAT)
 	entry.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+	entry.mode_minutes = {} #Measured minutes win over distance_km
 	entry.distance_km = LATE_KM
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid]
+	var uids: Array[int] = _uids(state, 1)
 	var sent: bool = state.dispatch(entry.id, _active_run(uids, FARE))
 	var contract_run: ContractRun = entry.scheduler.run if sent and entry.scheduler != null else null
 	if contract_run != null:
@@ -867,6 +931,18 @@ static func _case_late_arrival(res: Dictionary) -> void:
 		GuildRecord.guild.successes == 0 and GuildRecord.guild.failures == 1
 		and IssuerOpinion.satisfaction(seat) == MID_SAT - SEAT_LOSS, _standing(seat))
 	_drop(state)
+	state = _state()
+	_top_up(state, 4)
+	for item: BoardEntry in state.board.available(): item.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+	for item: BoardEntry in state.board.available(): item.mode_minutes = {"caravan": 777}
+	entry = _pool_entry(state)
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	trip.travel_mode = "caravan"
+	sent = entry != null and state.dispatch(entry.id, trip)
+	var minutes: int = entry.scheduler.travel_minutes if sent and entry.scheduler != null else -1
+	TestFixtures.check(res, "a travelling posting's measured caravan minutes reach the scheduler",
+		minutes == 777, "sent %s travel_minutes %d" % [str(sent), minutes])
+	_drop(state)
 
 
 #In the red only foot leaves: a horse dispatch the deadline and the fare would allow is refused, and a foot
@@ -875,8 +951,7 @@ static func _case_red_dispatch(res: Dictionary) -> void:
 	var state: Variant = _state()
 	var entry: BoardEntry = _open_entry(state)
 	entry.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
-	var mercs: Array[MercenaryData] = state.mercs
-	var uids: Array[int] = [mercs[0].merc_uid]
+	var uids: Array[int] = _uids(state, 1)
 	var horse_run: ActiveRun = _active_run(uids, FARE)
 	horse_run.travel_mode = "horse"
 	var allowed: bool = state._dispatch_allowed(entry, horse_run, CampaignClock.now())
@@ -904,7 +979,7 @@ static func _case_red_dispatch(res: Dictionary) -> void:
 static func _case_split_fares(res: Dictionary) -> void:
 	var state: Variant = _state()
 	var entry: BoardEntry = _split_entry(state)
-	var uids: Array[int] = [(state.mercs as Array[MercenaryData])[0].merc_uid]
+	var uids: Array[int] = _uids(state, 1)
 	var horse_leg: int = _leg(entry, "horse", uids.size())
 	var foot_leg: int = _leg(entry, "foot", uids.size())
 	var ride: ActiveRun = _active_run(uids, horse_leg + foot_leg)
@@ -918,7 +993,7 @@ static func _case_split_fares(res: Dictionary) -> void:
 	_drop(state)
 	state = _state()
 	entry = _split_entry(state)
-	uids = [(state.mercs as Array[MercenaryData])[0].merc_uid]
+	uids = _uids(state, 1)
 	var short_run: ActiveRun = _active_run(uids, foot_leg + horse_leg)
 	short_run.return_mode = "horse"
 	state.bank_notes = foot_leg + horse_leg - 1
@@ -930,7 +1005,7 @@ static func _case_split_fares(res: Dictionary) -> void:
 	_drop(state)
 	state = _state()
 	entry = _split_entry(state)
-	uids = [(state.mercs as Array[MercenaryData])[0].merc_uid]
+	uids = _uids(state, 1)
 	var home_run: ActiveRun = _active_run(uids, foot_leg + horse_leg)
 	home_run.return_mode = "horse"
 	state.bank_notes = foot_leg + horse_leg
@@ -1055,7 +1130,7 @@ static func _case_income_expenses(res: Dictionary) -> void:
 	_drop(state)
 
 
-#The away registry every wave 2 manager writes into.
+#The away registry every manager writes into.
 static func _case_away(res: Dictionary) -> void:
 	var state: Variant = _state()
 	TestFixtures.add_mercs(2, 1, state)
@@ -1135,17 +1210,14 @@ static func _case_away(res: Dictionary) -> void:
 #nothing keyed on the uid stays behind.
 static func _case_removed(res: Dictionary) -> void:
 	var state: Variant = _state()
-	var seen: Dictionary = {"n": 0}
-	var counter: Callable = func() -> void:
-		seen["n"] = int(seen["n"]) + 1
-	state.roster_changed.connect(counter)
+	var seen := TestFixtures.count_signal(state.roster_changed)
 	var merc: MercenaryData = state.mercs[0]
 	var uid: int = merc.merc_uid
 	var full: int = state.mercs.size()
 	var wage: int = state.month_expenses()
 	TestFixtures.check(res, "a uid nobody holds removes nobody",
 		state.remove_merc(-1, "fired") == null and state.mercs.size() == full
-		and state.removed_count() == 0 and int(seen["n"]) == 0,
+		and state.removed_count() == 0 and seen.count == 0,
 		"%d of %d, %d removed" % [state.mercs.size(), full, state.removed_count()])
 	var record: RemovedMercRecord = state.remove_merc(uid, "fired", GuiTypes.MercStatus.FIRED)
 	TestFixtures.check(res, "a removal files the merc itself and what it was worth",
@@ -1160,7 +1232,7 @@ static func _case_removed(res: Dictionary) -> void:
 		and not state.pip_modes.has(uid) and not state.is_away(uid)
 		and state.month_expenses() == wage - merc.monthly_salary,
 		"%d of %d, %d a month" % [state.mercs.size(), full, state.month_expenses()])
-	TestFixtures.check(res, "a removal tells the roster once", int(seen["n"]) == 1, str(seen["n"]))
+	TestFixtures.check(res, "a removal tells the roster once", seen.count == 1, str(seen.count))
 	TestFixtures.check(res, "the queue answers by uid and by count",
 		state.removed_by_uid(uid) == record and state.removed_count() == 1
 		and state.removed_by_uid(-1) == null, str(state.removed_count()))
@@ -1172,9 +1244,9 @@ static func _case_removed(res: Dictionary) -> void:
 		quit_record != null and quit_record.reason == "left"
 		and quit_record.status == want_status and quit_record.day_index == day
 		and quit_record.minute == CampaignClock.now() and state.removed_count() == 2
-		and int(seen["n"]) == 2,
+		and seen.count == 2,
 		"%s" % [quit_record.to_dict() if quit_record != null else {}])
-	state.roster_changed.disconnect(counter)
+	seen.stop()
 	state.start_new_game()
 	TestFixtures.check(res, "a new campaign starts with an empty queue",
 		state.removed_count() == 0 and state.removed_by_uid(uid) == null,
@@ -1219,8 +1291,8 @@ static func _case_tick_order(res: Dictionary) -> void:
 		parent.add_child(probe)
 		probes.append(probe)
 		expected.append(manager)
-	TestFixtures.check(res, "eight managers are ticked and finance goes first",
-		order.size() == 8 and String(order[0]) == "FinanceManager"
+	TestFixtures.check(res, "five managers are ticked and finance goes first",
+		order.size() == 5 and String(order[0]) == "FinanceManager"
 		and String(order[1]) == "FinanceLedger", "%s" % [order])
 	TestFixtures.check(res, "every probe keeps the name its manager is looked up by",
 		_probe_names(probes) == expected, "%s" % [_probe_names(probes)])
@@ -1274,6 +1346,8 @@ static func _case_start(res: Dictionary) -> void:
 		and is_equal_approx(entry.quality, OPENING_QUALITY) and walks,
 		"difficulty %.2f quality %.2f foot %s" % [contract.difficulty if contract != null else -1.0,
 		entry.quality if entry != null else -1.0, str(walks)])
+	TestFixtures.check(res, "the guild home key is kahfald and 30 km on foot reads 1440 minutes", GameState.guild_home_key == &"kahfald"
+		and Reachability.base_minutes("foot", 30) == 1440, "key %s" % str(GameState.guild_home_key))
 	var seeded: Dictionary = {"ledger rows": FinanceLedger.transactions.size(), "loans": FinanceManager.loans.size(),
 		"offers": FinanceManager.offers.size(), "campaigns": PromotionsManager.campaigns.size(),
 		"fines": LegalManager.fines.size(),
@@ -1291,8 +1365,8 @@ static func _case_start(res: Dictionary) -> void:
 	TestFixtures.check(res, "a new game seeds the start pool of walk-in applicants and nothing else",
 		walk_ins == HirePool.POOL_START and PromotionsManager.applicants.size() == HirePool.POOL_START,
 		"%d walk-ins of %d" % [walk_ins, PromotionsManager.applicants.size()])
-	TestFixtures.check(res, "a new game bills the guild 30 a month", FinanceLedger.guild_rate() == GUILD_RATE,
-		"guild %d" % FinanceLedger.guild_rate())
+	TestFixtures.check(res, "a new game bills the guild 30 a month", FinanceLedger.GUILD_RATE == GUILD_RATE,
+		"guild %d" % FinanceLedger.GUILD_RATE)
 	var travel: Dictionary = FinanceLedger.travel_forecast()
 	var guess: Dictionary = TravelForecaster.new().fallback(GameState.day())
 	TestFixtures.check(res, "a new game estimates travel from the opening offers",
@@ -1360,7 +1434,7 @@ class MoneyLog extends RefCounted:
 		rows.append({"delta": delta, "reason": reason, "label": label})
 
 
-#Stands in for a wave 2 manager that is not built yet.
+#A tick receiver that records the minute and its own name.
 class TickProbe extends Node:
 	var ticks: Array[int] = []
 	var trail: Array = []

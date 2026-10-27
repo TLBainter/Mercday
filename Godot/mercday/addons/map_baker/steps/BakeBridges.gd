@@ -1,20 +1,19 @@
 @tool
 class_name BakeBridges extends MapBakeStep
 
-#Fits the authored bridges to raw block_level, builds one mesh each, reserves the corridor and emits torch sources (R3).
+#Fits the authored bridges to raw block_level, builds one mesh each, reserves the corridor and emits torch sources.
 #Positions use image px for x and z like every other place_* layer; fire source y is world y.
 
 const STAGE := 5
 const HELPER_REV := 1
 const BJ_KEY := "src/map-bridges.json"
 const NATIONS_KEY := "src/map-nations.json"
+const BAD_NATION_NAME := "Cyfrolaef"
 const RW: int = SettlementGrid.RW
 const RH: int = SettlementGrid.RH
 const MESH_DIR: String = MapData.BAKED_DIR + "bridges/"
 
 func _init() -> void:
-	step_name = &"BakeBridges"
-	stage = STAGE
 	inputs = PackedStringArray(["block_level", "block_nation", "rail_aligned", BJ_KEY, NATIONS_KEY])
 	optional = PackedStringArray(["river_mask"])
 	outputs = PackedStringArray(["bridge_list", "bridge_occ", "place_bridge", "fire_sources_bridges", "bridges/*"])
@@ -31,7 +30,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var nat: PackedByteArray = SettlementGrid.bytes_of(nat_img)
 	var bad: int = bad_nation(ctx.get_value(NATIONS_KEY))
 	var rail_pts: PackedFloat32Array = PackedFloat32Array()
-	for line: Variant in rail as Array:
+	for line: Variant in RailJunction.trunks(rail as Array):
 		if line is Dictionary:
 			rail_pts.append_array(PackedFloat32Array((line as Dictionary).get("pts", [])))
 	_clear_meshes()
@@ -76,7 +75,7 @@ static func bad_nation(nations: Variant) -> int:
 	if not (list is Array):
 		return 0
 	for n: Variant in list as Array:
-		if n is Dictionary and String((n as Dictionary).get("name", "")).contains("Cyfrolaef"):
+		if n is Dictionary and String((n as Dictionary).get("name", "")).contains(BAD_NATION_NAME):
 			return int((n as Dictionary).get("id", 0))
 	return 0
 
@@ -115,5 +114,5 @@ static func _fire(rec: Dictionary, out: Array) -> void:
 	var k: int = 0
 	for o: Vector3 in PixelKitBridges.torch_offsets(rec):
 		var pos: Array = [float(rec["cx"]) + o.x * cs + o.z * sn, float(rec["deck_y"]) + o.y, float(rec["cz"]) - o.x * sn + o.z * cs]
-		out.append({"pos": pos, "kind": "TORCH", "phase": RouteHash.hh(int(rec["index"]), k), "bridge_id": String(rec["id"])})
+		out.append({"pos": pos, "kind": "TORCH", "phase": MapRng.hh(int(rec["index"]), k), "bridge_id": String(rec["id"])})
 		k += 1

@@ -1,8 +1,8 @@
 class_name SlotTooltip extends TooltipPanel
 
 #Hover tooltip for a lifepath, knowledge or tool slot: an uppercase kind line above the title.
-#A foot line under the body carries the one-line note the prototype puts below its rule, and stays
-#hidden while it is empty, so every older caller keeps the three-row tooltip it asked for.
+#A foot line under the body carries a one-line note below its rule and stays hidden while it is
+#empty, so a caller that sets no foot gets the three-row tooltip.
 
 const BODY_WIDTH: float = 240.0
 const FOOT_COLOR: Color = GuiColors.CREAM

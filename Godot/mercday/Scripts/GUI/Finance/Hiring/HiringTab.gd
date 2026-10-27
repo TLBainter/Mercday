@@ -65,7 +65,9 @@ var fit_contract: ContractData = null
 var _sort: StringName = &"fit"
 var _desc: bool = true
 var _shown: Array[int] = []
-var _pending: Dictionary = {}
+var _pending_kind: String = ""
+var _pending_id: int = 0
+var _pending_amount: int = 0
 var _fit_rows: Array[Dictionary] = []
 
 var _filter_column: PanelContainer = null
@@ -217,7 +219,7 @@ func _build_modals() -> void:
 
 func _wire() -> void:
 	if _panel != null:
-		_panel.filters_changed.connect(_on_filters_changed)
+		_panel.filters_changed.connect(mark_dirty.unbind(1))
 		_panel.take_me_there.connect(_on_take_me_there)
 	if _sort_pick != null:
 		_sort_pick.option_selected.connect(set_sort)
@@ -230,13 +232,13 @@ func _wire() -> void:
 	if _confirm != null:
 		_confirm.confirmed.connect(_on_confirmed)
 		_confirm.cancelled.connect(_on_confirm_cancelled)
-	PromotionsManager.applicants_changed.connect(refresh)
+	PromotionsManager.applicants_changed.connect(mark_dirty)
 	PromotionsManager.campaigns_changed.connect(_on_campaigns_changed)
 	PromotionsManager.applicant_hired.connect(_on_applicant_hired)
 	PromotionsManager.counter_resolved.connect(_on_counter_resolved)
 	SubscriptionManager.changed.connect(_on_campaigns_changed)
-	GameState.roster_changed.connect(refresh)
-	GameState.money_changed.connect(_on_money_changed)
+	GameState.roster_changed.connect(mark_dirty)
+	GameState.money_changed.connect(mark_dirty.unbind(1))
 	visibility_changed.connect(_on_visibility_changed)
 
 
@@ -281,7 +283,7 @@ func _refresh() -> void:
 	var defs: Array[Dictionary] = _panel.defs()
 	var ents: Dictionary = SubscriptionManager.entitlements()
 	var free: int = PromotionsManager.free_slots()
-	_fit_rows = PromotionsManager.standing_for(fit_contract)
+	_fit_rows = ApplicantGenerator.standing_for(fit_contract)
 	if fit_contract != null and _sort == &"fit":
 		list = _resorted_by_fit(list)
 	_shown.clear()
@@ -439,7 +441,9 @@ func press_reject(id: int) -> void:
 	_close_modals()
 	if _confirm == null:
 		return
-	_pending = {"kind": KIND_REJECT, "id": id, "amount": 0}
+	_pending_kind = KIND_REJECT
+	_pending_id = id
+	_pending_amount = 0
 	_confirm.ask(REJECT_TITLE % who, REJECT_BODY, REJECT_YES, CANCEL_TEXT,
 		ConfirmDialog.Severity.ORANGE, ConfirmDialog.Kind.BAD)
 
@@ -533,7 +537,7 @@ func _close_modals() -> void:
 		_dialog.close()
 	if _confirm != null and _confirm.visible:
 		_confirm.hide()
-		_pending = {}
+		_pending_kind = ""
 
 
 func _drop_popup() -> void:
@@ -560,10 +564,6 @@ func _on_popup_closed() -> void:
 	_popup = null
 
 
-func _on_filters_changed(_filters: Dictionary) -> void:
-	refresh()
-
-
 func _on_take_me_there(target: Dictionary) -> void:
 	if _dialog != null and _dialog.is_open():
 		_dialog.close()
@@ -575,10 +575,6 @@ func _on_campaigns_changed() -> void:
 	refresh()
 
 
-func _on_money_changed(_notes: int) -> void:
-	refresh()
-
-
 func _on_hire_requested(id: int, salary: int) -> void:
 	var a: ApplicantData = PromotionsManager.applicant_of(id)
 	if a == null or _confirm == null:
@@ -586,7 +582,9 @@ func _on_hire_requested(id: int, salary: int) -> void:
 	var who: String = a.name
 	if _dialog != null:
 		_dialog.close()
-	_pending = {"kind": KIND_HIRE, "id": id, "amount": salary}
+	_pending_kind = KIND_HIRE
+	_pending_id = id
+	_pending_amount = salary
 	_confirm.ask(HIRE_TITLE % who, HIRE_BODY % TransactionData.grouped(salary), HIRE_YES,
 		CANCEL_TEXT, ConfirmDialog.Severity.ORANGE, ConfirmDialog.Kind.GO)
 
@@ -604,14 +602,14 @@ func _on_counter_sent(id: int, offer: int) -> void:
 
 
 func _on_confirm_cancelled() -> void:
-	_pending = {}
+	_pending_kind = ""
 
 
 func _on_confirmed() -> void:
-	var kind: String = String(_pending.get("kind", ""))
-	var id: int = int(_pending.get("id", 0))
-	var amount: int = int(_pending.get("amount", 0))
-	_pending = {}
+	var kind: String = _pending_kind
+	var id: int = _pending_id
+	var amount: int = _pending_amount
+	_pending_kind = ""
 	if kind == KIND_REJECT:
 		PromotionsManager.reject(id)
 		GameSfx.play_reject()

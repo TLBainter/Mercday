@@ -4,9 +4,6 @@ class_name ItemCard extends PanelContainer
 #minus, number, plus control. The card writes the quantity straight to BazaarManager, which owns
 #the rule; qty_in_cart is only what it draws.
 
-signal add_pressed
-signal remove_pressed
-
 const CARD_FILL: Color = GuiColors.ROW_FILL
 const CARD_BORDER: Color = GuiColors.BLUE_LO
 const SLOT_PX: float = 110.0
@@ -18,7 +15,6 @@ const TAG_SIZE: int = 8
 const ADD_HEIGHT: float = 30.0
 const ADD_TEXT: String = "Add to Cart"
 const ROW_GAP: int = 6
-const QUANTITY_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/QuantityStepper.tscn")
 
 var item: BazaarItemData = null:
 	set(value):
@@ -105,9 +101,7 @@ func _build() -> void:
 	_add = BazaarUi.button(ADD_TEXT, &"orange", ADD_HEIGHT, 10)
 	_add.pressed.connect(_on_add_pressed)
 	_rows.add_child(_add)
-	_stepper = QUANTITY_SCENE.instantiate() as QuantityStepper
-	_stepper.min_value = 0
-	_stepper.value_changed.connect(_on_qty_changed)
+	_stepper = BazaarUi.stepper(_on_qty_changed)
 	_qty_box = BazaarUi.ringed_stepper(_stepper)
 	_rows.add_child(_qty_box)
 
@@ -129,7 +123,7 @@ func _refresh() -> void:
 	_name.text = found.name
 	_meta.text = "%s - %s" % [found.subtype, found.department_label]
 	_price.amount = found.price
-	_eta.text = "Arrives %s" % BazaarUi.eta_text(BazaarManager.delivery_days(), GameState.day())
+	_eta.text = BazaarUi.arrives_text()
 	var in_cart: bool = qty_in_cart > 0
 	_add.visible = not in_cart
 	_qty_box.visible = in_cart
@@ -140,13 +134,10 @@ func _refresh() -> void:
 func _on_add_pressed() -> void:
 	if item == null:
 		return
-	if BazaarManager.add_to_cart(item.id, 1):
-		add_pressed.emit()
+	BazaarManager.add_to_cart(item.id, 1)
 
 
 func _on_qty_changed(new_value: int) -> void:
 	if item == null:
 		return
 	BazaarManager.set_qty(item.id, new_value)
-	if new_value <= 0:
-		remove_pressed.emit()

@@ -76,7 +76,7 @@ func _seed_preview() -> void:
 			return
 	elif MetricsHistory.days() >= PREVIEW_MIN_DAYS:
 		return
-	MetricsHistory.seed_preview(PREVIEW_DAYS, uids)
+	MetricsPreviewSeeder.fill(MetricsHistory, PREVIEW_DAYS, uids)
 	_preview_uids = uids.duplicate()
 
 

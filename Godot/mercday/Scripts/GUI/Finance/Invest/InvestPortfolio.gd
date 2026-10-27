@@ -5,7 +5,6 @@ class_name InvestPortfolio extends InvestValueCard
 
 const LINE_SIZE: int = 12
 
-var _value: float = 0.0
 var _gain: float = 0.0
 var _pct: float = 0.0
 var _dividends: int = 0
@@ -27,16 +26,11 @@ func refresh() -> void:
 	_pct = (_gain / cost * 100.0) if cost > 0.0 else 0.0
 	if not is_node_ready():
 		return
-	value_notes.font_size = VALUE_SIZE
-	value_notes.text_override = InvestText.value_text(_value)
+	_show_value()
 	gain_label.text = gain_text()
 	gain_label.add_theme_color_override("font_color", gain_color())
 	gain_label.add_theme_font_size_override("font_size", LINE_SIZE)
 	dividends_label.text = dividends_text()
-
-
-func value_text() -> String:
-	return InvestText.value_text(_value)
 
 
 func gain_text() -> String:

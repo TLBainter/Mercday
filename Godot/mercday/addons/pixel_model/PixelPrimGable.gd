@@ -1,7 +1,7 @@
 @tool
 class_name PixelPrimGable extends PixelPrim
 
-#Gable roof (MC:1177-1179): ridge along x at cz; end faces inset 1 model unit (scaled with the part, at most w/4 and
+#Gable roof: ridge along x at cz; end faces inset 1 model unit (scaled with the part, at most w/4 and
 #d/4) and split as triangles.
 
 

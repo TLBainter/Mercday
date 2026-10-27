@@ -30,7 +30,7 @@ func get_value(key: String) -> Variant:
 		"png":
 			value = Image.load_from_file(ProjectSettings.globalize_path(path))
 		"json":
-			value = JSON.parse_string(FileAccess.get_file_as_string(path))
+			value = MapData.read_json(path)
 		_:
 			value = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 	if value != null:
@@ -65,6 +65,9 @@ func put_json(key: String, v: Variant) -> void:
 		fail("cannot write " + key + ".json")
 		return
 	file.store_string(JSON.stringify(v, "", false, true))
+	if file.get_error() != OK:
+		fail("write failed " + key + ".json")
+	file.close()
 
 
 func put_resource(key: String, res: Resource) -> void:

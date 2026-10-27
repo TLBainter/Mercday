@@ -8,7 +8,7 @@ const TOL: float = 0.012
 const LIFT_PX: float = 10.0
 const NAT: int = MapGroupState.Kind.NATION
 const SETTLE: int = MapGroupState.Kind.SETTLEMENT
-const IDS: Array[int] = [0, 1, 2, 3, 5]
+const IDS: Array[int] = [0, 1, 2, 3, 5, 109, 110]
 
 
 class Rig extends RefCounted:
@@ -45,13 +45,10 @@ static func run(_host: Node) -> bool:
 	_case_lift(res)
 	_case_islet(res)
 	_case_hover(res)
+	_case_poi(res)
 	_case_water_and_clear(res)
 	_case_texture(res)
 	return TestFixtures.summarize(res, "MAP HIGHLIGHT")
-
-
-static func _near(a: float, b: float) -> bool:
-	return absf(a - b) <= TOL
 
 
 static func _ch(kind: int, id: int, ch: int) -> float:
@@ -65,12 +62,12 @@ static func _case_constants(res: Dictionary) -> void:
 	var e: MapEase = MapEase.new()
 	e.target(1, 1.0, MapConst.LIFT_MS, MapEase.EaseCurve.SMOOTH)
 	e.advance(0.07)
-	TestFixtures.check(res, "smoothstep is 0.5 at half of 140 ms", _near(e.value(1), 0.5), str(e.value(1)))
+	TestFixtures.check(res, "smoothstep is 0.5 at half of 140 ms", TestFixtures.near(e.value(1), 0.5, TOL), str(e.value(1)))
 	e.advance(0.07)
 	TestFixtures.check(res, "ease ends exactly on target and goes idle", e.value(1) == 1.0 and not e.is_active(), "")
 	e.target(2, 1.0, MapConst.DIM_MS, MapEase.EaseCurve.SMOOTHER)
 	e.advance(0.225)
-	TestFixtures.check(res, "smootherstep is 0.5 at half of 450 ms", _near(e.value(2), 0.5), str(e.value(2)))
+	TestFixtures.check(res, "smootherstep is 0.5 at half of 450 ms", TestFixtures.near(e.value(2), 0.5, TOL), str(e.value(2)))
 
 
 static func _case_lift(res: Dictionary) -> void:
@@ -78,7 +75,7 @@ static func _case_lift(res: Dictionary) -> void:
 	rig.lift.set_lift(NAT, 1)
 	TestFixtures.check(res, "lift token held on set_lift", rig.gate.is_held(&"lift"), "")
 	rig.tick(0.07)
-	TestFixtures.check(res, "mid rise: G 0.5 and lift_px 5", _near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5)
+	TestFixtures.check(res, "mid rise: G 0.5 and lift_px 5", TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5, TOL)
 		and absf(rig.lift.lift_px(NAT, 1) - LIFT_PX * 0.5) < 0.2, str(rig.lift.lift_px(NAT, 1)))
 	#The gate is off-tree, so nothing clears its initial dirty flag; clear it here so the release must set it.
 	rig.gate._dirty = false
@@ -89,7 +86,8 @@ static func _case_lift(res: Dictionary) -> void:
 	rig.tick(0.03)
 	var fall: float = 1.0 - MapEase.smoothstep_q(0.03 / 0.14)
 	TestFixtures.check(res, "old group falls while the new one rises (two live slots)",
-		_near(_ch(NAT, 1, MapGroupState.CH_LIFT), fall) and _near(_ch(NAT, 2, MapGroupState.CH_LIFT), 1.0 - fall), "%f" % fall)
+		TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_LIFT), fall, TOL)
+		and TestFixtures.near(_ch(NAT, 2, MapGroupState.CH_LIFT), 1.0 - fall, TOL), "%f" % fall)
 	rig.lift.set_lift(NAT, 1)
 	rig.tick(0.01)
 	var back: float = _ch(NAT, 1, MapGroupState.CH_LIFT)
@@ -108,7 +106,7 @@ static func _case_islet(res: Dictionary) -> void:
 	rig.tick(0.07)
 	TestFixtures.check(res, "id 0 lifts nothing and lowers the current group", rig.lift.lifted() == Vector2i.ZERO
 		and _ch(NAT, 0, MapGroupState.CH_LIFT) == 0.0 and rig.lift.lift_px(NAT, 0) == 0.0
-		and _near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5), "")
+		and TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5, TOL), "")
 	rig.tick(0.2)
 	TestFixtures.check(res, "islet row 0 stays flat after the eases", _ch(NAT, 0, MapGroupState.CH_LIFT) == 0.0
 		and _ch(NAT, 1, MapGroupState.CH_LIFT) == 0.0, "")
@@ -125,7 +123,8 @@ static func _case_hover(res: Dictionary) -> void:
 	rig.tick(0.07)
 	var dim: float = MapEase.smootherstep(0.07 / 0.45)
 	TestFixtures.check(res, "mid hover: R 0.5, other nations dim along the 450 ms curve, hovered stays 0",
-		_near(_ch(NAT, 1, MapGroupState.CH_HIGHLIGHT), 0.5) and _near(_ch(NAT, 2, MapGroupState.CH_DIM), dim)
+		TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_HIGHLIGHT), 0.5, TOL)
+		and TestFixtures.near(_ch(NAT, 2, MapGroupState.CH_DIM), dim, TOL)
 		and _ch(NAT, 1, MapGroupState.CH_DIM) == 0.0, "dim %f" % dim)
 	rig.tick(0.5)
 	TestFixtures.check(res, "hover done: R and G 1 on the hovered nation, others dim 1, tokens released",
@@ -135,17 +134,33 @@ static func _case_hover(res: Dictionary) -> void:
 	rig.hl.set_hover(NAT, 2)
 	rig.tick(0.07)
 	TestFixtures.check(res, "move 1 to 2: R and G cross at once",
-		_near(_ch(NAT, 1, MapGroupState.CH_HIGHLIGHT), 0.5) and _near(_ch(NAT, 2, MapGroupState.CH_HIGHLIGHT), 0.5)
-		and _near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5) and _near(_ch(NAT, 2, MapGroupState.CH_LIFT), 0.5), "")
+		TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_HIGHLIGHT), 0.5, TOL)
+		and TestFixtures.near(_ch(NAT, 2, MapGroupState.CH_HIGHLIGHT), 0.5, TOL)
+		and TestFixtures.near(_ch(NAT, 1, MapGroupState.CH_LIFT), 0.5, TOL)
+		and TestFixtures.near(_ch(NAT, 2, MapGroupState.CH_LIFT), 0.5, TOL), "")
 	rig.tick(0.5)
 	TestFixtures.check(res, "move done: dim swaps, dim factor 1 - 0.25 * B", _ch(NAT, 2, MapGroupState.CH_DIM) == 0.0
 		and _ch(NAT, 1, MapGroupState.CH_DIM) == 1.0
-		and _near(1.0 - MapConst.DIM * _ch(NAT, 1, MapGroupState.CH_DIM), 0.75), "")
+		and TestFixtures.near(1.0 - MapConst.DIM * _ch(NAT, 1, MapGroupState.CH_DIM), 0.75, TOL), "")
 	rig.hl.set_hover(SETTLE, 5)
 	rig.tick(0.5)
 	TestFixtures.check(res, "settlement hover leaves nation dim and lift as they were", _ch(SETTLE, 5, MapGroupState.CH_HIGHLIGHT) == 1.0
 		and _ch(NAT, 2, MapGroupState.CH_HIGHLIGHT) == 0.0 and _ch(NAT, 2, MapGroupState.CH_LIFT) == 1.0
 		and _ch(NAT, 1, MapGroupState.CH_DIM) == 1.0 and _ch(NAT, 2, MapGroupState.CH_DIM) == 0.0, "")
+	rig.free_all()
+
+
+static func _case_poi(res: Dictionary) -> void:
+	var rig: Rig = Rig.new()
+	while rig.hl.settlements._rows.size() < 111:
+		rig.hl.settlements._rows.append({"nation": 1})
+	rig.hl.set_hover(SETTLE, 109)
+	rig.tick(0.5)
+	var first: bool = _ch(SETTLE, 109, MapGroupState.CH_HIGHLIGHT) == 1.0 and _ch(SETTLE, 110, MapGroupState.CH_HIGHLIGHT) == 0.0
+	rig.hl.set_hover(SETTLE, 110)
+	rig.tick(0.5)
+	TestFixtures.check(res, "POI hover 109 then 110: highlight swaps between the two points", first
+		and _ch(SETTLE, 109, MapGroupState.CH_HIGHLIGHT) == 0.0 and _ch(SETTLE, 110, MapGroupState.CH_HIGHLIGHT) == 1.0, "")
 	rig.free_all()
 
 

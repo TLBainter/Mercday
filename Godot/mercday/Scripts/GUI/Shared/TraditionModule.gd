@@ -34,6 +34,15 @@ const SIGIL_SCALE: int = 2
 const COMPACT_SIGIL_SCALE: int = 1
 #The 28 px row box holds the same unscaled cell inside its 2 px ring.
 const ROW_SIGIL_SCALE: int = 1
+#The measurements of each size mode; the colours and the parts are the same in all three.
+const SIZES: Dictionary = {
+	SizeMode.TITLE: {"band": TITLE_BAND_PX, "margin": TITLE_MARGIN, "ring": TITLE_RING_PX, "box": TITLE_BOX,
+		"separation": TITLE_SEPARATION, "font": TITLE_FONT_PX, "sigil_scale": SIGIL_SCALE},
+	SizeMode.ROW: {"band": ROW_BAND_PX, "margin": ROW_MARGIN, "ring": ROW_RING_PX, "box": ROW_BOX,
+		"separation": ROW_SEPARATION, "font": ROW_FONT_PX, "sigil_scale": ROW_SIGIL_SCALE},
+	SizeMode.COMPACT: {"band": COMPACT_BAND_PX, "margin": COMPACT_MARGIN, "ring": COMPACT_RING_PX, "box": COMPACT_BOX,
+		"separation": COMPACT_SEPARATION, "font": COMPACT_FONT_PX, "sigil_scale": COMPACT_SIGIL_SCALE},
+}
 
 @export var tradition: String = "":
 	set(value):
@@ -49,6 +58,11 @@ const ROW_SIGIL_SCALE: int = 1
 		_apply_size()
 		_refresh()
 
+@onready var _sigil: TraditionSigil = $Row/SigilBox/Center/Sigil
+@onready var _sigil_box: PanelContainer = $Row/SigilBox
+@onready var _name_label: Label = $Row/Name
+@onready var _row_box: HBoxContainer = $Row
+
 var _panel_style: StyleBoxFlat = null
 var _sigil_style: StyleBoxFlat = null
 
@@ -63,19 +77,19 @@ func _ready() -> void:
 
 
 func sigil() -> TraditionSigil:
-	return $Row/SigilBox/Center/Sigil as TraditionSigil
+	return _sigil
 
 
 func sigil_box() -> PanelContainer:
-	return $Row/SigilBox as PanelContainer
+	return _sigil_box
 
 
 func name_label() -> Label:
-	return $Row/Name as Label
+	return _name_label
 
 
 func row_box() -> HBoxContainer:
-	return $Row as HBoxContainer
+	return _row_box
 
 
 func ring_color() -> Color:
@@ -83,39 +97,19 @@ func ring_color() -> Color:
 
 
 func band_px() -> float:
-	match size_mode:
-		SizeMode.ROW:
-			return ROW_BAND_PX
-		SizeMode.COMPACT:
-			return COMPACT_BAND_PX
-	return TITLE_BAND_PX
+	return float(SIZES[size_mode]["band"])
 
 
-#The three modes differ only in their measurements; the colours and the parts are the same.
 func _apply_size() -> void:
 	if not is_node_ready():
 		return
-	var margin: Vector2 = TITLE_MARGIN
-	var ring: int = TITLE_RING_PX
-	var box: Vector2 = TITLE_BOX
-	var separation: int = TITLE_SEPARATION
-	var font_px: int = TITLE_FONT_PX
-	var sigil_scale: int = SIGIL_SCALE
-	match size_mode:
-		SizeMode.ROW:
-			margin = ROW_MARGIN
-			ring = ROW_RING_PX
-			box = ROW_BOX
-			separation = ROW_SEPARATION
-			font_px = ROW_FONT_PX
-			sigil_scale = ROW_SIGIL_SCALE
-		SizeMode.COMPACT:
-			margin = COMPACT_MARGIN
-			ring = COMPACT_RING_PX
-			box = COMPACT_BOX
-			separation = COMPACT_SEPARATION
-			font_px = COMPACT_FONT_PX
-			sigil_scale = COMPACT_SIGIL_SCALE
+	var row: Dictionary = SIZES[size_mode]
+	var margin: Vector2 = row["margin"]
+	var ring: int = row["ring"]
+	var box: Vector2 = row["box"]
+	var separation: int = row["separation"]
+	var font_px: int = row["font"]
+	var sigil_scale: int = row["sigil_scale"]
 	if _panel_style != null:
 		_panel_style.content_margin_left = margin.x
 		_panel_style.content_margin_right = margin.x
@@ -141,7 +135,7 @@ func _refresh() -> void:
 	queue_redraw()
 
 
-#The prototype carries a blue band under the panel; a stylebox has no second edge colour.
+#A blue band runs under the panel; a stylebox has no second edge colour, so it is drawn here.
 func _draw() -> void:
 	var band: float = band_px()
 	draw_rect(Rect2(0.0, size.y - band, size.x, band), TITLE_BAND_COLOR)

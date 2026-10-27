@@ -6,7 +6,7 @@ class_name VacationSource extends CalendarSource
 
 func spans_between(d0: int, d1: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for req: VacationRequest in MailCenter.vacation_spans(d0, d1):
+	for req: VacationRequest in BenefitsManager.book.spans(d0, d1):
 		var title: String = merc_name(req.merc_uid)
 		out.append({"uid": req.merc_uid, "name": title, "start": req.start_day, "days": req.days, "state": req.state,
 			"color": color, "event": make_event(req.start_day, title, "", req)})

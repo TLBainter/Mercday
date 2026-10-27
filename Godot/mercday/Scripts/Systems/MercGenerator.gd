@@ -1,6 +1,5 @@
 class_name MercGenerator
 
-const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
 #When >= 0 generate() writes this level before the stat step; OpponentGenerator resets it
 static var forced_level: int = -1
 #When it names a DataManager.traditions key GenerationSteps.step5_tradition uses it instead of the roll
@@ -20,42 +19,21 @@ static func generate(merc_index: int = 0) -> MercenaryData:
 		merc.stats["level"] = float(forced_level)
 		merc.xp = ExperienceSystem.xp_for_level(maxi(0, forced_level))
 
-	_step1_origin(merc)
+	GenerationSteps.roll_origin(merc, DataManager.get_settlement_locations(), false)
 	_step2_ancestry(merc)
 	_step3_heritage(merc)
-	_step4_lifepath(merc)
-	GenerationSteps.prepare_max_stats(merc)
-	GenerationSteps.step6_traits(merc)
-	GenerationSteps.step7_stats(merc)
-	GenerationSteps.clamp_floor_stats(merc)
-	GenerationSteps.apply_random_stat_boosts(merc)
+	var lp: LifepathData = GenerationSteps.roll_starting_lifepath(merc, false)
+	if lp:
+		merc.lifepaths.append(lp)
+	GenerationSteps.roll_core_stats(merc)
 	GenerationSteps.step5_tradition(merc)
 	AgeSystem.step_age(merc)
 	merc.merc_name = NameGenerator.generate(merc.starting_location)
 	GenerationSteps.seed_current_pools(merc)
 	StartingGear.step_gear(merc)
 	PerkGrants.resolve_deferred_grants(merc)
-	StatCalculator.refresh(merc)
-	LevelUpSystem.catch_up(merc)
-	merc.salary_ask = SalarySystem.asking_salary(merc, [] as Array[MercenaryData])
-	merc.action_set = _DEFAULT_ACTIONS
-	RollingPenalties.update_rolling_penalties(merc)
-	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
-	var pool: ResolvedPool = AppearanceRules.resolve(merc)
-	merc.appearance = CharacterAppearance.roll(merc.appearance_seed, true, pool)
+	GenerationSteps.finish_character(merc, false)
 	return merc
-
-
-static func _step1_origin(merc: MercenaryData) -> void:
-	var settlements: Array = DataManager.get_settlement_locations()
-	if settlements.is_empty():
-		return
-	var items: Array[Dictionary] = WeightedTable.items_from(
-			settlements, "location_name", "", "Uncommon")
-	var loc_name: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("location"))
-	merc.starting_location = DataManager.locations.get(loc_name, null) as LocationData
-	if merc.starting_location:
-		GenerationSteps.seed_odds_from_location(merc)
 
 
 static func _step2_ancestry(merc: MercenaryData) -> void:
@@ -146,16 +124,4 @@ static func _apply_x20_boosts(a: AncestryData, mult_boosts: Dictionary) -> void:
 		return
 	for item_name: String in a.knowledge_odds_x20 + a.tool_odds_x20 + a.circumstance_odds_x20:
 		mult_boosts[item_name] = (mult_boosts.get(item_name, 0.0) as float) + 20.0
-
-
-static func _step4_lifepath(merc: MercenaryData) -> void:
-	var pool: Array = DataManager.starting_lifepaths.values()
-	var items: Array[Dictionary] = WeightedTable.items_from(
-			LifepathRequirements.filter(merc, pool), "event_name", "rarity")
-	if items.is_empty():
-		return
-	var lp_name: String = WeightedTable.roll(items, RollingPenalties.get_penalty_boosts("lifepath"))
-	var lp: LifepathData = DataManager.starting_lifepaths.get(lp_name, null) as LifepathData
-	if lp:
-		merc.lifepaths.append(lp)
 

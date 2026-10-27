@@ -12,13 +12,7 @@ static func _score_weapon_at_pos(
 		return -999.0
 	if weapon.is_ranged:
 		var stored_ammo: int = weapon_entry.get("ammo_loaded", 0)
-		var has_ammo := stored_ammo > 0
-		if not has_ammo:
-			for count: int in merc.ammo_inventory.values():
-				if count > 0:
-					has_ammo = true
-					break
-		if not has_ammo:
+		if not (stored_ammo > 0 or MercenaryData.has_reserve_ammo(merc)):
 			return -999.0
 	var closest_dist := 999999
 	for enemy: MercenaryData in enemies:
@@ -110,11 +104,12 @@ static func decide_pickup_action(
 	var ranged_priority: bool = ctx["ranged_priority"] as bool
 
 	var gates: Dictionary = _pickup_gates(merc, enemies, state, attack_base_cost, ranged_priority, enemy_adjacent)
+	var on_hand_score := WeaponEvaluator.best_on_hand_score(merc, enemies, state)
 
-	var at_pos: Array = state.get_dropped_weapons_at(merc_pos, state.get_floor(merc))
+	var at_pos: Array = DroppedItemStore.get_dropped_weapons_at(state, merc_pos, state.get_floor(merc))
 	if not at_pos.is_empty():
 		var at_best: Dictionary = _pickup_at_pos(merc, enemies, state, attack_base_cost,
-			merc_pos, current_score, enemy_far, at_pos, gates)
+			merc_pos, current_score, on_hand_score, enemy_far, at_pos, gates)
 		var best_entry: Dictionary = at_best["entry"] as Dictionary
 		if not best_entry.is_empty():
 			return {"type": "pickup", "action_name": "PickUp", "target": null, "weapon": null,
@@ -123,8 +118,6 @@ static func decide_pickup_action(
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("PICKUP AT-POS SKIP: %s  -  %d weapon(s) at pos, none passed gates (current=%.2f)" % [
 				merc.merc_name, at_pos.size(), current_score])
-
-	var on_hand_score := WeaponEvaluator.best_on_hand_score(merc, enemies, state)
 
 	if state.battlefield == null or state.dropped_weapons.is_empty():
 		if EncounterLogger.is_active():
@@ -157,20 +150,6 @@ static func decide_pickup_action(
 				merc.merc_name, best_wp_score, on_hand_score])
 		return no_action
 	var dist_to_wp := Pathfinder.chebyshev2(best_wp_pos, merc_pos)
-	if dist_to_wp == 0:
-		var pw0: WeaponData = best_wp_entry.get("weapon") as WeaponData
-		var pu_cost := _pickup_total_cost(merc, pw0, enemies, state, attack_base_cost) if pw0 != null else -1
-		if pu_cost < 0 or not state.can_afford(merc, pu_cost):
-			if EncounterLogger.is_active():
-				EncounterLogger.log_verbose("PICKUP SKIP: %s  -  cannot free hands for %s (need=%d have=%d)" % [
-					merc.merc_name, pw0.item_name if pw0 != null else "?", pu_cost,
-					merc.current_ap + merc.excess_ap])
-			return no_action
-		if EncounterLogger.is_active():
-			EncounterLogger.log_verbose("PICKUP: %s -> '%s' at %s (score=%.2f, at-pos)" % [
-				merc.merc_name, pw0.item_name if pw0 != null else "?", str(best_wp_pos), best_wp_score])
-		return {"type": "pickup", "action_name": "PickUp", "target": null, "weapon": null,
-				"weapon_entry": best_wp_entry, "weapon_pos": best_wp_pos, "shed": best_wp_shed}
 	if not enemies.is_empty():
 		var near: Dictionary = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)
 		var nearest_d: int = near["dist"]
@@ -192,7 +171,6 @@ static func decide_pickup_action(
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("PICKUP: %s -> '%s' at %s (score=%.2f)" % [
 			merc.merc_name, pw.item_name if pw != null else "?", str(best_wp_pos), best_wp_score])
-	merc.active_states["target_weapon_pos"] = best_wp_pos
 	return {"type": "move_to_pickup", "action_name": "Move Close", "target": null, "weapon": null,
 			"weapon_entry": best_wp_entry, "weapon_pos": best_wp_pos, "shed": best_wp_shed}
 
@@ -271,15 +249,11 @@ static func _pickup_gates(merc: MercenaryData, enemies: Array[MercenaryData], st
 
 #Best dropped weapon on the mover's own cell that clears every gate, with the shed it wants.
 static func _pickup_at_pos(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
-		attack_base_cost: int, merc_pos: Vector2i, current_score: float, enemy_far: bool,
+		attack_base_cost: int, merc_pos: Vector2i, current_score: float, inv_score: float, enemy_far: bool,
 		at_pos: Array, gates: Dictionary) -> Dictionary:
-	var priority_pick: Callable = gates["priority"] as Callable
-	var ranged_gate: Callable = gates["ranged"] as Callable
-	var stow_gate: Callable = gates["stow"] as Callable
 	var best_entry: Dictionary = {}
 	var best_shed: Dictionary = {}
 	var best_score := -9999.0
-	var inv_score := WeaponEvaluator.best_on_hand_score(merc, enemies, state)
 	for entry: Dictionary in at_pos:
 		var w: WeaponData = entry.get("weapon")
 		if w == null:
@@ -296,21 +270,16 @@ static func _pickup_at_pos(merc: MercenaryData, enemies: Array[MercenaryData], s
 				EncounterLogger.log_verbose("PICKUP SKIP: %s  -  cannot free hands for %s (need=%d have=%d)" % [
 					merc.merc_name, w.item_name, cost, merc.current_ap + merc.excess_ap])
 			continue
-		if not (ranged_gate.call(entry, merc_pos) as bool):
-			if EncounterLogger.is_active():
-				EncounterLogger.log_verbose("PICKUP SKIP: %s  -  %s has no firing plan here" % [
-					merc.merc_name, w.item_name])
+		var cand := _gated_candidate(merc, enemies, state, entry, merc_pos, enemy_far, gates)
+		if cand["skip"] == "ranged" and EncounterLogger.is_active():
+			EncounterLogger.log_verbose("PICKUP SKIP: %s  -  %s has no firing plan here" % [
+				merc.merc_name, w.item_name])
+		if cand["skip"] != "":
 			continue
-		if not (stow_gate.call(w) as bool):
-			continue
-		var is_priority := priority_pick.call(entry) as bool
-		var adjusted: Dictionary = _burden_adjust(merc, w, _score_weapon_at_pos(entry, merc_pos, merc, enemies, state))
-		var score: float = float(adjusted["score"])
+		var is_priority: bool = cand["priority"]
+		var score: float = cand["score"]
 		if is_priority:
 			score += 2.0
-			if EncounterLogger.is_active():
-				EncounterLogger.log_verbose("PICKUP PRIORITY: %s ranged %s far=%d no_ranged=1" % [
-					merc.merc_name, w.item_name, 1 if enemy_far else 0])
 		if score < current_score and not is_priority:
 			continue
 		if score <= best_score:
@@ -322,16 +291,13 @@ static func _pickup_at_pos(merc: MercenaryData, enemies: Array[MercenaryData], s
 			continue
 		best_score = score
 		best_entry = entry
-		best_shed = adjusted["shed"] as Dictionary
+		best_shed = cand["shed"] as Dictionary
 	return {"entry": best_entry, "shed": best_shed}
 
 
 #Best dropped weapon within reach, with its cell and score; entry is empty when none qualifies.
 static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
 		merc_pos: Vector2i, pace: int, enemy_far: bool, gates: Dictionary) -> Dictionary:
-	var priority_pick: Callable = gates["priority"] as Callable
-	var ranged_gate: Callable = gates["ranged"] as Callable
-	var stow_gate: Callable = gates["stow"] as Callable
 	var best_wp_entry: Dictionary = {}
 	var best_wp_pos := Vector2i(-1, -1)
 	var best_wp_score := -9999.0
@@ -355,28 +321,23 @@ static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], sta
 			continue
 		var bfw_pos: Vector2i = merc.active_states.get("bfw_drop_pos", Vector2i(-1, -1))
 		var tgt_pos: Vector2i = merc.active_states.get("target_weapon_pos", Vector2i(-1, -1))
-		for entry: Dictionary in state.get_dropped_weapons_at(pos, state.get_floor(merc)):
+		for entry: Dictionary in DroppedItemStore.get_dropped_weapons_at(state, pos, state.get_floor(merc)):
 			var w: WeaponData = entry.get("weapon") as WeaponData
 			var w_name: String = w.item_name if w != null else "?"
-			if not (ranged_gate.call(entry, pos) as bool):
-				if EncounterLogger.is_active():
-					EncounterLogger.log_verbose("PICKUP SKIP: %s  -  '%s' at %s has no firing plan" % [
-						merc.merc_name, w_name, str(pos)])
+			var cand := _gated_candidate(merc, enemies, state, entry, pos, enemy_far, gates)
+			if cand["skip"] == "ranged" and EncounterLogger.is_active():
+				EncounterLogger.log_verbose("PICKUP SKIP: %s  -  '%s' at %s has no firing plan" % [
+					merc.merc_name, w_name, str(pos)])
+			if cand["skip"] != "":
 				continue
-			if not (stow_gate.call(w) as bool):
-				continue
-			var scan_priority := priority_pick.call(entry) as bool
-			var adjusted: Dictionary = _burden_adjust(merc, w, _score_weapon_at_pos(entry, pos, merc, enemies, state))
-			var score: float = float(adjusted["score"])
+			var scan_priority: bool = cand["priority"]
+			var score: float = cand["score"]
 			if pos == bfw_pos:
 				score += 2.0
 			if pos == tgt_pos:
 				score += 1.0
 			if scan_priority:
 				score += 2.0
-				if EncounterLogger.is_active():
-					EncounterLogger.log_verbose("PICKUP PRIORITY: %s ranged %s far=%d no_ranged=1" % [
-						merc.merc_name, w_name, 1 if enemy_far else 0])
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("  dropped '%s' at %s (dist=%d) score=%.2f" % [w_name, str(pos), dist, score])
 			if score > best_wp_score:
@@ -384,7 +345,23 @@ static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], sta
 				best_wp_entry = entry
 				best_wp_pos = pos
 				best_is_priority = scan_priority
-				best_shed = adjusted["shed"] as Dictionary
+				best_shed = cand["shed"] as Dictionary
 
 	return {"entry": best_wp_entry, "pos": best_wp_pos, "score": best_wp_score,
 			"priority": best_is_priority, "shed": best_shed}
+
+
+#Runs the ranged and stow gates, then scores the entry at pos after burden; skip names the gate that refused it.
+static func _gated_candidate(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+		entry: Dictionary, pos: Vector2i, enemy_far: bool, gates: Dictionary) -> Dictionary:
+	var w: WeaponData = entry.get("weapon") as WeaponData
+	if not ((gates["ranged"] as Callable).call(entry, pos) as bool):
+		return {"skip": "ranged"}
+	if not ((gates["stow"] as Callable).call(w) as bool):
+		return {"skip": "stow"}
+	var is_priority := (gates["priority"] as Callable).call(entry) as bool
+	var adjusted: Dictionary = _burden_adjust(merc, w, _score_weapon_at_pos(entry, pos, merc, enemies, state))
+	if is_priority and EncounterLogger.is_active():
+		EncounterLogger.log_verbose("PICKUP PRIORITY: %s ranged %s far=%d no_ranged=1" % [
+			merc.merc_name, w.item_name if w != null else "?", 1 if enemy_far else 0])
+	return {"skip": "", "score": float(adjusted["score"]), "priority": is_priority, "shed": adjusted["shed"]}

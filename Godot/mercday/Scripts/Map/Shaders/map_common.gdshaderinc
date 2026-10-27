@@ -1,5 +1,5 @@
 //Shared map shader code: CUSTOM0 tag decode, face shade, group state lookup, lift, day and night, nation rim, sRGB decode.
-//Values mirror MapConst (FACE_*, LIFT, DIM, NIGHT_MUL, RIM_*, PAD_L, PAD_T, IMG_W, IMG_H).
+//Values mirror MapConst (FACE_*, LIFT, DIM, NIGHT_MUL, RIM_*, PAD_L, PAD_T, IMG_W, IMG_H, GLOW_CRATER_PX).
 
 global uniform vec3 map_daylight;
 global uniform float map_night;
@@ -8,12 +8,14 @@ global uniform float map_wind;
 global uniform sampler2D map_group_state;
 global uniform sampler2D map_nation_glow;
 global uniform sampler2D map_nation_rim;
+global uniform int map_glow_level;
 
 const int KIND_NATION = 0;
 const int ISLET_BIT = 128;
 const int NATION_MASK = 127;
 const int FACE_MASK = 7;
 const int WATER_SIDE_BIT = 8;
+const int STRUCT_BIT = 8; //w bit 3: STRUCT on props (wall, tower, wall brazier), WATER_SIDE on terrain, lit on vehicles
 const float MAP_LIFT = 10.0;
 const float MAP_DIM = 0.25;
 const vec2 MAP_PAD = vec2(800.0, 500.0);
@@ -24,6 +26,11 @@ const float RIM_CORE_HI = 1.0;
 const float RIM_GLOW_K = 0.9;
 const float RIM_SIDE_BASE = 0.55;
 const float RIM_SIDE_SHADE = 0.45;
+//Yrspholahs crater (image px) and radius; mirrors BakeFires.CRATER and MapConst.GLOW_CRATER_PX.
+const vec2 MAP_GLOW_CRATER = vec2(1175.0, 1625.0);
+const float MAP_GLOW_CRATER_PX = 260.0;
+//Light pool strength on terrain and water at full night.
+const float LIGHT_POOL = 0.75;
 
 //Editor layer view; heights in world units: HEIGHT_SCALE 160 x (WATER_H 77/255 + k x TERRACE 10.5/255).
 global uniform bool map_show_relief;
@@ -34,7 +41,7 @@ const float MAP_FLAT_Y = 87.5 / 255.0 * 160.0;
 const vec3 MAP_NEUTRAL_LAND = vec3(0.62);
 const vec3 MAP_NEUTRAL_WATER = vec3(0.42);
 
-//x nation byte (bit 7 = islet), y group kind, z group index, w face code bits 0-2, water bit 3, sway bits 4-7.
+//x nation byte (bit 7 = islet), y group kind, z group index, w face bits 0-2, water (terrain) or STRUCT bit 3, sway 4-7.
 vec4 decode_tag(vec4 custom0) {
 	return floor(custom0 * 255.0 + 0.5);
 }
@@ -121,8 +128,47 @@ vec3 srgb_to_linear(vec3 c) {
 	return mix(hi, lo, lessThanEqual(c, vec3(0.04045)));
 }
 
-vec3 light_emissive(vec3 light_rgb) {
-	return light_rgb * map_night;
+//Lit atlas texels: the nation glow colour fades in with map_night; a nation with glow alpha 0 stays plain night.
+vec3 light_emissive(vec3 rgb, int nation) {
+	vec3 dark = day_night(rgb);
+	vec4 glow = texelFetch(map_nation_glow, ivec2(clamp(nation, 0, 255), 0), 0);
+	if (glow.a <= 0.5) {
+		return dark;
+	}
+	return mix(dark, glow.rgb, map_night);
+}
+
+bool glow_blocked(vec2 img, vec4 tag) {
+	return (int(tag.w) & STRUCT_BIT) == 0 && distance(img, MAP_GLOW_CRATER) < MAP_GLOW_CRATER_PX;
+}
+
+//Additive pool of the nation glow over an already lit colour; l is the light_map byte / 255.
+vec3 light_pool(vec3 lit, float l, int nation) {
+	if (map_glow_level <= 0 || l <= 0.0) {
+		return lit;
+	}
+	vec4 g = texelFetch(map_nation_glow, ivec2(clamp(nation, 0, 255), 0), 0);
+	return min(lit + g.rgb * g.a * l * LIGHT_POOL * map_night, vec3(1.0));
+}
+
+//Prop pool from the light_map R byte: top faces full, side faces half.
+vec3 prop_pool(vec3 lit, float l, int face, int nation) {
+	return light_pool(lit, face == 0 ? l : 0.5 * l, nation);
+}
+
+const float POOL_RY = 8.0; //vertical reach in px of a fire pool; mirrors BakeLightMap.POOL_RY
+//3D pool: R is 1 - (dxz / r)^2, G the fire base y in px (255 ruin); wy is the fragment world y before flat and lift.
+float torch_pool(vec4 lm, float wy) {
+	float dy = (wy - lm.g * 255.0) / POOL_RY;
+	return lm.g > 0.998 ? 0.0 : clamp(lm.r - dy * dy, 0.0, 1.0);
+}
+
+ivec2 clamp_texel(ivec2 t, ivec2 size) {
+	return clamp(t, ivec2(0), max(size - ivec2(1), ivec2(0)));
+}
+
+ivec2 field_texel(vec2 img, ivec2 size) {
+	return clamp_texel(ivec2(floor(img / MAP_IMG_SIZE * vec2(size))), size);
 }
 
 //d is the nation_field distance in half res texels; strength is the nation lift G.

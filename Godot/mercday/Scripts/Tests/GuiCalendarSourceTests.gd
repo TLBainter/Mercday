@@ -1,8 +1,9 @@
 class_name GuiCalendarSourceTests
 extends RefCounted
 
-#CalendarEvents and the calendar sources over the live services they read; cases 5 and 8-10 sit in GuiCalendarSourceCases,
-#cases 6-7 in GuiCalendarMailSourceCases. Run with --gui-calsource-tests after the harness separator.
+#CalendarEvents and the calendar sources over the live services they read; the contract, ledger and collector
+#cases sit in GuiCalendarSourceCases, the vacation and bill cases in GuiCalendarMailSourceCases.
+#Run with --gui-calsource-tests after the harness separator.
 
 #An order id no Bazaar order uses; the delivery case adds and removes it.
 const ORDER: int = 9100
@@ -11,10 +12,7 @@ const DIALOG_SCENE: String = "res://Scenes/GUI/Calendar/CalendarDialog.tscn"
 
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
-	TestFixtures.reset_generator_rolls()
-	seed(7)
-	GameState.set_speed(ClockRunner.Speed.PAUSE)
-	GameState.start_new_game()
+	TestFixtures.new_game()
 	NotificationCenter.reset()
 	StockMarket.reset()
 	await host.get_tree().process_frame

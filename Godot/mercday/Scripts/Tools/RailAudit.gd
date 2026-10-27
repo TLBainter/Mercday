@@ -22,12 +22,7 @@ var missing: PackedStringArray = PackedStringArray()
 var ter: PackedByteArray = PackedByteArray()
 var final_lv: PackedByteArray = PackedByteArray()
 func _init() -> void:
-	var out_dir: String = OUT
-	for a: String in OS.get_cmdline_user_args():
-		if a.begins_with("--out="):
-			out_dir = a.substr(6)
-	if not out_dir.ends_with("/"):
-		out_dir += "/"
+	var out_dir: String = AuditInputs.out_dir(OUT)
 	_load()
 	if not missing.is_empty():
 		print("RailAudit: missing input " + ", ".join(missing))
@@ -79,18 +74,10 @@ func _load() -> void:
 		imgs[key] = im.get_data()
 	if not missing.is_empty():
 		return
-	ter.resize(256)
-	for code: int in 256:
-		ter[code] = clampi(RouteGrid.terrace_of(code), 0, 255)
-	final_lv = imgs["block_level"]
-	for key: String in ["settle_level", "route_level"]:
-		final_lv = MapData.merge_levels(final_lv, imgs[key])
+	ter = AuditInputs.terraces()
+	final_lv = AuditInputs.final_level(imgs["block_level"], imgs["settle_level"], imgs["route_level"])
 func _list(file: String, key: String) -> Array:
 	return (docs[file] as Dictionary).get(key, [])
-func _cell(x: float, z: float) -> int:
-	var cx: int = int(MapRng.jround(x)) >> 1
-	var cz: int = int(MapRng.jround(z)) >> 1
-	return -1 if cx < 0 or cz < 0 or cx >= RW or cz >= RH else cz * RW + cx
 func _wet(j: int) -> bool:
 	return final_lv[j] < MapConst.LEVEL_SHORE or (imgs["river_mask"] as PackedByteArray)[j] != 0
 func _pt(pts: Array, i: int) -> Vector2:
@@ -109,7 +96,7 @@ func _footprint() -> Dictionary:
 				for dx: int in range(-6, 7, 2):
 					if dx * dx + dz * dz > CUT_R2:
 						continue
-					var j: int = _cell(float(pts[i * 2]) + dx, float(pts[i * 2 + 1]) + dz)
+					var j: int = AuditInputs.cell(float(pts[i * 2]) + dx, float(pts[i * 2 + 1]) + dz)
 					if j >= 0 and not foot.has(j):
 						foot[j] = li
 	return foot
@@ -220,7 +207,7 @@ func _trails() -> Dictionary:
 		var r1: int = 0
 		var rj: int = 0
 		for i: int in n + 1:
-			var j: int = _cell(float(pts[i * 2]), float(pts[i * 2 + 1])) if i < n else -1
+			var j: int = AuditInputs.cell(float(pts[i * 2]), float(pts[i * 2 + 1])) if i < n else -1
 			if i < n and j == last:
 				continue
 			last = j

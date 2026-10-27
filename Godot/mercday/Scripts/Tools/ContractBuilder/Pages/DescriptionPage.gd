@@ -4,9 +4,6 @@ class_name DescriptionPage extends BuilderPage
 #Page 5: one TextEdit per Descriptions.tsv row with its Remove button, the tag buttons and Add.
 #Signals carry the edit or row node and find its index at call time, so removed rows never shift a bound index.
 
-const BUTTON_SCENE: PackedScene = preload("res://Scenes/Tools/Shared/ToolBevelButton.tscn")
-const ROW_GAP: int = 10
-const ITEM_GAP: int = 8
 const REMOVE_SIZE: Vector2 = Vector2(90.0, 30.0)
 const BAR_SIZE: Vector2 = Vector2(110.0, 30.0)
 const EDIT_HEIGHT: float = 64.0
@@ -52,14 +49,14 @@ func _build() -> void:
 	bar.add_theme_constant_override(&"separation", ITEM_GAP)
 	body.add_child(bar)
 	for tag: String in ContractDraft.NAME_TAGS:
-		var button: BevelButton = _button(tag, &"neutral", BAR_SIZE)
+		var button: BevelButton = ToolBevelButton.make_tool(tag, &"neutral", BAR_SIZE)
 		button.pressed.connect(_on_tag_pressed.bind(tag))
 		bar.add_child(button)
 		tag_buttons.append(button)
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(spacer)
-	add_button = _button(ADD_TEXT, &"blue", BAR_SIZE)
+	add_button = ToolBevelButton.make_tool(ADD_TEXT, &"blue", BAR_SIZE)
 	add_button.pressed.connect(_on_add_pressed)
 	bar.add_child(add_button)
 	load_draft(ContractDraft.new())
@@ -110,7 +107,7 @@ static func collapse(text: String) -> String:
 func _add_entry(text: String) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", ITEM_GAP)
-	var remove: BevelButton = _button(REMOVE_TEXT, &"neutral", REMOVE_SIZE)
+	var remove: BevelButton = ToolBevelButton.make_tool(REMOVE_TEXT, &"neutral", REMOVE_SIZE)
 	remove.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	remove.pressed.connect(_on_remove_pressed.bind(row))
 	row.add_child(remove)
@@ -146,15 +143,6 @@ func _style_edit(edit: TextEdit) -> void:
 	for style: StringName in EDIT_STYLES:
 		if has_theme_stylebox(style, EDIT_TYPE):
 			edit.add_theme_stylebox_override(style, get_theme_stylebox(style, EDIT_TYPE))
-
-
-func _button(text: String, look: StringName, wanted: Vector2) -> BevelButton:
-	var button: BevelButton = BUTTON_SCENE.instantiate() as BevelButton
-	button.text = text
-	button.kind = look
-	button.min_size = wanted
-	button.custom_minimum_size = wanted
-	return button
 
 
 func _refresh_remove() -> void:

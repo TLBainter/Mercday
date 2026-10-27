@@ -43,9 +43,6 @@ const HEAD_FONT: FontVariation = GuiStyle.SILK
 const BOLD_FONT: FontVariation = GuiStyle.SILK_BOLD
 const BODY_FONT: FontVariation = GuiStyle.BODY
 const INK: Color = GuiColors.INK
-const CHUNK_OFF: Color = GuiColors.ROW_HOVER
-const CHUNK_OFF_HI: Color = GuiColors.BLUE_LO
-const CHUNK_OFF_LO: Color = GuiColors.ROW_FILL
 const HEAD_COLOR: Color = GuiColors.SKY
 const NAME_COLOR: Color = GuiColors.ORANGE
 const CREAM: Color = GuiColors.CREAM
@@ -212,29 +209,27 @@ func _keep_in_band() -> void:
 
 
 func press_plus() -> void:
-	if _id == "":
-		return
-	if SubscriptionManager.can_raise(_id):
-		_reason = ""
-		if SubscriptionManager.buy_tier(_id):
-			_play("up")
-			UiSfx.play_upgrade(upgrade_ratio())
-			return
-	_reason = SubscriptionManager.raise_reason(_id)
-	_reject("up")
+	_press(1)
 
 
 func press_minus() -> void:
+	_press(-1)
+
+
+#One step up for dir 1 or down for dir -1; a refused step keeps the reason and shakes.
+func _press(dir: int) -> void:
 	if _id == "":
 		return
-	if SubscriptionManager.can_lower(_id):
+	var up: bool = dir > 0
+	var kind: String = "up" if up else "down"
+	if SubscriptionManager.can_raise(_id) if up else SubscriptionManager.can_lower(_id):
 		_reason = ""
-		if SubscriptionManager.lower_tier(_id):
-			_play("down")
+		if SubscriptionManager.buy_tier(_id) if up else SubscriptionManager.lower_tier(_id):
+			_play(kind)
 			UiSfx.play_upgrade(upgrade_ratio())
 			return
-	_reason = SubscriptionManager.lower_reason(_id)
-	_reject("down")
+	_reason = SubscriptionManager.raise_reason(_id) if up else SubscriptionManager.lower_reason(_id)
+	_reject(kind)
 
 
 #A press steps once right away and arms the repeat; a refused first step leaves nothing armed.
@@ -380,7 +375,7 @@ func charge_today() -> int:
 
 
 func today_text() -> String:
-	return str(charge_today()) + TODAY_SUFFIX
+	return _today.value_text()
 
 
 func next_fee() -> int:
@@ -390,11 +385,11 @@ func next_fee() -> int:
 
 
 func monthly_text() -> String:
-	return "+" + str(next_fee()) + MONTH_SUFFIX + bill_date_text()
+	return _monthly.value_text()
 
 
 func max_note_text() -> String:
-	return str(SubscriptionManager.upgrade_fee(_id)) + FEE_SUFFIX
+	return _max_note.value_text()
 
 
 #The next bill day on the game calendar: the first three letters of its month, then the day.
@@ -658,8 +653,8 @@ func _new_row() -> PanelContainer:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 4)
 	line.add_child(text)
-	text.add_child(_label("Label", BOLD_FONT, 10, CREAM))
-	var body: Label = _label("Body", BODY_FONT, 12, CREAM)
+	text.add_child(GuiStyle.label("", BOLD_FONT, 10, CREAM, "Label"))
+	var body: Label = GuiStyle.label("", BODY_FONT, 12, CREAM, "Body")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(body)
 	return row
@@ -677,15 +672,15 @@ func _build() -> void:
 	col.name = "Col"
 	col.add_theme_constant_override("separation", GAP)
 	pad.add_child(col)
-	var head: Label = _label("Head", HEAD_FONT, 8, HEAD_COLOR)
+	var head: Label = GuiStyle.label("", HEAD_FONT, 8, HEAD_COLOR, "Head")
 	head.text = HEAD_TEXT
 	col.add_child(head)
-	_name = _label("Name", BOLD_FONT, 14, NAME_COLOR)
+	_name = GuiStyle.label("", BOLD_FONT, 14, NAME_COLOR, "Name")
 	col.add_child(_name)
-	_desc = _label("Desc", BODY_FONT, 12, HEAD_COLOR)
+	_desc = GuiStyle.label("", BODY_FONT, 12, HEAD_COLOR, "Desc")
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_desc)
-	_tier_label = _label("TierLabel", BOLD_FONT, 11, CREAM)
+	_tier_label = GuiStyle.label("", BOLD_FONT, 11, CREAM, "TierLabel")
 	col.add_child(_tier_label)
 	_bar = Control.new()
 	_bar.name = "Bar"
@@ -696,7 +691,7 @@ func _build() -> void:
 	col.add_child(_controls())
 	UiSfx.override_click(_plus, null)
 	UiSfx.override_click(_minus, null)
-	_in_use = _label("InUse", BODY_FONT, 13, RED)
+	_in_use = GuiStyle.label("", BODY_FONT, 13, RED, "InUse")
 	_in_use.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_in_use)
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -754,10 +749,10 @@ func _controls() -> HBoxContainer:
 	income_line.name = "Income"
 	income_line.add_theme_constant_override("separation", 6)
 	middle.add_child(income_line)
-	var tag: Label = _label("Tag", HEAD_FONT, 9, HEAD_COLOR)
+	var tag: Label = GuiStyle.label("", HEAD_FONT, 9, HEAD_COLOR, "Tag")
 	tag.text = INCOME_LABEL
 	income_line.add_child(tag)
-	_income = _label("Value", BOLD_FONT, 11, GREEN)
+	_income = GuiStyle.label("", BOLD_FONT, 11, GREEN, "Value")
 	_income.pivot_offset_ratio = Vector2(0.5, 0.5)
 	income_line.add_child(_income)
 	_plus = _button("Plus", "plus", PLUS_BG)
@@ -780,9 +775,9 @@ func _draw_bar() -> void:
 		var at: Vector2 = Vector2(BAR_PAD + (width + CHUNK_GAP) * float(i), BAR_PAD)
 		var cell: Rect2 = Rect2(at, Vector2(width, CHUNK_H))
 		var on: bool = i < tier()
-		var body: Color = GuiColors.tier_color(i, top) if on else CHUNK_OFF
-		var hi: Color = body.lightened(0.4) if on else CHUNK_OFF_HI
-		var lo: Color = body.darkened(0.35) if on else CHUNK_OFF_LO
+		var body: Color = CustomizeBlock.chunk_color(i, tier(), top)
+		var hi: Color = body.lightened(0.4) if on else CustomizeBlock.CHUNK_HI
+		var lo: Color = body.darkened(0.35) if on else CustomizeBlock.CHUNK_LO
 		var k: float = chunk_glow(i)
 		_bar.draw_rect(cell, GuiColors.brighter(body, k))
 		_bar.draw_rect(Rect2(at, Vector2(width, BEVEL)), GuiColors.brighter(hi, k))
@@ -800,13 +795,7 @@ func _money_line(label: String, size_px: int, tint: Color, suffix: String) -> No
 	return line
 
 
-func _label(label: String, font: FontVariation, size_px: int, tint: Color) -> Label:
-	var out: Label = GuiStyle.label("", font, size_px, tint)
-	out.name = label
-	return out
-
-
-#Plans and Exit are the shared BevelButton scene, both in the same blue kind the old EXIT_BG fill used.
+#The Plans button: the shared BevelButton scene in the blue kind.
 func _nav_button(label: String, text: String, size_px: int) -> BevelButton:
 	var out: BevelButton = BevelButton.make(text, &"blue")
 	out.name = label
