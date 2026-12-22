@@ -5,11 +5,11 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 #State one Move carries from its goal through the plan and the walk to its close.
 class WalkContext extends RefCounted:
-	var merc: MercenaryData
+	var merc: Battler
 	var state: BattleState
 	var field: BattlefieldArea
 	var action_name: String = ""
-	var move_target: MercenaryData
+	var move_target: Battler
 	var seeking: bool = false
 	var old_pos: Vector3i
 	var altitude: int = 0
@@ -61,7 +61,7 @@ static func clear_caches() -> void:
 
 
 #Advantage Attacks the movers leaving melee range trigger, with their narration lines.
-static func advantage_attacks(merc: MercenaryData, state: BattleState, from2d: Vector2i,
+static func advantage_attacks(merc: Battler, state: BattleState, from2d: Vector2i,
 		to2d: Vector2i, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	if merc.advantage_immune:
@@ -69,14 +69,28 @@ static func advantage_attacks(merc: MercenaryData, state: BattleState, from2d: V
 	var triggered: Array = ReactiveActionSystem.get_triggered_reactions(
 		"enemy_leaves_melee_range", merc, from2d, to2d, state)
 	for entry: Dictionary in triggered:
-		var reactor: MercenaryData = entry["reactor"]
-		lines.append_array(CombatApplicator.reaction_attack(reactor, merc, state, enhancements, 0))
+		var reactor: Battler = entry["reactor"]
+		if not ReactionHooks.can_react(reactor) or not ShapeshiftSystem.recognizes(reactor, merc):
+			continue
+		var action: ActionData = entry["reaction"]
+		var ran: Array[String] = []
+		if action is EffectAction:
+			ran = EffectExecutor.react(reactor, action as EffectAction, merc, state, enhancements)
+		else:
+			if AutoBattle.is_creature(reactor):
+				ran = ReactionScorer.react(reactor, merc, state, enhancements, action.ep_cost)
+			if ran.is_empty():
+				ran = CombatApplicator.reaction_attack(reactor, merc, state, enhancements, 0)
+			ran = ReactionHooks.revealed(reactor, ran)
+		if not ran.is_empty() and AutoBattle.use_listener.is_valid():
+			AutoBattle.use_listener.call(reactor, action.action_name)
+		lines.append_array(ran)
 	return lines
 
 
 #Cell a flank step around an oscillation block reaches, or NO_CELL when none is affordable.
-static func _oscillation_flank(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
-		move_target: MercenaryData, old_pos: Vector3i, altitude: int, flying: bool,
+static func _oscillation_flank(merc: Battler, state: BattleState, field: BattlefieldArea,
+		move_target: Battler, old_pos: Vector3i, altitude: int, flying: bool,
 		hist: Array) -> Vector3i:
 	if field != null:
 		var _enemy_pos := state.pos3(move_target)
@@ -112,15 +126,15 @@ static func _oscillation_flank(merc: MercenaryData, state: BattleState, field: B
 
 
 static func execute_move(
-		merc: MercenaryData,
+		merc: Battler,
 		action_name: String,
-		move_target: MercenaryData,
+		move_target: Battler,
 		state: BattleState,
-		flank_ally: MercenaryData = null,
+		flank_ally: Battler = null,
 		enhancements: int = 0,
 		stop_dist_override: int = -1,
 		seeking: bool = false,
-		enemies: Array[MercenaryData] = [],
+		enemies: Array[Battler] = [],
 		goal_cell: Vector3i = PathTargeter.NO_CELL) -> Array[String]:
 	if move_target == null:
 		return []
@@ -153,6 +167,8 @@ static func execute_move(
 		if not ctx.path.is_empty() and ctx.path.size() > ctx.path_start_idx + 1:
 			if not MoveWalk._move_walk(ctx):
 				return []
+		else:
+			ctx.new_pos = ctx.old_pos
 	return _move_finish(ctx, enhancements)
 
 
@@ -272,14 +288,34 @@ static func _move_finish(ctx: WalkContext, enhancements: int) -> Array[String]:
 		ctx.old_pos.x, ctx.old_pos.y, new_pos.x, new_pos.y])
 
 	FlyAltitude.settle_after_move(ctx, new_pos)
+	ctx.move_lines.append_array(ReactionHooks.enemy_enters_reach(ctx.merc, ctx.old_pos, ctx.altitude, ctx.state,
+		enhancements))
 
 	return ctx.move_lines
+
+
+#Why a straight walk halts before the step from `from` to `to`: "floor", "door", "climb" (a climb or roof leap),
+#"drop" (a step down of a pace or more), or "" when the step is open.
+static func step_block_reason(mover: Battler, from: Vector3i, to: Vector3i, state: BattleState) -> String:
+	var field := state.battlefield
+	if to.z != from.z:
+		return "floor"
+	if PathCost.is_shut_door(field, to):
+		return "door"
+	var flying := mover.is_flying()
+	var merc_size := int(mover.stats.get("size", 1))
+	if not PathCost.climb_step(from, to, field, flying, mover.fall_tolerance(), merc_size).is_empty() \
+			or not PathJump.roof_jump_step(from, to, field, flying, merc_size).is_empty():
+		return "climb"
+	if not flying and PathCost.walk_h_diff(from, to, field) <= -1.0:
+		return "drop"
+	return ""
 
 
 #Walks toward target_pos on the mover's floor along an A* route priced per step. It halts before a shut door,
 #a floor change, a climb or roof leap and a step down of a pace or more, and ends on the last free cell paid for.
 static func execute_move_to_pos(
-		merc: MercenaryData,
+		merc: Battler,
 		target_pos: Vector2i,
 		state: BattleState,
 		enhancements: int = 0) -> Array[String]:
@@ -298,7 +334,8 @@ static func execute_move_to_pos(
 	var flying := merc.is_flying()
 	var tolerance := merc.fall_tolerance()
 	var merc_size := int(merc.stats.get("size", 1))
-	var alt := state.get_height(merc)
+	var start_height := state.get_height(merc)
+	var alt := start_height
 	var passable := state.ally_passable_3d(merc)
 	MoverRouting.set_mover_doors(merc, state)
 	var path := Pathfinder.find_path(start, Vector3i(target_pos.x, target_pos.y, start.z), field, passable,
@@ -310,14 +347,9 @@ static func execute_move_to_pos(
 	for i: int in range(1, path.size()):
 		var from_cell: Vector3i = path[i - 1]
 		var cell: Vector3i = path[i]
-		if cell.z != from_cell.z or PathCost.is_shut_door(field, cell):
+		if step_block_reason(merc, from_cell, cell, state) != "":
 			break
-		if not PathCost.climb_step(from_cell, cell, field, flying, tolerance, merc_size).is_empty() \
-				or not PathJump.roof_jump_step(from_cell, cell, field, flying, merc_size).is_empty():
-			break
-		if not flying and PathCost.walk_h_diff(from_cell, cell, field) <= -1.0:
-			break
-		var cost := int(MoveWalk._step_price(state, field, path, i, alt, passable, tolerance, flying, true, merc_size)["cost"])
+		var cost := int(MoveWalk._step_price(state, field, path, i, alt, passable, tolerance, flying, true, merc_size, merc)["cost"])
 		if cost < 0 or spent + cost > budget:
 			break
 		spent += cost
@@ -342,4 +374,5 @@ static func execute_move_to_pos(
 	merc.aim_active = false
 	move_lines.append("  %s -> weapon ([color=orange]%d,%d -> %d,%d[/color])" % [
 		BattleState.colored_name(merc, state), old_pos.x, old_pos.y, new_pos.x, new_pos.y])
+	move_lines.append_array(ReactionHooks.enemy_enters_reach(merc, start, start_height, state, enhancements))
 	return move_lines

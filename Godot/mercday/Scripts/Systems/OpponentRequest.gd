@@ -21,6 +21,17 @@ var level_max: int = -1
 var traditions: Array[String] = []
 var tradition_odds: Dictionary = {}
 var independent_traditions: bool = false
+#Monster source: a Monsters.tsv kind wins over a creature type; "all" or a blank type with a kind blank takes any kind.
+#Both blank with wants_monster false leaves the request on its merc source.
+var monster_type: String = ""
+var monster_name: String = ""
+var wants_monster: bool = false
+#Creature types the monster pick drops, such as Plant on an Interior or Dungeon map.
+var exclude_types: Array[String] = []
+#Environments and Terrain Odds names of the battle location; a kind's Habitat must name one. Empty skips the test.
+var habitat_names: Array[String] = []
+#True once the monster pack count is read before the pick; resolved_count then holds it and no builder reads it again.
+var count_resolved: bool = false
 #Written over the built context last.
 var extra_ctx: Dictionary = {}
 #Caller name used in warnings and errors.

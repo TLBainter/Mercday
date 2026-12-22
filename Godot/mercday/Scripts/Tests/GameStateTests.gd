@@ -28,6 +28,8 @@ const RED_BANK := -5
 const FARE := 10
 const LAST_DAY_HOURS := 23
 const FAR_DAYS := 30
+#Days added to the Flykst deadline so a foot trip there and back fits.
+const FOOT_FAR_DAYS := 60
 #The one start: two mercs and one posting at difficulty 1.0 and quality 0.9; the guild bills 30 a month, travel from the offers.
 const START_ROSTER := 2
 const OPENING_POSTINGS := 1
@@ -41,6 +43,50 @@ const SETTLE_REWARD := 50
 const LATE_KM := 5
 #A posting far enough out to ride by horse.
 const SPLIT_KM := 100
+#Foot minutes out and home for a posting whose two legs differ.
+const LEG_OUT := 600
+const LEG_BACK := 400
+#Foot minutes out for a posting whose walk camps at least one night.
+const LEG_NIGHT := LEG_OUT + CampaignClock.MINUTES_PER_DAY
+
+const FLYKST := Vector2(4509.0, 791.0)
+#Searched chain minutes of a caravan and a horse trip from the trip start of each mode to the Flykst outskirts.
+const ROAD_SETTLED: Dictionary = {"caravan": 34345, "horse": 17798}
+const TRAIN := "train"
+const CARAVAN := "caravan"
+#The fare a run with no legs home leaves for its home side.
+const REST_FARE := 7
+#A caravan trip over TEAM_KM bills TEAM_BASE notes; a quarter off leaves TEAM_PAID.
+const TEAM_KM := 2000
+const TEAM_BASE := 140
+const TEAM_PAID := 105
+const TEAM_CUT := -25.0
+const TEAM_BANK := 1000
+#The Flykst run by train with a caravan home bills SPLIT_BARE notes over both chains; the team's discount leaves SPLIT_PAID.
+const SPLIT_BARE := 440
+const SPLIT_PAID := 423
+#The sliced clock run: busy runs, minutes settled, wall usec per busy step and the most one frame may hold.
+const SLICE_ENTRIES := 40
+const SLICE_MINUTES := 840
+const STEP_USEC := 1000
+const SLICE_FRAME_USEC := 8000
+const WALL_RUNS := 5
+#Longest frame and slice count of the counted run, where only the busy steps move the clock.
+const COUNTED_LONGEST := 5000
+const COUNTED_SLICES := 112
+#The sliced battle run: the battle row, its forced map and the party seed; the timed setup and log calls, of which the
+#fastest counts.
+const BATTLE_EVENT := "Military Battle"
+const BATTLE_MAP := "Interior:City Block"
+const BATTLE_SEED := 31
+const SETUP_CALLS := 3
+const LOG_CALLS := 50
+#Frames waited before the battle runs, so work the earlier cases left for later frames is done.
+const SETTLE_FRAMES := 4
+const START_UID := 9000
+
+#Slicer clock usec the busy steps have spent in a counted run; -1 while the slicer reads wall time.
+static var _counted_usec: int = -1
 
 
 static func run() -> bool:
@@ -50,6 +96,8 @@ static func run() -> bool:
 	_case_launch(res)
 	_case_launch_posting(res)
 	await _case_daily_refill(res)
+	await _case_frame_slices(res)
+	await _case_battle_slices(res)
 	await _case_salary_debit(res)
 	await _case_relays(res)
 	await _case_dispatch(res)
@@ -68,8 +116,26 @@ static func run() -> bool:
 	_case_campaign_sweep(res)
 	_case_odds_drop(res)
 	await _case_late_arrival(res)
+	await _case_foot_back(res)
 	_case_red_dispatch(res)
 	_case_split_fares(res)
+	_case_horse_legs(res)
+	_case_train_settle(res)
+	_case_train_unpaid(res)
+	_case_train_broke(res)
+	_case_chain_fare(res)
+	_case_home_fare(res)
+	await _case_home_refund(res)
+	_case_team_fare(res)
+	await _case_split_fare(res)
+	_case_road_settle(res, "caravan")
+	_case_road_settle(res, "horse")
+	_case_foot_edge_start(res)
+	_case_caravan_carries_none(res)
+	_case_mixed_home(res)
+	_case_train_nations(res)
+	_case_airship_legs(res)
+	await _case_night_settle(res)
 	_case_rest_status(res)
 	await _case_metrics(res)
 	_case_money_log(res)
@@ -80,14 +146,145 @@ static func run() -> bool:
 	await _case_tick_order(res)
 	_case_time_hold(res)
 	_case_start(res)
+	_case_start_signal_order(res)
+	await _case_driven_start(res)
+	await _case_sliced_handler(res)
 	_case_opening_fallback(res)
+	_case_dispatch_gate(res)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "GAMESTATE")
 
 
-#A fresh campaign on a fixed seed, in the tree so the autoload wiring of _ready runs.
+static func _hear_signal(name: String, heard: Array[String]) -> void:
+	heard.append(name)
+
+
+#The campaign a new game leaves: roster, levels, bank, postings, applicants and campaign knowledge.
+static func _start_snapshot() -> Dictionary:
+	var mercs: Array[String] = []
+	for merc: MercenaryData in GameState.mercs:
+		mercs.append("%d %s L%d" % [merc.merc_uid, merc.merc_name, ExperienceSystem.current_level(merc)])
+	var postings: Array[String] = []
+	for entry: BoardEntry in GameState.board.entries:
+		postings.append("%d %s q%.2f d%.2f" % [entry.id, entry.status, entry.quality, entry.contract.difficulty])
+	var applicants: Array[String] = []
+	for row: ApplicantData in PromotionsManager.applicants:
+		applicants.append("%d %s L%d fit %.1f" % [row.id, row.name, row.level, row.fit])
+	return {"mercs": mercs, "roster": GameState.roster.size(), "bank": GameState.bank_notes, "postings": postings,
+		"contracts": GameState.contracts.size(), "applicants": applicants,
+		"knowledge": [CampaignKnowledge._next_uid, str(CampaignKnowledge._known), CampaignKnowledge.relation_count()]}
+
+
+static func _seed_start() -> void:
+	TestFixtures.reset_generator_rolls()
+	NameGenerator.take_recent()
+	CampaignKnowledge._next_uid = START_UID
+	seed(START_SEED)
+	PromotionsManager.fixed_seed = START_SEED
+
+
+#An inline start emits game_started once, right after the views are built and before the opening board is swept.
+static func _case_start_signal_order(res: Dictionary) -> void:
+	var heard: Array[String] = []
+	var calls: Dictionary = {}
+	for name: String in ["roster_changed", "views_refreshed", "game_started", "contracts_changed"]:
+		calls[name] = _hear_signal.bind(name, heard)
+		GameState.connect(name, calls[name])
+	GameState.start_new_game()
+	for name: String in calls:
+		GameState.disconnect(name, calls[name])
+	var at: int = heard.find("game_started")
+	var after_hires: int = heard.rfind("roster_changed") + 2
+	TestFixtures.check(res, "an inline start emits game_started once, after the hires and the views it builds",
+		heard.count("game_started") == 1 and at == after_hires and heard[at - 1] == "views_refreshed", str(heard))
+
+
+#A start driven a frame per step ends in the campaign an inline start on the same seeds builds, with the clock held
+#and auto-save off throughout and every game_started handler in a slice of its own.
+static func _case_driven_start(res: Dictionary) -> void:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	_seed_start()
+	GameState.start_new_game()
+	var inline: Dictionary = _start_snapshot()
+	var autosave: bool = SaveGame.enabled
+	SaveGame.enabled = true
+	_seed_start()
+	CampaignClock.advance_to(CampaignClock.now() + 60)
+	var seen: Array[Dictionary] = []
+	var note := func(_index: int, _count: int, row: StringName) -> void:
+		seen.append({"frame": Engine.get_process_frames(), "row": row, "held": GameState.is_time_held(),
+			"autosave": SaveGame.enabled, "started": GameState.started, "minute": CampaignClock.now(),
+			"mercs": GameState.mercs.size()})
+	var pace := LoadPace.new(tree)
+	pace.step_started.connect(note)
+	var steps: Array[LoadStep] = GameState.new_game_steps()
+	var announce: int = -1
+	var views: int = -1
+	var first_hire: int = -1
+	for i: int in steps.size():
+		if steps[i].work.get_method() == &"announce_start":
+			announce = i
+		elif steps[i].work.get_method() == &"_start_views":
+			views = i
+		elif steps[i].work.get_method() == &"_start_hire" and first_hire < 0:
+			first_hire = i
+	await pace.run(steps)
+	var driven: Dictionary = _start_snapshot()
+	PromotionsManager.fixed_seed = -1
+	var faults: Array[String] = []
+	for i: int in seen.size():
+		if StringName(seen[i]["row"]) == &"":
+			faults.append("step %d has no row" % i)
+		if i > 0 and int(seen[i]["frame"]) <= int(seen[i - 1]["frame"]):
+			faults.append("step %d shares a frame with step %d" % [i, i - 1])
+		if i > 0 and (not bool(seen[i]["held"]) or bool(seen[i]["autosave"])):
+			faults.append("step %d runs with the clock free or auto-save on" % i)
+	TestFixtures.check(res, "a driven start ends in the campaign an inline start builds on the same seeds",
+		driven == inline, "inline %s driven %s" % [inline, driven])
+	TestFixtures.check(res, "a driven start puts a frame between steps, names a row and holds clock and auto-save",
+		faults.is_empty() and seen.size() == steps.size(), TestFixtures.detail(faults, seen.size(), "step"))
+	var early: Array[String] = []
+	var split_reset: bool = false
+	var start_minute: int = MapStormShowcase.launch_minute(TrynnCalendar.START_MINUTE)
+	for i: int in range(1, mini(views + 1, seen.size())):
+		if bool(seen[i]["started"]):
+			early.append("step %d" % i)
+		if i < first_hire:
+			split_reset = split_reset or (int(seen[i]["minute"]) == start_minute and int(seen[i]["mercs"]) > 0)
+	TestFixtures.check(res, "a driven start reads as not started from its first step until it builds the views",
+		views > 0 and early.is_empty(), TestFixtures.detail(early, views, "step"))
+	TestFixtures.check(res, "a driven start resets the clock and the campaign lists in separate slices", split_reset)
+	TestFixtures.check(res, "a driven start frees the clock and puts auto-save back once it ends",
+		not GameState.is_time_held() and SaveGame.enabled)
+	var handlers: int = GameState.game_started.get_connections().size()
+	var spread: int = int(seen[announce + 1]["frame"]) - int(seen[announce]["frame"]) if announce >= 0 else 0
+	TestFixtures.check(res, "a driven start runs each game_started handler in a slice of its own",
+		spread >= handlers, "%d frames for %d handlers" % [spread, handlers])
+	SaveGame.enabled = autosave
+
+
+#A driven announcement runs start_sliced only for the handler its object names, and runs a handler with no object.
+static func _case_sliced_handler(res: Dictionary) -> void:
+	var pace := LoadPace.new(Engine.get_main_loop() as SceneTree)
+	var named := SlicedProbe.new()
+	named.ping.connect(named._on_game_started)
+	await GameState._run_connections(named.ping, pace)
+	var other := SlicedProbe.new()
+	var heard: Array[String] = []
+	other.ping.connect(other.other)
+	other.ping.connect(func() -> void: heard.append("lambda"))
+	await GameState._run_connections(other.ping, pace)
+	TestFixtures.check(res, "the handler start_sliced stands for runs as start_sliced",
+		named.trail == ["sliced"], str(named.trail))
+	TestFixtures.check(res, "another handler of the same object runs itself, and a handler with no object runs",
+		other.trail == ["other"] and heard == ["lambda"], "%s %s" % [other.trail, heard])
+
+
+#A fresh campaign on a fixed seed with no recent-name memory, since a name reroll draws from the seeded stream; in the
+#tree so the autoload wiring of _ready runs.
 static func _state() -> Variant:
 	TestFixtures.reset_generator_rolls()
+	NameGenerator.take_recent()
 	seed(START_SEED)
 	var state: Variant = load(STATE_PATH).new()
 	(Engine.get_main_loop() as SceneTree).root.add_child(state)
@@ -105,6 +302,19 @@ static func _drop(state: Variant) -> void:
 static func _open_entry(state: Variant) -> BoardEntry:
 	var open: Array[BoardEntry] = state.board.available()
 	return null if open.is_empty() else open[0]
+
+
+#The open posting with the fewest foot minutes; a posting with no foot minutes ranks last, ties go to the lowest id.
+static func _nearest_foot_entry(state: Variant) -> BoardEntry:
+	var best: BoardEntry = null
+	var best_key: Vector2i = Vector2i.ZERO
+	for open: BoardEntry in (state.board.available() as Array[BoardEntry]):
+		var minutes: int = Reachability.entry_minutes(open, Reachability.FOOT)
+		var key := Vector2i(minutes if minutes >= 0 else 1 << 30, open.id)
+		if best == null or key < best_key:
+			best = open
+			best_key = key
+	return best
 
 
 #Tops the board up to count open postings the way the 8:00 refill does; the start posts only one.
@@ -253,6 +463,303 @@ static func _case_daily_refill(res: Dictionary) -> void:
 	_drop(state)
 
 
+#A stand-in run due every hour that spends STEP_USEC per step and never finishes: wall time, or slicer clock time while
+#the sliced run reads the counted clock.
+class BusyScheduler extends ContractScheduler:
+	func next_due() -> int:
+		return next_minute
+
+	func step() -> void:
+		if GameStateTests._counted_usec >= 0:
+			GameStateTests._counted_usec += GameStateTests.STEP_USEC
+		else:
+			var until: int = Time.get_ticks_usec() + GameStateTests.STEP_USEC
+			while Time.get_ticks_usec() < until:
+				pass
+		next_minute += CampaignClock.MINUTES_PER_HOUR
+
+	func is_done() -> bool:
+		return false
+
+
+#SLICE_ENTRIES busy runs plus the 8:00 round over SLICE_MINUTES: sliced, no frame holds more than SLICE_FRAME_USEC
+#of clock work, and the board, the applicants and the bank end where the same run without slicing leaves them. The
+#counted run times the slicer on a clock only the busy steps move, so it checks how the slicer splits counted steps;
+#the round and applicant work cost nothing there and count in the wall time runs, of which the fastest counts.
+static func _case_frame_slices(res: Dictionary) -> void:
+	var was_enabled: bool = FrameSlicer.enabled
+	var was_seed: int = PromotionsManager.fixed_seed
+	var names: Array[Dictionary] = NameGenerator.take_recent()
+	var counted: Dictionary = await _slice_run(true, true)
+	var walls: Array[Dictionary] = []
+	for _run: int in WALL_RUNS:
+		walls.append(await _slice_run(true))
+	var straight: Dictionary = await _slice_run(false)
+	NameGenerator.put_recent(names)
+	FrameSlicer.enabled = was_enabled
+	PromotionsManager.fixed_seed = was_seed
+	PromotionsManager.reset()
+	TestFixtures.check(res, "slice_frame_budget_counted_steps",
+		int(counted["longest"]) == COUNTED_LONGEST and int(counted["slices"]) == COUNTED_SLICES,
+		"longest %d usec of counted busy steps over %d slices" % [int(counted["longest"]), int(counted["slices"])])
+	var fastest: int = int(walls[0]["longest"])
+	var readings: Array[String] = []
+	var all_sliced: bool = true
+	for wall: Dictionary in walls:
+		fastest = mini(fastest, int(wall["longest"]))
+		readings.append("%d/%d" % [int(wall["longest"]), int(wall["slices"])])
+		all_sliced = all_sliced and int(wall["slices"]) > 0
+	TestFixtures.check(res, "slice_frame_budget_wall", fastest <= SLICE_FRAME_USEC and all_sliced,
+		"fastest %d usec; longest/slices per run %s" % [fastest, ", ".join(readings)])
+	TestFixtures.check(res, "slice_off_one_frame", int(straight["slices"]) == 0 and int(straight["longest"]) > SLICE_FRAME_USEC,
+		"longest %d usec over %d slices" % [int(straight["longest"]), int(straight["slices"])])
+	var sliced: Dictionary = walls[0]
+	TestFixtures.check(res, "slice_round_posted", int(sliced["posted"]) > 0 and int(counted["posted"]) > 0,
+		"posted %d, counted run %d" % [int(sliced["posted"]), int(counted["posted"])])
+	for key: String in ["opening", "board", "applicants", "bank", "now"]:
+		TestFixtures.check(res, "slice_same_" + key,
+			str(sliced[key]) == str(straight[key]) and str(counted[key]) == str(straight[key]),
+			"sliced %s counted %s straight %s" % [str(sliced[key]), str(counted[key]), str(straight[key])])
+
+
+#A city block battle run by a scheduler step under the slicer: the enemy build, the field, the battle state and the setup
+#each end in an earlier frame than the next part starts, and the run log matches the unsliced one. With no log open the
+#setup builds no map text and the logger strips no markup.
+static func _case_battle_slices(res: Dictionary) -> void:
+	var was_enabled: bool = FrameSlicer.enabled
+	var names: Array[Dictionary] = NameGenerator.take_recent()
+	var held: Dictionary = _hold_root()
+	await TestFixtures.frames((Engine.get_main_loop() as SceneTree).root, SETTLE_FRAMES)
+	var sliced: Dictionary = await _battle_run(true)
+	var straight: Dictionary = await _battle_run(false)
+	for node: Variant in held:
+		if is_instance_valid(node):
+			(node as Node).process_mode = held[node]
+	NameGenerator.put_recent(names)
+	FrameSlicer.enabled = was_enabled
+	TestFixtures.check(res, "slice_battle_city_map", String(sliced["map"]).begins_with("MAP: City Block"),
+		"map line '%s'" % String(sliced["map"]))
+	var parts: Dictionary = sliced["parts"]
+	var rising: bool = parts.size() == PartFrames.ORDER.size()
+	for i: int in range(1, PartFrames.ORDER.size()):
+		rising = rising and int(parts.get(PartFrames.ORDER[i], -1)) > int(parts.get(PartFrames.ORDER[i - 1], -1))
+	TestFixtures.check(res, "slice_battle_parts_split", rising and int(sliced["slices"]) > 0,
+		"part frames %s over %d slices" % [str(parts), int(sliced["slices"])])
+	TestFixtures.check(res, "slice_battle_same_log", sliced["log"] == straight["log"] and not sliced["log"].is_empty(),
+		"sliced %d lines, unsliced %d lines, first differing %s" % [sliced["log"].size(), straight["log"].size(),
+			_first_difference(sliced["log"], straight["log"])])
+	var state: BattleState = sliced["state"]
+	TestFixtures.check(res, "slice_battle_logger_closed", not EncounterLogger.is_active(), "")
+	var text: String = BattlefieldRender.to_visual_string(state.battlefield)
+	var mark: int = Time.get_ticks_usec()
+	text = BattlefieldRender.to_visual_string(state.battlefield)
+	var visual_usec: int = Time.get_ticks_usec() - mark
+	var banking: bool = CriticalSuccessSystem.banking
+	var setup_usec: int = visual_usec
+	for _i: int in SETUP_CALLS:
+		mark = Time.get_ticks_usec()
+		AutoBattle.setup(state)
+		setup_usec = mini(setup_usec, Time.get_ticks_usec() - mark)
+		TraitRuntime.end_encounter(state)
+		CriticalSuccessSystem.banking = banking
+	TestFixtures.check(res, "slice_battle_setup_no_map_text", setup_usec * 2 < visual_usec,
+		"setup %d usec, map text %d usec" % [setup_usec, visual_usec])
+	var strip_usec: int = visual_usec
+	var line_usec: int = visual_usec
+	for _i: int in LOG_CALLS:
+		mark = Time.get_ticks_usec()
+		EncounterLogger._strip_bbcode(text)
+		strip_usec = mini(strip_usec, Time.get_ticks_usec() - mark)
+		mark = Time.get_ticks_usec()
+		EncounterLogger.log_line(text)
+		EncounterLogger.log_verbose(text)
+		line_usec = mini(line_usec, Time.get_ticks_usec() - mark)
+	TestFixtures.check(res, "slice_battle_logger_no_markup", line_usec * 4 < strip_usec,
+		"log calls %d usec, one strip %d usec" % [line_usec, strip_usec])
+
+
+#Stops the processing of every node under the root, so nothing the scene animates draws from the global random stream
+#between the frames a sliced run spreads over; returns each node's process mode.
+static func _hold_root() -> Dictionary:
+	var held: Dictionary = {}
+	for node: Node in (Engine.get_main_loop() as SceneTree).root.get_children():
+		held[node] = node.process_mode
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+	return held
+
+
+#The first line two logs disagree on, as "index: a | b".
+static func _first_difference(a: Array, b: Array) -> String:
+	for i: int in maxi(a.size(), b.size()):
+		var left: String = String(a[i]) if i < a.size() else "<end>"
+		var right: String = String(b[i]) if i < b.size() else "<end>"
+		if left != right:
+			return "%d: %s | %s" % [i, left, right]
+	return "none"
+
+
+#One BATTLE_EVENT on BATTLE_MAP stepped by GameState.process_until with the slicer on or off: the frame each part of
+#the step starts in, the slices of the run, its log, its map line and the battle state.
+static func _battle_run(enabled: bool) -> Dictionary:
+	NameGenerator.take_recent()
+	var state: Variant = _state()
+	var model: BoardEntry = state.board.entries[0]
+	var event: EventData = (ContractLibrary.event(BATTLE_EVENT) as EventData).duplicate() as EventData
+	event.map_rule = BATTLE_MAP
+	TestFixtures.reset_generator_rolls()
+	seed(BATTLE_SEED)
+	var party: Array[MercenaryData] = []
+	var previous_level: int = MercGenerator.forced_level
+	MercGenerator.forced_level = 5
+	for i: int in 3:
+		party.append(MercGenerator.generate(60 + i))
+	MercGenerator.forced_level = previous_level
+	var due: int = CampaignClock.now() + CampaignClock.MINUTES_PER_HOUR
+	var parts := PartFrames.new()
+	var battle := BattleScheduler.new()
+	battle.next_minute = due
+	battle.event = event
+	battle.parts = parts
+	battle.battle_run = ContractRun.make(model.contract, party, parts.line)
+	var entry := BoardEntry.new()
+	entry.id = state.board.next_id
+	state.board.next_id += 1
+	entry.contract = model.contract
+	entry.issuer_id = model.issuer_id
+	entry.issuer = model.issuer
+	entry.status = BoardEntry.STATUS_ACTIVE
+	entry.scheduler = battle
+	state.board.entries.append(entry)
+	FrameSlicer.enabled = enabled
+	FrameSlicer.reset_stats()
+	await state.process_until(due)
+	var out: Dictionary = {"parts": parts.frames, "slices": FrameSlicer.slices}
+	FrameSlicer.enabled = true
+	state.board.entries.erase(entry)
+	var map_line: String = ""
+	for line: String in battle.battle_run.log_lines:
+		if line.begins_with("MAP: "):
+			map_line = line
+	out["log"] = battle.battle_run.log_lines.duplicate()
+	out["map"] = map_line
+	out["state"] = BattleEventResolver.last_state
+	_drop(state)
+	return out
+
+
+#A stand-in run due once that resolves its battle event in its step.
+class BattleScheduler extends ContractScheduler:
+	var event: EventData = null
+	var battle_run: ContractRun = null
+	var parts: PartFrames = null
+	var resolved: bool = false
+
+	func next_due() -> int:
+		return -1 if resolved else next_minute
+
+	func step() -> void:
+		resolved = true
+		parts.start()
+		await BattleEventResolver.resolve(event, battle_run)
+
+	func is_done() -> bool:
+		return false
+
+
+#The process frame each part of a battle step starts in, read from the lines the run narrates: the step, the map line
+#after the enemy build, the first line after the field, the battlefield header after the battle state and the first
+#round after the setup. The step start and the header line each hold the frame for one slicer budget, so the
+#checkpoint after each finds its budget spent.
+class PartFrames extends RefCounted:
+	const ORDER: Array[String] = ["step", "map", "after field", "header", "round"]
+	var frames: Dictionary = {}
+	var _map_seen: bool = false
+
+	func start() -> void:
+		_mark("step")
+		_hold()
+
+	func line(text: String) -> void:
+		if _map_seen:
+			_mark("after field")
+		if text.begins_with("MAP: "):
+			_map_seen = true
+			_mark("map")
+		elif text.begins_with("[color=gray]Battlefield: "):
+			_mark("header")
+			_hold()
+		elif text.begins_with("[color=gray]=== Round 1 ==="):
+			_mark("round")
+
+	func _mark(part: String) -> void:
+		if not frames.has(part):
+			frames[part] = Engine.get_process_frames()
+
+	func _hold() -> void:
+		var end: int = Time.get_ticks_usec() + FrameSlicer.BUDGET_USEC
+		while Time.get_ticks_usec() < end:
+			pass
+
+
+static func _slice_run(enabled: bool, counted: bool = false) -> Dictionary:
+	NameGenerator.take_recent()
+	PromotionsManager.fixed_seed = START_SEED
+	PromotionsManager.reset()
+	var state: Variant = _state()
+	PromotionsManager.reset()
+	PromotionsManager.fill_start_pool()
+	var start: int = TrynnCalendar.START_MINUTE + CampaignClock.MINUTES_PER_DAY - SLICE_MINUTES / 2
+	var opening: Array[String] = []
+	for entry: BoardEntry in state.board.entries:
+		opening.append("%d:%s:%s:%d" % [entry.id, entry.status, entry.contract_type(), entry.issuer_id])
+	await state.process_until(start)
+	for entry: BoardEntry in state.board.entries:
+		opening.append("%d:%s:%s:%d" % [entry.id, entry.status, entry.contract_type(), entry.issuer_id])
+	var posted_before: int = state.board.entries.size()
+	var model: BoardEntry = state.board.entries[0]
+	var stubs: Array[BoardEntry] = []
+	for i: int in SLICE_ENTRIES:
+		var entry := BoardEntry.new()
+		entry.id = state.board.next_id
+		state.board.next_id += 1
+		entry.contract = model.contract
+		entry.issuer_id = model.issuer_id
+		entry.issuer = model.issuer
+		entry.status = BoardEntry.STATUS_ACTIVE
+		var busy := BusyScheduler.new()
+		busy.next_minute = start + CampaignClock.MINUTES_PER_HOUR
+		entry.scheduler = busy
+		state.board.entries.append(entry)
+		stubs.append(entry)
+	var was_clock: Callable = FrameSlicer.clock
+	if counted:
+		_counted_usec = 0
+		FrameSlicer.clock = func() -> int: return GameStateTests._counted_usec
+	FrameSlicer.enabled = enabled
+	FrameSlicer.reset_stats()
+	await state.process_until(start + SLICE_MINUTES)
+	var out: Dictionary = {"longest": FrameSlicer.longest_usec, "slices": FrameSlicer.slices}
+	FrameSlicer.clock = was_clock
+	_counted_usec = -1
+	FrameSlicer.enabled = true
+	for entry: BoardEntry in stubs:
+		state.board.entries.erase(entry)
+	var rows: Array[String] = []
+	for entry: BoardEntry in state.board.entries:
+		rows.append("%d:%s:%s:%d" % [entry.id, entry.status, entry.contract_type(), entry.issuer_id])
+	var cards: Array[String] = []
+	for applicant: ApplicantData in PromotionsManager.applicants:
+		cards.append("%d:%d" % [applicant.id, applicant.ask])
+	out["opening"] = ",".join(opening)
+	out["posted"] = state.board.entries.size() - posted_before
+	out["board"] = ",".join(rows)
+	out["applicants"] = ",".join(cards)
+	out["bank"] = "%d/%d" % [int(state.bank_notes), int(state._day_expenses)]
+	out["now"] = CampaignClock.now()
+	_drop(state)
+	return out
+
+
 static func _case_salary_debit(res: Dictionary) -> void:
 	var state: Variant = _state()
 	var debit_minute: int = TrynnCalendar.first_weekday_minute(TrynnCalendar.START_YEAR,
@@ -313,14 +820,19 @@ static func _case_relays(res: Dictionary) -> void:
 	_drop(state)
 
 
-#hold_time and release_time reach the clock and relay its hold signal; with no clock they do nothing.
+#hold_time and release_time reach the clock and relay its hold and returning speed signals; with no clock they do nothing.
 static func _case_time_hold(res: Dictionary) -> void:
 	var state: Variant = _state()
 	var holds: Array[bool] = []
 	state.time_hold_changed.connect(func(held: bool) -> void: holds.append(held))
+	var resumes: Array[int] = []
+	state.resume_speed_changed.connect(func(level: int) -> void: resumes.append(level))
 	var screen := RefCounted.new()
 	state.set_speed(ClockRunner.Speed.PLAY)
 	state.hold_time(screen)
+	TestFixtures.check(res, "time_hold_resume_speed", resumes == [ClockRunner.Speed.PLAY]
+		and int(state.resume_speed()) == ClockRunner.Speed.PLAY,
+		"resumes %s resume %d" % [str(resumes), int(state.resume_speed())])
 	TestFixtures.check(res, "time_hold_pauses", bool(state.is_time_held())
 		and int(state.clock.speed) == ClockRunner.Speed.PAUSE and holds == [true],
 		"held %s speed %d holds %s" % [str(state.is_time_held()), int(state.clock.speed), str(holds)])
@@ -332,6 +844,8 @@ static func _case_time_hold(res: Dictionary) -> void:
 	var bare: Variant = load(STATE_PATH).new()
 	bare.hold_time(screen)
 	TestFixtures.check(res, "time_hold_no_clock", not bool(bare.is_time_held()), "held with no clock")
+	TestFixtures.check(res, "time_hold_no_clock_resume_speed", int(bare.resume_speed()) == ClockRunner.Speed.PAUSE,
+		"resume %d" % int(bare.resume_speed()))
 	bare.release_time(screen)
 	bare.free()
 
@@ -340,7 +854,7 @@ static func _case_dispatch(res: Dictionary) -> void:
 	var state: Variant = _state()
 	_top_up(state, 2)
 	TestFixtures.add_mercs(1, 1, state)
-	var entry: BoardEntry = _open_entry(state)
+	var entry: BoardEntry = _nearest_foot_entry(state)
 	var seat: int = entry.issuer_id
 	IssuerOpinion._set_satisfaction(seat, MID_SAT)
 	var mercs: Array[MercenaryData] = state.mercs
@@ -365,8 +879,14 @@ static func _case_dispatch(res: Dictionary) -> void:
 	TestFixtures.check(res, "dispatch_busy_blocked", not state.dispatch(other.id, _active_run(mixed, 10)),
 		"a busy merc was sent out again")
 	var banked: int = int(state.bank_notes)
+	var payroll: Array[int] = [0]
+	var on_move: Callable = func(delta: int, reason: String) -> void:
+		if reason == GameState.REASON_PAYROLL:
+			payroll[0] += delta
+	state.money_moved.connect(on_move)
 	var cap: int = _settle_cap()
 	var steps: int = await _settle(state, entry)
+	state.money_moved.disconnect(on_move)
 	var settled: bool = entry.status == BoardEntry.STATUS_SUCCEEDED \
 		or entry.status == BoardEntry.STATUS_FAILED or entry.verdict == BoardEntry.STATUS_FAILED
 	TestFixtures.check(res, "run_settled", settled and steps < cap,
@@ -376,8 +896,9 @@ static func _case_dispatch(res: Dictionary) -> void:
 	var still_out: Array[String] = _still_out(state, uids, false)
 	TestFixtures.check(res, "run_home", still_out.is_empty(), TestFixtures.detail(still_out, 2, "merc"))
 	var reward: int = entry.contract.reward_notes if entry.verdict == BoardEntry.STATUS_SUCCEEDED else 0
-	TestFixtures.check(res, "run_reward", int(state.bank_notes) == banked + reward,
-		"bank %d expected %d verdict %s" % [int(state.bank_notes), banked + reward, entry.verdict])
+	var expected: int = banked + reward + payroll[0]
+	TestFixtures.check(res, "run_reward", int(state.bank_notes) == expected,
+		"bank %d expected %d payroll %d verdict %s" % [int(state.bank_notes), expected, payroll[0], entry.verdict])
 	var won: int = 1 if entry.verdict == BoardEntry.STATUS_SUCCEEDED else 0
 	var lost: int = 1 if entry.verdict == BoardEntry.STATUS_FAILED else 0
 	var want_sat: int = MID_SAT + won * SEAT_WIN - lost * SEAT_LOSS
@@ -408,6 +929,15 @@ static func _case_dispatch_roles(res: Dictionary) -> void:
 	guided.team[1].role = "Guide"
 	var sent: bool = state.dispatch(entry.id, guided)
 	TestFixtures.check(res, "dispatch_required_met", sent, "dispatch returned %s" % str(sent))
+	_drop(state)
+
+
+#A merc's dispatch rule refuses a send under its odds before any money moves.
+static func _case_dispatch_gate(res: Dictionary) -> void:
+	DispatchGateCases.run(res)
+	var state: Variant = _state()
+	_top_up(state, 2)
+	DispatchGateCases.run_state(res, state, _nearest_foot_entry(state), _uids(state, 2), FARE)
 	_drop(state)
 
 
@@ -511,17 +1041,17 @@ static func _case_mishap_settle(res: Dictionary) -> void:
 	var entry: BoardEntry = _open_entry(state)
 	var team: Array[MercenaryData] = [(state.mercs as Array[MercenaryData])[0]]
 	var scheduler: ContractScheduler = state.board.activate(entry.id, team, 0, CampaignClock.now(), Callable())
-	var run: ContractRun = scheduler.run
+	var scenario_run: ContractRun = scheduler.run
 	scheduler.phase = ContractScheduler.Phase.DONE
-	run.verdict = BoardEntry.STATUS_SUCCEEDED
-	run.mishap_fired = false
+	scenario_run.verdict = BoardEntry.STATUS_SUCCEEDED
+	scenario_run.mishap_fired = false
 	team[0].stats["luck"] = 0.0
 	state._clock_depth += 1
 	state._settle(entry)
 	state._clock_depth -= 1
 	TestFixtures.check(res, "a clean win grows the mishap tally by the step and the streak",
 		MishapTally.clean_streak == 1 and absf(MishapTally.accrued - 3.3) < 0.001
-		and run.log_lines.has("MISHAP TALLY: clean -> accrued 3.3, streak 1"),
+		and scenario_run.log_lines.has("MISHAP TALLY: clean -> accrued 3.3, streak 1"),
 		"accrued %.2f streak %d" % [MishapTally.accrued, MishapTally.clean_streak])
 	_drop(state)
 	state = _state()
@@ -808,13 +1338,13 @@ static func _case_odds_drop(res: Dictionary) -> void:
 		_drop(state)
 		return
 	var before: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
-	var run := ContractRun.new()
-	run.shown_odds = 80
-	run.depart_odds = 60
-	state._push_odds_drop(entry, run)
+	var scenario_run := ContractRun.new()
+	scenario_run.shown_odds = 80
+	scenario_run.depart_odds = 60
+	state._push_odds_drop(entry, scenario_run)
 	var dropped: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
-	run.depart_odds = 78
-	state._push_odds_drop(entry, run)
+	scenario_run.depart_odds = 78
+	state._push_odds_drop(entry, scenario_run)
 	var small: int = NotificationCenter.rows_of(NotificationData.TYPE_ODDS_DROPPED, entry.id).size()
 	TestFixtures.check(res, "a departure drop raises one Odds Dropped notice",
 		dropped == before + 1 and small == dropped, "rows %d -> %d -> %d" % [before, dropped, small])
@@ -935,6 +1465,7 @@ static func _case_late_arrival(res: Dictionary) -> void:
 	_top_up(state, 4)
 	for item: BoardEntry in state.board.available(): item.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
 	for item: BoardEntry in state.board.available(): item.mode_minutes = {"caravan": 777}
+	for item: BoardEntry in state.board.available(): item.resolved_location = null
 	entry = _pool_entry(state)
 	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
 	trip.travel_mode = "caravan"
@@ -943,6 +1474,239 @@ static func _case_late_arrival(res: Dictionary) -> void:
 	TestFixtures.check(res, "a travelling posting's measured caravan minutes reach the scheduler",
 		minutes == 777, "sent %s travel_minutes %d" % [str(sent), minutes])
 	_drop(state)
+
+
+#One caravan dispatch of a two merc team over TEAM_KM, the first merc holding a land travel modifier of discount, with
+#bank notes in hand; a run with home set also comes home by caravan on a second side of fare, else it walks home on the
+#walking fare. The run holds the fare the team bills at, as the dispatch window builds it, or the bare fare when billed is
+#false. Then the run is called off. Returns the bare and built fare of one caravan side, the walking fare, what the run
+#paid, the ledger label, the fare left on the run and the refund.
+static func _caravan_sale(discount: float, bank: int, home: bool = false, billed: bool = true) -> Dictionary:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	for item: BoardEntry in state.board.available():
+		item.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+		item.mode_minutes = {"caravan": 777}
+		item.resolved_location = null
+	var entry: BoardEntry = _pool_entry(state)
+	entry.distance_km = TEAM_KM
+	var uids: Array[int] = _uids(state, START_ROSTER)
+	var team: Array[MercenaryData] = []
+	for uid: int in uids:
+		team.append(state.merc_by_uid(uid) as MercenaryData)
+	if discount != 0.0:
+		team[0].cost_modifiers["land_travel"] = discount
+	var mode: Dictionary = GuiTypes.travel_mode(CARAVAN)
+	var merc_min: int = maxi(1, entry.merc_min)
+	var bare: int = DispatchLogic.travel_cost(mode, uids.size(), merc_min, TEAM_KM)
+	var built: int = DispatchLogic.travel_cost(mode, uids.size(), merc_min, TEAM_KM, -1, team) if billed else bare
+	var walk: int = DispatchLogic.travel_cost(GuiTypes.travel_mode(Reachability.FOOT), uids.size(), merc_min, TEAM_KM)
+	var trip: ActiveRun = _active_run(uids, built + (built if home else walk))
+	trip.travel_mode = CARAVAN
+	if home:
+		trip.return_mode = CARAVAN
+	var rec: MoneyLog = MoneyLog.new()
+	state.money_logged.connect(rec.on_money)
+	state.bank_notes = bank
+	var sent: bool = state.dispatch(entry.id, trip)
+	var out: Dictionary = {"sent": sent, "bare": bare, "built": built, "walk": walk, "spent": bank - int(state.bank_notes),
+		"fare": trip.travel_cost, "label": "", "refund": 0, "rows": rec.rows.size()}
+	if sent:
+		out["label"] = String(rec.rows[0]["label"])
+		state._travel_money(trip, entry.distance_km, true)
+		out["refund"] = int(rec.rows[rec.rows.size() - 1]["delta"])
+	_drop(state)
+	return out
+
+
+#A team holding a land travel discount pays the fare it is built at, once: the bank must cover that fare, the ledger row
+#names the saving, and calling the run off hands back what was paid. A team without a discount, or a run built at the
+#bare fare, pays the fare the run holds and names no saving.
+static func _case_team_fare(res: Dictionary) -> void:
+	var plain: Dictionary = _caravan_sale(0.0, TEAM_BANK)
+	var cut: Dictionary = _caravan_sale(TEAM_CUT, TEAM_BANK)
+	var exact: Dictionary = _caravan_sale(TEAM_CUT, TEAM_PAID)
+	var short: Dictionary = _caravan_sale(TEAM_CUT, TEAM_PAID - 1)
+	var label: String = "Travel - Caravan (x%d)" % START_ROSTER
+	var walk: int = int(plain["walk"])
+	TestFixtures.check(res, "a team without a price modifier pays the fare the run was built with",
+		bool(plain["sent"]) and int(plain["spent"]) == TEAM_BASE + walk and int(plain["fare"]) == TEAM_BASE + walk
+		and String(plain["label"]) == label and int(plain["refund"]) == TEAM_BASE + walk, str(plain))
+	TestFixtures.check(res, "the caravan fare over the pinned km is billed bare and at a land travel discount",
+		int(cut["bare"]) == TEAM_BASE and int(cut["built"]) == TEAM_PAID,
+		"bare %d want %d, built %d want %d" % [int(cut["bare"]), TEAM_BASE, int(cut["built"]), TEAM_PAID])
+	TestFixtures.check(res, "a team holding a land travel discount pays the fare it is built at, taken off once",
+		bool(cut["sent"]) and int(cut["spent"]) == TEAM_PAID + walk and int(cut["fare"]) == TEAM_PAID + walk, str(cut))
+	TestFixtures.check(res, "the ledger row of a discounted fare names the saving",
+		String(cut["label"]) == label + " (fare -%d)" % (TEAM_BASE - TEAM_PAID), str(cut["label"]))
+	TestFixtures.check(res, "calling a discounted run off hands back what it paid",
+		int(cut["refund"]) == TEAM_PAID + walk, "refund %d" % int(cut["refund"]))
+	TestFixtures.check(res, "the discounted fare is the one the bank must cover",
+		bool(exact["sent"]) and int(exact["spent"]) == TEAM_PAID + walk and not bool(short["sent"])
+		and int(short["fare"]) == TEAM_PAID + walk and int(short["spent"]) == 0 and int(short["rows"]) == 0,
+		"exact %s short %s fare %d" % [str(exact["sent"]), str(short["sent"]), int(short["fare"])])
+	var bare_run: Dictionary = _caravan_sale(TEAM_CUT, TEAM_BANK, false, false)
+	TestFixtures.check(res, "a run built at the bare fare pays the bare fare and names no saving",
+		bool(bare_run["sent"]) and int(bare_run["spent"]) == TEAM_BASE + walk and String(bare_run["label"]) == label,
+		str(bare_run))
+	var round_trip: Dictionary = _caravan_sale(TEAM_CUT, TEAM_BANK, true)
+	var saved: int = 2 * (TEAM_BASE - TEAM_PAID)
+	TestFixtures.check(res, "a caravan run home with no legs pays both sides at the team's discount",
+		bool(round_trip["sent"]) and int(round_trip["spent"]) == 2 * TEAM_PAID and int(round_trip["fare"]) == 2 * TEAM_PAID
+		and String(round_trip["label"]) == label + " (fare -%d)" % saved and int(round_trip["refund"]) == 2 * TEAM_PAID,
+		str(round_trip))
+
+
+#One dispatch of a train run to Flykst home by caravan whose first merc holds a land travel discount, by day or at a
+#night minute, built at the fare the team bills at and with only that fare in the bank; then the run is called off.
+#Returns what the run paid, the ledger label, the refund, and the fare of both sides without and with the discount.
+static func _split_sale(night: bool) -> Dictionary:
+	var state: Variant = _state()
+	if night:
+		await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry == null:
+		_drop(state)
+		return {"found": false}
+	var probe: ActiveRun = _split_run(state, entry)
+	var crew: int = probe.uids().size()
+	var merc_min: int = maxi(1, entry.merc_min)
+	var team: Array[MercenaryData] = []
+	for uid: int in probe.uids():
+		team.append(state.merc_by_uid(uid) as MercenaryData)
+	team[0].cost_modifiers["land_travel"] = TEAM_CUT
+	var bare: Vector2i = _side_fares(probe, entry)
+	var paid: int = DispatchLogic.chain_fare(probe.out_legs, crew, merc_min, team) \
+		+ DispatchLogic.chain_fare(probe.back_legs, crew, merc_min, team)
+	var trip: ActiveRun = _active_run(probe.uids(), paid)
+	trip.travel_mode = TRAIN
+	trip.return_mode = CARAVAN
+	var rec: MoneyLog = MoneyLog.new()
+	state.money_logged.connect(rec.on_money)
+	state.bank_notes = paid
+	var sent: bool = state.dispatch(entry.id, trip)
+	var out: Dictionary = {"found": true, "sent": sent, "queued": state.queued.has(entry.id), "bare": bare.x + bare.y,
+		"paid": paid, "spent": paid - int(state.bank_notes), "fare": trip.travel_cost, "label": "", "refund": 0,
+		"crew": crew}
+	if sent:
+		out["label"] = String(rec.rows[0]["label"])
+		var held: int = int(state.bank_notes)
+		if night:
+			state.cancel_dispatch(entry.id)
+		else:
+			state._travel_money(trip, entry.distance_km, true)
+		out["refund"] = int(state.bank_notes) - held
+	_drop(state)
+	return out
+
+
+#A split run's ledger label for a discounted fare that took saving notes off.
+static func _split_label(sale: Dictionary) -> String:
+	var mode: String = String(GuiTypes.travel_mode(TRAIN).get("label", TRAIN))
+	return "Travel - %s (x%d) (fare -%d)" % [mode, int(sale["crew"]), int(sale["bare"]) - int(sale["paid"])]
+
+
+#A run with legs home built at the team's discounted chain fares is sent by a bank holding only that fare, by day and
+#queued at night, and is charged the fare it holds once: the ledger row names the saving, and calling the run off hands
+#back what was paid.
+static func _case_split_fare(res: Dictionary) -> void:
+	var day: Dictionary = await _split_sale(false)
+	var night: Dictionary = await _split_sale(true)
+	for sale: Dictionary in [day, night]:
+		if not bool(sale["found"]):
+			TestFixtures.check(res, "a run with legs home takes the team's discount on its chain fares", false,
+				"no open posting")
+			return
+	TestFixtures.check(res, "the Flykst run with legs home bills the pinned fares bare and at the team's discount",
+		int(day["bare"]) == SPLIT_BARE and int(day["paid"]) == SPLIT_PAID,
+		"bare %d want %d, paid %d want %d" % [int(day["bare"]), SPLIT_BARE, int(day["paid"]), SPLIT_PAID])
+	TestFixtures.check(res, "a run with legs home pays its chain fares at the team's discount",
+		bool(day["sent"]) and int(day["paid"]) < int(day["bare"]) and int(day["spent"]) == int(day["paid"])
+		and int(day["fare"]) == int(day["paid"]) and not bool(day["queued"]), str(day))
+	TestFixtures.check(res, "the ledger row of a discounted run with legs home names the saving",
+		bool(day["sent"]) and String(day["label"]) == _split_label(day), "%s want %s" % [day["label"], _split_label(day)])
+	TestFixtures.check(res, "calling off a discounted run with legs home hands back what it paid",
+		int(day["refund"]) == int(day["paid"]), "refund %d paid %d" % [int(day["refund"]), int(day["paid"])])
+	TestFixtures.check(res, "a discounted run queued at night pays the discounted fare and names the saving",
+		bool(night["sent"]) and bool(night["queued"]) and int(night["spent"]) == int(night["paid"])
+		and String(night["label"]) == _split_label(night), "%s spent %d want %d" % [night["label"], int(night["spent"]),
+		int(night["paid"])])
+	TestFixtures.check(res, "calling off a queued discounted run hands back what it paid",
+		int(night["refund"]) == int(night["paid"]), "refund %d paid %d" % [int(night["refund"]), int(night["paid"])])
+
+
+#A foot dispatch hands the stored legs out and home to the scheduler and the run, direct and queued overnight.
+static func _case_foot_back(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	_set_legs(state, LEG_NIGHT)
+	var entry: BoardEntry = _pool_entry(state)
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	var sent: bool = entry != null and state.dispatch(entry.id, trip)
+	TestFixtures.check(res, "a foot dispatch gives the scheduler and the run the stored legs out and home",
+		sent and _has_legs(entry.scheduler, trip, LEG_NIGHT), _legs_text(sent, entry, trip))
+	TestFixtures.check(res, "a foot dispatch gives the scheduler the map trip inputs and builds no halt list in its frame",
+		sent and _has_trip(entry.scheduler, trip) and entry.scheduler.out_halts.is_empty() and entry.scheduler.halts_built == 0,
+		_halts_text(entry))
+	if sent:
+		await state.process_until(CampaignClock.now() + CampaignClock.MINUTES_PER_DAY)
+	TestFixtures.check(res, "the first night of a foot dispatch builds the halt list of the leg out before it settles",
+		sent and _has_halts(entry.scheduler, trip), _halts_text(entry))
+	_drop(state)
+	state = _state()
+	await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
+	_top_up(state, 4)
+	_set_legs(state, LEG_NIGHT)
+	var night: BoardEntry = _pool_entry(state)
+	var night_trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	var queued: bool = night != null and state.dispatch(night.id, night_trip)
+	await state.process_until(TrynnCalendar.START_MINUTE + CampaignClock.MINUTES_PER_DAY)
+	TestFixtures.check(res, "a night-queued foot dispatch gives the scheduler and the run the stored legs at 6:00",
+		queued and _has_legs(night.scheduler, night_trip, LEG_NIGHT), _legs_text(queued, night, night_trip))
+	TestFixtures.check(res, "a night-queued foot dispatch builds the map trip inputs at 6:00",
+		queued and _has_trip(night.scheduler, night_trip), _halts_text(night))
+	if queued:
+		await state.process_until(CampaignClock.now() + CampaignClock.MINUTES_PER_DAY)
+	TestFixtures.check(res, "a night-queued foot dispatch builds the halt list out at its first night",
+		queued and _has_halts(night.scheduler, night_trip), _halts_text(night))
+	_drop(state)
+
+
+#The scheduler holds the map trip inputs of the run, departing at its depart minute.
+static func _has_trip(scheduler: ContractScheduler, trip: ActiveRun) -> bool:
+	if scheduler == null or scheduler.trip_in.is_empty():
+		return false
+	return int(scheduler.trip_in["depart"]) == trip.depart_minute and scheduler.trip_in["travel_mode"] == trip.travel_mode
+
+
+#The scheduler holds the map trip inputs of the run and the built, non-empty halt list out they give.
+static func _has_halts(scheduler: ContractScheduler, trip: ActiveRun) -> bool:
+	return _has_trip(scheduler, trip) and (scheduler.halts_built & 1) != 0 and not scheduler.out_halts.is_empty() \
+		and scheduler.out_halts == HaltPlan.trip_halts(scheduler.trip_in, 0)
+
+
+static func _halts_text(entry: BoardEntry) -> String:
+	var scheduler: ContractScheduler = null if entry == null else entry.scheduler
+	return "no scheduler" if scheduler == null else "trip %s halts %s" % [scheduler.trip_in.get("depart", "none"),
+		scheduler.out_halts]
+
+
+static func _set_legs(state: Variant, out: int = LEG_OUT) -> void:
+	for item: BoardEntry in state.board.available():
+		item.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+		item.mode_minutes = {Reachability.FOOT: out, Reachability.FOOT_BACK: LEG_BACK}
+
+
+static func _has_legs(scheduler: ContractScheduler, trip: ActiveRun, out: int = LEG_OUT) -> bool:
+	return scheduler != null and scheduler.travel_out_minutes == out and scheduler.travel_back_minutes == LEG_BACK \
+		and trip.out_minutes == out and trip.back_minutes == LEG_BACK
+
+
+static func _legs_text(sent: bool, entry: BoardEntry, trip: ActiveRun) -> String:
+	var scheduler: ContractScheduler = null if entry == null else entry.scheduler
+	return "sent %s scheduler %s run %d / %d" % [str(sent), "none" if scheduler == null else "%d / %d" % [
+		scheduler.travel_out_minutes, scheduler.travel_back_minutes], trip.out_minutes, trip.back_minutes]
 
 
 #In the red only foot leaves: a horse dispatch the deadline and the fare would allow is refused, and a foot
@@ -954,6 +1718,7 @@ static func _case_red_dispatch(res: Dictionary) -> void:
 	var uids: Array[int] = _uids(state, 1)
 	var horse_run: ActiveRun = _active_run(uids, FARE)
 	horse_run.travel_mode = "horse"
+	_horse_by_km(entry)
 	var allowed: bool = state._dispatch_allowed(entry, horse_run, CampaignClock.now())
 	state.bank_notes = RED_BANK
 	var refused: bool = not state.dispatch(entry.id, horse_run)
@@ -1017,12 +1782,414 @@ static func _case_split_fares(res: Dictionary) -> void:
 	_drop(state)
 
 
+#A horse dispatch hands the stored horse trip out and its trip home to the scheduler and the run.
+static func _case_horse_legs(res: Dictionary) -> void:
+	var state: Variant = _state()
+	var entry: BoardEntry = _split_entry(state)
+	entry.mode_minutes["horse"] = LEG_OUT
+	entry.mode_minutes[Reachability.back_key("horse")] = LEG_BACK
+	var uids: Array[int] = _uids(state, 1)
+	var fare: int = _leg(entry, "horse", uids.size()) + _leg(entry, "foot", uids.size())
+	var ride: ActiveRun = _active_run(uids, fare)
+	ride.travel_mode = "horse"
+	state.bank_notes = fare
+	var sent: bool = state.dispatch(entry.id, ride)
+	TestFixtures.check(res, "a horse dispatch gives the scheduler and the run the stored horse legs out and home",
+		sent and _has_legs(entry.scheduler, ride), _legs_text(sent, entry, ride))
+	_drop(state)
+
+
+#An open posting moved to the Flykst outskirts with a far deadline and the minutes the board stores for that point.
+static func _flykst_entry(state: Variant) -> BoardEntry:
+	var entry: BoardEntry = _pool_entry(state)
+	if entry == null:
+		return null
+	var point := ResolvedLocation.new()
+	point.img_px = FLYKST
+	entry.resolved_location = point
+	entry.distance_km = SPLIT_KM
+	entry.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+	entry.mode_minutes = GenPosting.mode_minutes_of(point)
+	return entry
+
+
+static func _train_run(state: Variant) -> ActiveRun:
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	trip.travel_mode = TRAIN
+	return trip
+
+
+#The searched train trip to Flykst and its trip home: [out, back].
+static func _flykst_trip(exempt: bool) -> Array[Dictionary]:
+	var out: Dictionary = RouteMeasure.trip(TRAIN, LocationPoint.home().img_px, FLYKST, exempt)
+	return [out, TripPlanner.back(out, exempt)]
+
+
+#A train dispatch replaces the stored estimate with the searched chain and hands its legs to the run.
+static func _case_train_settle(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	var estimate: int = int(entry.mode_minutes.get(TRAIN, -1)) if entry != null else -1
+	var trip: ActiveRun = _train_run(state)
+	var sent: bool = entry != null and state.dispatch(entry.id, trip)
+	var legs: Array[Dictionary] = _flykst_trip(trip.foot_exempt)
+	var exact: int = int(legs[0]["minutes"])
+	var back: int = int(legs[1]["minutes"]) if bool(legs[1]["ok"]) else exact
+	var stored: int = int(entry.mode_minutes.get(TRAIN, -1)) if entry != null else -1
+	var home: int = int(entry.mode_minutes.get(Reachability.back_key(TRAIN), -1)) if entry != null else -1
+	var out_minutes: int = entry.scheduler.travel_out_minutes if sent and entry.scheduler != null else -1
+	TestFixtures.check(res, "a train dispatch stores the searched chain minutes out and home in place of the estimate",
+		sent and bool(legs[0]["ok"]) and stored == exact and home == back and out_minutes == exact
+		and not trip.out_legs.is_empty(),
+		"sent %s estimate %d stored %d exact %d home %d back %d scheduler %d legs %d" % [str(sent), estimate, stored,
+		exact, home, back, out_minutes, trip.out_legs.size()])
+	_drop(state)
+
+
+#A posting whose train is stored -1 is refused by train and keeps the -1.
+static func _case_train_unpaid(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry != null:
+		entry.mode_minutes[TRAIN] = -1
+	var trip: ActiveRun = _train_run(state)
+	var refused: bool = entry != null and not state.dispatch(entry.id, trip)
+	var stored: int = int(entry.mode_minutes.get(TRAIN, 0)) if entry != null else 0
+	TestFixtures.check(res, "a posting whose train is stored -1 is refused by train and still reads -1",
+		refused and stored == -1 and trip.out_legs.is_empty(), "refused %s stored %d" % [str(refused), stored])
+	_drop(state)
+
+
+#A train dispatch refused after the chain is searched (no money for the fare) puts back the stored minutes and legs.
+static func _case_train_broke(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	var held: Dictionary = entry.mode_minutes.duplicate() if entry != null else {}
+	var trip: ActiveRun = _train_run(state)
+	state.bank_notes = 0
+	var refused: bool = entry != null and not state.dispatch(entry.id, trip)
+	var kept: bool = entry != null and entry.mode_minutes == held
+	TestFixtures.check(res, "a train dispatch refused for its fare keeps the stored minutes and hands over no legs",
+		refused and kept and trip.out_legs.is_empty() and trip.back_legs.is_empty(),
+		"refused %s kept %s before %s after %s legs %d" % [str(refused), str(kept), str(held),
+		str(entry.mode_minutes if entry != null else {}), trip.out_legs.size()])
+	_drop(state)
+
+
+#The venture fare of a run with legs is the chain fare: a bank between it and the top-mode fare decides by the chain.
+static func _case_chain_fare(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry == null:
+		TestFixtures.check(res, "a bank between the chain fare and the top-mode fare decides by the chain fare", false,
+			"no open posting")
+		_drop(state)
+		return
+	var trip: ActiveRun = _train_run(state)
+	state._settle_trip(entry, trip)
+	var crew: int = trip.uids().size()
+	var merc_min: int = maxi(1, entry.merc_min)
+	var chain: int = DispatchLogic.chain_fare(trip.out_legs, crew, merc_min)
+	var top: int = DispatchLogic.travel_cost(GuiTypes.travel_mode(TRAIN), crew, merc_min, entry.distance_km,
+		Reachability.foot_route_minutes(entry))
+	trip.travel_cost = maxi(chain, top)
+	state.bank_notes = mini(chain, top)
+	var allowed: bool = state._dispatch_allowed(entry, trip, CampaignClock.now())
+	TestFixtures.check(res, "a bank between the chain fare and the top-mode fare decides by the chain fare",
+		not trip.out_legs.is_empty() and chain != top and allowed == (chain < top),
+		"chain %d top %d allowed %s legs %d" % [chain, top, str(allowed), trip.out_legs.size()])
+	_drop(state)
+
+
+#A train run to Flykst home by caravan, settled with both sides' legs.
+static func _split_run(state: Variant, entry: BoardEntry) -> ActiveRun:
+	var trip: ActiveRun = _active_run(_uids(state, 4), 0)
+	trip.travel_mode = TRAIN
+	trip.return_mode = CARAVAN
+	state._settle_trip(entry, trip)
+	return trip
+
+
+#The run's fares [out, back], each side by chain_fare over its own legs.
+static func _side_fares(trip: ActiveRun, entry: BoardEntry) -> Vector2i:
+	var crew: int = trip.uids().size()
+	var merc_min: int = maxi(1, entry.merc_min)
+	return Vector2i(DispatchLogic.chain_fare(trip.out_legs, crew, merc_min),
+		DispatchLogic.chain_fare(trip.back_legs, crew, merc_min))
+
+
+#The home side of a run with legs home bills its own chain fare: a bank one note short of both chain fares refuses
+#the run even when the run's fare leaves nothing for the home side, a fare above both chain fares needs the whole fare,
+#and a run without legs home bills the rest of its fare.
+static func _case_home_fare(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry == null:
+		TestFixtures.check(res, "the home side of a run with legs home bills its own chain fare", false, "no open posting")
+		_drop(state)
+		return
+	var trip: ActiveRun = _split_run(state, entry)
+	var fares: Vector2i = _side_fares(trip, entry)
+	var now: int = CampaignClock.now()
+	trip.travel_cost = fares.x
+	state.bank_notes = fares.x + fares.y - 1
+	var short: bool = state._dispatch_allowed(entry, trip, now)
+	trip.travel_cost = fares.x + fares.y
+	state.bank_notes = fares.x + fares.y
+	var paid: bool = state._dispatch_allowed(entry, trip, now)
+	TestFixtures.check(res, "the home side of a run with legs home bills its own chain fare",
+		not trip.out_legs.is_empty() and not trip.back_legs.is_empty() and fares.y > 0 and not short and paid,
+		"out %d back %d short %s paid %s legs %d/%d" % [fares.x, fares.y, str(short), str(paid), trip.out_legs.size(),
+		trip.back_legs.size()])
+	trip.travel_cost = fares.x + fares.y + REST_FARE
+	state.bank_notes = fares.x + fares.y
+	var over: bool = state._dispatch_allowed(entry, trip, now)
+	state.bank_notes = fares.x + fares.y + REST_FARE
+	var over_paid: bool = state._dispatch_allowed(entry, trip, now)
+	TestFixtures.check(res, "a run whose fare tops both chain fares needs its whole fare in the bank",
+		not over and over_paid, "out %d back %d over %s paid %s" % [fares.x, fares.y, str(over), str(over_paid)])
+	trip.back_legs.clear()
+	trip.travel_cost = fares.x + REST_FARE
+	state.bank_notes = fares.x + REST_FARE
+	var rest: bool = state._dispatch_allowed(entry, trip, now)
+	state.bank_notes = fares.x + REST_FARE - 1
+	var rest_short: bool = state._dispatch_allowed(entry, trip, now)
+	TestFixtures.check(res, "a run with legs out only bills the rest of its fare on the home side",
+		rest and not rest_short, "out %d rest %s short %s" % [fares.x, str(rest), str(rest_short)])
+	_drop(state)
+
+
+#A night dispatch by train home by caravan charges the run's fare, the sum of both sides' chain fares, and calling it
+#off hands the same sum back.
+static func _case_home_refund(res: Dictionary) -> void:
+	var state: Variant = _state()
+	await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry == null:
+		TestFixtures.check(res, "a called-off split chain run hands back the fare it was billed", false, "no open posting")
+		_drop(state)
+		return
+	var fares: Vector2i = _side_fares(_split_run(state, entry), entry)
+	var trip: ActiveRun = _active_run(_uids(state, 4), fares.x + fares.y)
+	trip.travel_mode = TRAIN
+	trip.return_mode = CARAVAN
+	state.bank_notes = fares.x + fares.y
+	var before: int = int(state.bank_notes)
+	var sent: bool = state.dispatch(entry.id, trip)
+	var billed: int = before - int(state.bank_notes)
+	var cancelled: bool = state.cancel_dispatch(entry.id)
+	var refunded: int = int(state.bank_notes) - before + billed
+	TestFixtures.check(res, "a called-off split chain run hands back the fare it was billed",
+		sent and cancelled and billed == fares.x + fares.y and refunded == billed,
+		"sent %s cancelled %s out %d back %d billed %d refunded %d" % [str(sent), str(cancelled), fares.x, fares.y,
+		billed, refunded])
+	_drop(state)
+
+
+#A caravan or horse dispatch to a resolved point stores the searched chain minutes and hands them to the scheduler.
+static func _case_road_settle(res: Dictionary, mode: String) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	trip.travel_mode = mode
+	var estimate: int = int(entry.mode_minutes.get(mode, -1)) if entry != null else -1
+	var sent: bool = entry != null and state.dispatch(entry.id, trip)
+	var exact: int = int(RouteMeasure.trip(mode, LocationPoint.trip_start(FLYKST, mode), FLYKST, trip.foot_exempt)["minutes"])
+	var stored: int = int(entry.mode_minutes.get(mode, -1)) if entry != null else -1
+	var out_minutes: int = entry.scheduler.travel_out_minutes if sent and entry.scheduler != null else -1
+	TestFixtures.check(res, "a %s dispatch to a resolved point stores its searched chain minutes" % mode,
+		sent and stored == exact and out_minutes == exact and stored == int(ROAD_SETTLED.get(mode, -2))
+		and not trip.out_legs.is_empty(),
+		"sent %s estimate %d stored %d exact %d scheduler %d" % [str(sent), estimate, stored, exact, out_minutes])
+	_drop(state)
+
+
+#A foot dispatch to the Flykst outskirts stores its trip start on the home zone edge, away from the hall, and the map
+#party link of the run carries that start, both from the stored trip inputs and from the trip start of its target.
+static func _case_foot_edge_start(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	if entry != null:
+		entry.deadline_minute += FOOT_FAR_DAYS * CampaignClock.MINUTES_PER_DAY
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	var sent: bool = entry != null and state.dispatch(entry.id, trip)
+	var hall: Vector2 = LocationPoint.home().img_px
+	var start: Vector2 = LocationPoint.trip_start(FLYKST, "foot")
+	var trip_in: Dictionary = entry.scheduler.trip_in if sent and entry.scheduler != null else {}
+	var stored: Variant = trip_in.get("start_img")
+	var linked: Variant = null
+	var fresh: Variant = null
+	if not trip_in.is_empty():
+		linked = MapPartyLinks.new().sync([trip], state.board)[0].get("start_img")
+		trip_in.erase("start_img")
+		fresh = MapPartyLinks.new().sync([trip], state.board)[0].get("start_img")
+		trip_in["start_img"] = stored
+	TestFixtures.check(res, "a foot dispatch stores its zone edge trip start and its map party link starts there",
+		sent and start != hall and stored == start and linked == start and fresh == start,
+		"sent %s foot %d exempt %d hall %s start %s stored %s linked %s fresh %s" % [str(sent),
+		Reachability.entry_minutes(entry, "foot", false) if entry != null else -2,
+		Reachability.entry_minutes(entry, "foot", true) if entry != null else -2, hall, start, stored, linked, fresh])
+	var stamp: Variant = trip_in.get("route_stamp")
+	var routes: bool = (trip_in.get("out_route", {}) as Dictionary).has("legs") \
+		and (trip_in.get("back_route", {}) as Dictionary).has("legs")
+	TestFixtures.check(res, "dispatch: the trip_in of a foot run holds out_route, back_route and route_stamp",
+		sent and routes and stamp is Array and MapMercVehicles.route_fresh(stamp),
+		"sent %s keys %s" % [str(sent), trip_in.keys()])
+	_drop(state)
+
+
+#A caravan dispatch with a caravan leg home holds chain legs both ways, so its trip_in carries no route.
+static func _case_caravan_carries_none(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	var trip: ActiveRun = _active_run(_uids(state, 1), FARE)
+	trip.travel_mode = CARAVAN
+	trip.return_mode = CARAVAN
+	var sent: bool = entry != null and state.dispatch(entry.id, trip)
+	var trip_in: Dictionary = entry.scheduler.trip_in if sent and entry.scheduler != null else {}
+	var carried: bool = false
+	for key: String in MapMercVehicles.ROUTE_KEYS:
+		carried = carried or trip_in.has(key)
+	TestFixtures.check(res, "dispatch: the trip_in of a caravan run holds no carried route",
+		sent and not trip_in.is_empty() and not trip.out_legs.is_empty() and not trip.back_legs.is_empty() and not carried,
+		"sent %s legs %d/%d keys %s" % [str(sent), trip.out_legs.size(), trip.back_legs.size(), trip_in.keys()])
+	_drop(state)
+
+
+#The map trip inputs of a run to the Flykst outskirts keep the trip start of the mode out as the start point and the
+#trip start of the return mode as the home point: a train out with a foot leg home ends at the foot edge start, and
+#one mode both ways stores that start twice.
+static func _case_mixed_home(res: Dictionary) -> void:
+	var board: ContractBoard = ContractBoard.new()
+	var entry: BoardEntry = BoardEntry.new()
+	entry.id = 41
+	var point := ResolvedLocation.new()
+	point.img_px = FLYKST
+	entry.resolved_location = point
+	board.entries.append(entry)
+	var script: Variant = load(STATE_PATH)
+	var got: Array[Dictionary] = []
+	for modes: Array in [["train", "foot"], ["foot", "foot"]]:
+		var run: ActiveRun = ActiveRun.new()
+		run.entry_id = entry.id
+		run.travel_mode = String(modes[0])
+		run.return_mode = String(modes[1])
+		run.depart_minute = TrynnCalendar.START_MINUTE
+		got.append(script.trip_in_of(run, board))
+	var edge: Vector2 = LocationPoint.trip_start(FLYKST, "foot")
+	var hall: Vector2 = LocationPoint.trip_start(FLYKST, "train")
+	var mixed: Dictionary = got[0]
+	var equal: Dictionary = got[1]
+	TestFixtures.check(res, "trip in: a train out, foot home run stores the foot edge start as its home point",
+		edge != hall and mixed.get("start_img") == hall and mixed.get("home_img") == edge,
+		"hall %s edge %s start %s home %s" % [hall, edge, mixed.get("start_img"), mixed.get("home_img")])
+	TestFixtures.check(res, "trip in: equal modes store one point twice",
+		equal.get("start_img") == edge and equal.get("home_img") == edge,
+		"edge %s start %s home %s" % [edge, equal.get("start_img"), equal.get("home_img")])
+
+
+static func _rail_run(entry: BoardEntry, station: Vector2) -> ActiveRun:
+	var trip := ActiveRun.new()
+	trip.entry_id = entry.id
+	trip.travel_mode = "caravan"
+	var leg: Dictionary = {"mode": "rail", "rate_key": TRAIN, "from_img": LocationPoint.home().img_px,
+		"to_img": station}
+	trip.out_legs.append(leg)
+	return trip
+
+
+#Rail legs name the train nation: two arriving in different nations pass, two in one nation share one slot.
+static func _case_train_nations(res: Dictionary) -> void:
+	var state: Variant = _state()
+	_top_up(state, 4)
+	var open: Array[BoardEntry] = state.board.available()
+	var home: Vector2 = LocationPoint.home().img_px
+	var near: String = MapNations.short_name_of(RouteMeasure.train_nation(home))
+	var far: String = MapNations.short_name_of(RouteMeasure.train_nation(FLYKST))
+	var ok: bool = open.size() >= 3 and near != far and TrainSlots.NATIONS.has(near) and TrainSlots.NATIONS.has(far)
+	var split: bool = false
+	var shared: bool = true
+	var plain: bool = true
+	if ok:
+		for item: BoardEntry in open.slice(0, 3):
+			var point := ResolvedLocation.new()
+			point.img_px = FLYKST
+			item.resolved_location = point
+		var first: ActiveRun = _rail_run(open[0], home)
+		var second: ActiveRun = _rail_run(open[1], FLYKST)
+		var third: ActiveRun = _rail_run(open[2], FLYKST)
+		split = TrainSlots.open(open[1], [first], state.board, second)
+		shared = TrainSlots.open(open[2], [second], state.board, third)
+		var walker := ActiveRun.new()
+		walker.entry_id = open[0].id
+		walker.travel_mode = TRAIN
+		plain = TrainSlots.open(open[1], [walker], state.board)
+	TestFixtures.check(res, "rail legs into different nations both pass and two into one nation share one slot",
+		ok and split and not shared and not plain,
+		"near %s far %s split %s shared %s plain %s" % [near, far, str(split), str(shared), str(plain)])
+	_drop(state)
+
+
+static func _case_airship_legs(res: Dictionary) -> void:
+	var state: Variant = _state()
+	var trip := ActiveRun.new()
+	trip.travel_mode = "caravan"
+	var bare: bool = state._uses_airship(trip)
+	trip.out_legs.append({"mode": "air", "rate_key": String(GuildBuild.FEATURE_AIRSHIP), "from_node": -1,
+		"to_node": -1, "from_img": LocationPoint.home().img_px, "to_img": FLYKST})
+	var flies: bool = state._uses_airship(trip)
+	TestFixtures.check(res, "one airship leg under a caravan top mode uses the airship",
+		not bare and flies, "bare %s flies %s" % [str(bare), str(flies)])
+	_drop(state)
+
+
+#A train dispatch queued overnight searches its chain again when it leaves at 6:00.
+static func _case_night_settle(res: Dictionary) -> void:
+	var state: Variant = _state()
+	await state.process_until(TrynnCalendar.START_MINUTE + NIGHT_SHIFT)
+	_top_up(state, 4)
+	var entry: BoardEntry = _flykst_entry(state)
+	var trip: ActiveRun = _train_run(state)
+	var queued: bool = entry != null and state.dispatch(entry.id, trip)
+	var estimate: int = -1
+	if queued:
+		entry.mode_minutes = GenPosting.mode_minutes_of(entry.resolved_location)
+		estimate = int(entry.mode_minutes.get(TRAIN, -1))
+		trip.out_legs.clear()
+	await state.process_until(TrynnCalendar.START_MINUTE + CampaignClock.MINUTES_PER_DAY)
+	var exact: int = int(_flykst_trip(trip.foot_exempt)[0]["minutes"])
+	var stored: int = int(entry.mode_minutes.get(TRAIN, -1)) if entry != null else -1
+	var out_minutes: int = entry.scheduler.travel_out_minutes if queued and entry.scheduler != null else -1
+	TestFixtures.check(res, "a train dispatch queued overnight settles its chain when it leaves at 6:00",
+		queued and stored == exact and out_minutes == exact and not trip.out_legs.is_empty(),
+		"queued %s estimate %d stored %d exact %d scheduler %d legs %d" % [str(queued), estimate, stored, exact,
+		out_minutes, trip.out_legs.size()])
+	_drop(state)
+
+
 #The first open posting pushed out to a horse distance with a far deadline.
 static func _split_entry(state: Variant) -> BoardEntry:
 	var entry: BoardEntry = _open_entry(state)
 	entry.deadline_minute += FAR_DAYS * CampaignClock.MINUTES_PER_DAY
 	entry.distance_km = SPLIT_KM
+	entry.resolved_location = null
+	_horse_by_km(entry)
 	return entry
+
+
+#The horse leg of entry read from its km, so the case prices the horse by the km table whatever the posting stored.
+static func _horse_by_km(entry: BoardEntry) -> void:
+	entry.mode_minutes.erase("horse")
+	entry.mode_minutes.erase(Reachability.back_key("horse"))
 
 
 #One leg's fare the way the dispatch window prices it.
@@ -1432,6 +2599,24 @@ class MoneyLog extends RefCounted:
 
 	func on_money(delta: int, reason: String, label: String) -> void:
 		rows.append({"delta": delta, "reason": reason, "label": label})
+
+
+#A game_started receiver that names one handler for start_sliced and records which ran.
+class SlicedProbe extends RefCounted:
+	signal ping
+	var trail: Array[String] = []
+
+	func _on_game_started() -> void:
+		trail.append("plain")
+
+	func other() -> void:
+		trail.append("other")
+
+	func start_sliced_for() -> StringName:
+		return &"_on_game_started"
+
+	func start_sliced(_pace: LoadPace) -> void:
+		trail.append("sliced")
 
 
 #A tick receiver that records the minute and its own name.

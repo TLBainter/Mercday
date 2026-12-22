@@ -3,7 +3,7 @@ class_name RouteRail extends RefCounted
 #TRAIN edge specs: each aligned rail line from track end to track end; station nodes join by key.
 #A spur follows its joined trunk to the far station.
 
-const LINES: int = 15
+const LINES: int = 14
 
 
 #{"specs": [{"a", "b": station keys, "line": line id, "pts": PackedVector2Array}], "error": "" or the failure text}

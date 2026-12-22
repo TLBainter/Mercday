@@ -10,6 +10,8 @@ static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	_case_thresholds(res)
 	_case_counters(res)
+	_case_band_net(res)
+	_case_travel_adds(res)
 	_case_gen_set(res)
 	await _case_smoke(res, host)
 	_case_request(res)
@@ -117,6 +119,64 @@ static func _case_counters(res: Dictionary) -> void:
 		int(row["n"]) == 2 and is_equal_approx(float(row["mean_q"]), 1.0) and is_equal_approx(float(row["mean_km"]), 80.0),
 		"n %d mean_q %.2f mean_km %.1f" % [int(row["n"]), float(row["mean_q"]), float(row["mean_km"])])
 	_case_dispatch_keys(res)
+
+
+#A band whose posted values sit over the anchor only by the travel add reads in band once each add is taken off.
+static func _case_band_net(res: Dictionary) -> void:
+	var anchor: float = GenValue.anchor(5)
+	var add: int = roundi(anchor * 0.9)
+	var posted: int = roundi(anchor) + add
+	var values: Array = []
+	var levels: Array = []
+	var adds: Array = []
+	for i: int in SimThresholds.BAND_MIN_SAMPLES:
+		values.append(posted)
+		levels.append(5.0)
+		adds.append(add)
+	var net: Dictionary = SimReport.band_rows(values, levels, [], [], adds)[SimReport.band_of(5.0)]
+	TestFixtures.check(res, "a band over the anchor only by the travel add reads in band net of the add",
+		absf(float(net["delta"])) <= SimThresholds.BAND_TOLERANCE and absf(float(net["mean"]) - anchor) <= 0.5
+		and is_equal_approx(float(net["mean_posted"]), float(posted)),
+		"mean %.1f posted %.1f anchor %.1f delta %.3f" % [float(net["mean"]), float(net["mean_posted"]), anchor,
+		float(net["delta"])])
+	var bare: Dictionary = SimReport.band_rows(values, levels)[SimReport.band_of(5.0)]
+	TestFixtures.check(res, "a band without adds compares the posted mean with the anchor",
+		is_equal_approx(float(bare["mean"]), float(posted)) and is_equal_approx(float(bare["mean_posted"]), float(posted))
+		and float(bare["delta"]) > SimThresholds.BAND_TOLERANCE,
+		"mean %.1f posted %.1f delta %.3f" % [float(bare["mean"]), float(bare["mean_posted"]), float(bare["delta"])])
+	var series: Dictionary = _good_series()
+	series["values"] = values
+	series["adds"] = adds
+	var held: Dictionary = SimReport.thresholds(series)[RULE_NAMES.size() - 1]
+	series.erase("adds")
+	var over: Dictionary = SimReport.thresholds(series)[RULE_NAMES.size() - 1]
+	TestFixtures.check(res, "the value band rule reads each sample net of its travel add",
+		bool(held["held"]) and not bool(over["held"]), "with adds %s, without %s" % [str(held["text"]), str(over["text"])])
+	var c: Dictionary = SimCounters.new_state(0)
+	c["adds"] = adds
+	TestFixtures.check(res, "the threshold series carries the travel adds", SimReport.series_of(c)["adds"] == adds,
+		"%s" % [SimReport.series_of(c).get("adds")])
+
+
+#A folded round records one travel add per generated entry: the priced value less its net part, 0 without a contract.
+static func _case_travel_adds(res: Dictionary) -> void:
+	var c: Dictionary = SimCounters.new_state(0)
+	var priced: BoardEntry = _entry(BoardEntry.STATUS_DRAFT, 3000)
+	priced.contract = ContractData.new()
+	priced.contract.max_mercs = 4
+	priced.distance_km = 120
+	priced.quality = 0.75
+	var add: int = GenExpense.travel_add(GenExpense.expense(GenPosting.travel_mode(priced, 7.0), 120, 4), 0.75)
+	var net: int = GenValue.value(5, GenValue.mean_raw(5), 0.75, 0)
+	priced.value = GenValue.value(5, GenValue.mean_raw(5), 0.75, add)
+	var bare: BoardEntry = _entry(BoardEntry.STATUS_POOLED, 3000)
+	bare.value = 50
+	var change: Dictionary = SimCounters.diff(c, [bare] as Array[BoardEntry], [priced] as Array[BoardEntry])
+	SimCounters.add_round(c, change, 0, 7.0)
+	var adds: Array = c["adds"]
+	TestFixtures.check(res, "a folded round records one travel add per generated entry, the value less its net part",
+		add > 0 and adds.size() == 2 and int(adds[0]) == 0 and int(adds[1]) == priced.value - net,
+		"add %d value %d net %d adds %s" % [add, priced.value, net, adds])
 
 
 #Fresh state holds every dispatch skip counter at 0; one bookkeeping pass bumps only the key it names.

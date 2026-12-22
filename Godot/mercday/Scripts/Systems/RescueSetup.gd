@@ -6,7 +6,7 @@ const _ANY_FLOOR: int = -99999
 
 
 #Caged captive, stripped gear, enemy roles and the stealth start; returns the pre-battle lines.
-static func attach(state: BattleState, captive: MercenaryData, mode: String, difficulty: float) -> Array[String]:
+static func attach(state: BattleState, captive: Battler, mode: String, difficulty: float) -> Array[String]:
 	var lines: Array[String] = []
 	if state == null or captive == null or state.battlefield == null:
 		push_warning("RescueSystem.attach: missing state, captive or battlefield")
@@ -55,7 +55,7 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 		roles = _assign_roles(state)
 		RescueStealth.start_hidden(state)
 	state.rescue["picker"] = RescueSystem.best_picker(state)
-	RescueSystem.credit_role(state, "picker", state.rescue["picker"] as MercenaryData)
+	RescueSystem.credit_role(state, "picker", state.rescue["picker"] as Battler)
 	lines.append("RESCUE: mode %s, difficulty %.1f, captive %s in the cell at (%d,%d) F%d" % [
 		mode, difficulty, captive.merc_name, captive_cell.x, captive_cell.y, captive_cell.z])
 	lines.append("CAPTIVE: %s stripped of %d item(s) into the chest at (%d,%d) F%d" % [
@@ -73,7 +73,7 @@ static func attach(state: BattleState, captive: MercenaryData, mode: String, dif
 
 
 #The rescue state every rescue script reads; attach fills the walk maps, the roles and the picker after it.
-static func _new_rescue(mode: String, captive: MercenaryData, cell_rect: Rect2i, cell_floor: int,
+static func _new_rescue(mode: String, captive: Battler, cell_rect: Rect2i, cell_floor: int,
 		gate_cell: Vector3i, gate_obs: Dictionary, chest_cell: Vector3i, chest_obs: Dictionary,
 		exit_cell: Vector3i) -> Dictionary:
 	return {
@@ -201,7 +201,7 @@ static func _assign_roles(state: BattleState) -> Array[String]:
 	var enemies: Array = RescueSystem.enemy_team(state)
 	var rest: int = 0
 	for i: int in range(enemies.size()):
-		var enemy: MercenaryData = enemies[i] as MercenaryData
+		var enemy: Battler = enemies[i] as Battler
 		var role: String = RescueSystem.ROLE_WANDER
 		var spot: Vector3i = PathTargeter.NO_CELL
 		if i == 0:

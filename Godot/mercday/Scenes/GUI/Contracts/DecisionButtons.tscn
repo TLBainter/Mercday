@@ -26,7 +26,7 @@ layout_mode = 1
 [node name="Text" parent="Reject/Face"]
 text = "REJECT"
 
-[node name="Accept" parent="." instance=ExtResource("3")]
+[node name="Accept" parent="." instance=ExtResource("3") groups=["event_targets"]]
 layout_mode = 2
 min_size = Vector2(0, 54)
 size_flags_horizontal = 3
@@ -36,6 +36,7 @@ click_shade = 5
 hover_shade = 2
 stay_move = 1
 stay_shade = 2
+metadata/event_id = &"contract_accept"
 
 [node name="Face" parent="Accept" instance=ExtResource("2")]
 layout_mode = 1

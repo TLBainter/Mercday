@@ -103,9 +103,9 @@ static func fit_of(uid: int) -> float:
 	return FinanceManager.merc_fit(uid)
 
 
-#The printed name of a permit kind.
-static func permit_name(kind: StringName) -> String:
-	return "Teleportation Permit" if kind == LegalManager.PERMIT_TELE else "Operations Permit"
+#The printed name of a permit kind; a wall gate permit names its location.
+static func permit_name(kind: StringName, loc_id: int = -1) -> String:
+	return LegalManager.permit_title(loc_id, kind)
 
 
 #The id of the upgrade that raises a permit kind's tier; UpgradeDefs holds its printed name.

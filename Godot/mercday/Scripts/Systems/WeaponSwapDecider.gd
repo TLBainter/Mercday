@@ -5,7 +5,7 @@ extends RefCounted
 
 
 static func decide_action(
-		merc: MercenaryData,
+		merc: Battler,
 		enemies: Array,
 		state: BattleState,
 		attack_base_cost: int,
@@ -36,7 +36,7 @@ static func decide_action(
 	#Bare hands are always a candidate; a held weapon that scores well stays unless an enemy is within 2 paces.
 	var current_score := WeaponEvaluator.score_weapon(merc.equipped_weapon, merc, enemies, state, movement_blocked)
 	var enemy_close := merc.equipped_weapon.is_virtual
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if enemy_close:
 			break
 		if state.distance_to(merc, enemy) <= 2:
@@ -48,7 +48,7 @@ static func decide_action(
 		return no_action
 
 	var best_can_reach := best.is_ranged
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if best_can_reach:
 			break
 		if state.distance_to(merc, enemy) <= WeaponEvaluator.melee_reach_for(merc, best):
@@ -104,7 +104,7 @@ static func _plan_move_decision(plan: Dictionary, movement_blocked: bool) -> Dic
 	if movement_blocked or mode == "now" or mode == "none":
 		return {}
 	var cell: Vector3i = plan.get("cell", RangedDrawPlanner.NO_CELL)
-	var target: MercenaryData = plan.get("target")
+	var target: Battler = plan.get("target")
 	if target == null or cell == RangedDrawPlanner.NO_CELL:
 		return {}
 	var reserve := 0
@@ -119,7 +119,7 @@ static func _plan_move_decision(plan: Dictionary, movement_blocked: bool) -> Dic
 #Two hands on a flexible weapon add a damage die; the off hand keeps a second weapon only
 #when that weapon is worth more than the die.
 static func prefer_two_hands(
-		merc: MercenaryData,
+		merc: Battler,
 		main: WeaponData,
 		candidate: WeaponData,
 		enemies: Array,
@@ -161,7 +161,7 @@ static func prefer_two_hands(
 
 
 #The move toward a firing cell, a refusal when no plan can fire now, or {} when the weapon can fire from here.
-static func _ranged_plan_gate(merc: MercenaryData, weapon: WeaponData, enemies: Array, state: BattleState,
+static func _ranged_plan_gate(merc: Battler, weapon: WeaponData, enemies: Array, state: BattleState,
 		attack_base_cost: int, movement_blocked: bool, refusal_cost: int) -> Dictionary:
 	var plan := RangedDrawPlanner.plan(merc, weapon, enemies, state, attack_base_cost)
 	var move := _plan_move_decision(plan, movement_blocked)
@@ -174,7 +174,7 @@ static func _ranged_plan_gate(merc: MercenaryData, weapon: WeaponData, enemies: 
 
 
 static func _should_draw_now_vs_move(
-		merc: MercenaryData,
+		merc: Battler,
 		enemies: Array,
 		weapon: WeaponData,
 		draw_cost: int,
@@ -184,7 +184,7 @@ static func _should_draw_now_vs_move(
 		return true
 	if state.battlefield == null:
 		return true
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		var d := state.distance_to(merc, enemy)
 		var in_range := d <= WeaponEvaluator.melee_reach_for(merc, weapon)
 		if not in_range:
@@ -194,7 +194,7 @@ static func _should_draw_now_vs_move(
 
 #Stowing costs the weapon's Draw again, dropping is free: pick by AP left and by what the weapon is worth.
 static func should_holster_vs_drop(
-		merc: MercenaryData,
+		merc: Battler,
 		current: WeaponData,
 		best: WeaponData,
 		enemies: Array,
@@ -239,7 +239,7 @@ static func should_holster_vs_drop(
 
 
 static func _log_swap_decision(
-		merc: MercenaryData,
+		merc: Battler,
 		result: String,
 		current: WeaponData,
 		best: WeaponData,
@@ -256,7 +256,7 @@ static func _log_swap_decision(
 
 
 static func is_worth_keeping(
-		merc: MercenaryData,
+		merc: Battler,
 		current: WeaponData,
 		best: WeaponData,
 		enemies: Array,
@@ -271,13 +271,13 @@ static func is_worth_keeping(
 
 
 #A Thrown-property off-hand weapon earns its place when it can answer an enemy out of melee reach.
-static func _thrown_complement(merc: MercenaryData, candidate: WeaponData, enemies: Array,
+static func _thrown_complement(merc: Battler, candidate: WeaponData, enemies: Array,
 		state: BattleState) -> bool:
 	if candidate == null or not candidate.is_throwable or state == null or state.battlefield == null:
 		return false
 	var reach := WeaponEvaluator.melee_reach_for(merc, candidate)
 	var ext: int = int(ThrownWeaponRules.thrown_ranges(merc, candidate)["extended"])
-	for e: MercenaryData in enemies:
+	for e: Battler in enemies:
 		if not BattleState._is_alive(e):
 			continue
 		var d := state.distance_to(merc, e)
@@ -288,18 +288,18 @@ static func _thrown_complement(merc: MercenaryData, candidate: WeaponData, enemi
 	return false
 
 
-static func _has_reserve_for(merc: MercenaryData, weapon: WeaponData) -> bool:
+static func _has_reserve_for(merc: Battler, weapon: WeaponData) -> bool:
 	if not weapon.is_ranged:
 		return false
-	if MercenaryData.has_loaded_type_reserve(merc):
+	if Battler.has_loaded_type_reserve(merc):
 		return true
 	return WeaponEvaluator.has_compatible_ammo(merc, weapon)
 
 
-static func _enemy_in_melee_reach(merc: MercenaryData, enemies: Array, state: BattleState) -> bool:
+static func _enemy_in_melee_reach(merc: Battler, enemies: Array, state: BattleState) -> bool:
 	if state.battlefield == null:
 		return false
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if state.distance_to(merc, enemy) <= 1:
 			return true
 	return false

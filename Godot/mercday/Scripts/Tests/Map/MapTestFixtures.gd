@@ -41,7 +41,7 @@ class StubMerc extends MapMercVehicles:
 	func link_count() -> int:
 		return 1 if active else 0
 
-	func pose_at(_minute: int) -> Array[Dictionary]:
+	func pose_at(_minute: int, _frac: float = 0.0) -> Array[Dictionary]:
 		var out: Array[Dictionary] = []
 		if active:
 			out.append({"entry_id": 9, "kind": &"coach", "img": at, "heading": 0.0, "moving": true, "state": 2, "shared": 0,
@@ -262,15 +262,23 @@ static func baked_rows(res: Dictionary, key: String, list: String) -> Array:
 
 
 static func make_view(host: Node) -> MapView:
-	CampaignClock.minutes = maxi(CampaignClock.minutes, TrynnCalendar.START_MINUTE)
-	var view: MapView = (load("res://Scenes/Map/MapView.tscn") as PackedScene).instantiate() as MapView
-	host.add_child(view)
-	return view
+	return MapViewFactory.make_view(host)
 
 
-#Disables (on) or restores each live fire clock, day/night writer and wind timer that writes the gate the pause check spies on.
+#True when an anim clock under view holds a token other than the water token.
+static func anim_busy(view: Node) -> bool:
+	for n: Node in view.get_children():
+		if n is MapAnimClock:
+			for token: Variant in (n as MapAnimClock)._tokens.keys():
+				if token != MapView.WATER_TOKEN:
+					return true
+	return false
+
+
+#Disables (on) or restores each live fire clock, water clock, day/night writer and wind timer that writes the gate the
+#pause check spies on.
 static func hush_clocks(host: Node, on: bool) -> void:
-	for type: String in ["MapAnimClock", "MapDayNight", "MapWind"]:
+	for type: String in ["MapAnimClock", "MapWaterClock", "MapDayNight", "MapWind"]:
 		for n: Node in host.get_tree().root.find_children("*", type, true, false):
 			if on and not n.has_meta(&"hush_mode"):
 				n.set_meta(&"hush_mode", n.process_mode)

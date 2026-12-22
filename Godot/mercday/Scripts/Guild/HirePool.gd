@@ -132,18 +132,17 @@ static func solo_model(contract: ContractData, merc: MercenaryData) -> OddsModel
 
 static func pair_seed(contract: ContractData, merc: MercenaryData) -> int:
 	var uid: int = merc.merc_uid if merc != null else 0
-	var cid: int = contract.get_instance_id() if contract != null else 0
-	return hash([uid, cid])
+	return hash([uid, OddsEstimator.contract_seed(contract)])
 
 
-#The seed for a single-contract standing: equal for one contract and one free roster within a session.
+#The seed for a single-contract standing: equal for one posting and one free roster, across runs too.
 static func standing_seed(contract: ContractData, available: Array[MercenaryData]) -> int:
 	var uids: Array[int] = []
 	for m: MercenaryData in available:
 		if m != null:
 			uids.append(m.merc_uid)
 	uids.sort()
-	var h: int = hash([contract.get_instance_id() if contract != null else 0, uids])
+	var h: int = hash([OddsEstimator.contract_seed(contract), uids])
 	return h if h != 0 else 1
 
 

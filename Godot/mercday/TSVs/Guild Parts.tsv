@@ -1,0 +1,19 @@
+id	name	section	max	requires	rect	description
+main	Main Hall	hall	3		9,7,8,6	Where mercs gather, set out on jobs and pick up contracts. Upgrades raise client opinion of the guild.
+tavern	Tavern	hall	4		12,13,7,5	Tables and chairs for mercs off duty. Bedrooms and the Stage attach to it.
+stage	Stage	hall	4	tavern:1	19,13,4,4	Mercs try stand-up and music here. Slowly raises Wile.
+stables	Stables	travel	4		0,2,7,5	Unlocks caravan travel.
+station	Train Station	travel	4	stables:1	7,2,10,4	Unlocks train travel. The nearest track branches to your platform.
+skydocks	Sky-docks	travel	5	station:1	17,2,6,6	Unlocks airship travel. Your airships wait here, tethered to the mooring masts.
+teleport	Teleportation Tower	travel	4	skydocks:1 library:1	23,2,4,6	Unlocks teleportation. A wizard's tower between the Sky-docks and the Library.
+barracks	Barracks	training	4		0,7,7,5	Stores weapons, armor and items. The Sparring Ring attaches to it.
+sparring	Sparring Ring	training	4	barracks:1	0,12,7,5	Two or more mercs spar here and very slowly gain XP.
+gym	Gym	training	4		7,13,5,4	Mercs lift weights here. Slowly raises Vigor.
+obstacle	Obstacle Course	training	4	gym:1 barracks:1	0,17,7,7	Mercs run the course here. Slowly raises Dexterity.
+library	Library	training	4		17,8,6,5	Mercs study here. Slowly raises Cognition.
+statue	Statue	leisure	3		24,17,2,2	A monument on the front plaza. Raises the happiness of guild mercs.
+sauna	Sauna	leisure	3		23,8,3,3	Raises the happiness of guild mercs.
+rec	Rec Room	leisure	4		23,11,4,4	Raises the happiness of guild mercs.
+beds	Bedroom	bedroom	12	tavern:1		Rooms where resting mercs sleep. Built one at a time at the current quality.
+bedq	Bedroom Quality	bedroom	4	beds:1		Upgrades every built bedroom at once.
+renovate	Renovate	renovate	3			Changes the architecture of the whole guild. Blocks contract work while it runs.

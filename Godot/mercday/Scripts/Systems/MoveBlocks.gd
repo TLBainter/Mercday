@@ -12,7 +12,7 @@ static func _raise_blocked(key: Vector3i, level: int) -> void:
 
 
 #Records this round that the mover cannot close on move_target; record_target false marks only the merc.
-static func _mark_blocked(merc: MercenaryData, move_target: MercenaryData, state: BattleState,
+static func _mark_blocked(merc: Battler, move_target: Battler, state: BattleState,
 		record_target: bool = true) -> void:
 	if record_target:
 		var blocked: Dictionary = state.movement_blocked.get(merc, {}) as Dictionary
@@ -33,7 +33,7 @@ static func _ring8(center: Vector3i, field: BattlefieldArea) -> Array[Vector3i]:
 
 
 #True when the mover can only strike in melee: no weapon, a melee weapon, or a ranged weapon with an empty chamber.
-static func _melee_only(merc: MercenaryData) -> bool:
+static func _melee_only(merc: Battler) -> bool:
 	var w: WeaponData = merc.equipped_weapon
 	if w == null:
 		return true
@@ -43,7 +43,7 @@ static func _melee_only(merc: MercenaryData) -> bool:
 
 
 #True when the shooter's chamber is empty but its inventory still holds the loaded ammo type.
-static func _carries_ammo(merc: MercenaryData) -> bool:
+static func _carries_ammo(merc: Battler) -> bool:
 	var w: WeaponData = merc.equipped_weapon
 	if w == null or not w.is_ranged or merc.ammo_loaded > 0:
 		return false
@@ -51,7 +51,7 @@ static func _carries_ammo(merc: MercenaryData) -> bool:
 
 
 #Records that the mover cannot close on a target above it and logs the one MOVE UNREACHABLE line.
-static func _mark_unreachable(merc: MercenaryData, move_target: MercenaryData, state: BattleState,
+static func _mark_unreachable(merc: Battler, move_target: Battler, state: BattleState,
 		reach: int, gap: int) -> void:
 	var reloadable := _carries_ammo(merc)
 	_mark_blocked(merc, move_target, state, not reloadable)
@@ -62,7 +62,7 @@ static func _mark_unreachable(merc: MercenaryData, move_target: MercenaryData, s
 
 
 #True while a stored move block still holds; a target now inside melee reach may be picked again.
-static func move_block_holds(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func move_block_holds(merc: Battler, target: Battler, state: BattleState,
 		marked_round: int) -> bool:
 	if merc == null or target == null or state == null:
 		return true

@@ -2,7 +2,8 @@
 class_name BakeWildMask extends MapBakeStep
 
 #Wild mask per 2 px block (bits WILD 1, LAND 2, COAST 4, WILD_LOOSE 8) and wild_regions: block counts and inclusive
-#image px bounds per regions row. Looser path clearance sets WILD_LOOSE on every WILD block too.
+#image px bounds per regions row (bbox_img over all its blocks).
+#Looser path clearance sets WILD_LOOSE on every WILD block too.
 
 const STAGE := 5
 const BIT_WILD: int = 1
@@ -156,11 +157,14 @@ static func _region_rows(rows: Array, stat: PackedInt32Array) -> Array:
 	var out: Array = []
 	for r: int in rows.size():
 		var b: int = r * ST_N
-		var box: Array = [0, 0, 0, 0]
-		if stat[b + ST_X_HI] > 0:
-			box = [(RW - stat[b + ST_X_LO]) * 2, (RH - stat[b + ST_Z_LO]) * 2, stat[b + ST_X_HI] * 2 - 1,
-				stat[b + ST_Z_HI] * 2 - 1]
 		out.append({"index": int((rows[r] as Dictionary).get("index", r)), "key": String((rows[r] as Dictionary).get("key", "")),
-			"bbox_img": box, "land": stat[b + ST_LAND], "wild": stat[b + ST_WILD], "loose": stat[b + ST_LOOSE],
-			"coast": stat[b + ST_COAST]})
+			"bbox_img": _box(stat, b + ST_X_LO), "land": stat[b + ST_LAND], "wild": stat[b + ST_WILD],
+			"loose": stat[b + ST_LOOSE], "coast": stat[b + ST_COAST]})
 	return out
+
+
+#Inclusive image px box from the four stat slots x_lo, z_lo, x_hi, z_hi at o; all zero when x_hi is 0.
+static func _box(stat: PackedInt32Array, o: int) -> Array:
+	if stat[o + 2] <= 0:
+		return [0, 0, 0, 0]
+	return [(RW - stat[o]) * 2, (RH - stat[o + 1]) * 2, stat[o + 2] * 2 - 1, stat[o + 3] * 2 - 1]

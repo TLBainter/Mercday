@@ -33,9 +33,9 @@ func _init() -> void:
 
 
 #Nothing emits; the page sets the sources and then calls editor().load.
-func load_rows(checks: Array, mishaps: Array, draft_roles: Array[String]) -> void:
-	_checks = checks.duplicate(true)
-	_mishaps = mishaps.duplicate(true)
+func load_rows(check_rows: Array, mishap_rows: Array, draft_roles: Array[String]) -> void:
+	_checks = check_rows.duplicate(true)
+	_mishaps = mishap_rows.duplicate(true)
 	_mishap_names = ContractBuilderData.mishap_names()
 	_roles = _offered_roles(draft_roles)
 

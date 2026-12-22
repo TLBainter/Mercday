@@ -8,6 +8,8 @@ const EDGE_HI: Color = GuiColors.BLUE_HI
 const EDGE_LO: Color = GuiColors.BLUE_LO
 const EDGE_PX: float = 3.0
 const TOOLTIP: String = "Click to manage salary"
+const OWED_TEXT: String = "Owed: %d notes"
+const OWED_COLOR: Color = GuiColors.AMBER
 
 #UiSfx plays its click on this signal too.
 signal pressed
@@ -20,14 +22,26 @@ signal pressed
 	set(value):
 		notes = value
 		_refresh()
+#Notes the guild still owes the merc; the chip lists them under the wage while above zero.
+@export var owed: int = 0:
+	set(value):
+		owed = value
+		_refresh()
+@export var text_path: NodePath = ^"Row/Text"
 
 @onready var value_label: Label = $Row/Text/Value
+
+var owed_label: Label = null
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = TOOLTIP
+	owed_label = Label.new()
+	owed_label.name = "Owed"
+	owed_label.add_theme_color_override("font_color", OWED_COLOR)
+	get_node(text_path).add_child(owed_label)
 	_refresh()
 
 
@@ -38,9 +52,10 @@ func _draw() -> void:
 		BevelButton.BEVEL_TOP | BevelButton.BEVEL_BOTTOM)
 
 
-func set_salary(salary: int, bank_notes: int) -> void:
+func set_salary(salary: int, bank_notes: int, owed_total: int = 0) -> void:
 	monthly_salary = salary
 	notes = bank_notes
+	owed = owed_total
 
 
 func color() -> Color:
@@ -60,6 +75,9 @@ func _refresh() -> void:
 		return
 	value_label.text = str(monthly_salary)
 	value_label.add_theme_color_override("font_color", color())
+	if owed_label != null:
+		owed_label.text = OWED_TEXT % owed
+		owed_label.visible = owed > 0
 
 
 func _gui_input(event: InputEvent) -> void:

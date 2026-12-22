@@ -76,9 +76,11 @@ func put_resource(key: String, res: Resource) -> void:
 		fail("cannot save " + key)
 
 
-#src/<file> is a source copy; a key with an extension or a dir/* key maps as written; else the existing
-#.res, .tres or .json file, defaulting to .res.
+#res:// keys are project files; src/<file> is a source copy; a key with an extension or a dir/* key maps as written;
+#else the existing .res, .tres or .json file, defaulting to .res.
 func path_of(key: String) -> String:
+	if key.begins_with("res://"):
+		return key
 	if key.begins_with(SOURCE_PREFIX):
 		return SOURCE_DIR + key.trim_prefix(SOURCE_PREFIX)
 	if key.ends_with("/*"):

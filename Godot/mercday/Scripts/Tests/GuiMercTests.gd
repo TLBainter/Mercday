@@ -6,9 +6,11 @@ class_name GuiMercTests
 const SUBWINDOW_SCENE := preload("res://Scenes/GUI/Shared/SubWindow.tscn")
 const TRAIT_CARD_SCENE := preload("res://Scenes/GUI/Mercs/TraitCard.tscn")
 const CENTRE_WIDTH: int = 228
+const OWED_PROBE: int = 11
 #Mercs hired past the start roster: the list case reads the fourth merc, the relationships case needs two coworkers.
 const LIST_EXTRA := 2
 const COWORKER_EXTRA := 1
+const PORTRAIT_SCENE := preload("res://Scenes/GUI/Shared/MercPortrait.tscn")
 
 
 static func run(host: Node) -> bool:
@@ -38,6 +40,9 @@ static func run(host: Node) -> bool:
 	await _case_hire(res, host)
 	await _case_metrics_picks_across_mercs(res, host)
 	await _case_reopen_mercs(res, host)
+	await _case_show_merc(res, host)
+	await _case_walker_click(res, host)
+	await _case_merc_appearance(res, host)
 	SubscriptionManager.max_out()
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	CampaignClock.reset()
@@ -422,6 +427,17 @@ static func _case_header(res: Dictionary, host: Node) -> void:
 		"text '%s' wage %d colour %s"
 			% [head.salary_chip().value_label.text, view.monthly_salary,
 				head.salary_chip().color()])
+	var owed_kept: int = merc.backpay
+	head.set_view(view)
+	var clear_hidden: bool = head.salary_chip().owed_label != null and not head.salary_chip().owed_label.visible
+	merc.backpay = OWED_PROBE
+	head.set_view(view)
+	TestFixtures.check(res, "the header chip shows the owed total while the merc is owed pay",
+		clear_hidden and head.salary_chip().owed_label.visible
+			and head.salary_chip().owed_label.text == SalaryModule.OWED_TEXT % (OWED_PROBE + merc.bonus_owed),
+		"hidden %s text '%s'" % [clear_hidden, head.salary_chip().owed_label.text])
+	merc.backpay = owed_kept
+	head.set_view(view)
 	TestFixtures.check(res, "the chip colour warns as the wage eats the bank",
 		SalaryModule.color_for(5, 100) == GuiColors.GREEN
 			and SalaryModule.color_for(20, 100) == GuiColors.ORANGE
@@ -1664,3 +1680,139 @@ static func _case_hire(res: Dictionary, host: Node) -> void:
 		"index %d over %d rows" % [tile.get_index(), screen.list.row_count()])
 	screen.queue_free()
 	await host.get_tree().process_frame
+
+
+static func _popups_on(host: Node) -> int:
+	var count: int = 0
+	for child: Node in host.get_children():
+		if child is ViewerPopup and not child.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+#ViewerPopup.show_merc: one roster merc in the Merc window with no roster column; a uid with no merc opens nothing.
+static func _case_show_merc(res: Dictionary, host: Node) -> void:
+	GuiFixtures.fresh_game()
+	TestFixtures.add_mercs(LIST_EXTRA)
+	GuiFrameTests.reset_frames()
+	var target: MercView = GameState.roster.back() if not GameState.roster.is_empty() else null
+	var uid: int = target.uid if target != null else 0
+	var popup: ViewerPopup = ViewerPopup.show_merc(host, uid)
+	await host.get_tree().process_frame
+	var screen: MercViewer = popup.current() as MercViewer if popup != null else null
+	TestFixtures.check(res, "show_merc opens the Merc window on that merc with the roster hidden",
+		screen != null and popup.is_open() and screen.hide_roster and not screen.list.visible
+			and screen.selected_uid == uid and screen.selected() != null and screen.selected().uid == uid
+			and not screen.applicant_mode(),
+		"popup %s screen %s uid %d selected %d" % [popup, screen, uid,
+			screen.selected_uid if screen != null else -1])
+	if popup != null:
+		popup.close()
+	await host.get_tree().process_frame
+	var before: int = _popups_on(host)
+	var missing: int = 0
+	for view: MercView in GameState.roster:
+		missing = maxi(missing, view.uid)
+	missing += 1000
+	var none: ViewerPopup = ViewerPopup.show_merc(host, missing)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "show_merc on a uid with no merc opens nothing",
+		none == null and _popups_on(host) == before and BenefitsManager.view_of(missing) == null,
+		"popup %s popups %d of %d" % [none, _popups_on(host), before])
+	GuiFixtures.fresh_game()
+
+
+static func _same_look(a: CharacterAppearance, b: CharacterAppearance) -> bool:
+	return a != null and b != null and a.cache_key() == b.cache_key()
+
+
+#MercAppearance resolves the look MercPortrait draws, and its idle strip is the baked motion 0 frames 0, 1, 2, 1.
+static func _case_merc_appearance(res: Dictionary, host: Node) -> void:
+	GuiFixtures.fresh_game()
+	var view: MercView = GameState.roster[0] if not GameState.roster.is_empty() else null
+	var uid: int = view.uid if view != null else 0
+	var portrait: MercPortrait = PORTRAIT_SCENE.instantiate() as MercPortrait
+	host.add_child(portrait)
+	await host.get_tree().process_frame
+	portrait.set_merc(view)
+	var by_view: CharacterAppearance = portrait.character.appearance
+	portrait.show_uid(uid, "probe")
+	var by_uid: CharacterAppearance = portrait.character.appearance
+	TestFixtures.check(res, "the portrait draws the look MercAppearance resolves from the view and the uid",
+		_same_look(by_view, MercAppearance.of_view(view)) and _same_look(by_uid, MercAppearance.of_uid(uid)),
+		"view %s uid %s" % [by_view, by_uid])
+	var seedless: MercView = MercView.new()
+	seedless.uid = uid
+	seedless.name = "probe"
+	TestFixtures.check(res, "a view with no look and no seed takes the roster merc's look",
+		_same_look(MercAppearance.of_view(seedless), MercAppearance.of_uid(uid)),
+		"seedless %s" % MercAppearance.of_view(seedless))
+	var stranger: int = uid + 1000
+	TestFixtures.check(res, "a uid off the roster rolls from the uid itself",
+		MercAppearance.seed_for(stranger, 0) == stranger and _same_look(MercAppearance.of_uid(stranger),
+			CharacterAppearance.roll(stranger, true, AppearanceRules.resolve(null))),
+		"seed %d" % MercAppearance.seed_for(stranger, 0))
+	portrait.show_uid(0, "")
+	TestFixtures.check(res, "uid 0 shows no look and CharacterBaker.texture takes no appearance",
+		MercAppearance.of_uid(0) == null and MercAppearance.of_view(null) == null
+			and portrait.character.appearance == null and CharacterBaker.texture(null, true) == null
+			and CharacterBaker.texture(null) == null,
+		"look %s" % portrait.character.appearance)
+	portrait.queue_free()
+	var strip: Array[Image] = MercAppearance.idle_strip(uid)
+	var sizes_ok: bool = strip.size() == MercAppearance.IDLE_ORDER.size()
+	for frame: Image in strip:
+		sizes_ok = sizes_ok and frame != null and frame.get_size() == CharacterBaker.FRAME_SIZE
+	var app: CharacterAppearance = MercAppearance.of_uid(uid)
+	var order_ok: bool = sizes_ok and app != null
+	if order_ok:
+		for i: int in strip.size():
+			var baked: Image = CharacterBaker.bake_frame(app, MercAppearance.IDLE_ORDER[i], 0)
+			order_ok = order_ok and strip[i].get_data() == baked.get_data()
+	TestFixtures.check(res, "the idle strip holds the motion 0 frames 0, 1, 2, 1 at the baked frame size",
+		order_ok and MercAppearance.IDLE_ORDER == PackedInt32Array([0, 1, 2, 1])
+			and not strip[0].is_invisible(),
+		"frames %d size %s" % [strip.size(), strip[0].get_size() if not strip.is_empty() else Vector2i.ZERO])
+	TestFixtures.check(res, "uid 0 has no idle strip", MercAppearance.idle_strip(0).is_empty(), "")
+	var rest: Image = MercAppearance.rest_frame(uid)
+	var lying: bool = (rest != null and app != null
+		and rest.get_data() == CharacterBaker.bake_frame(app, 6, 5).get_data())
+	var cell: Image = rest.duplicate() as Image if lying else null
+	var rows: Vector2i = Vector2i(-1, -1)
+	if cell != null:
+		cell.resize(16, 18, Image.INTERPOLATE_NEAREST)
+		var box: Rect2i = cell.get_used_rect()
+		rows = Vector2i(box.position.y, box.end.y)
+	TestFixtures.check(res, "the rest frame is motion 17 frame 0 and fills the lower rows of a 16 x 18 cell",
+		lying and CharacterSprite.frame_index(MercAppearance.REST_MOTION, 0) == 51 and rows.y == 18
+			and rows.x >= 18 - ceili(18.0 * MapCardPicker.REST_HEIGHT_SHARE),
+		"rows %d to %d" % [rows.x, rows.y])
+	TestFixtures.check(res, "uid 0 has no rest frame", MercAppearance.rest_frame(0) == null, "")
+	await host.get_tree().process_frame
+
+
+#A click on a merc card on the map opens the Merc window on that merc with no roster column.
+static func _case_walker_click(res: Dictionary, host: Node) -> void:
+	GuiFixtures.fresh_game()
+	TestFixtures.add_mercs(1)
+	GuiFrameTests.reset_frames()
+	var target: MercView = GameState.roster.back()
+	var rig: Dictionary = await GuiHudTests.walker_rig(host, target.uid)
+	var widgets: MapWidgets = rig["widgets"]
+	(rig["view"] as MapView).clicked.emit(MapGroupState.Kind.WALKER, int(rig["slot"]) + 1)
+	await host.get_tree().process_frame
+	var popup: ViewerPopup = null
+	for child: Node in widgets.get_children():
+		if child is ViewerPopup:
+			popup = child as ViewerPopup
+	var screen: MercViewer = popup.current() as MercViewer if popup != null else null
+	TestFixtures.check(res, "walker click opens the Merc window on the clicked merc with the roster hidden",
+		screen != null and popup.is_open() and screen.hide_roster and not screen.list.visible
+		and screen.selected_uid == target.uid, "popup %s screen %s uid %d selected %d" % [popup, screen, target.uid,
+		screen.selected_uid if screen != null else -1])
+	if popup != null:
+		popup.close()
+	GuiFrameStack.clear()
+	(rig["hud"] as Node).queue_free()
+	await host.get_tree().process_frame
+	GuiFixtures.fresh_game()

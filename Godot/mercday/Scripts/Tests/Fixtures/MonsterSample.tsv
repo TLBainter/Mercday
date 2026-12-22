@@ -1,0 +1,5 @@
+Name	Types	Level Min	Level Max	CGN	DEX	VGR	WIL	Size	Walk	Swim	Fly	Climb	Burrow	Immunities	Susceptibilities	Protections	Bonuses	Actions	Description	Traits	Sleep	Circumstances	Form	Level Dice	Elemental	Esoteric	States	pool	Art	Habitat	Pack Min	Pack Max
+Grey Wolf	Beast			0	2	2	1	4	TRUE										A lean pack hunter.		nocturnal	Notice (Cognition)										
+Dire Boar	Beast	3	30	0	1	3	1	8	TRUE										A tusked brute.		diurnal											
+Grave Walker	Undead			0	1	2	2	6	TRUE					Poisoned					A corpse that will not rest.													
+Stone Warden	Assembly, Elemental			0	1	3	1	6	TRUE										A carved guardian.													

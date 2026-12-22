@@ -264,14 +264,8 @@ static func history(index: int, salt: int) -> Array[int]:
 	return [(index * 7 + salt) % 12 + 1, (index * 5 + salt) % 9, (index * 3 + salt) % 4]
 
 
-#The campaign places (the first nine Legal rows) LegalManager holds, or those nine from
-#CampaignTypeDefs direct when LegalManager holds none.
 static func location_names() -> Array[String]:
-	var out: Array[String] = []
-	var rows: Array[LegalLocationData] = LegalManager.locations()
-	for i: int in range(mini(rows.size(), CampaignTypeDefs.LOCATION_COUNT)):
-		out.append(_loc_name(rows[i], i))
-	return out if not out.is_empty() else CampaignTypeDefs.locations()
+	return CampaignTypeDefs.locations()
 
 
 static func _stat(key: StringName, label: String, group: String, lock: String) -> Dictionary:
@@ -311,28 +305,15 @@ static func _type_mods(labels: Array[String]) -> Array[Dictionary]:
 	return out
 
 
-#A location with no Operations Permit stays visible but greyed out and cannot be picked.
+#A location without its operating permit stays visible but greyed out and cannot be picked.
 static func _location_mods(labels: Array[String]) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i: int in range(labels.size()):
-		var allowed: bool = LegalManager.has_permit(i, &"ops")
+		var loc: int = LegalManager.loc_id_of(labels[i])
+		var allowed: bool = LegalManager.has_permit(loc, LegalManager.operating_kind(loc))
 		var hist: Array[int] = history(i, LOC_HIST_SEED)
 		out.append({"name": labels[i], "image": "Location Image", "received": hist[0],
 			"completed": hist[1], "failed": hist[2], "has_relationship": true,
 			"relationship": LOCATION_RELATIONS[i % LOCATION_RELATIONS.size()],
 			"disabled": not allowed, "disabled_reason": NO_PERMIT_NOTE})
 	return out
-
-
-static func _loc_name(entry: Variant, index: int) -> String:
-	if entry is Object:
-		var obj: Object = entry
-		for field: String in ["name", "location_name"]:
-			if field in obj and String(obj.get(field)) != "":
-				return String(obj.get(field))
-	if entry is Dictionary:
-		var row: Dictionary = entry
-		if String(row.get("name", "")) != "":
-			return String(row["name"])
-	var fallback: String = CampaignTypeDefs.location_name(index)
-	return fallback if fallback != "" else name_at("Location", index)

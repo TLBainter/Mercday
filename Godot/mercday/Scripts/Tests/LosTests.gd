@@ -29,6 +29,8 @@ static func run() -> bool:
 	_case_stair_run(res)
 	_case_under_stairs(res)
 	_case_roof_object(res)
+	_case_cliff_top(res)
+	_case_lone_firearm(res)
 	return TestFixtures.summarize(res, "LOS")
 
 
@@ -333,3 +335,71 @@ static func _case_roof_object(res: Dictionary) -> void:
 		"; ".join(seen) if not seen.is_empty() else "3 map kind(s) clear")
 	TestFixtures.check(res, "roof object: a wall on the roof level blocks on interior and city maps", blocked.is_empty(),
 		"; ".join(blocked) if not blocked.is_empty() else "2 map kind(s) blocked")
+
+
+#A merc on top of a Cliff Edge cell and a creature on the low ground beside it see each other both ways.
+static func _case_cliff_top(res: Dictionary) -> void:
+	var f := TestFixtures.exterior_field()
+	f.terrain_heights[Vector2i(15, 15)] = 3.0
+	var cliff := ObstacleData.new()
+	cliff.obstacle_name = "Cliff Edge"
+	cliff.obstacle_type = "Terrain"
+	cliff.size_z = 6.0
+	cliff.thd_min = -20.0
+	cliff.thd_max = -5.0
+	TestFixtures.put(f, Vector3i(15, 15, 0), {"cell_type": "terrain", "data": cliff})
+	var down := _los(f, Vector3i(15, 15, 0), 0, 1, Vector3i(14, 14, 0), 0, 1)
+	var up := _los(f, Vector3i(14, 14, 0), 0, 1, Vector3i(15, 15, 0), 0, 1)
+	var ok: bool = (down["visible"] as bool) and (up["visible"] as bool)
+	TestFixtures.check(res, "a unit standing on a cliff edge cell is not blocked by its own cell", ok,
+		"down %s / up %s" % [_fmt(down), _fmt(up)])
+	var g := TestFixtures.exterior_field()
+	var rubble := ObstacleData.new()
+	rubble.obstacle_name = "Cave-In Rubble"
+	rubble.obstacle_type = "Terrain"
+	rubble.size_z = 1.0
+	TestFixtures.put(g, Vector3i(15, 15, 0), {"cell_type": "terrain", "data": rubble})
+	var out := _los(g, Vector3i(15, 15, 0), 0, 1, Vector3i(12, 15, 0), 0, 1)
+	var into := _los(g, Vector3i(12, 15, 0), 0, 1, Vector3i(15, 15, 0), 0, 1)
+	TestFixtures.check(res, "a flat terrain obstacle filling a unit's cell still hides it and blocks its sight",
+		not (out["visible"] as bool) and not (into["visible"] as bool),
+		"out %s / into %s" % [_fmt(out), _fmt(into)])
+
+
+#A firearm too unreliable to pass unaimed still shoots when it is the merc's only attack on a target in range.
+static func _case_lone_firearm(res: Dictionary) -> void:
+	var shooter := TestFixtures.sheet_merc("Lone Shooter")
+	var gun := TestFixtures.weapon("Rifle")
+	gun.is_ranged = true
+	gun.ranged_intended_range = 30
+	gun.misfire = 99
+	shooter.equipped_weapon = gun
+	shooter.weapon_drawn = true
+	var foe := TestFixtures.sheet_merc("Lone Shooter Foe")
+	var foes: Array[MercenaryData] = [foe]
+	var st := TestFixtures.crowd(shooter, foes, [Vector2i(10, 4)])
+	shooter.equipped_weapon = gun
+	shooter.weapon_drawn = true
+	shooter.ammo_loaded = 1
+	shooter.ammo_loaded_type = "Bullet"
+	shooter.aim_active = false
+	shooter.stats["ranged_accuracy"] = 45
+	var targets: Array[Battler] = [foe]
+	var ctx: Dictionary = {"state": st, "enemies": targets, "valid_targets": targets,
+		"attack_base_ap": AutoBattle.ATTACK_BASE_AP}
+	var aimed: DecisionData = ActionSheet.action("Attack Range Aimed").decision
+	var run: Dictionary = aimed.evaluate_verbose(shooter, ctx)
+	var ok: bool = aimed.passes(shooter, ctx)
+	var parts: Array[String] = []
+	for d: Dictionary in run["facets"] as Array:
+		parts.append("%s=%.2f" % [str(d["name"]), float(d["score"])])
+	TestFixtures.check(res, "a lone unreliable firearm with a target in range passes its aimed attack", ok,
+		"score %.2f %s" % [float(run["score"]), ", ".join(parts)])
+	var blade := TestFixtures.weapon("Sword")
+	blade.melee_range = 8
+	shooter.inventory.append({"type": "weapon", "data": blade})
+	var reach_dist: int = st.distance_to(shooter, foe)
+	var lone_with_blade := FirearmReliabilityFacet.lone_shot(shooter, ctx)
+	TestFixtures.check(res, "a firearm is not a lone shot when a carried melee weapon reaches the foe",
+		not lone_with_blade and reach_dist <= blade.melee_range,
+		"lone_shot=%s distance=%d reach=%d" % [str(lone_with_blade), reach_dist, blade.melee_range])

@@ -199,9 +199,9 @@ static func _case_bazaar_locked(res: Dictionary, host: Node) -> void:
 		str(target))
 	await TestFixtures.frames(host, 2)
 	var subs: SubscriptionViewer = hud.popup().current() as SubscriptionViewer
-	var page: CustomizePage = null if subs == null else subs.customize_page()
-	var tree: SkillTree = null if page == null else page.tree_node() as SkillTree
-	var dialog: UpgradeTierDialog = null if tree == null else tree.dialog()
+	var page: UpgradeTreePage = null if subs == null else subs.customize_page()
+	var tree: UpgradeTree = null if page == null else page.tree_node() as UpgradeTree
+	var dialog: TreeLevelDialog = null if tree == null else tree.dialog()
 	TestFixtures.check(res, "Take Me There opens My Mercday on Customize at the Bazaar module",
 		subs != null and subs.current_tab() == SubscriptionViewer.CUSTOMIZE_TAB
 		and dialog != null and dialog.is_open() and dialog.upgrade_id() == "bazaar",
@@ -219,9 +219,9 @@ static func _case_buy_unlocks(res: Dictionary, host: Node) -> void:
 	GuiHudTests.press_take_me_there(hud.lock_dialog())
 	await TestFixtures.frames(host, 2)
 	var subs: SubscriptionViewer = hud.popup().current() as SubscriptionViewer
-	var tree: SkillTree = subs.customize_page().tree_node() as SkillTree
-	var dialog: UpgradeTierDialog = tree.dialog()
-	var charge: int = dialog.charge_today()
+	var tree: UpgradeTree = subs.customize_page().tree_node() as UpgradeTree
+	var dialog: TreeLevelDialog = tree.dialog()
+	var charge: int = TreeProgress.charge_today(dialog.upgrade_id())
 	var bank: int = GameState.bank_notes
 	TestFixtures.check(res, "the Bazaar module opens unowned and names a charge for today",
 		dialog.is_open() and dialog.tier() == 0 and charge > 0
@@ -627,10 +627,10 @@ static func _case_coach_plan(res: Dictionary, host: Node) -> void:
 	var subs: SubscriptionViewer = await GuiFixtures.press_tile(host, hud, &"mercday") as SubscriptionViewer
 	subs.open_tab(SubscriptionViewer.CUSTOMIZE_TAB)
 	await host.get_tree().process_frame
-	var tree: SkillTree = subs.customize_page().tree_node() as SkillTree
+	var tree: UpgradeTree = subs.customize_page().tree_node() as UpgradeTree
 	tree.press_block("combatpip")
 	await host.get_tree().process_frame
-	var dialog: UpgradeTierDialog = tree.dialog()
+	var dialog: TreeLevelDialog = tree.dialog()
 	dialog.press_minus()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the tier dialog drops the Combat PIP upgrade off the guild",
@@ -694,7 +694,7 @@ static func _out_leg(canvas: TreeCanvas, touch: Array[Dictionary], box: Rect2) -
 #Customize: the merged leg into the gate of Criminal Background Check is the blend colour
 #when one parent is complete (green) and the other is not (red); a line out of an unmet module is
 #drawn at 50 percent opacity; completing Limits makes its icon glow, and the glow reads
-#PulseClock (the same phase as every other glow; no timer and no tween of its own).
+#the tree pulse clock (one phase for every glow in the tree; no timer and no tween of its own).
 static func _case_customize_tree(res: Dictionary, host: Node) -> void:
 	var tiers: Dictionary = {"discrim": UpgradeDefs.tier_count("discrim"),
 		"pip": UpgradeDefs.tier_count("pip")}
@@ -709,9 +709,9 @@ static func _case_customize_tree(res: Dictionary, host: Node) -> void:
 	var subs: SubscriptionViewer = await GuiFixtures.press_tile(host, hud, &"mercday") as SubscriptionViewer
 	subs.open_tab(SubscriptionViewer.CUSTOMIZE_TAB)
 	await host.get_tree().process_frame
-	var tree: SkillTree = subs.customize_page().tree_node() as SkillTree
+	var tree: UpgradeTree = subs.customize_page().tree_node() as UpgradeTree
 	var canvas: TreeCanvas = tree.canvas()
-	var gate: RequirementGate = canvas.gate("criminal")
+	var gate: TreeGate = canvas.gate("criminal")
 	var box: Rect2 = Rect2(gate.position - Vector2(0.0, TreeLayout.OY), TreeLayout.GATE_BOX)
 	var touch: Array[Dictionary] = _touching(canvas, box)
 	var out_leg: Dictionary = _out_leg(canvas, touch, box)
@@ -756,12 +756,13 @@ static func _case_customize_tree(res: Dictionary, host: Node) -> void:
 		canvas.gate("criminal").is_met() and is_equal_approx(met_alpha, 1.0)
 		and canvas.gate("criminal").text_value() == "%d/%d" % [need, need],
 		"the gate reads %s at %f" % [canvas.gate("criminal").text_value(), met_alpha])
-	PulseClock.set_running(false)
-	PulseClock.pulse.emit(0.0, PackedFloat32Array())
-	var limits: CategoryBox = canvas.cat_box("limits")
-	var coaching: CategoryBox = canvas.cat_box("coaching")
-	var testing: CategoryBox = canvas.cat_box("testing")
-	var met_gate: RequirementGate = canvas.gate("combatpip")
+	var clock: GlowClock = tree.pulse_clock()
+	clock.set_running(false)
+	clock.pulse.emit(0.0, PackedFloat32Array())
+	var limits: TreeCategoryBox = canvas.cat_box("limits")
+	var coaching: TreeCategoryBox = canvas.cat_box("coaching")
+	var testing: TreeCategoryBox = canvas.cat_box("testing")
+	var met_gate: TreeGate = canvas.gate("combatpip")
 	TestFixtures.check(res, "Limits and Coaching read complete while Testing stays open",
 		limits.is_complete() and coaching.is_complete() and not testing.is_complete()
 		and met_gate.is_met(), "Limits %s, Coaching %s, Testing %s" % [str(limits.is_complete()),
@@ -770,20 +771,20 @@ static func _case_customize_tree(res: Dictionary, host: Node) -> void:
 		is_equal_approx(limits.glow_factor(), 1.0) and is_equal_approx(testing.glow_factor(), 1.0)
 		and is_equal_approx(met_gate.glow_factor(), 1.0),
 		"Limits read %f" % limits.glow_factor())
-	PulseClock.pulse.emit(0.5, PackedFloat32Array())
+	clock.pulse.emit(0.5, PackedFloat32Array())
 	var half: float = limits.glow_factor()
-	TestFixtures.check(res, "the finished Limits icon glows on the shared PulseClock",
+	TestFixtures.check(res, "the finished Limits icon glows on the tree pulse clock",
 		half > 1.0 and is_equal_approx(half, coaching.glow_factor())
 		and is_equal_approx(half, met_gate.glow_factor())
 		and is_equal_approx(testing.glow_factor(), 1.0),
 		"Limits %f, Coaching %f, gate %f" % [half, coaching.glow_factor(),
 		met_gate.glow_factor()])
-	PulseClock.pulse.emit(1.0, PackedFloat32Array())
+	clock.pulse.emit(1.0, PackedFloat32Array())
 	var full: float = limits.glow_factor()
 	TestFixtures.check(res, "a higher pulse lifts every finished icon by the same step",
 		full > half and is_equal_approx(full, coaching.glow_factor())
 		and is_equal_approx(full, met_gate.glow_factor())
 		and is_equal_approx(testing.glow_factor(), 1.0),
 		"the glow went %f to %f" % [half, full])
-	PulseClock.set_running(true)
+	clock.set_running(true)
 	await GuiFixtures.drop_hud(host, hud)

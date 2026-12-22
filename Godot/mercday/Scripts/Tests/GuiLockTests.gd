@@ -25,7 +25,8 @@ const ICON_IDS: Array[String] = [
 	"coin", "permit", "contracts", "guild_banner", "mercs", "pip_ancestral", "pip_auto",
 	"pip_defensive", "pip_existing", "pip_new", "pip_offensive", "pip_random", "pip_skills",
 	"pip_spell", "pip_stats", "pip_support", "pip_tradition", "pip_universal", "pip_utility",
-	"guild_ads", "job_ads",
+	"guild_ads", "job_ads", "speaker", "monitor", "trash", "brush", "bucket", "eraser", "man", "woman",
+	"ear",
 ]
 
 
@@ -544,11 +545,13 @@ static func _case_icons(res: Dictionary) -> void:
 	TestFixtures.check(res, "every listed icon id is a cell of the icon sheet",
 		bad.is_empty(), TestFixtures.detail(bad, ICON_IDS.size(), "icons"))
 	var loose: Array[String] = []
+	var atlas_file: String = Icons.ATLAS_PATH.get_file()
+	var export_file: String = atlas_file.get_basename() + "-export.png"
 	var dir: DirAccess = DirAccess.open(Icons.ATLAS_PATH.get_base_dir())
 	if dir != null:
 		for file: String in dir.get_files():
 			var name: String = file.trim_suffix(".import")
-			if not name.ends_with(".png") or name == Icons.ATLAS_PATH.get_file():
+			if not name.ends_with(".png") or name == atlas_file or name == export_file:
 				continue
 			if not loose.has(name):
 				loose.append(name)

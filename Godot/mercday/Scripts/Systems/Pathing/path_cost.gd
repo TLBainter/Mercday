@@ -29,6 +29,49 @@ static func cavern_step_cost(field: BattlefieldArea, from: Vector3i, to: Vector3
 	return cost
 
 
+#burrow_step_cost when neither end of the step is solid ground.
+const NO_DIG := -2
+
+
+#True when the cell is solid ground a burrower digs through but never stops in: ground floor cavern rock,
+#cave-in rubble, or a solid Terrain obstacle. Walls, doors, windows, fences, furniture and every other
+#structure stay closed to it, so building walls and dungeon masonry stop a burrower.
+static func is_burrow_cell(field: BattlefieldArea, cell: Vector3i) -> bool:
+	if cell.z != 0 or not field.in_bounds_xy(cell.x, cell.y):
+		return false
+	var cell2d := Vector2i(cell.x, cell.y)
+	if field.is_cavern and field.rock_cells.has(cell2d):
+		return true
+	var obs: Dictionary = field.get_obs(cell2d, 0)
+	if obs.is_empty():
+		return false
+	if obs.get("rubble", false):
+		return true
+	var cell_type: String = obs.get("cell_type", "")
+	if cell_type != "" and cell_type != "terrain" and cell_type != "obstacle":
+		return false
+	var data: ObstacleData = obs.get("data") as ObstacleData
+	return data != null and data.obstacle_type == "Terrain" and not data.passthrough and not data.ramp \
+		and not data.is_building
+
+
+#Pace of a burrower's step: burrow_pace into solid ground; out of it, the base pace of an open cell it
+#surfaces on at any height, -1 onto anything else; NO_DIG when neither end is ground.
+static func burrow_step_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea, merc_size: int) -> int:
+	if is_burrow_cell(field, to):
+		return MoverRouting.burrow_pace
+	if not is_burrow_cell(field, from):
+		return NO_DIG
+	var entry: Array = static_entry(field, to, merc_size)
+	if entry[SE_BLOCKED] or entry[SE_JAGGED] or entry[SE_WALK_BLOCKED] or int(entry[SE_KIND]) != KIND_OPEN:
+		return -1
+	var base_cost: int = entry[SE_BASE]
+	if field.is_cavern:
+		#Priced as a step from the same cell, so only the water and low ceiling of the cell itself count.
+		return cavern_step_cost(field, to, to, merc_size, base_cost)
+	return base_cost
+
+
 #True when the obstacle is a door an Interact could work at all, lock aside.
 static func is_openable_door(obs: Dictionary) -> bool:
 	if obs.get("cell_type", "") != "door":
@@ -535,9 +578,85 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 		return -1
 	if not floor_exists(field, to.z):
 		return -1
+	if MoverRouting.footprint > 1:
+		if from.z != to.z or not body_fits(to, field, merc_size, MoverRouting.footprint, is_flying):
+			return -1
 	if from.z != to.z:
 		return _link_cost(from, to, field, merc_fall_tolerance, is_flying, merc_size, altitude)
+	if MoverRouting.burrow_pace > 0 and not is_flying:
+		var dig: int = burrow_step_cost(from, to, field, merc_size)
+		if dig != NO_DIG:
+			if dig < 0 or is_burrow_cell(field, from):
+				return dig
+			#Ground entered from the surface costs the cheaper of the dig and the walk or vault onto it.
+			var over: int = _surface_step_cost(from, to, field, passable_cells, merc_fall_tolerance, is_flying,
+				can_climb, merc_size, altitude, p_from_entry)
+			return dig if over < 0 else mini(dig, over)
+	return _surface_step_cost(from, to, field, passable_cells, merc_fall_tolerance, is_flying, can_climb, merc_size,
+		altitude, p_from_entry)
 
+
+#Cache of body_fits answers for one geometry and mover shape; _fit_sig names them.
+static var _fit_cache: Dictionary = {}
+static var _fit_sig: Array = []
+
+
+#True when every cell of a body of `paces` diameter around anchor can hold it: in bounds, off stairs, no wall,
+#shut door or unvaultable obstacle, and level with the anchor to within one pace. Flyers skip the footing tests;
+#a digger fits its body into ground cells. The anchor cell itself is the step pricer's to judge.
+static func body_fits(anchor: Vector3i, field: BattlefieldArea, merc_size: int, paces: int,
+		is_flying: bool) -> bool:
+	if paces <= 1:
+		return true
+	var sig: Array = [field.get_instance_id(), field.path_version, field.door_version, merc_size, paces, is_flying,
+		MoverRouting.burrow_pace]
+	if sig != _fit_sig:
+		_fit_sig = sig
+		_fit_cache = {}
+	if _fit_cache.has(anchor):
+		return _fit_cache[anchor] as bool
+	var ok := _body_fits_now(anchor, field, merc_size, paces, is_flying)
+	_fit_cache[anchor] = ok
+	return ok
+
+
+static func _body_fits_now(anchor: Vector3i, field: BattlefieldArea, merc_size: int, paces: int,
+		is_flying: bool) -> bool:
+	if not field.in_bounds_xy(anchor.x, anchor.y):
+		return false
+	var anchor_elev: float = static_entry(field, anchor, merc_size)[SE_ELEV]
+	var digs: bool = MoverRouting.burrow_pace > 0 and not is_flying
+	for o: Vector2i in BattleFootprint.offsets(paces):
+		if o == Vector2i.ZERO:
+			continue
+		var c := Vector3i(anchor.x + o.x, anchor.y + o.y, anchor.z)
+		if not field.in_bounds_xy(c.x, c.y):
+			return false
+		if digs and is_burrow_cell(field, c):
+			continue
+		var e: Array = static_entry(field, c, merc_size)
+		if e[SE_BLOCKED] or e[SE_ON_STAIRS]:
+			return false
+		var kind: int = e[SE_KIND]
+		if kind == KIND_WALL:
+			return false
+		if kind == KIND_DOOR and not OpenCloseState.is_open(e[SE_OBS] as Dictionary):
+			return false
+		if is_flying:
+			continue
+		if e[SE_JAGGED] or e[SE_WALK_BLOCKED]:
+			return false
+		if kind == KIND_VAULT and not e[SE_CAN_VAULT]:
+			return false
+		if absf(float(e[SE_ELEV]) - anchor_elev) > 1.0:
+			return false
+	return true
+
+
+#Pace cost of a same-floor step on foot or on the wing, ground digging aside; -1 if impassable.
+static func _surface_step_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea, passable_cells: Dictionary,
+		merc_fall_tolerance: float, is_flying: bool, can_climb: bool, merc_size: int, altitude: int,
+		p_from_entry: Array) -> int:
 	var entry: Array = static_entry(field, to, merc_size)
 	var blocked: bool = entry[SE_BLOCKED]
 	if blocked:
@@ -581,6 +700,9 @@ static func cell_pace_cost(from: Vector3i, to: Vector3i, field: BattlefieldArea,
 
 	var kind: int = entry[SE_KIND]
 	var base_cost: int = entry[SE_BASE]
+	if kind == KIND_VAULT and MoverRouting.pass_through:
+		kind = KIND_OPEN
+		base_cost = 1
 	if kind == KIND_WALL:
 		return -1
 	if kind == KIND_DOOR:

@@ -1,12 +1,12 @@
 class_name TraitEffects
 
 
-static func resolve_targets(word: String, owner: MercenaryData, ctx: Dictionary) -> Array:
+static func resolve_targets(word: String, owner: Battler, ctx: Dictionary) -> Array:
 	match word:
 		"self":
 			return [owner]
 		"target":
-			var t: MercenaryData = ctx.get("target", null)
+			var t: Battler = ctx.get("target", null)
 			return [t] if t != null else []
 		"allies":
 			return _allies(owner, ctx)
@@ -27,13 +27,15 @@ static func resolve_targets(word: String, owner: MercenaryData, ctx: Dictionary)
 				return []
 			return [foes[randi() % foes.size()]]
 		"beau":
-			var beau: MercenaryData = BeauSystem.partner(owner, ctx)
+			if owner == null or owner.campaign_uid() <= 0:
+				return []
+			var beau: MercenaryData = BeauSystem.partner(owner as MercenaryData, ctx)
 			return [beau] if beau != null else []
 	TraitRuntime._warn_once("target:" + word, "unimplemented target '%s'" % word)
 	return []
 
 
-static func _allies(owner: MercenaryData, ctx: Dictionary) -> Array:
+static func _allies(owner: Battler, ctx: Dictionary) -> Array:
 	var state: BattleState = ctx.get("state", null)
 	if state != null:
 		var live: Array = []
@@ -43,13 +45,13 @@ static func _allies(owner: MercenaryData, ctx: Dictionary) -> Array:
 	if run == null:
 		return []
 	var out: Array = []
-	for m: MercenaryData in run.living_team():
+	for m: Battler in run.living_team():
 		if m != owner:
 			out.append(m)
 	return out
 
 
-static func _enemies(owner: MercenaryData, ctx: Dictionary) -> Array:
+static func _enemies(owner: Battler, ctx: Dictionary) -> Array:
 	var state: BattleState = ctx.get("state", null)
 	if state == null:
 		return []
@@ -58,10 +60,10 @@ static func _enemies(owner: MercenaryData, ctx: Dictionary) -> Array:
 	return out
 
 
-static func count_unit(unit: String, owner: MercenaryData, ctx: Dictionary) -> int:
+static func count_unit(unit: String, owner: Battler, ctx: Dictionary) -> int:
 	if unit == "conscious_ally":
 		var n: int = 0
-		for m: MercenaryData in _allies(owner, ctx):
+		for m: Battler in _allies(owner, ctx):
 			if not ConstStates.has_state(m, ConstStates.DYING) \
 					and not ConstStates.has_state(m, ConstStates.UNCONSCIOUS):
 				n += 1
@@ -70,7 +72,7 @@ static func count_unit(unit: String, owner: MercenaryData, ctx: Dictionary) -> i
 	return 0
 
 
-static func apply_leaf(effect: String, owner: MercenaryData, target: MercenaryData,
+static func apply_leaf(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, scope: String, cid: String, mult: int,
 		td: TraitData, to_remove: Array) -> void:
 	if effect == "remove_self":
@@ -131,7 +133,7 @@ static func _split3(effect: String, td: TraitData, noun: String) -> PackedString
 	return parts
 
 
-static func _apply_stat(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_stat(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, scope: String, cid: String, mult: int, td: TraitData) -> void:
 	var parts: PackedStringArray = _split3(effect, td, "stat form")
 	if parts.is_empty():
@@ -172,7 +174,7 @@ static func _apply_stat(effect: String, owner: MercenaryData, target: MercenaryD
 
 
 #A lowered maximum pulls current HP down with it, but a bond loss never kills a living merc.
-static func _follow_max_hp(merc: MercenaryData) -> void:
+static func _follow_max_hp(merc: Battler) -> void:
 	if merc == null or merc.current_hp <= 0:
 		return
 	var max_hp: int = int(_stat_value(merc, "maximum_hit_points"))
@@ -192,14 +194,14 @@ static func _resolve_stat_key(raw: String, ctx: Dictionary, td: TraitData) -> St
 	return raw
 
 
-static func _stat_value(merc: MercenaryData, key: String) -> float:
+static func _stat_value(merc: Battler, key: String) -> float:
 	if key.begins_with("max_"):
 		return float(merc.max_stats.get(key, 0))
 	return float(merc.stats.get(key, 0.0))
 
 
 #Writes one stat delta through StatCalculator and returns what was applied, so the revert matches.
-static func stat_delta(merc: MercenaryData, key: String, kind: String, delta: float) -> float:
+static func stat_delta(merc: Battler, key: String, kind: String, delta: float) -> float:
 	if kind == "max":
 		var whole: int = int(round(delta))
 		if whole == 0:
@@ -216,7 +218,7 @@ static func stat_delta(merc: MercenaryData, key: String, kind: String, delta: fl
 	return delta
 
 
-static func _apply_resource(effect: String, target: MercenaryData, ctx: Dictionary, mult: int,
+static func _apply_resource(effect: String, target: Battler, ctx: Dictionary, mult: int,
 		td: TraitData) -> void:
 	var parts: PackedStringArray = _split3(effect, td, "resource")
 	if parts.is_empty():
@@ -235,7 +237,7 @@ static func _apply_resource(effect: String, target: MercenaryData, ctx: Dictiona
 
 
 #One of the three capped pools; ExcessPool holds the 0..CAP clamp and returns what it applied.
-static func _apply_excess(key: String, target: MercenaryData, ctx: Dictionary, amount: int,
+static func _apply_excess(key: String, target: Battler, ctx: Dictionary, amount: int,
 		td: TraitData) -> void:
 	var kind: String = str(TraitRuntime.EXCESS_POOLS.get(key, ""))
 	if kind == "":
@@ -256,7 +258,7 @@ static func _apply_excess(key: String, target: MercenaryData, ctx: Dictionary, a
 	TraitRuntime._emit(ctx, lines)
 
 
-static func _apply_damage(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_damage(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, mult: int, td: TraitData) -> void:
 	var parts: PackedStringArray = _split3(effect, td, "damage form")
 	if parts.is_empty():
@@ -278,7 +280,7 @@ static func _apply_damage(effect: String, owner: MercenaryData, target: Mercenar
 
 
 #Inside a battle the state gets a round timer; outside one the Inflict Default duration becomes a campaign timer.
-static func _apply_inflict(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_inflict(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, td: TraitData) -> void:
 	var state: BattleState = ctx.get("state", null)
 	if target == null or not BattleState._is_alive(target):
@@ -295,7 +297,7 @@ static func _apply_inflict(effect: String, owner: MercenaryData, target: Mercena
 
 
 #Puts a state on the target with no resist roll and no States.tsv Inflict Default.
-static func _apply_state_direct(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_state_direct(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, td: TraitData) -> void:
 	if target == null or not BattleState._is_alive(target):
 		return
@@ -325,7 +327,7 @@ static func _apply_state_direct(effect: String, owner: MercenaryData, target: Me
 
 
 #Round timers need the encounter; outside one only an hour or day scale reaches the campaign clock.
-static func _set_apply_timer(target: MercenaryData, state_name: String, duration: String,
+static func _set_apply_timer(target: Battler, state_name: String, duration: String,
 		ctx: Dictionary) -> void:
 	var state: BattleState = ctx.get("state", null)
 	if state != null:
@@ -336,7 +338,7 @@ static func _set_apply_timer(target: MercenaryData, state_name: String, duration
 		StateInfliction.set_campaign_timer(target, state_name, duration)
 
 
-static func _apply_state_removal(effect: String, target: MercenaryData, ctx: Dictionary) -> void:
+static func _apply_state_removal(effect: String, target: Battler, ctx: Dictionary) -> void:
 	var state: BattleState = ctx.get("state", null)
 	for token: String in effect.substr(7).split(","):
 		var state_name: String = ConstStates.state_from_token(token.strip_edges())
@@ -369,7 +371,7 @@ static func _circumstance_pool(filter: String, ctx: Dictionary) -> Array:
 	return pool
 
 
-static func _apply_circumstance_grant(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_circumstance_grant(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, scope: String, cid: String, td: TraitData) -> void:
 	var parts: PackedStringArray = effect.split(":")
 	if parts.size() != 5:
@@ -385,7 +387,7 @@ static func _apply_circumstance_grant(effect: String, owner: MercenaryData, targ
 		_set_circumstance(owner, target, available[i], true, scope, cid)
 
 
-static func _apply_circumstance_removal(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _apply_circumstance_removal(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, scope: String, cid: String, td: TraitData) -> void:
 	var parts: PackedStringArray = effect.split(":")
 	var except_key: String = ""
@@ -417,7 +419,7 @@ static func _apply_circumstance_removal(effect: String, owner: MercenaryData, ta
 		_set_circumstance(owner, target, held[i], false, scope, cid)
 
 
-static func _set_circumstance(owner: MercenaryData, target: MercenaryData, display: String,
+static func _set_circumstance(owner: Battler, target: Battler, display: String,
 		value: bool, scope: String, cid: String) -> void:
 	StatCalculator.prime(target)
 	target.circumstance_flags[display] = value

@@ -20,6 +20,8 @@ var symbiosis_requirement: String
 var fuel_type: String
 var fuel_max: int
 var inflict_states: Array[String] = []
+#State a Pain Response from this weapon lands in place of the pain checks: {state, rounds, fired_only}; empty for none.
+var pain_rider: Dictionary = {}
 
 var is_ranged: bool
 var is_throwable: bool

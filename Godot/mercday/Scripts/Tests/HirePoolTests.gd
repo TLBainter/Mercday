@@ -20,6 +20,7 @@ static func add_cases(res: Dictionary) -> void:
 	_case_charge(res)
 	_case_hire(res)
 	_case_timing(res)
+	_case_posting_seeds(res)
 	PromotionsManager.fixed_seed = held_seed
 	GameState.start_new_game()
 	PromotionsManager.reset()
@@ -436,3 +437,34 @@ static func _case_timing(res: Dictionary) -> void:
 	print("HIRE POOL REFRESH MS %.1f roster %d pool %d" % [ms, GameState.mercs.size(), _pool_cards().size()])
 	_check(res, "refresh at a 20 merc roster under 250 ms", GameState.mercs.size() == ROSTER_FOR_TIMING and ms < 250.0,
 		"%.1f ms roster %d" % [ms, GameState.mercs.size()])
+
+
+static func _posting(level: int) -> ContractData:
+	var c := ContractData.new()
+	c.contract_type = "Escort"
+	c.contract_name = "Escort to Kardmen"
+	c.contract_level = level
+	c.difficulty = 2.0
+	c.location_a = "Kardmen"
+	c.target_name = "Caravan"
+	return c
+
+
+#Two copies of one posting roll one field for a merc and a free roster; another posting rolls its own.
+static func _case_posting_seeds(res: Dictionary) -> void:
+	var merc := MercenaryData.new()
+	merc.merc_uid = 31
+	var free: Array[MercenaryData] = [merc]
+	var first: ContractData = _posting(2)
+	var copy: ContractData = _posting(2)
+	var other: ContractData = _posting(3)
+	_check(res, "one posting gives one pair seed", HirePool.pair_seed(first, merc) == HirePool.pair_seed(copy, merc),
+		"%d %d" % [HirePool.pair_seed(first, merc), HirePool.pair_seed(copy, merc)])
+	_check(res, "another posting gives another pair seed",
+		HirePool.pair_seed(first, merc) != HirePool.pair_seed(other, merc), "%d" % HirePool.pair_seed(first, merc))
+	_check(res, "one posting gives one standing seed",
+		HirePool.standing_seed(first, free) == HirePool.standing_seed(copy, free),
+		"%d %d" % [HirePool.standing_seed(first, free), HirePool.standing_seed(copy, free)])
+	_check(res, "another posting gives another standing seed",
+		HirePool.standing_seed(first, free) != HirePool.standing_seed(other, free),
+		"%d" % HirePool.standing_seed(first, free))

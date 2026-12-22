@@ -95,9 +95,9 @@ static func stepper(on_changed: Callable) -> QuantityStepper:
 
 
 #Wraps a quantity stepper in the ink box with the green ring and returns the box.
-static func ringed_stepper(stepper: QuantityStepper) -> PanelContainer:
+static func ringed_stepper(qty_stepper: QuantityStepper) -> PanelContainer:
 	var ring: PanelContainer = panel_box(GuiColors.INK, 2, GuiColors.GREEN, 2.0)
-	ring.add_child(stepper)
+	ring.add_child(qty_stepper)
 	return ring
 
 

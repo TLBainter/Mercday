@@ -1,22 +1,26 @@
 @tool
 class_name MapGroupState extends RefCounted
 
-#Group state image: one row per kind, one column per id, RGBA8 channels highlight, lift, dim, select.
+#Group state image: one row per kind, one column per id, RGBA8 channels highlight, lift, dim, and A: select, flash on the
+#WALKER row.
 #Changed values mark the image dirty; flush uploads it with one texture update.
 
-enum Kind { NATION, SETTLEMENT, TEMPLE, POI, VEHICLE, ROUTE }
+enum Kind { NATION, SETTLEMENT, TEMPLE, POI, VEHICLE, ROUTE, WALKER, GATE }
 
 const COLS: int = 256
 const ROWS: int = 8
 const CH_HIGHLIGHT: int = 0
 const CH_LIFT: int = 1
 const CH_DIM: int = 2
+const CH_FLASH: int = 3
 
 static var _image: Image = null
 static var _texture: ImageTexture = null
 static var _dirty: bool = false
 #Called once each time the image turns dirty; MapView sets it to turn its flush on.
 static var _dirty_hook: Callable = Callable()
+#Bumped on every lift value change; MapLabels keys its refresh on it.
+static var lift_serial: int = 0
 
 
 static func texture() -> ImageTexture:
@@ -35,6 +39,8 @@ static func set_channel(kind: int, id: int, ch: int, v: float) -> void:
 	var q: float = roundf(clampf(v, 0.0, 1.0) * 255.0) / 255.0
 	if is_equal_approx(c[ch], q):
 		return
+	if ch == CH_LIFT:
+		lift_serial += 1
 	c[ch] = q
 	_image.set_pixel(id, kind, c)
 	if not _dirty and _dirty_hook.is_valid():

@@ -9,6 +9,8 @@ const MERC_SCENE: String = "res://Scenes/GUI/Mercs/MercViewer.tscn"
 const MISSING_MERC_TEXT: String = "Merc viewer not available"
 #The results panel belongs to the Results screen; the viewer only hosts it over itself.
 const RESULTS_SCENE: String = "res://Scenes/GUI/Results/ContractResults.tscn"
+const RESULT_ROW_ID: StringName = &"result_row"
+const NOTES_ID: StringName = &"notes_earned"
 #Every range key opened up, so revealing a posting is never undone by a stale slider.
 const OPEN_RANGES: Dictionary = {"difficulty_min": 0.0, "difficulty_max": ContractList.DIFFICULTY_MAX, "reward_min": 0}
 #Without the list the screen is as wide as the popup that hosts it.
@@ -121,6 +123,16 @@ func _show(entry_id: int, may_open: bool) -> void:
 	_mark_viewed(entry_id)
 	if may_open:
 		open_results(entry_id)
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	if tree != null and not tree.process_frame.is_connected(_warm_model):
+		tree.process_frame.connect(_warm_model, CONNECT_ONE_SHOT)
+
+
+#The frame after a selection prepares the open posting's odds model, so Accept opens the window on it.
+func _warm_model() -> void:
+	var view: ContractView = _view_of(selected_id)
+	if view != null and view.status == GuiTypes.ContractStatus.AVAILABLE and popup.current() == null:
+		DispatchPricing.warm_model(view)
 
 
 #A posting shown in the detail panel counts as viewed, on the board and in the one-posting view alike.
@@ -164,12 +176,28 @@ func open_results(entry_id: int) -> bool:
 			if node.has_signal("finished"):
 				node.connect("finished", _on_results_finished)
 			node.call("show_result", result)
+			_tag_results(node)
 			GameState.mark_seen(entry_id)
 			return true
 		node.free()
 	GameState.mark_seen(entry_id)
 	_on_results_changed(entry_id)
 	return false
+
+
+#The first merc row and the notes earned box answer to the event ids the results lines point at.
+static func _tag_results(panel: Node) -> void:
+	var results: ContractResults = panel as ContractResults
+	if results == null or not results.is_node_ready():
+		return
+	var rows: Node = results.rows_box
+	if rows != null:
+		var first: Array[Node] = rows.find_children("*", "ResultRow", false, false)
+		if not first.is_empty():
+			EventTargets.tag(first[0] as Control, RESULT_ROW_ID)
+	var notes: Control = results.notes_box
+	if notes != null:
+		EventTargets.tag(notes, NOTES_ID)
 
 
 #The panel is its own modal frame: top level over the whole band above the bottom bar, one rung
@@ -245,8 +273,16 @@ func _rebuild() -> void:
 		return
 	list_panel.set_views(_source())
 	if not list_panel.has_id(selected_id):
-		selected_id = list_panel.first_id()
+		selected_id = _opening_id()
 	_show(selected_id, false)
+
+
+#The guided first posting while the new-game script asks for solo work and lists it, else the top row.
+func _opening_id() -> int:
+	var guided: int = GameState.guide_first_id
+	if Onboarding.flag(&"solo_contracts", false) == true and guided >= 0 and list_panel.has_id(guided):
+		return guided
+	return list_panel.first_id()
 
 
 func _view_of(entry_id: int) -> ContractView:
@@ -256,11 +292,19 @@ func _view_of(entry_id: int) -> ContractView:
 	return null
 
 
-#The postings the board lists: one campaign's while campaign_filter is set, else every listed one.
+#The postings the board lists: one campaign's while campaign_filter is set, else every listed one. While the new-game
+#script asks for solo work only postings one merc can take on foot are listed.
 func _source() -> Array[ContractView]:
+	var views: Array[ContractView] = GameState.contracts
 	if campaign_filter > 0:
-		return GameState.campaign_contracts(campaign_filter)
-	return GameState.contracts
+		views = GameState.campaign_contracts(campaign_filter)
+	if Onboarding.flag(&"solo_contracts", false) != true:
+		return views
+	var solo: Array[ContractView] = []
+	for view: ContractView in views:
+		if GameState.is_solo(view):
+			solo.append(view)
+	return solo
 
 
 func _on_accept(entry_id: int) -> void:
@@ -268,7 +312,9 @@ func _on_accept(entry_id: int) -> void:
 	if view == null:
 		return
 	var window_node: DispatchWindow = popup.open(DISPATCH_SCENE,
-		func(node: Node) -> void: (node as DispatchWindow).contract = view) as DispatchWindow
+		func(node: Node) -> void:
+			(node as DispatchWindow).contract = view
+			(node as DispatchWindow).staged = true) as DispatchWindow
 	if window_node == null:
 		return
 	window_node.dispatched.connect(_on_dispatched)

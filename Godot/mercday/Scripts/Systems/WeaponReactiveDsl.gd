@@ -53,8 +53,8 @@ static func _is_condition(token: String) -> bool:
 
 static func conditions_met(
 		conds: Array,
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState,
 		perk: TraitData = null) -> bool:
@@ -67,8 +67,8 @@ static func conditions_met(
 #A comma inside a condition token means any of the listed conditions is enough.
 static func _condition_met(
 		cond: String,
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState,
 		perk: TraitData = null) -> bool:
@@ -80,8 +80,8 @@ static func _condition_met(
 
 static func _single_condition(
 		cond: String,
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState,
 		perk: TraitData = null) -> bool:
@@ -133,7 +133,7 @@ static func _single_condition(
 
 
 #Target inside the band the weapon is designed for: ranged, thrown or melee reach.
-static func _within_intended(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func _within_intended(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState) -> bool:
 	if target == null or state == null or state.battlefield == null:
 		return false

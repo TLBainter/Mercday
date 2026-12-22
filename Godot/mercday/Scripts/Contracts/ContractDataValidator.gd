@@ -104,6 +104,8 @@ static func _builder_warnings(data: ContractData, sheet_row: int) -> Array[Strin
 			1 + data.required_roles.size(), data.max_mercs]))
 	if data.target != "" and not _has_prefix(data.target, TARGET_PREFIXES):
 		out.append(contract_warning(sheet_row, "Target", "expected npc:, monster: or random:, got %s" % data.target))
+	elif data.target != "":
+		out.append_array(_target_warnings(data.target, sheet_row))
 	if data.style == "timeline" and data.completion != "":
 		var timeline: String = _timeline_reason(data.completion, data.roles)
 		if timeline != "":
@@ -130,6 +132,44 @@ static func _builder_warnings(data: ContractData, sheet_row: int) -> Array[Strin
 	elif data.event_config != "":
 		out.append(contract_warning(sheet_row, "Event Config", "set without an event completion"))
 	return out
+
+
+#A Target cell that fails to parse; for a monster cell also a creature type, pick or pick-type mismatch the
+#sheets do not know, since each of those builds a merc foe with no knowledge boost.
+static func _target_warnings(cell: String, sheet_row: int) -> Array[String]:
+	var out: Array[String] = []
+	var spec: Dictionary = ContractTarget.parse(cell)
+	if not bool(spec.get("ok", false)):
+		out.append(contract_warning(sheet_row, "Target", str(spec.get("error", ""))))
+		return out
+	if str(spec.get("source", "")) != ContractTarget.SOURCE_MONSTER:
+		return out
+	var type_name: String = str(spec.get("type", ""))
+	var pick: String = str(spec.get("pick", ""))
+	var any_type: bool = type_name.to_lower() == ContractTarget.PICK_ALL
+	if not any_type:
+		if not _creature_type_known(type_name):
+			out.append(contract_warning(sheet_row, "Target", "unknown creature type %s" % type_name))
+		elif MonsterSheet.defs_of_type(type_name).is_empty():
+			out.append(contract_warning(sheet_row, "Target", "no Monsters.tsv kind of type %s" % type_name))
+	if pick.to_lower() == ContractTarget.PICK_ALL:
+		return out
+	var named: MonsterDef = MonsterSheet.def_named(pick)
+	if named == null:
+		out.append(contract_warning(sheet_row, "Target", "no Monsters.tsv kind named %s" % pick))
+	elif not any_type and not named.has_type(type_name):
+		out.append(contract_warning(sheet_row, "Target", "%s is no %s" % [named.kind, type_name]))
+	return out
+
+
+#True for any type while Types.tsv holds no creature type, as MonsterRowParser reads it.
+static func _creature_type_known(type_name: String) -> bool:
+	if DataManager.creature_types.is_empty():
+		return true
+	for known: String in DataManager.creature_types:
+		if known.to_lower() == type_name.strip_edges().to_lower():
+			return true
+	return false
 
 
 #The TimelineGrammar reason, else the first step role outside Leader, Support and the row's listed roles.
@@ -243,16 +283,19 @@ static func _terrain_odds_warnings(odds: Array[Dictionary], sheet_row: int) -> A
 		if percent >= 1:
 			edge += mini(percent, 100)
 		var area: Dictionary = DataManager.get_area_by_name(name)
+		#A name that is no Area row but an Environments tag draws among the tagged rows.
 		if area.is_empty():
-			out.append(contract_warning(sheet_row, "Terrain Odds", "unknown area %s" % name))
-			continue
-		var area_type: String = String(area.get("type", ""))
-		#The terrain draw skips a TBD row, so it gets no warning.
-		if area_type == "TBD":
-			continue
-		if not ContractTerrain.odds_allowed(area):
-			out.append(contract_warning(sheet_row, "Terrain Odds", "area %s of type %s cannot be forced" % [name, area_type]))
-			continue
+			if ContractTerrain.tagged(name).is_empty():
+				out.append(contract_warning(sheet_row, "Terrain Odds", "unknown area %s" % name))
+				continue
+		else:
+			var area_type: String = String(area.get("type", ""))
+			#The terrain draw skips a TBD row, so it gets no warning.
+			if area_type == "TBD":
+				continue
+			if not ContractTerrain.odds_allowed(area):
+				out.append(contract_warning(sheet_row, "Terrain Odds", "area %s of type %s cannot be forced" % [name, area_type]))
+				continue
 		if percent < 1 or percent > 100:
 			out.append(contract_warning(sheet_row, "Terrain Odds",
 				"expected 1 to 100 for %s, got %d" % [name, percent]))

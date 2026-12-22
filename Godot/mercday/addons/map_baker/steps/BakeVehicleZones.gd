@@ -6,9 +6,11 @@ class_name BakeVehicleZones extends MapBakeStep
 #plus member radius), min kind plus mask / 8 (member kind bits), so every bridge span stays inside its zone.
 #A road meeting a rail line only at a node both edges share (a station) is no crossing.
 #No camp zones are stored; VehicleTimetable keeps night halts off every zone.
+#Baked/crossing_points.res holds the crossing discs and Baked/bridge_spans.res the bridge discs, each kind merged only
+#with itself.
 
 const STAGE := 9
-const HELPER_REV := 2
+const HELPER_REV := 3
 const JUNCTION_DEGREE := 3
 const JUNCTION_R := 6.0
 const BRIDGE_PAD := 4.0
@@ -18,7 +20,7 @@ const CELL := 32.0
 
 func _init() -> void:
 	inputs = PackedStringArray(["route_network", "rail_lines", "bridge_list", "settlements"])
-	outputs = PackedStringArray(["vehicle_zones"])
+	outputs = PackedStringArray(["vehicle_zones", "crossing_points", "bridge_spans"])
 
 
 func run(ctx: MapBakeContext) -> bool:
@@ -33,21 +35,50 @@ func run(ctx: MapBakeContext) -> bool:
 	for n: RouteNode in net.nodes:
 		if net.edges_of(n.id, RouteEdge.MODE_CARAVAN).size() >= JUNCTION_DEGREE:
 			raw.append(Vector4(n.pos.x, n.pos.z, JUNCTION_R, MapVehicleZones.Kind.JUNCTION))
-	for b: Variant in (bl as Dictionary).get("bridges", []):
+	var bridges: Array[Vector4] = _bridge_discs(bl as Dictionary)
+	var crossings: Array[Vector4] = _crossings(net)
+	raw.append_array(bridges)
+	raw.append_array(crossings)
+	var zones: MapVehicleZones = _zone_list(raw)
+	var mixed: int = 0
+	for i: int in zones.count():
+		mixed += int(not (zones.mask_of(i) in [1, 2, 4]))
+	var points: MapVehicleZones = _zone_list(crossings)
+	var spans: MapVehicleZones = _zone_list(bridges)
+	ctx.put_resource("vehicle_zones", zones)
+	ctx.put_resource("crossing_points", points)
+	ctx.put_resource("bridge_spans", spans)
+	ctx.log("vehicle zones %d junctions %d bridges %d crossings %d mixed %d points %d spans %d" % [zones.count(),
+		zones.count_kind(MapVehicleZones.Kind.JUNCTION), zones.count_kind(MapVehicleZones.Kind.BRIDGE),
+		zones.count_kind(MapVehicleZones.Kind.CROSSING), mixed, points.count(), spans.count()])
+	return not ctx.failed
+
+
+#Crossing discs of net merged among themselves, as baked to Baked/crossing_points.res.
+static func crossing_points(net: RouteNetwork) -> MapVehicleZones:
+	return _zone_list(_crossings(net))
+
+
+#Bridge discs of bridge_list merged among themselves, as baked to Baked/bridge_spans.res.
+static func bridge_spans(bridge_list: Dictionary) -> MapVehicleZones:
+	return _zone_list(_bridge_discs(bridge_list))
+
+
+#One BRIDGE disc per bridge: map px centre, radius half the length plus BRIDGE_PAD.
+static func _bridge_discs(bridge_list: Dictionary) -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for b: Variant in bridge_list.get("bridges", []):
 		var d: Dictionary = b
 		var c: Vector2 = MapSpace.img_to_map(Vector2(float(d["cx"]), float(d["cz"])))
-		raw.append(Vector4(c.x, c.y, float(d["len"]) * 0.5 + BRIDGE_PAD, MapVehicleZones.Kind.BRIDGE))
-	raw.append_array(_crossings(net))
+		out.append(Vector4(c.x, c.y, float(d["len"]) * 0.5 + BRIDGE_PAD, MapVehicleZones.Kind.BRIDGE))
+	return out
+
+
+static func _zone_list(raw: Array[Vector4]) -> MapVehicleZones:
 	var zones: MapVehicleZones = MapVehicleZones.new()
-	var mixed: int = 0
 	for z: Vector4 in _merge(raw):
 		zones.data.append_array(PackedFloat32Array([z.x, z.y, z.z, z.w]))
-		mixed += int(not (roundi(fposmod(z.w, 1.0) * 8.0) in [1, 2, 4]))
-	ctx.put_resource("vehicle_zones", zones)
-	ctx.log("vehicle zones %d junctions %d bridges %d crossings %d mixed %d" % [zones.count(),
-		zones.count_kind(MapVehicleZones.Kind.JUNCTION), zones.count_kind(MapVehicleZones.Kind.BRIDGE),
-		zones.count_kind(MapVehicleZones.Kind.CROSSING), mixed])
-	return not ctx.failed
+	return zones
 
 
 #One CROSSING zone per point where a caravan edge segment meets a train edge segment.

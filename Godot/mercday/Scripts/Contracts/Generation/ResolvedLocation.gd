@@ -1,6 +1,8 @@
 class_name ResolvedLocation extends RefCounted
 #One concrete map point a contract location resolved to; img_px is the only stored space (image px).
 
+const SAVE_SKIP: Array[StringName] = []
+
 var kind: StringName = &""         #home settlement station poi dungeon region sea
 var name: String = ""              #resolved Locations.tsv row; becomes ContractData.location_a
 var loc_name: String = ""          #name asked for (country name when via_country)

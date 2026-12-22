@@ -1,5 +1,5 @@
 class_name MapGlowCases extends RefCounted
-#Ruin fire, torch tag, light pool and glow setting cases for MapDayNightTests.
+#Ruin fire, torch tag, light pool and lighting quality cases for MapDayNightTests.
 #Reads Baked/, shader text and project.godot, never writes Baked/.
 
 const B: String = MapData.BAKED_DIR
@@ -20,8 +20,9 @@ static func run_all(res: Dictionary, host: Node) -> void:
 	_ruin_exclusion(res, doc, rows, rects, fires)
 	_torch_nation_tags(res, rows)
 	_light_map_ruins(res, rows, rects, fires)
-	_glow_shaders_and_uniform(res)
-	await _glow_setting_dialog(res, host)
+	_light_shaders_and_uniform(res)
+	_light_level_gates(res)
+	await _light_setting_dialog(res, host)
 	_uniform_reads_and_frame_writes(res)
 
 
@@ -118,7 +119,7 @@ static func _light_map_ruins(res: Dictionary, rows: Array, rects: Array[Rect2], 
 		"%d with G" % out_bad)
 
 
-static func _glow_shaders_and_uniform(res: Dictionary) -> void:
+static func _light_shaders_and_uniform(res: Dictionary) -> void:
 	var terrain: String = FileAccess.get_file_as_string(SH + "map_terrain.gdshader")
 	var water: String = FileAccess.get_file_as_string(SH + "map_water.gdshader")
 	var prop: String = FileAccess.get_file_as_string(SH + "map_prop.gdshader")
@@ -132,76 +133,88 @@ static func _glow_shaders_and_uniform(res: Dictionary) -> void:
 	TestFixtures.check(res, "every map shader loads as Shader", not shaders.is_empty() and bad.is_empty(),
 		"bad %s" % [bad])
 	var emissive: String = _body(inc, "vec3 light_emissive(")
-	TestFixtures.check(res, "light_pool gates on map_glow_level",
-		_body(inc, "vec3 light_pool(").contains("map_glow_level <= 0"))
-	TestFixtures.check(res, "light_emissive ignores map_glow_level",
-		not emissive.is_empty() and not emissive.contains("map_glow_level"))
+	TestFixtures.check(res, "light_emissive ignores map_light_quality",
+		not emissive.is_empty() and not emissive.contains("map_light_quality"))
 	TestFixtures.check(res, "prop_pool halves side faces",
 		_body(inc, "vec3 prop_pool(").contains("face == 0 ? l : 0.5 * l"))
-	TestFixtures.check(res, "map_common declares the glow level", inc.contains("global uniform int map_glow_level;"))
-	TestFixtures.check(res, "project.godot declares map_glow_level int",
-		FileAccess.get_file_as_string("res://project.godot").contains("\nmap_glow_level={\n\"type\": \"int\""))
-	TestFixtures.check(res, "MapUniforms.NAMES has map_glow_level", MapUniforms.NAMES.has(&"map_glow_level"))
-	var prior: Variant = MapUniforms.last(&"map_glow_level")
-	MapUniforms.set_glow_level(-1)
-	var low: Variant = MapUniforms.last(&"map_glow_level")
-	MapUniforms.set_glow_level(5)
-	var high: Variant = MapUniforms.last(&"map_glow_level")
-	TestFixtures.check(res, "set_glow_level clamps to 0 and 1",
-		low is int and int(low) == 0 and high is int and int(high) == 1,
-		"low %s high %s" % [low, high])
-	MapUniforms.set_glow_level(0)
+	TestFixtures.check(res, "map_common declares the light quality", inc.contains("global uniform int map_light_quality;"))
+	TestFixtures.check(res, "project.godot declares map_light_quality int",
+		FileAccess.get_file_as_string("res://project.godot").contains("\nmap_light_quality={\n\"type\": \"int\""))
+	TestFixtures.check(res, "MapUniforms.NAMES has map_light_quality", MapUniforms.NAMES.has(&"map_light_quality"))
+	var prior: Variant = MapUniforms.last(&"map_light_quality")
+	MapUniforms.set_light_quality(-1)
+	var under: Variant = MapUniforms.last(&"map_light_quality")
+	var top: int = GameSettings.QUALITY_NAMES.size() - 1
+	MapUniforms.set_light_quality(top + 2)
+	var over: Variant = MapUniforms.last(&"map_light_quality")
+	TestFixtures.check(res, "set_light_quality clamps to 0 and the top level",
+		under is int and int(under) == 0 and over is int and int(over) == top,
+		"under %s over %s" % [under, over])
+	MapUniforms.set_light_quality(0)
 	MapWorldBind.bind_globals()
-	var kept: Variant = MapUniforms.last(&"map_glow_level")
+	var kept: Variant = MapUniforms.last(&"map_light_quality")
 	TestFixtures.check(res, "bind_globals keeps a written 0", kept is int and int(kept) == 0, "after bind %s" % kept)
-	MapUniforms.set_glow_level(int(prior) if prior is int else MapConst.GLOW_MINIMAL)
+	MapUniforms.set_light_quality(int(prior) if prior is int else GameSettings.LIGHT_QUALITY_DEFAULT)
 
 
-static func _glow_setting_dialog(res: Dictionary, host: Node) -> void:
+#Each lighting level gates its shader block by needle: no pools or lit windows when off, fresnel from the level below
+#the top, slope at the top level. The off and first lit gates sit on MapConst.GLOW_NONE and GLOW_MINIMAL.
+static func _light_level_gates(res: Dictionary) -> void:
+	var inc: String = FileAccess.get_file_as_string(SH + "map_common.gdshaderinc")
+	var water: String = FileAccess.get_file_as_string(SH + "map_water.gdshader")
+	var prop: String = FileAccess.get_file_as_string(SH + "map_prop.gdshader")
+	var vehicle: String = FileAccess.get_file_as_string(SH + "map_vehicle.gdshader")
+	var lit_from: String = "bool lit = map_light_quality >= %d &&" % MapConst.GLOW_MINIMAL
+	var top: int = GameSettings.QUALITY_NAMES.size() - 1
+	TestFixtures.check(res, "glow levels match the off and first lit light levels",
+		MapConst.GLOW_NONE == 0 and MapConst.GLOW_MINIMAL == 1,
+		"none %d minimal %d" % [MapConst.GLOW_NONE, MapConst.GLOW_MINIMAL])
+	TestFixtures.check(res, "light_pool returns early with light off", _body(inc, "vec3 light_pool(").contains(
+		"if (map_light_quality <= %d || l <= 0.0)" % MapConst.GLOW_NONE))
+	TestFixtures.check(res, "prop windows light from the first lit level", prop.contains(lit_from))
+	TestFixtures.check(res, "vehicle lamps light from the first lit level", vehicle.contains(lit_from))
+	TestFixtures.check(res, "water fresnel needs the average light level",
+		water.contains("if (lit > 0.0 && map_light_quality >= %d) {" % GameSettings.MapQuality.AVERAGE))
+	TestFixtures.check(res, "water slope shading needs the top light level at any water level",
+		water.contains("if (lit > 0.0 && map_light_quality >= %d) {" % top))
+	TestFixtures.check(res, "water reads no map_quality uniform", not water.contains("map_quality "))
+
+
+static func _light_setting_dialog(res: Dictionary, host: Node) -> void:
 	var saved_path: String = GameSettings.cfg_path
-	var saved_q: int = GameSettings.map_quality
-	var saved_g: int = GameSettings.map_glow_level
+	var saved_l: int = GameSettings.map_light_quality
 	GameSettings.cfg_path = TEST_CFG
-	GameSettings.set_map_glow(MapConst.GLOW_MINIMAL, false)
-	var hits := TestFixtures.count_signal(GameSettings.map_glow_changed)
-	GameSettings.set_map_glow(0, false)
+	GameSettings.set_map_light_quality(GameSettings.LIGHT_QUALITY_DEFAULT, false)
+	var hits := TestFixtures.count_signal(GameSettings.map_light_quality_changed)
+	GameSettings.set_map_light_quality(0, false)
 	var first: int = hits.count
-	GameSettings.set_map_glow(0, false)
-	GameSettings.set_map_glow(-3, false)
+	GameSettings.set_map_light_quality(0, false)
+	GameSettings.set_map_light_quality(-3, false)
 	hits.stop()
-	TestFixtures.check(res, "set_map_glow emits once, repeats emit nothing", first == 1 and hits.count == 1 and
-		GameSettings.map_glow_level == 0, "first %d total %d level %d" % [first, hits.count, GameSettings.map_glow_level])
-	GameSettings.set_map_glow(MapConst.GLOW_MINIMAL, false)
-	var plain: SettingsDialog = (load(DIALOG) as PackedScene).instantiate() as SettingsDialog
-	plain.glow_path = NodePath()
-	host.add_child(plain)
-	await host.get_tree().process_frame
-	plain.open_settings()
-	TestFixtures.check(res, "dialog without GlowMenu opens", plain.is_open() and plain.glow_dropdown() == null)
-	plain.close()
-	plain.queue_free()
+	TestFixtures.check(res, "set_map_light_quality emits once, repeats emit nothing", first == 1 and hits.count == 1 and
+		GameSettings.map_light_quality == 0,
+		"first %d total %d level %d" % [first, hits.count, GameSettings.map_light_quality])
+	GameSettings.set_map_light_quality(GameSettings.LIGHT_QUALITY_DEFAULT, false)
 	var dialog: SettingsDialog = (load(DIALOG) as PackedScene).instantiate() as SettingsDialog
-	if dialog.get_node_or_null(^"Box/Pad/Rows/GlowMenu") == null:
-		var menu: Node = (load("res://Scenes/GUI/Shared/OptionDropdown.tscn") as PackedScene).instantiate()
-		menu.name = "GlowMenu"
-		dialog.get_node(^"Box/Pad/Rows").add_child(menu)
-	dialog.glow_path = NodePath("Box/Pad/Rows/GlowMenu")
 	host.add_child(dialog)
 	await host.get_tree().process_frame
 	dialog.open_settings()
-	var drop: OptionDropdown = dialog.glow_dropdown()
-	TestFixtures.check(res, "GlowMenu shows the saved glow", drop != null and drop.selected == &"minimal",
+	var drop: OptionDropdown = dialog.light_quality_dropdown()
+	var lighting: SettingRow = dialog.row(&"light_q")
+	TestFixtures.check(res, "dialog opens and light_quality_dropdown is the Lighting row control",
+		dialog.is_open() and drop != null and lighting != null and lighting.control() == drop)
+	var saved_key: StringName = StringName(GameSettings.QUALITY_NAMES[GameSettings.LIGHT_QUALITY_DEFAULT])
+	TestFixtures.check(res, "Lighting row shows the saved light quality", drop != null and drop.selected == saved_key,
 		"selected %s" % (drop.selected if drop != null else &""))
 	if drop != null:
-		drop.select(&"none", true)
+		drop.select(SettingDefs.TIER_OPTIONS[0].key, true)
 	GameSettings.load_settings()
-	TestFixtures.check(res, "glow pick saves and loads back", GameSettings.map_glow_level == 0,
-		"level %d" % GameSettings.map_glow_level)
+	TestFixtures.check(res, "light pick saves and loads back", GameSettings.map_light_quality == 0,
+		"level %d" % GameSettings.map_light_quality)
 	dialog.close()
 	dialog.queue_free()
 	GameSettings.cfg_path = saved_path
-	GameSettings.set_map_quality(saved_q, false)
-	GameSettings.set_map_glow(saved_g, false)
+	GameSettings.set_map_light_quality(saved_l, false)
 	if FileAccess.file_exists(TEST_CFG):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_CFG))
 

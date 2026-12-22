@@ -21,6 +21,7 @@ const KNOWLEDGES_PATH: String = "res://TSVs/Knowledges and Tools.tsv"
 const EVENTS_PATH: String = "res://TSVs/Events.tsv"
 const TYPES_COLUMN: String = "CONTRACT"
 const CREATURES_COLUMN: String = "CREATURES"
+const DAMAGES_COLUMN: String = "DAMAGES"
 const LOCATIONS_NAME_COLUMN: int = 1
 const LOCATIONS_TYPE_COLUMN: int = 23
 const LOCATIONS_ENV_COLUMN: int = 24
@@ -288,6 +289,11 @@ static func npc_titles() -> Array[String]:
 #The Types.tsv CREATURES column, read as the CONTRACT column is read.
 static func creature_types() -> Array[String]:
 	return _types_column(CREATURES_COLUMN)
+
+
+#The Types.tsv DAMAGES column: the damage type names an Actions.tsv dmg token may name.
+static func damage_types() -> Array[String]:
+	return _types_column(DAMAGES_COLUMN)
 
 
 #The Tradition Name cell of every Traditions.tsv row: distinct non-blank names in file order.

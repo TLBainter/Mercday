@@ -1,0 +1,16 @@
+Key	Value
+Fade Sec	6
+Precip Fade Sec	2.5
+Switch Fade Sec	3
+Hide Fade Sec	2.5
+Onset Steps	2
+Far Reach	4
+Unframed Far	0.5
+Frame Share	0.5
+Thunder Px Per Sec	600
+Thunder Delay Max Sec	4
+Thunder Swell	0.6
+Thunder Reach	6
+Thunder Fade Sec	2.5
+Frame Every	2
+Step Hz	4

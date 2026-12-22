@@ -1,21 +1,21 @@
 class_name NoClearShotFacet extends DecisionFacet
 
 #True when the target the mover would walk toward is already within its melee reach.
-static func _melee_in_reach(merc: MercenaryData, ctx: Dictionary, weapon: WeaponData) -> bool:
+static func _melee_in_reach(merc: Battler, ctx: Dictionary, weapon: WeaponData) -> bool:
 	var state: BattleState = ctx.get("state") as BattleState
 	var enemies: Array = ctx.get("enemies", [])
 	if state == null or enemies.is_empty():
 		return false
 	var stop := WeaponEvaluator.melee_reach_for(merc, weapon)
-	var move_tgt: MercenaryData = ctx.get("current_target") as MercenaryData
+	var move_tgt: Battler = ctx.get("current_target") as Battler
 	if move_tgt == null or not enemies.has(move_tgt):
-		for e: MercenaryData in enemies:
+		for e: Battler in enemies:
 			if move_tgt == null or state.distance_to(merc, e) < state.distance_to(merc, move_tgt):
 				move_tgt = e
 	return move_tgt != null and state.distance_to(merc, move_tgt) <= stop
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var weapon: WeaponData = merc.equipped_weapon if merc.weapon_drawn else null
 	if weapon == null or (not weapon.is_ranged and not weapon.is_throwable):
 		return 0.0 if _melee_in_reach(merc, ctx, weapon) else 1.0
@@ -30,7 +30,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		var disarm_penalty := 0.0 if has_backup else 0.5
 		var throw_avg := WeaponEvaluator.parse_formula_for_avg(weapon.damage_formula_1)
 		var expected_dmg := clampf(throw_acc / 100.0, 0.01, 1.0) * throw_avg
-		for enemy: MercenaryData in ctx.get("valid_targets", []):
+		for enemy: Battler in ctx.get("valid_targets", []):
 			if state.distance_to(merc, enemy) > weapon.thrown_intended_range:
 				continue
 			if not bool(ThrownWeaponRules.should_throw(

@@ -1,6 +1,6 @@
 class_name ObstacleBlockingFacet extends DecisionFacet
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	if not ctx.get("movement_blocked", false):
 		return 0.0
 	var state: BattleState = ctx.get("state")
@@ -10,7 +10,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		return 0.0
 	var pos := state.get_position(merc)
 	var enemies: Array = ctx.get("enemies", [])
-	var nearest_enemy: MercenaryData = MovementDecider.nearest_enemy(merc, enemies, state)["merc"]
+	var nearest_enemy: Battler = MovementDecider.nearest_enemy(merc, enemies, state)["merc"]
 	for obs: Dictionary in state.battlefield.get_adjacent_obstacles(pos, state.get_floor(merc)):
 		var ct: String = obs.get("cell_type", "")
 		if ct == "wall":

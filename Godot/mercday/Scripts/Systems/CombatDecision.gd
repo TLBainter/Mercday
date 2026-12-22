@@ -4,7 +4,7 @@ const _WEIGHTS := preload("res://Scripts/Actions/Resources/AIWeightsConfig.tres"
 
 
 #True when the damage type can be defended or dodged and the defender has a reduction to use.
-static func _can_defend(defender: MercenaryData, damage_type: String) -> bool:
+static func _can_defend(defender: Battler, damage_type: String) -> bool:
 	var type_data := ConstDamageTypes.get_type(damage_type)
 	if type_data.get("is_direct", false):
 		return false
@@ -14,7 +14,7 @@ static func _can_defend(defender: MercenaryData, damage_type: String) -> bool:
 
 
 static func should_attempt_defense(
-		defender: MercenaryData,
+		defender: Battler,
 		damage: int,
 		damage_type: String) -> bool:
 	if not _can_defend(defender, damage_type):
@@ -32,8 +32,8 @@ static func should_attempt_defense(
 
 
 static func should_spend_excess_ap(
-		defender: MercenaryData,
-		attacker: MercenaryData,
+		defender: Battler,
+		attacker: Battler,
 		damage_type: String,
 		state: BattleState,
 		excess_needed: int = 1) -> bool:
@@ -51,7 +51,7 @@ static func should_spend_excess_ap(
 
 
 #Weight of every reason a defender has to spend excess AP, with the facts the log line prints.
-static func _excess_ap_score(defender: MercenaryData, attacker: MercenaryData,
+static func _excess_ap_score(defender: Battler, attacker: Battler,
 		state: BattleState, excess_needed: int) -> Dictionary:
 	var score := 0.0
 
@@ -85,7 +85,7 @@ static func _excess_ap_score(defender: MercenaryData, attacker: MercenaryData,
 	if attacker != null and attacker.equipped_weapon != null:
 		ranged_threat = attacker.equipped_weapon.is_ranged
 	var alive_enemies := 0
-	for e: MercenaryData in state.get_enemies(defender):
+	for e: Battler in state.get_enemies(defender):
 		if not BattleState._is_alive(e):
 			continue
 		alive_enemies += 1

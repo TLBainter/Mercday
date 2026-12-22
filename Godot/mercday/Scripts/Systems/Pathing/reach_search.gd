@@ -182,9 +182,11 @@ func walk_path(cell: Vector3i) -> Array[Vector3i]:
 	return Pathfinder.path_from_parents(_parent, cell, _from)
 
 
-#Vault cells can be crossed but never stood on, and a flyer may not stop on a flyover cell.
+#Vault cells can be crossed but never stood on, a flyer may not stop on a flyover cell, nor a burrower in the ground.
 func _excluded(cell: Vector3i) -> bool:
 	if PathCost.static_entry(_field, cell, _merc_size)[PathCost.SE_VAULT_CELL]:
+		return true
+	if MoverRouting.burrow_pace > 0 and PathCost.is_burrow_cell(_field, cell):
 		return true
 	return _flying and PathCost.is_flyover_cell(cell, _field)
 
@@ -267,7 +269,7 @@ func _settle_top() -> void:
 	Pathfinder.relax_neighbors(cell, curr_alt, cost, PathCost.static_entry(_field, cell, _merc_size), _field, _box,
 		_box_set, _passable, _fall_tolerance, _flying, _can_climb, _merc_size, not _flying, _settled,
 		Pathfinder.NO_BLOCKED, _tentative, _parent, _alt_at, _heap)
-	if _jump_range > 0:
+	if _jump_range > 0 and not (MoverRouting.burrow_pace > 0 and PathCost.is_burrow_cell(_field, cell)):
 		if _box_set:
 			_unpublished.append(cell)
 		else:

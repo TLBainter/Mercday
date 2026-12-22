@@ -80,6 +80,22 @@ func step(id: int, head_img: Vector2, heading: float, moving: bool) -> Dictionar
 			"coach_heading": ch}
 
 
+#Night camp L sizes in image px and the three candidate tiers for MapCampLayout, searched in order. The compact tier
+#parks the coach on the road shoulder (its coach box may cover trail cells) with the team and fire beyond it.
+static func camp_shape() -> Dictionary:
+	return {"back": COACH_BACK, "hitch": 7.0, "arm": 1.85, "coach_half": Vector2(4.9, 2.7), "team_back": 3.8,
+			"team_front": 4.25, "team_half": 1.95, "fire_along": 1.0, "fire_in": 6.1, "fire_r": 3.0,
+			"kit_half": Vector2(2.9, 2.6), "tiers": [
+				{"offsets": PackedFloat32Array([13, 15, 17]), "turns_deg": PackedFloat32Array([0, 8, -8, 16, -16]),
+						"slides": PackedFloat32Array([0, 3, -3, 6, -6])},
+				{"offsets": PackedFloat32Array([13, 15, 17, 19, 21]),
+						"turns_deg": PackedFloat32Array([0, 8, -8, 16, -16, 24, -24]),
+						"slides": PackedFloat32Array([0, 3, -3, 6, -6, 9, -9])},
+				{"offsets": PackedFloat32Array([5, 7, 9, 11]), "turns_deg": PackedFloat32Array([0, 8, -8, 16, -16]),
+						"slides": PackedFloat32Array([0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]),
+						"arm": -2.5, "fire_in": -4.2, "fire_along": 2.0, "coach_on_trail": true}]}
+
+
 #Point on segment a to b at distance LC from o, with a outside the circle and b inside (the root in [0, 1]).
 static func _on_circle(a: Vector2, b: Vector2, o: Vector2) -> Vector2:
 	var d: Vector2 = b - a

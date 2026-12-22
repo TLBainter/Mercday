@@ -22,11 +22,22 @@ static func leg_minutes(mode: Dictionary, distance_km: int) -> int:
 
 
 #Fare in notes; foot bills a note per billed merc per travel day and at least one day, the rest per km leg and at
-#least one leg.
-static func travel_cost(mode: Dictionary, team_size: int, merc_min: int, distance_km: int) -> int:
+#least one leg. Foot days come from route_minutes when it is 0 or more, else from the km table. A team passed in
+#moves the fare by its best modifier for the mode's category (PriceLookup).
+static func travel_cost(mode: Dictionary, team_size: int, merc_min: int, distance_km: int,
+		route_minutes: int = -1, team: Array = []) -> int:
+	var fare: int = _base_fare(mode, team_size, merc_min, distance_km, route_minutes)
+	if team.is_empty():
+		return fare
+	var heads: int = maxi(team_size, merc_min) if bool(mode.get("per_merc", false)) else 1
+	return PriceLookup.apply(fare, team, PriceLookup.category_of(str(mode.get("key", ""))), heads)
+
+
+static func _base_fare(mode: Dictionary, team_size: int, merc_min: int, distance_km: int, route_minutes: int) -> int:
 	var billed: int = maxi(team_size, merc_min)
 	if str(mode.get("key", "")) == "foot":
-		var days: float = float(leg_minutes(mode, distance_km)) / float(CampaignClock.MINUTES_PER_DAY)
+		var minutes: int = route_minutes if route_minutes >= 0 else leg_minutes(mode, distance_km)
+		var days: float = float(minutes) / float(CampaignClock.MINUTES_PER_DAY)
 		return maxi(1, ceili(days)) * billed
 	var per_km: int = int(mode.get("per_km", 0))
 	if per_km <= 0:
@@ -38,36 +49,76 @@ static func travel_cost(mode: Dictionary, team_size: int, merc_min: int, distanc
 	return legs * int(mode.get("rate", 0)) * count
 
 
+#Fare in notes of one side of a chained trip: the legs that share a rate_key are summed and billed once by travel_cost,
+#on the whole summed km and at least 1 km, foot on its summed minutes. No legs cost nothing. Each rate_key group bills
+#at the team's modifier for its own category.
+static func chain_fare(legs: Array, team_size: int, merc_min: int, team: Array = []) -> int:
+	var km: Dictionary = {}
+	var minutes: Dictionary = {}
+	for leg: Dictionary in legs:
+		var key: String = String(leg.get("rate_key", ""))
+		km[key] = float(km.get(key, 0.0)) + float(leg.get("km", 0.0))
+		minutes[key] = int(minutes.get(key, 0)) + int(leg.get("minutes", 0))
+	var total: int = 0
+	for key: String in km:
+		var route_minutes: int = int(minutes[key]) if key == "foot" else -1
+		total += travel_cost(GuiTypes.travel_mode(key), team_size, merc_min, maxi(1, int(float(km[key]))), route_minutes,
+			team)
+	return total
+
+
 #One leg of travel in hours; a mode with no speed arrives at once.
 static func travel_hours(mode: Dictionary, distance_km: int) -> float:
 	return float(leg_minutes(mode, distance_km)) / 60.0
 
 
 #The cheapest venture among out_keys the bank can pay, then the cheapest return among ret_keys from what is left.
-#Ties go to the faster mode, then table order; a side stays empty when nothing fits.
+#Ties go to the faster mode, then table order; a side stays empty when nothing fits. foot_minutes, when 0 or more,
+#is the foot route time that bills and ranks the foot mode; foot_back_minutes, when 0 or more, does the same for the
+#return side, which else reads foot_minutes. out_legs and back_legs map a mode key to its chain legs, which bill that
+#key by chain_fare; out_minutes and back_minutes map a mode key to its chain minutes for the tie break. Every fare
+#ranks and bills at the price modifiers of team.
 static func plan_travel(modes: Array, bank: int, team_size: int, merc_min: int, distance_km: int,
-		out_keys: Array, ret_keys: Array) -> Dictionary:
+		out_keys: Array, ret_keys: Array, foot_minutes: int = -1, foot_back_minutes: int = -1,
+		out_legs: Dictionary = {}, back_legs: Dictionary = {}, out_minutes: Dictionary = {},
+		back_minutes: Dictionary = {}, team: Array = []) -> Dictionary:
 	var plan: Dictionary = {"venture": {}, "ret": {}}
-	var venture: int = _cheapest(modes, bank, team_size, merc_min, distance_km, out_keys)
+	var venture: int = _cheapest(modes, bank, team_size, merc_min, distance_km, out_keys, foot_minutes, out_legs,
+		out_minutes, team)
 	if venture < 0:
 		return plan
 	var mode: Dictionary = modes[venture]
 	plan["venture"] = mode
-	var spare: int = bank - travel_cost(mode, team_size, merc_min, distance_km)
-	var ret: int = _cheapest(modes, spare, team_size, merc_min, distance_km, ret_keys)
+	var spare: int = bank - side_fare(mode, _legs_of(out_legs, mode), team_size, merc_min, distance_km,
+		_foot_only(mode, foot_minutes), team)
+	var back: int = foot_back_minutes if foot_back_minutes >= 0 else foot_minutes
+	var ret: int = _cheapest(modes, spare, team_size, merc_min, distance_km, ret_keys, back, back_legs, back_minutes, team)
 	if ret >= 0:
 		plan["ret"] = modes[ret]
 	return plan
 
 
+#The fare of one side: chain_fare of legs when there are any, else travel_cost of mode over distance_km.
+static func side_fare(mode: Dictionary, legs: Array, team_size: int, merc_min: int, distance_km: int,
+		route_minutes: int = -1, team: Array = []) -> int:
+	if not legs.is_empty():
+		return chain_fare(legs, team_size, merc_min, team)
+	return travel_cost(mode, team_size, merc_min, distance_km, route_minutes, team)
+
+
 #An optimize_plan request over uids: chance from model, tie-breaks from view_of(uid) -> MercView, and mode_fn.
-static func build_request(uids: Array[int], lo: int, cap: int, seed: int, model: OddsModel, contract: ContractData,
+static func build_request(uids: Array[int], lo: int, cap: int, seed_value: int, model: OddsModel, contract: ContractData,
 		open: Array[ContractData], mode_fn: Callable, view_of: Callable) -> Dictionary:
+	var odds_fn: Callable = func(members: Array[int], leader_uid: int) -> int:
+		return OddsEstimator.odds(model, members, leader_uid)
+	var merc_of: Callable = func(uid: int) -> MercenaryData:
+		var view: MercView = view_of.call(uid) as MercView
+		return view.merc if view != null else null
 	return {
 		"uids": uids,
 		"lo": lo,
 		"cap": cap,
-		"seed": seed,
+		"seed": seed_value,
 		"chance_fn": func(members: Array[int], leader_uid: int) -> float:
 			return OddsEstimator.chance(model, members, leader_uid),
 		"mode_fn": mode_fn,
@@ -80,13 +131,25 @@ static func build_request(uids: Array[int], lo: int, cap: int, seed: int, model:
 		"name_fn": func(uid: int) -> String:
 			var view: MercView = view_of.call(uid) as MercView
 			return view.name if view != null else "",
+		"refuse_fn": refuse_fn(contract, odds_fn, merc_of),
 		"model": model,
 	}
 
 
+#A refuse_fn(team, leader_uid) -> bool for optimize_plan: true when a member of team refuses the send on contract at
+#odds_fn(team, leader_uid); merc_of(uid) -> MercenaryData.
+static func refuse_fn(contract: ContractData, odds_fn: Callable, merc_of: Callable) -> Callable:
+	return func(members: Array[int], leader_uid: int) -> bool:
+		var team: Array = []
+		for uid: int in members:
+			team.append(merc_of.call(uid))
+		return not DispatchGate.for_odds(contract, int(odds_fn.call(members, leader_uid)), team).is_empty()
+
+
 #The best team of lo to cap mercs: highest chance, then fewest mercs, lowest feature sum, lowest cost and
 #lowest uid list. Request keys: uids, lo, cap, seed, chance_fn(team, leader_uid) -> float,
-#mode_fn(team) -> {mode, cost} or {}, features_fn(uid) -> int, solo_fn(uid) -> float, name_fn(uid) -> String.
+#mode_fn(team) -> {mode, cost} or {}, features_fn(uid) -> int, solo_fn(uid) -> float, name_fn(uid) -> String and the
+#optional refuse_fn(team, leader_uid) -> bool, which drops a team a member refuses.
 #Returns {team (leader first), leader_uid, mode, p, cost}; the team is empty when no team is valid.
 static func optimize_plan(request: Dictionary) -> Dictionary:
 	var empty_team: Array[int] = []
@@ -196,9 +259,9 @@ static func _walk(uids: Array[int], lo: int, cap: int, state: Dictionary) -> voi
 
 
 #Best-improvement local search over swap, add and drop moves from seeded random starts.
-static func _search(uids: Array[int], lo: int, cap: int, seed: int, state: Dictionary) -> void:
+static func _search(uids: Array[int], lo: int, cap: int, seed_value: int, state: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = seed_value
 	for _start: int in SEARCH_STARTS:
 		var pool: Array[int] = uids.duplicate()
 		for i: int in range(pool.size() - 1, 0, -1):
@@ -249,7 +312,8 @@ static func _neighbours(team: Array[int], uids: Array[int], lo: int, cap: int) -
 	return out
 
 
-#The scored candidate for this team, or {} when it has no valid mode; the best one is kept in state.
+#The scored candidate for this team, or {} when it has no valid mode or a member refuses it; the best one is kept in
+#state.
 static func _consider(members: Array[int], state: Dictionary) -> Dictionary:
 	var team: Array[int] = members.duplicate()
 	team.sort()
@@ -271,6 +335,10 @@ static func _consider(members: Array[int], state: Dictionary) -> Dictionary:
 				leader = uid
 				best_p = p
 			features += int(_uid_info(uid, state)["features"])
+		var refuse: Callable = request.get("refuse_fn", Callable()) as Callable
+		if refuse.is_valid() and bool(refuse.call(team.duplicate(), leader)):
+			seen[key] = found
+			return found
 		found = {"team": team, "leader": leader, "p": best_p, "features": features,
 			"mode": String(mode.get("mode", "")), "cost": int(mode.get("cost", 0))}
 		var best: Dictionary = state["best"]
@@ -328,9 +396,11 @@ static func _uid_info(uid: int, state: Dictionary) -> Dictionary:
 	return info
 
 
-#The index of the cheapest mode named in keys whose fare passes against bank, or -1.
+#The index of the cheapest mode named in keys whose fare passes against bank, or -1. A key in legs bills by its chain
+#legs and ranks by its entry in chain_minutes when present.
 static func _cheapest(modes: Array, bank: int, team_size: int, merc_min: int, distance_km: int,
-		keys: Array) -> int:
+		keys: Array, foot_minutes: int = -1, legs: Dictionary = {}, chain_minutes: Dictionary = {},
+		team: Array = []) -> int:
 	var best: int = -1
 	var best_cost: int = 0
 	var best_minutes: int = 0
@@ -339,15 +409,29 @@ static func _cheapest(modes: Array, bank: int, team_size: int, merc_min: int, di
 		var key: String = str(mode.get("key", ""))
 		if not keys.has(key):
 			continue
-		var cost: int = travel_cost(mode, team_size, merc_min, distance_km)
+		var route_minutes: int = _foot_only(mode, foot_minutes)
+		var chain: Array = _legs_of(legs, mode)
+		var cost: int = side_fare(mode, chain, team_size, merc_min, distance_km, route_minutes, team)
 		if not Reachability.fare_ok(key, cost, bank):
 			continue
-		var minutes: int = leg_minutes(mode, distance_km)
+		var minutes: int = route_minutes if route_minutes >= 0 else leg_minutes(mode, distance_km)
+		if not chain.is_empty() and chain_minutes.has(key):
+			minutes = int(chain_minutes[key])
 		if best < 0 or cost < best_cost or (cost == best_cost and minutes < best_minutes):
 			best = i
 			best_cost = cost
 			best_minutes = minutes
 	return best
+
+
+#The chain legs legs holds for mode's key, or none.
+static func _legs_of(legs: Dictionary, mode: Dictionary) -> Array:
+	return legs.get(str(mode.get("key", "")), []) as Array
+
+
+#foot_minutes for the foot mode, -1 for every other mode.
+static func _foot_only(mode: Dictionary, foot_minutes: int) -> int:
+	return foot_minutes if str(mode.get("key", "")) == "foot" else -1
 
 
 #Subsets of size lo..cap, stopped once the count passes the enumeration limit.

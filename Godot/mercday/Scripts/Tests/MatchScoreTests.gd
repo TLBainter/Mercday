@@ -57,14 +57,21 @@ static func _case_stars(res: Dictionary) -> void:
 
 
 static func _case_odds_stars(res: Dictionary) -> void:
-	var chances: Array[float] = [-0.1, 0.0, 0.01, 0.5, 0.9, 0.94, 0.96, 1.0]
-	var want: Array[float] = [0.0, 0.0, 0.5, 2.5, 4.5, 4.5, 5.0, 5.0]
+	var chances: Array[float] = [-0.1, 0.0, 0.01, 0.5, 0.9, 0.94, 0.9449, 0.9462, 0.96, 1.0]
+	var want: Array[float] = [0.0, 0.0, 0.5, 2.5, 4.5, 4.5, 4.5, 5.0, 5.0, 5.0]
 	var bad: Array[String] = []
 	for i: int in range(chances.size()):
 		var got: float = MatchScore.odds_stars(chances[i])
 		if not is_equal_approx(got, want[i]):
-			bad.append("%.2f -> %.1f want %.1f" % [chances[i], got, want[i]])
+			bad.append("%.4f -> %.1f want %.1f" % [chances[i], got, want[i]])
 	TestFixtures.check(res, "match: odds_stars_table", bad.is_empty(), "; ".join(bad))
+	var drift: Array[String] = []
+	for tenth: int in range(5, 1000):
+		var chance: float = float(tenth) / 1000.0
+		var shown: float = float(roundi(chance * 100.0)) / 100.0
+		if not is_equal_approx(MatchScore.odds_stars(chance), MatchScore.odds_stars(shown)):
+			drift.append("%.3f" % chance)
+	TestFixtures.check(res, "match: odds_stars follow the whole percent shown", drift.is_empty(), "; ".join(drift))
 
 
 #merc_net is the run's net: the applied delta over the base, times 100.

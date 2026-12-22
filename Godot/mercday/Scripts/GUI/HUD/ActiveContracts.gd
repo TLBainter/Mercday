@@ -7,20 +7,36 @@ signal module_added(module: HudContractModule)
 
 const MODULE_SCENE: PackedScene = preload("res://Scenes/GUI/HUD/ContractModule.tscn")
 const GAP_PX: int = 14
+#Key of the cover that hides the map labels under the column while it holds a module.
+const COVER: StringName = &"rail"
 
 var _view: MapView = null
 var _modules: Dictionary = {}
+var _cover: MapLabelCover = MapLabelCover.new(COVER, 0.0, true)
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", GAP_PX)
 	GameState.contracts_changed.connect(sync)
 	GameState.dispatched.connect(sync.unbind(1))
+	item_rect_changed.connect(cover_labels)
+	visibility_changed.connect(cover_labels)
 	sync()
+
+
+func _exit_tree() -> void:
+	_cover.clear()
 
 
 func setup(view: MapView) -> void:
 	_view = view
+	view.labels_changed.connect(cover_labels)
+	cover_labels()
+
+
+func cover_labels() -> void:
+	var shown: bool = is_visible_in_tree() and module_count() > 0
+	_cover.put(_view.labels() if _view != null else null, get_global_rect() if shown else Rect2())
 
 
 func module_count() -> int:
@@ -34,12 +50,14 @@ func module_for(entry_id: int) -> HudContractModule:
 func sync() -> void:
 	var ids: Array = GameState.active_contracts.keys()
 	ids.sort()
+	var changed: bool = false
 	for id: Variant in _modules.keys():
 		if not ids.has(id):
 			var gone: HudContractModule = _modules[id]
 			_modules.erase(id)
 			remove_child(gone)
 			gone.queue_free()
+			changed = true
 	for id: Variant in ids:
 		var run: ActiveRun = GameState.active_contracts[id] as ActiveRun
 		if run == null:
@@ -50,11 +68,14 @@ func sync() -> void:
 			module.pressed.connect(fly_to_party)
 			_modules[id] = module
 			add_child(module)
+			changed = true
 		if module.bound_run() != run:
 			module.bind(run)
 			module_added.emit(module)
 		elif module.is_expanded():
 			module.refresh_phase()
+	if changed:
+		cover_labels()
 
 
 func collapse_all() -> void:

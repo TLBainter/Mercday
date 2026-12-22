@@ -33,6 +33,7 @@ static func run() -> bool:
 	_case_scatter_replace(res)
 	_case_deep_pool(res)
 	_case_shallow_pool(res)
+	_case_breach(res)
 	CaveInSystem.force_every = false
 	MoverRouting.water_cost = water
 	MoverRouting.sunk_depth = sunk
@@ -79,6 +80,38 @@ static func _put_rubble(f: BattlefieldArea, cell: Vector2i, cubes: Array[int]) -
 static func _put_obstacle(f: BattlefieldArea, cell: Vector2i, data: ObstacleData) -> Dictionary:
 	var obs: Dictionary = {"pos": cell, "floor": 0, "size": 1, "data": data, "cell_type": "terrain"}
 	return TestFixtures.attach(f, obs)
+
+
+#A seal across the corridor leaves a breakable route: its cells carry chunk hit points, the cheapest route names
+#them in walking order, and the battler beside the seal picks it as the obstacle to break.
+static func _case_breach(res: Dictionary) -> void:
+	var f := _corridor(10)
+	TestFixtures.check(res, "an open corridor needs no breach", CaveInSystem.breach_cells(f, Vector2i(2, 1), Vector2i(8, 1)).is_empty())
+	var near: Dictionary = _put_rubble(f, Vector2i(5, 1), [20, 30] as Array[int])
+	_put_rubble(f, Vector2i(6, 1), [12] as Array[int])
+	near["current_hp"] = 15
+	TestFixtures.check(res, "a rubble cell holds the hit points of every chunk left", CaveInSystem.cell_hp(near) == 45
+		and CaveInSystem.cell_hp({}) == 0, str(CaveInSystem.cell_hp(near)))
+	var cells: Array[Vector2i] = CaveInSystem.breach_cells(f, Vector2i(2, 1), Vector2i(8, 1))
+	var walk: Array[Vector2i] = [Vector2i(5, 1), Vector2i(6, 1)]
+	TestFixtures.check(res, "a sealed corridor breaches through each rubble cell in walking order", cells == walk, str(cells))
+	var data: ObstacleData = _rubble_data()
+	TestFixtures.check(res, "rubble takes damage and blocks the way", data != null and data.health > 0 and not data.passthrough)
+	var digger: MercenaryData = _merc("Digger", 1)
+	var foe: MercenaryData = _merc("Foe", 1)
+	var crew: Array[MercenaryData] = [digger]
+	var foes: Array[MercenaryData] = [foe]
+	var st := BattleState.create(crew, foes, null)
+	st.battlefield = f
+	TestFixtures.place(st, digger, Vector2i(4, 1))
+	TestFixtures.place(st, foe, Vector2i(8, 1))
+	var target: Dictionary = CaveInSystem.breach_target(st, digger)
+	TestFixtures.check(res, "a battler beside the seal targets the first rubble cell",
+		not target.is_empty() and BattlefieldArea.cell_of(target.get("pos")) == Vector2i(5, 1), str(target.get("pos")))
+	TestFixtures.check(res, "the battler beside the seal can pick the rubble to break",
+		ObstacleAttack.pick_obstacle(digger, st) == near)
+	TestFixtures.place(st, digger, Vector2i(2, 1))
+	TestFixtures.check(res, "a battler away from the seal has no breach target", CaveInSystem.breach_target(st, digger).is_empty())
 
 
 static func _rubble_states_gone(merc: MercenaryData) -> bool:
@@ -640,7 +673,7 @@ static func _case_deep_pool(res: Dictionary) -> void:
 		st.sunk_depth(sinker) == 3 and ConstStates.has_state(sinker, ConstStates.DROWNING),
 		"depth %d drowning %s" % [st.sunk_depth(sinker),
 		str(ConstStates.has_state(sinker, ConstStates.DROWNING))])
-	var crushed: Array[MercenaryData] = CaveInSystem._crush_all(st, footprint, lines)
+	var crushed: Array[Battler] = CaveInSystem._crush_all(st, footprint, lines)
 	TestFixtures.check(res, "a submerged cell never buries",
 		not crushed.has(sinker) and not st.cave_in_buried.has(sinker),
 		"crushed %d buried %s" % [crushed.size(), str(st.cave_in_buried.has(sinker))])
@@ -721,3 +754,6 @@ static func _case_dig_weapon(res: Dictionary) -> void:
 		joined.find("bare hands") >= 0 and joined.find("does no harm") < 0
 		and buried.equipped_weapon == blade and buried.weapon_drawn,
 		"lines %s" % joined.replace("\n", " | "))
+	var esc: Dictionary = st.escalation.get(buried, {})
+	TestFixtures.check(res, "a buried merc digging out is not an idle turn",
+		not esc.is_empty() and AutoBattle.attacked_in(esc), "recorded %s" % str(esc))

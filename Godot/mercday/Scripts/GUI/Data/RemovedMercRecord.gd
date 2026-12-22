@@ -4,6 +4,8 @@ class_name RemovedMercRecord extends RefCounted
 #them back as an applicant, as a rival hand or as a bandit; the flat fields record what they were
 #worth the minute they left. GameState.defectors() reads the defector part of the queue.
 
+const SAVE_SKIP: Array[StringName] = []
+
 var merc: MercenaryData = null
 var uid: int = 0
 var name: String = ""

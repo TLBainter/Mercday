@@ -11,7 +11,8 @@ config_version=5
 [application]
 
 config/name="Mercday"
-run/main_scene="res://Scenes/GUI/HUD/GameHUD.tscn"
+run/main_scene="res://Scenes/GUI/Boot/LoadingScreen.tscn"
+config/auto_accept_quit=false
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -39,6 +40,7 @@ UiSfx="*res://Scripts/Audio/UiSfx.gd"
 GameSfx="*res://Scripts/Audio/GameSfx.gd"
 Mercdave="*res://Scripts/GUI/Autoloads/Mercdave.gd"
 GameSettings="*res://Scripts/Autoloads/GameSettings.gd"
+SaveGame="*res://Scripts/Save/SaveGame.gd"
 
 [display]
 
@@ -48,7 +50,7 @@ window/stretch/mode="canvas_items"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/appearance_pools/plugin.cfg", "res://addons/character_builder/plugin.cfg", "res://addons/contract_builder/plugin.cfg", "res://addons/map_baker/plugin.cfg", "res://addons/pixel_model/plugin.cfg")
+enabled=PackedStringArray("res://addons/appearance_pools/plugin.cfg", "res://addons/character_builder/plugin.cfg", "res://addons/contract_builder/plugin.cfg", "res://addons/map_baker/plugin.cfg", "res://addons/monster_builder/plugin.cfg", "res://addons/pixel_model/plugin.cfg", "res://addons/event_builder/plugin.cfg")
 
 [file_customization]
 
@@ -68,6 +70,8 @@ theme/custom="res://Resources/GUI/Theme/guild_theme.tres"
 
 textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
+limits/time/time_rollover_secs=86400.0
+limits/global_shader_variables/buffer_size=262144
 
 [shader_globals]
 
@@ -87,6 +91,42 @@ map_wind={
 "type": "float",
 "value": 0.0
 }
+map_wind_dir={
+"type": "vec2",
+"value": Vector2(1, 0)
+}
+map_water_quality={
+"type": "int",
+"value": 0
+}
+map_water_phase={
+"type": "float",
+"value": 0.0
+}
+map_water_drift={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+map_water_frame={
+"type": "int",
+"value": 0
+}
+map_shore_dist={
+"type": "sampler2D",
+"value": ""
+}
+map_water_flow={
+"type": "sampler2D",
+"value": ""
+}
+map_water_cover={
+"type": "float",
+"value": 0.0
+}
+map_water_tide={
+"type": "float",
+"value": 0.0
+}
 map_group_state={
 "type": "sampler2D",
 "value": ""
@@ -96,6 +136,14 @@ map_nation_glow={
 "value": ""
 }
 map_nation_rim={
+"type": "sampler2D",
+"value": ""
+}
+map_nation_cloud={
+"type": "sampler2D",
+"value": ""
+}
+map_cyf_clear={
 "type": "sampler2D",
 "value": ""
 }
@@ -135,7 +183,135 @@ map_light_map={
 "type": "sampler2D",
 "value": ""
 }
-map_glow_level={
+map_light_quality={
 "type": "int",
 "value": 1
+}
+map_camp_lights={
+"type": "sampler2D",
+"value": ""
+}
+map_camp_count={
+"type": "int",
+"value": 0
+}
+map_camp_near={
+"type": "float",
+"value": 1.0
+}
+map_curve={
+"type": "vec4",
+"value": Vector4(2048, 1080, 100000, 1000000)
+}
+map_curve_k={
+"type": "float",
+"value": 0.0001
+}
+map_sky_dip={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_weather_grade={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
+map_flash={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_cloud_cover={
+"type": "float",
+"value": 0.0
+}
+map_fog={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_precip={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+map_rain_tint={
+"type": "vec3",
+"value": Vector3(0.7, 0.76, 0.85)
+}
+map_weather_drift={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+map_sea_state={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_glow={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+map_guild_mask={
+"type": "sampler2D",
+"value": ""
+}
+map_guild_dim={
+"type": "float",
+"value": 0.0
+}
+map_guild_ghost={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_guild_ghost_color={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_sway={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_settle_light={
+"type": "sampler2D",
+"value": ""
+}
+map_night_late={
+"type": "float",
+"value": 0.0
+}
+map_wind_scroll={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_weather_grade_night={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
+map_weather_drift_vel={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_precip_offset={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+map_weather_field={
+"type": "sampler2D",
+"value": ""
+}
+map_weather_box={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+map_nation_grade={
+"type": "sampler2D",
+"value": ""
+}
+map_nation_grade_night={
+"type": "sampler2D",
+"value": ""
+}
+map_strike={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+map_block_lift={
+"type": "sampler2D",
+"value": ""
 }

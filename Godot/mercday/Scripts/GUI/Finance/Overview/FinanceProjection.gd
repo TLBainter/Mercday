@@ -154,7 +154,7 @@ func _make_row(key: String, row: Dictionary) -> ValueRow:
 		panel.mouse_entered.connect(_on_income_hover.bind(panel, String(row["label"])))
 		panel.mouse_exited.connect(func() -> void: _tip.hide_tip())
 	var amount: int = int(row["amount"])
-	var prefix: String = _prefix_of(key)
+	var prefix: String = _prefix_of(key, amount)
 	var line: ValueRow = ROW_SCENE.instantiate() as ValueRow
 	GuiNodes.ignore_mouse(line)
 	line.add_theme_constant_override("separation", ROW_SEPARATION)
@@ -181,7 +181,9 @@ func _on_income_hover(anchor: Control, title_text: String) -> void:
 	_tip.show_at(anchor)
 
 
-func _prefix_of(key: String) -> String:
+func _prefix_of(key: String, amount: int) -> String:
+	if amount == 0:
+		return ""
 	if key == INCOME_KEY:
 		return "+"
 	if EXPENSE_KEYS.has(key):

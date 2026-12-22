@@ -8,11 +8,18 @@ const int MAP_FIRE_W = 5;
 const int MAP_FIRE_H = 8;
 const int MAP_FIRE_FRAMES = 4;
 varying flat vec4 v_tag;
+varying flat vec2 v_xz;
 
 void vertex() {
 	vec4 tag = decode_tag(INSTANCE_CUSTOM);
 	v_tag = tag;
-	VERTEX.y += prop_flat_delta(MODEL_MATRIX[3].xyz) + lift_offset(tag);
+	v_xz = MODEL_MATRIX[3].xz;
+	float dl = prop_flat_delta(MODEL_MATRIX[3].xyz) + prop_lift(tag, v_xz + MAP_PAD);
+	float d = dl - planet_drop(v_xz);
+	//Each vertex leans by its world height above MAP_CURVE_REF_Y, as map_prop.
+	float y = MODEL_MATRIX[3].y + dl + VERTEX.y * length(MODEL_MATRIX[1].xyz);
+	vec3 w = vec3(0.0, d, 0.0) + planet_lean_y(y, v_xz);
+	VERTEX += to_model(w, MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].xyz, MODEL_MATRIX[2].xyz);
 }
 
 void fragment() {
@@ -25,5 +32,6 @@ void fragment() {
 	vec4 col = texelFetch(map_prop_atlas, FIRE_ORIGIN + ivec2(f * MAP_FIRE_W + c.x, c.y), 0);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALPHA = col.a;
-	ALBEDO = srgb_to_linear(col.rgb);
+	ALBEDO = srgb_to_linear(mix(guild_tint(col.rgb, v_xz + MAP_PAD), sky_horizon_srgb(), edge_fade(v_xz + MAP_PAD)));
+	ALBEDO *= 1.0 + glow_boost(SCREEN_UV);
 }

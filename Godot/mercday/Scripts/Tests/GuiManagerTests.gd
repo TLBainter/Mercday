@@ -9,6 +9,9 @@ const CATALOG_ITEMS := 140
 const ALL_RARITY := 4
 #The odd job cap check sends three idle mercs, one past the start roster.
 const ODD_JOB_EXTRA := 1
+#The city points of the wall gate walk, in image px.
+const WESTVILLE: Vector2 = Vector2(1647, 1874)
+const MARRIGWANI: Vector2 = Vector2(1247, 1317)
 
 
 static func run(host: Node) -> bool:
@@ -25,6 +28,7 @@ static func run(host: Node) -> bool:
 	_case_legal_seed(res)
 	_case_legal_permits(res)
 	_case_permit_places(res)
+	_case_wall_gates(res)
 	_case_legal_fees(res)
 	_case_legal_payments(res)
 	_case_legal_odd_job_odds(res)
@@ -436,23 +440,24 @@ static func _case_bazaar_counts(res: Dictionary) -> void:
 		"all %d, armor %d" % [int(search_counts[""]), int(search_counts["armor"])])
 
 
-#The thirteen locations, a reset that files nothing, and the rows add_fine and add_capture file.
+#The ten locations, a reset that files nothing, and the rows add_fine and add_capture file.
 static func _case_legal_seed(res: Dictionary) -> void:
 	_fresh()
 	var today: int = GameState.day()
-	TestFixtures.check(res, "the legal table holds the thirteen locations under their real names",
-		LegalManager.locations().size() == 13
+	TestFixtures.check(res, "the legal table holds the ten nations under their real names",
+		LegalManager.locations().size() == 10
 		and LegalManager.location(0).name == CampaignTypeDefs.locations()[0]
-		and LegalManager.location(8).name == CampaignTypeDefs.locations()[8]
-		and LegalManager.location(0).name == "Buern"
-		and LegalManager.location(8).name == "Cyfrolaef",
-		"%d locations, %s to %s" % [LegalManager.locations().size(), LegalManager.location(0).name, LegalManager.location(8).name])
+		and LegalManager.location(0).name == "Aerdis"
+		and LegalManager.location(8).name == "Buern"
+		and LegalManager.location(9).name == "Vaernebo" and LegalManager.location(10) == null,
+		"%d locations, %s to %s" % [LegalManager.locations().size(), LegalManager.location(0).name,
+		LegalManager.location(9).name])
 	TestFixtures.check(res, "each location carries its scope, its costs and its rules",
 		LegalManager.location(0).scope == 1 and LegalManager.location(5).scope == 2
-		and LegalManager.location(7).scope == 3 and LegalManager.location(0).ops_cost == 400
-		and LegalManager.location(8).tele_cost == 2000
+		and LegalManager.location(9).scope == 3 and LegalManager.location(0).ops_cost == 400
+		and LegalManager.location(9).tele_cost == 1600
 		and LegalManager.location(3).rules.size() == 3,
-		"scopes %d %d %d" % [LegalManager.location(0).scope, LegalManager.location(5).scope, LegalManager.location(7).scope])
+		"scopes %d %d %d" % [LegalManager.location(0).scope, LegalManager.location(5).scope, LegalManager.location(9).scope])
 	TestFixtures.check(res, "an unknown location id reads null",
 		LegalManager.location(99) == null, "location 99")
 	TestFixtures.check(res, "a reset files no fines and no captures",
@@ -486,94 +491,196 @@ static func _case_legal_seed(res: Dictionary) -> void:
 #The permits the plan reaches and the notes they cost.
 static func _case_legal_permits(res: Dictionary) -> void:
 	_fresh()
-	TestFixtures.check(res, "the guild starts with the operating permit at home alone", #home is loc 11
-		LegalManager.permit_state(11, LegalManager.PERMIT_OPS) == LegalManager.STATE_ACTIVE and LegalManager.home_location == 11
-		and not LegalManager.has_permit(11, LegalManager.PERMIT_TELE)
+	TestFixtures.check(res, "the guild starts with the operating permit at home alone", #home is Kathaya, loc 4
+		LegalManager.permit_state(4, LegalManager.PERMIT_OPS) == LegalManager.STATE_ACTIVE and LegalManager.home_location == 4
+		and not LegalManager.has_permit(4, LegalManager.PERMIT_TELE)
 		and not LegalManager.has_permit(2, LegalManager.PERMIT_OPS) and not LegalManager.has_permit(2, LegalManager.PERMIT_TELE)
 		and not LegalManager.has_permit(1, LegalManager.PERMIT_OPS)
 		and LegalManager.permit_state(0, LegalManager.PERMIT_OPS) == LegalManager.STATE_NONE,
-		"loc 11 ops %s, loc 2 tele %s" % [LegalManager.has_permit(11, LegalManager.PERMIT_OPS),
+		"loc 4 ops %s, loc 2 tele %s" % [LegalManager.has_permit(4, LegalManager.PERMIT_OPS),
 		LegalManager.has_permit(2, LegalManager.PERMIT_TELE)])
 	GameState.refund(20000)
-	var blocked: Dictionary = LegalManager.can_request(1, LegalManager.PERMIT_OPS)
+	var blocked: Dictionary = LegalManager.can_request(0, LegalManager.PERMIT_OPS)
 	TestFixtures.check(res, "no permit tier at all blocks every request",
 		not bool(blocked["ok"])
 		and str(blocked["reason"]) == "Your plan does not reach this location.", str(blocked["reason"]))
 	SubscriptionManager.set_entitlements({"opsPermits": 1})
 	TestFixtures.check(res, "tier one reaches a scope one location",
-		bool(LegalManager.can_request(1, LegalManager.PERMIT_OPS)["ok"]),
-		str(LegalManager.can_request(1, LegalManager.PERMIT_OPS)["reason"]))
+		bool(LegalManager.can_request(0, LegalManager.PERMIT_OPS)["ok"]),
+		str(LegalManager.can_request(0, LegalManager.PERMIT_OPS)["reason"]))
 	TestFixtures.check(res, "tier one does not reach a restricted nation",
 		not bool(LegalManager.can_request(5, LegalManager.PERMIT_OPS)["ok"]),
 		str(LegalManager.can_request(5, LegalManager.PERMIT_OPS)["reason"]))
 	SubscriptionManager.set_entitlements({"opsPermits": 2})
 	TestFixtures.check(res, "tier two reaches a restricted nation but not another domain",
 		bool(LegalManager.can_request(5, LegalManager.PERMIT_OPS)["ok"])
-		and not bool(LegalManager.can_request(7, LegalManager.PERMIT_OPS)["ok"]),
-		str(LegalManager.can_request(7, LegalManager.PERMIT_OPS)["reason"]))
+		and not bool(LegalManager.can_request(9, LegalManager.PERMIT_OPS)["ok"]),
+		str(LegalManager.can_request(9, LegalManager.PERMIT_OPS)["reason"]))
 	SubscriptionManager.set_entitlements({"opsPermits": 3, "teleport": 3})
 	var bank: int = GameState.bank_notes
 	TestFixtures.check(res, "requesting a permit spends its cost and records it",
-		LegalManager.request_permit(1, LegalManager.PERMIT_OPS)
+		LegalManager.request_permit(0, LegalManager.PERMIT_OPS)
 		and GameState.bank_notes == bank - 400
-		and LegalManager.has_permit(1, LegalManager.PERMIT_OPS),
+		and LegalManager.has_permit(0, LegalManager.PERMIT_OPS),
 		"bank %d of %d" % [GameState.bank_notes, bank - 400])
-	var again: Dictionary = LegalManager.can_request(1, LegalManager.PERMIT_OPS)
+	var again: Dictionary = LegalManager.can_request(0, LegalManager.PERMIT_OPS)
 	TestFixtures.check(res, "a permit already held cannot be bought twice",
 		not bool(again["ok"]) and str(again["reason"]) == "You already hold this permit."
-		and not LegalManager.request_permit(1, LegalManager.PERMIT_OPS), str(again["reason"]))
+		and not LegalManager.request_permit(0, LegalManager.PERMIT_OPS), str(again["reason"]))
 	var tele: Dictionary = LegalManager.can_request(3, LegalManager.PERMIT_TELE)
 	TestFixtures.check(res, "a teleport permit waits on the operating permit there",
 		not bool(tele["ok"]) and str(tele["reason"]) == "An operating permit comes first.",
 		str(tele["reason"]))
 	bank = GameState.bank_notes
 	TestFixtures.check(res, "the teleport permit opens once the operating permit is held",
-		LegalManager.request_permit(1, LegalManager.PERMIT_TELE)
+		LegalManager.request_permit(0, LegalManager.PERMIT_TELE)
 		and GameState.bank_notes == bank - 250
-		and LegalManager.has_permit(1, LegalManager.PERMIT_TELE),
+		and LegalManager.has_permit(0, LegalManager.PERMIT_TELE),
 		"bank %d of %d" % [GameState.bank_notes, bank - 250])
 	GameState.spend(GameState.bank_notes)
-	var poor: Dictionary = LegalManager.can_request(4, LegalManager.PERMIT_OPS)
+	var poor: Dictionary = LegalManager.can_request(7, LegalManager.PERMIT_OPS)
 	TestFixtures.check(res, "an empty bank blocks a permit with no line and reports the shortfall",
 		not bool(poor["ok"]) and str(poor["reason"]) == "" and int(poor.get("short", 0)) == 1200,
 		"reason '%s' short %d" % [str(poor["reason"]), int(poor.get("short", 0))])
 
 
-#The four permit only countries and the by-name permit reads.
+#Every nation in Locations.tsv order, no city, and the by-name permit reads.
 static func _case_permit_places(res: Dictionary) -> void:
 	_fresh()
 	var places: Array[String] = CampaignTypeDefs.permit_places()
-	var rows_ok: bool = places.size() == 13
-	for id: int in range(9, 13):
+	var rows_ok: bool = places.size() == 10 and LegalManager.locations().size() == 10
+	for id: int in range(places.size()):
 		var place: LegalLocationData = LegalManager.location(id)
-		rows_ok = rows_ok and place != null and place.scope == 3 and place.name == places[id]
-	TestFixtures.check(res, "Kathaya, Suorr, Kahfald and Cipex hold permit rows 9 to 12 at scope 3",
-		rows_ok and places.slice(9) == CampaignTypeDefs.PERMIT_ONLY_PLACES
-		and CampaignTypeDefs.locations().size() == 9, "%s" % [places])
-	TestFixtures.check(res, "loc_id_of reads the first and the last place and -1 for an unknown name",
-		LegalManager.loc_id_of("Buern") == 0 and LegalManager.loc_id_of("Cipex") == 12 and LegalManager.loc_id_of("Kahfald") == 11
+		rows_ok = rows_ok and place != null and place.name == places[id]
+	TestFixtures.check(res, "the permit places are the ten open nations in Locations.tsv order",
+		rows_ok and places == ["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari", "Suorr", "Rossade",
+		"Buern", "Vaernebo"] and CampaignTypeDefs.locations().size() == CampaignTypeDefs.LOCATION_COUNT
+		and CampaignTypeDefs.LOCATION_COUNT == 8, "%s" % [places])
+	TestFixtures.check(res, "no permit row and no campaign place is named Cyfrolaef",
+		LegalManager.loc_id_of("Cyfrolaef") == -1 and not CampaignTypeDefs.locations().has("Cyfrolaef")
+		and not _place_flags("Cyfrolaef").has(true), "%s" % [CampaignTypeDefs.locations()])
+	TestFixtures.check(res, "Kathaya and Suorr hold scope 3 rows and are no campaign places",
+		LegalManager.location(4).scope == 3 and LegalManager.location(6).scope == 3
+		and not CampaignTypeDefs.locations().has("Kathaya") and not CampaignTypeDefs.locations().has("Suorr"), "")
+	TestFixtures.check(res, "loc_id_of reads the first and the last place and -1 for a city or an unknown name",
+		LegalManager.loc_id_of("Aerdis") == 0 and LegalManager.loc_id_of("Vaernebo") == 9
+		and LegalManager.loc_id_of("Kahfald") == -1 and LegalManager.loc_id_of("Cipex") == -1
 		and LegalManager.loc_id_of("Nowhere") == -1,
-		"%d %d %d" % [LegalManager.loc_id_of("Buern"), LegalManager.loc_id_of("Cipex"), LegalManager.loc_id_of("Nowhere")])
-	TestFixtures.check(res, "home holds its operating permit and no teleport permit by name", #home is Kahfald
-		LegalManager.ops_held_at("Kahfald") and not LegalManager.tele_held_at("Kahfald"), "")
+		"%d %d %d" % [LegalManager.loc_id_of("Aerdis"), LegalManager.loc_id_of("Vaernebo"), LegalManager.loc_id_of("Cipex")])
+	TestFixtures.check(res, "home holds its operating permit and no teleport permit by name", #home is Kathaya
+		LegalManager.ops_held_at("Kathaya") and not LegalManager.tele_held_at("Kathaya"), "")
 	SubscriptionManager.set_entitlements({"opsPermits": 3, "teleport": 3})
 	GameState.refund(20000)
-	LegalManager.request_permit(9, LegalManager.PERMIT_OPS)
-	LegalManager.request_permit(9, LegalManager.PERMIT_TELE)
-	var near: BoardEntry = ContractFixtures.entry_for(ContractData.new()) #the teleport permit reads by country
-	near.contract.location_a = "Almahr"
+	LegalManager.request_permit(6, LegalManager.PERMIT_OPS)
+	LegalManager.request_permit(6, LegalManager.PERMIT_TELE)
+	var near: BoardEntry = ContractFixtures.entry_for(ContractData.new()) #a Cipex start reads the Suorr permit
+	near.contract.location_a = "Cipex"
 	var by_country: bool = GameState.tele_permit_for(near)
 	near.contract.location_a = "Nowhere"
 	TestFixtures.check(res, "a bought place reads both permits held by name",
-		LegalManager.ops_held_at("Kathaya") and LegalManager.tele_held_at("Kathaya") and not LegalManager.ops_held_at("Suorr")
+		LegalManager.ops_held_at("Suorr") and LegalManager.tele_held_at("Suorr") and not LegalManager.ops_held_at("Copari")
 		and by_country and not GameState.tele_permit_for(near), "")
 	SubscriptionManager.set_entitlements({"opsPermits": 1, "teleport": 1})
-	TestFixtures.check(res, "an INACTIVE permit reads not held by name, home stays held", #home is Kahfald
-		LegalManager.permit_state(9, LegalManager.PERMIT_OPS) == LegalManager.STATE_INACTIVE
-		and not LegalManager.ops_held_at("Kathaya") and not LegalManager.tele_held_at("Kathaya")
-		and LegalManager.ops_held_at("Kahfald") and not LegalManager.ops_held_at("Buern"), "")
+	TestFixtures.check(res, "an INACTIVE permit reads not held by name, home stays held", #home is Kathaya
+		LegalManager.permit_state(6, LegalManager.PERMIT_OPS) == LegalManager.STATE_INACTIVE
+		and not LegalManager.ops_held_at("Suorr") and not LegalManager.tele_held_at("Suorr")
+		and LegalManager.ops_held_at("Kathaya") and not LegalManager.ops_held_at("Buern"), "")
 	TestFixtures.check(res, "an unknown name holds no permit",
 		not LegalManager.ops_held_at("Nowhere") and not LegalManager.tele_held_at("Nowhere"), "")
+
+
+#Miliim and Buern each sell a wall gate permit that needs an active Operations Permit on that row and Operations
+#tier 3; each held gate permit opens its own wall gate, and a lapse closes it again.
+static func _case_wall_gates(res: Dictionary) -> void:
+	_fresh()
+	SubscriptionManager.set_entitlements({"opsPermits": 3, "teleport": 3})
+	GameState.refund(20000)
+	var ops: StringName = LegalManager.PERMIT_OPS
+	var gate: StringName = LegalManager.PERMIT_GATE
+	var miliim: int = LegalManager.loc_id_of("Miliim")
+	var buern: int = LegalManager.loc_id_of("Buern")
+	var sellers: Array[int] = []
+	for place: LegalLocationData in LegalManager.locations():
+		if place.kinds.has(gate):
+			sellers.append(place.id)
+	TestFixtures.check(res, "only Miliim and Buern sell the wall gate permit, for 3400 notes under its own title",
+		sellers == [miliim, buern] and LegalManager.kinds_at(buern) == [ops, LegalManager.PERMIT_TELE, gate]
+		and LegalManager.GATE_COST == 3400 and LegalManager.permit_cost(buern, gate) == 3400
+		and LegalManager.permit_cost(miliim, gate) == 3400
+		and LegalManager.permit_title(buern, gate) == "Buern Wall Gate Permit"
+		and LegalManager.permit_title(miliim, gate) == "Miliim Wall Gate Permit"
+		and LegalManager.operating_kind(buern) == ops
+		and str(LegalManager.can_request(0, gate)["reason"]) == "No such permit.", "%s" % [sellers])
+	var shut: Dictionary = LegalManager.can_request(buern, gate)
+	TestFixtures.check(res, "a gate permit waits on an active Operations Permit on its row",
+		not bool(shut["ok"]) and str(shut["reason"]) == "Needs an active Operations Permit here.", str(shut["reason"]))
+	LegalManager.request_permit(buern, ops)
+	SubscriptionManager.set_entitlements({"opsPermits": 2, "teleport": 3})
+	var low: Dictionary = LegalManager.can_request(buern, gate)
+	TestFixtures.check(res, "below Operations tier 3 the gate permit cannot be requested",
+		not bool(low["ok"]) and str(low["reason"]) == "Your plan does not reach this location."
+		and LegalManager.permit_state(buern, ops) == LegalManager.STATE_ACTIVE, str(low["reason"]))
+	SubscriptionManager.set_entitlements({"opsPermits": 3, "teleport": 3})
+	var closed_bits: int = MapWallGates.bits()
+	var bank: int = GameState.bank_notes
+	var bought: bool = LegalManager.request_permit(buern, gate)
+	var b_bits: int = MapWallGates.bits()
+	var b_lift: float = _gate_lift("wall_gate_buern")
+	TestFixtures.check(res, "the Buern gate permit spends its price and opens the Buern gate alone",
+		bought and GameState.bank_notes == bank - LegalManager.GATE_COST and LegalManager.gate_held(buern)
+		and not LegalManager.gate_held(miliim) and closed_bits == 0
+		and MapWallGates.is_open("wall_gate_buern") and not MapWallGates.is_open("wall_gate_miliim")
+		and b_bits == 1 << MapWallGates.ids().find("wall_gate_buern") and b_lift == 1.0,
+		"bits %d lift %.1f" % [b_bits, b_lift])
+	var memo_before: bool = RouteMeasure.memoized(WESTVILLE, MARRIGWANI, Reachability.FOOT)
+	var b_foot: Dictionary = RouteMeasure.measure(WESTVILLE, MARRIGWANI, Reachability.FOOT)
+	TestFixtures.check(res, "a permit grant moves the foot memo key to the new gate bits without a reset",
+		not memo_before and RouteMeasure.memoized(WESTVILLE, MARRIGWANI, Reachability.FOOT)
+		and RouteMeasure.memoized(WESTVILLE, MARRIGWANI, Reachability.FOOT, false, b_bits)
+		and not RouteMeasure.memoized(WESTVILLE, MARRIGWANI, Reachability.FOOT, false, 3), "")
+	LegalManager.request_permit(miliim, ops)
+	LegalManager.request_permit(miliim, gate)
+	var both_bits: int = MapWallGates.bits()
+	var both_foot: Dictionary = RouteMeasure.measure(WESTVILLE, MARRIGWANI, Reachability.FOOT)
+	(LegalManager.permits[buern] as Dictionary)[String(ops)] = false
+	LegalManager.permits_changed.emit()
+	var m_bits: int = MapWallGates.bits()
+	var m_foot: Dictionary = RouteMeasure.measure(WESTVILLE, MARRIGWANI, Reachability.FOOT)
+	TestFixtures.check(res, "a lapsed Operations Permit leaves the gate permit inactive and its gate closed",
+		LegalManager.has_permit(buern, gate) and LegalManager.permit_state(buern, gate) == LegalManager.STATE_INACTIVE
+		and not LegalManager.gate_held(buern) and not MapWallGates.is_open("wall_gate_buern")
+		and MapWallGates.is_open("wall_gate_miliim") and _gate_lift("wall_gate_buern") == 0.0
+		and both_bits == 3 and m_bits == 1 << MapWallGates.ids().find("wall_gate_miliim"),
+		"bits %d %d" % [both_bits, m_bits])
+	var b_km: float = _foot_km(b_foot)
+	var m_km: float = _foot_km(m_foot)
+	var both_km: float = _foot_km(both_foot)
+	TestFixtures.check(res, "both gate permits give the cheapest Westville to Marrigwani walk",
+		bool(b_foot["ok"]) and bool(m_foot["ok"]) and bool(both_foot["ok"]) and both_km < b_km and both_km < m_km,
+		"%.1f %.1f %.1f" % [b_km, m_km, both_km])
+	LegalManager.permits.erase(miliim)
+	LegalManager.permits_changed.emit()
+	TestFixtures.check(res, "with no Operations Permit left every wall gate is closed",
+		MapWallGates.bits() == 0 and _gate_lift("wall_gate_miliim") == 0.0, "bits %d" % MapWallGates.bits())
+
+
+#The open amount the gate row of the map group state holds for one wall gate.
+static func _gate_lift(gate_id: String) -> float:
+	return MapGroupState.get_channel(MapGroupState.Kind.GATE, MapWallGates.number_of(gate_id), MapGroupState.CH_LIFT)
+
+
+static func _foot_km(m: Dictionary) -> float:
+	var rate: float = float(GuiTypes.travel_mode(Reachability.FOOT).get("km_per_day", 0))
+	return float(m.get("minutes", 0)) * rate / 1440.0
+
+
+#The ops and tele flags contract generation reads for one place, or none when it draws no such place.
+static func _place_flags(place: String) -> Array[bool]:
+	var out: Array[bool] = []
+	for row: Dictionary in GenLocation.places(LegalManager.ops_held_at, LegalManager.tele_held_at):
+		if str(row["name"]) == place:
+			out.assign([bool(row["ops"]), bool(row["tele"])])
+	return out
 
 
 #The late fee, the custody fee and the who_knows reduction on them.

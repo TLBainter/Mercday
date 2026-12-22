@@ -51,6 +51,7 @@ static func run() -> bool:
 	await _case_full_stealth(res)
 	_case_pool(res)
 	_case_builder(res)
+	_case_return_pay(res)
 	_case_choose_mode(res)
 	await _case_contract(res)
 	_case_notice_scan(res, _fixture(131, RescueSystem.MODE_STEALTH, 3, 3, 5))
@@ -435,7 +436,7 @@ static func _case_pick_facet(res: Dictionary, fx: RescueFx) -> void:
 	state.set_pos3(enemy, enemy_home)
 	state.rescue["gate_go"] = false
 	var named: bool = false
-	var default_set: MercActionSet = load("res://Scripts/Actions/Resources/DefaultActionSet.tres")
+	var default_set: MercActionSet = ActionSheet.default_set()
 	for action: ActionData in default_set.actions:
 		if action != null and action.action_name == "Pick Lock":
 			named = true
@@ -999,6 +1000,48 @@ static func _case_builder(res: Dictionary) -> void:
 	TestFixtures.check(res, "releasing clears the staged record",
 		not RescueContractBuilder.pending_records.has(merc.merc_uid),
 		"%d staged record(s)" % RescueContractBuilder.pending_records.size())
+
+
+#A rescued captive is paid what was withheld once, even when released twice; one who died in captivity
+#has both amounts cleared unpaid.
+static func _case_return_pay(res: Dictionary) -> void:
+	MercPool.clear()
+	var bank_kept: int = GameState.bank_notes
+	var spent_kept: int = GameState._day_expenses
+	var rows_kept: int = FinanceLedger.transactions.size()
+	GameState.bank_notes = 200
+	var saved: MercenaryData = MercenaryData.new()
+	saved.merc_name = "Ova"
+	saved.merc_uid = 9701
+	var lost: MercenaryData = MercenaryData.new()
+	lost.merc_name = "Pel"
+	lost.merc_uid = 9702
+	for merc: MercenaryData in [saved, lost]:
+		MercPool.add_captive(merc, "Escort", "Aerdis", "Day 1")
+		ReturnPay.owe(merc, "D31 08:00", ReturnPay.KIND_BACKPAY, 9)
+		ReturnPay.owe(merc, "Ridge Watch", ReturnPay.KIND_BONUS, 15)
+	var run: ContractRun = ContractRun.new()
+	RescueContractBuilder.complete(run, {"captive": saved, "success": true})
+	GameState.mercs.append(saved)
+	RescueContractBuilder.complete(run, {"captive": saved, "success": true})
+	RescueContractBuilder.release(saved.merc_uid)
+	GameState.mercs.erase(saved)
+	var paid_lines: int = 0
+	for line: String in run.log_lines:
+		if line.begins_with("RETURN PAY: Ova"):
+			paid_lines += 1
+	TestFixtures.check(res, "rescue: a rescued captive is paid once however often it is released",
+		GameState.bank_notes == 191 and saved.back_owed() == 0 and saved.owed_items.is_empty() and paid_lines == 2,
+		"bank %d, owed %d, pay lines %d" % [GameState.bank_notes, saved.back_owed(), paid_lines])
+	RescueContractBuilder.complete(run, {"captive": lost, "success": false, "captive_alive": false})
+	TestFixtures.check(res, "rescue: a rescued captive is paid, a dead one is cleared unpaid",
+		GameState.bank_notes == 191 and lost.back_owed() == 0 and lost.owed_items.is_empty()
+			and MercPool.captive_record(lost.merc_uid).is_empty(),
+		"bank %d, owed %d" % [GameState.bank_notes, lost.back_owed()])
+	GameState.bank_notes = bank_kept
+	GameState._day_expenses = spent_kept
+	FinanceLedger.transactions.resize(rows_kept)
+	MercPool.clear()
 
 
 static func _case_choose_mode(res: Dictionary) -> void:
@@ -2304,7 +2347,7 @@ static func _check_cell_shelter(res: Dictionary, state: BattleState, merc: Merce
 		RescueSystem.shelters(state, captive) and not RescueSystem.shelters(state, merc),
 		"captive %s rescuer %s" % [str(RescueSystem.shelters(state, captive)),
 		str(RescueSystem.shelters(state, merc))])
-	var targets: Array[MercenaryData] = state.get_enemies(foe)
+	var targets: Array[Battler] = state.get_enemies(foe)
 	TestFixtures.check(res, "the enemy target list drops the sheltering captive and keeps the party",
 		not targets.has(captive) and targets.has(merc), "%d target(s)" % targets.size())
 	TestFixtures.check(res, "no enemy may swing at the sheltering captive",
@@ -2330,7 +2373,7 @@ static func _check_cell_shelter(res: Dictionary, state: BattleState, merc: Merce
 static func _check_cell_step(res: Dictionary, state: BattleState, captive: MercenaryData,
 	foe: MercenaryData, stand: Vector3i, cell: Vector3i) -> void:
 	state.set_pos3(captive, stand)
-	var outside: Array[MercenaryData] = state.get_enemies(foe)
+	var outside: Array[Battler] = state.get_enemies(foe)
 	TestFixtures.check(res, "a captive that steps out of its cell can be fought",
 		not RescueSystem.shelters(state, captive) and outside.has(captive),
 		"%d target(s)" % outside.size())

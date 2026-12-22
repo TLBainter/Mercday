@@ -193,7 +193,7 @@ static func _view_clocks(res: Dictionary, host: Node) -> void:
 		TestFixtures.check(res, "daylight start writes night 0", days[0].last_written() == 0.0,
 			"written %.4f" % days[0].last_written())
 	if clocks.size() == 1:
-		TestFixtures.check(res, "fire clock idle in daylight", not clocks[0].is_running())
+		TestFixtures.check(res, "fire clock idle in daylight", not MapTestFixtures.anim_busy(view))
 	view.queue_free()
 	await host.get_tree().process_frame
 

@@ -228,7 +228,7 @@ static func _equip_gear(merc: MercenaryData, melee_w: WeaponData, ranged_w: Weap
 
 
 #Puts the suit on and adds protected:<type> for each protection type the merc does not already have.
-static func wear_armor(merc: MercenaryData, armor: ArmorData) -> void:
+static func wear_armor(merc: Battler, armor: ArmorData) -> void:
 	merc.equipped_armor = armor
 	for prot_type: String in armor.protection:
 		var eff: String = "protected:" + prot_type.to_lower()
@@ -237,7 +237,7 @@ static func wear_armor(merc: MercenaryData, armor: ArmorData) -> void:
 
 
 #Fills the chamber from the chosen bundle and keeps the rest in reserve.
-static func _load_starting_ammo(merc: MercenaryData, chosen: AmmoData) -> void:
+static func _load_starting_ammo(merc: Battler, chosen: AmmoData) -> void:
 	var weapon := merc.equipped_weapon
 	if weapon == null or chosen == null:
 		return
@@ -249,7 +249,7 @@ static func _load_starting_ammo(merc: MercenaryData, chosen: AmmoData) -> void:
 
 
 #Trims the rounds carried to a cap over loaded plus reserve; a negative cap draws freely.
-static func cap_carried_ammo(merc: MercenaryData, cap: int) -> void:
+static func cap_carried_ammo(merc: Battler, cap: int) -> void:
 	if merc == null or cap < 0:
 		return
 	merc.ammo_loaded = mini(merc.ammo_loaded, cap)
@@ -264,7 +264,7 @@ static func cap_carried_ammo(merc: MercenaryData, cap: int) -> void:
 
 
 #Draws a random compatible bundle for the weapon in hand.
-static func equip_starting_ammo(merc: MercenaryData) -> void:
+static func equip_starting_ammo(merc: Battler) -> void:
 	var pool: Array = _compatible_ammo(merc.equipped_weapon)
 	if pool.is_empty():
 		return

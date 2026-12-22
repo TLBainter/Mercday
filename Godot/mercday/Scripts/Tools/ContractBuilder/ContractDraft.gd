@@ -1,9 +1,10 @@
 @tool
-class_name ContractDraft extends RefCounted
+class_name ContractDraft extends BuilderDraft
 
 #One Contracts.tsv row while the builder fills it: one field per column, the boost cells keyed by
-#header, plus the Descriptions.tsv lines, a new Checks.tsv row and the page the builder shows.
+#header, plus the Descriptions.tsv lines and a new Checks.tsv row.
 
+const FILE_PATH: String = "user://contract_builder_draft.json"
 const BOOST_HEADERS: Array[String] = ["15% Stat", "10% Stat", "5% Stat", "15% Circumstances",
 	"10% Circumstances", "5% Circumstances", "15% Tool", "10% Tool", "5% Tool", "15% Knowledge",
 	"10% Knowledge", "5% Knowledge", "15% Tradition", "10% Tradition", "5% Tradition", "15% Penalty",
@@ -12,11 +13,6 @@ const LIST_SEP: String = ", "
 const NAME_MAX: int = 24
 #Tags the game fills in a name; the builder cannot know the fill, so a tag counts 0 characters.
 const NAME_TAGS: Array[String] = ["%target%", "%location%", "%requestor%", "%guildname%"]
-const FIRST_CHAR: int = 32
-const LAST_CHAR: int = 126
-const QUOTE_CHAR: int = 34
-const DIGIT_FIRST: int = 48
-const DIGIT_LAST: int = 57
 
 var contract_name: String = ""
 var contract_type: String = ""
@@ -60,9 +56,12 @@ var opposed_checks: Array = []
 #Sheet checks opened for an edit: the Checks.tsv name -> the edited CheckSheet.WIDTH cells; Confirm replaces those rows.
 var edited_checks: Dictionary = {}
 var descriptions: Array[String] = []
-var page: int = 0
 #The Contract Name of the loaded row; "" for a new contract.
 var source_name: String = ""
+
+
+func file_path() -> String:
+	return FILE_PATH
 
 
 func to_dict() -> Dictionary:
@@ -151,10 +150,6 @@ func from_dict(d: Dictionary) -> void:
 	source_name = _text(d, "source_name")
 
 
-func clear() -> void:
-	from_dict({})
-
-
 func is_new() -> bool:
 	return source_name == ""
 
@@ -166,9 +161,9 @@ static func name_length(name: String) -> int:
 
 
 #The Issuer cell as names in cell order, blanks and repeats dropped.
-static func issuer_list(cell: String) -> Array[String]:
+static func issuer_list(cell_value: String) -> Array[String]:
 	var out: Array[String] = []
-	for name: String in TsvReader.split_field(cell):
+	for name: String in TsvReader.split_field(cell_value):
 		if not out.has(name):
 			out.append(name)
 	return out
@@ -186,19 +181,6 @@ static func clean_text(text: String) -> String:
 #An organization name also refuses a comma, the separator of the Issuer cell list.
 static func org_name_valid(text: String) -> bool:
 	return text != "" and clean_text(text) == text and not text.contains(",")
-
-
-#The characters of text that clean_text keeps, or its ASCII digits only.
-static func keep_chars(text: String, digits_only: bool) -> String:
-	var out: String = ""
-	for i: int in range(text.length()):
-		var code: int = text.unicode_at(i)
-		var ok: bool = code >= DIGIT_FIRST and code <= DIGIT_LAST
-		if not digits_only:
-			ok = code >= FIRST_CHAR and code <= LAST_CHAR and code != QUOTE_CHAR
-		if ok:
-			out += text[i]
-	return out
 
 
 #Every field from a header-keyed row as ContractBuilderData.contract_rows() returns it; a missing cell reads "".
@@ -325,43 +307,6 @@ static func _int_text(raw: String) -> int:
 static func _float_text(raw: String) -> float:
 	var text: String = raw.strip_edges()
 	return float(text) if text.is_valid_float() else 0.0
-
-
-static func _text(d: Dictionary, key: String) -> String:
-	var value: Variant = d.get(key, "")
-	if value is String or value is StringName:
-		return String(value)
-	return ""
-
-
-static func _int(d: Dictionary, key: String) -> int:
-	var value: Variant = d.get(key, 0)
-	if value is int or value is float:
-		return int(value)
-	return 0
-
-
-static func _float(d: Dictionary, key: String) -> float:
-	var value: Variant = d.get(key, 0.0)
-	if value is int or value is float:
-		return float(value)
-	return 0.0
-
-
-static func _bool(d: Dictionary, key: String) -> bool:
-	var value: Variant = d.get(key, false)
-	return value if value is bool else false
-
-
-static func _strings(d: Dictionary, key: String) -> Array[String]:
-	var out: Array[String] = []
-	var value: Variant = d.get(key, [])
-	if not (value is Array):
-		return out
-	for item: Variant in (value as Array):
-		if item is String and String(item) != "":
-			out.append(String(item))
-	return out
 
 
 static func _cells(d: Dictionary, key: String, width: int) -> Array[String]:

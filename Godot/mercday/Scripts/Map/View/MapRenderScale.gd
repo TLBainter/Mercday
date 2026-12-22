@@ -4,10 +4,11 @@ class_name MapRenderScale extends RefCounted
 const Settings := preload("res://Scripts/Autoloads/GameSettings.gd")
 
 
-#Render px per band px; MAX follows the window so the map draws at native pixels, never below the band.
+#Render px per band px; a scale s of 0 or less runs 1 + s of the way from 1 to the window scale, so ULTRA draws at native
+#pixels and HIGH halfway there, never below the band.
 static func factor(q: int, win_scale: float) -> float:
 	var s: float = Settings.QUALITY_SCALE[clampi(q, 0, Settings.QUALITY_SCALE.size() - 1)]
-	return maxf(1.0, win_scale) if s <= 0.0 else s
+	return lerpf(1.0, maxf(1.0, win_scale), 1.0 + s) if s <= 0.0 else s
 
 
 static func viewport_size(band: Vector2, f: float) -> Vector2i:

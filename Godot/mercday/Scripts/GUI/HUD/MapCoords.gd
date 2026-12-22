@@ -17,6 +17,7 @@ var _camera: MapCamera = null
 var _dirty: bool = false
 var _inside: bool = false
 var _home: Vector2 = Vector2(-1.0, -1.0)
+var _home_rev: int = -1
 
 
 func _ready() -> void:
@@ -38,8 +39,9 @@ func text() -> String:
 
 
 func update_for(img: Vector2) -> void:
-	if _home.x < 0.0:
+	if _home_rev != GuildHallState.revision():
 		_home = LocationPoint.home().img_px
+		_home_rev = GuildHallState.revision()
 	var ll: Vector2 = MapSpace.map_to_latlon(MapSpace.img_to_map(img))
 	var km: int = roundi(MapConst.km(img.distance_to(_home)))
 	_place.text = place_of(img) + ", "

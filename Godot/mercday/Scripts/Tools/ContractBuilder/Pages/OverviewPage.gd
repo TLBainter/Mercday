@@ -134,7 +134,8 @@ func is_complete() -> bool:
 		and difficulty_picker.low <= difficulty_picker.high)
 
 
-func load_draft(draft: ContractDraft) -> void:
+func load_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	_loading = true
@@ -188,7 +189,8 @@ func load_draft(draft: ContractDraft) -> void:
 
 
 #A pending Load existing pick replaces or clears the draft and refills the page instead of storing the widgets.
-func store_draft(draft: ContractDraft) -> void:
+func store_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	if not _pending_row.is_empty() or _pending_clear:

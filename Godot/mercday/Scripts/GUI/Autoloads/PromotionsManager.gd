@@ -75,6 +75,9 @@ const ODDS_PER_FIT: float = 3.0
 #Why a crew cannot go out: one of its mercs is already away, on a contract or resting.
 const CREW_BUSY_TEXT: String = "A picked merc is not free."
 
+#The generator is rebuilt over the saved draws; the two flags only guard a reset; the seed pin is a test hook.
+const SAVE_SKIP: Array[StringName] = [&"_generator", &"_seeded", &"_resetting", &"fixed_seed"]
+
 var campaigns: Array[CampaignData] = []
 var applicants: Array[ApplicantData] = []
 #Campaign id to name, kept for every campaign that ever ran so an applicant of an ended campaign
@@ -115,6 +118,18 @@ func _on_game_started() -> void:
 	fill_start_pool()
 
 
+#The game_started handler start_sliced stands for.
+func start_sliced_for() -> StringName:
+	return &"_on_game_started"
+
+
+#_on_game_started for a driven loading run: the reset in one slice, then the start pool a card at a time.
+func start_sliced(pace: LoadPace) -> void:
+	reset()
+	await pace.frame()
+	await fill_start_pool(pace)
+
+
 #Drops every campaign, applicant and away row and reseeds the draws.
 func reset() -> void:
 	_seeded = true
@@ -123,6 +138,7 @@ func reset() -> void:
 		_rng.seed = fixed_seed
 	else:
 		_rng.randomize()
+	_generator.pinned = fixed_seed >= 0
 	_last_day = -1
 	_holds.clear_away_rows()
 	last_hired_uid = 0
@@ -134,6 +150,15 @@ func reset() -> void:
 	next_applicant_id = FIRST_APPLICANT_ID
 	next_campaign_id = 1
 	_resetting = false
+	campaigns_changed.emit()
+	applicants_changed.emit()
+
+
+#Restores the saved campaigns, applicants and draws, then points a fresh generator at the restored draw and merc table.
+func load_state(d: Dictionary, ctx: SaveContext) -> void:
+	SaveWalk.restore_fields(self, d, ctx)
+	_generator = ApplicantGenerator.new(_rng, _applicant_mercs, fixed_seed >= 0)
+	_seeded = true
 	campaigns_changed.emit()
 	applicants_changed.emit()
 
@@ -507,6 +532,17 @@ func ad_bill_days(today: int, horizon: int) -> Array[Dictionary]:
 	return out
 
 
+#The first bill of each campaign inside the window, summed.
+func ad_bill_in(today: int, horizon: int) -> int:
+	var seen: Dictionary = {}
+	var total: int = 0
+	for row: Dictionary in ad_bill_days(today, horizon):
+		if not seen.has(row["campaign_id"]):
+			seen[row["campaign_id"]] = true
+			total += int(row["amount"])
+	return total
+
+
 #Opens Hiring on one campaign's arrivals: the View Applicants button of a job ad card.
 func view_applicants(id: int) -> void:
 	_ensure()
@@ -722,9 +758,10 @@ func _restore_holds(on_day: int = -1) -> void:
 	_holds.restore(campaigns, applicants, on_day if on_day >= 0 else maxi(GameState.day(), _last_day))
 
 
-#A place the permit book has never heard of cannot want a permit.
-func _known_place(index: int) -> bool:
-	return LegalManager.location(index) != null
+#The permit location id of a campaign place; -1 for a place the permit book has never heard of,
+#which cannot want a permit.
+func _permit_loc(index: int) -> int:
+	return LegalManager.loc_id_of(CampaignTypeDefs.location_name(index))
 
 
 func _ensure() -> void:
@@ -844,10 +881,12 @@ func _location_verdict(campaign: CampaignData, row: Dictionary) -> Dictionary:
 		if not CampaignTypeDefs.location_allowed(campaign.type_key, index):
 			return _refuse("%s cannot reach %s." % [type_name,
 				CampaignTypeDefs.location_name(index)])
-		if _known_place(index):
-			if not LegalManager.has_permit(index, LegalManager.PERMIT_OPS):
-				return _refuse("No Operations Permit in %s."
-					% CampaignTypeDefs.location_name(index))
+		var loc: int = _permit_loc(index)
+		if loc >= 0:
+			var kind: StringName = LegalManager.operating_kind(loc)
+			if not LegalManager.has_permit(loc, kind):
+				return _refuse("No %s in %s." % [LegalManager.permit_title(loc, kind),
+					CampaignTypeDefs.location_name(index)])
 	if bool(row["one_loc"]) and campaign.locations.size() > 1:
 		return _refuse("%s takes one location." % type_name)
 	return _allow()
@@ -899,23 +938,26 @@ func land_applicant(campaign: CampaignData, hit: Dictionary = {}) -> ApplicantDa
 
 
 #The daily 8:00 hire pass: the job posting rolls, then on a refresh day the pool refresh, then one list signal.
-func hire_round(now: int) -> void:
+#A valid pause is awaited between applicants; without one the pass runs straight through.
+func hire_round(now: int, pause: Callable = Callable()) -> void:
 	if not _seeded:
 		return
-	var changed: bool = _roll_job_postings()
+	var changed: bool = await _roll_job_postings(pause)
 	if HirePool.is_refresh_day(TrynnCalendar.date_of(now)):
-		changed = _refresh_pool() or changed
+		changed = (await _refresh_pool(pause)) or changed
 	if changed:
 		applicants_changed.emit()
 
 
-#The POOL_START applicants a new game opens with.
-func fill_start_pool() -> void:
+#The POOL_START applicants a new game opens with; a driven pace gets a frame between cards once its slice is due.
+func fill_start_pool(pace: LoadPace = null) -> void:
 	_ensure()
 	var standing: Array[Dictionary] = ApplicantGenerator.fit_standing()
 	var draws: int = HirePool.quality_draws(ApplicantGenerator.hire_opinion())
 	for _i: int in HirePool.POOL_START:
 		_post_card(_pool_card(draws, standing))
+		if pace != null and pace.due():
+			await pace.frame()
 	applicants_changed.emit()
 
 
@@ -934,7 +976,7 @@ func job_campaigns() -> Array[Dictionary]:
 	return out
 
 
-func _roll_job_postings() -> bool:
+func _roll_job_postings(pause: Callable) -> bool:
 	var landed: bool = false
 	for row: Dictionary in job_campaigns():
 		if _pool_full():
@@ -945,6 +987,8 @@ func _roll_job_postings() -> bool:
 		for hit: Dictionary in GenPromo.roll(float(row["effect"]), active, _rng):
 			if _pool_full():
 				break
+			if landed and pause.is_valid():
+				await pause.call()
 			land_applicant(campaign, hit)
 			landed = true
 	return landed
@@ -955,7 +999,7 @@ func _pool_full() -> bool:
 
 
 #Drops the pool cards no counter-offer holds, then lands a fresh pool sized by opinion and the open seats.
-func _refresh_pool() -> bool:
+func _refresh_pool(pause: Callable) -> bool:
 	var changed: bool = false
 	for applicant: ApplicantData in applicants.duplicate():
 		if applicant.pool and applicant.status != ApplicantData.STATUS_COUNTERED:
@@ -966,7 +1010,9 @@ func _refresh_pool() -> bool:
 	var count: int = HirePool.pool_size(opinion, HirePool.pool_cap(free_slots(), max_mercs()))
 	var standing: Array[Dictionary] = ApplicantGenerator.fit_standing()
 	var draws: int = HirePool.quality_draws(opinion)
-	for _i: int in count:
+	for i: int in count:
+		if i > 0 and pause.is_valid():
+			await pause.call()
 		_post_card(_pool_card(draws, standing))
 		changed = true
 	return changed

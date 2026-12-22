@@ -1,7 +1,7 @@
 class_name LocationCard extends PanelContainer
 
 #One location of the Permits strip: placeholder art, name and nation, the average difficulty of
-#its contracts, its house rules and the three permissions the guild holds there. The card only
+#its contracts, its house rules, the permits it sells and its standing. The card only
 #reports its Request press; the page owns the dialog.
 
 signal request_pressed(loc_id: int)
@@ -94,7 +94,7 @@ func _build() -> void:
 		return
 	custom_minimum_size = Vector2(float(CARD_WIDTH), 0.0)
 	add_theme_stylebox_override(&"panel", LegalStyle.card_style(GuiColors.BLUE_LO))
-	var body: VBoxContainer = GuiStyle.vbox(9)
+	var body: VBoxContainer = GuiStyle.vbox(6)
 	body.name = "Body"
 	var head_row: HBoxContainer = GuiStyle.hbox(12)
 	head_row.name = "Head"
@@ -116,7 +116,7 @@ func _build() -> void:
 	rules_box.name = "Rules"
 	rules_box.add_child(LegalStyle.head("Rules"))
 	body.add_child(rules_box)
-	permissions_box = GuiStyle.vbox(9)
+	permissions_box = GuiStyle.vbox(4)
 	permissions_box.name = "Permissions"
 	permissions_box.add_child(LegalStyle.head("Your Permissions"))
 	body.add_child(permissions_box)
@@ -187,7 +187,7 @@ func _refresh() -> void:
 	_fill_rules()
 	_fill_permissions()
 	var live: bool = LegalManager.permit_state(location.id,
-		LegalManager.PERMIT_OPS) == LegalManager.STATE_ACTIVE
+		LegalManager.operating_kind(location.id)) == LegalManager.STATE_ACTIVE
 	add_theme_stylebox_override(&"panel",
 		LegalStyle.card_style(GuiColors.GO_LO if live else GuiColors.BLUE_LO))
 
@@ -212,10 +212,9 @@ func _fill_rules() -> void:
 func _fill_permissions() -> void:
 	_clear_after(permissions_box)
 	_states.clear()
-	permissions_box.add_child(_permission_row(LegalManager.PERMIT_OPS,
-		LegalStyle.permit_name(LegalManager.PERMIT_OPS), PermitRow.OPS_DESC))
-	permissions_box.add_child(_permission_row(LegalManager.PERMIT_TELE,
-		LegalStyle.permit_name(LegalManager.PERMIT_TELE), PermitRow.TELE_DESC))
+	for kind: StringName in location.kinds:
+		permissions_box.add_child(_permission_row(kind, LegalStyle.permit_name(kind, location.id),
+			PermitRow.desc_text(location.id, kind)))
 	permissions_box.add_child(_standing_row())
 
 

@@ -90,6 +90,7 @@ hint = ExtResource("5")
 script = ExtResource("4")
 hint = ExtResource("6")
 target = NodePath("../../SpeedRow")
+event_id = &"time"
 
 [node name="HelpTarget" type="Node" parent="CalendarButton"]
 script = ExtResource("4")

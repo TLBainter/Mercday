@@ -44,6 +44,18 @@ const LAYER_NODES: Dictionary = {
 		show_railroads = v
 		_apply_layers()
 
+#Live in the editor and in the game; the scene sets these on instantiation, before any child _ready.
+@export_group("Curvature")
+@export var curvature_on: bool = true:
+	set(v):
+		curvature_on = v
+		_apply_curve()
+#0 flat, 0.5 a bend radius of MapConst.PLANET_RADIUS, 1 twice that bend.
+@export_range(0.0, 1.0, 0.01, "prefer_slider") var curvature: float = 0.5:
+	set(v):
+		curvature = v
+		_apply_curve()
+
 @export_group("Editor Preview")
 #Minutes since midnight, 6:00 AM to 6:00 AM the next day. Drives the night and daylight uniforms in the editor only.
 @export_range(PREVIEW_START_MIN, PREVIEW_START_MIN + 1440, 1, "prefer_slider") var time_of_day: int = 720:
@@ -51,15 +63,24 @@ const LAYER_NODES: Dictionary = {
 		time_of_day = clampi(v, PREVIEW_START_MIN, PREVIEW_START_MIN + 1440)
 		_apply_time()
 
+#Set before the world enters the tree: _ready skips the global sampler bind and finish_bind() does it later.
+var defer_bind: bool = false
+
+
+func _init() -> void:
+	MapCurve.set_amount(curvature_on, curvature)
+
 
 func _ready() -> void:
+	MapCurve.set_amount(curvature_on, curvature)
 	set_process(false)
 	_apply_layers()
 	_apply_time()
 	if not MapData.has_bake():
 		push_warning("MapWorld: no baked terrain at " + MapData.TERRAIN_INDEX)
 		return
-	MapWorldBind.bind_globals()
+	if not defer_bind:
+		MapWorldBind.bind_globals()
 	if Engine.is_editor_hint() and not ProjectSettings.settings_changed.is_connected(_rebind):
 		ProjectSettings.settings_changed.connect(_rebind)
 
@@ -68,12 +89,30 @@ func _rebind() -> void:
 	MapWorldBind.bind_globals()
 
 
+#Binds the global samplers a deferred _ready skipped; does nothing once bound.
+func finish_bind() -> void:
+	if not defer_bind:
+		return
+	defer_bind = false
+	if MapData.has_bake():
+		MapWorldBind.bind_globals()
+
+
 #Layer nodes are shown at their saved state in the file; the toggles are live only.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EDITOR_PRE_SAVE:
 		_show_nodes(true)
 	elif what == NOTIFICATION_EDITOR_POST_SAVE:
 		_apply_layers()
+
+
+func _apply_curve() -> void:
+	MapCurve.set_amount(curvature_on, curvature)
+	if not is_inside_tree():
+		return
+	var cam: MapCamera = get_node_or_null(^"Camera") as MapCamera
+	if cam != null and cam.is_node_ready():
+		cam.curve_changed()
 
 
 func _apply_layers() -> void:

@@ -1,6 +1,6 @@
 class_name WeaponThrowableFacet extends DecisionFacet
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or not merc.weapon_drawn or weapon.is_ranged or weapon.is_virtual:
 		return 0.0

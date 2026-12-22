@@ -135,8 +135,10 @@ static func _set_unseen(flag: bool) -> void:
 
 
 #The value text a projection row is expected to show: income leads with a plus, an expense with
-#a minus, and the notes and total rows print their own sign.
+#a minus, a zero amount carries no sign, and the notes and total rows print their own sign.
 static func _want_text(key: String, amount: int) -> String:
+	if amount == 0:
+		return TransactionData.grouped(0)
 	if key == INCOME_KEY:
 		return "+" + TransactionData.grouped(absi(amount))
 	if EXPENSE_KEYS.has(key):
@@ -711,7 +713,7 @@ static func _case_projection(res: Dictionary, host: Node) -> void:
 			if not proj.row_color(key).is_equal_approx(_want_color(key, amount)):
 				bad_color.append("%d %s" % [h, key])
 			var want_prefix: String = "+" if key == INCOME_KEY else ("-" if EXPENSE_KEYS.has(key) else "")
-			if want_prefix != "" and not proj.row_text(key).begins_with(want_prefix):
+			if amount != 0 and want_prefix != "" and not proj.row_text(key).begins_with(want_prefix):
 				bad_prefix.append("%d %s" % [h, key])
 		var total: int = int(data["total"])
 		if proj.total_text() != TransactionData.grouped(total):
@@ -765,7 +767,7 @@ static func _case_projection(res: Dictionary, host: Node) -> void:
 	_drop(viewer)
 
 
-#A campaign-free guild projects an ads row of 0, which still leads with a minus.
+#A campaign-free guild projects an ads row of 0, which reads a bare 0 while signed rows keep their sign.
 static func _case_projection_zero_expense(res: Dictionary, host: Node) -> void:
 	_fresh()
 	GameState.refund(FUNDS)
@@ -774,13 +776,27 @@ static func _case_projection_zero_expense(res: Dictionary, host: Node) -> void:
 	var viewer: FinanceViewer = _make(host, false, FinanceViewer.Tab.OVERVIEW, STUB_PATH)
 	await host.get_tree().process_frame
 	var proj: FinanceProjection = viewer.overview().projection()
+	proj.set_horizon(FinanceLedger.Horizon.END_OF_YEAR)
 	var data: Dictionary = FinanceLedger.projection(proj.horizon())
 	var rows: Array[Dictionary] = data["rows"]
 	var ads: Dictionary = GuiFinanceDataTests._row_of(rows, "ads")
 	TestFixtures.check(res, "a campaign-free guild projects an ads row of 0",
 		int(ads.get("amount", -1)) == 0, "amount %s" % str(ads.get("amount", "missing")))
-	TestFixtures.check(res, "an expense row of 0 still reads a leading minus",
-		proj.row_text("ads") == "-" + TransactionData.grouped(0), proj.row_text("ads"))
+	TestFixtures.check(res, "an expense row of 0 reads without a sign",
+		proj.row_text("ads") == TransactionData.grouped(0), proj.row_text("ads"))
+	var signed: Array[String] = []
+	var bad_signed: Array[String] = []
+	for row: Dictionary in rows:
+		var key: String = String(row["key"])
+		var want_prefix: String = "+" if key == INCOME_KEY else ("-" if EXPENSE_KEYS.has(key) else "")
+		if want_prefix == "" or int(row["amount"]) == 0:
+			continue
+		signed.append(key)
+		if proj.row_text(key) != want_prefix + TransactionData.grouped(absi(int(row["amount"]))):
+			bad_signed.append("%s %s" % [key, proj.row_text(key)])
+	TestFixtures.check(res, "the non-zero income and expense rows beside it keep their sign",
+		not signed.is_empty() and bad_signed.is_empty(),
+		"signed %s bad %s" % [str(signed), str(bad_signed)])
 	_drop(viewer)
 
 

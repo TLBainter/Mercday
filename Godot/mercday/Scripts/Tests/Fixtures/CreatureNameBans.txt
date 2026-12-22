@@ -1,0 +1,44 @@
+#Creature names a roster row must not use in its Name or Description; whole word, any case.
+#Names coined by a modern game or book
+Gnoll
+Treant
+Ent
+Pit Fiend
+Balor
+Balrog
+Gelatinous Cube
+Otyugh
+Black Pudding
+Death Knight
+Couatl
+Marilith
+Dracolich
+Myconid
+Shambling Mound
+Twig Blight
+Ogre Mage
+Tarrasque
+Erinyes
+Vampire Spawn
+Wendigo
+Ettin
+Swamp Thing
+Beholder
+Mind Flayer
+Displacer Beast
+Owlbear
+Rust Monster
+Stirge
+Grimlock
+Morlock
+Nightgaunt
+#Test strings
+Lich King
+Cave Troll
+#Test fixture sheet names
+Grey Wolf
+Dire Boar
+Grave Walker
+Stone Warden
+#Merc ancestries
+Orc

@@ -1,0 +1,22 @@
+Layer	Source	From	Full At	Over	Class	Nation	File	Volume dB
+rain	rain	0	1	Any			SFX_Rain-Light.ogg	0
+rain	rain	0	1	Any	forest		SFX_Forest-Normal_Rain.ogg	3.1
+rain	rain	0.6	1	Any			SFX_Rain.ogg	-4.3
+wind	wind_push	0	0.8	Any	forest		SFX_Forest-Wind-Day.ogg	0
+wind	wind_push	0	0.8	Any	snow		SFX_Snowy-Plain-Wind.ogg	0
+wind	wind_push	0	0.8	Any	snow		SFX_Snowy-Plain-Wind_2.ogg	0
+wind	wind_push	0.35	0.8	Any			SFX_Windstorm-Light.ogg	0
+wind	wind_push	0.6	0.8	Any			SFX_Windstorm.ogg	0
+wind	wind_push	0.6	0.8	Any			SFX_Windstorm2.ogg	0
+wind	wind_push	0.6	0.8	Any			SFX_Windstorm3.ogg	0
+wind	wind_push	0.35	0.8	Any		Cyfrolaef	SFX_Cyfrolaef-Windstorm.ogg	0
+thunder	flash_rate	0	6	Any			SFX_Thunderstorm-Light.ogg	0
+thunder	flash_rate	3	6	Any			SFX_Thunderstorm.ogg	-10.1
+thunder	far_flash	0	6	Any			SFX_Thunderstorm_No-Rain.ogg	0
+sand_wind	dust	0	1	Any	desert		SFX_Sandstorm.ogg	0
+haze	dust	0.1	1	Any			SFX_Windstorm-Light.ogg	-9
+sea_storm	sea	0	1	Water			SFX_Sea-Storm-Light.ogg	-3.3
+sea_storm	sea	0.6	1	Water			SFX_Sea-Storm.ogg	0
+sea_storm	sea	0.6	1	Water			SFX_Sea-Storm2.ogg	0
+sea_storm	sea	0	1	Any	coast		SFX_Seaside-Storm.ogg	0
+sea_storm	sea	0.6	1	Any	coast		SFX_Seaside-Storm.ogg	0

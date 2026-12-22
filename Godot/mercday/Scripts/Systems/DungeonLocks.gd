@@ -78,45 +78,45 @@ static func bar_door_template() -> ObstacleData:
 
 #Finesse check a merc rolls against the lock difficulty.
 static func pick_def() -> Dictionary:
-	if not _pick_def.is_empty():
-		return _pick_def
-	var know: Array[String] = []
-	for k: Variant in (DataManager.knowledge_categories.get("ESPIONAGE", []) as Array):
-		know.append(String(k))
-	_pick_def = {"stat_keys": ["dexterity"], "circumstances": [ConstCircumstances.FINESSE_DEXTERITY],
-		"knowledges": know, "tools": ["Locksmith's"], "formula": "luck", "flat_threshold_bonus": 0.0}
+	if _pick_def.is_empty():
+		var know: Array[String] = []
+		for k: Variant in (DataManager.knowledge_categories.get("ESPIONAGE", []) as Array):
+			know.append(String(k))
+		_pick_def = {"stat_keys": ["dexterity"], "circumstances": [], "knowledges": know, "tools": ["Locksmith's"],
+			"formula": "luck", "flat_threshold_bonus": 0.0}
+	_pick_def["circumstances"] = RuleRows.pick_lock_circumstances()
 	return _pick_def
 
 
 #Odds this merc beats a lock of that difficulty on one attempt.
-static func pick_chance_at(merc: MercenaryData, difficulty: int) -> float:
+static func pick_chance_at(merc: Battler, difficulty: int) -> float:
 	if merc == null:
 		return 0.0
 	return CheckSystem.expected_success_chance(merc, pick_def(), difficulty)
 
 
-static func pick_chance(merc: MercenaryData, obs: Dictionary) -> float:
+static func pick_chance(merc: Battler, obs: Dictionary) -> float:
 	if obs.is_empty():
 		return 0.0
 	return pick_chance_at(merc, lock_difficulty(obs))
 
 
 #Only the party picks locks; the captors carry keys instead.
-static func can_pick(merc: MercenaryData, state: BattleState) -> bool:
+static func can_pick(merc: Battler, state: BattleState) -> bool:
 	if state == null:
 		return false
 	return int(state._merc_team_index.get(merc, -1)) == 0
 
 
 #Team 1 holds a key to every locked door of its own dungeon.
-static func holds_keys(merc: MercenaryData, state: BattleState) -> bool:
+static func holds_keys(merc: Battler, state: BattleState) -> bool:
 	if state == null or state.battlefield == null or not state.battlefield.is_dungeon:
 		return false
 	return int(state._merc_team_index.get(merc, -1)) == 1
 
 
 #True when this merc has some way through the door: unlocked, picked, or unlocked with a key.
-static func can_open(merc: MercenaryData, obs: Dictionary, state: BattleState) -> bool:
+static func can_open(merc: Battler, obs: Dictionary, state: BattleState) -> bool:
 	if not is_locked(obs):
 		return true
 	if can_pick(merc, state):
@@ -125,7 +125,7 @@ static func can_open(merc: MercenaryData, obs: Dictionary, state: BattleState) -
 
 
 #One pick attempt: opens the door on a pass, jams it further on a fail. The Interact charges the AP.
-static func attempt_pick(merc: MercenaryData, obs: Dictionary, state: BattleState,
+static func attempt_pick(merc: Battler, obs: Dictionary, state: BattleState,
 		lines: Array[String]) -> bool:
 	if merc == null or obs.is_empty() or state == null:
 		return false
@@ -149,7 +149,7 @@ static func attempt_pick(merc: MercenaryData, obs: Dictionary, state: BattleStat
 
 
 #A captor turns its key: the door unlocks and swings open.
-static func key_open(merc: MercenaryData, obs: Dictionary, state: BattleState,
+static func key_open(merc: Battler, obs: Dictionary, state: BattleState,
 		lines: Array[String]) -> bool:
 	if merc == null or obs.is_empty() or state == null:
 		return false

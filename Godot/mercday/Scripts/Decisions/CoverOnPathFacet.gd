@@ -3,7 +3,7 @@ class_name CoverOnPathFacet extends DecisionFacet
 const DETOUR_LIMIT := 1.25
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
 		return 1.0
@@ -15,9 +15,9 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 	var merc_pos := state.get_position(merc)
 	var pace: int = maxi(1, int(PaceBudget.turn_paces(merc, state, 0)["paces"]))
 
-	var nearest_enemy: MercenaryData = null
+	var nearest_enemy: Battler = null
 	var nearest_dist: float = INF
-	for e: MercenaryData in ranged_enemies:
+	for e: Battler in ranged_enemies:
 		var d := float(maxi(1, state.distance_2d(merc, e)))
 		if d < nearest_dist:
 			nearest_dist = d

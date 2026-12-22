@@ -2,7 +2,7 @@ class_name CalledShotOdds
 
 
 #Everything the marked-damage model needs for one merc against one target; shared by every option.
-static func marked_context(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func marked_context(merc: Battler, target: Battler, state: BattleState,
 		enhancements: int = 0) -> Dictionary:
 	var weapon: WeaponData = merc.equipped_weapon
 	var check_def := PerkValuation.attack_check_def(merc, target, weapon, enhancements, 0, state)
@@ -24,14 +24,14 @@ static func marked_context(merc: MercenaryData, target: MercenaryData, state: Ba
 
 
 #For every damage value the swing can roll: the chance it marks HP and the mean HP it marks.
-static func _fill_marked_tables(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _fill_marked_tables(merc: Battler, target: Battler, state: BattleState,
 		dtype: String, max_d: int, ctx: Dictionary) -> void:
 	var land_by_d: Array[float] = ctx["land_by_d"]
 	var dmg_by_d: Array[float] = ctx["dmg_by_d"]
 	var modifier := DefenseSystem.damage_modifier_for(target, dtype)
 	var free_def := state != null and state.battlefield != null \
 		and state.is_covered_from(target, merc, ConstStates.COVERED_PARTIAL)
-	var ep_cost := CombatApplicator.state_ep_cost(target, 1, "defend")
+	var ep_cost := CombatApplicator.state_ep_cost(target, RuleRows.defense_ep_cost(), "defend")
 	var can_pay := ep_cost >= 0 and ExcessPool.available_ep(target) >= ep_cost
 	var flaws := WeaponArmorPerkLibrary.defense_flaws_against(merc, target)
 	var type_data: Dictionary = ConstDamageTypes.get_type(dtype)
@@ -73,7 +73,7 @@ static func _fill_marked_tables(merc: MercenaryData, target: MercenaryData, stat
 
 #Reduction spread split by the roll that wins: P(Defend wins removing r) under "defend", P(Dodge wins
 #removing r) under "dodge". A tie goes to Defend as in DefenseSystem.resolve, so the two parts sum to one.
-static func _reduction_distribution(target: MercenaryData, dtype: String, flaws: int,
+static func _reduction_distribution(target: Battler, dtype: String, flaws: int,
 		flags: Dictionary = {}) -> Dictionary:
 	var type_data: Dictionary = flags if not flags.is_empty() else ConstDamageTypes.get_type(dtype)
 	var defend: Array[float] = [1.0]
@@ -135,7 +135,7 @@ static func expected_marked(ctx: Dictionary, v: int) -> Dictionary:
 
 
 #What the plain swing is expected to mark, on the same model the options are scored with.
-static func plain_score(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func plain_score(merc: Battler, target: Battler, state: BattleState,
 		enhancements: int = 0, ctx: Dictionary = {}) -> float:
 	if merc == null or target == null:
 		return 0.0
@@ -145,7 +145,7 @@ static func plain_score(merc: MercenaryData, target: MercenaryData, state: Battl
 
 
 #What this option is worth against this target: the HP it still marks plus the effect when it lands.
-static func option_score(merc: MercenaryData, target: MercenaryData, key: String, state: BattleState,
+static func option_score(merc: Battler, target: Battler, key: String, state: BattleState,
 		enhancements: int = 0, ctx: Dictionary = {}) -> float:
 	if merc == null or target == null or not CalledShotSystem.OPTIONS.has(key):
 		return 0.0
@@ -155,13 +155,15 @@ static func option_score(merc: MercenaryData, target: MercenaryData, key: String
 	return float(marked["damage"]) + float(marked["land"]) * effect_value(merc, target, key, state)
 
 
-static func effect_value(merc: MercenaryData, target: MercenaryData, key: String, state: BattleState) -> float:
+static func effect_value(merc: Battler, target: Battler, key: String, state: BattleState) -> float:
 	var opt: Dictionary = CalledShotSystem.OPTIONS.get(key, {})
 	if opt.is_empty():
 		return 0.0
 	var state_name := str(opt.get("state", ""))
 	if state_name != "":
-		return PerkValuation.state_value(state_name, target, merc, state)
+		if target == null or not CalledShotSystem.state_open(merc, target, state_name, str(opt.get("label", "")), state):
+			return 0.0
+		return PerkValuation.state_value(state_name, target, merc, state) * take_chance(merc, target, key)
 	if bool(opt.get("drop", false)):
 		return CalledShotSystem.DROP_VALUE * clampf(PerkValuation.threat_of(target, merc, state) / 3.0, 0.5, 2.0)
 	if bool(opt.get("crit", false)):
@@ -171,8 +173,21 @@ static func effect_value(merc: MercenaryData, target: MercenaryData, key: String
 	return 0.0
 
 
+#Chance a landed option's effect takes hold: a Shocked must get past the target's Resist, everything else always takes.
+static func take_chance(merc: Battler, target: Battler, key: String) -> float:
+	var opt: Dictionary = CalledShotSystem.OPTIONS.get(key, {})
+	if str(opt.get("state", "")) != CalledShotSystem.SHOCKED:
+		return 1.0
+	return 1.0 - CalledShotSystem.shock_resist_chance(merc, target)
+
+
+#Chance the option lands and its effect takes hold.
+static func land_chance(merc: Battler, target: Battler, key: String, ctx: Dictionary) -> float:
+	return float(expected_marked(ctx, CalledShotSystem.value(key))["land"]) * take_chance(merc, target, key)
+
+
 #The best option worth taking against this target, or "" for a plain attack.
-static func choose(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func choose(merc: Battler, target: Battler, state: BattleState,
 		enhancements: int = 0) -> String:
 	if merc == null or target == null:
 		return ""
@@ -196,14 +211,14 @@ static func choose(merc: MercenaryData, target: MercenaryData, state: BattleStat
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("CALLED SHOT: %s picks %s (%d) vs %s score=%.2f plain=%.2f land=%.2f" % [
 			merc.merc_name, CalledShotSystem.label(best), CalledShotSystem.value(best), target.merc_name, best_score, plain,
-			float(expected_marked(ctx, CalledShotSystem.value(best))["land"])])
+			land_chance(merc, target, best, ctx)])
 	if best_score > plain:
 		return best
 	return ""
 
 
 #Forced usage: the named option when valid, else every valid option in turn.
-static func _forced(merc: MercenaryData, target: MercenaryData, state: BattleState) -> String:
+static func _forced(merc: Battler, target: Battler, state: BattleState) -> String:
 	if CalledShotSystem.force_option != "":
 		return CalledShotSystem.force_option if CalledShotSystem.is_valid(merc, target, CalledShotSystem.force_option, state) else ""
 	var valid: Array[String] = []
@@ -216,13 +231,13 @@ static func _forced(merc: MercenaryData, target: MercenaryData, state: BattleSta
 
 
 #Turns a plain Attack decision into a called shot when one is worth the AP.
-static func upgrade(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func upgrade(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int = 0) -> Dictionary:
 	if merc == null or state == null or decision.is_empty():
 		return decision
 	if str(decision.get("type", "")) != "attack" or str(decision.get("action_name", "")) != "Attack":
 		return decision
-	var target: MercenaryData = decision.get("target") as MercenaryData
+	var target: Battler = decision.get("target") as Battler
 	if target == null:
 		return decision
 	var reduction := int(merc.active_states.get("attack_ap_reduction", 0))
@@ -237,7 +252,7 @@ static func upgrade(merc: MercenaryData, decision: Dictionary, state: BattleStat
 	return out
 
 
-static func perk_value(merc: MercenaryData, target: MercenaryData, info: Dictionary,
+static func perk_value(merc: Battler, target: Battler, info: Dictionary,
 		state: BattleState) -> float:
 	if merc == null or target == null:
 		return 0.0

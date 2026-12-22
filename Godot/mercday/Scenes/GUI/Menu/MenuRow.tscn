@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/MenuRow.gd" id="1"]
+
+[node name="MenuRow" type="Button"]
+custom_minimum_size = Vector2(0, 58)
+focus_mode = 2
+script = ExtResource("1")
+hover_fill = Color(0.94902, 0.54902, 0.156863, 1)
+min_size = Vector2(0, 58)

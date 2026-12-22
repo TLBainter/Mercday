@@ -1,6 +1,12 @@
 class_name MapDayNight extends Node
+#Night, daylight and late night uniforms from the campaign minute. A clock tick of INTERP_MAX_MIN minutes or fewer
+#walks the curves from the shown minute to the new one over TICK_S, so each frame shows a fractional minute; a longer
+#jump, or a tick while that ease runs, eases the night and daylight values over NIGHT_EASE_SEC instead.
+#_process runs only while either moves.
 
 const NIGHT_EASE_SEC: float = 0.8
+const TICK_S: float = 1.0
+const INTERP_MAX_MIN: float = 180.0
 const EASE_DONE: float = 0.001
 const FIRE_TOKEN: StringName = &"fire"
 
@@ -16,6 +22,11 @@ var _day_shown: Vector3 = Vector3.ONE
 var _day_vel: Vector3 = Vector3.ZERO
 var _day_written: Vector3 = -Vector3.ONE
 var _held: bool = false
+var _has_minute: bool = false
+var _easing: bool = false
+var _from_min: float = 0.0
+var _to_min: float = 0.0
+var _tick_t: float = 1.0
 
 
 func _init() -> void:
@@ -26,21 +37,41 @@ func _ready() -> void:
 	set_process(false)
 
 
-static func night_at(minute_of_day: int) -> float:
-	var m: int = posmod(minute_of_day, 1440)
-	var dusk: int = MapConst.NIGHT_START_MIN - MapConst.NIGHT_RAMP_MIN
+#Minute of day, fraction kept, of a fractional campaign minute.
+static func of_day(minute: float) -> float:
+	var whole: float = floorf(minute)
+	return float(TrynnCalendar.minute_of_day(int(whole))) + (minute - whole)
+
+
+#1 at night, 0 by day; the dusk and dawn ramps follow a smoothstep over NIGHT_RAMP_MIN and pass 0.5 at their middle.
+static func night_at(minute_of_day: float) -> float:
+	var m: float = fposmod(minute_of_day, 1440.0)
+	var dusk: float = float(MapConst.NIGHT_START_MIN - MapConst.NIGHT_RAMP_MIN)
 	var ramp: float = float(MapConst.NIGHT_RAMP_MIN)
 	if m >= MapConst.NIGHT_START_MIN or m < MapConst.NIGHT_END_MIN:
 		return 1.0
 	if m >= dusk and m < MapConst.NIGHT_START_MIN:
-		return float(m - dusk) / ramp
+		return smoothstep(0.0, 1.0, (m - dusk) / ramp)
 	if m >= MapConst.NIGHT_END_MIN and m < MapConst.NIGHT_END_MIN + MapConst.NIGHT_RAMP_MIN:
-		return 1.0 - float(m - MapConst.NIGHT_END_MIN) / ramp
+		return 1.0 - smoothstep(0.0, 1.0, (m - MapConst.NIGHT_END_MIN) / ramp)
 	return 0.0
 
 
-static func daylight_at(minute_of_day: int) -> Vector3:
-	var m: float = float(posmod(minute_of_day, 1440))
+#Share of window light gone out: rises from LATE_RISE_MIN to LATE_FULL_MIN, holds, falls back by LATE_END_MIN.
+#Key minutes past 1440 fall after midnight.
+static func night_late_at(minute_of_day: float) -> float:
+	var m: float = fposmod(minute_of_day, 1440.0)
+	if m < MapConst.LATE_RISE_MIN:
+		m += 1440.0
+	if m <= MapConst.LATE_FULL_MIN:
+		return clampf((m - MapConst.LATE_RISE_MIN) / float(MapConst.LATE_FULL_MIN - MapConst.LATE_RISE_MIN), 0.0, 1.0)
+	if m <= MapConst.LATE_HOLD_MIN:
+		return 1.0
+	return clampf((MapConst.LATE_END_MIN - m) / float(MapConst.LATE_END_MIN - MapConst.LATE_HOLD_MIN), 0.0, 1.0)
+
+
+static func daylight_at(minute_of_day: float) -> Vector3:
+	var m: float = fposmod(minute_of_day, 1440.0)
 	var keys: Array[Vector4] = MapConst.DAYLIGHT_KEYS
 	for i: int in range(1, keys.size()):
 		if m <= keys[i].x:
@@ -79,14 +110,40 @@ func unbind_clock() -> void:
 
 
 func refresh(minute: int, snap: bool = false) -> void:
-	var minute_of_day: int = TrynnCalendar.minute_of_day(minute)
-	_target = night_at(minute_of_day)
-	_day_target = daylight_at(minute_of_day)
+	var to: float = float(minute)
+	var cur: float = shown_minute()
+	var od: float = of_day(to)
+	_target = night_at(od)
+	_day_target = daylight_at(od)
+	var walk: bool = not snap and _has_minute and not _easing and absf(to - cur) <= INTERP_MAX_MIN
+	_has_minute = true
+	if walk:
+		_from_min = cur
+		_to_min = to
+		_vel = 0.0
+		_day_vel = Vector3.ZERO
+		var moves: bool = not _curves_equal(of_day(cur), od) or not _curves_equal(of_day((cur + to) * 0.5), od)
+		_tick_t = 0.0 if moves else 1.0
+		set_process(moves)
+		if not moves:
+			_eval(to)
+		_commit()
+		return
+	_from_min = to
+	_to_min = to
+	_tick_t = 1.0
+	_write_late(od)
 	if snap or _is_settled():
 		_snap()
 	else:
+		_easing = true
 		set_process(true)
 	_commit()
+
+
+#The campaign minute the curves show, fractional while a tick walks.
+func shown_minute() -> float:
+	return lerpf(_from_min, _to_min, _tick_t)
 
 
 func target() -> float:
@@ -106,6 +163,14 @@ func last_written() -> float:
 
 
 func _process(delta: float) -> void:
+	if not _easing:
+		_tick_t = minf(1.0, _tick_t + delta / TICK_S)
+		_eval(shown_minute())
+		var arrived: bool = _tick_t >= 1.0
+		if arrived:
+			set_process(false)
+		_commit(arrived)
+		return
 	var v: Vector2 = MapEase.smooth_damp(_shown, _target, _vel, NIGHT_EASE_SEC, delta)
 	_shown = v.x
 	_vel = v.y
@@ -123,7 +188,23 @@ func _is_settled() -> bool:
 	return absf(_shown - _target) <= EASE_DONE and _day_shown.distance_to(_day_target) <= EASE_DONE
 
 
+func _eval(minute: float) -> void:
+	var od: float = of_day(minute)
+	_shown = night_at(od)
+	_day_shown = daylight_at(od)
+	_write_late(od)
+
+
+func _write_late(minute_of_day: float) -> void:
+	MapUniforms.set_night_late(snappedf(night_late_at(minute_of_day), MapConst.LATE_DIRTY_STEP))
+
+
+static func _curves_equal(a: float, b: float) -> bool:
+	return night_at(a) == night_at(b) and daylight_at(a) == daylight_at(b) 		and snappedf(night_late_at(a), MapConst.LATE_DIRTY_STEP) == snappedf(night_late_at(b), MapConst.LATE_DIRTY_STEP)
+
+
 func _snap() -> void:
+	_easing = false
 	_shown = _target
 	_vel = 0.0
 	_day_shown = _day_target
@@ -133,7 +214,7 @@ func _snap() -> void:
 
 func _commit(final: bool = false) -> void:
 	var edge: bool = _shown != _written and (_shown == 0.0 or _shown == 1.0)
-	if _written < 0.0 or absf(_shown - _written) >= MapConst.NIGHT_DIRTY_STEP or edge:
+	if _written < 0.0 or absf(_shown - _written) >= MapConst.NIGHT_DIRTY_STEP or edge or (final and _shown != _written):
 		MapUniforms.set_night(_shown)
 		_written = _shown
 	var diff: Vector3 = (_day_shown - _day_written).abs()
@@ -158,4 +239,6 @@ func _set_held(want: bool) -> void:
 
 
 func _on_ticked(_from_minute: int, to_minute: int) -> void:
+	MapTickTiming.enter(MapTickTiming.MAP_CLOCK)
 	refresh(to_minute)
+	MapTickTiming.leave(MapTickTiming.MAP_CLOCK)

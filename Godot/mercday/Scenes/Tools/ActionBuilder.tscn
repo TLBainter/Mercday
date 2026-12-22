@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://bqxr6sstfy2yv" path="res://Scenes/Tools/Shared/ToolModalDialog.tscn" id="1"]
+[ext_resource type="Script" path="res://Scripts/Tools/ActionBuilder/ActionBuilder.gd" id="2"]
+
+[node name="ActionBuilder" instance=ExtResource("1")]
+script = ExtResource("2")
+kicker = "Action Builder"
+title = "Action"
+box_width = 1200.0
+backdrop_closes = false
+cancel_text = "Cancel"
+confirm_text = "Save action"
+show_close = true
+free_on_close = false

@@ -1,11 +1,11 @@
 class_name SpecialActionSystem
 
 
-static func execute(action: Dictionary, merc: MercenaryData, state: BattleState, ctx: Dictionary) -> Array[String]:
+static func execute(action: Dictionary, merc: Battler, state: BattleState, ctx: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var action_name: String = action.get("action_name", "")
 	var enhancements: int = ctx.get("enhancements", 0)
-	var target: MercenaryData = action.get("target")
+	var target: Battler = action.get("target")
 	var target_obs: Dictionary = action.get("target_obs", {})
 	match action_name:
 		"get_up":
@@ -13,7 +13,7 @@ static func execute(action: Dictionary, merc: MercenaryData, state: BattleState,
 			StateInfliction.remove_noted(merc, ConstStates.DEPOSED, state, "action")
 			lines.append("  %s gets up!" % BattleState.colored_name(merc, state))
 		"end_burning":
-			_pay(state, merc, "Interact")
+			_pay(state, merc, "end_burning", "Interact")
 			lines.append("  %s tries to put out the flames!" % BattleState.colored_name(merc, state))
 			lines.append_array(StateInfliction.attempt_interact(merc, ConstStates.BURNING, state))
 		"aid_ally":
@@ -21,46 +21,74 @@ static func execute(action: Dictionary, merc: MercenaryData, state: BattleState,
 			if target != null and not target.is_dead and aid_state != "" \
 					and ConstStates.has_state(target, aid_state) \
 					and state.distance_to(merc, target) <= 1:
-				_pay(state, merc, "Interact")
+				_pay(state, merc, "aid_ally", "Interact")
 				lines.append_array(StateInfliction.attempt_interact(target, aid_state, state, merc))
 				if aid_state == ConstStates.TERRIFIED and target.flee_intent \
 						and not ConstStates.has_state(target, ConstStates.TERRIFIED):
 					lines.append_array(FleeSystem.stop(target))
-				RelationshipSystem.record_aid(merc, target)
+				if merc.campaign_uid() > 0 and target.campaign_uid() > 0:
+					RelationshipSystem.record_aid(merc as MercenaryData, target as MercenaryData)
 		"seek_cover":
-			_do_seek_cover(merc, state, lines)
+			_do_seek_cover(merc, state, enhancements, lines)
 		"break_free":
 			_pay(state, merc, "break_free")
 			_do_break_free(merc, state, enhancements, lines)
 		"grapple":
 			return do_grapple(merc, target, state)
+		"swallow":
+			var prey: Battler = target if SwallowSystem.in_reach(merc, target, state) \
+				else SwallowSystem.target_in_reach(merc, state)
+			if prey != null:
+				_pay(state, merc, SwallowSystem.ENGINE_NAME)
+				SwallowSystem.swallow(merc, prey, state, lines)
 		"aim":
-			_pay(state, merc, "Aim")
+			_pay(state, merc, "aim", "Aim")
 			merc.aim_active = true
 			lines.append("  %s aims." % BattleState.colored_name(merc, state))
 		"Interact":
 			_do_interact(merc, state, lines)
 		"shove":
-			_pay(state, merc, "shove", 3)
+			_pay(state, merc, "shove")
 			if target != null:
 				lines.append_array(ShoveResolver.shove(merc, target, state, enhancements))
 			elif not target_obs.is_empty():
 				ShoveResolver.shove_obstacle(merc, target_obs, state, lines)
 		"attack_obstacle":
-			_pay(state, merc, "attack_obstacle", AutoBattle.ATTACK_BASE_AP)
+			_pay(state, merc, "attack_obstacle")
 			lines.append_array(_do_attack_obstacle(merc, state, enhancements))
 		"withdraw":
 			_do_withdraw(merc, target, state, enhancements, lines)
 	return lines
 
 
-#Charges the escalating cost of the action and records the use.
-static func _pay(state: BattleState, merc: MercenaryData, action: String, default_ap: int = 2) -> void:
-	state.spend_ap(merc, state.get_cost(merc, action, default_ap))
-	state.record_action(merc, action)
+#Charges the escalating cost of the arm's row under cost_key (blank: the engine name) and records the use.
+static func _pay(state: BattleState, merc: Battler, engine_name: String, cost_key: String = "") -> void:
+	var key := engine_name if cost_key == "" else cost_key
+	state.spend_ap(merc, state.get_cost(merc, key, row_ap(merc, engine_name)))
+	state.record_action(merc, key)
 
 
-static func _do_withdraw(merc: MercenaryData, target: MercenaryData, state: BattleState, enhancements: int,
+#Base AP of the special row with this engine name in the battler's set, else in the default set; 0 when neither has it.
+static func row_ap(merc: Battler, engine_name: String) -> int:
+	var row := _special_row(merc.action_set, engine_name)
+	if row == null:
+		row = _special_row(ActionSheet.default_set(), engine_name)
+	if row == null:
+		push_warning("SpecialActionSystem: no special row named %s" % engine_name)
+		return 0
+	return row.base_ap()
+
+
+static func _special_row(action_set: MercActionSet, engine_name: String) -> ActionData:
+	if action_set == null:
+		return null
+	for action: ActionData in action_set.actions:
+		if action.action_name == engine_name and action.execution_type == "special":
+			return action
+	return null
+
+
+static func _do_withdraw(merc: Battler, target: Battler, state: BattleState, enhancements: int,
 		lines: Array[String]) -> void:
 	_pay(state, merc, "withdraw")
 	merc.advantage_immune = true
@@ -87,14 +115,14 @@ static func _do_withdraw(merc: MercenaryData, target: MercenaryData, state: Batt
 		state.set_pace_pool(merc, saved)
 
 
-static func _do_seek_cover(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func _do_seek_cover(merc: Battler, state: BattleState, enhancements: int, lines: Array[String]) -> void:
 	if state.battlefield == null:
 		return
 	var enemies := state.get_enemies(merc)
 	var ranged := CoverSearch.ranged_enemies(enemies)
 	var merc_size: int = merc.unit_size()
 	var pace: int = maxi(1, int(merc.stats.get("pace", 1)))
-	var seek_cost := state.get_cost(merc, "seek_cover", 2)
+	var seek_cost := state.get_cost(merc, "seek_cover", row_ap(merc, "seek_cover"))
 	var dest := CoverSearch.find_cover_cell(merc, enemies, state)
 	if dest == PathTargeter.NO_CELL:
 		var cur := CoverSearch.cover_score(state.pos3(merc), merc_size, ranged, state)
@@ -109,6 +137,8 @@ static func _do_seek_cover(merc: MercenaryData, state: BattleState, lines: Array
 		return
 	state.spend_ap(merc, move_cost)
 	state.record_action(merc, "Move Close")
+	var from: Vector3i = state.pos3(merc)
+	var from_height: int = state.get_height(merc)
 	state.set_pos3(merc, dest)
 	merc.aim_active = false
 	state.spend_ap(merc, seek_cost)
@@ -116,9 +146,10 @@ static func _do_seek_cover(merc: MercenaryData, state: BattleState, lines: Array
 	var sc_final := CoverSearch.cover_score(dest, merc_size, ranged, state)
 	lines.append("  %s moves to cover at (%d,%d) F%d: full from %d, partial from %d." % [
 		BattleState.colored_name(merc, state), dest.x, dest.y, dest.z, int(sc_final["full"]), int(sc_final["partial"])])
+	lines.append_array(ReactionHooks.enemy_enters_reach(merc, from, from_height, state, enhancements))
 
 
-static func _do_interact(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func _do_interact(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	if state.battlefield == null:
 		return
 	var cell := InteractTargetFacet.find_target(merc, state)
@@ -130,7 +161,7 @@ static func _do_interact(merc: MercenaryData, state: BattleState, lines: Array[S
 	InteractionSystem.perform(merc, obs, cell, state, lines)
 
 
-static func _do_attack_obstacle(merc: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func _do_attack_obstacle(merc: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var target_obs := ObstacleAttack.pick_obstacle(merc, state)
 	if target_obs.is_empty():
 		return [] as Array[String]
@@ -156,9 +187,9 @@ static func break_free_resist(state_name: String) -> Dictionary:
 
 
 #The source that contests the roll: alive, still on the field and holding the state; null when nobody does.
-static func break_free_opponent(target: MercenaryData, state_name: String,
-		state: BattleState) -> MercenaryData:
-	var source: MercenaryData = ConstStates.get_source(target, state_name)
+static func break_free_opponent(target: Battler, state_name: String,
+		state: BattleState) -> Battler:
+	var source: Battler = ConstStates.get_source(target, state_name)
 	if source == null or source.is_dead:
 		return null
 	if state != null and (not BattleState._is_alive(source) or source.off_field):
@@ -166,7 +197,7 @@ static func break_free_opponent(target: MercenaryData, state_name: String,
 	return source
 
 
-static func _do_break_free(merc: MercenaryData, state: BattleState, enhancements: int, lines: Array[String]) -> void:
+static func _do_break_free(merc: Battler, state: BattleState, enhancements: int, lines: Array[String]) -> void:
 	var state_name := ""
 	if ConstStates.has_state(merc, ConstStates.SUFFOCATING):
 		state_name = ConstStates.SUFFOCATING
@@ -185,7 +216,8 @@ static func _do_break_free(merc: MercenaryData, state: BattleState, enhancements
 		#Flail Grappled: the grappler's drawn flail steadies the hold.
 		if WeaponArmorPerkLibrary.has_weapon_passive(source, "weapon_passive:grapple_check:+1_enhanced"):
 			holder_def["enhancements"] = 1
-		var duel := CheckSystem.opposed_check(merc, source, check_def, holder_def)
+		var duel := CheckSystem.opposed_check(merc, source, MonsterKnowledge.with_bonus(check_def, merc, source),
+			MonsterKnowledge.with_bonus(holder_def, source, merc))
 		freed = bool(duel["a_wins"])
 		var mine: Dictionary = duel["a"]
 		var theirs: Dictionary = duel["b"]
@@ -214,7 +246,7 @@ static func _do_break_free(merc: MercenaryData, state: BattleState, enhancements
 		lines.append("  %s breaks free!" % BattleState.colored_name(merc, state))
 	else:
 		lines.append("  %s fails to break free!" % BattleState.colored_name(merc, state))
-		var grappler: MercenaryData = ConstStates.get_source(merc, ConstStates.GRAPPLED)
+		var grappler: Battler = ConstStates.get_source(merc, ConstStates.GRAPPLED)
 		if grappler != null and ActionDispatcher.is_whip_grappler(grappler, merc, state):
 			lines.append_array(CombatApplicator.deal_direct(grappler, merc, 1,
 				AttackSystem.damage_type_of(grappler.equipped_weapon), state, "Whip Choke"))
@@ -224,14 +256,24 @@ static func _do_break_free(merc: MercenaryData, state: BattleState, enhancements
 					merc.merc_name, grappler.merc_name])
 
 
+#Most Size a held creature may stand above its holder for a creature hold rider.
+const GRAPPLE_SIZE_REACH: int = 4
+
+
+#True when the target is small enough for the holder to leave it Grappled.
+static func grapple_size_ok(holder: Battler, target: Battler) -> bool:
+	return int(target.stats.get("size", 1)) <= int(holder.stats.get("size", 1)) + GRAPPLE_SIZE_REACH
+
+
 #Grapple check: a vigor luck roll that puts an adjacent target into Grappled.
-static func do_grapple(merc: MercenaryData, target: MercenaryData, state: BattleState) -> Array[String]:
+static func do_grapple(merc: Battler, target: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null or state == null:
 		return lines
 	if state.distance_to(merc, target) > 1:
 		return lines
-	var result := CheckSystem.make_check(merc, grapple_def())
+	lines.append_array(MonsterHunt.on_attacked(merc, target, state))
+	var result := CheckSystem.make_check(merc, MonsterKnowledge.with_bonus(grapple_def(), merc, target))
 	var holds: bool = int(result["successes"]) > 0 or bool(result.get("critical", false))
 	lines.append("  GRAPPLE: %s vs %s -> %s" % [merc.merc_name, target.merc_name,
 		"holds" if holds else "fails"])
@@ -241,7 +283,7 @@ static func do_grapple(merc: MercenaryData, target: MercenaryData, state: Battle
 
 
 #Special arm of the turn slot loop; a special that spends nothing ends the turn.
-static func run_special_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_special_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var _spec_ctx := {"enhancements": enhancements}

@@ -15,6 +15,8 @@ static func run(host: Node) -> bool:
 	await _case_settle_record(res, host)
 	await _case_settle_bonus(res, host)
 	await _case_settle_owed(res, host)
+	await _case_owed_chip(res, host)
+	await _case_bail_return(res, host)
 	SubscriptionManager.max_out()
 	NotificationCenter.reset()
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
@@ -36,6 +38,12 @@ const SETTLE_BONUS: int = 123
 const SETTLE_SHARE: int = 61
 #The settle case sends the first merc, has the second depart and the third defect.
 const SETTLE_ROSTER: int = 3
+const BAIL_BACKPAY: int = 14
+const BAIL_FEE: int = 40
+const BAIL_BANK: int = 1000
+const CHIP_SALARY: int = 7
+const CHIP_BANK: int = 500
+const SALARY_CHIP: String = "res://Scenes/GUI/Mercs/SalaryModule.tscn"
 
 
 static func _open_entry() -> BoardEntry:
@@ -593,6 +601,13 @@ static func _case_settle_owed(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a second departure adds a second owed share",
 		gone.bonus_owed == owed_before + 2 * SETTLE_SHARE,
 		"owes %d from %d" % [gone.bonus_owed, owed_before])
+	var sources: Array[String] = []
+	for item: Dictionary in gone.owed_items:
+		if String(item.get("kind", "")) == ReturnPay.KIND_BONUS:
+			sources.append(String(item.get("source", "")))
+	TestFixtures.check(res, "each owed share is listed with the contract it came from",
+		sources.size() == 2 and sources[0] == GameState.entry_name(won) and sources[1] == GameState.entry_name(again),
+		"sources %s" % str(sources))
 	var lost: BoardEntry = _forced_done(BoardEntry.STATUS_FAILED)
 	if lost == null:
 		TestFixtures.check(res, "the board opened a third posting with a departed merc", false, "no open posting")
@@ -609,6 +624,81 @@ static func _case_settle_owed(res: Dictionary, host: Node) -> void:
 		"owes %d, bank %d from %d" % [gone.bonus_owed, GameState.bank_notes, bank_lost])
 	_settle_defector(res)
 	BenefitsManager.reset()
+
+
+#The wage chip reads the owed total while anything is owed and hides it at zero.
+static func _case_owed_chip(res: Dictionary, host: Node) -> void:
+	var chip: SalaryModule = (load(SALARY_CHIP) as PackedScene).instantiate() as SalaryModule
+	host.add_child(chip)
+	await host.get_tree().process_frame
+	var merc: MercenaryData = MercenaryData.new()
+	merc.backpay = BAIL_BACKPAY
+	merc.bonus_owed = SETTLE_SHARE
+	chip.set_salary(CHIP_SALARY, CHIP_BANK, merc.back_owed())
+	var owed: Label = chip.owed_label
+	TestFixtures.check(res, "wage chip shows the owed total it is given",
+		owed != null and owed.visible and owed.text == SalaryModule.OWED_TEXT % (BAIL_BACKPAY + SETTLE_SHARE),
+		"label %s" % ("none" if owed == null else "%s visible %s" % [owed.text, str(owed.visible)]))
+	merc.backpay = 0
+	merc.bonus_owed = 0
+	chip.set_salary(CHIP_SALARY, CHIP_BANK, merc.back_owed())
+	TestFixtures.check(res, "wage chip hides the owed total once nothing is owed",
+		owed != null and not owed.visible, "visible %s" % ("none" if owed == null else str(owed.visible)))
+	chip.queue_free()
+	await host.get_tree().process_frame
+
+
+#Bail hands a held merc back once: the backpay leaves the bank on one payroll row, both owed amounts
+#clear, one line per owed item reaches return_paid, and a second release pays nothing.
+static func _case_bail_return(res: Dictionary, host: Node) -> void:
+	GuiNoticeTests._fresh()
+	LegalManager.reset()
+	TestFixtures.add_mercs(1 - GameState.mercs.size())
+	await host.get_tree().process_frame
+	if GameState.mercs.is_empty():
+		TestFixtures.check(res, "the roster holds a merc to jail", false, "no merc")
+		return
+	var held: MercenaryData = GameState.mercs[0]
+	ReturnPay.clear(held)
+	ReturnPay.owe(held, "the March wage", ReturnPay.KIND_BACKPAY, BAIL_BACKPAY)
+	ReturnPay.owe(held, "Mill Raid", ReturnPay.KIND_BONUS, SETTLE_SHARE)
+	var c: CaptureData = LegalManager.add_capture(held.merc_uid, 0, "Brawling", -1, 30, BAIL_FEE)
+	var heard: Array[String] = []
+	var hear: Callable = func(_uid: int, _name: String, lines: Array[String]) -> void: heard.append_array(lines)
+	LegalManager.return_paid.connect(hear)
+	GameState.bank_notes = maxi(GameState.bank_notes, BAIL_BANK)
+	var bank: int = GameState.bank_notes
+	var due: int = LegalManager.bail_due(c)
+	var ledger: int = FinanceLedger.transactions.size()
+	var freed: bool = LegalManager.pay_bail(c.id)
+	var payroll: Array[int] = []
+	for row: TransactionData in _ledger_since(ledger):
+		if row.reason == GameState.REASON_PAYROLL:
+			payroll.append(row.amount)
+	TestFixtures.check(res, "bail pays the held merc's backpay on one payroll row",
+		freed and payroll == [-BAIL_BACKPAY] and GameState.bank_notes == bank - due - BAIL_BACKPAY,
+		"freed %s payroll %s bank %d from %d due %d" % [str(freed), str(payroll), GameState.bank_notes, bank, due])
+	TestFixtures.check(res, "bail clears what the merc was owed",
+		held.backpay == 0 and held.bonus_owed == 0 and held.owed_items.is_empty(),
+		"backpay %d bonus %d items %d" % [held.backpay, held.bonus_owed, held.owed_items.size()])
+	TestFixtures.check(res, "bail prints one return line per owed item",
+		heard.size() == 2 and heard[0].contains("%d notes backpay" % BAIL_BACKPAY)
+			and heard[1].contains("%d notes bonus share from Mill Raid" % SETTLE_SHARE), str(heard))
+	heard.clear()
+	var again: CaptureData = LegalManager.add_capture(held.merc_uid, 0, "Brawling", -1, 30, BAIL_FEE)
+	bank = GameState.bank_notes
+	due = LegalManager.bail_due(again)
+	ledger = FinanceLedger.transactions.size()
+	LegalManager.pay_bail(again.id)
+	var repeat: int = 0
+	for row: TransactionData in _ledger_since(ledger):
+		if row.reason == GameState.REASON_PAYROLL:
+			repeat += 1
+	TestFixtures.check(res, "a second release pays the merc nothing more",
+		repeat == 0 and heard.is_empty() and GameState.bank_notes == bank - due,
+		"payroll rows %d lines %d bank %d from %d" % [repeat, heard.size(), GameState.bank_notes, bank])
+	LegalManager.return_paid.disconnect(hear)
+	LegalManager.reset()
 
 
 #A defector is paid and owed nothing, the bank still debits the whole pool and the merc leaves

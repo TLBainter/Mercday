@@ -68,6 +68,9 @@ static func run(host: Node) -> bool:
 	_case_offer_urgency(res)
 	_case_default_urgency(res)
 	_case_seeded_raises(res)
+	_case_script_lenders(res)
+	_case_instant_loan(res)
+	await _case_fixed_amount(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	FinanceManager.reset()
 	CampaignClock.reset()
@@ -1079,3 +1082,94 @@ static func _case_seeded_raises(res: Dictionary) -> void:
 	TestFixtures.check(res, "a read urgent offer row re-fires with an alert of its own",
 		alerts.size() == 5 and alerts[4] == OFFER_1, "alerted %s" % [alerts])
 	NotificationCenter.alerted.disconnect(on_alert)
+
+
+#While the new-game script runs it names its own lenders; an empty list falls back to the full table.
+static func _case_script_lenders(res: Dictionary) -> void:
+	LoanFixtures.fresh()
+	Onboarding.begin(false)
+	var rows: Array[Dictionary] = FinanceManager.lenders()
+	TestFixtures.check(res, "the script lists only its own lender",
+		rows.size() == 1 and String(rows[0]["name"]) == "Smit, Inc." and int(rows[0]["cap"]) == 500,
+		"%s" % [rows])
+	Onboarding.set_flag(&"lenders", [])
+	TestFixtures.check(res, "an empty script lender list falls back to every lender",
+		FinanceManager.lenders().size() == FinanceManager.LENDER_ROWS.size(),
+		"%d lenders" % FinanceManager.lenders().size())
+	Onboarding.end()
+	TestFixtures.check(res, "after the script every lender is listed",
+		FinanceManager.lenders().size() == FinanceManager.LENDER_ROWS.size(),
+		"%d lenders" % FinanceManager.lenders().size())
+
+
+static func _case_instant_loan(res: Dictionary) -> void:
+	LoanFixtures.fresh()
+	Onboarding.begin(false)
+	var team: Array[int] = LoanFixtures.uids(1)
+	var req: Dictionary = {"lender": "Smit, Inc.", "amount": 500, "rate": 0.1, "term": 12,
+		"first_due": LoanLogic.FIRST_DUE_FAIR, "team": team, "odds": 40, "per": 0}
+	TestFixtures.check(res, "a script loan request lands in the same call",
+		FinanceManager.request_loan(req) and FinanceManager.requests.is_empty()
+		and FinanceManager.offers.size() == 1,
+		"%d requests, %d offers" % [FinanceManager.requests.size(), FinanceManager.offers.size()])
+	var row: Dictionary = FinanceManager.offers[0] if not FinanceManager.offers.is_empty() else {}
+	TestFixtures.check(res, "the script offer grants the amount asked",
+		int(row.get("offer_amount", 0)) == 500, "%s" % [row])
+	TestFixtures.check(res, "the envoy of a script request is home again",
+		GameState.away_status(team[0]) != GuiTypes.MercStatus.LOAN,
+		"status %d" % GameState.away_status(team[0]))
+	TestFixtures.check(res, "taking the script offer gives a loan of 500",
+		FinanceManager.accept_offer(int(row.get("id", -1))) and FinanceManager.loans.size() == 1
+		and FinanceManager.loans[0].principal == 500 and GameState.bank_notes == MONEY + 500,
+		"%d loans, %d notes" % [FinanceManager.loans.size(), GameState.bank_notes])
+	LoanFixtures.fresh()
+	Onboarding.begin(false)
+	var none: Array[int] = []
+	var fair: Dictionary = FinanceManager.fair_request(String(Onboarding.LENDER_ROW["name"]),
+		OnboardingFx.loan_amount(), none, 0)
+	var sent: bool = FinanceManager.request_loan(fair)
+	var offer: Dictionary = FinanceManager.offers[0] if FinanceManager.offers.size() == 1 else {}
+	TestFixtures.check(res, "the fair script request lands an offer with a term and the fair first due",
+		sent and int(offer.get("offer_term", 0)) > 0
+		and int(offer.get("offer_first_due", -1)) == LoanLogic.FIRST_DUE_FAIR
+		and not FinanceManager.request_loan({}) and FinanceManager.requests.is_empty(),
+		"sent %s offer %s requests %d" % [sent, offer, FinanceManager.requests.size()])
+	Onboarding.end()
+
+
+static func _case_fixed_amount(res: Dictionary, host: Node) -> void:
+	LoanFixtures.fresh()
+	LoanFixtures.set_money(0)
+	Onboarding.begin(false)
+	var tab: LoansTab = (load(LoansTab.SCENE_PATH) as PackedScene).instantiate() as LoansTab
+	host.add_child(tab)
+	await TestFixtures.frames(host, 1)
+	tab.press_request()
+	await TestFixtures.frames(host, 1)
+	var window: LoanRequestWindow = tab.request_window()
+	TestFixtures.check(res, "the script request opens its window", window != null, "no window")
+	if window == null:
+		tab.queue_free()
+		await host.get_tree().process_frame
+		Onboarding.end()
+		return
+	TestFixtures.check(res, "the script request window lists its one lender",
+		window.lender_count() == 1, "%d lenders" % window.lender_count())
+	TestFixtures.check(res, "the script amount is fixed at 500 and the slider is locked",
+		int(window.snapshot()["amount"]) == 500 and window.slider(LoanRequestWindow.KEY_AMOUNT).disabled,
+		"%d notes" % int(window.snapshot()["amount"]))
+	var none: Array[int] = []
+	var fair: Dictionary = FinanceManager.fair_request(String(Onboarding.LENDER_ROW["name"]), window.fixed_amount(),
+		none, 0)
+	var shown: Dictionary = window.snapshot()
+	TestFixtures.check(res, "the script request window opens on the fair request of the fixed amount",
+		not fair.is_empty() and int(shown["amount"]) == int(fair["amount"])
+		and is_equal_approx(float(shown["rate"]), float(fair["rate"])) and int(shown["term"]) == int(fair["term"])
+		and int(shown["first_due"]) == int(fair["first_due"]) and int(fair["term"]) > 0,
+		"window %s fair %s" % [shown, fair])
+	window.set_amount(300)
+	TestFixtures.check(res, "a new amount does not move the fixed script amount",
+		int(window.snapshot()["amount"]) == 500, "%d notes" % int(window.snapshot()["amount"]))
+	tab.queue_free()
+	await host.get_tree().process_frame
+	Onboarding.end()

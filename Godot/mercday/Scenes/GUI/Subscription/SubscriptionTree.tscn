@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/UpgradeTree/UpgradeTree.gd" id="1_tree"]
+[ext_resource type="Script" path="res://Scripts/GUI/Tree/SubscriptionTreeConfig.gd" id="2_config"]
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="3_help"]
+[ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_TierPopup.tres" id="4_dialog_hint"]
+
+[node name="SubscriptionTree" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_tree")
+
+[node name="Config" type="Node" parent="."]
+script = ExtResource("2_config")
+
+[node name="DialogHelp" type="Node" parent="."]
+script = ExtResource("3_help")
+hint = ExtResource("4_dialog_hint")
+target = NodePath("../Dialog")

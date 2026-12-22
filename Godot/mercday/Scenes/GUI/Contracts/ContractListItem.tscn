@@ -131,4 +131,5 @@ size_mode = 1
 [node name="HelpTarget" type="Node" parent="."]
 script = ExtResource("10")
 hint = ExtResource("11")
+event_id = &"contract_available"
 

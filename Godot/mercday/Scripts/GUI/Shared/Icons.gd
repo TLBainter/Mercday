@@ -101,6 +101,11 @@ static func has(id: String) -> bool:
 	return _cells.has(id)
 
 
+#The id when the atlas holds it, else the fallback; an absent id raises no error.
+static func pick(id: String, fallback: String) -> String:
+	return id if has(id) else fallback
+
+
 static func cell(id: String) -> Vector2i:
 	if not _known(id):
 		return Vector2i.ZERO

@@ -450,11 +450,11 @@ static func _case_knockout_kill(res: Dictionary) -> void:
 	var att := TestFixtures.sheet_merc("Striker")
 	var mate := TestFixtures.sheet_merc("Mate")
 	var target := TestFixtures.sheet_merc("Target")
-	var run := ContractFixtures.bare_run([att, mate], 1.0)
-	run.outcomes.append({"event": "Competition", "success": true, "champions": [], "war_bouts": 1})
+	var scenario_run := ContractFixtures.bare_run([att, mate], 1.0)
+	scenario_run.outcomes.append({"event": "Competition", "success": true, "champions": [], "war_bouts": 1})
 	LifepathTally.record_damage_dealt_total(att, 10)
 	LifepathTally.record_damage_dealt_total(mate, 30)
-	var before: int = MvpScore.pick(run)
+	var before: int = MvpScore.pick(scenario_run)
 	var st: BattleState = _removal_state(att, target, true)
 	target.current_hp = 3
 	target.excess_hp = 0
@@ -464,7 +464,7 @@ static func _case_knockout_kill(res: Dictionary) -> void:
 	CombatApplicator.apply_damage(att, target, 5, "Sonic", st)
 	TestFixtures.check(res, "war_knockout_kill_once", LifepathTally.kill_count(att) == 1,
 		"kills %d" % LifepathTally.kill_count(att))
-	var after: int = MvpScore.pick(run)
+	var after: int = MvpScore.pick(scenario_run)
 	TestFixtures.check(res, "war_knockout_moves_mvp", before == mate.merc_uid and after == att.merc_uid,
 		"before %d, after %d (striker %d mate %d), damage %d/%d" % [before, after, att.merc_uid, mate.merc_uid,
 		LifepathTally.damage_dealt_total(att), LifepathTally.damage_dealt_total(mate)])
@@ -734,9 +734,12 @@ static func _case_manager(res: Dictionary) -> ContractRun:
 	config.ambush_base_chance = 0.0
 	config.ambush_chance_floor = 0.0
 	config.ambush_escalation = 0.0
+	var kept_text_log: bool = EncounterLogger.text_log
+	EncounterLogger.text_log = true
 	ContractManager.start(cr)
 	await ContractManager.execute(cr)
 	ContractManager.end(cr)
+	EncounterLogger.text_log = kept_text_log
 	config.ambush_base_chance = saved_base
 	config.ambush_chance_floor = saved_floor
 	config.ambush_escalation = saved_escalation

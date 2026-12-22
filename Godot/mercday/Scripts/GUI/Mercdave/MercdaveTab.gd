@@ -1,7 +1,7 @@
 class_name MercdaveTab extends TabButton
 
-#The bottom-bar MercDave tab: the unread count as the badge, pressed (orange) while the card is open,
-#the +5 face on hover, and a press toggles the card. Same size open and closed.
+#The bottom-bar MercDave tab: the unread count as the badge (none while hints are suppressed), pressed (orange)
+#while the card is open, the +5 face on hover, and a press toggles the card. Same size open and closed.
 
 const TAB_SIZE: Vector2 = Vector2(52, 36)
 
@@ -33,7 +33,7 @@ func _refresh() -> void:
 
 
 func _sync() -> void:
-	badge = Mercdave.unread.size()
+	badge = 0 if Mercdave.hints_suppressed else Mercdave.unread.size()
 	set_pressed_no_signal(Mercdave.card_open)
 	queue_redraw()
 
@@ -43,5 +43,10 @@ func _set_hover(on: bool) -> void:
 		face.hovered = on
 
 
+#While the walkthrough script runs, a press answers its summon step and leaves the card as it is.
 func _on_pressed() -> void:
+	var layer: MercdaveLayer = MercdaveLayer.live()
+	if Onboarding.active() and layer != null and layer.runner() != null and layer.runner().is_running():
+		set_pressed_no_signal(Mercdave.card_open)
+		return
 	Mercdave.toggle()

@@ -32,6 +32,11 @@ const UNCONSCIOUS   := "Unconscious"
 const VULNERABLE    := "Vulnerable"
 const COVERED_FULL    := "Covered (Full)"
 const COVERED_PARTIAL := "Covered (Partial)"
+const CHARGING      := "Charging"
+const RAMPAGING     := "Rampaging"
+const ROOTED        := "Rooted"
+const REGENERATING  := "Regenerating"
+const REGENERATING_GREATER := "Regenerating Greater"
 
 const STACKING_STATES: Array[String] = [FATIGUED, MADNESS]
 
@@ -39,6 +44,9 @@ const SOURCE_STATES: Array[String] = [GRAPPLED, INHIBITED, SUFFOCATING, CHARMED,
 
 #A Resist against an effect that inflicts one of these adds the target's Tolerance to the threshold.
 const TOLERANCE_RESIST_STATES: Array[String] = [BURNING, FATIGUED, MADNESS, POISONED]
+
+#States the engine sets that States.tsv does not list; Decide state lists may name them.
+const ENGINE_STATES: Array[String] = [CLIMBING]
 
 #Dying and Climbing can never be refused by an immunity token.
 const NEVER_IMMUNE: Array[String] = [DYING, CLIMBING]
@@ -91,12 +99,12 @@ static func load_from_tsv(path: String) -> void:
 		ALL.append(state_name)
 
 
-static func has_state(merc: MercenaryData, state_name: String) -> bool:
+static func has_state(merc: Battler, state_name: String) -> bool:
 	return get_count(merc, state_name) > 0
 
 
 #Names of the known states the merc holds at a count above zero, in active_states order.
-static func held_state_names(merc: MercenaryData) -> Array[String]:
+static func held_state_names(merc: Battler) -> Array[String]:
 	var out: Array[String] = []
 	for key: Variant in merc.active_states.keys():
 		if key is String and DATA.has(key) and has_state(merc, key as String):
@@ -104,7 +112,7 @@ static func held_state_names(merc: MercenaryData) -> Array[String]:
 	return out
 
 
-static func get_count(merc: MercenaryData, state_name: String) -> int:
+static func get_count(merc: Battler, state_name: String) -> int:
 	var entry = merc.active_states.get(state_name)
 	if entry == null:
 		return 0
@@ -113,7 +121,7 @@ static func get_count(merc: MercenaryData, state_name: String) -> int:
 	return int(entry)
 
 
-static func get_source(merc: MercenaryData, state_name: String) -> MercenaryData:
+static func get_source(merc: Battler, state_name: String) -> Battler:
 	var entry = merc.active_states.get(state_name)
 	if entry is Dictionary:
 		return entry.get("source", null)
@@ -139,7 +147,7 @@ static func has_inflict_default(state_name: String) -> bool:
 
 
 #Size used against a knockdown; protected:deposed counts the merc as one Size larger.
-static func knockdown_size(merc: MercenaryData) -> int:
+static func knockdown_size(merc: Battler) -> int:
 	var size := int(merc.stats.get("size", 1))
 	if StateEffects.has_state_token(merc, "protected", DEPOSED):
 		return size + 1
@@ -157,7 +165,7 @@ static func state_from_token(token: String) -> String:
 #Effect and Removal cells hold trait-style tokens: lowercase, ":"-separated, "_" for spaces, "|" between.
 const EFFECT_VERBS: Array[String] = ["check", "check_vs", "attack", "attack_vs", "protected", "immune",
 	"susceptible", "dot", "stat", "block", "move", "target", "defense", "damage_taken", "healing", "cost",
-	"apply", "death_test", "skip_turn", "suffocate"]
+	"apply", "death_test", "skip_turn", "suffocate", "regen"]
 const REMOVAL_VERBS: Array[String] = ["cause", "action", "interact", "damage", "effect", "time",
 	"death_test", "respite", "furlough", "auto", "resist"]
 
@@ -190,3 +198,25 @@ static func removal_minutes(state_name: String) -> int:
 #Minutes a state may outlast its encounter; 0 when the full timer stands.
 static func after_encounter_minutes(state_name: String) -> int:
 	return int(AFTER_ENCOUNTER_MINUTES.get(state_name, 0))
+
+
+#HP the held regen:<n> tokens return at the holder's turn start.
+static func regen_amount(merc: Battler) -> int:
+	var total: int = 0
+	for state_name: String in held_state_names(merc):
+		for token: String in DATA[state_name]["effects"]:
+			var p := token.split(":")
+			if p.size() >= 2 and p[0] == "regen" and p[1].is_valid_int():
+				total += p[1].to_int()
+	return total
+
+
+#Turn start regain: a living holder regains its regen HP up to its effective maximum; returns the HP regained.
+static func apply_regen(merc: Battler, lines: Array[String]) -> int:
+	if merc.is_dead or merc.current_hp <= 0:
+		return 0
+	var gained: int = clampi(regen_amount(merc), 0, maxi(0, CavernRules.effective_max_hp(merc) - merc.current_hp))
+	if gained > 0:
+		merc.current_hp += gained
+		lines.append("REGEN: %s +%d HP (%d)" % [merc.merc_name, gained, merc.current_hp])
+	return gained

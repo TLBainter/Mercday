@@ -36,6 +36,7 @@ static func run() -> bool:
 	_case_break_free_contested(res)
 	_case_respite_to_battle(res)
 	_case_respite_capture(res)
+	_case_halt_capture(res)
 	_case_respite_no_mark(res)
 	_case_mark_name(res)
 	_case_held_weapon_grapple(res)
@@ -548,7 +549,7 @@ static func _case_drag_cell(res: Dictionary) -> void:
 	_hold(walked, mover, st3)
 	st3.start_of_turn(mover)
 	var start3: Vector3i = st3.pos3(mover)
-	var none: Array[MercenaryData] = []
+	var none: Array[Battler] = []
 	MovementExecutor.execute_move(mover, "Move Close", lure, st3, null, 0, -1, false, none,
 		Vector3i(8, 5, 0))
 	var end3: Vector3i = st3.pos3(mover)
@@ -1043,6 +1044,28 @@ static func _case_respite_capture(res: Dictionary) -> void:
 		and captives[0].get("merc") == held,
 		"marks %s team %d captives %d" % [str(marks), contract_run.team.size(), captives.size()])
 	CheckSystem.forced_rolls.clear()
+	MercPool.clear()
+
+
+#A capture on a night stored in a town registers the town as the place; one on open ground registers the site.
+static func _case_halt_capture(res: Dictionary) -> void:
+	_fresh()
+	MercPool.clear()
+	var held: MercenaryData = TestFixtures.fixed_merc("Held")
+	var kept: MercenaryData = TestFixtures.fixed_merc("Kept")
+	var team: Array[MercenaryData] = [held, kept, TestFixtures.fixed_merc("Spare")]
+	var contract_run: ContractRun = _run(team)
+	var town := LocationData.new()
+	town.location_name = "Cathistii"
+	contract_run.halt_place = town
+	KidnapSystem.take_captive(contract_run, held, "Ann")
+	contract_run.halt_place = null
+	KidnapSystem.take_captive(contract_run, kept, "Bo")
+	var places: Array[String] = []
+	for entry: Dictionary in MercPool.captives():
+		places.append(String(entry.get("location", "")))
+	TestFixtures.check(res, "a capture on a town night names the town, one on open ground names the site",
+		places == ["Cathistii", "Aerdis"], "places %s" % str(places))
 	MercPool.clear()
 
 

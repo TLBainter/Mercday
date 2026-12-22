@@ -10,27 +10,111 @@ const NO_SKIP := -1.0e9
 const NO_FLOOR := -9999
 
 
-static func check(state: BattleState, attacker: MercenaryData, target: MercenaryData) -> Dictionary:
+#A body wider than one cell sees from any of its sampled cells and is seen at any of them; the best sight wins.
+static func check(state: BattleState, attacker: Battler, target: Battler) -> Dictionary:
 	if attacker == null:
 		return clear_result()
-	return check_from(state, state.pos3(attacker), state.body_height(attacker),
-		attacker.unit_size(), target)
+	if attacker.footprint_paces() <= 1 or state == null or target == null or state.battlefield == null:
+		return check_from(state, state.pos3(attacker), state.body_height(attacker), attacker.unit_size(), target,
+			attacker)
+	var best: Dictionary = {}
+	var fl := state.get_floor(attacker)
+	for c: Vector2i in BattleFootprint.sample_cells(state, attacker, state.get_position(target)):
+		best = _better(best, check_from(state, Vector3i(c.x, c.y, fl), state.body_height(attacker),
+			attacker.unit_size(), target, attacker))
+		if _is_clear(best):
+			break
+	return best
 
 
+#viewer is the creature looking; a null viewer has no Blindsight.
 static func check_from(state: BattleState, from: Vector3i, from_height: int, from_size: int,
-		target: MercenaryData) -> Dictionary:
+		target: Battler, viewer: Battler = null) -> Dictionary:
 	if state == null or target == null or state.battlefield == null:
 		return clear_result()
-	return _cached(state, from, from_height, from_size, state.pos3(target),
-		state.body_height(target), target.unit_size())
+	var tp := state.pos3(target)
+	if target.footprint_paces() <= 1:
+		return _seen(state, viewer, from, from_height, from_size, tp, state.body_height(target), target.unit_size())
+	var best: Dictionary = {}
+	for c: Vector2i in BattleFootprint.sample_cells(state, target, Vector2i(from.x, from.y)):
+		best = _better(best, _seen(state, viewer, from, from_height, from_size, Vector3i(c.x, c.y, tp.z),
+			state.body_height(target), target.unit_size()))
+		if _is_clear(best):
+			break
+	return best
 
 
 #LOS from a merc to a hypothetical unit of p_size standing on cell.
-static func check_cell(state: BattleState, attacker: MercenaryData, cell: Vector3i, p_size: int) -> Dictionary:
+static func check_cell(state: BattleState, attacker: Battler, cell: Vector3i, p_size: int) -> Dictionary:
 	if state == null or attacker == null or state.battlefield == null:
 		return clear_result()
-	return _cached(state, state.pos3(attacker), state.body_height(attacker),
-		attacker.unit_size(), cell, 0, maxi(1, p_size))
+	var best: Dictionary = {}
+	var fl := state.get_floor(attacker)
+	for c: Vector2i in BattleFootprint.sample_cells(state, attacker, Vector2i(cell.x, cell.y)):
+		best = _better(best, _seen(state, attacker, Vector3i(c.x, c.y, fl), state.body_height(attacker),
+			attacker.unit_size(), cell, 0, maxi(1, p_size)))
+		if _is_clear(best):
+			break
+	return best
+
+
+#LOS between two cells for bodies of the given height and size; no battler needed on either end.
+static func cell_to_cell(state: BattleState, from: Vector3i, from_h: int, from_size: int, to: Vector3i,
+		to_h: int, to_size: int, viewer: Battler = null) -> Dictionary:
+	if state == null or state.battlefield == null:
+		return clear_result()
+	return _seen(state, viewer, from, from_h, from_size, to, to_h, to_size)
+
+
+#Sight from walls, floors and windows alone; darkness is not applied.
+static func geometric(state: BattleState, from: Vector3i, from_h: int, from_size: int, to: Vector3i,
+		to_h: int, to_size: int) -> Dictionary:
+	if state == null or state.battlefield == null:
+		return clear_result()
+	return _cached(state, from, from_h, from_size, to, to_h, to_size)
+
+
+static func _seen(state: BattleState, viewer: Battler, from: Vector3i, from_h: int, from_size: int,
+		to: Vector3i, to_h: int, to_size: int) -> Dictionary:
+	return _dim(state, viewer, from, from_h, from_size, to, to_h, to_size,
+		_cached(state, from, from_h, from_size, to, to_h, to_size))
+
+
+#A visible line that touches a dark cloud is hidden, unless the viewer senses the target with Blindsight;
+#a target within 1 Pace stays visible behind partial cover. Without dark clouds the result comes back as given.
+static func _dim(state: BattleState, viewer: Battler, from: Vector3i, from_h: int, from_size: int,
+		to: Vector3i, to_h: int, to_size: int, result: Dictionary) -> Dictionary:
+	if state.dark_zone_count <= 0 or not bool(result.get("visible", false)):
+		return result
+	var field: BattlefieldArea = state.battlefield
+	var eye := Vector3(from.x, from.y,
+		field.cell_base_elevation(Vector2i(from.x, from.y), from.z) + float(from_h) + float(from_size))
+	var body := Vector3(to.x, to.y,
+		field.cell_base_elevation(Vector2i(to.x, to.y), to.z) + float(to_h) + float(to_size) * 0.5)
+	var flat: int = maxi(absi(from.x - to.x), absi(from.y - to.y))
+	var sense: int = StateEffects.blindsight_range(viewer)
+	if sense > 0 and maxi(flat, floori(absf(eye.z - body.z))) <= sense:
+		return result
+	if not BattleZones.line_dark(state, eye, body):
+		return result
+	if from.z == to.z and flat <= 1:
+		var near := result.duplicate()
+		near["cover"] = "partial"
+		return near
+	return _hidden("darkness")
+
+
+static func _is_clear(r: Dictionary) -> bool:
+	return bool(r.get("visible", false)) and str(r.get("cover", "")) == "none"
+
+
+#The better of two sight results: visible over hidden, no cover over partial; a keeps ties.
+static func _better(a: Dictionary, b: Dictionary) -> Dictionary:
+	if a.is_empty():
+		return b
+	var rank_a: int = (2 if _is_clear(a) else 1) if bool(a["visible"]) else 0
+	var rank_b: int = (2 if _is_clear(b) else 1) if bool(b["visible"]) else 0
+	return b if rank_b > rank_a else a
 
 
 static func clear_result() -> Dictionary:
@@ -76,7 +160,8 @@ static func _compute(field: BattlefieldArea, from: Vector3i, from_height: int, f
 		steps.append({"c": t2, "o": [] as Array[Vector2i]})
 
 	var t_base := field.cell_base_elevation(t2, tp.z)
-	var oz := field.cell_base_elevation(f2, from.z) + float(from_height) + float(from_size) - EPS
+	var o_base := field.cell_base_elevation(f2, from.z) + float(from_height)
+	var oz := o_base + float(from_size) - EPS
 	var base := t_base + float(t_height)
 	#A grounded target stands on its own tread, so that surface may not block the ray that ends on it.
 	var stair_skip := t_base if t_height == 0 else NO_SKIP
@@ -88,9 +173,13 @@ static func _compute(field: BattlefieldArea, from: Vector3i, from_height: int, f
 		base + EPS,
 	]
 	var names: Array[String] = ["center", "top", "bottom"]
+	var origins: Array[float] = [oz]
 	#A body under a low cavern roof lies flat, so no ray may start or end above that roof.
+	#A cavern viewer also sights from chest and feet, so a roof dip beside it hides nothing the lower body can see.
 	if field.is_cavern:
-		oz = minf(oz, _ceiling_at(field, f2) - EPS)
+		var o_cap := _ceiling_at(field, f2) - EPS
+		oz = minf(oz, o_cap)
+		origins = [oz, minf(o_base + float(from_size) * 0.5, o_cap), minf(o_base + EPS, o_cap)]
 		var t_cap := _ceiling_at(field, t2) - EPS
 		for i: int in range(targets.size()):
 			targets[i] = minf(targets[i], t_cap)
@@ -104,19 +193,27 @@ static func _compute(field: BattlefieldArea, from: Vector3i, from_height: int, f
 
 	var own_cover := own_blocked.has(true)
 	var rays: Array[Dictionary] = []
-	for i: int in range(targets.size()):
-		if own_blocked[i]:
-			rays.append({"state": "blocked", "blocker": str(t_own["label"]),
-				"windows": [] as Array[Vector3i]})
-		else:
-			rays.append(_trace(field, f2, t2, steps, oz, targets[i], stair_skip, roof_skip))
-		#The first clean ray in index order wins, so the later rays are never needed.
-		if str(rays[i]["state"]) == "clean":
-			return {"visible": true, "cover": "partial" if own_cover else "none", "via": names[i],
-				"blocker": "", "windows": rays[i]["windows"]}
+	var ray_names: Array[String] = []
+	var traced: Array[float] = []
+	for o: float in origins:
+		if traced.has(o):
+			continue
+		traced.append(o)
+		for i: int in range(targets.size()):
+			var ray: Dictionary
+			if own_blocked[i]:
+				ray = {"state": "blocked", "blocker": str(t_own["label"]), "windows": [] as Array[Vector3i]}
+			else:
+				ray = _trace(field, f2, t2, steps, o, targets[i], stair_skip, roof_skip)
+			#The first clean ray in index order wins, so the later rays are never needed.
+			if str(ray["state"]) == "clean":
+				return {"visible": true, "cover": "partial" if own_cover else "none", "via": names[i],
+					"blocker": "", "windows": ray["windows"]}
+			rays.append(ray)
+			ray_names.append(names[i])
 	for i: int in range(rays.size()):
 		if str(rays[i]["state"]) == "graze":
-			return {"visible": true, "cover": "partial", "via": names[i], "blocker": "",
+			return {"visible": true, "cover": "partial", "via": ray_names[i], "blocker": "",
 				"windows": rays[i]["windows"]}
 	return _hidden(str(rays[0]["blocker"]))
 
@@ -135,6 +232,9 @@ static func _own_cell_top(field: BattlefieldArea, cell: Vector2i, fl: int) -> Di
 		return {}
 	var d: ObstacleData = obs.get("data") as ObstacleData
 	if d == null or d.passthrough or d.ramp or d.narrow:
+		return {}
+	#A terrain obstacle shaped into the ground height is ground the unit stands on, so it neither hides nor blinds it.
+	if d.obstacle_type == "Terrain" and (d.thd_min != 0.0 or d.thd_max != 0.0):
 		return {}
 	return {"top": field.cell_base_elevation(cell, fl) + BattlefieldArea.obstacle_height(obs),
 		"label": _obs_label(obs, cell, fl)}

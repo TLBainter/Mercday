@@ -3,7 +3,7 @@ class_name SimThresholds
 
 const DEFAULT_DAYS: int = 120
 const DEFAULT_SEED: int = 7
-#Clock ticks allowed to reach the next 8:00; a day takes about a dozen at the fastest speed.
+#Clock ticks allowed to reach the next 8:00; a day takes 17 at the fastest speed (10 by day, 7 by night).
 const DAY_TICK_GUARD: int = 64
 #The weekday the verdict and report row of the week just ended land on (Ansday).
 const VERDICT_WEEKDAY: int = 1

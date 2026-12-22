@@ -7,6 +7,7 @@ const PROP_ATLAS: String = "res://Art/Map/Atlases/atlas_map_elements.png"
 const PROP_LIGHT: String = "res://Art/Map/Atlases/atlas_map_elements_light.png"
 #World units the water plane sits under WATER_H so water-line terrain tops win the depth test.
 const WATER_SINK: float = 0.05
+const Settings := preload("res://Scripts/Autoloads/GameSettings.gd")
 
 static var _nation_field: ImageTexture = null
 
@@ -15,13 +16,20 @@ static var _nation_field: ImageTexture = null
 static func bind_globals() -> void:
 	MapUniforms.bind_texture(&"map_group_state", MapGroupState.texture())
 	MapNations.bind_all()
+	MapNationLookTable.shared().bind()
+	MapUniforms.bind_texture(&"map_cyf_clear", MapCyfrolaefTable.clear_texture())
 	MapUniforms.bind_texture(&"map_cell_index", MapData.cell_index_texture())
 	MapUniforms.bind_texture(&"map_palette", MapPalette.texture())
 	MapUniforms.bind_texture(&"map_light_map", MapData.light_map_texture())
+	MapUniforms.bind_texture(&"map_settle_light", MapData.settle_light_texture())
+	MapUniforms.bind_texture(&"map_shore_dist", MapData.shore_dist_texture())
+	MapUniforms.bind_texture(&"map_water_flow", MapData.water_flow_texture())
+	if MapData.block_lift_texture() != null:
+		MapUniforms.bind_texture(&"map_block_lift", MapData.block_lift_texture())
 	_bind_png(&"map_prop_atlas", PROP_ATLAS)
 	_bind_png(&"map_prop_light", PROP_LIGHT)
-	if MapUniforms.last(&"map_glow_level") == null:
-		MapUniforms.set_glow_level(MapConst.GLOW_MINIMAL)
+	if MapUniforms.last(&"map_light_quality") == null:
+		MapUniforms.set_light_quality(Settings.LIGHT_QUALITY_DEFAULT)
 	if Engine.is_editor_hint() and MapData.block_level_texture() != null:
 		MapUniforms.bind_texture(&"map_block_level", MapData.block_level_texture())
 	if _nation_field == null:

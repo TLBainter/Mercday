@@ -1,8 +1,9 @@
 class_name MapWidgets extends Control
 
-#The overlay on the map: the active contract modules, the coordinate readout and the guild home button. The widgets stay
-#visible but take no input while a window is open or the main menu is shown; this node owns that lock and puts every mouse
-#filter back as it found it. It never takes input itself, so the map labels still see the map under it.
+#The overlay on the map: the active contract modules, the coordinate readout and the guild home button. The open main
+#menu hides the widgets. They stay visible but take no input while a window is open or the menu is switched off; this
+#node owns that lock and puts every mouse filter back as it found it. It never takes input itself, so the map labels still see
+#the map under it.
 
 signal party_clicked(entry_id: int)
 
@@ -16,6 +17,7 @@ signal party_clicked(entry_id: int)
 @onready var _party: PartyTooltip = $PartyTip
 
 var _view: MapView = null
+var _walkers: MapWalkerHud = null
 var _toggle: MainMenuToggle = null
 var _locked: bool = false
 var _saved: Dictionary = {}
@@ -25,14 +27,21 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_view = get_node_or_null(map_view_path) as MapView
 	_toggle = get_node_or_null(menu_toggle_path) as MainMenuToggle
+	_walkers = MapWalkerHud.new()
+	_walkers.name = "WalkerHud"
+	_walkers.viewer_host = self
+	add_child(_walkers)
 	if _view != null:
+		var tip: HudTooltip = get_node_or_null(tooltip_path) as HudTooltip
 		_contracts.setup(_view)
 		_coords.setup(_view)
-		_home.setup(_view, get_node_or_null(tooltip_path) as HudTooltip)
+		_home.setup(_view, tip)
 		_link_rig(_view.get_node_or_null("VehicleRig"))
+		_walkers.setup(_view, tip, is_locked)
 	_contracts.module_added.connect(_on_module_added)
 	if _toggle != null:
 		_toggle.toggled.connect(_refresh_lock.unbind(1))
+		_toggle.enabled_changed.connect(_refresh_lock.unbind(1))
 	GuiFrameStack.add_changed_hook(_refresh_lock)
 	tree_exiting.connect(GuiFrameStack.remove_changed_hook.bind(_refresh_lock))
 	_refresh_lock()
@@ -58,8 +67,13 @@ func party_tip() -> PartyTooltip:
 	return _party
 
 
+func walker_hud() -> MapWalkerHud:
+	return _walkers
+
+
 func _refresh_lock() -> void:
-	var want: bool = GuiFrameStack.depth() > 0 or (_toggle != null and _toggle.is_menu_visible())
+	var menu_shut: bool = _toggle != null and (_toggle.is_menu_visible() or not _toggle.is_enabled())
+	var want: bool = GuiFrameStack.depth() > 0 or menu_shut
 	if want == _locked:
 		return
 	_locked = want
@@ -67,6 +81,7 @@ func _refresh_lock() -> void:
 	if want:
 		_contracts.collapse_all()
 		_party.hide_tip()
+		_walkers.hide_tip()
 		_saved.clear()
 		_ignore(_contracts)
 		_ignore(_home)

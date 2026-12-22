@@ -17,6 +17,7 @@ static func run() -> bool:
 	_case_tank(res)
 	_case_hire(res)
 	_case_debit(res)
+	_case_return_pay(res)
 	_case_hidden_death(res)
 	_case_opinion(res)
 	_case_roster(res)
@@ -348,6 +349,70 @@ static func _case_debit(res: Dictionary) -> void:
 	MercPool.clear()
 
 
+#A returning captive: the withheld wages leave the bank once as payroll, the owed bonus share was paid at
+#settlement and only clears, each owed item writes one line, and a short bank pays anyway.
+static func _case_return_pay(res: Dictionary) -> void:
+	_reset()
+	var bank_kept: int = GameState.bank_notes
+	var spent_kept: int = GameState._day_expenses
+	var rows_kept: int = FinanceLedger.transactions.size()
+	var rows: Array[Array] = []
+	var on_row: Callable = func(delta: int, reason: String, label: String) -> void: rows.append([delta, reason, label])
+	GameState.money_logged.connect(on_row)
+	var held: MercenaryData = _merc("Nyx", 1)
+	held.monthly_salary = 7
+	held.merc_uid = 504
+	MercPool.add_captive(held, "Rescue", "Aerdis", "D1 08:00")
+	SalarySystem.monthly_debit([held] as Array[MercenaryData], "D31 08:00")
+	SalarySystem.monthly_debit([held] as Array[MercenaryData], "D61 08:00")
+	ReturnPay.owe(held, "Ridge Watch", ReturnPay.KIND_BONUS, 12)
+	TestFixtures.check(res, "return pay: each accrual is listed with its source",
+		held.owed_items.size() == 3 and held.backpay == 14 and held.bonus_owed == 12
+			and String(held.owed_items[0].get("source", "")) == "D31 08:00"
+			and String(held.owed_items[2].get("source", "")) == "Ridge Watch",
+		"items %s, backpay %d, bonus %d" % [str(held.owed_items), held.backpay, held.bonus_owed])
+	MercPool.take_captive(held.merc_uid)
+	GameState.bank_notes = 100
+	var lines: Array[String] = ReturnPay.settle(held, "rescued")
+	TestFixtures.check(res, "return pay: backpay debits the bank once and clears",
+		GameState.bank_notes == 86 and held.backpay == 0 and rows.size() == 1
+			and rows[0] == [-14, GameState.REASON_PAYROLL, "Nyx - Backpay"],
+		"bank %d, backpay %d, rows %s" % [GameState.bank_notes, held.backpay, str(rows)])
+	TestFixtures.check(res, "return pay: bonus_owed clears with no bank move",
+		held.bonus_owed == 0 and held.back_owed() == 0 and held.owed_items.is_empty(),
+		"bonus %d, owed %d, items %d" % [held.bonus_owed, held.back_owed(), held.owed_items.size()])
+	TestFixtures.check(res, "return pay: one line per source item",
+		lines == ["RETURN PAY: Nyx 7 notes backpay for D31 08:00 (rescued)",
+			"RETURN PAY: Nyx 7 notes backpay for D61 08:00 (rescued)",
+			"RETURN PAY: Nyx 12 notes bonus share from Ridge Watch (rescued)"],
+		"lines %s" % str(lines))
+	var again: Array[String] = ReturnPay.settle(held, "rescued")
+	TestFixtures.check(res, "return pay: a second settle pays nothing",
+		GameState.bank_notes == 86 and rows.size() == 1 and again.is_empty(),
+		"bank %d, rows %d, lines %s" % [GameState.bank_notes, rows.size(), str(again)])
+	held.backpay = 5
+	var plain: Array[String] = ReturnPay.settle(held, "released")
+	TestFixtures.check(res, "return pay: backpay with no listed item still pays on one line",
+		GameState.bank_notes == 81 and plain == ["RETURN PAY: Nyx 5 notes backpay for earlier service (released)"],
+		"bank %d, lines %s" % [GameState.bank_notes, str(plain)])
+	ReturnPay.owe(held, "D91 08:00", ReturnPay.KIND_BACKPAY, 7)
+	GameState.bank_notes = 3
+	ReturnPay.settle(held, "rescued")
+	TestFixtures.check(res, "return pay: a short bank pays anyway, as payroll does",
+		GameState.bank_notes == -4 and held.backpay == 0, "bank %d, backpay %d" % [GameState.bank_notes, held.backpay])
+	ReturnPay.owe(held, "D121 08:00", ReturnPay.KIND_BACKPAY, 7)
+	ReturnPay.owe(held, "Ridge Watch", ReturnPay.KIND_BONUS, 12)
+	ReturnPay.clear(held)
+	TestFixtures.check(res, "return pay: a clear drops both amounts unpaid",
+		GameState.bank_notes == -4 and held.back_owed() == 0 and held.owed_items.is_empty(),
+		"bank %d, owed %d" % [GameState.bank_notes, held.back_owed()])
+	GameState.money_logged.disconnect(on_row)
+	GameState.bank_notes = bank_kept
+	GameState._day_expenses = spent_kept
+	FinanceLedger.transactions.resize(rows_kept)
+	MercPool.clear()
+
+
 #A death on a run that has left stays hidden until the results screen, so the wages still count the merc.
 static func _case_hidden_death(res: Dictionary) -> void:
 	_reset()
@@ -598,9 +663,9 @@ static func _case_monster(res: Dictionary) -> void:
 	var levels: Dictionary = {}
 	var builds: int = 25
 	for _i: int in range(builds):
-		var monsters: Array[MercenaryData] = EnemyTeamBuilder.build(event, contract_run, 0)
+		var monsters: Array[Battler] = EnemyTeamBuilder.build(event, contract_run, 0)
 		counts[monsters.size()] = true
-		for m: MercenaryData in monsters:
+		for m: Battler in monsters:
 			var level: int = int(m.stats.get("level", 0))
 			levels[level] = true
 			total += level

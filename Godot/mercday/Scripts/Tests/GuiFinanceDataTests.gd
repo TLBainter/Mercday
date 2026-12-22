@@ -44,6 +44,7 @@ static func run(host: Node) -> bool:
 	_case_projection(res)
 	_case_projection_real_loan(res)
 	_case_projection_one_day(res)
+	_case_projection_beyond_window(res)
 	_case_projection_loans(res)
 	_case_projection_ads(res)
 	_case_breakdown(res)
@@ -94,6 +95,20 @@ static func _ongoing_campaign(type_key: StringName, title: String) -> CampaignDa
 #A case that wants the loans row empty drops any loan an earlier case left.
 static func _no_loans() -> void:
 	FinanceManager.loans.clear()
+
+
+#One generated merc on the roster with that monthly wage.
+static func _paid_merc(wage: int) -> void:
+	TestFixtures.add_mercs(1)[0].monthly_salary = wage
+
+
+#True when the total of a projection is the sum of the rows above it.
+static func _sums_rows(proj: Dictionary) -> bool:
+	var sum: int = 0
+	for row: Dictionary in proj["rows"]:
+		if str(row["key"]) != "total":
+			sum += int(row["amount"])
+	return sum == int(proj["total"])
 
 
 static func _row_of(list: Array, key: String) -> Dictionary:
@@ -511,8 +526,7 @@ static func _case_projection(res: Dictionary) -> void:
 		str(proj["when"]))
 
 
-#A loan opened on the 1st bills on the 15th; the loans row carries its instalment alone and the
-#subscription stays on the guild row.
+#A loan opened on the 1st first pays on day 44; the loans row holds it only inside the window.
 static func _case_projection_real_loan(res: Dictionary) -> void:
 	_fresh()
 	_at_day(0)
@@ -525,9 +539,10 @@ static func _case_projection_real_loan(res: Dictionary) -> void:
 	var due: int = FinanceManager.loan_payment(loan)
 	var proj: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
 	var loans: Dictionary = _row_of(proj["rows"], "loans")
-	TestFixtures.check(res, "the loans row is the instalment alone, without the subscription",
-		due > 0 and int(loans["amount"]) == -due and FinanceLedger.loans_total() == due,
-		"%d against %d" % [int(loans["amount"]), -due])
+	TestFixtures.check(res, "a loan due after the window adds nothing to the loans row",
+		due > 0 and int(loans["amount"]) == 0 and int(loans["count"]) == 0
+		and FinanceLedger.loans_total() == due,
+		"%d %d against %d" % [int(loans["amount"]), int(loans["count"]), due])
 	var wait: int = TrynnCalendar.day_index(FinanceManager.next_due_minute(loan.id)) - FinanceLedger._today()
 	TestFixtures.check(res, "the loans row names the next instalment",
 		str(loans["sub"]) == "Next: %s" % GuiDates.from_now_text(wait), str(loans["sub"]))
@@ -535,6 +550,17 @@ static func _case_projection_real_loan(res: Dictionary) -> void:
 	TestFixtures.check(res, "the loans tooltip lists the lender and its bill day",
 		lines.size() == 1 and str(lines[0]["label"]) == "Test Lender (15th)"
 		and int(lines[0]["amount"]) == due, str(lines))
+	var quarter: Dictionary = _row_of(FinanceLedger.projection(FinanceLedger.Horizon.END_OF_QUARTER)["rows"], "loans")
+	TestFixtures.check(res, "the loans row is the instalment alone once its due day is inside the window",
+		int(quarter["amount"]) == -due and int(quarter["count"]) == 1,
+		"%d %d against %d" % [int(quarter["amount"]), int(quarter["count"]), -due])
+	var late: LoanData = TestFixtures.add_loan("Late Lender", 1200, 0.1, 12, -1, LoanLogic.FIRST_DUE_MAX)
+	var due2: int = FinanceManager.loan_payment(late)
+	quarter = _row_of(FinanceLedger.projection(FinanceLedger.Horizon.END_OF_QUARTER)["rows"], "loans")
+	TestFixtures.check(res, "only the loan due inside the window is summed",
+		int(quarter["amount"]) == -due and int(quarter["count"]) == 1 and due2 > 0
+		and FinanceLedger.loans_total() == due + due2,
+		"%d %d against %d" % [int(quarter["amount"]), int(quarter["count"]), -due])
 	_no_loans()
 
 
@@ -542,13 +568,24 @@ static func _case_projection_one_day(res: Dictionary) -> void:
 	_fresh()
 	_at_day(29)
 	_no_promos()
+	_paid_merc(40)
 	FinanceLedger.reset()
+	TestFixtures.check(res, "the case holds a wage", GameState.month_expenses() >= 40,
+		"%d" % GameState.month_expenses())
 	var proj: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
 	var payroll: Dictionary = _row_of(proj["rows"], "payroll")
-	TestFixtures.check(res, "a bill outside the window is counted zero times but keeps its amount",
+	TestFixtures.check(res, "a bill outside the window is counted zero times and adds nothing",
 		str(payroll["label"]) == "Payroll" and int(payroll["count"]) == 0
-		and int(payroll["amount"]) == -GameState.month_expenses(),
+		and int(payroll["amount"]) == 0,
 		"%s %d %d" % [str(payroll["label"]), int(payroll["count"]), int(payroll["amount"])])
+	var guild: Dictionary = _row_of(proj["rows"], "guild")
+	TestFixtures.check(res, "the guild row adds nothing outside the window",
+		int(guild["count"]) == 0 and int(guild["amount"]) == 0 and FinanceLedger.guild_bill() > 0,
+		"%d %d" % [int(guild["count"]), int(guild["amount"])])
+	var loans: Dictionary = _row_of(proj["rows"], "loans")
+	TestFixtures.check(res, "the total is the sum of the rows above it",
+		int(loans["amount"]) == 0 and int(loans["count"]) == 0 and _sums_rows(proj),
+		"%d %d" % [int(loans["amount"]), int(proj["total"])])
 	TestFixtures.check(res, "a bill outside the window still names its next date",
 		str(payroll["sub"]) == "Next: %s" % GuiDates.from_now_text(FinanceLedger.next_in(2)),
 		str(payroll["sub"]))
@@ -563,6 +600,73 @@ static func _case_projection_one_day(res: Dictionary) -> void:
 	TestFixtures.check(res, "a one day horizon reads in the singular",
 		str(proj["when"]) == "in 1 day - %s"
 		% TrynnCalendar.date_text(29 * CampaignClock.MINUTES_PER_DAY), str(proj["when"]))
+	_ongoing_campaign(&"flyers", "Ongoing Flyers")
+	proj = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
+	var ads: Dictionary = _row_of(proj["rows"], "ads")
+	TestFixtures.check(res, "a campaign bill after the window adds nothing",
+		int(ads["amount"]) == 0 and int(ads["count"]) == 0 and FinanceLedger.ads() > 0
+		and PromotionsManager.ad_bill_in(29, 1) == 0,
+		"%d %d %d" % [int(ads["amount"]), int(ads["count"]), FinanceLedger.ads()])
+	var year: Dictionary = _row_of(FinanceLedger.projection(FinanceLedger.Horizon.END_OF_YEAR)["rows"], "ads")
+	TestFixtures.check(res, "the next campaign bill inside the year is debited once",
+		int(year["amount"]) == -FinanceLedger.ads(),
+		"%d against %d" % [int(year["amount"]), -FinanceLedger.ads()])
+	TestFixtures.check(res, "the total follows the ads row", _sums_rows(proj), "%d" % int(proj["total"]))
+	_no_promos()
+
+
+#Erta 4 with a loan of 25 due in 68 days: End of Month holds no bill, End of Year holds each once.
+static func _case_projection_beyond_window(res: Dictionary) -> void:
+	_fresh()
+	_at_day(123)
+	_no_promos()
+	_no_loans()
+	_paid_merc(40)
+	FinanceLedger.reset()
+	var loan: LoanData = TestFixtures.add_loan("Test Lender", 500, 0.16, 24)
+	TestFixtures.check(res, "the case holds a wage", GameState.month_expenses() >= 40,
+		"%d" % GameState.month_expenses())
+	var month: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_MONTH)
+	var pay: int = FinanceManager.loan_payment(loan)
+	var wait: int = TrynnCalendar.day_index(FinanceManager.next_due_minute(loan.id)) - FinanceLedger._today()
+	TestFixtures.check(res, "the scene is 37 days with a payment of 25 due in 68 days",
+		int(month["days"]) == 37 and loan.bill_day == 2 and pay == 25 and wait == 68,
+		"%d %d %d %d" % [int(month["days"]), loan.bill_day, pay, wait])
+	var loans: Dictionary = _row_of(month["rows"], "loans")
+	TestFixtures.check(res, "a loan due after the window adds nothing",
+		int(loans["amount"]) == 0 and int(loans["count"]) == 0,
+		"%d %d" % [int(loans["amount"]), int(loans["count"])])
+	var guild: Dictionary = _row_of(month["rows"], "guild")
+	TestFixtures.check(res, "the guild bill after the window adds nothing",
+		int(guild["amount"]) == 0 and int(guild["count"]) == 0 and FinanceLedger.guild_bill() > 0,
+		"%d %d" % [int(guild["amount"]), int(guild["count"])])
+	var payroll: Dictionary = _row_of(month["rows"], "payroll")
+	TestFixtures.check(res, "payroll after the window adds nothing",
+		int(payroll["amount"]) == 0 and int(payroll["count"]) == 0,
+		"%d %d" % [int(payroll["amount"]), int(payroll["count"])])
+	var undated: int = 0
+	for key: String in ["notes", "income", "travel", "ads"]:
+		undated += int(_row_of(month["rows"], key)["amount"])
+	TestFixtures.check(res, "the total holds notes, income, travel and ads alone",
+		int(month["total"]) == undated, "%d against %d" % [int(month["total"]), undated])
+	var year: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_YEAR)
+	loans = _row_of(year["rows"], "loans")
+	TestFixtures.check(res, "the loan inside the year is debited once",
+		int(loans["amount"]) == -25 and int(loans["count"]) == 1,
+		"%d %d" % [int(loans["amount"]), int(loans["count"])])
+	guild = _row_of(year["rows"], "guild")
+	TestFixtures.check(res, "the guild bill inside the year is debited",
+		int(guild["amount"]) == -FinanceLedger.guild_bill() and int(guild["count"]) == 5,
+		"%d %d" % [int(guild["amount"]), int(guild["count"])])
+	payroll = _row_of(year["rows"], "payroll")
+	TestFixtures.check(res, "payroll inside the year is debited",
+		int(payroll["amount"]) == -GameState.month_expenses() and int(payroll["count"]) == 5,
+		"%d %d" % [int(payroll["amount"]), int(payroll["count"])])
+	var quarter: Dictionary = FinanceLedger.projection(FinanceLedger.Horizon.END_OF_QUARTER)
+	TestFixtures.check(res, "every horizon totals its rows",
+		_sums_rows(month) and _sums_rows(quarter) and _sums_rows(year),
+		"%d %d %d" % [int(month["total"]), int(quarter["total"]), int(year["total"])])
+	_no_loans()
 
 
 static func _case_projection_loans(res: Dictionary) -> void:
@@ -627,6 +731,11 @@ static func _case_projection_ads(res: Dictionary) -> void:
 	TestFixtures.check(res, "the ads tooltip lists each ongoing campaign with its next bill",
 		lines.size() == 2 and str(lines[0]["label"]) == "Ongoing Flyers"
 		and int(lines[0]["amount"]) == 5 * period, str(lines))
+	TestFixtures.check(res, "a campaign bill joins the sum on its bill day",
+		PromotionsManager.ad_bill_in(0, 14) == 0 and PromotionsManager.ad_bill_in(0, 15) == want,
+		"%d %d against %d" % [PromotionsManager.ad_bill_in(0, 14), PromotionsManager.ad_bill_in(0, 15), want])
+	TestFixtures.check(res, "the ads row is the campaign bills inside the window",
+		int(ads["amount"]) == -PromotionsManager.ad_bill_in(0, int(proj["days"])), "%d" % int(ads["amount"]))
 	TestFixtures.check(res, "the ads row counts the bills it found",
 		int(ads["count"]) == bills.size(), "%d against %d" % [int(ads["count"]), bills.size()])
 	TestFixtures.check(res, "the ads row names the ongoing campaigns",

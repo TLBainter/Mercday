@@ -6,24 +6,24 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 
 static func compute_move_position(
-		merc: MercenaryData,
-		move_target: MercenaryData,
+		merc: Battler,
+		move_target: Battler,
 		action_name: String,
 		state: BattleState,
-		flank_ally: MercenaryData = null,
+		flank_ally: Battler = null,
 		stop_dist_override: int = -1,
-		enemies: Array[MercenaryData] = []) -> Vector3i:
+		enemies: Array[Battler] = []) -> Vector3i:
 	if action_name == "Move Far":
 		return PathTargeter.best_retreat_cell(merc, enemies, state, move_target)
 	#A ranged unit that scored a roof post walks to its foot instead of closing on the enemy.
 	var post: Vector3i = RoofPostScore.goal_cell(merc, state)
 	if post != PathTargeter.NO_CELL and state.get_enemies(merc).has(move_target):
 		return post
-	return PathTargeter.best_approach_cell(merc, move_target, state, flank_ally, stop_dist_override)
+	return PathTargeter.best_approach_cell(merc, move_target, state, flank_ally, stop_dist_override, true)
 
 
 #Goal cell the mover can actually reach, with the reachability map the path search reuses.
-static func _resolve_goal(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
+static func _resolve_goal(merc: Battler, state: BattleState, field: BattlefieldArea,
 		goal: Vector3i, old_pos: Vector3i, fall_tolerance: float, can_climb: bool,
 		move_size: int, flying: bool, altitude: int) -> Dictionary:
 	var _raw_goal := goal
@@ -65,8 +65,8 @@ static func _resolve_goal(merc: MercenaryData, state: BattleState, field: Battle
 
 
 #Picks the cell the Move heads for; false when the Move ends here, with ctx.move_lines as its result.
-static func _move_goal(ctx: MovementExecutor.WalkContext, flank_ally: MercenaryData, stop_dist_override: int,
-		enemies: Array[MercenaryData], goal_cell: Vector3i) -> bool:
+static func _move_goal(ctx: MovementExecutor.WalkContext, flank_ally: Battler, stop_dist_override: int,
+		enemies: Array[Battler], goal_cell: Vector3i) -> bool:
 	var merc := ctx.merc
 	var state := ctx.state
 	var action_name := ctx.action_name
@@ -96,25 +96,31 @@ static func _move_goal(ctx: MovementExecutor.WalkContext, flank_ally: MercenaryD
 	if goal == old_pos:
 		var skip_field := state.battlefield
 		var skip_size := merc.unit_size()
-		#A flyer that is already in place may still pay pace to see its target.
-		if flying and skip_field != null and move_target != null and state.get_height(merc) >= 1 \
-				and not (LineOfSight.check_from(state, old_pos, altitude, skip_size, move_target)["visible"] as bool):
+		#A flyer that is already in place may still pay pace to rise within reach of its target or to see it.
+		var skip_want := -1
+		var skip_blind := false
+		if flying and skip_field != null and move_target != null:
+			skip_want = FlyAltitude.reach_goal(merc, state, skip_field, old_pos, altitude, move_target)
+			skip_blind = not (LineOfSight.check_from(state, old_pos, altitude, skip_size, move_target)["visible"] as bool)
+		if skip_want >= 0 or skip_blind:
 			var skip_h := state.get_height(merc)
 			var skip_budget := state.get_pace_pool(merc)
-			var skip_found := FlyAltitude._los_altitude(merc, state, skip_field, old_pos, skip_h, skip_budget, move_target)
-			if skip_found < 0 and state.can_afford(merc, state.get_cost(merc, action_name, _CONFIG.move_base_ap)):
-				skip_found = FlyAltitude._los_altitude(merc, state, skip_field, old_pos, skip_h,
-					skip_budget + PaceBudget.pace_per_move(merc), move_target)
-				if skip_found >= 0:
+			var skip_found := _skip_altitude(merc, state, old_pos, skip_h, skip_budget, move_target, skip_want)
+			if (skip_found < 0 or skip_found < skip_want) \
+					and state.can_afford(merc, state.get_cost(merc, action_name, _CONFIG.move_base_ap)):
+				var bought := _skip_altitude(merc, state, old_pos, skip_h,
+					skip_budget + PaceBudget.pace_per_move(merc), move_target, skip_want)
+				if bought >= 0 and bought != skip_found:
 					PaceBudget.buy_move(merc, state, action_name)
 					skip_budget = state.get_pace_pool(merc)
+					skip_found = bought
 			if skip_found >= 0:
 				var skip_abs := state.absolute_height(merc)
 				state.set_height(merc, skip_found)
 				state.set_pace_pool(merc, maxi(0, skip_budget - absi(skip_found - skip_h)))
 				if EncounterLogger.is_active():
-					EncounterLogger.log_verbose("ALTITUDE: %s h%d -> h%d reason=los" % [
-						merc.merc_name, skip_abs, state.absolute_height(merc)])
+					EncounterLogger.log_verbose("ALTITUDE: %s h%d -> h%d reason=%s" % [
+						merc.merc_name, skip_abs, state.absolute_height(merc), "reach" if skip_want >= 0 else "los"])
 					EncounterLogger.log_verbose("MOVE ALTITUDE: %s at (%d,%d) h%d -> h%d pool=%d" % [
 						merc.merc_name, old_pos.x, old_pos.y, skip_abs, state.absolute_height(merc),
 						state.get_pace_pool(merc)])
@@ -122,7 +128,7 @@ static func _move_goal(ctx: MovementExecutor.WalkContext, flank_ally: MercenaryD
 					BattleState.colored_name(merc, state), skip_abs, state.absolute_height(merc)])
 				return false
 		#A melee-only walker whose best cell is its own cannot reach a target standing above melee reach.
-		if goal_cell == PathTargeter.NO_CELL and not ctx.seeking and not flying and MoveBlocks._melee_only(merc) \
+		if goal_cell == PathTargeter.NO_CELL and not flying and MoveBlocks._melee_only(merc) \
 				and not state.get_allies(merc).has(move_target):
 			var up_reach := WeaponArmorPerkLibrary.melee_reach(merc)
 			var up_dz := state.absolute_height(move_target) - state.absolute_height(merc)
@@ -134,3 +140,11 @@ static func _move_goal(ctx: MovementExecutor.WalkContext, flank_ally: MercenaryD
 		return false
 	ctx.new_pos = goal
 	return true
+
+
+#Height a flyer staying on pos takes with budget paces: toward reach when want >= 0, else to open line of sight.
+static func _skip_altitude(merc: Battler, state: BattleState, pos: Vector3i, cur_h: int, budget: int,
+		target: Battler, want: int) -> int:
+	if want >= 0:
+		return FlyAltitude._reach_altitude(merc, state, state.battlefield, pos, cur_h, budget, target)
+	return FlyAltitude._los_altitude(merc, state, state.battlefield, pos, cur_h, budget, target)

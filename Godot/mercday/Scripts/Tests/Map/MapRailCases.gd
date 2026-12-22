@@ -8,7 +8,7 @@ const T_W: float = RailGrade.T_W
 const DECK: float = 16.1
 const FROM_NAME: String = "Marida Station"
 const TO_NAME: String = "Dukstalon Memorial Station"
-const TRAIL_EDGES: int = 522  #edges other than the 15 TRAIN edges in the baked route graph
+const TRAIL_EDGES: int = 522  #edges other than the 14 TRAIN edges in the baked route graph
 static func _lines(d: Dictionary) -> Array:
 	return (d["profile"] as Dictionary)["lines"]
 
@@ -18,10 +18,10 @@ static func check_graph_validates_source(res: Dictionary, d: Dictionary) -> void
 	var copies: Array = [src.duplicate(true), src.duplicate(true), src.duplicate(true), src.duplicate(true)]
 	(copies[0]["stations"] as Array).pop_back()
 	copies[1]["lines"][0]["to"] = "Nowhere Station"
-	(copies[2]["lines"] as Array).append({"id": "E16", "from": lines[0]["from"], "to": lines[13]["to"]})
+	(copies[2]["lines"] as Array).append({"id": "E99", "from": lines[0]["from"], "to": lines[13]["to"]})
 	(copies[3]["lines"][13] as Dictionary).merge({"from": lines[0]["from"], "to": lines[0]["to"]}, true)
-	var cases: Array = [["a 15-station copy", "stations 15"], ["a line with an unknown station", "unknown station"],
-		["a copy with one extra line closing a cycle", "lines 16"], ["a 15-line copy with E14 moved onto E01", "not a tree"]]
+	var cases: Array = [["a 14-station copy", "stations 14"], ["a line with an unknown station", "unknown station"],
+		["a copy with one extra line closing a cycle", "lines 15"], ["a 14-line copy with E14 moved onto E01", "not a tree"]]
 	TestFixtures.check(res, "check_graph accepts the RJ source", RailAlign.check_graph(src).is_empty(),
 		RailAlign.check_graph(src))
 	for k: int in cases.size():
@@ -40,8 +40,8 @@ static func profile_matches_aligned(res: Dictionary, d: Dictionary) -> void:
 			ok = ok and (p[k] as Array).size() == (a["pts"] as Array).size() >> 1
 		bad += int(not ok)
 	TestFixtures.check(res,
-		"profile has 15 trunk lines and the junctions in aligned order, pts equal, per-sample arrays sized",
-		RailJunction.trunks(al).size() == 15 and pl.size() == al.size() and bad == 0, "%d bad of %d" % [bad, pl.size()])
+		"profile has 14 trunk lines and the junctions in aligned order, pts equal, per-sample arrays sized",
+		RailJunction.trunks(al).size() == 14 and pl.size() == al.size() and bad == 0, "%d bad of %d" % [bad, pl.size()])
 
 static func aligned_offsets_within_limit(res: Dictionary, d: Dictionary) -> void:
 	var worst: float = 0.0
@@ -58,9 +58,9 @@ static func station_degrees(res: Dictionary, d: Dictionary) -> void:
 	var hist: Dictionary = {}
 	for s: Variant in deg:
 		hist[deg[s]] = int(hist.get(deg[s], 0)) + 1
-	TestFixtures.check(res, "station degrees 1 x8, 2 x4, 3 x3, 5 x1 and rail_lines dead_ends 8",
-		hist == {1: 8, 2: 4, 3: 3, 5: 1}
-		and int((d["lines"] as Dictionary)["dead_ends"]) == 8, str(hist))  #E15 Kahfald spur joins E13
+	TestFixtures.check(res, "station degrees 1 x7, 2 x4, 3 x3, 4 x1 and rail_lines dead_ends 7",
+		hist == {1: 7, 2: 4, 3: 3, 4: 1}
+		and int((d["lines"] as Dictionary)["dead_ends"]) == 7, str(hist))
 
 static func interior_grade_bound(res: Dictionary, d: Dictionary) -> void:
 	var worst: float = 0.0
@@ -162,7 +162,7 @@ static func bed_cells_at_target(res: Dictionary, d: Dictionary) -> void:
 
 static func rail_mask_counts(res: Dictionary, d: Dictionary) -> void:
 	var m: PackedByteArray = d["mask"]
-	TestFixtures.check(res, "rail_mask counts 1 = 32737 and 2 = 16356", m.count(1) == 32737 and m.count(2) == 16356,
+	TestFixtures.check(res, "rail_mask counts 1 = 32499 and 2 = 16219", m.count(1) == 32499 and m.count(2) == 16219,
 		"1 = %d, 2 = %d" % [m.count(1), m.count(2)])
 
 static func train_edges_join_stations(res: Dictionary, d: Dictionary) -> void:
@@ -176,8 +176,8 @@ static func train_edges_join_stations(res: Dictionary, d: Dictionary) -> void:
 		bad += int(net.nodes[e.a].kind != RouteNode.Kind.STATION or net.nodes[e.b].kind != RouteNode.Kind.STATION
 			or e.surface != -1 or e.bridge_id != -1)
 	var rest: int = net.edges.size() - train
-	TestFixtures.check(res, "15 TRAIN edges between STATION nodes, surface and bridge -1; %d other edges" % TRAIL_EDGES,
-		train == 15 and bad == 0 and rest == TRAIL_EDGES, "train %d bad %d other %d" % [train, bad, rest])
+	TestFixtures.check(res, "14 TRAIN edges between STATION nodes, surface and bridge -1; %d other edges" % TRAIL_EDGES,
+		train == 14 and bad == 0 and rest == TRAIL_EDGES, "train %d bad %d other %d" % [train, bad, rest])
 
 static func _station_node(net: RouteNetwork, d: Dictionary, station: String) -> int:
 	for st: Dictionary in (d["stations"] as Dictionary)["stations"]:
@@ -317,8 +317,8 @@ static func stations_match_source(res: Dictionary, d: Dictionary) -> void:
 				best = minf(best, _rect_dist(float(pts[2 * k]), float(pts[2 * k + 1]), st["rect"]))
 		bad += int(best > 12.0)
 	TestFixtures.check(res,
-		"16 stations in RJ order, 15 rows and 1 label (Marida), rect within 12 px of track, max track_gap 42.7",
-		sts.size() == 16 and labels == PackedStringArray(["label Marida Station " + BakeStations.MARIDA_KEY]) and bad == 0
+		"15 stations in RJ order, 14 rows and 1 label (Marida), rect within 12 px of track, max track_gap 42.7",
+		sts.size() == 15 and labels == PackedStringArray(["label Marida Station " + BakeStations.MARIDA_KEY]) and bad == 0
 		and absf(gap - 42.7) <= 0.1, "bad %d, labels %s, max gap %.2f" % [bad, labels, gap])
 
 static func pieces_cover_lines(res: Dictionary, d: Dictionary) -> void:
@@ -341,7 +341,7 @@ static func pieces_cover_lines(res: Dictionary, d: Dictionary) -> void:
 		bad += int(not ok)
 	TestFixtures.check(res,
 		"pieces cover each line with shared boundaries, break on nation or deck, deck only on bridge segments",
-		RailJunction.trunks(pl).size() == 15 and rl.size() == pl.size() and bad == 0, "%d bad lines" % bad)
+		RailJunction.trunks(pl).size() == 14 and rl.size() == pl.size() and bad == 0, "%d bad lines" % bad)
 
 static func sample_gap_and_trunk_length(res: Dictionary, d: Dictionary) -> void:
 	var worst: float = 0.0
@@ -352,8 +352,8 @@ static func sample_gap_and_trunk_length(res: Dictionary, d: Dictionary) -> void:
 			var g: float = Vector2(float(f[k - 2]), float(f[k - 1])).distance_to(Vector2(float(f[k]), float(f[k + 1])))
 			worst = maxf(worst, g)
 			total += 0.0 if a.has("junction") else g
-	TestFixtures.check(res, "sample gap <= 1.5 px and trunk length 6714.5 px +-0.5%", worst <= 1.5
-		and absf(total - 6714.5) <= 6714.5 * 0.005, "max gap %.3f, total %.1f" % [worst, total])
+	TestFixtures.check(res, "sample gap <= 1.5 px and trunk length 6626.5 px +-0.5%", worst <= 1.5
+		and absf(total - 6626.5) <= 6626.5 * 0.005, "max gap %.3f, total %.1f" % [worst, total])
 
 static func route_modes_separate(res: Dictionary, d: Dictionary) -> void:
 	var net: RouteNetwork = d["network"]
@@ -372,10 +372,10 @@ static func route_modes_separate(res: Dictionary, d: Dictionary) -> void:
 #Spur placer: straight trunk T (0,0)-(300,0) ending at B, spur station A at (150,60) heading east.
 static func spur_placer_unit(res: Dictionary) -> void:
 	var flat: Array = range(602).map(func(k: int) -> float: return float(k >> 1) if k % 2 == 0 else 0.0)
-	var tr: Array = [{"id": "T", "from": "C", "to": "B", "pts": flat, "off": []}]
+	var rail_set: Array = [{"id": "T", "from": "C", "to": "B", "pts": flat, "off": []}]
 	var st: Dictionary = {"A": Vector2(150, 60), "B": Vector2(300, 0), "C": Vector2.ZERO}
 	var sp: Dictionary = {"id": "S", "from": "A", "to": "B", "points": [[150.0, 60.0], [160.0, 60.0]]}
-	var got: Array = [0, -1].map(func(w: int) -> Dictionary: return RailSpur.place(sp, st, tr,
+	var got: Array = [0, -1].map(func(w: int) -> Dictionary: return RailSpur.place(sp, st, rail_set,
 		func(_x: float, z: float) -> int: return w if z >= 20.0 and z <= 40.0 else 0, PackedVector3Array()))
 	var c: PackedVector2Array = RouteRail.flat_pts((got[0] as Dictionary).get("rec", {}).get("pts", []))
 	var n: int = c.size()
@@ -387,45 +387,7 @@ static func spur_placer_unit(res: Dictionary) -> void:
 		str(got[0].get("text", "")))
 	st["A"] = Vector2(150, 130)
 	TestFixtures.check(res, "a water band adds >= 80 to the score; a station 130 px off has no join", sc[1] - sc[0] >= 80.0
-		and RailSpur.place(sp, st, tr, func(_x: float, _z: float) -> int: return 0, PackedVector3Array()).is_empty(), str(sc))
-
-#Spur join limit 23 px: the spur rules put J 22.0 px from the foot at angle 20.
-static func spurs_join_trunks(res: Dictionary, d: Dictionary) -> void:
-	var al: Array = d["aligned"]
-	var ids: Array = al.map(func(a: Dictionary) -> String: return str(a["id"]))
-	var e: Array = [ids.find("E15"), ids.find("E13")]
-	var pv: Array = al.map(func(a: Dictionary) -> PackedVector2Array: return RouteRail.flat_pts(a["pts"]))
-	var c: PackedVector2Array = pv[e[0]] if e.min() >= 0 else PackedVector2Array([Vector2.ZERO])
-	var s: Vector2 = Vector2(3045, 1398)
-	var f: Vector2 = Array(pv[e[1]] if e.min() >= 0 else c).reduce(func(m: Vector2, q: Vector2) -> Vector2:
-		return q if q.distance_to(s) < m.distance_to(s) else m, Vector2(INF, INF))
-	var j: Vector2 = c[c.size() - 1]
-	var ok: bool = c.size() > 1 and al[e[0]].get("join", {}).get("line", "") == "E13" and j.distance_to(f) <= 23.0
-	TestFixtures.check(res, "E15 joins E13 within 23 px of the Kahfald foot, east of it, z <= 1402 for x 2948..3122",
-		ok and j.x > 3045.0
-		and Array(c).all(func(q: Vector2) -> bool: return q.y <= 1402.0 or q.x < 2948.0 or q.x > 3122.0),
-		"J (%.1f,%.1f) %.1f px from the foot, %d samples" % [j.x, j.y, j.distance_to(f), c.size()])
-	var spurs: Array = (d["rj"]["lines"] as Array).filter(func(l: Dictionary) -> bool: return bool(l.get("spur", 0)))
-	var bad: int = 0
-	for line: Dictionary in spurs:
-		var li: int = ids.find(str(line["id"]))
-		var jn: Dictionary = (al[li] as Dictionary).get("join", {}) if li >= 0 else {}
-		var ti: int = ids.find(str(jn.get("line", "")))
-		c = pv[li] if ti >= 0 else PackedVector2Array([Vector2.ZERO])
-		var n: int = c.size()
-		var ji: int = int(jn.get("i", 0)) if ti >= 0 else 0
-		var good: bool = ti >= 0 and c[n - 1].distance_to(pv[ti][ji]) < 1e-3 and (n - 1) / c[0].distance_to(c[n - 1]) < 1.3
-		var stops: Array = (d["lines"] as Dictionary)["lines"][li]["stops"] if good else []
-		good = good and RailSpur.radius(c).x >= RailSpur.R_MIN and absf(float(_lines(d)[li]["y"][n - 1])
-			- float(_lines(d)[ti]["y"][ji])) <= 0.5 and stops.size() == 1 and int(stops[0]) == 0
-		for k: int in (al.size() if good else 0):
-			for i: int in n - 1:
-				for m: int in ((pv[k] as PackedVector2Array).size() if k != li and not al[k].has("junction") else 0):
-					good = good and ((k == ti and absi(m - ji) <= RailSpur.MERGE_PX) or pv[k][m].distance_to(c[i]) >= RailSpur.CLEAR_PX)
-		bad += int(not good)
-	TestFixtures.check(res,
-		"every spur ends on trunk sample join.i, len / chord < 1.3, rmin >= 30, clear of other lines, y matched,"
-		+ " stops [0]", not spurs.is_empty() and bad == 0, "%d spurs, %d bad" % [spurs.size(), bad])
+		and RailSpur.place(sp, st, rail_set, func(_x: float, _z: float) -> int: return 0, PackedVector3Array()).is_empty(), str(sc))
 
 #Truss seam, truss-only chunks: one-run pin 1144 = E05 280 + E09 352 + E11 176 + E12 144 + E14 192;
 #a multi-run span carries every run nation as a surface with vertices.

@@ -34,9 +34,24 @@ static var climb_pace: int = 1
 static var climb_hp: int = 0
 
 
+#Pace one cell of solid ground costs a burrower to dig through; 0 keeps every ground cell out of its graph.
+const BURROW_PACE := 3
+static var burrow_pace: int = 0
+
+
+#Footprint diameter of the mover in cells: above 1 every cell of the body must fit each step and the mover never
+#changes floor, so stairs, wells, ladders, climbs and drops stay out of its graph.
+static var footprint: int = 1
+
+
 #Roof jump routing of the mover: 0 keeps every cross level roof leap out of its graph.
 static var jump_roofs: int = 0
 static var jump_fall: float = 1.0
+
+
+#Incorporeal routing: the mover passes through solid obstacles and their harm, never walls, doors or windows.
+const PASS_THROUGH_TRAIT := "Incorporeal"
+static var pass_through: bool = false
 
 
 #Counts set_door_penalty calls, so a cache can tell the surcharges it was set up with still stand.
@@ -51,15 +66,26 @@ static func set_door_penalty(value: int) -> void:
 	lock_pace_penalty = 0
 	wanted_locks = []
 	wanted_sig = ""
+	burrow_pace = 0
+	footprint = 1
+	pass_through = false
 	clear_climb()
 
 
-#Every per-mover routing surcharge at once: shut doors, locked doors and cavern water.
+#True for a creature with the Incorporeal trait.
+static func passes_through(merc: Battler) -> bool:
+	return merc is Monster and (merc as Monster).trait_names.has(PASS_THROUGH_TRAIT)
+
+
+#Every per-mover routing surcharge at once: shut doors, locked doors, cavern water, climbs and digging.
 #warm skips the lock plan: its expected-chance formula draws the RNG, and a spawn warm-up must not.
-static func set_mover_doors(merc: MercenaryData, state: BattleState, warm: bool = false) -> void:
+static func set_mover_doors(merc: Battler, state: BattleState, warm: bool = false) -> void:
 	set_door_penalty(door_penalty(merc))
+	footprint = 1 if merc == null else merc.footprint_paces()
+	pass_through = passes_through(merc)
 	set_water_cost(merc, state)
 	set_climb(merc)
+	set_burrow(merc)
 	if warm or state == null or state.battlefield == null or not state.battlefield.is_dungeon:
 		return
 	if DungeonLocks.can_pick(merc, state):
@@ -72,7 +98,7 @@ static func set_mover_doors(merc: MercenaryData, state: BattleState, warm: bool 
 
 
 #The locked doors this mover has a reason to pick, and a signature the reach cache keys on.
-static func _fill_wanted(merc: MercenaryData, state: BattleState) -> void:
+static func _fill_wanted(merc: Battler, state: BattleState) -> void:
 	var parts := PackedStringArray()
 	var reasons := PackedStringArray()
 	for row: Dictionary in LockRoutes.locked_doors(state.battlefield):
@@ -89,7 +115,7 @@ static func _fill_wanted(merc: MercenaryData, state: BattleState) -> void:
 
 
 #The only writer of water_cost and sunk_depth; both are read at cost time, never cached.
-static func set_water_cost(merc: MercenaryData, state: BattleState) -> void:
+static func set_water_cost(merc: Battler, state: BattleState) -> void:
 	if merc == null:
 		water_cost = 2
 		sunk_depth = 0
@@ -113,9 +139,9 @@ static func clear_climb() -> void:
 #The only writer of the climb routing values; every walker the Climb action would take routes over
 #climb links, at the pace its own climb stat, Deposed and Athletics Vigor buy. Call after
 #set_water_cost, which is what tells a sunk mover apart from a dry one.
-static func set_climb(merc: MercenaryData) -> void:
+static func set_climb(merc: Battler) -> void:
 	clear_climb()
-	if merc == null or sunk_depth > 0:
+	if merc == null or sunk_depth > 0 or footprint > 1:
 		return
 	#The gates ClimbAction and execute_climb refuse on: no body to grab with, and no Move to spend.
 	if int(merc.stats.get("size", 0)) <= 0:
@@ -127,6 +153,23 @@ static func set_climb(merc: MercenaryData) -> void:
 	climb_hp = maxi(1, merc.current_hp)
 	jump_roofs = maxi(0, int(merc.stats.get("jump", 0)))
 	jump_fall = merc.fall_tolerance()
+
+
+#The only writer of burrow_pace past the door reset: a mover with the burrow stat that can Move digs. A mover
+#sunk to a pool floor leaves the water by climbing out, so it never digs. Call after set_water_cost.
+static func set_burrow(merc: Battler) -> void:
+	burrow_pace = burrow_pace_for(merc, sunk_depth > 0)
+
+
+#Dig pace of the mover: BURROW_PACE for a dry mover with the burrow stat that can Move, else 0.
+static func burrow_pace_for(merc: Battler, sunk: bool) -> int:
+	if merc == null or sunk or int(merc.stats.get("burrow", 0)) <= 0:
+		return 0
+	if StateEffects.is_blocked(merc, "ability:burrow"):
+		return 0
+	if PaceBudget.pace_per_move(merc) <= 0 or StateEffects.is_blocked(merc, "action:move"):
+		return 0
+	return BURROW_PACE
 
 
 #The five values set_climb and clear_climb write, so a probe can borrow them and hand them back.
@@ -144,7 +187,7 @@ static func restore_climb(snap: Array) -> void:
 
 #Pace the mover trades for the AP an Interact would cost on the way through: one Move of
 #paces per door. A mover that cannot pay the Interact when it gets there halts at the door.
-static func door_penalty(merc: MercenaryData) -> int:
+static func door_penalty(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	var move_ap: int = maxi(1, _CONFIG.move_base_ap)

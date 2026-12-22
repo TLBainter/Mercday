@@ -1,7 +1,9 @@
-[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://Scripts/Map/Shaders/map_ground.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://Resources/Map/Baked/props/ground/kit_table.res" id="2"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1")
+shader_parameter/kit_table = ExtResource("2")

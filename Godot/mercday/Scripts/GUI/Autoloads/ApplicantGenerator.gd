@@ -6,11 +6,14 @@ extends RefCounted
 var _rng: RandomNumberGenerator
 #The merc behind each open applicant, by applicant id; the manager's own dictionary.
 var _mercs: Dictionary
+#True while the manager's draws are seeded by a pin: every stat draw of a merc then comes from _rng.
+var pinned: bool = false
 
 
-func _init(rng: RandomNumberGenerator, mercs: Dictionary) -> void:
+func _init(rng: RandomNumberGenerator, mercs: Dictionary, pin: bool = false) -> void:
 	_rng = rng
 	_mercs = mercs
+	pinned = pin
 
 
 #Rolls the merc behind an applicant; the name, level, tradition, ancestry, stats and asking rate read off it. The ask
@@ -40,12 +43,14 @@ static func _ancestry_of(merc: MercenaryData, id: int) -> String:
 	return known[id % known.size()] if not known.is_empty() else ""
 
 
-static func _generate_merc(level: int, tradition: String) -> MercenaryData:
+func _generate_merc(level: int, tradition: String) -> MercenaryData:
 	var held_level: int = MercGenerator.forced_level
 	var held_tradition: String = MercGenerator.forced_tradition
 	MercGenerator.forced_level = maxi(1, level)
 	MercGenerator.forced_tradition = tradition
+	Rng.push(_rng if pinned else null)
 	var merc: MercenaryData = MercGenerator.generate(GameState.mercs.size())
+	Rng.pop()
 	MercGenerator.forced_level = held_level
 	MercGenerator.forced_tradition = held_tradition
 	return merc

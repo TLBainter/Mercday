@@ -55,5 +55,7 @@ func _draw() -> void:
 		CellBar.split(CELL_COUNT, filled_cells(odds), GuiTypes.odds_color(odds), EMPTY_COLOR))
 
 
+#Any odds above zero fill at least one cell.
 static func filled_cells(odds_value: int) -> int:
-	return clampi(roundi(float(odds_value) / 5.0), 0, CELL_COUNT)
+	var cells: int = clampi(roundi(float(odds_value) / 5.0), 0, CELL_COUNT)
+	return maxi(cells, 1) if odds_value > 0 else cells

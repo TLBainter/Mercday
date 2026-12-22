@@ -31,7 +31,9 @@ static func run() -> bool:
 	_case_crew(res)
 	_case_level_wrapper(res)
 	_case_enemy_team(res)
+	_case_pick_filters(res)
 	_case_request_for(res)
+	_case_monsters(res)
 	_reset_statics()
 	return TestFixtures.summarize(res, "OPPONENT")
 
@@ -548,7 +550,7 @@ static func _case_enemy_team(res: Dictionary) -> void:
 	var contract_run := ContractRun.new()
 	contract_run.contract = ContractLibrary.contract_type("Military")
 	contract_run.team = _party(3, 5.0)
-	var mercs: Array[MercenaryData] = EnemyTeamBuilder.build(skirmish, contract_run, 0)
+	var mercs: Array[MercenaryData] = EnemyTeamBuilder.build_mercs(skirmish, contract_run, 0)
 	var names: Array[String] = []
 	for merc: MercenaryData in mercs:
 		names.append(_trad_name(merc))
@@ -580,3 +582,183 @@ static func _case_request_for(res: Dictionary) -> void:
 		and int(req.extra_ctx.get("bad_luck_roll", -1)) == 2 and req.party.size() == contract_run.living_team().size())
 	TestFixtures.check(res, "request_for matches build", ok, "source %s count %s level %d tag %s traditions %s"
 		% [req.source, req.count_formula, req.contract_level, req.tag, str(req.traditions)])
+
+
+#A monster kind through the request: count and count formula, def formula, the request clamp, then the def clamps.
+static func _case_monsters(res: Dictionary) -> void:
+	var def := MonsterDef.new()
+	def.kind = "Test Wolf"
+	def.display_name = "Wolf"
+	def.creature_types.append("Beast")
+	def.level_min = 3
+	def.level_max = 6
+	var req := OpponentRequest.new()
+	req.party = _party(2, 5.0)
+	req.count = 3
+	req.fixed_level = 9
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var pack: Array[Monster] = OpponentGenerator.generate_monsters(req, def, rng)
+	var named: bool = true
+	for m: Monster in pack:
+		named = named and m.merc_name == "Wolf" and Array(m.creature_types) == ["Beast"]
+	TestFixtures.check(res, "monster request builds its count", pack.size() == 3 and req.resolved_count == 3 and named,
+		"size %d" % pack.size())
+	TestFixtures.check(res, "monster level takes the def maximum", req.rolled_levels == [6, 6, 6]
+		and int(pack[0].stats.get("level", 0)) == 6, str(req.rolled_levels))
+	req.fixed_level = 1
+	pack = OpponentGenerator.generate_monsters(req, def, rng)
+	TestFixtures.check(res, "monster level takes the def minimum", req.rolled_levels == [3, 3, 3], str(req.rolled_levels))
+	var full: bool = true
+	for m: Monster in pack:
+		full = full and m.current_hp > 0 and m.current_hp == int(m.stats.get("maximum_hit_points", 0))
+	TestFixtures.check(res, "monsters start at full hit points", full)
+	TestFixtures.check(res, "monsters carry their kind set", pack[0].action_set == def.action_set()
+		and pack[0].action_set != ActionSheet.default_set())
+	TestFixtures.check(res, "a missing def builds no monsters", OpponentGenerator.generate_monsters(req, null).is_empty())
+	req.fixed_level = -1
+	req.level_formula = "4"
+	OpponentGenerator.generate_monsters(req, def, rng)
+	TestFixtures.check(res, "the request formula sets the monster level", req.rolled_levels == [4, 4, 4],
+		str(req.rolled_levels))
+	req.level_formula = "9"
+	req.level_min = 4
+	req.level_max = 5
+	OpponentGenerator.generate_monsters(req, def, rng)
+	TestFixtures.check(res, "the request clamp applies to the request formula", req.rolled_levels == [5, 5, 5],
+		str(req.rolled_levels))
+	req.level_min = 1
+	req.level_max = 2
+	OpponentGenerator.generate_monsters(req, def, rng)
+	TestFixtures.check(res, "the def clamp applies after the request clamp", req.rolled_levels == [3, 3, 3],
+		str(req.rolled_levels))
+	req.count = -1
+	req.count_formula = "party.merc_count - 1"
+	pack = OpponentGenerator.generate_monsters(req, def, rng)
+	TestFixtures.check(res, "a monster count formula resolves on the party", req.resolved_count == 1 and pack.size() == 1,
+		"resolved %d size %d" % [req.resolved_count, pack.size()])
+	req.count = 0
+	TestFixtures.check(res, "a zero count builds no monsters", OpponentGenerator.generate_monsters(req, def).is_empty())
+	var open_def := MonsterDef.new()
+	open_def.kind = "Test Bear"
+	var star_req := OpponentRequest.new()
+	star_req.party = _party(4, 5.0)
+	star_req.count = 1
+	star_req.difficulty = 5.0
+	OpponentGenerator.generate_monsters(star_req, open_def, rng)
+	TestFixtures.check(res, "5 stars against 4 mercs of combined level 20 give a lone monster level 31",
+		star_req.rolled_levels == [31], str(star_req.rolled_levels))
+	star_req.count = 4
+	OpponentGenerator.generate_monsters(star_req, open_def, rng)
+	TestFixtures.check(res, "a star group of 4 shares the score", star_req.rolled_levels == [7, 7, 7, 7],
+		str(star_req.rolled_levels))
+	star_req.level_max = 4
+	OpponentGenerator.generate_monsters(star_req, open_def, rng)
+	TestFixtures.check(res, "the request clamp applies to star levels", star_req.rolled_levels == [4, 4, 4, 4],
+		str(star_req.rolled_levels))
+	star_req.level_max = -1
+	star_req.count = 1
+	star_req.difficulty = 1.0
+	OpponentGenerator.generate_monsters(star_req, open_def, rng)
+	TestFixtures.check(res, "1 star against 4 mercs of combined level 20 gives a lone monster level 6",
+		star_req.rolled_levels == [6], str(star_req.rolled_levels))
+	var sized_def := MonsterDef.new()
+	sized_def.kind = "Test Ox"
+	sized_def.size = 26
+	var dr: Array[int] = []
+	for star: float in [1.0, 3.0, 5.0]:
+		star_req.difficulty = star
+		var built: Array[Monster] = OpponentGenerator.generate_monsters(star_req, sized_def, rng)
+		dr.append(int(built[0].stats.get("defend_reduction", -1)) if built.size() == 1 else -1)
+	TestFixtures.check(res, "the request stars reach the monster Defend Reduction", dr == [1, 14, 27], str(dr))
+	var top_req := OpponentRequest.new()
+	top_req.party = _party(4, 40.0)
+	top_req.count = 1
+	top_req.difficulty = 5.0
+	TestFixtures.check(res, "5 stars against 4 level 40 mercs score 84 with no monster level cap",
+		MonsterLevel.group_score(160, 4, 5.0) == 84 and OpponentGenerator.star_levels(top_req, open_def, 1) == [83],
+		str(OpponentGenerator.star_levels(top_req, open_def, 1)))
+	var top: Array[Monster] = OpponentGenerator.generate_monsters(top_req, open_def, rng)
+	TestFixtures.check(res, "a monster built above level 40 keeps its level", top_req.rolled_levels == [83]
+		and int(top[0].stats.get("level", 0)) == 83 and top[0].current_hp > 0, str(top_req.rolled_levels))
+	top_req.level_formula = "party.average_level * 3"
+	OpponentGenerator.generate_monsters(top_req, open_def, rng)
+	TestFixtures.check(res, "a monster level formula is not capped at 40", top_req.rolled_levels == [120],
+		str(top_req.rolled_levels))
+	var merc_req: OpponentRequest = _request("Bandit Melee", 1, 40.0)
+	merc_req.level_formula = "party.average_level * 3"
+	var merc_levels: Array[int] = _levels(OpponentGenerator.generate(merc_req))
+	TestFixtures.check(res, "merc-built opponents stay at the level cap",
+		merc_levels == [OpponentGenerator.LEVEL_CAP], str(merc_levels))
+
+
+#Sheet rows cloned from the live first row with the name, types, band and Habitat replaced.
+static func _pick_rows() -> Array[Dictionary]:
+	var base: Dictionary = TsvReader.load_header_rows(MonsterSheet.PATH)[0]
+	var out: Array[Dictionary] = []
+	for cells: Array in [["Low Beast", "Beast", "1", "5", ""], ["Mid Beast", "Beast", "10", "20", ""],
+			["Low Plant", "Plant", "1", "5", "Forest"], ["High Beast", "Beast", "30", "40", "Desert"]]:
+		var row: Dictionary = base.duplicate()
+		row["Name"] = cells[0]
+		row["Types"] = cells[1]
+		row["Level Min"] = cells[2]
+		row["Level Max"] = cells[3]
+		row["Habitat"] = cells[4]
+		row["Form"] = ""
+		out.append(row)
+	return out
+
+
+static func _pool_names(req: OpponentRequest) -> String:
+	var names: Array[String] = []
+	for def: MonsterDef in OpponentGenerator.pick_pool(req):
+		names.append(def.kind)
+	return ", ".join(names)
+
+
+static func _pick_req(type_name: String, level: int) -> OpponentRequest:
+	var req := OpponentRequest.new()
+	req.wants_monster = true
+	req.monster_type = type_name
+	req.fixed_level = level
+	return req
+
+
+static func _case_pick_filters(res: Dictionary) -> void:
+	var loaded: bool = MonsterSheet.load_rows(MonsterSheet.COLUMNS, _pick_rows(), "pick rows", false)
+	TestFixtures.check(res, "pick rows load", loaded and MonsterSheet.defs().size() == 4, str(MonsterSheet.errors()))
+	TestFixtures.check(res, "the pick keeps the kinds whose band holds the level",
+		_pool_names(_pick_req("Beast", 12)) == "Mid Beast", _pool_names(_pick_req("Beast", 12)))
+	TestFixtures.check(res, "with no band holding the level the nearest kinds from either side form the pool",
+		_pool_names(_pick_req("Beast", 25)) == "Mid Beast, High Beast", _pool_names(_pick_req("Beast", 25)))
+	var forest: OpponentRequest = _pick_req("Beast", 35)
+	forest.habitat_names.assign(["forest"])
+	TestFixtures.check(res, "a Habitat naming no location name drops the kind; blank Habitat matches",
+		_pool_names(forest) == "Mid Beast", _pool_names(forest))
+	var indoor: OpponentRequest = _pick_req(ContractTarget.PICK_ALL, 3)
+	TestFixtures.check(res, "an all request at a level draws every kind in band",
+		_pool_names(indoor) == "Low Beast, Low Plant", _pool_names(indoor))
+	indoor.exclude_types.assign(EnemyTeamBuilder.INDOOR_EXCLUDE)
+	TestFixtures.check(res, "the exclude field drops Plant kinds", _pool_names(indoor) == "Low Beast", _pool_names(indoor))
+	TestFixtures.check(res, "the empty-pool test is level-free",
+		OpponentGenerator.monster_defs(_pick_req(ContractTarget.PICK_ALL, 99)).size() == 4)
+	var named: OpponentRequest = _pick_req("", 3)
+	named.monster_name = "High Beast"
+	named.habitat_names.assign(["Forest"])
+	TestFixtures.check(res, "a named kind skips the level and Habitat tests", _pool_names(named) == "High Beast",
+		_pool_names(named))
+	TestFixtures.check(res, "Dungeon and Interior maps are indoor, open maps are not",
+		EnemyTeamBuilder.indoor_map("Dungeon") and EnemyTeamBuilder.indoor_map("Interior: Tavern")
+		and not EnemyTeamBuilder.indoor_map("") and not EnemyTeamBuilder.indoor_map("Open"))
+	TestFixtures.check(res, "no location gives no habitat names", EnemyTeamBuilder.habitat_names(null, null).is_empty())
+	var pack: OpponentRequest = _pick_req("Beast", -1)
+	pack.count = -1
+	pack.count_formula = "3"
+	var built: Array[Battler] = OpponentGenerator.generate_battlers(pack, TestFixtures.rng(7))
+	TestFixtures.check(res, "the pack count is read before the pick and kept", built.size() == 3
+		and pack.resolved_count == 3 and not pack.count_resolved, "%d built, resolved %d" % [built.size(), pack.resolved_count])
+	var top: int = MonsterLevel.group_top_level(TestFixtures.generated_team(3, 10), 3.0, 2)
+	var levels: Array[int] = MonsterLevel.member_levels(MonsterLevel.group_score(30, 3, 3.0), 2, 0)
+	TestFixtures.check(res, "the group helper gives the top member level", top == levels.max() and top > 0,
+		"%d vs %s" % [top, str(levels)])
+	MonsterSheet.reset()

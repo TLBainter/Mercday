@@ -1,0 +1,4 @@
+Category	Night	Climate	Nation	File	Volume dB	Creature
+Land	Any	Cold		SFX_Snowy-Plain-Wind_2.ogg	-13	0
+Land	No	Warm		SFX_Forest-Wind-Day.ogg	-9	0
+Land	Yes	Warm		SFX_Windstorm-Light.ogg	-12	0

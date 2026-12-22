@@ -6,7 +6,8 @@ const B: String = MapData.BAKED_DIR
 const NATIONS: String = "res://Art/Map/Source/map-nations.json"
 const KEYS: Array[String] = ["route_pairs", "route_trace_report", "bridge_list", "fire_sources_bridges", "route_network",
 	"trail_mask", "bridge_occ", "settlements", "block_level", "block_nation", "settle_level", "route_level", "river_mask",
-	"occupancy", "settle_owner", "props/routes/index.tres"]
+	"occupancy", "settle_owner", "props/routes/index.tres", "route_shortcuts",
+	"air_landings"]
 
 
 static func run(_host: Node) -> bool:
@@ -36,6 +37,8 @@ static func run(_host: Node) -> bool:
 			and MapData.routes() == MapData.routes(), "")
 		_case_trail(res)
 		_case_index(res)
+		MapShortcutCases.run(res)
+		MapAirLandingCases.run(res)
 	var after: Dictionary = MapTestFixtures.baked_listing()
 	TestFixtures.check(res, "Baked listing unchanged by the suite", after == before, "%d entries" % before.size())
 	return TestFixtures.summarize(res, "Route")
@@ -194,13 +197,13 @@ static func _case_api(res: Dictionary, net: RouteNetwork, rows: Array) -> void:
 	TestFixtures.check(res, "nearest_node returns the own id; kind filter honoured",
 		near > 0 and miss == 0 and bridge_id >= 0
 		and net.nodes[bridge_id].kind == RouteNode.Kind.BRIDGE, "%d of %d" % [miss, near])
-	var tr_ok: bool = net.edges.filter(func(e: RouteEdge) -> bool: return e.mode_mask == RouteEdge.MODE_TRAIN).size() == 15
+	var tr_ok: bool = net.edges.filter(func(e: RouteEdge) -> bool: return e.mode_mask == RouteEdge.MODE_TRAIN).size() == 14
 	var foot_ok: bool = true
 	for n: RouteNode in net.nodes:
 		var want: int = net.edges_of(n.id).filter(func(e: RouteEdge) -> bool: return bool(e.mode_mask & RouteEdge.MODE_FOOT)).size()
 		tr_ok = tr_ok and (n.kind == RouteNode.Kind.STATION or net.edges_of(n.id, RouteEdge.MODE_TRAIN).is_empty())
 		foot_ok = foot_ok and net.edges_of(n.id, RouteEdge.MODE_FOOT).size() == want
-	TestFixtures.check(res, "exactly 15 TRAIN edges, at STATION nodes only; FOOT equals the mask filter", tr_ok and foot_ok,
+	TestFixtures.check(res, "exactly 14 TRAIN edges, at STATION nodes only; FOOT equals the mask filter", tr_ok and foot_ok,
 		"")
 
 

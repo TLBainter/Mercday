@@ -32,8 +32,10 @@ static func run(_host: Node) -> bool:
 	_case_order(res)
 	_case_downstream(res)
 	_case_manifest(res)
+	_case_trip_workers(res)
 	_case_level_of(res)
 	_case_height_steps(res)
+	_case_water_flow(res)
 	_case_nations(res)
 	_case_greedy_writer(res)
 	_case_crop(res)
@@ -114,6 +116,43 @@ static func _case_manifest_files(res: Dictionary) -> void:
 	DirAccess.remove_absolute(SCRATCH_DIR.trim_suffix("/"))
 
 
+#Trip access worker helpers live outside steps/, so no step is made of them; a bake without --trip-workers runs the
+#default worker count and both worker flags are known harness flags; a bake without the full bake flag keeps clean jobs
+#and its reuse record is no resource, so the export (resources only) leaves it out.
+static func _case_trip_workers(res: Dictionary) -> void:
+	var names: Array[String] = []
+	for step: MapBakeStep in MapBakeRunner.load_steps():
+		names.append((step.get_script() as Script).resource_path.get_file())
+	TestFixtures.check(res, "steps: the trip access step is a step and its job helpers are not",
+		names.has("BakeTripAccess.gd") and not names.has("TripAccessJobs.gd"), "%d steps" % names.size())
+	TestFixtures.check(res, "trip access: %d workers by default and both worker flags are harness flags"
+		% TripAccessJobs.DEFAULT_WORKERS, TripAccessJobs.worker_count() == TripAccessJobs.DEFAULT_WORKERS
+		and TripAccessJobs.DEFAULT_WORKERS == 8 and HarnessEntry.EXTRA_FLAGS.has(TripAccessJobs.WORKER_FLAG)
+		and HarnessEntry.EXTRA_FLAGS.has(TripAccessJobs.COUNT_FLAG) and HarnessEntry.EXTRA_FLAGS.has(TripAccessJobs.FULL_FLAG),
+		"count %d" % TripAccessJobs.worker_count())
+	var step: BakeTripAccess = BakeTripAccess.new()
+	TestFixtures.check(res, "anchors: the bake inputs of the trip access step hold regions", step.inputs.has("regions"),
+		"%d inputs" % step.inputs.size())
+	var dir: String = MapData.BAKED_DIR + BakeTripAccess.OUT_KEY.trim_suffix("*")
+	var index: TripAccess = TripAccess.load_index(dir)
+	var files: PackedStringArray = DirAccess.get_files_at(dir)
+	var named: bool = index != null and files.has(TripAccess.INDEX_FILE) and files.has(TripAccessJobs.REUSE_FILE) \
+		and files.size() == index.shard_files.size() + 2
+	for f: String in index.shard_files if index != null else PackedStringArray():
+		named = named and files.has(f)
+	TestFixtures.check(res, "trip access: the step writes the folder of the index, its shards and the reuse record only",
+		Array(step.outputs) == [BakeTripAccess.OUT_KEY] and dir == TripAccess.DIR and named
+		and not FileAccess.file_exists(MapData.BAKED_DIR + BakeTripAccess.SINGLE_FILE), "outputs %s files %s" % [
+		str(step.outputs), str(files)])
+	var record: Dictionary = TripAccessJobs.read_var(dir + TripAccessJobs.REUSE_FILE)
+	TestFixtures.check(res, "trip access: reuse is on without %s and the record beside the shards is no resource"
+		% TripAccessJobs.FULL_FLAG, not TripAccessJobs.full_bake() and TripAccessJobs.REUSE_FILE.get_extension() == "bin"
+		and not ResourceLoader.exists(dir + TripAccessJobs.REUSE_FILE)
+		and int(record.get("rev", -1)) == TripAccessJobs.REUSE_REV
+		and (record.get("jobs", PackedByteArray()) as PackedByteArray).size() == TripAccessJobs.DIGEST_BYTES * (
+		index.anchors.size() + index.starts.count(1) if index != null else -1), "record keys %s" % str(record.keys()))
+
+
 static func _case_level_of(res: Dictionary) -> void:
 	var mono: bool = true
 	var prev: int = 0
@@ -171,6 +210,66 @@ static func _case_height_steps(res: Dictionary) -> void:
 		lvl.get_pixel(20, 30).r8 == RIVER_LEVEL and lvl.get_pixel(60, 44).r8 == RIVER_LEVEL,
 		"river %d lake %d land %d" % [lvl.get_pixel(20, 30).r8, lvl.get_pixel(60, 44).r8, land])
 	TestFixtures.check(res, "blocks: plateau is level 14", lvl.get_pixel(55, 30).r8 == PLATEAU_LEVEL, "plateau %d" % lvl.get_pixel(55, 30).r8)
+
+
+#The fixture river runs y8..51 between two sea edges: each half flows to its own mouth, fastest there, slowest mid way.
+static func _case_water_flow(res: Dictionary) -> void:
+	var ctx: MapBakeContext = MapTestFixtures.fixture_ctx()
+	if not _height_steps(res, ctx):
+		return
+	ctx.put_value("block_level", ctx.get_image("block_raw"))
+	for key: String in ["pond_mask", "settle_level", "route_level"]:
+		ctx.put_value(key, null)
+	if not _run_step(res, BakeWaterFlow.new(), ctx):
+		return
+	var img: Image = ctx.get_image("water_flow")
+	var size: Vector2i = ctx.get_image("river_mask").get_size()
+	TestFixtures.check(res, "water_flow: RG8, one texel per block", img.get_format() == Image.FORMAT_RG8 \
+		and img.get_size() == size and img.get_data().size() == size.x * size.y * 2, "%s" % str(img.get_size()))
+	var north: Color = img.get_pixel(20, 12)
+	var south: Color = img.get_pixel(20, 47)
+	TestFixtures.check(res, "water_flow: river halves point north and south to their mouths",
+		north.r8 == (BakeWaterFlow.RIVER << 6 | 16) and south.r8 == (BakeWaterFlow.RIVER << 6 | 48),
+		"north %d south %d" % [north.r8, south.r8])
+	var mouth: int = img.get_pixel(20, 8).g8
+	var mid: int = mini(img.get_pixel(20, 29).g8, img.get_pixel(20, 30).g8)
+	TestFixtures.check(res, "water_flow: mouth speed is the maximum, the far reach slows to the source speed",
+		mouth == BakeWaterFlow.SPEED_MOUTH and mid > 0 and mid <= 100, "mouth %d mid %d" % [mouth, mid])
+	var lake: Color = img.get_pixel(60, 44)
+	TestFixtures.check(res, "water_flow: lake still, land none, sea class",
+		lake.r8 >> 6 == BakeWaterFlow.LAKE and lake.g8 == 0 and img.get_pixel(30, 30).r8 == 0 \
+		and img.get_pixel(0, 0).r8 >> 6 == BakeWaterFlow.SEA, "lake %d %d" % [lake.r8, lake.g8])
+	var all: Array[MapBakeStep] = MapBakeRunner.new().order(MapBakeRunner.load_steps())
+	var shore: int = _index(all, &"BakeShoreDist")
+	var flow: int = _index(all, &"BakeWaterFlow")
+	TestFixtures.check(res, "water_flow: stage 5 step ordered after shore_dist",
+		shore >= 0 and flow > shore and all[flow].stage == 5, "shore %d flow %d" % [shore, flow])
+	_case_water_pool(res)
+
+
+#A one cell river from the sea at x0 rises 8, 9, dips to 7 at x3, then rises 10, 11, 12: the dip pools as still lake,
+#the reach above it flows down into the pool and the reach below it to the sea, so no cell steps up a level.
+static func _case_water_pool(res: Dictionary) -> void:
+	var w: int = 8
+	var cls: PackedByteArray = PackedByteArray()
+	cls.resize(w * 3)
+	var lv: PackedByteArray = PackedByteArray()
+	lv.resize(w * 3)
+	cls[w] = BakeWaterFlow.SEA
+	var levels: PackedByteArray = [8, 9, 7, 10, 11, 12]
+	for x: int in levels.size():
+		cls[w + 1 + x] = BakeWaterFlow.RIVER
+		lv[w + 1 + x] = levels[x]
+	var stats: Dictionary = {}
+	var out: PackedByteArray = BakeWaterFlow.build(cls, lv, w, 3, stats)
+	var west: int = BakeWaterFlow.RIVER << 6 | 32
+	var got: Array = []
+	for x: int in range(1, 7):
+		got.append(out[(w + x) * 2])
+	TestFixtures.check(res, "water_flow: a dip pools as still lake and no river cell climbs out of it",
+		got[0] == west and got[2] == BakeWaterFlow.LAKE << 6 and out[(w + 3) * 2 + 1] == 0 and got[3] == west \
+		and got[4] == west and got[5] == west and int(stats["pooled"]) == 4, "classes %s pooled %d" % [str(got),
+		int(stats["pooled"])])
 
 
 static func _case_nations(res: Dictionary) -> void:

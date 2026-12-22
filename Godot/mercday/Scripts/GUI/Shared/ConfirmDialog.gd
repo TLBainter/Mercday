@@ -19,6 +19,8 @@ const ROW_GAP := 10
 const SEVERITY_COLORS: Array[Color] = [GuiColors.ORANGE, GuiColors.RED, GuiColors.GREEN,
 	GuiColors.SKY]
 const OUTCOME_BORDER := 3
+const RECAP_VALUE_SIZE := 12
+const RECAP_KEY_SIZE := 16
 
 @export var message: String = ""
 @export var buttons: Array[String] = []
@@ -83,6 +85,12 @@ func ask_rich(new_title: String, new_message: String, cta: String, rich: Confirm
 
 func button_count() -> int:
 	return button_row.get_child_count()
+
+
+#The last button, the one that carries the dialog on; null before the first ask.
+func go_button() -> BevelButton:
+	var count: int = button_count()
+	return button_row.get_child(count - 1) as BevelButton if count > 0 else null
 
 
 func press(i: int) -> void:
@@ -193,12 +201,15 @@ func _rebuild() -> void:
 	_button_kinds.clear()
 	cancel_button = null
 	confirm_button = null
+	var last: BevelButton = null
 	if buttons.is_empty():
 		cancel_button = _add_button(cancel_text, Kind.NEUTRAL, press_cancel)
 		confirm_button = _add_button(confirm_text, _confirm_kind, press_confirm)
+		last = confirm_button
 	else:
 		for i: int in buttons.size():
-			_add_button(buttons[i], _kind_at(i), _on_choice.bind(i))
+			last = _add_button(buttons[i], _kind_at(i), _on_choice.bind(i))
+	EventTargets.tag(last, &"dlg_go")
 
 
 #One kind per label; with none given every button reads neutral but the last, which continues.
@@ -313,7 +324,7 @@ func _team_row(row: Dictionary) -> PanelContainer:
 
 
 #A caption, a value and an optional notes glyph; a recap row records its value and glyph for the
-#probes.
+#probes. A recap value is drawn in the caption's pixel font, larger on the row marked key.
 func _stat_row(row: Dictionary, recap: bool = true) -> PanelContainer:
 	var panel: PanelContainer = _row_panel(GuiColors.INK)
 	var line: HBoxContainer = GuiStyle.hbox(ROW_GAP)
@@ -323,7 +334,11 @@ func _stat_row(row: Dictionary, recap: bool = true) -> PanelContainer:
 	var tint: Color = GuiColors.CREAM
 	if row.get("color") is Color:
 		tint = row["color"]
-	var value: Label = GuiStyle.label(str(row.get("value", "")), GuiStyle.BODY, 14, tint)
+	var font: FontVariation = GuiStyle.SILK if recap else GuiStyle.BODY
+	var font_size: int = 14
+	if recap:
+		font_size = RECAP_KEY_SIZE if bool(row.get("key", false)) else RECAP_VALUE_SIZE
+	var value: Label = GuiStyle.label(str(row.get("value", "")), font, font_size, tint)
 	line.add_child(value)
 	var glyph: NoteIcon = null
 	if bool(row.get("glyph", false)):

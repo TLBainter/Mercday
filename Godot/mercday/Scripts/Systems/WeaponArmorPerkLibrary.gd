@@ -17,7 +17,7 @@ const MAKESHIFT_TIERS: PackedStringArray = ["Basic", "Great", "Specialized"]
 
 #A weapon perk is active only when the merc owns it and holds a weapon of the type it belongs to.
 #A makeshift weapon carries no perk of its own; only the row a spent ReP activated acts.
-static func get_active_weapon_perks(merc: MercenaryData) -> Array[TraitData]:
+static func get_active_weapon_perks(merc: Battler) -> Array[TraitData]:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or not merc.weapon_drawn or weapon.is_virtual or weapon.weapon_type == "":
 		return []
@@ -41,16 +41,16 @@ static func weapon_type_key(weapon: WeaponData) -> String:
 	return weapon.weapon_type.get_slice(" (", 0).strip_edges()
 
 
-static func get_weapon_actions(merc: MercenaryData) -> Array[TraitData]:
+static func get_weapon_actions(merc: Battler) -> Array[TraitData]:
 	return _weapon_perks_by_kind(merc, true)
 
 
-static func get_weapon_passive_perks(merc: MercenaryData) -> Array[TraitData]:
+static func get_weapon_passive_perks(merc: Battler) -> Array[TraitData]:
 	return _weapon_perks_by_kind(merc, false)
 
 
 #Active weapon perks whose token is an action prefix when want_action, and the rest otherwise.
-static func _weapon_perks_by_kind(merc: MercenaryData, want_action: bool) -> Array[TraitData]:
+static func _weapon_perks_by_kind(merc: Battler, want_action: bool) -> Array[TraitData]:
 	var result: Array[TraitData] = []
 	for perk: TraitData in get_active_weapon_perks(merc):
 		if (action_dsl(perk) != "") == want_action:
@@ -74,7 +74,7 @@ static func action_dsl(perk: TraitData) -> String:
 
 
 #An armor perk is active only when the merc owns it and wears armor of the type it belongs to.
-static func get_active_armor_perks(merc: MercenaryData) -> Array[TraitData]:
+static func get_active_armor_perks(merc: Battler) -> Array[TraitData]:
 	var armor: ArmorData = merc.equipped_armor
 	if armor == null or armor.armor_type == "":
 		return []
@@ -104,7 +104,7 @@ static func perk_display_name(perk: TraitData) -> String:
 	return perk.trait_name
 
 
-static func has_armor_perk_active(merc: MercenaryData, token: String) -> bool:
+static func has_armor_perk_active(merc: Battler, token: String) -> bool:
 	for perk: TraitData in get_active_armor_perks(merc):
 		if perk.effect_dsl.contains(token):
 			return true
@@ -112,7 +112,7 @@ static func has_armor_perk_active(merc: MercenaryData, token: String) -> bool:
 
 
 #True when an active weapon perk carries a "|"-separated effect token starting with prefix.
-static func has_weapon_perk_prefix(merc: MercenaryData, prefix: String) -> bool:
+static func has_weapon_perk_prefix(merc: Battler, prefix: String) -> bool:
 	for perk: TraitData in get_active_weapon_perks(merc):
 		for token: String in perk.effect_dsl.split("|"):
 			if token.strip_edges().begins_with(prefix):
@@ -121,7 +121,7 @@ static func has_weapon_perk_prefix(merc: MercenaryData, prefix: String) -> bool:
 
 
 #Sum of the third ":" field over the weapon passives whose token starts with prefix.
-static func sum_passive_int(merc: MercenaryData, prefix: String) -> int:
+static func sum_passive_int(merc: Battler, prefix: String) -> int:
 	var total := 0
 	for perk: TraitData in get_weapon_passive_perks(merc):
 		if not perk.effect_dsl.begins_with(prefix):
@@ -132,7 +132,7 @@ static func sum_passive_int(merc: MercenaryData, prefix: String) -> int:
 	return total
 
 
-static func has_weapon_passive(merc: MercenaryData, key: String) -> bool:
+static func has_weapon_passive(merc: Battler, key: String) -> bool:
 	for perk: TraitData in get_weapon_passive_perks(merc):
 		if perk.effect_dsl.contains(key):
 			return true
@@ -140,7 +140,7 @@ static func has_weapon_passive(merc: MercenaryData, key: String) -> bool:
 
 
 #Both hands are on the drawn weapon whenever nothing else occupies the off hand.
-static func is_wielding_two_handed(merc: MercenaryData) -> bool:
+static func is_wielding_two_handed(merc: Battler) -> bool:
 	if not merc.equipped_weapon or not merc.weapon_drawn:
 		return false
 	if merc.equipped_weapon.is_virtual:
@@ -153,7 +153,7 @@ static func is_wielding_two_handed(merc: MercenaryData) -> bool:
 
 
 #A Protean or unmarked weapon can be held in one hand or two.
-static func is_flex_grip(weapon: WeaponData, merc: MercenaryData = null) -> bool:
+static func is_flex_grip(weapon: WeaponData, merc: Battler = null) -> bool:
 	if weapon == null or weapon.is_virtual:
 		return false
 	if weapon.misc_properties.has("One-Handed"):
@@ -163,7 +163,7 @@ static func is_flex_grip(weapon: WeaponData, merc: MercenaryData = null) -> bool
 	return not weapon.misc_properties.has("Two-Handed")
 
 
-static func get_two_handed_damage_bonus(merc: MercenaryData, is_thrown: bool = false) -> int:
+static func get_two_handed_damage_bonus(merc: Battler, is_thrown: bool = false) -> int:
 	if not is_wielding_two_handed(merc):
 		return 0
 	var prefixes: Array[String] = ["weapon_two_handed:damage:"]
@@ -175,7 +175,7 @@ static func get_two_handed_damage_bonus(merc: MercenaryData, is_thrown: bool = f
 	return bonus
 
 
-static func get_effective_melee_range(merc: MercenaryData) -> int:
+static func get_effective_melee_range(merc: Battler) -> int:
 	if not merc.equipped_weapon:
 		return 1
 	var weapon_range: int = merc.equipped_weapon.melee_range
@@ -194,7 +194,7 @@ static func weapon_tier(weapon: WeaponData) -> String:
 
 
 #Gear keys the merc holds right now: both hands as weapon keys, the worn armor as the armor key.
-static func held_gear_keys(merc: MercenaryData) -> Dictionary:
+static func held_gear_keys(merc: Battler) -> Dictionary:
 	var weapon_keys: Array[String] = []
 	var armor_keys: Array[String] = []
 	if merc == null:
@@ -224,7 +224,7 @@ static func _collect_weapon_keys(weapon: WeaponData, keys: Array[String]) -> voi
 
 
 #Recomputes the stat sheet when a drawn-weapon bonus (pace, jump) can have changed.
-static func refresh_held_bonuses(merc: MercenaryData) -> void:
+static func refresh_held_bonuses(merc: Battler) -> void:
 	if merc == null:
 		return
 	for perk: TraitData in merc.weapon_perks:
@@ -234,7 +234,7 @@ static func refresh_held_bonuses(merc: MercenaryData) -> void:
 
 
 #EP every spend costs extra while the armor is worn, unless a perk ignores that armor's cost.
-static func armor_ep_increase(merc: MercenaryData) -> int:
+static func armor_ep_increase(merc: Battler) -> int:
 	if merc == null or merc.equipped_armor == null:
 		return 0
 	var increase: int = merc.equipped_armor.ep_cost
@@ -246,21 +246,21 @@ static func armor_ep_increase(merc: MercenaryData) -> int:
 
 
 #Armor Bonus the worn armor still provides after Armor Break; extra Defend dice.
-static func effective_armor_bonus(merc: MercenaryData) -> int:
+static func effective_armor_bonus(merc: Battler) -> int:
 	if merc == null or merc.equipped_armor == null:
 		return 0
 	return maxi(0, merc.equipped_armor.armor_bonus - merc.armor_break)
 
 
 #True when the merc wears Heavy or Bulky armor.
-static func wears_heavy_armor(merc: MercenaryData) -> bool:
+static func wears_heavy_armor(merc: Battler) -> bool:
 	if merc == null or merc.equipped_armor == null:
 		return false
 	return HEAVY_ARMOR_TYPES.has(merc.equipped_armor.armor_type)
 
 
 #Flaws the attacker's weapon adds to the defender's Defend and Dodge rolls.
-static func defense_flaws_against(attacker: MercenaryData, defender: MercenaryData) -> int:
+static func defense_flaws_against(attacker: Battler, defender: Battler) -> int:
 	if attacker == null or not wears_heavy_armor(defender):
 		return 0
 	if has_weapon_passive(attacker, "pierce_heavy_armor"):
@@ -269,7 +269,7 @@ static func defense_flaws_against(attacker: MercenaryData, defender: MercenaryDa
 
 
 #Armor Bonus an Armor Break row takes off when a pain response fires against heavy armor.
-static func armor_break_amount(attacker: MercenaryData, defender: MercenaryData) -> int:
+static func armor_break_amount(attacker: Battler, defender: Battler) -> int:
 	if attacker == null or not wears_heavy_armor(defender):
 		return 0
 	for perk: TraitData in get_weapon_passive_perks(attacker):
@@ -282,7 +282,7 @@ static func armor_break_amount(attacker: MercenaryData, defender: MercenaryData)
 
 
 #Threshold points the drawn weapon's passives add to every attack made with it.
-static func attack_threshold_bonus(merc: MercenaryData) -> float:
+static func attack_threshold_bonus(merc: Battler) -> float:
 	var total: float = 0.0
 	if merc == null:
 		return total
@@ -294,12 +294,12 @@ static func attack_threshold_bonus(merc: MercenaryData) -> float:
 	return total
 
 
-static func is_level_20(merc: MercenaryData) -> bool:
+static func is_level_20(merc: Battler) -> bool:
 	return merc != null and int(merc.stats.get("level", 0)) >= 20
 
 
 #Stat var name -> amount the drawn weapon's passives add; StatCalculator folds it in.
-static func held_stat_bonuses(merc: MercenaryData) -> Dictionary:
+static func held_stat_bonuses(merc: Battler) -> Dictionary:
 	var bonuses: Dictionary = {}
 	if merc == null:
 		return bonuses
@@ -320,7 +320,7 @@ static func held_stat_bonuses(merc: MercenaryData) -> Dictionary:
 
 
 #Intended and extended ranged bands of a held weapon after the perks that move them.
-static func ranged_ranges(merc: MercenaryData, weapon: WeaponData) -> Dictionary:
+static func ranged_ranges(merc: Battler, weapon: WeaponData) -> Dictionary:
 	var out: Dictionary = {"intended": 0, "extended": 0}
 	if weapon == null:
 		return out
@@ -338,7 +338,7 @@ static func ranged_ranges(merc: MercenaryData, weapon: WeaponData) -> Dictionary
 
 
 #Paces a melee strike reaches, the Halberd Extension pace included while its EP is spendable.
-static func melee_reach(attacker: MercenaryData) -> int:
+static func melee_reach(attacker: Battler) -> int:
 	var weapon := attacker.equipped_weapon
 	if weapon == null:
 		return AutoBattle.MELEE_RANGE
@@ -346,7 +346,7 @@ static func melee_reach(attacker: MercenaryData) -> int:
 
 
 #Halberd Extension: the decision counts one extra pace while the EP for it is still spendable.
-static func _perk_reach_bonus(attacker: MercenaryData) -> int:
+static func _perk_reach_bonus(attacker: Battler) -> int:
 	var weapon: WeaponData = attacker.equipped_weapon
 	if weapon == null or weapon.is_ranged:
 		return 0
@@ -354,19 +354,19 @@ static func _perk_reach_bonus(attacker: MercenaryData) -> int:
 
 
 #Spear Launcher: the decision counts the +10 band while the EP for it is still spendable.
-static func perk_throw_bonus(attacker: MercenaryData) -> int:
+static func perk_throw_bonus(attacker: Battler) -> int:
 	return 10 if _ep_gated_passive(attacker, "thrown_extended_range_bonus", "weapon_stat:thrown_extended_range:+10") else 0
 
 
 #True while the bonus flag is not yet set, the passive is held and the 1 EP it costs is still spendable.
-static func _ep_gated_passive(attacker: MercenaryData, flag: String, token: String) -> bool:
+static func _ep_gated_passive(attacker: Battler, flag: String, token: String) -> bool:
 	if attacker.active_states.has(flag) or not has_weapon_passive(attacker, token):
 		return false
 	return CombatApplicator.payable_ep_cost(attacker, 1, "reaction") > 0
 
 
 #A Protean weapon can change grip mid-fight: the misc property or the Multigrip passive.
-static func is_protean(merc: MercenaryData, weapon: WeaponData) -> bool:
+static func is_protean(merc: Battler, weapon: WeaponData) -> bool:
 	if weapon == null:
 		return false
 	if weapon.misc_properties.has("Protean"):
@@ -377,7 +377,7 @@ static func is_protean(merc: MercenaryData, weapon: WeaponData) -> bool:
 
 
 #Scythe Mow sets the extend flag for the rest of the merc's turn.
-static func has_extend(merc: MercenaryData, weapon: WeaponData) -> bool:
+static func has_extend(merc: Battler, weapon: WeaponData) -> bool:
 	if weapon != null and weapon.misc_properties.has("Extend"):
 		return true
 	if merc == null:
@@ -386,7 +386,7 @@ static func has_extend(merc: MercenaryData, weapon: WeaponData) -> bool:
 
 
 #True while a Crook-Shot rifle is actually held in one hand, the off hand being busy.
-static func held_one_handed_by_perk(merc: MercenaryData, weapon: WeaponData) -> bool:
+static func held_one_handed_by_perk(merc: Battler, weapon: WeaponData) -> bool:
 	if merc == null or weapon == null or merc.equipped_weapon != weapon or not merc.weapon_drawn:
 		return false
 	if not weapon.misc_properties.has("Two-Handed") or merc.offhand_weapon == null:

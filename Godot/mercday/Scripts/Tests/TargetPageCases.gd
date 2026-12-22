@@ -69,7 +69,7 @@ static func _case_target_builds(res: Dictionary, page: TargetPage) -> bool:
 	BuilderPageTests._expect(bad, "heads shown", "%s|%s|%s" % [page.tradition_dropdown.button_text(),
 		page.skew_dropdown.button_text(),
 		page.creature_dropdown.button_text()], "Any|None|None")
-	BuilderPageTests._expect(bad, "pick", "%d %s" % [page.pick_dropdown.options.size(), page.pick_dropdown.disabled], "1 true")
+	BuilderPageTests._expect(bad, "pick", "%d %s" % [page.pick_dropdown.options.size(), page.pick_dropdown.disabled], "14 false")
 	BuilderPageTests._verdict(res, "target_builds_lists", bad)
 	return true
 
@@ -170,7 +170,7 @@ static func _case_target_load(res: Dictionary, page: TargetPage) -> void:
 		page.pick_dropdown.selected], "monster Beast all")
 	page.load_draft(_target_draft("monster:Beast:Dire Wolf"))
 	BuilderPageTests._expect(bad, "pick", "%d %s %s" % [page.pick_dropdown.options.size(), page.pick_dropdown.selected,
-		page.pick_dropdown.disabled], "2 Dire Wolf false")
+		page.pick_dropdown.disabled], "69 Dire Wolf false")
 	BuilderPageTests._expect(bad, "pick store", _stored_target(page), "monster:Beast:Dire Wolf")
 	page.load_draft(_target_draft("monster:Beast"))
 	BuilderPageTests._expect(bad, "no pick store", _stored_target(page), "monster:Beast:all")

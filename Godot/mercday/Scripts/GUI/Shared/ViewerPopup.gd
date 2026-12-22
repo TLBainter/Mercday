@@ -6,6 +6,7 @@ class_name ViewerPopup extends SubWindow
 
 const SCENE_PATH: String = "res://Scenes/GUI/Shared/ViewerPopup.tscn"
 const FINANCE_PATH: String = "res://Scenes/GUI/Finance/FinanceViewer.tscn"
+const MERC_PATH: String = "res://Scenes/GUI/Mercs/MercViewer.tscn"
 
 const CONTRACT_WIDTH: float = 940.0
 const FINANCE_WIDTH: float = 1280.0
@@ -45,7 +46,15 @@ static func show_contract(host: Node, entry_id: int) -> ViewerPopup:
 
 static func show_applicant(host: Node, applicant: ApplicantData) -> ViewerPopup:
 	var setup := func(node: Node) -> void: (node as MercViewer).hide_roster = true
-	return _open_and_call(host, "res://Scenes/GUI/Mercs/MercViewer.tscn", MERC, setup, &"show_applicant", applicant)
+	return _open_and_call(host, MERC_PATH, MERC, setup, &"show_applicant", applicant)
+
+
+#One roster merc with the roster column hidden; null when uid names no merc.
+static func show_merc(host: Node, uid: int) -> ViewerPopup:
+	if BenefitsManager.view_of(uid) == null:
+		return null
+	var setup := func(node: Node) -> void: (node as MercViewer).hide_roster = true
+	return _open_and_call(host, MERC_PATH, MERC, setup, &"show_merc", uid)
 
 
 static func show_invest(host: Node, company_id: int) -> ViewerPopup:

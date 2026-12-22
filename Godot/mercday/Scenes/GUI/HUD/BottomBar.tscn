@@ -74,3 +74,4 @@ mouse_filter = 2
 [node name="HelpTarget" type="Node" parent="Pad/Inset/Row/MercdaveTab"]
 script = ExtResource("5")
 hint = ExtResource("6")
+event_id = &"hud_mercdave"

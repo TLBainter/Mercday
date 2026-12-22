@@ -6,6 +6,8 @@ class_name GuiStyle
 const SILK: FontVariation = preload("res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres")
 const SILK_BOLD: FontVariation = preload("res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres")
 const BODY: FontVariation = preload("res://Resources/GUI/Theme/Fonts/PixelifyRegular.tres")
+#The character an overlong trimmed Label ends in.
+const TRIM_CHAR: String = "."
 const NOTES_SCENE: String = "res://Scenes/GUI/Shared/NotesLabel.tscn"
 #List rows: the edge width and the even content margin of every row box.
 const ROW_EDGE_PX: int = 3

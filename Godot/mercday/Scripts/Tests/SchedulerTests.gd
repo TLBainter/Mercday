@@ -8,6 +8,8 @@ const STEP_CAP := 500
 const TICK_MINUTE := 1
 const TICK_SHIFT := 480
 const HOUR := CampaignClock.MINUTES_PER_HOUR
+#A frame past this many ms reads as a freeze.
+const FREEZE_MS: int = 50
 
 #Minute the last _drive settled its TRAVEL_OUT phase at; -1 when that drive never arrived.
 static var last_arrival: int = -1
@@ -26,6 +28,8 @@ static func run() -> bool:
 	await _night_split(res, "rest", "respite", 20, ContractScheduler.Phase.CLOSING_REST, 360, 240, 34,
 		"respite +6 h", ContractScheduler.Phase.TRAVEL_BACK, 100)
 	await _case_night_every_night(res)
+	await _case_halt_place(res)
+	await _case_halt_build(res)
 	await _case_short_night(res)
 	await _case_long_night_after_midnight(res)
 	_case_night_boundary(res)
@@ -294,6 +298,88 @@ static func _case_night_every_night(res: Dictionary) -> void:
 		"streak %d" % EventTrigger.missed_respites)
 	TestFixtures.check(res, "every_night_verdict", contract_run.verdict == "Failed", "verdict %s" % contract_run.verdict)
 	_teardown(contract_run.team)
+
+
+#A night the out halt list puts in a town rests with halt_town, the halt place and here() on that town and takes no
+#respite roll; the open ground night after it rolls on the contract site. A run without lists settles as open ground.
+static func _case_halt_place(res: Dictionary) -> void:
+	var ms: MapSettlements = MapSettlements.load_default()
+	var town: String = ""
+	for i: int in ms.count():
+		if DataManager.locations.has(ms.name_of(i)):
+			town = ms.id_of(i)
+			break
+	var place: LocationData = ContractScheduler.place_of(town)
+	TestFixtures.check(res, "halt place: a settlement id maps to the Locations row of its name",
+		place != null and place.location_name == ms.name_of(ms.index_of_id(town)), "town %s" % town)
+	var wild: LocationData = null
+	for key: Variant in DataManager.locations:
+		if EventTrigger.is_wilderness(DataManager.locations[key] as LocationData):
+			wild = DataManager.locations[key] as LocationData
+			break
+	CampaignClock.reset()
+	CampaignClock.advance(21 * HOUR)
+	var scheduler: ContractScheduler = _schedule(2, 4, 4 * HOUR + 2 * CampaignClock.MINUTES_PER_DAY)
+	var contract_run: ContractRun = scheduler.run
+	contract_run.location = wild
+	scheduler.out_halts.assign([{"night": 22 * HOUR, "town": town, "w": 1.0},
+		{"night": 22 * HOUR + CampaignClock.MINUTES_PER_DAY, "town": "", "w": 2.0}])
+	var seen: Array[String] = []
+	contract_run.narrate_to(func(line: String) -> void:
+		if line.begins_with("REST TIME"):
+			seen.append("%s|%s" % [scheduler.halt_town,
+				"" if contract_run.here() == null else contract_run.here().location_name]))
+	var unrolled: Array[bool] = []
+	var streak: Array[int] = []
+	while unrolled.size() < 2 and not scheduler.is_done():
+		CampaignClock.advance_to(scheduler.next_due())
+		var stepped: int = scheduler.phase
+		EventTrigger.forced_d100 = 100
+		EventTrigger.missed_respites = 0
+		await scheduler.step()
+		if stepped == ContractScheduler.Phase.NIGHT:
+			unrolled.append(EventTrigger.forced_d100 == 100)
+			streak.append(EventTrigger.missed_respites)
+	var site: String = "" if wild == null else wild.location_name
+	TestFixtures.check(res, "halt place: a town night rests with halt_town and here() on the town, no roll, no streak move",
+		place != null and seen.size() == 2 and seen[0] == "%s|%s" % [town, place.location_name]
+		and unrolled.size() == 2 and unrolled[0] and streak[0] == 0, "%s rolls %s streak %s" % [seen, unrolled, streak])
+	TestFixtures.check(res, "halt place: the open ground night after it rolls with no halt town and here() on the site",
+		wild != null and seen.size() == 2 and seen[1] == "|%s" % site and unrolled.size() == 2 and not unrolled[1],
+		"%s rolls %s" % [seen, unrolled])
+	TestFixtures.check(res, "halt place: halt_town and halt_place clear when the night is settled",
+		scheduler.halt_town == "" and contract_run.halt_place == null and contract_run.here() == contract_run.location,
+		"town %s" % scheduler.halt_town)
+	var bare: String = "unlisted"
+	scheduler.resume_phase = ContractScheduler.Phase.TRAVEL_OUT
+	scheduler.out_halts.assign([{"night": 22 * HOUR, "town": bare, "w": 1.0}])
+	scheduler._halt_at(22 * HOUR + 30)
+	TestFixtures.check(res, "halt place: a halt town with no Locations row is a town night with here() on the contract site",
+		ContractScheduler.place_of(bare) == null and scheduler.halt_town == bare and contract_run.halt_place == null
+		and contract_run.here() == contract_run.location, "town %s place %s" % [bare, contract_run.halt_place])
+	scheduler._halt_clear()
+	_teardown(contract_run.team)
+	CampaignClock.reset()
+	CampaignClock.advance(21 * HOUR)
+	var plain: ContractScheduler = _schedule(2, 4, 4 * HOUR)
+	plain.run.location = wild
+	var towns: Array[String] = []
+	plain.run.narrate_to(func(line: String) -> void:
+		if line.begins_with("REST TIME"):
+			towns.append(plain.halt_town))
+	var rolled: bool = false
+	while not plain.is_done() and plain.phase != ContractScheduler.Phase.EVENT:
+		CampaignClock.advance_to(plain.next_due())
+		var was: int = plain.phase
+		EventTrigger.forced_d100 = 100
+		await plain.step()
+		rolled = rolled or (was == ContractScheduler.Phase.NIGHT and EventTrigger.forced_d100 != 100)
+	TestFixtures.check(res, "halt place: a run without halt lists settles its night as open ground and rolls",
+		plain.trip_in.is_empty() and plain.out_halts.is_empty() and towns == [""] and rolled
+		and plain.run.here() == plain.run.location, "towns %s rolled %s" % [towns, rolled])
+	_teardown(plain.run.team)
+	EventTrigger.forced_d100 = -1
+	EventTrigger.missed_respites = 0
 
 
 #One scheduler suspended at the given minute of day 1, inspected without ever being driven.
@@ -673,3 +759,112 @@ static func _seeded_schedule(tick: int) -> Array[String]:
 	await _drive(scheduler, tick, seen, 100, out)
 	_teardown(scheduler.run.team)
 	return out
+
+
+#A run with map trip inputs and no list builds the list of the leg out at its first night, spread over frames under an
+#armed FrameSlicer, before the night settles: the night rests on the town the built list names, the list equals
+#HaltPlan.trip_halts, and no frame of the build holds more than FREEZE_MS of armed work once one unsliced build has
+#filled the route memo; the milliseconds of that cold build are printed.
+static func _case_halt_build(res: Dictionary) -> void:
+	var trip_in: Dictionary = _long_foot_trip(8 * HOUR, 2 * CampaignClock.MINUTES_PER_DAY)
+	CampaignClock.reset()
+	CampaignClock.advance(21 * HOUR)
+	var scheduler: ContractScheduler = _schedule(2, 4, 4 * HOUR + 2 * CampaignClock.MINUTES_PER_DAY)
+	scheduler.trip_in = trip_in
+	var seen: Array[String] = []
+	scheduler.run.narrate_to(func(line: String) -> void:
+		if line.begins_with("REST TIME"):
+			seen.append(scheduler.halt_town))
+	var was_enabled: bool = FrameSlicer.enabled
+	FrameSlicer.enabled = true
+	RouteMeasure.reset()
+	var cold_from: int = Time.get_ticks_usec()
+	HaltPlan.trip_halts(trip_in, 0)
+	var cold_ms: float = float(Time.get_ticks_usec() - cold_from) / 1000.0
+	FrameSlicer.reset_stats()
+	var built_before: int = -1
+	while seen.is_empty() and not scheduler.is_done():
+		CampaignClock.advance_to(scheduler.next_due())
+		if scheduler.phase == ContractScheduler.Phase.NIGHT:
+			built_before = scheduler.halts_built
+		FrameSlicer.arm()
+		await scheduler.step()
+		FrameSlicer.disarm()
+	FrameSlicer.enabled = was_enabled
+	var want: Array[Dictionary] = HaltPlan.trip_halts(trip_in, 0)
+	var town: String = ""
+	for h: Dictionary in want:
+		if int(h["night"]) == 22 * HOUR:
+			town = String(h["town"])
+	TestFixtures.check(res, "halt build: the first night builds the list out over frames before it settles on its town",
+		not trip_in.is_empty() and built_before == 0 and (scheduler.halts_built & 1) != 0 and not want.is_empty()
+		and scheduler.out_halts == want and seen == [town] and FrameSlicer.slices > 0,
+		"built %d list %d seen %s town %s slices %d" % [scheduler.halts_built, scheduler.out_halts.size(), seen, town,
+		FrameSlicer.slices])
+	TestFixtures.check(res,
+		"halt build: with a warm route memo no frame of the list build holds over %d ms of armed work" % FREEZE_MS,
+		FrameSlicer.slices > 0 and FrameSlicer.longest_usec < FREEZE_MS * 1000,
+		"longest %.1f ms over %d slices, cold full build %.1f ms" % [FrameSlicer.longest_usec / 1000.0, FrameSlicer.slices,
+		cold_ms])
+	_teardown(scheduler.run.team)
+	CampaignClock.reset()
+	await _case_halt_build_home(res, trip_in)
+
+
+#The run of trip_in builds the list of the leg home at the first night of its travel back: the list equals
+#HaltPlan.trip_halts of side 1 from the run's back start, and no frame of the build holds more than FREEZE_MS of armed
+#work once one unsliced build has filled the route memo; the milliseconds of that cold build are printed.
+static func _case_halt_build_home(res: Dictionary, trip_in: Dictionary) -> void:
+	var scheduler: ContractScheduler = _no_event_schedule(4 * HOUR + 2 * CampaignClock.MINUTES_PER_DAY)
+	scheduler.trip_in = trip_in
+	var was_enabled: bool = FrameSlicer.enabled
+	FrameSlicer.enabled = true
+	var cold: bool = false
+	var cold_ms: float = 0.0
+	var steps: int = 0
+	while (scheduler.halts_built & 2) == 0 and not scheduler.is_done() and steps < STEP_CAP:
+		CampaignClock.advance_to(scheduler.next_due())
+		var home_leg: bool = scheduler.phase == ContractScheduler.Phase.TRAVEL_BACK \
+			or scheduler.resume_phase == ContractScheduler.Phase.TRAVEL_BACK
+		if home_leg and not cold:
+			cold = true
+			RouteMeasure.reset()
+			var cold_from: int = Time.get_ticks_usec()
+			HaltPlan.trip_halts(trip_in, 1, scheduler.back_start_minute)
+			cold_ms = float(Time.get_ticks_usec() - cold_from) / 1000.0
+			FrameSlicer.reset_stats()
+		FrameSlicer.arm()
+		await scheduler.step()
+		FrameSlicer.disarm()
+		steps += 1
+	FrameSlicer.enabled = was_enabled
+	var want: Array[Dictionary] = HaltPlan.trip_halts(trip_in, 1, scheduler.back_start_minute)
+	TestFixtures.check(res, "halt build: the first night home builds the list home over frames",
+		cold and (scheduler.halts_built & 2) != 0 and not want.is_empty() and scheduler.back_halts == want
+		and FrameSlicer.slices > 0,
+		"built %d list %d want %d back start %d slices %d" % [scheduler.halts_built, scheduler.back_halts.size(),
+		want.size(), scheduler.back_start_minute, FrameSlicer.slices])
+	TestFixtures.check(res,
+		"halt build: with a warm route memo no frame of the list home build holds over %d ms of armed work" % FREEZE_MS,
+		FrameSlicer.slices > 0 and FrameSlicer.longest_usec < FREEZE_MS * 1000,
+		"longest %.1f ms over %d slices, cold full build %.1f ms" % [FrameSlicer.longest_usec / 1000.0, FrameSlicer.slices,
+		cold_ms])
+	_teardown(scheduler.run.team)
+	CampaignClock.reset()
+
+
+#Map trip inputs of a foot trip from the hall to the first settlement in file order whose foot route runs longer than
+#min_minutes, departing at depart; empty when none does.
+static func _long_foot_trip(depart: int, min_minutes: int) -> Dictionary:
+	var d: Variant = MapTestFixtures.json(MapData.BAKED_DIR + MapSettlements.JSON_FILE)
+	var rows: Array = ((d as Dictionary).get("settlements", []) if d is Dictionary else []) as Array
+	var home: Vector2 = MapPartyLinks.home_img()
+	for r: Dictionary in rows:
+		var t: Vector2 = Vector2(float(r["x"]), float(r["z"]))
+		var mo: Dictionary = RouteMeasure.measure(home, t, "foot")
+		if not bool(mo["ok"]) or int(mo["minutes"]) <= min_minutes:
+			continue
+		return {"depart": depart, "start_img": home, "target_img": t, "travel_mode": "foot", "return_mode": "foot",
+			"placed": true, "foot_exempt": false, "out_legs": [], "back_legs": [], "travel_min": int(mo["minutes"]),
+			"back_min": -1}
+	return {}

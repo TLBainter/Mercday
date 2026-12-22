@@ -1,11 +1,11 @@
 class_name RangedThreatFacet extends DecisionFacet
 
 #Applies invert inside evaluate, where the flip is not 1.0 - raw.
-func score(merc: MercenaryData, ctx: Dictionary) -> float:
+func score(merc: Battler, ctx: Dictionary) -> float:
 	return evaluate(merc, ctx)
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null:
 		return 0.0
@@ -15,7 +15,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		return 0.0
 
 	var threat: float = 0.0
-	for e: MercenaryData in ranged_enemies:
+	for e: Battler in ranged_enemies:
 		var d := float(maxi(1, state.distance_2d(merc, e)))
 		threat += maxf(0.25, 1.0 / d)  #floor ensures distant enemies still register
 

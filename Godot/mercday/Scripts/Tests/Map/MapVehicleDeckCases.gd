@@ -30,7 +30,7 @@ static func run_all(res: Dictionary, host: Node) -> void:
 			d["surf"]) <= TOL, "bogie %.3f %.3f surface %.3f %.3f" % [c["bog"], d["bog"], c["surf"], d["surf"]])
 		var cls: String = str(a["cls"]) + str(b["cls"]) + str(c["cls"]) + str(d["cls"]) + _train_pitch_ramp(res, layer)
 		cls += _coach_on_decks(res, layer, pk, e); var seen: PackedByteArray = PackedByteArray(); seen.resize(256); seen.fill(0)
-		for v: int in MapData.block_nation().get_data(): seen[v] = 1
+		for v: int in MapData.block_nation().get_data() + MapData.block_lift().get_data(): seen[v] = 1
 		for v: int in 256: cls += "" if seen[v] == 0 or _rear(((v & 15) << 3) | ((v >> 7) << 7)) == v else " b%d" % v
 		TestFixtures.check(res,
 			"custom a: wf 0/1, class, rear; unbogied rear = front, pitch 0; coach/bar 0; bytes round-trip", cls == "", cls)
@@ -38,10 +38,14 @@ static func run_all(res: Dictionary, host: Node) -> void:
 			"%.5f %.5f" % [a["fwd"], b["fwd"]])
 	var mt: ShaderMaterial = layer._mats.get("merc|train") as ShaderMaterial; var mm: Variant = layer._mats.get("merc")
 	var text: String = FileAccess.get_file_as_string(MapVehicleLayer.SHADER)
-	TestFixtures.check(res, "shader mixes the rear and front lifts in world y; the train flag is on car materials only",
+	TestFixtures.check(res,
+		"shader mixes the rear and front lifts in world y; the train flag is on car materials only;"
+		+ " the pivot leans about the water surface",
 		text.contains(
 		"uniform bool train") and text.contains("mix(lift_offset(rear), lift_offset(v_inst), t)") and text.contains(
-		"m0.y / max(dot(m0, m0), 1e-8)") and mt != null and mm is ShaderMaterial and mt.get_shader_parameter(&"train") == true
+		"to_model(planet_tilt(o, v_xz) - o + vec3(0.0, d, 0.0), m0, m1, m2)")
+		and text.contains("to_model(planet_lean_y(MODEL_MATRIX[3].y + dl, v_xz), m0, m1, m2)")
+		and mt != null and mm is ShaderMaterial and mt.get_shader_parameter(&"train") == true
 		and (mm as ShaderMaterial).get_shader_parameter(&"train") == false, "materials %s" % [layer._mats.keys()])
 	var runs: Array = BakeRailBridges.nation_runs(e["flat"], sp.x, sp.y, MapData.block_nation()) if sp.y > 0 else []
 	var want: Array = (e["deck"] as Array).map(func(pc: Dictionary) -> Dictionary: return {"i0": int(pc["i0"]),
@@ -105,7 +109,7 @@ static func _run(layer: MapVehicleLayer, pk: MapPicker, path: PackedVector2Array
 		var pf: Vector3 = _proj(e, f); var pb: Vector3 = _proj(e, b); var h: float = 0.5 * tan(asin(row[4])) * f.distance_to(b)
 		var span: Array = Array((e["ys"] as PackedFloat32Array).slice(floori(minf(pf.z, pb.z)), ceili(maxf(pf.z, pb.z)) + 1))
 		var w: int = roundi(row[15] * 255.0) if not is_nan(row[7]) and not span.is_empty() else -1
-		o["cls"] += "" if w >= 0 and (w & 7) == 2 and _rear(w) == MapData.nation_byte_at_img(b) else " %d:%d" % [k, w]
+		o["cls"] += "" if w >= 0 and (w & 7) == 2 and _rear(w) == MapData.lift_byte_at_img(b) else " %d:%d" % [k, w]
 		if w >= 0:
 			o["fwd"] = maxf(o["fwd"], 1.0 - Vector2(row[0], row[8]).normalized().dot((f - b).normalized()))
 			o["off"] = maxf(o["off"], maxf(pf.x, pb.x))

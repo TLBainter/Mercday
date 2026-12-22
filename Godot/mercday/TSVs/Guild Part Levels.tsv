@@ -1,0 +1,78 @@
+part	level	text	cost	minutes	rect change
+main	1	Client opinion +5	Free	1440	
+main	2	Client opinion +10	Free	1440	
+main	3	Client opinion +20	Free	1440	
+tavern	1	Tavern	Free	2880	
+tavern	2	Expansion 1: larger interior	Free	1440	add 12,18,7,2
+tavern	3	Expansion 2: patio	Free	1440	add 19,17,3,5;14,20,5,2
+tavern	4	Expansion 3: second floor	Free	1440	
+stage	1	Stage, benefit speed x1	Free	2880	
+stage	2	Benefit speed x1.25	Free	1440	
+stage	3	Benefit speed x1.5	Free	1440	
+stage	4	Benefit speed x2	Free	1440	
+stables	1	Unlocks caravan travel	Free	2880	
+stables	2	Caravan -2n per km, +5 km per day	Free	1440	
+stables	3	Caravan -5n per km, +15 km per day	Free	1440	
+stables	4	Caravan -7n per km, +25 km per day	Free	1440	
+station	1	Unlocks train travel	Free	2880	
+station	2	Train travel -2n per km	Free	1440	
+station	3	Train travel -5n per km	Free	1440	
+station	4	Train travel -10n per km	Free	1440	
+skydocks	1	Unlocks airship travel, 1 airship	Free	2880	
+skydocks	2	Airship travel -5n per km	Free	1440	
+skydocks	3	Airship travel -7n per km	Free	1440	
+skydocks	4	Airship travel -10n per km	Free	1440	
+skydocks	5	Second mooring mast, 2 airships	Free	1440	
+teleport	1	Unlocks teleportation	Free	2880	
+teleport	2	Teleport cost -10%	Free	1440	
+teleport	3	Teleport cost -20%	Free	1440	
+teleport	4	Teleport cost -35%	Free	1440	
+barracks	1	Stores 20 items	Free	2880	
+barracks	2	Stores 40 items	Free	1440	
+barracks	3	Stores 80 items	Free	1440	
+barracks	4	Stores 150 items	Free	1440	
+sparring	1	Sparring Ring, benefit speed x1	Free	2880	
+sparring	2	Benefit speed x1.25	Free	1440	
+sparring	3	Benefit speed x1.5	Free	1440	
+sparring	4	Benefit speed x2	Free	1440	
+gym	1	Gym, benefit speed x1	Free	2880	
+gym	2	Benefit speed x1.25	Free	1440	
+gym	3	Benefit speed x1.5	Free	1440	
+gym	4	Benefit speed x2	Free	1440	
+obstacle	1	Obstacle Course, benefit speed x1	Free	2880	
+obstacle	2	Benefit speed x1.25	Free	1440	
+obstacle	3	Benefit speed x1.5	Free	1440	
+obstacle	4	Benefit speed x2	Free	1440	
+library	1	Library, benefit speed x1	Free	2880	
+library	2	Benefit speed x1.25	Free	1440	
+library	3	Benefit speed x1.5	Free	1440	
+library	4	Benefit speed x2	Free	1440	
+statue	1	Statue	Free	2880	
+statue	2	Larger statue	Free	1440	
+statue	3	Adds a fountain	Free	1440	set 23,16,4,4
+sauna	1	Sauna	Free	2880	
+sauna	2	Larger sauna	Free	1440	set 23,8,4,3
+sauna	3	Adds a jacuzzi	Free	1440	
+rec	1	Seating area	Free	2880	
+rec	2	Adds a table-tennis table	Free	1440	
+rec	3	Adds a pool table	Free	1440	
+rec	4	Adds a piano	Free	1440	
+beds	1	Adds Bedroom 1	Free	2880	add 14,22,3,3
+beds	2	Adds Bedroom 2	Free	2880	add 13,26,3,3
+beds	3	Adds Bedroom 3	Free	2880	add 10,22,3,3
+beds	4	Adds Bedroom 4	Free	2880	add 10,26,3,3
+beds	5	Adds Bedroom 5	Free	2880	add 17,22,3,3
+beds	6	Adds Bedroom 6	Free	2880	add 16,26,3,3
+beds	7	Adds Bedroom 7	Free	2880	add 7,22,3,3
+beds	8	Adds Bedroom 8	Free	2880	add 7,26,3,3
+beds	9	Adds Bedroom 9	Free	2880	add 20,22,3,3
+beds	10	Adds Bedroom 10	Free	2880	add 19,26,3,3
+beds	11	Adds Bedroom 11	Free	2880	add 23,22,3,3
+beds	12	Adds Bedroom 12	Free	2880	add 22,26,3,3
+bedq	1	Bed, nightstand and lamp	Free	0	
+bedq	2	Larger bed	Free	1440	
+bedq	3	Adds a bathroom	Free	1440	
+bedq	4	Adds a second bed	Free	1440	
+renovate	1	Average	Free	1440	
+renovate	2	Modern	Free	1440	
+renovate	3	Gilded	Free	1440	

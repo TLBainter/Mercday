@@ -1,0 +1,39 @@
+Key	Value
+Tint	#3a2468
+Shadow Tint	#08050c
+Glow	#6c48d8
+Canopy Tint	#140e1c
+Tendril Base	#050308
+Tendril Tip	#34205e
+Band Top	14
+Thin Height	3
+Pooling	0.2
+Spread	300
+Base Density	0.25
+Border Pressure	0.45
+Border Width	120
+Wind Drift	2
+Noise Scale	60
+Density	3.4
+Canopy Alpha	0.24
+Canopy Height	130
+Cloud Darken	0.38
+Tendril Rate	3
+Tendril Life Min	6
+Tendril Life Max	14
+Plume Share	0.2
+Plume Height	50
+Wall Reach	40
+Wall Height	8
+Coast Spill	20
+Coast Density	0.3
+Wall Climb	0.15
+Climb Density	0.15
+Cloud Count	5
+Cloud Size	60
+Cloud Life Min	20
+Cloud Life Max	45
+Cloud Drift	3
+Block Px	2,2,2,2,2
+Alpha Steps	3,3,4,4,4
+Shade Steps	4,5,6,6,6

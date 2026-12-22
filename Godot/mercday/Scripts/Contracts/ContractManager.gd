@@ -124,7 +124,7 @@ static func next_event(contract_run: ContractRun, index: int) -> Dictionary:
 		out["is_primary"] = true
 		return out
 	var name: String = ""
-	if index < contract.rolled_mishaps.size():
+	if index < contract.rolled_mishaps.size() and not is_sure(contract_run):
 		name = contract.rolled_mishaps[index]
 	else:
 		out["is_primary"] = true
@@ -152,9 +152,35 @@ static func fail_late(contract_run: ContractRun) -> void:
 	contract_run.emit("LATE: arrived after the deadline")
 
 
+#EventRunner.run; the uid of each team merc whose current_hp fell during it goes on contract_run.hurt_uids once.
+static func run_event(event: EventData, contract_run: ContractRun) -> Dictionary:
+	var before: Dictionary = {}
+	for merc: MercenaryData in contract_run.team:
+		if merc != null:
+			before[merc] = merc.current_hp
+	var outcome: Dictionary = await EventRunner.run(event, contract_run)
+	for merc: MercenaryData in before:
+		if merc.current_hp < int(before[merc]):
+			contract_run.hurt_uids.append(merc.merc_uid)
+	return outcome
+
+
+#True for the one posting the new-game script marks sure: its mishaps are skipped and its primary event succeeds.
+static func is_sure(contract_run: ContractRun) -> bool:
+	if not Onboarding.active() or GameState.board == null or contract_run.contract == null:
+		return false
+	var id: Variant = Onboarding.flag(&"sure_contract")
+	if not (id is int or id is float):
+		return false
+	var entry: BoardEntry = GameState.board.entry(int(id))
+	return entry != null and entry.contract == contract_run.contract
+
+
 #One event and the hour it costs; false once the event left nobody standing or a flagged mishap failed.
 static func run_one_event(contract_run: ContractRun, event: EventData, name: String, is_primary: bool) -> bool:
-	var outcome: Dictionary = await EventRunner.run(event, contract_run)
+	var outcome: Dictionary = await run_event(event, contract_run)
+	if is_primary and is_sure(contract_run):
+		outcome["success"] = true
 	if not is_primary:
 		contract_run.mishap_fired = true
 	contract_run.outcomes.append(outcome)
@@ -288,7 +314,7 @@ static func settle_rest(contract_run: ContractRun, kind: String, base: int,
 		if triggered != null:
 			if EventTrigger.last_line != "":
 				contract_run.emit(EventTrigger.last_line)
-			var outcome: Dictionary = await EventRunner.run(triggered, contract_run)
+			var outcome: Dictionary = await run_event(triggered, contract_run)
 			contract_run.outcomes.append(outcome)
 			contract_run.triggered_events.append(triggered.event_name)
 			_event_elapsed(contract_run, triggered.event_name)

@@ -15,6 +15,8 @@ const CHECK_SUMMARY: Array[String] = ["Attributes: Cognition", "Circumstances: C
 #The cells of the Events.tsv Mishap row the mishap cases build, Possible Contracts left to the writer.
 const MISHAP_CELLS: Array[String] = ["Brawl Two", "Mishap", "respite:wilderness", "Vigor", "Athletics (Vigor)", "Botany",
 	"Brewer's", "team.escort - 10", "", "", "", "", ""]
+#The creature action rows under the Actions.tsv header, for the action builder round trip cases.
+const CREATURE_ACTIONS_TSV: String = "res://Scripts/Tests/Fixtures/CreatureActions.tsv"
 const QUOTED_CELL := "say \"hi\""
 const RESULT_KEYS: Array[String] = ["ok", "line", "error"]
 const WRITTEN_KEYS: Array[String] = ["ok", "line", "replaced", "new_type", "new_org", "error"]
@@ -23,6 +25,13 @@ const WRITTEN_KEYS: Array[String] = ["ok", "line", "replaced", "new_type", "new_
 static func _build(row: Dictionary) -> ContractData:
 	var events: Array[EventData] = []
 	return ContractResourceBuilder.build_contract(row, events)
+
+
+#The header and the header-keyed rows of CREATURE_ACTIONS_TSV as the sheet loader reads them.
+static func creature_action_table() -> Dictionary:
+	var table: Array[PackedStringArray] = TsvReader.load_tsv(CREATURE_ACTIONS_TSV)
+	return {"header": TsvReader.header(table),
+		"rows": TsvReader.header_rows(table, CREATURE_ACTIONS_TSV.get_file())}
 
 
 static func _has_warning(warnings: Array[String], column: String, part: String) -> bool:

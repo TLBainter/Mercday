@@ -36,7 +36,6 @@ const PERMIT_LOC: int = 0
 const NEAR_LOC: int = 1
 const SHORT_LOC: int = 5
 const SHORT_TIER: int = 1
-const PERMIT_PLACE_COUNT: int = 13
 
 #The campaign name field takes 64 characters at most.
 const NAME_MAX: int = 64
@@ -215,14 +214,22 @@ static func _case_hud_grid(res: Dictionary, host: Node) -> void:
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)
 	await TestFixtures.frames(host, 2)
 	var order: Array[String] = []
-	var tips: int = 0
+	var locked_tiles: int = 0
+	var locked_tips: int = 0
+	var live_tips: int = 0
 	for i: int in 9:
 		order.append(hud.label_of(GRID_KEYS[i]))
-		if hud.button(i).tooltip_text != "":
-			tips += 1
+		var tile: GridMenuButton = hud.button(i)
+		if tile.locked:
+			locked_tiles += 1
+			locked_tips += 1 if tile.tooltip_text != "" else 0
+		elif tile.tooltip_text != "":
+			live_tips += 1
 	TestFixtures.check(res, "the 3 x 3 order is the grid order", order == GRID_LABELS,
 		", ".join(order))
-	TestFixtures.check(res, "every tile carries a tooltip", tips == 9, str(tips))
+	TestFixtures.check(res, "only the locked tiles carry a tooltip",
+		locked_tiles > 0 and locked_tips == locked_tiles and live_tips == 0,
+		"locked %d with tip %d, live with tip %d" % [locked_tiles, locked_tips, live_tips])
 	var promo: GridMenuButton = hud.button_of(PROMO_KEY)
 	promo.mouse_entered.emit()
 	await TestFixtures.frames(host, 2)
@@ -269,8 +276,8 @@ static func _case_hud_grid(res: Dictionary, host: Node) -> void:
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"promotions": 1})
 	hud.refresh_locks()
 	await TestFixtures.frames(host, 1)
-	TestFixtures.check(res, "the unlocked tile shows its own description",
-		promo.tooltip_text == PROMO_TIP, promo.tooltip_text)
+	TestFixtures.check(res, "the unlocked tile keeps its description and shows no native tooltip",
+		promo.tooltip_text == "" and promo.description == PROMO_TIP, "%s / %s" % [promo.tooltip_text, promo.description])
 	var view: Node = hud.open_viewer(PROMO_KEY)
 	await TestFixtures.frames(host, 2)
 	TestFixtures.check(res, "the unlocked tile opens the Promotions viewer",
@@ -352,8 +359,8 @@ static func _case_permits(res: Dictionary, host: Node) -> void:
 			arrows += 1
 	TestFixtures.check(res, "the row carries its pixel arrow buttons",
 		arrows == ARROW_KEY_NAMES.size(), str(arrows))
-	TestFixtures.check(res, "one card per location", page.card_count() == PERMIT_PLACE_COUNT,
-		str(page.card_count()))
+	TestFixtures.check(res, "one card per location", page.card_count() == LegalManager.locations().size(),
+		"%d of %d" % [page.card_count(), LegalManager.locations().size()])
 	TestFixtures.check(res, "the row is wider than three cards of its frame",
 		page.strip.size.x > 3.0 * CARD_WIDTH_PX, str(page.strip.size.x))
 	#get_global_rect() is in canvas space, so push_input needs in_local_coords=true.
@@ -917,12 +924,13 @@ static func _case_customize(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 	mercday.open_tab(SubscriptionViewer.CUSTOMIZE_TAB)
 	await TestFixtures.frames(host, 2)
-	var page: CustomizePage = mercday.customize_page()
+	var page: UpgradeTreePage = mercday.customize_page()
 	TestFixtures.check(res, "Customize is open on an Enterprise plan", not page.is_locked(), "")
 	TestFixtures.check(res, "the page carries the tree", page.has_tree(), "")
-	var tree: SkillTree = page.tree_node() as SkillTree
+	var tree: UpgradeTree = page.tree_node() as UpgradeTree
 	var canvas: TreeCanvas = tree.canvas()
-	var home: Vector2 = TreeLayout.clamp_pan(TreeLayout.home_pan(tree.view()), tree.view())
+	var tree_def: UpgradeTreeDef = tree.model.def
+	var home: Vector2 = tree_def.clamp_pan(tree_def.home_pan(tree.view()), tree.view())
 	TestFixtures.check(res, "the first open centres Base and every category in the frame",
 		tree.view() == tree.size and (tree.pan() - home).length() <= SLACK,
 		str(tree.pan()) + " vs " + str(home) + " view " + str(tree.view()) + " size " + str(tree.size))
@@ -931,8 +939,8 @@ static func _case_customize(res: Dictionary, host: Node) -> void:
 	var frame: Rect2 = Rect2(Vector2.ZERO, tree.view())
 	var lift: Vector2 = tree.pan() + Vector2(0.0, TreeLayout.OY)
 	TestFixtures.check(res, "the first open frames the Base block",
-		frame.has_point(TreeLayout.block_center("base") + lift),
-		str(TreeLayout.block_center("base") + lift))
+		frame.has_point(tree_def.node("base").center + lift),
+		str(tree_def.node("base").center + lift))
 	var pad: float = maxf(0.0, (H9_FULL_VIEW - tree.view().y) / 2.0)
 	var tall: Rect2 = frame.grow_individual(0.0, pad, 0.0, pad)
 	var boxes: int = 0
@@ -941,9 +949,9 @@ static func _case_customize(res: Dictionary, host: Node) -> void:
 	for cat: String in TreeLayout.cat_ids():
 		if canvas.cat_box(cat) != null and canvas.cat_box(cat).visible:
 			boxes += 1
-		if tall.has_point(TreeLayout.cat_center(cat) + lift):
+		if tall.has_point(tree_def.category(cat).center + lift):
 			framed += 1
-		var cx: float = (TreeLayout.cat_center(cat) + lift).x
+		var cx: float = (tree_def.category(cat).center + lift).x
 		if cx >= 0.0 and cx <= tree.view().x:
 			across += 1
 	TestFixtures.check(res, "the home view holds every category box",
@@ -956,29 +964,29 @@ static func _case_customize(res: Dictionary, host: Node) -> void:
 		str(across) + "/" + str(TreeLayout.cat_ids().size()))
 	var column: Array[float] = []
 	for cat: String in LEFT_COLUMN:
-		column.append(TreeLayout.cat_center(cat).x)
+		column.append(tree_def.category(cat).center.x)
 	TestFixtures.check(res, "Limits, Promotions and Bazaar share one column",
 		is_equal_approx(column[0], column[1]) and is_equal_approx(column[1], column[2]),
 		str(column))
 	TestFixtures.check(res, "Limits sits above Promotions and Bazaar below it",
-		TreeLayout.cat_center(LEFT_COLUMN[0]).y < TreeLayout.cat_center(LEFT_COLUMN[1]).y
-		and TreeLayout.cat_center(LEFT_COLUMN[1]).y < TreeLayout.cat_center(LEFT_COLUMN[2]).y, "")
+		tree_def.category(LEFT_COLUMN[0]).center.y < tree_def.category(LEFT_COLUMN[1]).center.y
+		and tree_def.category(LEFT_COLUMN[1]).center.y < tree_def.category(LEFT_COLUMN[2]).center.y, "")
 	var bottom: Array[float] = []
 	for cat: String in BOTTOM_LEFT:
-		bottom.append(TreeLayout.cat_center(cat).y)
-	bottom.append(TreeLayout.cat_center(BOTTOM_RIGHT).y)
+		bottom.append(tree_def.category(cat).center.y)
+	bottom.append(tree_def.category(BOTTOM_RIGHT).center.y)
 	TestFixtures.check(res, "Legal, Less Legal and Insights stand on one bottom row",
 		is_equal_approx(bottom[0], bottom[1]) and is_equal_approx(bottom[1], bottom[2]),
 		str(bottom))
 	TestFixtures.check(res, "the bottom row hangs below the base row",
-		bottom[0] > TreeLayout.cat_center("testing").y, str(bottom[0]))
+		bottom[0] > tree_def.category("testing").center.y, str(bottom[0]))
 	TestFixtures.check(res, "the two bottom branches carry the three boxes apart",
-		TreeLayout.cat_center(BOTTOM_LEFT[0]).x < TreeLayout.cat_center(BOTTOM_LEFT[1]).x
-		and TreeLayout.cat_center(BOTTOM_LEFT[1]).x < TreeLayout.cat_center(BOTTOM_RIGHT).x, "")
+		tree_def.category(BOTTOM_LEFT[0]).center.x < tree_def.category(BOTTOM_LEFT[1]).center.x
+		and tree_def.category(BOTTOM_LEFT[1]).center.x < tree_def.category(BOTTOM_RIGHT).center.x, "")
 	var lines: Array[Dictionary] = canvas.connectors()
 	TestFixtures.check(res, "the tree draws its connectors", not lines.is_empty(),
 		str(lines.size()))
-	var box: Rect2 = TreeLayout.block_rect("aptitude")
+	var box: Rect2 = tree_def.node_rect("aptitude")
 	var right: float = box.position.x + box.size.x
 	var middle: float = box.position.y + box.size.y / 2.0
 	var exits: Array[float] = []

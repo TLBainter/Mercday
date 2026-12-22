@@ -67,6 +67,9 @@ const RARITY_WEIGHTS: Array[int] = [30, 25, 20, 15, 10]
 const PRICE_LOW := 0.7
 const PRICE_HIGH := 1.3
 
+#The catalog, its index and the sorters are built at startup.
+const SAVE_SKIP: Array[StringName] = [&"catalog", &"_by_id", &"_sorters"]
+
 var catalog: Array[BazaarItemData] = []
 var cart: Dictionary = {}
 var orders: Array[OrderData] = []
@@ -416,8 +419,8 @@ func _dept_is(dept: Dictionary, value: String) -> bool:
 	return _key_or_name_is(str(dept["key"]), str(dept["name"]), value)
 
 
-static func _key_or_name_is(key: String, name: String, want: String) -> bool:
-	return key.to_lower() == want.to_lower() or name.to_lower() == want.to_lower()
+static func _key_or_name_is(key: String, item_name: String, want: String) -> bool:
+	return key.to_lower() == want.to_lower() or item_name.to_lower() == want.to_lower()
 
 
 func _matches(found: BazaarItemData, q: Dictionary, cap: bool) -> bool:

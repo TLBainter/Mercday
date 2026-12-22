@@ -3,7 +3,7 @@ class_name MapStructureTests extends RefCounted
 #Run: godot --headless --path . -- --map-structure-tests
 
 const KEYS: Array[String] = ["wall_runs", "wall_placements", "wall_tower_placements", "fire_sources_walls", "wall_occ",
-	"wall_meshes", "palisade_placements", "palisade_occ", "palisade_meshes", "props/structures/index"]
+	"wall_meshes", "palisade_placements", "palisade_occ", "palisade_meshes", "props/structures/index", "wall_gates"]
 const MW_KEY: String = "src/map-walls.json"
 const NAT_KEY: String = "src/map-nations.json"
 

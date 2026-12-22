@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Onboarding/MapHints.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/NoticeBanner.tscn" id="2"]
+
+[node name="MapHints" type="CenterContainer"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 160.0
+offset_bottom = 200.0
+grow_horizontal = 2
+mouse_filter = 2
+script = ExtResource("1")
+banner_path = NodePath("Banner")
+
+[node name="Banner" parent="." instance=ExtResource("2")]
+layout_mode = 2
+hold_seconds = 0.0
+tint = Color(0.952941, 0.917647, 0.843137, 1)

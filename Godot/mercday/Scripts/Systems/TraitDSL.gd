@@ -76,6 +76,8 @@ static func apply_dsl_to_merc(merc: MercenaryData, dsl: String, source_name: Str
 				merc.passive_effects.append(t)
 		elif t.begins_with("cost:"):
 			_tok_cost(merc, t)
+		elif t.begins_with("dispatch:min_odds:"):
+			_tok_dispatch_min_odds(merc, t)
 		elif t.begins_with("grant:random:perk_group:"):
 			_tok_grant_random_perk_group(merc, t, source_name)
 		elif t.begins_with("grant:random:") and t.contains("weapon_perk:"):
@@ -129,7 +131,7 @@ static func _tok_stat_min(merc: MercenaryData, t: String) -> void:
 
 
 #Reapplies granted and removed movement and sight stats, which no Stats.tsv formula can reproduce.
-static func reapply_ability_grants(merc: MercenaryData) -> void:
+static func reapply_ability_grants(merc: Battler) -> void:
 	if merc == null:
 		return
 	var all_traits: Array[TraitData] = []
@@ -146,7 +148,7 @@ static func reapply_ability_grants(merc: MercenaryData) -> void:
 				_tok_remove_ability(merc, t)
 
 
-static func _tok_grant_ability(merc: MercenaryData, t: String) -> void:
+static func _tok_grant_ability(merc: Battler, t: String) -> void:
 	var ability: String = t.substr("grant:ability:".length())
 	match ability:
 		"flying_pace":
@@ -159,7 +161,7 @@ static func _tok_grant_ability(merc: MercenaryData, t: String) -> void:
 			merc.stats["darksight"] = 1.0
 
 
-static func _tok_remove_ability(merc: MercenaryData, t: String) -> void:
+static func _tok_remove_ability(merc: Battler, t: String) -> void:
 	match t.substr("remove:ability:".length()):
 		"walking_pace":
 			merc.stats["walk"] = 0.0
@@ -444,6 +446,15 @@ static func _tok_cost(merc: MercenaryData, t: String) -> void:
 		StatCalculator.add_flat(merc, category + "_cost_modifier", amount)
 
 
+#dispatch:min_odds:<percent>; the higher of two rules holds.
+static func _tok_dispatch_min_odds(merc: MercenaryData, t: String) -> void:
+	var value: String = t.substr("dispatch:min_odds:".length()).trim_suffix("%")
+	if not value.is_valid_int():
+		warn_token_once(t, "percent is not a whole number")
+		return
+	merc.dispatch_min_odds = maxi(merc.dispatch_min_odds, clampi(value.to_int(), 0, OddsEstimator.MAX_ODDS))
+
+
 static func _tok_grant_random_perk_group(merc: MercenaryData, t: String, source_name: String) -> void:
 	var parts: PackedStringArray = t.split(":")
 	if parts.size() != 5:
@@ -583,7 +594,7 @@ static func _apply_aura_token(merc: MercenaryData, token: String, source_name: S
 
 
 #The pool entries the merc can still gain: not blocked and not already held, in pool order.
-static func available_circumstances(merc: MercenaryData, pool: Array) -> Array[String]:
+static func available_circumstances(merc: Battler, pool: Array) -> Array[String]:
 	var available: Array[String] = []
 	for d: String in pool:
 		if not merc.blocked_circumstances.has(d) and not merc.circumstance_flags.get(d, false):

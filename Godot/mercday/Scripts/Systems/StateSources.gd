@@ -24,7 +24,7 @@ static func source_record(state_name: String, root: String, origin: String,
 	return {"kind": kind, "name": name, "removal": verbs}
 
 
-static func record_entry(merc: MercenaryData, state_name: String, direct: bool) -> Dictionary:
+static func record_entry(merc: Battler, state_name: String, direct: bool) -> Dictionary:
 	var record := applied_by(merc)
 	if not record.has(state_name):
 		record[state_name] = {"direct": direct, "roots": [], "sources": []}
@@ -32,7 +32,7 @@ static func record_entry(merc: MercenaryData, state_name: String, direct: bool) 
 
 
 #One entry per kind and name; a repeat application only refreshes the removal verbs of the entry it matches.
-static func add_source(merc: MercenaryData, state_name: String, src: Dictionary, direct: bool) -> void:
+static func add_source(merc: Battler, state_name: String, src: Dictionary, direct: bool) -> void:
 	var entry := record_entry(merc, state_name, direct)
 	var sources: Array = entry["sources"]
 	for held: Dictionary in sources:
@@ -43,7 +43,7 @@ static func add_source(merc: MercenaryData, state_name: String, src: Dictionary,
 
 
 #True when a root not yet listed for the state was recorded.
-static func record_source(merc: MercenaryData, state_name: String, root: String, was_active: bool) -> bool:
+static func record_source(merc: Battler, state_name: String, root: String, was_active: bool) -> bool:
 	if root == "":
 		var existing = merc.active_states.get(ConstStates.APPLIED_BY_KEY)
 		if existing is Dictionary and existing.has(state_name):
@@ -59,14 +59,14 @@ static func record_source(merc: MercenaryData, state_name: String, root: String,
 	return true
 
 
-static func applied_by(merc: MercenaryData) -> Dictionary:
+static func applied_by(merc: Battler) -> Dictionary:
 	if not (merc.active_states.get(ConstStates.APPLIED_BY_KEY) is Dictionary):
 		merc.active_states[ConstStates.APPLIED_BY_KEY] = {}
 	return merc.active_states[ConstStates.APPLIED_BY_KEY]
 
 
 #The live record entry of a state; {} when nothing was recorded, and no record is created.
-static func applied_entry(merc: MercenaryData, state_name: String) -> Dictionary:
+static func applied_entry(merc: Battler, state_name: String) -> Dictionary:
 	var record = merc.active_states.get(ConstStates.APPLIED_BY_KEY)
 	if not (record is Dictionary):
 		return {}
@@ -77,7 +77,7 @@ static func applied_entry(merc: MercenaryData, state_name: String) -> Dictionary
 
 
 #Copies of the source records of a held state; the caller cannot reach the record through them.
-static func state_sources(merc: MercenaryData, state_name: String) -> Array[Dictionary]:
+static func state_sources(merc: Battler, state_name: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for src in sources_ref(merc, state_name):
 		if src is Dictionary:
@@ -86,7 +86,7 @@ static func state_sources(merc: MercenaryData, state_name: String) -> Array[Dict
 
 
 #Forgets the source recorded for a kind and name; true when one went, the state itself is untouched.
-static func drop_source(merc: MercenaryData, state_name: String, kind: String, name: String) -> bool:
+static func drop_source(merc: Battler, state_name: String, kind: String, name: String) -> bool:
 	var sources: Array = sources_ref(merc, state_name)
 	for i: int in range(sources.size() - 1, -1, -1):
 		var src: Dictionary = sources[i]
@@ -102,12 +102,12 @@ static func source_allows(src: Dictionary, verb: String) -> bool:
 
 
 #A cascade source lasts as long as the root state does; every other kind is spent once it is recorded.
-static func source_ongoing(merc: MercenaryData, src: Dictionary) -> bool:
+static func source_ongoing(merc: Battler, src: Dictionary) -> bool:
 	return str(src.get("kind", "")) == "state" and ConstStates.has_state(merc, str(src.get("name", "")))
 
 
 #A state held before the sources existed answers as one engine source with its own Removal verbs.
-static func effective_sources(merc: MercenaryData, state_name: String) -> Array[Dictionary]:
+static func effective_sources(merc: Battler, state_name: String) -> Array[Dictionary]:
 	var out := state_sources(merc, state_name)
 	if out.is_empty():
 		out.append({"kind": "engine", "name": "", "removal": StateCascade.removal_verbs(state_name)})
@@ -115,7 +115,7 @@ static func effective_sources(merc: MercenaryData, state_name: String) -> Array[
 
 
 #The live source array of a held state; [] when nothing was recorded, and no record is created.
-static func sources_ref(merc: MercenaryData, state_name: String) -> Array:
+static func sources_ref(merc: Battler, state_name: String) -> Array:
 	var sources = applied_entry(merc, state_name).get("sources")
 	if not (sources is Array):
 		return []
@@ -123,7 +123,7 @@ static func sources_ref(merc: MercenaryData, state_name: String) -> Array:
 
 
 #Why a rest with this verb leaves the state alone; "" when it takes a tier or the whole state.
-static func held_reason(merc: MercenaryData, state_name: String, verb: String) -> String:
+static func held_reason(merc: Battler, state_name: String, verb: String) -> String:
 	if not ConstStates.has_state(merc, state_name):
 		return ""
 	var allowed: int = 0
@@ -157,7 +157,7 @@ static func drop_state_sources(entry: Dictionary, root: String) -> int:
 
 
 #Drops the newest recorded source of a state, the tier a plain reduce_state takes.
-static func pop_source(merc: MercenaryData, state_name: String) -> void:
+static func pop_source(merc: Battler, state_name: String) -> void:
 	var sources: Array = sources_ref(merc, state_name)
 	if not sources.is_empty():
 		sources.remove_at(sources.size() - 1)

@@ -24,6 +24,12 @@ static func smootherstep(q: float) -> float:
 	return q * q * q * (q * (q * 6.0 - 15.0) + 10.0)
 
 
+static func ease_in_out_quad(q: float) -> float:
+	if q < 0.5:
+		return 2.0 * q * q
+	return 1.0 - pow(-2.0 * q + 2.0, 2.0) / 2.0
+
+
 static func ease_in_out_cubic(q: float) -> float:
 	if q < 0.5:
 		return 4.0 * q * q * q

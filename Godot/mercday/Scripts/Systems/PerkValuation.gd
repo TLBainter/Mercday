@@ -17,6 +17,7 @@ const STATE_VALUES: Dictionary = {
 	"Deposed": 2.0,
 	"Terrified": 2.0,
 	"Grappled": 1.5,
+	"Poisoned": 1.5,
 	"Vulnerable": 1.5,
 	"Slowed": 1.0,
 	"Distracted": 1.0,
@@ -34,7 +35,7 @@ const SKIP_TOKENS: Array[String] = ["once_per_combat", "two_handed"]
 
 
 #What one swing is worth against this target once the defence it can raise is taken off.
-static func expected_damage(merc: MercenaryData, target: MercenaryData, weapon: WeaponData = null,
+static func expected_damage(merc: Battler, target: Battler, weapon: WeaponData = null,
 		enhancements: int = 0, flaws: int = 0, state: BattleState = null) -> float:
 	if merc == null:
 		return 0.0
@@ -44,7 +45,7 @@ static func expected_damage(merc: MercenaryData, target: MercenaryData, weapon: 
 
 
 #The attack check as AttackSystem builds it, asked for its chance of one success.
-static func hit_chance(merc: MercenaryData, target: MercenaryData, weapon: WeaponData,
+static func hit_chance(merc: Battler, target: Battler, weapon: WeaponData,
 		enhancements: int = 0, flaws: int = 0, state: BattleState = null) -> float:
 	if merc == null:
 		return 0.0
@@ -53,7 +54,7 @@ static func hit_chance(merc: MercenaryData, target: MercenaryData, weapon: Weapo
 
 
 #The attack check def AttackSystem would build for this swing.
-static func attack_check_def(merc: MercenaryData, target: MercenaryData, weapon: WeaponData,
+static func attack_check_def(merc: Battler, target: Battler, weapon: WeaponData,
 		enhancements: int = 0, flaws: int = 0, state: BattleState = null) -> Dictionary:
 	if merc == null:
 		return {}
@@ -66,7 +67,7 @@ static func attack_check_def(merc: MercenaryData, target: MercenaryData, weapon:
 
 
 #Core dice plus weapon dice, then the formula's flat bonus, as a two-entry list.
-static func damage_dice(merc: MercenaryData, weapon: WeaponData, flaws: int) -> Array[float]:
+static func damage_dice(merc: Battler, weapon: WeaponData, flaws: int) -> Array[float]:
 	var core := maxi(0, AttackSystem.attack_pool_size(merc, weapon) - flaws)
 	var parsed := AttackSystem.parse_damage_formula(weapon.damage_formula_1 if weapon != null else "")
 	var dice := 0 if bool(parsed["is_todo"]) else int(parsed["num_dice"])
@@ -74,7 +75,7 @@ static func damage_dice(merc: MercenaryData, weapon: WeaponData, flaws: int) -> 
 
 
 #Core dice plus weapon dice plus the flat bonus, before the accuracy is applied.
-static func raw_damage(merc: MercenaryData, weapon: WeaponData, flaws: int = 0) -> float:
+static func raw_damage(merc: Battler, weapon: WeaponData, flaws: int = 0) -> float:
 	if merc == null:
 		return 0.0
 	var parts := damage_dice(merc, weapon, flaws)
@@ -82,22 +83,22 @@ static func raw_damage(merc: MercenaryData, weapon: WeaponData, flaws: int = 0) 
 
 
 #Mean Defend successes the target would land, armor dice included.
-static func expected_defense(target: MercenaryData) -> float:
+static func expected_defense(target: Battler) -> float:
 	if target == null:
 		return 0.0
 	return CheckSystem.expected_successes(target, defend_check_def(target))
 
 
 #The Defend check DefenseSystem.resolve rolls for this target, armor dice included.
-static func defend_check_def(target: MercenaryData, flaws: int = 0, enhancements: int = 0) -> Dictionary:
-	var d := CheckSystem.check_def(["defend_reduction"], [], "defend", enhancements, flaws)
+static func defend_check_def(target: Battler, flaws: int = 0, enhancements: int = 0) -> Dictionary:
+	var d := CheckSystem.check_def(["defend_reduction"], [], RuleRows.defend_formula(), enhancements, flaws)
 	d["dice_bonus"] = WeaponArmorPerkLibrary.effective_armor_bonus(target)
 	return d
 
 
 #The Dodge check DefenseSystem.resolve rolls beside the Defend check.
 static func dodge_check_def(flaws: int = 0, enhancements: int = 0) -> Dictionary:
-	return CheckSystem.check_def(["dodge_reduction"], [], "dodge", enhancements, flaws)
+	return CheckSystem.check_def(["dodge_reduction"], [], RuleRows.dodge_formula(), enhancements, flaws)
 
 
 #Successes the weapon dice add beside the core roll, at the attack check's threshold, and the flat bonus.
@@ -116,7 +117,7 @@ static func weapon_die_distribution(weapon: WeaponData, threshold: float) -> Dic
 
 
 #What putting this state on this target is worth, scaled by the threat the target poses.
-static func state_value(state_name: String, target: MercenaryData, merc: MercenaryData = null,
+static func state_value(state_name: String, target: Battler, merc: Battler = null,
 		state: BattleState = null) -> float:
 	var base := float(STATE_VALUES.get(state_name, 0.0))
 	if base <= 0.0:
@@ -125,14 +126,14 @@ static func state_value(state_name: String, target: MercenaryData, merc: Mercena
 
 
 #The damage the target is expected to do back to the merc.
-static func threat_of(target: MercenaryData, merc: MercenaryData, state: BattleState) -> float:
+static func threat_of(target: Battler, merc: Battler, state: BattleState) -> float:
 	if target == null:
 		return 0.0
 	return expected_damage(target, merc, target.equipped_weapon, 0, 0, state)
 
 
 #What taking this target off the field is worth.
-static func kill_value(target: MercenaryData, state: BattleState) -> float:
+static func kill_value(target: Battler, state: BattleState) -> float:
 	if target == null:
 		return 0.0
 	var value := KILL_VALUE
@@ -141,10 +142,10 @@ static func kill_value(target: MercenaryData, state: BattleState) -> float:
 	return value
 
 
-static func is_last_enemy(target: MercenaryData, state: BattleState) -> bool:
+static func is_last_enemy(target: Battler, state: BattleState) -> bool:
 	if target == null or state == null:
 		return false
-	for other: MercenaryData in state.get_allies(target):
+	for other: Battler in state.get_allies(target):
 		if other != target and BattleState._is_alive(other) and not other.off_field:
 			return false
 	return true
@@ -178,7 +179,7 @@ static func parse_action(perk: TraitData) -> Dictionary:
 
 
 #The worth of one perk action, its costs and its worth per AP.
-static func action_score(merc: MercenaryData, perk: TraitData, target: MercenaryData,
+static func action_score(merc: Battler, perk: TraitData, target: Battler,
 		state: BattleState) -> Dictionary:
 	var info := parse_action(perk)
 	var out: Dictionary = {"score": 0.0, "score_per_ap": 0.0, "ok": false,
@@ -200,7 +201,7 @@ static func action_score(merc: MercenaryData, perk: TraitData, target: Mercenary
 
 
 #The action is only taken while its worth per AP beats what a plain attack buys with the same AP.
-static func beats_attack(merc: MercenaryData, scored: Dictionary, target: MercenaryData,
+static func beats_attack(merc: Battler, scored: Dictionary, target: Battler,
 		state: BattleState, enhancements: int = 0, ap_reduction: int = 0) -> bool:
 	if merc == null or scored.is_empty():
 		return false
@@ -211,7 +212,7 @@ static func beats_attack(merc: MercenaryData, scored: Dictionary, target: Mercen
 	return float(scored.get("score_per_ap", 0.0)) > plain
 
 
-static func _affordable(merc: MercenaryData, state: BattleState, info: Dictionary) -> bool:
+static func _affordable(merc: Battler, state: BattleState, info: Dictionary) -> bool:
 	if not state.can_afford(merc, int(info["ap"])):
 		return false
 	if merc.current_rep < int(info["rep"]):
@@ -223,7 +224,7 @@ static func _affordable(merc: MercenaryData, state: BattleState, info: Dictionar
 
 
 #A target the merc can see; a state without positions hides nothing.
-static func sees_target(merc: MercenaryData, target: MercenaryData, state: BattleState) -> bool:
+static func sees_target(merc: Battler, target: Battler, state: BattleState) -> bool:
 	if target == null:
 		return false
 	if state == null or state.battlefield == null:
@@ -232,8 +233,8 @@ static func sees_target(merc: MercenaryData, target: MercenaryData, state: Battl
 
 
 #Everything past AP, EP and ReP that an action row needs before it can be taken.
-static func _feasible(merc: MercenaryData, perk: TraitData, info: Dictionary,
-		target: MercenaryData, state: BattleState) -> bool:
+static func _feasible(merc: Battler, perk: TraitData, info: Dictionary,
+		target: Battler, state: BattleState) -> bool:
 	var dsl := perk.effect_dsl
 	if dsl.contains("two_handed") and not WeaponArmorPerkLibrary.is_wielding_two_handed(merc):
 		return false
@@ -286,14 +287,14 @@ static func _feasible(merc: MercenaryData, perk: TraitData, info: Dictionary,
 
 
 #The worth of what the action does, before its EP and ReP are charged against it.
-static func effect_value(merc: MercenaryData, perk: TraitData, info: Dictionary,
-		target: MercenaryData, state: BattleState) -> float:
+static func effect_value(merc: Battler, perk: TraitData, info: Dictionary,
+		target: Battler, state: BattleState) -> float:
 	var dsl := perk.effect_dsl
 	if dsl.contains("wile_check:"):
 		var spec := PerkActionExecutor.wile_spec(info["parts"] as PackedStringArray)
 		var crowd := PerkActionExecutor.wile_targets(merc, spec, state)
 		var worth := 0.0
-		for enemy: MercenaryData in crowd:
+		for enemy: Battler in crowd:
 			worth += state_value(ConstStates.TERRIFIED, enemy, merc, state) * TERROR_ODDS
 		return worth
 	var weapon: WeaponData = merc.equipped_weapon
@@ -305,7 +306,7 @@ static func effect_value(merc: MercenaryData, perk: TraitData, info: Dictionary,
 		"attack_all_adjacent_max_1":
 			var adj := CombatApplicator.get_enemies_within(merc, 1, state)
 			var spin := 0.0
-			for enemy: MercenaryData in adj:
+			for enemy: Battler in adj:
 				spin += hit_chance(merc, enemy, weapon, 0, 0, state)
 			return spin
 		"attack_plus_2":
@@ -337,7 +338,7 @@ static func effect_value(merc: MercenaryData, perk: TraitData, info: Dictionary,
 			return _attack_value(merc, target, weapon, maxi(1, paces), 0, state)
 		"attack_up_to_3":
 			var worth := 0.0
-			for enemy: MercenaryData in burst_targets(merc, target, state):
+			for enemy: Battler in burst_targets(merc, target, state):
 				worth += _attack_value(merc, enemy, weapon, 0, 0, state)
 			return worth
 		"15_bullets_min":
@@ -357,7 +358,7 @@ static func effect_value(merc: MercenaryData, perk: TraitData, info: Dictionary,
 
 
 #Expected damage plus the kill it is expected to land.
-static func _attack_value(merc: MercenaryData, target: MercenaryData, weapon: WeaponData,
+static func _attack_value(merc: Battler, target: Battler, weapon: WeaponData,
 		enhancements: int, flaws: int, state: BattleState) -> float:
 	var damage := expected_damage(merc, target, weapon, enhancements, flaws, state)
 	if target != null and damage >= float(maxi(1, ExcessPool.hp_total(target))):
@@ -366,11 +367,11 @@ static func _attack_value(merc: MercenaryData, target: MercenaryData, weapon: We
 
 
 #One more pace of reach only pays when an enemy stands just outside the current reach.
-static func _reach_worth(merc: MercenaryData, state: BattleState) -> float:
+static func _reach_worth(merc: Battler, state: BattleState) -> float:
 	if state == null or state.battlefield == null:
 		return REACH_IDLE_VALUE
 	var reach := WeaponArmorPerkLibrary.get_effective_melee_range(merc)
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if not BattleState._is_alive(enemy) or enemy.off_field:
 			continue
 		if state.distance_to(merc, enemy) == reach + 1:
@@ -383,19 +384,19 @@ static func dex_check_def() -> Dictionary:
 
 
 #Colossal Sword Arc: 2 or 3 enemies in reach that stand in one adjacent chain.
-static func arc_targets(merc: MercenaryData, state: BattleState) -> Array[MercenaryData]:
-	var picked: Array[MercenaryData] = []
+static func arc_targets(merc: Battler, state: BattleState) -> Array[Battler]:
+	var picked: Array[Battler] = []
 	if state == null or state.battlefield == null:
 		return picked
 	var reach := maxi(1, WeaponArmorPerkLibrary.get_effective_melee_range(merc))
 	var pool := CombatApplicator.get_enemies_within(merc, reach, state)
-	for enemy: MercenaryData in pool:
+	for enemy: Battler in pool:
 		if picked.is_empty():
 			picked.append(enemy)
 			continue
 		if picked.size() >= 3:
 			break
-		for held: MercenaryData in picked:
+		for held: Battler in picked:
 			if state.distance_to(held, enemy) <= 1:
 				picked.append(enemy)
 				break
@@ -403,16 +404,16 @@ static func arc_targets(merc: MercenaryData, state: BattleState) -> Array[Mercen
 
 
 #Artillery Burst: the target plus the nearest others standing within 5 paces of it.
-static func burst_targets(merc: MercenaryData, target: MercenaryData,
-		state: BattleState) -> Array[MercenaryData]:
-	var picked: Array[MercenaryData] = []
+static func burst_targets(merc: Battler, target: Battler,
+		state: BattleState) -> Array[Battler]:
+	var picked: Array[Battler] = []
 	if target == null or state == null:
 		return picked
 	picked.append(target)
 	if state.battlefield == null:
 		return picked
 	var ammo := merc.ammo_loaded
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if picked.size() >= 3 or picked.size() >= ammo:
 			break
 		if enemy == target or not BattleState._is_alive(enemy) or enemy.off_field:
@@ -426,11 +427,11 @@ static func burst_targets(merc: MercenaryData, target: MercenaryData,
 
 
 #A reaction is refused when it gains nothing or when it would leave the reserve short.
-static func reaction_worth(merc: MercenaryData, perk: TraitData, ctx: Dictionary) -> Dictionary:
+static func reaction_worth(merc: Battler, perk: TraitData, ctx: Dictionary) -> Dictionary:
 	var out: Dictionary = {"ok": true, "reason": ""}
 	if merc == null:
 		return {"ok": false, "reason": "no_target"}
-	var target: MercenaryData = ctx.get("target") as MercenaryData
+	var target: Battler = ctx.get("target") as Battler
 	var state: BattleState = ctx.get("state") as BattleState
 	var cost := int(ctx.get("cost", 1))
 	if bool(ctx.get("needs_target", false)) and target == null:
@@ -453,7 +454,7 @@ static func reaction_worth(merc: MercenaryData, perk: TraitData, ctx: Dictionary
 
 
 #What one reaction is expected to gain: its damage, the kill it lands or the state it sets.
-static func reaction_gain(merc: MercenaryData, perk: TraitData, target: MercenaryData,
+static func reaction_gain(merc: Battler, perk: TraitData, target: Battler,
 		state: BattleState) -> float:
 	if perk == null or target == null:
 		return 1.0
@@ -473,7 +474,7 @@ static func reaction_gain(merc: MercenaryData, perk: TraitData, target: Mercenar
 
 
 #Longbow Quick-Shot only pays when two more attacks fit inside the AP it leaves.
-static func quick_shot_worth(merc: MercenaryData, state: BattleState, reduction: int,
+static func quick_shot_worth(merc: Battler, state: BattleState, reduction: int,
 		cost: int) -> bool:
 	if merc == null or state == null:
 		return false
@@ -484,13 +485,13 @@ static func quick_shot_worth(merc: MercenaryData, state: BattleState, reduction:
 
 
 #Artillery Suppress only pays when the shell catches 2 or more enemies.
-static func suppress_worth(merc: MercenaryData, target: MercenaryData, state: BattleState) -> bool:
+static func suppress_worth(merc: Battler, target: Battler, state: BattleState) -> bool:
 	if merc == null or target == null or state == null or state.battlefield == null:
 		return false
 	if merc.current_rep < 2:
 		return false
 	var caught := 0
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if not BattleState._is_alive(enemy) or enemy.off_field:
 			continue
 		if state.get_floor(enemy) != state.get_floor(target):
@@ -501,7 +502,7 @@ static func suppress_worth(merc: MercenaryData, target: MercenaryData, state: Ba
 
 
 #Auto-Pistol Spray spends bullets only when 2 or more can go into the shot.
-static func spray_bullets(merc: MercenaryData) -> int:
+static func spray_bullets(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	var extra := mini(merc.ammo_loaded - 1, 3)
@@ -514,7 +515,7 @@ static func spray_bullets(merc: MercenaryData) -> int:
 
 
 #Great Axe Rampage spends what the reserve can spare, at most 3 EP.
-static func rampage_ep(merc: MercenaryData) -> int:
+static func rampage_ep(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	if int(merc.active_states.get("rampage_bonus", 0)) > 0:
@@ -526,14 +527,14 @@ static func rampage_ep(merc: MercenaryData) -> int:
 
 
 #Auto-Rifle Wild-Shot spends at most 5 extra bullets and never the last one.
-static func wild_shot_bullets(merc: MercenaryData) -> int:
+static func wild_shot_bullets(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	return maxi(0, mini(merc.ammo_loaded - 1, 5))
 
 
 #The perk a makeshift weapon borrows: an enhancer first, then a damage row, then any row.
-static func pick_makeshift_perk(merc: MercenaryData, weapon: WeaponData) -> TraitData:
+static func pick_makeshift_perk(merc: Battler, weapon: WeaponData) -> TraitData:
 	if merc == null or weapon == null:
 		return null
 	var key := WeaponArmorPerkLibrary.weapon_type_key(weapon)

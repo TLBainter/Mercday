@@ -76,8 +76,8 @@ func run(ctx: MapBakeContext) -> bool:
 		if jgap < RailJunction.RECT_CLEAR:
 			ctx.log("BakeStations: review %s junction curve %.1f px from the plot rect" % [rec["id"], jgap])
 		out.append(rec)
-	if out.size() != 16 or from_rows != 15:
-		return ctx.fail("BakeStations: %d stations, %d rows, %d labels (expected 16, 15, 1)" % [
+	if out.size() != 15 or from_rows != 14:
+		return ctx.fail("BakeStations: %d stations, %d rows, %d labels (expected 15, 14, 1)" % [
 			out.size(), from_rows, out.size() - from_rows])
 	var stops: Array = stop_list(layout as Dictionary, out, nation)
 	ctx.put_json("station_list", {"version": 1, "stations": out, "stops": stops})

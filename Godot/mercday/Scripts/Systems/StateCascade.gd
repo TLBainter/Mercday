@@ -4,7 +4,7 @@ class_name StateCascade
 #`root` names the state whose "apply:" token forces this one; "" is a direct application.
 #`origin` is "<kind>:<name>" for the caller and `removal` overrides the rest verbs that may end the source.
 #A direct application is refused when the merc is immune unless the merc chose it; cascade children always apply.
-static func apply_state(merc: MercenaryData, state_name: String, source: MercenaryData = null,
+static func apply_state(merc: Battler, state_name: String, source: Battler = null,
 		root: String = "", origin: String = "", removal: Array[String] = [],
 		chosen: bool = false) -> bool:
 	if root == "" and not chosen and StateEffects.is_immune(merc, state_name):
@@ -34,7 +34,7 @@ static func apply_state(merc: MercenaryData, state_name: String, source: Mercena
 	return true
 
 
-static func _log_source(merc: MercenaryData, state_name: String, src: Dictionary, tier: int) -> void:
+static func _log_source(merc: Battler, state_name: String, src: Dictionary, tier: int) -> void:
 	if not EncounterLogger.is_active():
 		return
 	var name: String = str(src.get("name", ""))
@@ -50,7 +50,7 @@ static func _log_source(merc: MercenaryData, state_name: String, src: Dictionary
 
 
 #"apply:<a>,<b>" tokens force those states; each gains this state as a root source.
-static func _apply_children(merc: MercenaryData, state_name: String) -> void:
+static func _apply_children(merc: Battler, state_name: String) -> void:
 	var data: Dictionary = ConstStates.DATA.get(state_name, {})
 	for token: String in data.get("effects", []):
 		if not token.begins_with("apply:"):
@@ -79,7 +79,7 @@ static func until_removal(verb: String) -> Array[String]:
 
 
 #Ends what a rest of this verb may end: the newest free tier of a stacking state, else the whole state.
-static func reduce_state_by(merc: MercenaryData, state_name: String, verb: String) -> Dictionary:
+static func reduce_state_by(merc: Battler, state_name: String, verb: String) -> Dictionary:
 	var out := {"removed": false, "reason": "", "kind": "", "name": ""}
 	if not ConstStates.has_state(merc, state_name):
 		return out
@@ -119,14 +119,14 @@ static func reduce_state_by(merc: MercenaryData, state_name: String, verb: Strin
 
 
 #States whose "apply:" token still forces this one; empty when nothing else holds it up.
-static func applied_roots(merc: MercenaryData, state_name: String) -> Array[String]:
+static func applied_roots(merc: Battler, state_name: String) -> Array[String]:
 	var out: Array[String] = []
 	out.assign(StateSources.applied_entry(merc, state_name).get("roots", []))
 	return out
 
 
 #Ends the state unless a root still applies it; states it applied lose that source and end with their last one.
-static func remove_state(merc: MercenaryData, state_name: String) -> Dictionary:
+static func remove_state(merc: Battler, state_name: String) -> Dictionary:
 	var result := {"removed": false, "cascade": [] as Array[String], "kept": [] as Array[String]}
 	var record := StateSources.applied_by(merc)
 	if record.has(state_name):
@@ -151,9 +151,10 @@ static func remove_state(merc: MercenaryData, state_name: String) -> Dictionary:
 	return result
 
 
-static func _remove_cascade(merc: MercenaryData, state_name: String, result: Dictionary) -> void:
+static func _remove_cascade(merc: Battler, state_name: String, result: Dictionary) -> void:
 	merc.active_states.erase(state_name)
 	merc.campaign_states.erase(state_name)
+	merc.state_severity.erase(state_name)
 	var record := StateSources.applied_by(merc)
 	record.erase(state_name)
 	for child: String in record.keys():
@@ -171,6 +172,7 @@ static func _remove_cascade(merc: MercenaryData, state_name: String, result: Dic
 				continue
 			merc.active_states.erase(child)
 			merc.campaign_states.erase(child)
+			merc.state_severity.erase(child)
 			record.erase(child)
 			result["cascade"].append(child)
 			continue
@@ -187,13 +189,13 @@ static func _remove_cascade(merc: MercenaryData, state_name: String, result: Dic
 				record.erase(child)
 
 
-static func reduce_state(merc: MercenaryData, state_name: String) -> void:
+static func reduce_state(merc: Battler, state_name: String) -> void:
 	if _decrement_stack(merc, state_name):
 		StateSources.pop_source(merc, state_name)
 
 
 #Takes one tier off a stacking state, or removes it at the last tier; true when tiers remain.
-static func _decrement_stack(merc: MercenaryData, state_name: String) -> bool:
+static func _decrement_stack(merc: Battler, state_name: String) -> bool:
 	var current: int = ConstStates.get_count(merc, state_name)
 	if current <= 1:
 		remove_state(merc, state_name)

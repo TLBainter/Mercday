@@ -6,6 +6,9 @@ class_name MapVehicleZones extends Resource
 enum Kind {JUNCTION, BRIDGE, CROSSING}
 
 const BAKED_PATH: String = "res://Resources/Map/Baked/vehicle_zones.res"
+#Lone CROSSING discs (road-rail intersections) and lone BRIDGE discs, each kind merged only with itself.
+const POINTS_PATH: String = "res://Resources/Map/Baked/crossing_points.res"
+const SPANS_PATH: String = "res://Resources/Map/Baked/bridge_spans.res"
 const STRIDE: int = 4
 const CELL: float = 32.0
 
@@ -16,9 +19,21 @@ var _grid_size: int = -1
 
 
 static func load_default() -> MapVehicleZones:
-	if not ResourceLoader.exists(BAKED_PATH):
+	return _load_baked(BAKED_PATH)
+
+
+static func load_points() -> MapVehicleZones:
+	return _load_baked(POINTS_PATH)
+
+
+static func load_spans() -> MapVehicleZones:
+	return _load_baked(SPANS_PATH)
+
+
+static func _load_baked(path: String) -> MapVehicleZones:
+	if not ResourceLoader.exists(path):
 		return null
-	return ResourceLoader.load(BAKED_PATH, "", ResourceLoader.CACHE_MODE_REPLACE) as MapVehicleZones
+	return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as MapVehicleZones
 
 
 func count() -> int:
@@ -63,6 +78,39 @@ func zone_at(p: Vector2) -> int:
 		if p.distance_squared_to(center(i)) <= r * r and (best < 0 or i < best):
 			best = i
 	return best
+
+
+#Vector3(x, y, radius + clear) per BRIDGE or CROSSING zone, the centre shifted by offset.
+func stop_discs(clear: float, offset: Vector2 = Vector2.ZERO) -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	for i: int in count():
+		if (mask_of(i) & 6) != 0:
+			var c: Vector2 = center(i)
+			out.append(Vector3(c.x + offset.x, c.y + offset.y, radius_of(i) + clear))
+	return out
+
+
+#Chords of the discs on each path segment in cum units (cum[j] the length at pts[j]), sorted by start, not merged.
+static func disc_intervals(pts: PackedVector2Array, cum, discs: PackedVector3Array) -> Array[Vector2]:
+	var iv: Array[Vector2] = []
+	for j: int in range(1, pts.size()):
+		var a: Vector2 = pts[j - 1]
+		var ln: float = a.distance_to(pts[j])
+		if ln <= 0.0:
+			continue
+		var c0: float = float(cum[j - 1])
+		var kpp: float = (float(cum[j]) - c0) / ln
+		var u: Vector2 = (pts[j] - a) / ln
+		for dsc: Vector3 in discs:
+			var c: Vector2 = Vector2(dsc.x, dsc.y)
+			if absf(c.x - a.x) > ln + dsc.z or absf(c.y - a.y) > ln + dsc.z:
+				continue
+			var t: float = (c - a).dot(u)
+			var h2: float = dsc.z * dsc.z - (c - a - u * t).length_squared()
+			if h2 > 0.0 and t + sqrt(h2) >= 0.0 and t - sqrt(h2) <= ln:
+				iv.append(Vector2(c0 + maxf(t - sqrt(h2), 0.0) * kpp, c0 + minf(t + sqrt(h2), ln) * kpp))
+	iv.sort()
+	return iv
 
 
 func count_kind(kind: int) -> int:

@@ -167,8 +167,8 @@ static func battle_xp(merc: MercenaryData) -> int:
 
 
 #Checks rolled by anyone without a campaign identity land on the contract target instead.
-static func record_target_check(merc: MercenaryData, stat: String, passed: bool) -> void:
-	if merc == null or merc.merc_uid > 0 or passed:
+static func record_target_check(merc: Battler, stat: String, passed: bool) -> void:
+	if merc == null or merc.campaign_uid() > 0 or passed:
 		return
 	var key := StateTokens.normalize_token(stat)
 	if key == "":

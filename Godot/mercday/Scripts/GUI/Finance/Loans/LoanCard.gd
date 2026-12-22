@@ -273,6 +273,8 @@ func _right_column(row_kind: StringName) -> Control:
 	_action = LoanStyle.button(String(text.get("right", "")), fill, GuiColors.INK,
 		BUTTON_HEIGHT)
 	_action.pressed.connect(press_action)
+	if row_kind == LoanRows.KIND_OFFER:
+		EventTargets.tag(_action, &"review_offer")
 	if not can_press():
 		_action.modulate = Color(1.0, 1.0, 1.0, BLOCK_ALPHA)
 		_action.tooltip_text = BLOCK_TIP

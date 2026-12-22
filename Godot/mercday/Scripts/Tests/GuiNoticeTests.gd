@@ -4,12 +4,17 @@ extends RefCounted
 #The notification center: the row list, the read and resolve paths, the escalation rule, the
 #counts and the row titles the panel reads.
 
+const ITEM_SCENE: PackedScene = preload("res://Scenes/GUI/Notifications/NotificationItem.tscn")
 const OFFER_TYPE := &"loanOffer"
 const MOOD_TYPE := &"mercMood"
 const HOURS_OPEN: float = 200.0
 const HOURS_EDGE: float = 72.0
 const HOURS_URGENT: float = 71.0
 const POSTINGS_FREED: int = 2
+const RETURN_BACKPAY: int = 140
+const RETURN_SHARE: int = 55
+const RETURN_BAIL: int = 60
+const RETURN_BANK: int = 100000
 
 
 static func run(host: Node) -> bool:
@@ -25,6 +30,7 @@ static func run(host: Node) -> bool:
 	await _case_titles(res, host)
 	await _case_alerted(res, host)
 	await _case_postings(res, host)
+	await _case_return_notice(res, host)
 	_case_bell(res)
 	SubscriptionManager.max_out()
 	NotificationCenter.reset()
@@ -470,6 +476,140 @@ static func _case_postings(res: Dictionary, host: Node) -> void:
 		TestFixtures.check(res, "the new postings row reads its count in the title",
 			rows[0].title_text() == ("1 new contract on the board" if total == 1
 				else "%d new contracts on the board" % total), rows[0].title_text())
+
+
+#A merc released with pay owed gets one Finance row naming the merc and listing every return line, on
+#bail and on a won break out; a release that owed nothing adds none; the row opens the merc viewer.
+#The jailed merc is not the first on the roster, so the route has to pass the row's own merc.
+#The bank, the ledger, the notification list and the roster are put back afterwards.
+static func _case_return_notice(res: Dictionary, host: Node) -> void:
+	await host.get_tree().process_frame
+	var hired: Array[MercenaryData] = TestFixtures.add_mercs(2 - GameState.mercs.size())
+	await host.get_tree().process_frame
+	if GameState.mercs.size() < 2:
+		TestFixtures.check(res, "return notice: the roster holds two mercs", false, "mercs %d" % GameState.mercs.size())
+		_drop_mercs(hired)
+		return
+	var kept_items: Array[NotificationData] = NotificationCenter.items.duplicate()
+	var kept_bank: int = GameState.bank_notes
+	var kept_ledger: int = FinanceLedger.transactions.size()
+	var kept_legal: Dictionary = _keep_legal()
+	LegalManager.reset()
+	var held: MercenaryData = GameState.mercs[1]
+	var uid: int = held.merc_uid
+	GameState.bank_notes = RETURN_BANK
+	var heard: Array[String] = []
+	var hear: Callable = func(_uid: int, _name: String, lines: Array[String]) -> void: heard.append_array(lines)
+	LegalManager.return_paid.connect(hear)
+	_owe_return(held)
+	var bail: CaptureData = LegalManager.add_capture(uid, 0, "Brawling", -1, 30, RETURN_BAIL)
+	LegalManager.pay_bail(bail.id)
+	var rows: Array[NotificationData] = NotificationCenter.rows_of(NotificationData.TYPE_RETURN_PAID, uid)
+	var row: NotificationData = rows[0] if rows.size() == 1 else null
+	var lines: Array = [] if row == null else row.snap.get("lines", []) as Array
+	TestFixtures.check(res, "return notice: a bail release pushes one returnPaid notice with the lines",
+		row != null and row.kind == "Finance" and String(row.snap.get("name", "")) == held.merc_name
+			and row.name_text() == held.merc_name and heard.size() == 2 and str(lines) == str(heard),
+		"rows %d lines %s heard %s" % [rows.size(), str(lines), str(heard)])
+	var text: String = "" if row == null else row.lines_text()
+	var listed: bool = row != null and text.split("\n").size() == heard.size()
+	var lead: String = NotificationData.RETURN_LINE_TAG + held.merc_name + " "
+	for line: String in heard:
+		listed = listed and line.begins_with(lead) and text.contains(line.trim_prefix(lead))
+	TestFixtures.check(res, "return notice: the notice text lists every line without the tag and name",
+		listed and not text.contains(NotificationData.RETURN_LINE_TAG) and text.contains("%d" % RETURN_BACKPAY)
+			and text.contains("%d" % RETURN_SHARE)
+			and row.title_text() == NotificationData.RETURN_TITLE, "title %s text %s" % [
+			"" if row == null else row.title_text(), text])
+	var card: NotificationItem = ITEM_SCENE.instantiate() as NotificationItem
+	host.add_child(card)
+	card.apply(row)
+	await host.get_tree().process_frame
+	var card_body: Label = card.body() as Label
+	TestFixtures.check(res, "return notice: the card shows the lines and an icon",
+		card_body != null and card_body.text == text and card.icon_glyph() != null,
+		"body %s icon %s" % [card_body.text if card_body != null else "none", card.icon_glyph()])
+	card.queue_free()
+	_owe_return(held)
+	var jailed: CaptureData = LegalManager.add_capture(uid, 0, "Brawling", -1, 30, RETURN_BAIL)
+	var job := OddJobData.new()
+	job.target_kind = LegalManager.TARGET_CAPTURE
+	job.target_id = jailed.id
+	job.kind = LegalManager.JOB_BREAKOUT
+	LegalManager._apply_odd_job(job, true)
+	var after_break: int = NotificationCenter.rows_of(NotificationData.TYPE_RETURN_PAID, uid).size()
+	TestFixtures.check(res, "return notice: a break-out release pushes one notice",
+		after_break == 2 and LegalManager.capture(jailed.id) == null and held.owed_items.is_empty(),
+		"rows %d captured %s" % [after_break, str(LegalManager.capture(jailed.id) != null)])
+	var clean: CaptureData = LegalManager.add_capture(uid, 0, "Brawling", -1, 30, RETURN_BAIL)
+	var freed: bool = LegalManager.pay_bail(clean.id)
+	var after_clean: int = NotificationCenter.rows_of(NotificationData.TYPE_RETURN_PAID, uid).size()
+	TestFixtures.check(res, "return notice: a release that owed nothing pushes none",
+		freed and after_clean == 2, "freed %s rows %d" % [str(freed), after_clean])
+	LegalManager.return_paid.disconnect(hear)
+	var route: Dictionary = GameHUD.NOTIFICATION_ROUTES.get(NotificationData.TYPE_RETURN_PAID, {})
+	var hud: GameHUD = GuiHudTests.spawn_hud(host)
+	await host.get_tree().process_frame
+	var view: Node = null if row == null else hud.open_notification(row)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "return notice: the route opens its viewer",
+		route.get("key", &"") == &"mercs" and view is MercViewer
+			and (view as MercViewer).selected_uid == uid and row.read,
+		"route %s view %s selected %d" % [str(route), view,
+			(view as MercViewer).selected_uid if view is MercViewer else -1])
+	hud.popup().close()
+	hud.queue_free()
+	await host.get_tree().process_frame
+	ReturnPay.clear(held)
+	LegalManager.reset()
+	_put_back_legal(kept_legal)
+	GameState.bank_notes = kept_bank
+	FinanceLedger.transactions.resize(kept_ledger)
+	NotificationCenter.items = kept_items
+	NotificationCenter.changed.emit()
+	_drop_mercs(hired)
+
+
+static func _keep_legal() -> Dictionary:
+	return {
+		"permits": LegalManager.permits.duplicate(true),
+		"fines": LegalManager.fines.duplicate(),
+		"captured": LegalManager.captured.duplicate(),
+		"odd_jobs": LegalManager.odd_jobs.duplicate(),
+		"ids": [LegalManager.next_fine_id, LegalManager.next_capture_id, LegalManager.next_job_id],
+		"away": LegalManager._away_uids.duplicate(),
+	}
+
+
+#Puts the kept rows back after a reset and writes their away holds again.
+static func _put_back_legal(kept: Dictionary) -> void:
+	LegalManager.permits = kept["permits"] as Dictionary
+	LegalManager.fines.assign(kept["fines"] as Array)
+	LegalManager.captured.assign(kept["captured"] as Array)
+	LegalManager.odd_jobs.assign(kept["odd_jobs"] as Array)
+	var ids: Array = kept["ids"] as Array
+	LegalManager.next_fine_id = int(ids[0])
+	LegalManager.next_capture_id = int(ids[1])
+	LegalManager.next_job_id = int(ids[2])
+	LegalManager._away_uids = kept["away"] as Dictionary
+	LegalManager._restore_holds()
+	LegalManager.permits_changed.emit()
+	LegalManager.fines_changed.emit()
+	LegalManager.captures_changed.emit()
+	LegalManager.odd_jobs_changed.emit()
+
+
+static func _drop_mercs(hired: Array[MercenaryData]) -> void:
+	for merc: MercenaryData in hired:
+		GameState.mercs.erase(merc)
+		GuildRoster.mercs.erase(merc)
+		BeauSystem.roster.erase(merc)
+
+
+static func _owe_return(merc: MercenaryData) -> void:
+	ReturnPay.clear(merc)
+	ReturnPay.owe(merc, "the March wage", ReturnPay.KIND_BACKPAY, RETURN_BACKPAY)
+	ReturnPay.owe(merc, "Mill Raid", ReturnPay.KIND_BONUS, RETURN_SHARE)
 
 
 #The bell's unread dot sits inward from the corner at the NotificationDot default offset.

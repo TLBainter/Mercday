@@ -11,6 +11,13 @@ const ID_PREFIX: String = "set_"
 static var _cached: MapSettlements = null
 
 var _rows: Array = []
+#StringName key -> row index or -1
+var _by_key: Dictionary = {}
+var _hit: Image = null
+var _hit_read: bool = false
+#Mask bytes and owner byte -> 1 for a city or capital.
+var _hit_bytes: PackedByteArray = PackedByteArray()
+var _town_byte: PackedByteArray = PackedByteArray()
 
 
 static func load_default() -> MapSettlements:
@@ -59,6 +66,46 @@ func name_of(i: int) -> String:
 	return String(record(i).get("name", ""))
 
 
+#Index of the city or capital whose settle_hit owner texel lies under image px p, else -1; the mask loads once.
+func town_at(p: Vector2) -> int:
+	if _mask() == null:
+		return -1
+	var w: int = _hit.get_width()
+	var x: int = floori(p.x * float(w) / float(MapConst.IMG_W))
+	var y: int = floori(p.y * float(_hit.get_height()) / float(MapConst.IMG_H))
+	if x < 0 or y < 0 or x >= w or y >= _hit.get_height():
+		return -1
+	var b: int = _hit_bytes[y * w + x]
+	return index_from_pick(b) if _town_byte[b] != 0 else -1
+
+
+#The settle_hit mask, read once with its byte copy and owner byte table; null when it is not baked.
+func _mask() -> Image:
+	if _hit_read:
+		return _hit
+	_hit_read = true
+	var path: String = MapData.BAKED_DIR + HIT_FILE
+	if ResourceLoader.exists(path):
+		_hit = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as Image
+	if _hit == null:
+		return null
+	var r8: Image = _hit
+	if r8.get_format() != Image.FORMAT_R8:
+		r8 = _hit.duplicate() as Image
+		r8.convert(Image.FORMAT_R8)
+	_hit_bytes = r8.get_data()
+	_town_byte.resize(256)
+	for b: int in range(1, 256):
+		var kind: String = String(record(index_from_pick(b)).get("kind", ""))
+		_town_byte[b] = 1 if MapClimate.CITY_KINDS.has(kind) else 0
+	return _hit
+
+
+#Record id of row i, empty for an unknown index.
+func id_of(i: int) -> String:
+	return String(record(i).get("id", ""))
+
+
 func index_of_id(id: String) -> int:
 	for i: int in _rows.size():
 		if String((_rows[i] as Dictionary).get("id", "")) == id:
@@ -67,8 +114,14 @@ func index_of_id(id: String) -> int:
 
 
 #Matches the lower case id with its set_ prefix removed, else the lower case name; first row in file order wins.
+#Answers are memoised per key for the life of this lookup.
 func index_of_key(key: StringName) -> int:
-	var k: String = String(key).to_lower()
+	if not _by_key.has(key):
+		_by_key[key] = _scan_key(String(key).to_lower())
+	return int(_by_key[key])
+
+
+func _scan_key(k: String) -> int:
 	if k.is_empty():
 		return -1
 	for i: int in _rows.size():

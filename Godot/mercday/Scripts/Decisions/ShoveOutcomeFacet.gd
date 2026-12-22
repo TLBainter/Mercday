@@ -1,12 +1,14 @@
 class_name ShoveOutcomeFacet extends DecisionFacet
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
-	var target: MercenaryData = ctx.get("current_target")
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
+	var target: Battler = ctx.get("current_target")
 	if target == null:
 		return 0.0
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
 		return 0.0
+	if ShoveResolver.is_rooted(target):
+		return rooted_score(merc, target, state, ctx.get("allies", []))
 
 	var shover_size := int(merc.stats.get("size", 1))
 	var shoved_size := int(target.stats.get("size", 1))
@@ -43,7 +45,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 	value += flank_bonus(state, allies, dest)
 
 	#Shoving breaks flanking pressure on an ally.
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		if ConstStates.has_state(ally, ConstStates.FLANKED):
 			if state.distance_to(target, ally) <= 1:
 				value += 0.3
@@ -54,8 +56,16 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 	return minf(value, 1.0)
 
 
+#A rooted target never moves: a won shove is worth its 1 Lacerate and the Deposed it lands in place.
+static func rooted_score(merc: Battler, target: Battler, state: BattleState, allies: Array) -> float:
+	var value: float = 0.1
+	value += deposed_setup_score(merc, target, state, allies, state.get_position(target),
+		int(merc.stats.get("size", 1)), int(target.stats.get("size", 1)))
+	return clampf(value, 0.0, 1.0)
+
+
 #Push direction from the shover to the target; east when they share a cell.
-static func _shove_dir(merc: MercenaryData, target: MercenaryData, state: BattleState) -> Vector2i:
+static func _shove_dir(merc: Battler, target: Battler, state: BattleState) -> Vector2i:
 	var target_pos := state.get_position(target)
 	var shover_pos := state.get_position(merc)
 	var dir := Vector2i(signi(target_pos.x - shover_pos.x), signi(target_pos.y - shover_pos.y))
@@ -63,7 +73,7 @@ static func _shove_dir(merc: MercenaryData, target: MercenaryData, state: Battle
 
 
 #Scores a single-pace shove of the target: terrain drop, cover break, flanking, Deposed setup.
-static func single_pace_score(merc: MercenaryData, target: MercenaryData, state: BattleState, allies: Array) -> float:
+static func single_pace_score(merc: Battler, target: Battler, state: BattleState, allies: Array) -> float:
 	if target == null or state == null or state.battlefield == null:
 		return 0.0
 	var field: BattlefieldArea = state.battlefield
@@ -99,9 +109,9 @@ static func terrain_drop_score(field: BattlefieldArea, from_pos: Vector2i, dest:
 
 
 #Cover the destination takes away, counted only for the first covering ally.
-static func cover_break_score(state: BattleState, target: MercenaryData, allies: Array,
+static func cover_break_score(state: BattleState, target: Battler, allies: Array,
 		dest3: Vector3i, shoved_size: int) -> float:
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		if not (state.is_covered_from(target, ally, ConstStates.COVERED_FULL) \
 				or state.is_covered_from(target, ally, ConstStates.COVERED_PARTIAL)):
 			continue
@@ -114,7 +124,7 @@ static func cover_break_score(state: BattleState, target: MercenaryData, allies:
 #Melee allies within 2 of the destination, 0.1 each and capped at 0.2.
 static func flank_bonus(state: BattleState, allies: Array, dest: Vector2i) -> float:
 	var bonus := 0.0
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		var ally_pos := state.get_position(ally)
 		if Pathfinder.chebyshev2(ally_pos, dest) <= 2:
 			var w: WeaponData = ally.equipped_weapon
@@ -124,11 +134,11 @@ static func flank_bonus(state: BattleState, allies: Array, dest: Vector2i) -> fl
 
 
 #Shove likely lands Deposed and a melee ally stands within 3 of the destination.
-static func deposed_setup_score(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func deposed_setup_score(merc: Battler, target: Battler, state: BattleState,
 		allies: Array, dest: Vector2i, shover_size: int, shoved_size: int) -> float:
 	if shover_size < shoved_size or BattleState.knows(merc, target, "immune:deposed"):
 		return 0.0
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		var ally_pos := state.get_position(ally)
 		if Pathfinder.chebyshev2(ally_pos, dest) <= 3:
 			var w: WeaponData = ally.equipped_weapon

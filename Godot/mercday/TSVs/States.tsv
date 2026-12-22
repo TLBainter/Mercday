@@ -1,6 +1,6 @@
 State	Effect 1	Effect 2	Effect 3	Removal 1	Removal 2	Afflict Text	Remove Text	Special Application	Inflict Default
 Blinded	check:tag:sight:flaw:+1	attack:ranged:flaw:+1		cause		[Target] is blinded! They can't see!	[Target] can see, again!		
-Burning	dot:fire:1			effect:tag:water	interact:end_burning	[Target] is on fire!	[Target] is no longer on fire.		
+Burning	dot:fire:1			effect:tag:water	interact:end_burning	[Target] is on fire!	[Target] is no longer on fire.		Resist:Vigor:2|1 Minute|Resist:Vigor:2:End Turn
 Charmed	check:tag:social:vs_source:-25	target:block:source		damage:1		[Target] was Charmed by [Enemy]!	[Target] is no longer Charmed.		
 Deafened	stat:blindsight:=0	protected:sonic		cause		[Target] can't hear anymore!	[Target] can hear, again!		
 Debilitated	stat:speed:=0	block:spend:ap	block:spend:ep:except:defend	cause		[Target] can hardly move...	[Target] recovered from their debilitation!		
@@ -33,3 +33,8 @@ Frostbite	check:dexterity:flaw:+1			respite	time:1:hour	[Target] is frostbitten!
 Distracted	skip_turn			time:1:round		[Target] is distracted!	[Target] refocuses.		
 Emboldened	check:all:enhance:+1			auto		[Target] is emboldened!	[Target] is no longer emboldened!	Emboldened is applied while a creature is within 5 Paces of an ally with a leader aura and can see or hear that ally. Blinded denies the sight, Deafened denies the hearing, and only losing both denies the state.	
 Hidden						[Target] is hidden.	[Target] has been spotted!		
+Charging				cause		[Target] charges!	[Target] is no longer charging!		
+Rampaging	attack:all:success:+1	move:pace:+1		cause		[Target] goes on a rampage!	[Target] is no longer rampaging!		
+Rooted	block:action:move	move:max_paces:0	block:forced_move			[Target] is rooted in place.			
+Regenerating	regen:2			effect:tag:fire	effect:tag:acid	[Target] is regenerating!	[Target] stopped regenerating!		
+Regenerating Greater	regen:4			effect:tag:fire	effect:tag:acid	[Target] is regenerating rapidly!	[Target] stopped regenerating!		

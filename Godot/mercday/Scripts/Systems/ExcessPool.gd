@@ -8,7 +8,7 @@ const FIELDS: Dictionary = {"hp": "excess_hp", "ep": "excess_ep", "mp": "excess_
 
 
 #Adds to one pool clamped to 0..CAP and returns the delta actually applied.
-static func add(merc: MercenaryData, kind: String, value: int) -> int:
+static func add(merc: Battler, kind: String, value: int) -> int:
 	if merc == null:
 		return 0
 	var field: String = String(FIELDS.get(kind, ""))
@@ -20,7 +20,7 @@ static func add(merc: MercenaryData, kind: String, value: int) -> int:
 	return after - before
 
 
-static func amount(merc: MercenaryData, kind: String) -> int:
+static func amount(merc: Battler, kind: String) -> int:
 	if merc == null:
 		return 0
 	var field: String = String(FIELDS.get(kind, ""))
@@ -30,7 +30,7 @@ static func amount(merc: MercenaryData, kind: String) -> int:
 
 
 #Drains excess HP first, then current HP down to hp_floor (1 for a will_hp_floor damage type).
-static func take_hp(merc: MercenaryData, damage: int, hp_floor: int = 0) -> Dictionary:
+static func take_hp(merc: Battler, damage: int, hp_floor: int = 0) -> Dictionary:
 	if merc == null:
 		return {"from_excess": 0, "from_hp": 0, "total": 0}
 	var total: int = maxi(0, damage)
@@ -42,33 +42,33 @@ static func take_hp(merc: MercenaryData, damage: int, hp_floor: int = 0) -> Dict
 
 
 #Largest damage a will_hp_floor type may deal before the merc would drop below 1 HP.
-static func hp_cap_for_floor(merc: MercenaryData) -> int:
+static func hp_cap_for_floor(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	return maxi(0, merc.excess_hp + merc.current_hp - 1)
 
 
-static func refund_hp(merc: MercenaryData, from_excess: int, from_hp: int) -> void:
+static func refund_hp(merc: Battler, from_excess: int, from_hp: int) -> void:
 	if merc == null:
 		return
 	merc.excess_hp = clampi(merc.excess_hp + maxi(0, from_excess), 0, CAP)
 	merc.current_hp = maxi(0, merc.current_hp + maxi(0, from_hp))
 
 
-static func hp_total(merc: MercenaryData) -> int:
+static func hp_total(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	return merc.current_hp + maxi(0, merc.excess_hp)
 
 
-static func available_ep(merc: MercenaryData) -> int:
+static func available_ep(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	return merc.current_ep + merc.excess_ep
 
 
 #Spends excess EP before current EP; the returned split is what a refund gives back.
-static func pay_ep(merc: MercenaryData, cost: int) -> Dictionary:
+static func pay_ep(merc: Battler, cost: int) -> Dictionary:
 	if merc == null:
 		return {"from_excess": 0, "from_ep": 0}
 	var total: int = maxi(0, cost)
@@ -79,14 +79,32 @@ static func pay_ep(merc: MercenaryData, cost: int) -> Dictionary:
 	return {"from_excess": from_excess, "from_ep": from_ep}
 
 
-static func refund_ep(merc: MercenaryData, from_excess: int, from_ep: int) -> void:
+static func available_mp(merc: Battler) -> int:
+	if merc == null:
+		return 0
+	return merc.current_mp + merc.excess_mp
+
+
+#Spends excess MP before current MP; the returned split is what a refund gives back.
+static func pay_mp(merc: Battler, cost: int) -> Dictionary:
+	if merc == null:
+		return {"from_excess": 0, "from_mp": 0}
+	var total: int = maxi(0, cost)
+	var from_excess: int = mini(maxi(0, merc.excess_mp), total)
+	merc.excess_mp -= from_excess
+	var from_mp: int = total - from_excess
+	merc.current_mp -= from_mp
+	return {"from_excess": from_excess, "from_mp": from_mp}
+
+
+static func refund_ep(merc: Battler, from_excess: int, from_ep: int) -> void:
 	if merc == null:
 		return
 	merc.excess_ep = clampi(merc.excess_ep + maxi(0, from_excess), 0, CAP)
 	merc.current_ep += maxi(0, from_ep)
 
 
-static func clear(merc: MercenaryData, reason: String) -> Array[String]:
+static func clear(merc: Battler, reason: String) -> Array[String]:
 	var lines: Array[String] = []
 	if merc == null:
 		return lines
@@ -106,7 +124,7 @@ static func clear(merc: MercenaryData, reason: String) -> Array[String]:
 	return lines
 
 
-static func header(merc: MercenaryData) -> String:
+static func header(merc: Battler) -> String:
 	if merc == null:
 		return ""
 	var out: String = ""
@@ -121,7 +139,7 @@ static func header(merc: MercenaryData) -> String:
 
 #An MP feature is one whose effect text prices MP the way EP is priced: spend:mp:<purpose>
 #or an action token carrying an "mp" cost part. Nothing spells either yet, so this is false.
-static func uses_mp(merc: MercenaryData) -> bool:
+static func uses_mp(merc: Battler) -> bool:
 	if merc == null:
 		return false
 	for effect: String in merc.passive_effects:
@@ -151,7 +169,7 @@ static func _prices_mp(dsl: String) -> bool:
 
 
 #Zen picks the pool it can actually use: EP for a merc with no MP feature, else the deeper deficit.
-static func choose_ep_or_mp(merc: MercenaryData) -> String:
+static func choose_ep_or_mp(merc: Battler) -> String:
 	if merc == null or not uses_mp(merc):
 		return "ep"
 	var ep_deficit := _deficit(merc.current_ep, int(merc.stats.get("maximum_endurance_points", 0)))

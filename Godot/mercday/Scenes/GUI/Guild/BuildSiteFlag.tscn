@@ -1,0 +1,51 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Guild/BuildSiteFlag.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="2"]
+[ext_resource type="Script" path="res://Scripts/Resources/Hints/MercdaveHint.gd" id="3"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chip"]
+content_margin_left = 4.0
+content_margin_top = 1.0
+content_margin_right = 4.0
+content_margin_bottom = 1.0
+bg_color = Color(0.101961, 0.168627, 0.301961, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.94902, 0.54902, 0.156863, 1)
+
+[sub_resource type="Resource" id="Resource_hint"]
+script = ExtResource("3")
+face = 0
+
+[node name="BuildSiteFlag" type="Button"]
+custom_minimum_size = Vector2(34, 48)
+offset_right = 34.0
+offset_bottom = 48.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+flat = true
+script = ExtResource("1")
+label_path = NodePath("Chip")
+
+[node name="Chip" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_top = 2.0
+offset_bottom = 18.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_chip")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HelpTarget" type="Node" parent="."]
+script = ExtResource("2")
+hint = SubResource("Resource_hint")
+event_id = &"site_flag"

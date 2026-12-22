@@ -43,10 +43,37 @@ static func ago_text(n: int) -> String:
 	return "Today" if n <= 0 else plural(n, "Day") + " Ago"
 
 
-#"2 Days, 5 Hours" for a count of hours; a part hour is dropped and a count under zero reads as zero.
+#"Just now", "5 Minutes Ago", "2 Hours Ago", "3 Days Ago" for a count of minutes in the past.
+static func minutes_ago_text(minutes: int) -> String:
+	if minutes < 1:
+		return "Just now"
+	if minutes < 60:
+		return plural(minutes, "Minute") + " Ago"
+	var hours: int = floori(minutes / 60.0)
+	if hours < 24:
+		return plural(hours, "Hour") + " Ago"
+	return ago_text(floori(hours / 24.0))
+
+
+#minutes_ago_text of the time between a Unix time and the system clock.
+static func since_unix_text(unix: int) -> String:
+	return minutes_ago_text(floori((Time.get_unix_time_from_system() - unix) / 60.0))
+
+
+#"Last save: Auto-save, 5 Minutes Ago" from a SaveIndex.last_save() value; "No save yet" for none.
+static func last_save_line(last: Dictionary) -> String:
+	if last.is_empty():
+		return "No save yet"
+	var age: String = since_unix_text(int(last.get("unix", 0)))
+	var kind: String = str(last.get("kind", ""))
+	return "Last save: " + (age if kind == "" else "%s, %s" % [kind, age])
+
+
+#"2 Days, 5 Hours", "1 Day, 1 Hour" for a count of hours; a part hour is dropped and a count under zero
+#reads as zero.
 static func duration_text(hours: float) -> String:
 	var whole: int = maxi(0, int(floor(hours)))
-	return "%d Days, %d Hours" % [floori(float(whole) / 24.0), whole % 24]
+	return "%s, %s" % [plural(floori(float(whole) / 24.0), "Day"), plural(whole % 24, "Hour")]
 
 
 #The delivery line of an order: past its arrival day it reads Delivered.

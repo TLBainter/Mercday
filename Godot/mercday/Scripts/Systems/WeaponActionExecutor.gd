@@ -2,7 +2,7 @@ class_name WeaponActionExecutor
 
 
 #Bare hands need one empty hand; Two-Handed needs both; One-Handed, Protean and unmarked weapons need one.
-static func hands_needed(w: WeaponData, merc: MercenaryData = null) -> int:
+static func hands_needed(w: WeaponData, merc: Battler = null) -> int:
 	if w == null:
 		return 0
 	if w.is_virtual:
@@ -12,7 +12,7 @@ static func hands_needed(w: WeaponData, merc: MercenaryData = null) -> int:
 	return 2 if w.misc_properties.has("Two-Handed") else 1
 
 
-static func get_draw_cost(merc: MercenaryData, weapon: WeaponData) -> int:
+static func get_draw_cost(merc: Battler, weapon: WeaponData) -> int:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.contains("weapon_stat:draw:0"):
 			return 0
@@ -20,7 +20,7 @@ static func get_draw_cost(merc: MercenaryData, weapon: WeaponData) -> int:
 
 
 #A wanted draw that cannot happen logs once per merc per turn; only a fixable refusal raises urgency.
-static func log_draw_refusal(merc: MercenaryData, weapon: WeaponData, reason: String, need: int,
+static func log_draw_refusal(merc: Battler, weapon: WeaponData, reason: String, need: int,
 		raise_urgency: bool = true) -> void:
 	if bool(merc.active_states.get("draw_refused_turn", false)):
 		return
@@ -35,11 +35,11 @@ static func log_draw_refusal(merc: MercenaryData, weapon: WeaponData, reason: St
 			merc.merc_name, wanted, reason, need, merc.current_ap + merc.excess_ap, urgency])
 
 
-static func get_draw_urgency(merc: MercenaryData) -> int:
+static func get_draw_urgency(merc: Battler) -> int:
 	return int(merc.active_states.get("draw_urgency", 0))
 
 
-static func execute_reload(merc: MercenaryData, state: BattleState, enhancements: int = 0,
+static func execute_reload(merc: Battler, state: BattleState, enhancements: int = 0,
 		free: bool = false, cost_override: int = -1) -> Array[String]:
 	#weapon_misfired is NOT cleared here; it resets at turn start before decisions are evaluated,
 	#so reloading after a same-turn misfire is correctly allowed.
@@ -80,7 +80,7 @@ static func execute_reload(merc: MercenaryData, state: BattleState, enhancements
 
 
 #after_reload and on_load both fire once the ammunition is in place.
-static func _after_reload_triggers(merc: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func _after_reload_triggers(merc: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	var foe := TargetSelector.nearest_visible_enemy(merc, state,
 			TargetSelector.weapon_target_range(merc))
@@ -90,7 +90,7 @@ static func _after_reload_triggers(merc: MercenaryData, state: BattleState, enha
 
 
 #A draw that leaves the hands short pays to free them first; a free hand makes the draw plain.
-static func get_swap_cost(merc: MercenaryData, weapon: WeaponData, state: BattleState) -> int:
+static func get_swap_cost(merc: Battler, weapon: WeaponData, state: BattleState) -> int:
 	if weapon != null and weapon == merc.offhand_weapon:
 		return 0
 	if not needs_free_hands(merc, weapon) and not grip_frees_main(merc, weapon, state.get_enemies(merc), state):
@@ -103,7 +103,7 @@ static func get_swap_cost(merc: MercenaryData, weapon: WeaponData, state: Battle
 
 
 #True when a held weapon has to be stowed or dropped before `weapon` can be taken up.
-static func needs_free_hands(merc: MercenaryData, weapon: WeaponData) -> bool:
+static func needs_free_hands(merc: Battler, weapon: WeaponData) -> bool:
 	if weapon == null:
 		return false
 	if weapon == merc.offhand_weapon:
@@ -124,7 +124,7 @@ static func needs_free_hands(merc: MercenaryData, weapon: WeaponData) -> bool:
 
 #True when both weapons fit the hands but `weapon` is worth more wielded two-handed than paired.
 static func grip_frees_main(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon: WeaponData,
 		enemies: Array,
 		state: BattleState,
@@ -141,7 +141,7 @@ static func grip_frees_main(
 
 #Lists the drawn weapons that must leave the hands before `weapon` can be held, and their cost.
 static func plan_free_hands(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon: WeaponData,
 		enemies: Array,
 		state: BattleState,
@@ -196,7 +196,7 @@ static func plan_free_hands(
 
 #Runs a free-hands plan: a stow costs that weapon's Draw again, a drop costs nothing.
 static func apply_free_hands(
-		merc: MercenaryData,
+		merc: Battler,
 		plan: Dictionary,
 		state: BattleState,
 		cause: String) -> Array[String]:
@@ -215,7 +215,7 @@ static func apply_free_hands(
 	return lines
 
 
-static func _pay_stow(merc: MercenaryData, weapon: WeaponData, cost: int, state: BattleState) -> String:
+static func _pay_stow(merc: Battler, weapon: WeaponData, cost: int, state: BattleState) -> String:
 	state.spend_ap(merc, cost)
 	state.record_action(merc, "Draw")
 	if EncounterLogger.is_active():
@@ -223,18 +223,18 @@ static func _pay_stow(merc: MercenaryData, weapon: WeaponData, cost: int, state:
 	return "  %s stows %s [%dAP]" % [BattleState.colored_name(merc, state), weapon.item_name, cost]
 
 
-static func _switch_line(merc: MercenaryData, weapon: WeaponData, state: BattleState) -> String:
+static func _switch_line(merc: Battler, weapon: WeaponData, state: BattleState) -> String:
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("HANDS: %s switches to %s" % [merc.merc_name, weapon.item_name])
 	return "  %s switches to %s" % [BattleState.colored_name(merc, state), weapon.item_name]
 
 
-static func _drop_line(merc: MercenaryData, weapon: WeaponData, pos: Vector2i, cause: String, state: BattleState) -> String:
+static func _drop_line(merc: Battler, weapon: WeaponData, pos: Vector2i, cause: String, state: BattleState) -> String:
 	var cause_str := (" (%s)" % cause) if cause != "" else ""
 	return "  %s drops %s at (%d,%d)%s" % [BattleState.colored_name(merc, state), weapon.item_name, pos.x, pos.y, cause_str]
 
 
-static func _release_hand(merc: MercenaryData, held: WeaponData) -> void:
+static func _release_hand(merc: Battler, held: WeaponData) -> void:
 	if merc.offhand_weapon == held:
 		merc.offhand_weapon = null
 	elif merc.equipped_weapon == held:
@@ -244,7 +244,7 @@ static func _release_hand(merc: MercenaryData, held: WeaponData) -> void:
 
 
 static func _drop_from_hand(
-		merc: MercenaryData,
+		merc: Battler,
 		held: WeaponData,
 		state: BattleState,
 		cause: String) -> Array[String]:
@@ -259,7 +259,7 @@ static func _drop_from_hand(
 
 
 #A weapon already held in the off hand only changes hands, which costs nothing.
-static func _switch_to_offhand(merc: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func _switch_to_offhand(merc: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var weapon: WeaponData = merc.offhand_weapon
 	if weapon == null:
 		return []
@@ -275,14 +275,14 @@ static func _switch_to_offhand(merc: MercenaryData, state: BattleState, enhancem
 	return lines
 
 
-static func _on_draw_triggers(merc: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func _on_draw_triggers(merc: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var foe := TargetSelector.nearest_visible_enemy(merc, state,
 			TargetSelector.weapon_target_range(merc))
 	return WeaponReactiveSystem.fire_trigger(merc, "on_draw", foe, {}, state, enhancements)
 
 
 #A one-handed weapon still in hand when another is drawn moves to the free hand.
-static func _keep_in_offhand(merc: MercenaryData) -> void:
+static func _keep_in_offhand(merc: Battler) -> void:
 	var held: WeaponData = merc.equipped_weapon
 	if held == null or not merc.weapon_drawn or held.is_virtual or merc.offhand_weapon != null:
 		return
@@ -291,7 +291,7 @@ static func _keep_in_offhand(merc: MercenaryData) -> void:
 		EncounterLogger.log_verbose("HANDS: %s keeps %s in the off hand" % [merc.merc_name, held.item_name])
 
 
-static func execute_draw(merc: MercenaryData, weapon: WeaponData, state: BattleState, enhancements: int = 0) -> Array[String]:
+static func execute_draw(merc: Battler, weapon: WeaponData, state: BattleState, enhancements: int = 0) -> Array[String]:
 	if weapon == null:
 		return []
 	var draw_cost := get_swap_cost(merc, weapon, state)
@@ -341,7 +341,7 @@ static func execute_draw(merc: MercenaryData, weapon: WeaponData, state: BattleS
 	return lines
 
 
-static func execute_holster(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func execute_holster(merc: Battler, state: BattleState) -> Array[String]:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not merc.weapon_drawn:
 		return []
@@ -362,7 +362,7 @@ static func execute_holster(merc: MercenaryData, state: BattleState) -> Array[St
 
 
 #The off hand takes over when the main hand empties, at no cost.
-static func promote_offhand(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func promote_offhand(merc: Battler, state: BattleState) -> Array[String]:
 	var oh: WeaponData = merc.offhand_weapon
 	if oh == null:
 		return []
@@ -374,7 +374,7 @@ static func promote_offhand(merc: MercenaryData, state: BattleState) -> Array[St
 
 
 #Clears the main hand; the off hand takes over, or bare hands when nothing is held there.
-static func empty_main_hand(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func empty_main_hand(merc: Battler, state: BattleState) -> Array[String]:
 	merc.equipped_weapon = null
 	merc.weapon_drawn = false
 	if merc.offhand_weapon != null:
@@ -386,7 +386,7 @@ static func empty_main_hand(merc: MercenaryData, state: BattleState) -> Array[St
 
 
 #Fight is bare hands and is never stowed: swap straight to the best carried weapon instead.
-static func _swap_from_bare_hands(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func _swap_from_bare_hands(merc: Battler, state: BattleState) -> Array[String]:
 	var enemies: Array = state.get_enemies(merc)
 	var best: WeaponData = null
 	var best_score := -9999.0
@@ -403,7 +403,7 @@ static func _swap_from_bare_hands(merc: MercenaryData, state: BattleState) -> Ar
 	return execute_draw(merc, best, state)
 
 
-static func execute_drop(merc: MercenaryData, state: BattleState, cause: String = "") -> Array[String]:
+static func execute_drop(merc: Battler, state: BattleState, cause: String = "") -> Array[String]:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not merc.weapon_drawn:
 		return []
@@ -416,7 +416,7 @@ static func execute_drop(merc: MercenaryData, state: BattleState, cause: String 
 
 
 static func execute_pickup(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon_entry: Dictionary,
 		weapon_pos: Vector2i,
 		state: BattleState) -> Array[String]:
@@ -473,14 +473,14 @@ static func _run_arm(turn: Dictionary, executor_lines: Array[String],
 
 
 #Reload arm of the turn slot loop; a reload that produces nothing ends the turn.
-static func run_reload_arm(merc: MercenaryData, state: BattleState, enhancements: int,
+static func run_reload_arm(merc: Battler, state: BattleState, enhancements: int,
 		turn: Dictionary) -> Array[String]:
 	var cost := ReloadDecision.reload_ap_cost(merc, merc.equipped_weapon, state)
 	return _run_arm(turn, execute_reload(merc, state, enhancements, false, cost), false)
 
 
 #Repair arm: AP goes into a snapped bowstring until the 4 AP of work is done.
-static func run_repair_arm(merc: MercenaryData, state: BattleState, turn: Dictionary) -> Array[String]:
+static func run_repair_arm(merc: Battler, state: BattleState, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.string_snapped:
@@ -505,18 +505,18 @@ static func run_repair_arm(merc: MercenaryData, state: BattleState, turn: Dictio
 
 
 #Draw arm of the turn slot loop.
-static func run_draw_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_draw_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary) -> Array[String]:
 	return _run_arm(turn, execute_draw(merc, decision["weapon"], state, enhancements), true)
 
 
 #Holster arm of the turn slot loop.
-static func run_holster_arm(merc: MercenaryData, state: BattleState, turn: Dictionary) -> Array[String]:
+static func run_holster_arm(merc: Battler, state: BattleState, turn: Dictionary) -> Array[String]:
 	return _run_arm(turn, execute_holster(merc, state), true)
 
 
 #Drop arm of the turn slot loop, with the optional swap draw that follows it.
-static func run_drop_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_drop_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	lines.append_array(execute_drop(merc, state, decision.get("cause", "")))
@@ -528,7 +528,7 @@ static func run_drop_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 
 
 #Puts down the packed item the pickup decision chose to shed; free, and the ground keeps no ammo.
-static func _apply_shed(merc: MercenaryData, shed: Dictionary, state: BattleState) -> Array[String]:
+static func _apply_shed(merc: Battler, shed: Dictionary, state: BattleState) -> Array[String]:
 	if shed.is_empty():
 		return []
 	var shed_name: String = str(shed.get("name", ""))
@@ -545,7 +545,7 @@ static func _apply_shed(merc: MercenaryData, shed: Dictionary, state: BattleStat
 
 
 #Pickup arm of the turn slot loop.
-static func run_pickup_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_pickup_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		turn: Dictionary) -> Array[String]:
 	var pu_lines := execute_pickup(merc, decision["weapon_entry"], decision["weapon_pos"], state)
 	var lines := _run_arm(turn, pu_lines, true)

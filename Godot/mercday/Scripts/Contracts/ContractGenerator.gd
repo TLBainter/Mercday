@@ -139,7 +139,7 @@ static func _finish(config: ContractConfig, contract: ContractData, level: int, 
 	else:
 		apply_difficulty(contract, average_level)
 	clamp_to_row(contract)
-	var home: Array[String] = [GenConstants.GUILD_HOME]
+	var home: Array[String] = [GuildHallState.place_name()]
 	var a: LocationData = pick_location_among(home if contract.local else location_pool(contract, location_names),
 		loc_rng)
 	var b: LocationData = pick_location_b(a, loc_rng)
@@ -217,10 +217,10 @@ static func pick_location_a(loc_rng: RandomNumberGenerator = null) -> LocationDa
 	var keys: Array = []
 	for key: String in DataManager.locations.keys():
 		var loc: LocationData = DataManager.locations[key] as LocationData
-		if loc != null and loc.location_type == "Country":
+		if loc != null and loc.location_type == "Country" and not GenLocation.is_closed_place(key):
 			keys.append(key)
 	if keys.is_empty():
-		keys = DataManager.locations.keys()
+		keys = DataManager.locations.keys().filter(func(k: String) -> bool: return not GenLocation.is_closed_place(k))
 	if keys.is_empty():
 		return null
 	for _i: int in range(MAX_LOCATION_ROLLS):
@@ -273,8 +273,10 @@ static func _draw(loc_rng: RandomNumberGenerator, n: int) -> int:
 	return loc_rng.randi_range(0, n - 1) if loc_rng != null else randi() % n
 
 
+#A row that hosts contracts and lies outside the walled nation, its fixed point included.
 static func _hosts_contracts(loc: LocationData) -> bool:
-	return loc != null and loc.hosts_contracts()
+	return loc != null and loc.hosts_contracts() and not GenLocation.is_closed_place(loc.location_name) \
+		and not LocationPoint.shut_out_fixed(loc.location_name)
 
 
 static func pick_location_b(a: LocationData, loc_rng: RandomNumberGenerator = null) -> LocationData:
@@ -344,7 +346,8 @@ static func target_name(contract: ContractData, a: LocationData) -> String:
 static func fill_tags(text: String, target: String, place: String, requestor: String) -> String:
 	var out: String = text.replace("%target%", _or_unknown(target))
 	out = out.replace("%location%", _or_unknown(place))
-	out = out.replace("%guildname%", GenConstants.GUILD_NAME)
+	var guild: String = GuildIdentity.guild_name
+	out = out.replace("%guildname%", guild if guild != "" else GenConstants.GUILD_NAME)
 	return out.replace("%requestor%", _or_unknown(requestor))
 
 

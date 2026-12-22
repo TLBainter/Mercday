@@ -1,5 +1,5 @@
 class_name MapVehicleLiftCases extends RefCounted
-#Cases for MapVehicleTests: vehicles, smoke and camp flames carry the nation byte for the lift.
+#Cases for MapVehicleTests: vehicles, smoke and camp flames carry the block lift byte.
 
 const FLEET: int = 33
 
@@ -73,11 +73,11 @@ static func _coach_bytes(res: Dictionary, layer: MapVehicleLayer, site: Vector2,
 	TestFixtures.check(res, "coach, team bar and both horses: nation 6", got == [6, 6, 6, 6],
 		"%s %d coaches %.0f us" % [got, FLEET, us])
 	layer.push([_pose(water, &"coach", FLEET + 1, -2)])
-	var coach: int = MapData.nation_byte_at_img(water - Vector2(MapVehicleLayer.COACH_BACK, 0.0))
-	var team: int = MapData.nation_byte_at_img(water - Vector2(MapVehicleLayer.TEAM_BACK, 0.0))
+	var coach: int = MapData.lift_byte_at_img(water - Vector2(MapVehicleLayer.COACH_BACK, 0.0))
+	var team: int = MapData.lift_byte_at_img(water - Vector2(MapVehicleLayer.TEAM_BACK, 0.0))
 	TestFixtures.check(res, "bridge water cell: coach and team bar carry the byte of their own img", wet and coach
 		== _r(layer, &"vh_coach|merc") and team == _r(layer, &"vh_team_bar"), "water %s byte %d coach %d team %d%s" % [
-		water, MapData.nation_byte_at_img(water), coach, team, "" if wet else " no water-class bridge cell"])
+		water, MapData.lift_byte_at_img(water), coach, team, "" if wet else " no water-class bridge cell"])
 
 static func _train_car_bytes(res: Dictionary, layer: MapVehicleLayer, site: Vector2) -> void:
 	var p: Dictionary = _pose(site, &"train", 900, 0)
@@ -87,7 +87,7 @@ static func _train_car_bytes(res: Dictionary, layer: MapVehicleLayer, site: Vect
 	for car: StringName in MapVehicleLayer.TRAIN:
 		var at: Vector3 = layer._behind(p, (acc + float(MapVehicleLayer.LEN[car]) / 2.0) * MapVehicleLayer.KP)
 		acc += float(MapVehicleLayer.LEN[car]) + MapVehicleLayer.GAP
-		var want: int = MapData.nation_byte_at_img(Vector2(at.x, at.y))
+		var want: int = MapData.lift_byte_at_img(Vector2(at.x, at.y))
 		var got: int = _r(layer, StringName("vh_%s#0|merc" % car))
 		bad += "" if got == want else " %s %d(want %d)" % [car, got, want]
 	TestFixtures.check(res, "all 5 train cars carry the byte of their own img", bad == "", bad)
@@ -101,13 +101,32 @@ static func _smoke_bytes(res: Dictionary, host: Node, layer: MapVehicleLayer, si
 	var a: int = roundi(smoke._buf[12] * 255.0)
 	var b: int = roundi(smoke._buf[28] * 255.0)
 	TestFixtures.check(res, "two puffs carry the bytes of their spawn points", wet and smoke.live() == 2
-		and a == MapData.nation_byte_at_img(site) and b == MapData.nation_byte_at_img(water), "live %d bytes %d %d%s" % [
+		and a == MapData.lift_byte_at_img(site) and b == MapData.lift_byte_at_img(water), "live %d bytes %d %d%s" % [
 		smoke.live(), a, b, "" if wet else " no water-class bridge cell"])
 	MapTestFixtures.drop(smoke)
 
 static func _camp_flame_bytes(res: Dictionary, layer: MapVehicleLayer, site: Vector2) -> void:
+	var rail: Image = layer.rail
+	var river: Image = layer._river
+	var trail: Image = layer.trail
+	var pond: Image = layer.pond
+	var decks: MapVehicleGround = layer.decks
+	layer.level = func(_q: Vector2) -> int: return 10
+	layer.rail = null
+	layer._river = null
+	layer.trail = null
+	layer.pond = null
+	layer.decks = null
+	layer.clear_camp_cache()
 	layer.push([_pose(site, &"coach", 4, 3).merged({"state": MapVehicleConst.State.OUT}, true)])
 	var fire: Vector2 = layer.camps_all()[0] if layer.camps_all().size() == 1 else Vector2.INF
 	var r: int = _r(layer, &"fire_brazier")
 	TestFixtures.check(res, "camp flame card carries the byte of its own img", fire != Vector2.INF
-		and r == MapData.nation_byte_at_img(fire) and (r & MapData.NATION_MASK) == 6, "byte %d" % r)
+		and r == MapData.lift_byte_at_img(fire) and (r & MapData.NATION_MASK) == 6, "byte %d" % r)
+	layer.rail = rail
+	layer._river = river
+	layer.trail = trail
+	layer.pond = pond
+	layer.decks = decks
+	layer.level = Callable()
+	layer.clear_camp_cache()

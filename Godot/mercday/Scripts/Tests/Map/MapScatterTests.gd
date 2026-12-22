@@ -103,8 +103,8 @@ static func _case_baked(res: Dictionary) -> void:
 			ends = ends and (bool(src[i].get("spur", false))
 					or (TestFixtures.near_rel(pts[n - 2], sp[-1][0], 1e-6)
 					and TestFixtures.near_rel(pts[n - 1], sp[-1][1], 1e-6)))
-		MapTestFixtures.rows(res, [["rail trunk line count", lines.size(), 15],
-			["rail trunk end points match the source", ends, true]])  #E15 Kahfald spur, 15 lines
+		MapTestFixtures.rows(res, [["rail trunk line count", lines.size(), 14],
+			["rail trunk end points match the source", ends, true]])
 static func _case_rules(res: Dictionary, d2: Dictionary, rules: Dictionary) -> void:
 	var fz: Array = d2["FOLIAGE_ZONES"]; var zones: Array = rules["zones"]; var tot_ok: bool = true
 	for z: Dictionary in zones:
@@ -492,7 +492,9 @@ static func _case_runner(res: Dictionary) -> void:
 			["BakeWalls", "BakeStructureMerge"], ["BakePalisades", "BakeStructureMerge"], ["BakeStructureMerge", "BakeBudgetCheck"],
 			["BakeBridges", "BakeFires"], ["BakeWalls", "BakeFires"], ["BakeFires", "BakeLightMap"],
 			["RoutePaint", "BakeWildMask"], ["BakeKits", "BakeVehicleKits"], ["RouteBuild", "BakeVehicleZones"],
-			["BakeVehicleZones", "BakeVehicleRoutes"]]:
+			["BakeVehicleZones", "BakeVehicleRoutes"], ["RouteBuild", "RouteShortcuts"], ["BakeBridges", "RouteShortcuts"],
+			["BakeWalls", "RouteShortcuts"], ["BakeScatter", "RouteShortcuts"],
+			["RouteBuild", "BakeAirLandings"], ["BakeStations", "BakeAirLandings"]]:
 		var a: int = names.find(pair[0])
 		before = before and ((a >= 0 and a < names.find(pair[1])) or (a < 0 and pair[0] == "BakeChunkMerge"))
 	MapTestFixtures.rows(res, [["runner: no cycle", ordered.size(), steps.size()], ["runner: order", before, true],

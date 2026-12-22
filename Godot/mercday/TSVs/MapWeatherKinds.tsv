@@ -1,0 +1,22 @@
+Kind	Rain	Snow	Fog Density	Fog Tint	Cloud Cover	Cloud Tint	Grade Tint	Desaturate	Flash Rate	Wind Push	Rain Tint	Dust	Sea State	Dust Tint	Shimmer	Pollen
+Clear	0	0	0	#ccd1db	0	#ffffff	#ffffff	0	0	0	#b2c2d9	0	0		0	0
+Overcast	0	0	0.05	#c4c7cf	0.9	#d6d9de	#dbdee6	0.25	0	0	#b2c2d9	0	0		0	0
+Light Rain	0.45	0	0.15	#b2bac7	0.55	#ffffff	#dbe0eb	0.25	0	0.05	#b2c2d9	0	0		0	0
+Heavy Rain	1	0	0.3	#99a1ad	0.85	#ffffff	#b2bacc	0.4	0	0.15	#a8b8d1	0	0.2		0	0
+Thunderstorm	1	0	0.3	#808599	1	#d9dbe6	#8c94ad	0.5	6	0.3	#9eadcc	0	0.5		0	0
+Fog	0	0	0.75	#d1d6e0	0.2	#ffffff	#e6ebf2	0.35	0	0	#b2c2d9	0	0		0	0
+Dark Fog	0	0	0.8	#6b707a	0.4	#b2b2b8	#999ea8	0.45	0	0	#b2c2d9	0	0		0	0
+Windy	0	0	0	#ccd1db	0.45	#ffffff	#f7f7ff	0.1	0	0.4	#b2c2d9	0.05	0.3	#c9a77a	0	0
+Smog	0	0	0.5	#8c785c	0.3	#d9c7a8	#e6d1ad	0.3	0	0	#b2ad9e	0	0		0	0
+Snow	0	0.6	0.25	#e0e6f2	0.7	#ffffff	#f2f7ff	0.3	0	0.05	#b2c2d9	0	0		0	0
+Blizzard	0	1	0.6	#e6ebf5	0.95	#ffffff	#d9e6ff	0.5	0	0.5	#b2c2d9	0	0.3		0	0
+Sandstorm	0	0	0.9	#b08a5a	0.65	#c9a77a	#d9a872	0.4	0	0.8	#b2c2d9	1	0.2	#c9a77a	0	0
+Seastorm	1	0	0.35	#7a8494	1	#b8bcc8	#7f8aa3	0.5	2	0.7	#95a6c4	0	1		0	0
+Partly Cloudy	0	0	0	#ccd1db	0.3	#ffffff	#ffffff	0	0	0.05	#b2c2d9	0	0		0	0
+Mist	0	0	0.35	#dfe3ea	0.1	#ffffff	#eef1f5	0.15	0	0	#b2c2d9	0	0		0	0
+Sea Smoke	0	0	0.3	#e8ecf2	0.05	#ffffff	#eef2f7	0.1	0	0.05	#b2c2d9	0	0.1		0	0
+Ice Fog	0	0.05	0.6	#e6edf7	0.1	#ffffff	#e8f0ff	0.3	0	0	#b2c2d9	0	0		0	0
+Dust Haze	0	0	0.3	#c2a27a	0.2	#e0cfb0	#ead6b5	0.25	0	0.2	#b2c2d9	0.4	0	#c9a77a	0	0
+Pollen	0	0	0.08	#e6dc9a	0	#ffffff	#f8f0d0	0.05	0	0.1	#b2c2d9	0	0	#e0d050	0	1
+Ash	0	0	0.4	#6e6a66	0.6	#9a9590	#a8a49e	0.45	0	0.15	#b2c2d9	0.5	0	#77736e	0	0
+Heat Haze	0	0	0.05	#e8e0d0	0	#ffffff	#fff6e6	0.1	0	0	#b2c2d9	0	0		1	0

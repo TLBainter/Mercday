@@ -1,7 +1,7 @@
 class_name LastTargetFacet extends DecisionFacet
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state = ctx.get("state")
 	var mover = ctx.get("mover")
 	if state == null or mover == null:

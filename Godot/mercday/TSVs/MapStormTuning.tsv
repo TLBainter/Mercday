@@ -1,0 +1,45 @@
+Key	Value
+G Base	8
+Season Base	1.075
+Season Swing	0.225
+Storm Cap	24
+Quadrant Cap	6
+C Power	1.5
+E Ref	2848
+D Min	0.7
+D Max	1.5
+Edge West	0.8
+Edge North	0.2
+Edge South	0.2
+Entry Tries	8
+Start Share	0.7
+Steer Wave	0.2
+Steer Wave Min Days	3
+Steer Wave Max Days	5
+Steer Walk	0.05
+Steer Clamp	0.8
+Spawn Steer	0.6
+Spawn Straight	0.5
+Vx Floor	0.4
+Ridge Level	2
+Ridge Push	0.1
+Ridge Ahead Px	128
+Spin Rate	0.3
+Aspect Min	1
+Aspect Max	2.2
+Wake Min Hours	2
+Wake Max Hours	4
+Interact Reach	1.5
+Pull Px	4
+Orbit Px	4
+Merge Reach	0.6
+Split Mass	1.2
+Mass Split	0.03
+Ridge Split	0.1
+Split Level	3
+Split Steer	0.3
+Overflow End	3
+Seed Min	3
+Seed Max	5
+Seed Per Quadrant	2
+Seed Gap	2

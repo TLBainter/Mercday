@@ -12,6 +12,8 @@ const KIND_CHECK := "check"
 const KIND_CHASE := "chase"
 const KIND_TIMELINE := "timeline"
 
+const SAVE_SKIP: Array[StringName] = []
+
 var contract: ContractData = null
 
 #The model's own stream for rivals, chases and dice counts.

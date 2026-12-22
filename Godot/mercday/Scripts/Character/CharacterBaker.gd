@@ -149,7 +149,10 @@ static func _attached_in(attached: Array[String], slot: String, hooded: bool) ->
 
 
 #idle_only bakes just the motion 0 frames (all a portrait shows) into an otherwise empty sheet, about 1/18 the work.
+#No appearance gives no texture.
 static func texture(app: CharacterAppearance, idle_only: bool = false) -> ImageTexture:
+	if app == null:
+		return null
 	var cache_key: String = "%s|%s" % [app.cache_key(), "idle" if idle_only else "sheet"]
 	if _textures.has(cache_key):
 		return _textures[cache_key]

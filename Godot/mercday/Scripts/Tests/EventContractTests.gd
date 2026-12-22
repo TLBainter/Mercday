@@ -26,6 +26,7 @@ static func run() -> bool:
 	await _case_time(res)
 	await _case_consequence(res)
 	_case_dispatch(res)
+	_case_kill_goal(res)
 	ChaseResolver.reset()
 	CheckStore.reset()
 	CheckSystem.forced_rolls.clear()
@@ -448,3 +449,32 @@ static func _case_dispatch(res: Dictionary) -> void:
 	TestFixtures.check(res, "dispatch: activate blank mode foot", blank_mode == "foot", "mode %s" % blank_mode)
 	for merc: MercenaryData in team:
 		merc.on_contract = false
+
+
+#Slay the Monster is the one kill goal: its escaped foe fails the event, while a Fight Bandits escape still counts.
+static func _case_kill_goal(res: Dictionary) -> void:
+	var slay: EventData = ContractLibrary.event(EnemyTeamBuilder.MONSTER_EVENT)
+	TestFixtures.check(res, "kill goal: Slay the Monster is a kill goal", BattleEventResolver.is_kill_goal(slay),
+		str(slay != null))
+	var plain: Array[String] = []
+	for name: String in [BANDITS, "Military Battle", "Prison Break", "Rescue the Captive", "Battle"]:
+		if BattleEventResolver.is_kill_goal(ContractLibrary.event(name)):
+			plain.append(name)
+	TestFixtures.check(res, "kill goal: fight, rescue and battle events are not kill goals", plain.is_empty(), str(plain))
+	var party: Array[MercenaryData] = _team(1, "Ect Hunter")
+	var foe: MercenaryData = TestFixtures.fixed_merc("Ect Quarry")
+	var foes: Array[MercenaryData] = [foe]
+	var st := TestFixtures.battle_state(party, foes)
+	var lines: Array[String] = []
+	st.remove_from_field(foe, "fled", lines)
+	var hunt := ContractRun.new()
+	var kills: int = BattleEventResolver.defeated_foes(foes, st, hunt, BattleEventResolver.is_kill_goal(slay))
+	TestFixtures.check(res, "kill goal: an escaped quarry is not defeated", st.escaped.has(foe) and kills == 0
+		and TestFixtures.has_line(hunt.log_lines, "ESCAPED: Ect Quarry got away, the kill failed"),
+		"defeated %d log %s" % [kills, str(hunt.log_lines)])
+	var brawl := ContractRun.new()
+	var beaten: int = BattleEventResolver.defeated_foes(foes, st, brawl,
+		BattleEventResolver.is_kill_goal(ContractLibrary.event(BANDITS)))
+	TestFixtures.check(res, "kill goal: an escaped bandit still counts as defeated", beaten == 1
+		and TestFixtures.has_line(brawl.log_lines, "ESCAPED: Ect Quarry counts as defeated"),
+		"defeated %d log %s" % [beaten, str(brawl.log_lines)])

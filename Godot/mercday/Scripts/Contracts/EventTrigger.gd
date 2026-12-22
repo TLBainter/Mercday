@@ -5,6 +5,8 @@ class_name EventTrigger
 const WILDERNESS := "wilderness"
 const URBAN_ENVIRONMENT := "Urban"
 
+const SAVE_SKIP: Array[StringName] = [&"forced_d100", &"last_line"]
+
 static var forced_d100: int = -1
 #Respite rolls that came up empty; only a firing clears it, so the streak crosses contract boundaries.
 static var missed_respites: int = 0
@@ -33,7 +35,7 @@ static func matches(event: EventData, kind: String, run: ContractRun) -> bool:
 		return true
 	if place != WILDERNESS:
 		return false
-	return is_wilderness(run.location)
+	return is_wilderness(run.here())
 
 
 #Percent chance at this rest: Luck buys it down, every Respite that passed quietly pushes it up.

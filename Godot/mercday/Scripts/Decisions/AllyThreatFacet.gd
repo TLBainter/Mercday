@@ -3,7 +3,7 @@ class_name AllyThreatFacet extends DecisionFacet
 const HP_THRESHOLD := 0.33
 
 
-func evaluate(_merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(_merc: Battler, ctx: Dictionary) -> float:
 	var allies: Array = ctx.get("allies", [])
 	if allies.is_empty():
 		return 0.0

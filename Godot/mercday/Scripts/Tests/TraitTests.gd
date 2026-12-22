@@ -49,7 +49,21 @@ static func run() -> bool:
 	_case_stat_max_routing(res)
 	_case_dead_max_tokens(res)
 	_case_text_keeps_quotes(res)
+	_case_dispatch_rule(res)
+	PriceLookupCases.run(res)
 	return TestFixtures.summarize(res, "TRAIT")
+
+
+#dispatch:min_odds:<percent> sets the lowest team odds the merc goes out at; the higher of two rules holds.
+static func _case_dispatch_rule(res: Dictionary) -> void:
+	var merc: MercenaryData = MercenaryData.new()
+	var before: int = merc.dispatch_min_odds
+	TraitDSL.apply_dsl_to_merc(merc, "dispatch:min_odds:81", "Gate Test Trait")
+	var first: int = merc.dispatch_min_odds
+	TraitDSL.apply_dsl_to_merc(merc, "dispatch:min_odds:60|dispatch:min_odds:90%", "Gate Test Trait")
+	TestFixtures.check(res, "a dispatch:min_odds token sets the merc's lowest send odds, the higher rule holding",
+		before == 0 and first == 81 and merc.dispatch_min_odds == 90,
+		"before %d first %d after %d" % [before, first, merc.dispatch_min_odds])
 
 
 #Sheets are plain TSV, so a quote inside a description cell is kept as typed.
@@ -404,14 +418,14 @@ static func _case_dont_heckle_me(res: Dictionary) -> void:
 
 
 #Over REPS contract ends paying 1000 each: x counts the rewards that rose, y the ones that fell.
-static func _reward_moves(run: ContractRun) -> Vector2i:
+static func _reward_moves(scenario_run: ContractRun) -> Vector2i:
 	var moves := Vector2i.ZERO
 	for _i: int in range(REPS):
-		run.reward_paid = 1000
-		TraitRuntime.end_contract(run)
-		if run.reward_paid > 1000:
+		scenario_run.reward_paid = 1000
+		TraitRuntime.end_contract(scenario_run)
+		if scenario_run.reward_paid > 1000:
 			moves.x += 1
-		elif run.reward_paid < 1000:
+		elif scenario_run.reward_paid < 1000:
 			moves.y += 1
 	return moves
 

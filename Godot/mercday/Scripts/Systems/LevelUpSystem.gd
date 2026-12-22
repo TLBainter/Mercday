@@ -144,7 +144,7 @@ static func _usefulness(merc: MercenaryData, row: Dictionary) -> float:
 		"max_ep":
 			return LOW_POOL_FACTOR if int(merc.stats.get("maximum_endurance_points", 0)) < 3 else 1.0
 		"max_mp":
-			if not _is_caster(merc):
+			if not is_caster(merc):
 				return 0.0
 			if merc.tradition != null and (merc.tradition.stat_boost_15 == MAGIC_POINT_BOOST
 					or merc.tradition.stat_boost_10 == MAGIC_POINT_BOOST):
@@ -373,7 +373,7 @@ static func _circumstance_candidates(merc: MercenaryData) -> Array[Dictionary]:
 	var top: Dictionary = _top_core_stats(merc)
 	var trad_stat: String = _tradition_stat(merc)
 	var attack_keys: Array[String] = _attack_stat_keys(merc)
-	var caster: bool = _is_caster(merc)
+	var caster: bool = is_caster(merc)
 	for display: String in ConstCircumstances.ALL:
 		if bool(merc.circumstance_flags.get(display, false)) or merc.blocked_circumstances.has(display):
 			continue
@@ -551,7 +551,7 @@ static func _refresh_lifepath_pool(merc: MercenaryData, level: int) -> void:
 		return
 
 
-static func _is_caster(merc: MercenaryData) -> bool:
+static func is_caster(merc: MercenaryData) -> bool:
 	if merc.tradition != null and CASTING_TRADITIONS.has(merc.tradition.tradition_name):
 		return true
 	for display: String in merc.circumstance_flags:

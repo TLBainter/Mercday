@@ -2,14 +2,14 @@ class_name TargetSelector
 
 
 static func pick_target(
-		attacker: MercenaryData,
+		attacker: Battler,
 		enemies: Array,
-		state: BattleState = null) -> MercenaryData:
+		state: BattleState = null) -> Battler:
 	if enemies.is_empty():
 		return null
 	var barred := StateEffects.blocked_targets(attacker)
 	if not barred.is_empty():
-		var allowed: Array = enemies.filter(func(e: MercenaryData) -> bool: return not barred.has(e))
+		var allowed: Array = enemies.filter(func(e: Battler) -> bool: return not barred.has(e))
 		if allowed.size() != enemies.size():
 			log_target_blocked(attacker, enemies, barred)
 			if not allowed.is_empty():
@@ -18,10 +18,10 @@ static func pick_target(
 	var is_ranged := weapon != null and weapon.is_ranged
 	var avoid_key := "avoid_ranged" if is_ranged else "avoid_melee"
 
-	var most_damage_dealer: MercenaryData = null
+	var most_damage_dealer: Battler = null
 	if is_ranged and state != null:
 		var max_dmg := 0
-		for enemy: MercenaryData in enemies:
+		for enemy: Battler in enemies:
 			var dmg := int(state.damage_dealt_last_round.get(enemy, {}).get(attacker, 0))
 			if dmg <= 0:
 				continue
@@ -33,7 +33,7 @@ static func pick_target(
 	var allies := state.get_allies(attacker) if state != null else []
 
 	var weights: Array[int] = []
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		var base := _base_weight(enemy, avoid_key)
 		var mult := 1.0
 
@@ -84,7 +84,7 @@ static func pick_target(
 
 
 #Base pick weight of an enemy: 100 minus its avoid value, which drops by 15 while it is flanked.
-static func _base_weight(enemy: MercenaryData, avoid_key: String) -> int:
+static func _base_weight(enemy: Battler, avoid_key: String) -> int:
 	var avoid_val := float(enemy.stats.get(avoid_key, 0))
 	if ConstStates.has_state(enemy, ConstStates.FLANKED):
 		avoid_val = maxf(0.0, avoid_val - 15.0)
@@ -92,13 +92,13 @@ static func _base_weight(enemy: MercenaryData, avoid_key: String) -> int:
 
 
 #True when the enemy stands nearer to the attacker than another enemy along almost the same line.
-static func _screens_another(attacker: MercenaryData, enemy: MercenaryData, enemies: Array,
+static func _screens_another(attacker: Battler, enemy: Battler, enemies: Array,
 		state: BattleState) -> bool:
 	var att_pos := state.get_position(attacker)
 	var emy_pos := state.get_position(enemy)
 	var to_enemy := Vector2(float(emy_pos.x - att_pos.x), float(emy_pos.y - att_pos.y))
 	var emy_dist := to_enemy.length()
-	for other: MercenaryData in enemies:
+	for other: Battler in enemies:
 		if other == enemy:
 			continue
 		var other_pos := state.get_position(other)
@@ -119,8 +119,8 @@ static func _pos_distance(a: Vector3i, b: Vector3i) -> float:
 
 
 static func _enemy_in_intended_range(
-		attacker: MercenaryData,
-		enemy: MercenaryData,
+		attacker: Battler,
+		enemy: Battler,
 		weapon: WeaponData,
 		state: BattleState) -> bool:
 	if state.battlefield == null or weapon == null:
@@ -131,18 +131,18 @@ static func _enemy_in_intended_range(
 
 
 #Enemy to walk toward and the turn's blocked targets with this merc's standing blocks added.
-static func pick_move_target(merc: MercenaryData, ctx: Dictionary, state: BattleState) -> Dictionary:
+static func pick_move_target(merc: Battler, ctx: Dictionary, state: BattleState) -> Dictionary:
 	var blocked: Dictionary = (ctx.get("blocked_targets", {}) as Dictionary).duplicate()
 	return {"target": _move_target(merc, ctx, state, blocked), "blocked": blocked}
 
 
 static func _move_target(
-		merc: MercenaryData,
+		merc: Battler,
 		ctx: Dictionary,
 		state: BattleState,
-		blocked: Dictionary) -> MercenaryData:
+		blocked: Dictionary) -> Battler:
 	var perm: Dictionary = state.movement_blocked.get(merc, {}) as Dictionary
-	for pb: MercenaryData in perm.keys():
+	for pb: Battler in perm.keys():
 		if MoveBlocks.move_block_holds(merc, pb, state, int(perm[pb])):
 			blocked[pb] = true
 
@@ -150,7 +150,7 @@ static func _move_target(
 	var barred := StateEffects.blocked_targets(merc)
 	if not barred.is_empty():
 		var removed := false
-		for b: MercenaryData in barred:
+		for b: Battler in barred:
 			if enemies.has(b) and not blocked.has(b):
 				blocked[b] = true
 				removed = true
@@ -159,13 +159,13 @@ static func _move_target(
 
 	var valid: Array = ctx.get("valid_targets", [])
 
-	var candidates: Array = enemies.filter(func(e: MercenaryData) -> bool: return not blocked.has(e))
+	var candidates: Array = enemies.filter(func(e: Battler) -> bool: return not blocked.has(e))
 	if candidates.is_empty():
-		candidates = enemies.filter(func(e: MercenaryData) -> bool: return not perm.has(e))
+		candidates = enemies.filter(func(e: Battler) -> bool: return not perm.has(e))
 	if candidates.is_empty():
 		candidates = enemies
 
-	var team_pref: Array = candidates.filter(func(e: MercenaryData) -> bool:
+	var team_pref: Array = candidates.filter(func(e: Battler) -> bool:
 		var r: int = state.team_blocked_round.get(e, -1) as int
 		if r != state.round_number: return true
 		return (state.team_blocked_count.get(e, 0) as int) < 2)
@@ -173,19 +173,19 @@ static func _move_target(
 		candidates = team_pref
 
 	var interior := state.battlefield != null and state.battlefield.is_interior_map
-	var walk := func(e: MercenaryData) -> float:
+	var walk := func(e: Battler) -> float:
 		return float(state.path_distance_to(merc, e)) if interior else float(state.distance_to(merc, e))
 	if not valid.is_empty():
-		var valid_candidates: Array = valid.filter(func(e: MercenaryData) -> bool: return candidates.has(e))
+		var valid_candidates: Array = valid.filter(func(e: Battler) -> bool: return candidates.has(e))
 		if not valid_candidates.is_empty():
-			var nearest := _nearest_by(valid_candidates, func(e: MercenaryData) -> float:
+			var nearest := _nearest_by(valid_candidates, func(e: Battler) -> float:
 				var hp_ratio := clampf(e.hp_ratio(), 0.0, 1.0)
 				return walk.call(e) - (1.0 - hp_ratio) - FleeSystem.pursuit_paces(e, state))
 			if nearest != null:
 				return nearest
 
 	if merc.last_seen_position != Vector3i(-1, -1, -1) and not candidates.is_empty():
-		var best_enemy := _nearest_by(candidates, func(e: MercenaryData) -> float:
+		var best_enemy := _nearest_by(candidates, func(e: Battler) -> float:
 			return _pos_distance(merc.last_seen_position, state.pos3(e)))
 		if best_enemy != null:
 			return best_enemy
@@ -193,21 +193,21 @@ static func _move_target(
 	if not merc.last_known_enemy_positions.is_empty():
 		var merc_pos := state.pos3(merc)
 		var known: Array = merc.last_known_enemy_positions.keys().filter(
-			func(e: MercenaryData) -> bool: return candidates.has(e))
-		var best_enemy := _nearest_by(known, func(e: MercenaryData) -> float:
+			func(e: Battler) -> bool: return candidates.has(e))
+		var best_enemy := _nearest_by(known, func(e: Battler) -> float:
 			return _pos_distance(merc.last_known_enemy_positions[e] as Vector3i, merc_pos) - FleeSystem.pursuit_paces(e, state))
 		if best_enemy != null:
 			return best_enemy
 
-	return _nearest_by(candidates, func(e: MercenaryData) -> float:
+	return _nearest_by(candidates, func(e: Battler) -> float:
 		return walk.call(e) - FleeSystem.pursuit_paces(e, state))
 
 
 #First of `pool` with the lowest distance(enemy) below INF; null when the pool is empty.
-static func _nearest_by(pool: Array, distance: Callable) -> MercenaryData:
-	var nearest: MercenaryData = null
+static func _nearest_by(pool: Array, distance: Callable) -> Battler:
+	var nearest: Battler = null
 	var best := INF
-	for enemy: MercenaryData in pool:
+	for enemy: Battler in pool:
 		var d: float = distance.call(enemy)
 		if d < best:
 			best = d
@@ -216,10 +216,10 @@ static func _nearest_by(pool: Array, distance: Callable) -> MercenaryData:
 
 
 static func _flank_ally_at_current_pos(
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		allies: Array,
-		state: BattleState) -> MercenaryData:
+		state: BattleState) -> Battler:
 	var target_size := int(target.stats.get("size", 1))
 	if int(attacker.stats.get("size", 1)) < target_size - 1:
 		return null
@@ -227,7 +227,7 @@ static func _flank_ally_at_current_pos(
 	var attacker_pos := state.get_position(attacker)
 	var am_x := attacker_pos.x - target_pos.x
 	var am_y := attacker_pos.y - target_pos.y
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		if int(ally.stats.get("size", 1)) < target_size - 1:
 			continue
 		var ally_pos := state.get_position(ally)
@@ -245,17 +245,17 @@ static func _flank_ally_at_current_pos(
 
 
 #One line per candidate a target:block:source state bars this merc from attacking.
-static func log_target_blocked(merc: MercenaryData, enemies: Array, barred: Array) -> void:
+static func log_target_blocked(merc: Battler, enemies: Array, barred: Array) -> void:
 	if not EncounterLogger.is_active():
 		return
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if barred.has(enemy):
 			EncounterLogger.log_verbose("TARGET BLOCKED: %s -> %s states=%s" % [
 				merc.merc_name, enemy.merc_name, _blocking_states(merc, enemy)])
 
 
 #States whose target:block:source token names this source.
-static func _blocking_states(merc: MercenaryData, source: MercenaryData) -> String:
+static func _blocking_states(merc: Battler, source: Battler) -> String:
 	var names: Array[String] = []
 	for e: Dictionary in StateEffects.active_effects(merc):
 		if str(e["token"]).begins_with("target:block:source") and e["source"] == source:
@@ -264,12 +264,12 @@ static func _blocking_states(merc: MercenaryData, source: MercenaryData) -> Stri
 
 
 #Nearest living enemy with line of sight inside reach_or_range paces.
-static func nearest_visible_enemy(merc: MercenaryData, state: BattleState, reach_or_range: int) -> MercenaryData:
+static func nearest_visible_enemy(merc: Battler, state: BattleState, reach_or_range: int) -> Battler:
 	if merc == null or state == null:
 		return null
-	var best: MercenaryData = null
+	var best: Battler = null
 	var best_d := 9999
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if not BattleState._is_alive(enemy) or enemy.off_field:
 			continue
 		if state.battlefield == null:
@@ -286,7 +286,7 @@ static func nearest_visible_enemy(merc: MercenaryData, state: BattleState, reach
 
 
 #The reach or range the merc's drawn weapon reaches with right now.
-static func weapon_target_range(merc: MercenaryData) -> int:
+static func weapon_target_range(merc: Battler) -> int:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null:
 		return 1
@@ -297,10 +297,10 @@ static func weapon_target_range(merc: MercenaryData) -> int:
 	return WeaponArmorPerkLibrary.get_effective_melee_range(merc)
 
 
-#Target rule shared by actions whose .tres sets target_mode = "current_or_best".
-static func current_or_best(merc: MercenaryData, ctx: Dictionary, state: BattleState) -> MercenaryData:
+#Target rule shared by actions whose Actions.tsv Target cell is mode:current_or_best.
+static func current_or_best(merc: Battler, ctx: Dictionary, state: BattleState) -> Battler:
 	var valid: Array = ctx.get("valid_targets", [])
-	var cur: MercenaryData = ctx.get("current_target") as MercenaryData
+	var cur: Battler = ctx.get("current_target") as Battler
 	if cur != null and valid.has(cur) and not FleeSystem.has_better_quarry(cur, valid, state):
 		return cur
 	if valid.is_empty():

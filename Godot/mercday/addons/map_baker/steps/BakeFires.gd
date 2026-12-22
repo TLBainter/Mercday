@@ -3,9 +3,10 @@ class_name BakeFires extends MapBakeStep
 
 #Bridge torch and wall brazier rows to fire placements and fire_list; fires inside a ruin rect are listed, not placed.
 #Torch rows carry the flame top, so the base is TORCH_DROP lower; brazier rows already carry the base.
+#Placement colour r + g / 255 is the base height above the prop ground the map_prop shear starts from (0..255).
 
 const STAGE := 8
-const HELPER_REV := 2
+const HELPER_REV := 3
 const TORCH_DROP: float = 3.0
 const CRATER: Vector2 = Vector2(1175.0, 1625.0)
 const TORCH: StringName = &"fire_torch"
@@ -53,7 +54,25 @@ func run(ctx: MapBakeContext) -> bool:
 	ctx.put_json("fire_list", {"version": 1, "count": rows.size() - excluded, "excluded": excluded, "rows": rows})
 	ctx.log("fires torch %d brazier %d excluded %d placements %d"
 		% [(srcs[0] as Array).size(), (srcs[1] as Array).size(), excluded, ps.count()])
+	_log_heights(ctx, rows)
 	return not ctx.failed
+
+
+#Logs the h range per kind and the rows without a ground ("h" null).
+static func _log_heights(ctx: MapBakeContext, rows: Array) -> void:
+	for kind: String in ["TORCH", "BRAZIER"]:
+		var lo: float = INF
+		var hi: float = -INF
+		var missing: int = 0
+		for r: Dictionary in rows:
+			if String(r["kind"]) != kind:
+				continue
+			if not (r["h"] is float):
+				missing += 1
+				continue
+			lo = minf(lo, float(r["h"]))
+			hi = maxf(hi, float(r["h"]))
+		ctx.log("fire_h %s min %.3f max %.3f no_ground %d" % [kind, lo, hi, missing])
 
 
 #Appends one fire_list row per source row and places the rows outside every ruin rect; returns the excluded count or -1.
@@ -93,12 +112,35 @@ func _scan(ctx: MapBakeContext, src: Array, kind: String, ids: Dictionary, nat: 
 		else:
 			tag = brazier_tag(int(info["nation"]), phase)
 		var inside: bool = in_ruin(x, z, rects)
+		var g: float = ground_y(torch, info, row)
+		var h: float = clampf(y - g, 0.0, 255.0) if not is_nan(g) else 0.0
 		rows.append({"kind": kind, "id": id, "x": x, "y": y, "z": z, "yaw": yaw, "tag": [tag.x, tag.y, tag.z, tag.w],
-			"out": inside})
+			"out": inside, "h": null if is_nan(g) else h})
 		out += 1 if inside else 0
 		if not inside:
-			ps.add(TORCH if torch else BRAZIER, Vector3(x, y, z), yaw, 1.0, tag)
+			ps.add(TORCH if torch else BRAZIER, Vector3(x, y, z), yaw, 1.0, tag, -1, height_color(h))
 	return out
+
+
+#World y the map_prop shear under the fire starts from: the bridge deck_y, else the wall ground under the brazier's
+#tower sample (WallPath.ground). NAN when the row or its bridge or wall lacks it.
+static func ground_y(torch: bool, info: Dictionary, row: Dictionary) -> float:
+	if torch:
+		return float(info["deck_y"]) if info.has("deck_y") else NAN
+	var gy: Variant = info.get("gy")
+	var tw: Variant = info.get("towers")
+	var k: int = int(row.get("tower", -1))
+	if not (gy is Array and tw is Array) or k < 0 or k >= (tw as Array).size():
+		return NAN
+	var s: int = int((tw as Array)[k])
+	return float((gy as Array)[s]) if s >= 0 and s < (gy as Array).size() else NAN
+
+
+#h clamped to 0..255 as Color8(whole units, 1/255 steps, 0, 255).
+static func height_color(h: float) -> Color:
+	var c: float = clampf(h, 0.0, 255.0)
+	var hi: int = floori(c)
+	return Color8(hi, roundi((c - float(hi)) * 255.0), 0, 255)
 
 
 static func frame_of(phase: float) -> int:

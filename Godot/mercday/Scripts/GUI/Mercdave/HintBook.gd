@@ -63,6 +63,11 @@ static func row(id: StringName) -> Dictionary:
 	return _rows.get(id, {}) as Dictionary
 
 
+#The card place a hint row asks for: auto, beside, time, guild or an anchor name; empty when unset.
+static func pos(id: StringName) -> StringName:
+	return StringName(String(row(id).get("pos", "")).strip_edges())
+
+
 static func label(id: StringName) -> String:
 	return String(row(id).get("label", ""))
 

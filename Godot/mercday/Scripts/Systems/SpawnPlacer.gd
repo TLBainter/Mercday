@@ -9,12 +9,14 @@ static var spawn_floor_split: bool = false
 #Walk budget a roof post's way down has to fit inside, and the flood cap one merc may spend looking.
 const ROOF_EXIT_BUDGET: int = 60
 const ROOF_EXIT_FLOODS: int = 8
+#Picks a Rooted creature may take before it stands on the nearest legal cell.
+const ROOTED_PICKS: int = 20
 
 
 static func assign(
 		state: BattleState,
-		team_a: Array[MercenaryData],
-		team_b: Array[MercenaryData]) -> void:
+		team_a: Array[Battler],
+		team_b: Array[Battler]) -> void:
 	var field := state.battlefield
 	var passable_cells: Dictionary = field.reserved_corridor_cells
 	if field.is_cavern:
@@ -65,7 +67,7 @@ static func zone_for(zone: Dictionary, center: Vector3i) -> Dictionary:
 
 #Cavern and dungeon maps: the generator picks both centres and both zones; each team stays inside its own zone.
 static func _assign_floor_positions(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		team_a: Array[MercenaryData], team_b: Array[MercenaryData], floor_a: int, floor_b: int,
+		team_a: Array[Battler], team_b: Array[Battler], floor_a: int, floor_b: int,
 		reset_water: bool) -> void:
 	var pro: Array = _spawn_prologue(field, passable_cells, floor_a, floor_b, reset_water)
 	_place_team(state, field, passable_cells, team_a, pro[0], pro[3], pro[4], field.spawn_zone_a)
@@ -74,7 +76,7 @@ static func _assign_floor_positions(state: BattleState, field: BattlefieldArea, 
 
 #City maps: a ranged-focused merc holds an upper window facing the enemy, the rest start on foot in the zone.
 static func _assign_city_positions(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		team_a: Array[MercenaryData], team_b: Array[MercenaryData]) -> void:
+		team_a: Array[Battler], team_b: Array[Battler]) -> void:
 	var pro: Array = _spawn_prologue(field, passable_cells, 0, 0, true)
 	var taken: Dictionary = pro[4]
 	var rosters: Array = [team_a, team_b]
@@ -85,8 +87,8 @@ static func _assign_city_positions(state: BattleState, field: BattlefieldArea, p
 		var posts: Array[Vector3i] = CitySpawns.window_posts(field, t)
 		var roofs: Array[Vector3i] = CitySpawns.roof_posts(field, t)
 		var own_reach: Dictionary = reaches[t]
-		var on_foot: Array[MercenaryData] = []
-		for merc: MercenaryData in (rosters[t] as Array):
+		var on_foot: Array[Battler] = []
+		for merc: Battler in (rosters[t] as Array):
 			var merc_size: int = merc.unit_size()
 			var post := Vector3i(-1, -1, -1)
 			var on_roof: bool = false
@@ -117,7 +119,7 @@ static func _assign_city_positions(state: BattleState, field: BattlefieldArea, p
 
 #First roof post this merc can stand on and leave again; logs the refusal and returns (-1,-1,-1) when none.
 static func _pick_roof_post(field: BattlefieldArea, passable_cells: Dictionary, roofs: Array[Vector3i],
-		roof_part_at: Dictionary, taken: Dictionary, merc: MercenaryData, merc_size: int) -> Vector3i:
+		roof_part_at: Dictionary, taken: Dictionary, merc: Battler, merc_size: int) -> Vector3i:
 	var floods: int = 0
 	var refused: Dictionary = {}
 	var denied: bool = false
@@ -155,7 +157,7 @@ static func roof_part_index(field: BattlefieldArea) -> Dictionary:
 #True when this unit can get itself off that roof: a route down to open ground inside a short walk
 #budget, priced with its own flight, climb links and drop links.
 static func _can_leave_roof(field: BattlefieldArea, passable_cells: Dictionary, roof: Vector3i,
-		merc: MercenaryData) -> bool:
+		merc: Battler) -> bool:
 	var snap := MoverRouting.climb_snapshot()
 	MoverRouting.set_climb(merc)
 	var search := ReachSearch.new(roof, field, passable_cells,
@@ -190,36 +192,131 @@ static func _log_centers(field: BattlefieldArea, center_a: Vector3i, center_b: V
 
 #One team placed around its spawn centre, two RNG offsets drawn per merc in team order.
 static func _place_team(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		team: Array[MercenaryData], center: Vector3i, enemy_reach: Dictionary,
+		team: Array[Battler], center: Vector3i, enemy_reach: Dictionary,
 		taken: Dictionary, zone: Dictionary = {}) -> void:
-	for merc: MercenaryData in team:
+	for merc: Battler in team:
 		_place_one(state, field, passable_cells, merc, center, center.z, enemy_reach, taken, zone)
 
 
-#One merc placed around a spawn centre; the two offset draws stay in caller order.
+#Headroom a cavern spawn cell needs in place of the merc's Size while above 0; a body that finds no cell in its
+#chamber under full headroom takes one under any roof.
+static var _headroom: int = 0
+
+
+#One merc placed around a spawn centre; the two offset draws stay in caller order. A Rooted creature re-picks
+#until its cell is legal for it and, after ROOTED_PICKS failed picks, stands on the nearest legal cell.
 static func _place_one(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		merc: MercenaryData, center: Vector3i, target_floor: int, enemy_reach: Dictionary,
+		merc: Battler, center: Vector3i, target_floor: int, enemy_reach: Dictionary,
 		taken: Dictionary, zone: Dictionary = {}) -> Vector3i:
-	var merc_size: int = merc.unit_size()
-	var offset := Vector2i(randi_range(-2, 2), randi_range(-2, 2))
-	var start := field.clamp_position(Vector2i(center.x, center.y) + offset)
-	var pos := _find_free_cell(field, passable_cells, Vector3i(start.x, start.y, target_floor),
-		center, enemy_reach, taken, merc_size, merc.merc_name, zone)
-	taken[pos] = true
+	var paces := merc.footprint_paces()
+	var pos := _pick_cell(field, passable_cells, merc, center, target_floor, enemy_reach, taken, zone)
+	if ConstStates.has_state(merc, ConstStates.ROOTED):
+		var picks: int = 1
+		while picks < ROOTED_PICKS and not _rooted_legal(field, pos, paces, enemy_reach):
+			pos = _pick_cell(field, passable_cells, merc, center, target_floor, enemy_reach, taken, zone)
+			picks += 1
+		if not _rooted_legal(field, pos, paces, enemy_reach):
+			var nearest := _nearest_rooted_cell(field, passable_cells, pos, taken, merc.unit_size(), paces, enemy_reach)
+			field.generation_log.append("[SPAWN] %s found no rooted cell in %d picks; nearest legal cell %s" % [
+				merc.merc_name, ROOTED_PICKS, str(nearest) if nearest.x >= 0 else "none"])
+			if nearest.x >= 0:
+				pos = nearest
+	for c: Vector2i in BattleFootprint.cells_at(Vector2i(pos.x, pos.y), paces):
+		taken[Vector3i(c.x, c.y, pos.z)] = true
 	_log_unreachable_spawn(field, pos, enemy_reach, merc.merc_name)
 	_write_spawn(state, merc, pos)
 	return pos
 
 
+#One spawn pick around the centre: two offset draws, then the body or free cell search from there.
+static func _pick_cell(field: BattlefieldArea, passable_cells: Dictionary, merc: Battler, center: Vector3i,
+		target_floor: int, enemy_reach: Dictionary, taken: Dictionary, zone: Dictionary) -> Vector3i:
+	var merc_size: int = merc.unit_size()
+	var offset := Vector2i(randi_range(-2, 2), randi_range(-2, 2))
+	var start := field.clamp_position(Vector2i(center.x, center.y) + offset)
+	var pos := Vector3i(-1, -1, -1)
+	var paces := merc.footprint_paces()
+	if paces > 1:
+		var mark: int = field.generation_log.size()
+		pos = _find_body_cell(field, passable_cells, Vector3i(start.x, start.y, target_floor), taken, merc_size, paces,
+			merc.merc_name, zone, enemy_reach)
+		if field.is_cavern and not zone.is_empty() and not (pos.x >= 0 and _in_zone(pos, zone)):
+			var body_mark: int = field.generation_log.size()
+			_headroom = 1
+			var low := _find_body_cell(field, passable_cells, Vector3i(start.x, start.y, target_floor), taken,
+				merc_size, paces, merc.merc_name, zone, enemy_reach)
+			_headroom = 0
+			if low.x >= 0 and _in_zone(low, zone):
+				_log_low_roof(field, mark, merc)
+				pos = low
+			else:
+				field.generation_log.resize(body_mark)
+		if pos.x < 0:
+			pos = _scan_body_cell(field, Vector3i(start.x, start.y, target_floor), taken, merc_size, paces, zone)
+		if pos.x < 0:
+			field.generation_log.append("[SPAWN] no anchor fits a %d-pace body for %s; placed at nearest free cell" % [
+				paces, merc.merc_name])
+	if pos.x < 0:
+		var free_mark: int = field.generation_log.size()
+		pos = _find_free_cell(field, passable_cells, Vector3i(start.x, start.y, target_floor),
+			center, enemy_reach, taken, merc_size, merc.merc_name, zone)
+		if field.is_cavern and not zone.is_empty() and not _in_zone(pos, zone):
+			var retry_mark: int = field.generation_log.size()
+			_headroom = 1
+			var under := _find_free_cell(field, passable_cells, Vector3i(start.x, start.y, target_floor),
+				center, enemy_reach, taken, merc_size, merc.merc_name, zone)
+			var fits := _in_zone(under, zone) and _spawnable(field, passable_cells, under, taken, merc_size)
+			_headroom = 0
+			if fits:
+				_log_low_roof(field, free_mark, merc)
+				pos = under
+			else:
+				field.generation_log.resize(retry_mark)
+	return pos
+
+
+#Drops the log lines since mark and names the low roof the spawn stands under.
+static func _log_low_roof(field: BattlefieldArea, mark: int, merc: Battler) -> void:
+	field.generation_log.resize(mark)
+	field.generation_log.append("[SPAWN] %s spawns under a roof lower than its Size %d" % [
+		merc.merc_name, merc.unit_size()])
+
+
+#A Rooted creature stands on dry ground the other team can reach on foot.
+static func _rooted_legal(field: BattlefieldArea, pos: Vector3i, paces: int, enemy_reach: Dictionary) -> bool:
+	if pos.x < 0 or not field.in_bounds_xy(pos.x, pos.y):
+		return false
+	if not enemy_reach.is_empty() and not enemy_reach.has(pos):
+		return false
+	for c: Vector2i in BattleFootprint.cells_at(Vector2i(pos.x, pos.y), paces):
+		if field.is_water(c):
+			return false
+	return true
+
+
+#Nearest cell outward from start, by rings over start's floor, where the body fits and Rooted placement is legal.
+static func _nearest_rooted_cell(field: BattlefieldArea, passable_cells: Dictionary, start: Vector3i,
+		taken: Dictionary, merc_size: int, paces: int, enemy_reach: Dictionary) -> Vector3i:
+	for radius: int in range(maxi(field.width, field.length)):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var cell := Vector3i(start.x + dx, start.y + dy, start.z)
+				if _rooted_legal(field, cell, paces, enemy_reach) and _body_clear(field, passable_cells, cell, taken, merc_size, paces):
+					return cell
+	return Vector3i(-1, -1, -1)
+
+
 #Stands a placed merc on the battle state at pos.
-static func _write_spawn(state: BattleState, merc: MercenaryData, pos: Vector3i) -> void:
+static func _write_spawn(state: BattleState, merc: Battler, pos: Vector3i) -> void:
 	state.positions[merc] = Vector2i(pos.x, pos.y)
 	state.heights[merc] = 0
 	state.floors[merc] = pos.z
 
 
 #Moves one already-placed merc to a free cell touching the anchor; false when no such cell exists.
-static func place_adjacent(state: BattleState, merc: MercenaryData, anchor: MercenaryData) -> bool:
+static func place_adjacent(state: BattleState, merc: Battler, anchor: Battler) -> bool:
 	if state == null or merc == null or anchor == null:
 		return false
 	var field := state.battlefield
@@ -228,7 +325,7 @@ static func place_adjacent(state: BattleState, merc: MercenaryData, anchor: Merc
 	var passable_cells: Dictionary = field.reserved_corridor_cells
 	var anchor_cell := state.pos3(anchor)
 	var taken: Dictionary = {}
-	for other: MercenaryData in state.positions.keys():
+	for other: Battler in state.positions.keys():
 		if other != merc:
 			taken[state.pos3(other)] = true
 	var merc_size: int = merc.unit_size()
@@ -243,7 +340,7 @@ static func place_adjacent(state: BattleState, merc: MercenaryData, anchor: Merc
 
 #Top half of the floors for team A, bottom half for team B; an odd middle floor belongs to both.
 static func _assign_split_positions(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		team_a: Array[MercenaryData], team_b: Array[MercenaryData]) -> void:
+		team_a: Array[Battler], team_b: Array[Battler]) -> void:
 	var levels: Array = field.interior_floor_elevations.keys()
 	levels.sort()
 	var half: int = (levels.size() + 1) >> 1
@@ -286,12 +383,12 @@ static func _drop_unreached_floors(field: BattlefieldArea, floor_list: Array, ce
 
 
 static func _place_team_split(state: BattleState, field: BattlefieldArea, passable_cells: Dictionary,
-		team: Array[MercenaryData], floor_list: Array, centers: Dictionary, enemy_reach: Dictionary,
+		team: Array[Battler], floor_list: Array, centers: Dictionary, enemy_reach: Dictionary,
 		taken: Dictionary) -> void:
 	var order: Array = floor_list.duplicate()
 	order.shuffle()
 	for i: int in range(team.size()):
-		var merc: MercenaryData = team[i]
+		var merc: Battler = team[i]
 		var f: int = order[i % order.size()]
 		var center: Vector3i = centers[f]
 		var pos := _place_one(state, field, passable_cells, merc, center, f, enemy_reach, taken)
@@ -324,7 +421,7 @@ static func _spawnable(field: BattlefieldArea, passable_cells: Dictionary, cell:
 	if PathCost.under_stair_blocked(cell, field, merc_size):
 		return false
 	#Nobody starts an encounter in a pool or bent double under a low roof.
-	if field.is_cavern and (field.is_water(c2) or field.clearance(c2) < float(merc_size)):
+	if field.is_cavern and (field.is_water(c2) or field.clearance(c2) < float(_cave_headroom(merc_size))):
 		return false
 	if field.jagged_cells.has(c2):
 		return false
@@ -365,6 +462,10 @@ static func _in_zone(cell: Vector3i, zone: Dictionary) -> bool:
 
 #Unbounded BFS on the floor of start for a spawnable cell; (-1,-1,-1) when none.
 #A non-empty zone narrows which cells may be returned, never which cells are searched through.
+static func _cave_headroom(merc_size: int) -> int:
+	return _headroom if _headroom > 0 else mini(merc_size, CavernGenerator.MAX_CLEARANCE)
+
+
 static func _bfs_spawnable(field: BattlefieldArea, passable_cells: Dictionary, start: Vector3i,
 		taken: Dictionary, merc_size: int, zone: Dictionary = {}) -> Vector3i:
 	var visited: Dictionary = {start: true}
@@ -384,6 +485,109 @@ static func _bfs_spawnable(field: BattlefieldArea, passable_cells: Dictionary, s
 				return nb
 			queue.append(nb)
 	return Vector3i(-1, -1, -1)
+
+
+#Nearest spawnable anchor on start's floor where a body of `paces` diameter fits clear of every taken cell, inside
+#the zone and touching the enemy reach; the zone, then the reach rule, is dropped and logged when no anchor keeps
+#it. The search walks only cells a 1-pace walker could step to, so it never crosses a wall. (-1, -1, -1) when no
+#anchor fits.
+static func _find_body_cell(field: BattlefieldArea, passable_cells: Dictionary, start: Vector3i,
+		taken: Dictionary, merc_size: int, paces: int, merc_name: String = "", zone: Dictionary = {},
+		enemy_reach: Dictionary = {}) -> Vector3i:
+	var none := Vector3i(-1, -1, -1)
+	var reach_only := none
+	var bare := none
+	var fp := MoverRouting.footprint
+	var bp := MoverRouting.burrow_pace
+	MoverRouting.footprint = 1
+	MoverRouting.burrow_pace = 0
+	var visited: Dictionary = {start: true}
+	var queue: Array[Vector3i] = [start]
+	var qi := 0
+	var found := none
+	while qi < queue.size():
+		var curr: Vector3i = queue[qi]
+		qi += 1
+		if _body_clear(field, passable_cells, curr, taken, merc_size, paces):
+			var reaches := _touches_set(curr, enemy_reach)
+			if reaches and _in_zone(curr, zone):
+				found = curr
+				break
+			if reaches and reach_only.x < 0:
+				reach_only = curr
+			if bare.x < 0:
+				bare = curr
+		for d: Vector2i in PathCost.DIRS8:
+			var nb := Vector3i(curr.x + d.x, curr.y + d.y, curr.z)
+			if visited.has(nb) or not field.in_bounds_xy(nb.x, nb.y):
+				continue
+			visited[nb] = true
+			if PathCost.cell_pace_cost(curr, nb, field, passable_cells, 1.0, false, true, merc_size) >= 0:
+				queue.append(nb)
+	MoverRouting.footprint = fp
+	MoverRouting.burrow_pace = bp
+	if found.x >= 0 or bare.x < 0:
+		return found
+	if not zone.is_empty():
+		field.generation_log.append("[SPAWN] spawn zone full for %s near (%d,%d) F%d" % [
+			merc_name, start.x, start.y, start.z])
+	if reach_only.x >= 0:
+		return reach_only
+	if not enemy_reach.is_empty():
+		field.generation_log.append("[SPAWN] enemy-adjacency rule dropped for %s near (%d,%d) F%d" % [
+			merc_name, start.x, start.y, start.z])
+	return bare
+
+
+#Nearest anchor outward from start, by rings over the whole floor, where a body of paces fits on dry untaken cells;
+#zone anchors win over the rest. Headroom and the walk graph are not asked. (-1, -1, -1) when none fits.
+static func _scan_body_cell(field: BattlefieldArea, start: Vector3i, taken: Dictionary, merc_size: int, paces: int,
+		zone: Dictionary = {}) -> Vector3i:
+	var outside := Vector3i(-1, -1, -1)
+	var reach: int = maxi(field.width, field.length)
+	for radius: int in range(reach):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var anchor := Vector3i(start.x + dx, start.y + dy, start.z)
+				if not _body_dry(field, anchor, taken, merc_size, paces):
+					continue
+				if _in_zone(anchor, zone):
+					return anchor
+				if outside.x < 0:
+					outside = anchor
+	return outside
+
+
+static func _body_dry(field: BattlefieldArea, anchor: Vector3i, taken: Dictionary, merc_size: int,
+		paces: int) -> bool:
+	if not field.in_bounds_xy(anchor.x, anchor.y):
+		return false
+	for c: Vector2i in BattleFootprint.cells_at(Vector2i(anchor.x, anchor.y), paces):
+		if taken.has(Vector3i(c.x, c.y, anchor.z)) or field.is_water(c):
+			return false
+	var e: Array = PathCost.static_entry(field, anchor, merc_size)
+	if e[PathCost.SE_BLOCKED] or e[PathCost.SE_JAGGED] or e[PathCost.SE_WALK_BLOCKED] \
+			or int(e[PathCost.SE_KIND]) == PathCost.KIND_WALL:
+		return false
+	var bp := MoverRouting.burrow_pace
+	MoverRouting.burrow_pace = 0
+	var fits := PathCost.body_fits(anchor, field, merc_size, paces, false)
+	MoverRouting.burrow_pace = bp
+	return fits
+
+
+static func _body_clear(field: BattlefieldArea, passable_cells: Dictionary, anchor: Vector3i,
+		taken: Dictionary, merc_size: int, paces: int) -> bool:
+	if not _spawnable(field, passable_cells, anchor, taken, merc_size):
+		return false
+	if not PathCost.body_fits(anchor, field, merc_size, paces, false):
+		return false
+	for c: Vector2i in BattleFootprint.cells_at(Vector2i(anchor.x, anchor.y), paces):
+		if taken.has(Vector3i(c.x, c.y, anchor.z)):
+			return false
+	return true
 
 
 static func _find_free_cell(field: BattlefieldArea, passable_cells: Dictionary, start: Vector3i,

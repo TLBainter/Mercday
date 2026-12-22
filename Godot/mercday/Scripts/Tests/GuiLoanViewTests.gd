@@ -422,7 +422,7 @@ static func _case_change(res: Dictionary) -> void:
 		LoanLogic.months_label(1) == "1 Month" and LoanLogic.months_label(3) == "3 Months",
 		LoanLogic.months_label(1))
 	TestFixtures.check(res, "a deadline names the days and hours an offer still stands",
-		LoanLogic.deadline_text(30.0) == "Offer Expires in 1 Days, 6 Hours",
+		LoanLogic.deadline_text(30.0) == "Offer Expires in 1 Day, 6 Hours",
 		LoanLogic.deadline_text(30.0))
 	TestFixtures.check(res, "a calm deadline is blue, a late one is red",
 		LoanLogic.deadline_color(60.0) == LoanLogic.DEADLINE_CALM

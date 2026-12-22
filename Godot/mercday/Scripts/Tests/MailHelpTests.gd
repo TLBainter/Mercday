@@ -18,7 +18,7 @@ static func run(res: Dictionary, host: Node) -> void:
 		return
 	await _case_live(res, host)
 	var hud: GameHUD = await MercdaveScopeCases.spawn(host)
-	_case_hud(res, hud)
+	await _case_hud(res, host, hud)
 	await _case_viewer(res, host, hud)
 	await MailFixtures.close_view(host, hud)
 	await TestFixtures.frames(host, 2)
@@ -74,8 +74,10 @@ static func _case_live(res: Dictionary, host: Node) -> void:
 	await TestFixtures.frames(host, 2)
 
 
-#With no frame open hud_mail is present and on screen on the Mail button, as hud_bell is on its slot.
-static func _case_hud(res: Dictionary, hud: GameHUD) -> void:
+#With the menu closed and no frame open hud_mail is present and on screen on the Mail button, as hud_bell is on its slot.
+static func _case_hud(res: Dictionary, host: Node, hud: GameHUD) -> void:
+	hud.main_menu().set_menu_visible(false)
+	await MercdaveScopeCases.settle(host)
 	var scope: Dictionary = HintScope.collect(hud)
 	var present: Array = scope["present"] as Array
 	var shown: Array = scope["visible"] as Array

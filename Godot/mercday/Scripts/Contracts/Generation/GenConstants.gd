@@ -52,10 +52,10 @@ static var LONG_HOURS: int = 20
 static var NEAR_KM: int = 100
 static var FAR_KM: int = 999
 
-#Fallback caravan route km from Kahfald to each capital label (no route network).
+#Fallback caravan route km from the anchor settlement to each capital label, read only when no route can be measured.
 const DISTANCE_KM: Dictionary = {
 	"Buern": 979, "Aerdis": 1397, "Aldurstein": 641, "Zukei": 2152, "Rossade": 853, "Copari": 621,
-	"Miliim": 998, "Vaernebo": 1258, "Cyfrolaef": 600, "Kathaya": 0, "Suorr": 438, "Kahfald": 0, "Cipex": 465,
+	"Miliim": 998, "Vaernebo": 1258, "Cyfrolaef": 600, "Kathaya": 0, "Suorr": 438,
 }
 #Nationless water (Locations.tsv parent of the seas); drawn only when a row lists it or a child, at a flat distance.
 const OPEN_WATER: String = "Open Water"

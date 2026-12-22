@@ -78,8 +78,8 @@ func _style() -> void:
 
 
 #The small benefit button look, shared with the panel's Edit button.
-static func style_button(button: BevelButton, text: String) -> void:
-	button.text = text
+static func style_button(button: BevelButton, button_text: String) -> void:
+	button.text = button_text
 	button.custom_minimum_size = Vector2(0.0, BUTTON_HEIGHT)
 	button.add_theme_font_override("font", GuiStyle.SILK)
 	button.add_theme_font_size_override("font_size", 10)

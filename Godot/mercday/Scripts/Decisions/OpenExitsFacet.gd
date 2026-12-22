@@ -3,7 +3,7 @@ class_name OpenExitsFacet extends DecisionFacet
 #Returns low score when the merc's retreat direction leads into a map corner.
 #Penalises Move Far when continuing to back away would box the merc in.
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
 		return 1.0
@@ -13,7 +13,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		return 1.0
 
 	var nearest_enemy_pos := pos
-	var nearest: MercenaryData = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)["merc"]
+	var nearest: Battler = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)["merc"]
 	if nearest != null:
 		nearest_enemy_pos = state.get_position(nearest)
 

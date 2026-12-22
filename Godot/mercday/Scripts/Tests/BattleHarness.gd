@@ -11,6 +11,8 @@ static var battle_state: BattleState = null
 static var battle_line_fn: Callable
 static var battle_team_a: Array[MercenaryData] = []
 static var battle_team_b: Array[MercenaryData] = []
+#Test flag --auto-monsters: team B becomes one standard-kind monster per team B merc, each at that merc's level.
+static var battle_monsters: Array[Monster] = []
 static var contract_running: bool = false
 #Batch state of the "--auto-city" loop: the wanted tier, the spawn-only flag and the last battle's facts.
 static var city_tier: String = ""
@@ -94,6 +96,12 @@ static func start_battle(mercs: Array[MercenaryData], kind: String = "") -> void
 	var b_names := _first_names(battle_team_b)
 	print("AUTO SPLIT: mode=%s index=%d a=%s b=%s levels=%d/%d" % [
 		mode, _battle_index, a_names, b_names, _level_sum(battle_team_a), _level_sum(battle_team_b)])
+	battle_monsters.clear()
+	if OS.get_cmdline_user_args().has("--auto-monsters"):
+		battle_monsters = _harness_monsters(battle_team_b)
+		battle_team_b.clear()
+		b_names = _first_names(battle_monsters)
+		print("AUTO MONSTERS: %s levels=%s" % [b_names, str(_monster_levels(battle_monsters))])
 	_battle_index += 1
 	var g0 := Time.get_ticks_msec()
 	var field := _kind_field(kind)
@@ -102,7 +110,10 @@ static func start_battle(mercs: Array[MercenaryData], kind: String = "") -> void
 		last_city_tier = String(field.city.get("tier", ""))
 		last_city_size = Vector2i(field.width, field.length)
 	var s0 := Time.get_ticks_msec()
-	battle_state = BattleState.create(battle_team_a, battle_team_b, field)
+	var side_b: Array = battle_team_b
+	if not battle_monsters.is_empty():
+		side_b = battle_monsters
+	battle_state = BattleState.create(battle_team_a, side_b, field)
 	last_spawn_ms = Time.get_ticks_msec() - s0
 	if kind == "City" and city_spawn_only:
 		battle_state = null
@@ -110,8 +121,8 @@ static func start_battle(mercs: Array[MercenaryData], kind: String = "") -> void
 	battle_line_fn = func(s: String) -> void: print_rich(s)
 	var order_parts: Array[String] = []
 	for i: int in range(battle_state.turn_queue.size()):
-		var m: MercenaryData = battle_state.turn_queue[i]
-		var color := "white" if battle_team_a.has(m) else "yellow"
+		var m: Battler = battle_state.turn_queue[i]
+		var color := "white" if (battle_state.teams[0] as Array).has(m) else "yellow"
 		order_parts.append("[color=%s]%s[/color]" % [color, m.merc_name.get_slice(" ", 0)])
 	print_rich("[color=white]Team A:[/color] %s" % a_names)
 	print_rich("[color=yellow]Team B:[/color] %s" % b_names)
@@ -166,7 +177,7 @@ static func inflict_auto_state() -> void:
 		var foes := battle_state.get_enemies(merc)
 		if foes.is_empty():
 			continue
-		var source: MercenaryData = foes[randi() % foes.size()]
+		var source: Battler = foes[randi() % foes.size()]
 		var lines := StateInfliction.inflict(
 			merc, name, inflict_spec, "1 Minute", remove_spec, source, battle_state)
 		for line: String in lines:
@@ -198,7 +209,7 @@ static func _print_battle_result(winner_idx: int) -> void:
 #The first names of the team, comma separated.
 static func _first_names(team: Array) -> String:
 	var out: Array[String] = []
-	for m: MercenaryData in team:
+	for m: Battler in team:
 		out.append(m.merc_name.get_slice(" ", 0))
 	return ", ".join(out)
 
@@ -208,3 +219,28 @@ static func _level_sum(team: Array[MercenaryData]) -> int:
 	for m: MercenaryData in team:
 		total += ExperienceSystem.current_level(m)
 	return total
+
+
+#One standard-kind monster per merc of the half it replaces, each at that merc's level.
+static func _harness_monsters(half: Array[MercenaryData]) -> Array[Monster]:
+	var def := MonsterDef.new()
+	def.kind = "Harness Beast"
+	def.display_name = "Beast"
+	def.creature_types.append("Beast")
+	var out: Array[Monster] = []
+	for merc: MercenaryData in half:
+		var req := OpponentRequest.new()
+		req.count = 1
+		req.fixed_level = ExperienceSystem.current_level(merc)
+		req.tag = "--auto-monsters"
+		out.append_array(OpponentGenerator.generate_monsters(req, def))
+	for i: int in range(out.size()):
+		out[i].merc_name = "%s%d" % [def.display_name, i + 1]
+	return out
+
+
+static func _monster_levels(monsters: Array[Monster]) -> Array[int]:
+	var out: Array[int] = []
+	for m: Monster in monsters:
+		out.append(int(m.stats.get("level", 0)))
+	return out

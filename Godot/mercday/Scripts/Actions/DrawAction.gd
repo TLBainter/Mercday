@@ -2,7 +2,7 @@ class_name DrawAction extends ActionData
 
 const _BATTLE_CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
-func can_execute(merc: MercenaryData, ctx: Dictionary) -> bool:
+func can_execute(merc: Battler, ctx: Dictionary) -> bool:
 	if not enabled:
 		return false
 	var state: BattleState = ctx["state"]
@@ -27,7 +27,7 @@ func can_execute(merc: MercenaryData, ctx: Dictionary) -> bool:
 			return false
 	return true
 
-func _resolve_draw_weapon(merc: MercenaryData) -> WeaponData:
+func _resolve_draw_weapon(merc: Battler) -> WeaponData:
 	var current := merc.equipped_weapon
 	if not WeaponEvaluator.drawn_ranged_useless(merc, current):
 		var result := super._resolve_draw_weapon(merc)

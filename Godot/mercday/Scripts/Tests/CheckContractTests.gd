@@ -588,25 +588,25 @@ static func _case_resolve_guild(res: Dictionary) -> void:
 static func _case_flaws_consequence(res: Dictionary) -> void:
 	var merc: MercenaryData = _merc("Fay")
 	var team: Array[MercenaryData] = [merc]
-	var run: ContractRun = _run(team)
+	var scenario_run: ContractRun = _run(team)
 	var hp: int = merc.current_hp
 	var lines: Array[String] = []
-	CheckEventResolver.fire_consequences(run, merc, {"flaws": 2}, "TEST:", lines)
-	TestFixtures.check(res, "cons_flaws_carry", run.carry_forward == -2 and run.carry_bonus() == -2
+	CheckEventResolver.fire_consequences(scenario_run, merc, {"flaws": 2}, "TEST:", lines)
+	TestFixtures.check(res, "cons_flaws_carry", scenario_run.carry_forward == -2 and scenario_run.carry_bonus() == -2
 		and merc.current_hp == hp and lines.size() == 1 and lines[0] == "TEST: +2 flaws going forward",
-		"carry %d hp %d lines %s" % [run.carry_forward, merc.current_hp, str(lines)])
+		"carry %d hp %d lines %s" % [scenario_run.carry_forward, merc.current_hp, str(lines)])
 	var none: Array[String] = []
-	CheckEventResolver.fire_consequences(run, null, {"flaws": 1}, "TEST:", none)
-	TestFixtures.check(res, "cons_flaws_no_roller", run.carry_forward == -3 and none.size() == 1, str(none))
+	CheckEventResolver.fire_consequences(scenario_run, null, {"flaws": 1}, "TEST:", none)
+	TestFixtures.check(res, "cons_flaws_no_roller", scenario_run.carry_forward == -3 and none.size() == 1, str(none))
 	var odd: Array[String] = []
-	CheckEventResolver.fire_consequences(run, merc, {"xp": -1}, "TEST:", odd)
+	CheckEventResolver.fire_consequences(scenario_run, merc, {"xp": -1}, "TEST:", odd)
 	TestFixtures.check(res, "cons_unknown_kind_ignored", odd.is_empty() and merc.current_hp == hp
-		and run.carry_forward == -3, str(odd))
-	run.add_carry("next", 2)
-	var before: int = run.carry_bonus()
-	run.consume_next()
-	TestFixtures.check(res, "carry_next_consumed", before == -1 and run.carry_bonus() == -3 and run.carry_next == 0,
-		"before %d after %d" % [before, run.carry_bonus()])
+		and scenario_run.carry_forward == -3, str(odd))
+	scenario_run.add_carry("next", 2)
+	var before: int = scenario_run.carry_bonus()
+	scenario_run.consume_next()
+	TestFixtures.check(res, "carry_next_consumed", before == -1 and scenario_run.carry_bonus() == -3 and scenario_run.carry_next == 0,
+		"before %d after %d" % [before, scenario_run.carry_bonus()])
 
 
 static func _case_scope_consequence(res: Dictionary) -> void:
@@ -615,15 +615,15 @@ static func _case_scope_consequence(res: Dictionary) -> void:
 	var c: MercenaryData = _merc("Cal")
 	c.is_dead = true
 	var team: Array[MercenaryData] = [a, b, c]
-	var run: ContractRun = _run(team)
+	var scenario_run: ContractRun = _run(team)
 	var hps: Array[int] = [a.current_hp, b.current_hp, c.current_hp]
 	var lines: Array[String] = []
-	CheckEventResolver.fire_consequences(run, a, {"hp": -2}, "TEST:", lines, {"hp": "all"})
+	CheckEventResolver.fire_consequences(scenario_run, a, {"hp": -2}, "TEST:", lines, {"hp": "all"})
 	TestFixtures.check(res, "cons_scope_all", a.current_hp < hps[0] and b.current_hp < hps[1] and c.current_hp == hps[2]
 		and lines.size() == 3 and lines[0] == "TEST: hp -2 all mercs", str(lines))
 	var after: Array[int] = [a.current_hp, b.current_hp]
 	var solo: Array[String] = []
-	CheckEventResolver.fire_consequences(run, a, {"hp": -2}, "TEST:", solo)
+	CheckEventResolver.fire_consequences(scenario_run, a, {"hp": -2}, "TEST:", solo)
 	TestFixtures.check(res, "cons_scope_roller", a.current_hp < after[0] and b.current_hp == after[1] and solo.size() == 1,
 		str(solo))
 

@@ -3,6 +3,9 @@ extends RefCounted
 
 #The Odd Job away rows PromotionsManager writes for its campaign crews and counter-offer teams.
 
+#The flag only guards re-entry.
+const SAVE_SKIP: Array[StringName] = [&"_restoring"]
+
 #True while this helper writes away rows itself: set_away and clear_away both emit roster_changed, which calls the
 #manager again. A crew coming home must not be sent straight back out by the restore that signal runs.
 var _restoring: bool = false

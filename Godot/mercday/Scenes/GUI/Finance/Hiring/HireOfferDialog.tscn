@@ -32,13 +32,14 @@ theme_override_fonts/font = ExtResource("4")
 theme_override_font_sizes/font_size = 12
 min_size = Vector2(0, 42)
 
-[node name="Confirm" parent="Box/Pad/Rows/Buttons"]
+[node name="Confirm" parent="Box/Pad/Rows/Buttons" groups=["event_targets"]]
 custom_minimum_size = Vector2(0, 42)
 size_flags_horizontal = 3
 focus_mode = 0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 13
 min_size = Vector2(0, 42)
+metadata/event_id = &"hire_send"
 
 [node name="Close" parent="."]
 focus_mode = 0

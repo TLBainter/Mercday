@@ -1,15 +1,42 @@
 class_name FirearmReliabilityFacet extends DecisionFacet
 
-const _AIM_ACTION_PATH := "res://Scripts/Actions/Resources/AttackRangeAimed.tres"
+const _AIM_ACTION_ROW := "Attack Range Aimed"
 
 static var _aim_config: Dictionary = {}
 
 
-func evaluate(merc: MercenaryData, _ctx: Dictionary) -> float:
-	return compute(merc)
+#A firearm that is the merc's only attack on a target in range scores full, so the merc shoots instead of holding.
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
+	var reliability := compute(merc)
+	if reliability < 1.0 and lone_shot(merc, ctx):
+		return 1.0
+	return reliability
 
 
-static func compute(merc: MercenaryData) -> float:
+#True when a target is in range of the drawn firearm and no other carried weapon offers an attack.
+static func lone_shot(merc: Battler, ctx: Dictionary) -> bool:
+	var weapon := merc.equipped_weapon
+	if weapon == null or not weapon.is_ranged or (ctx.get("valid_targets", []) as Array).is_empty():
+		return false
+	var state: BattleState = ctx.get("state") as BattleState
+	if state == null:
+		return false
+	for w: WeaponData in merc.inventory_weapons():
+		if w == weapon or w.is_virtual:
+			continue
+		if w.is_throwable or (w.is_ranged and w.misfire <= 0):
+			return false
+		if w.is_ranged:
+			continue
+		var reach := WeaponEvaluator.melee_reach_for(merc, w)
+		for e: Variant in ctx.get("enemies", []) as Array:
+			var foe := e as Battler
+			if foe != null and foe.current_hp > 0 and state.distance_to(merc, foe) <= reach:
+				return false
+	return true
+
+
+static func compute(merc: Battler) -> float:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged or weapon.misfire <= 0:
 		return 1.0
@@ -23,10 +50,11 @@ static func compute(merc: MercenaryData) -> float:
 	return prob_at_least_k(num_dice, k, p)
 
 
-#Reliability weight, aim boost weight and threshold of the aimed attack, read once from its action resource.
+#Reliability weight, aim boost weight and threshold of the aimed attack, read once from its action.
 static func _aim_settings() -> Dictionary:
 	if _aim_config.is_empty():
-		var decision: DecisionData = (load(_AIM_ACTION_PATH) as ActionData).decision
+		var aimed: ActionData = ActionSheet.action(_AIM_ACTION_ROW)
+		var decision: DecisionData = aimed.decision
 		var reliability_weight := 0.0
 		var boost_weight := 0.0
 		for f: DecisionFacet in decision.facets:
@@ -56,7 +84,7 @@ static func unaimed_viable_at(reliability: float) -> bool:
 	return (reliability * rel_w) / (rel_w + float(cfg["boost"])) >= float(cfg["threshold"])
 
 
-static func aimed_viable(merc: MercenaryData) -> bool:
+static func aimed_viable(merc: Battler) -> bool:
 	return aimed_viable_at(compute(merc))
 
 

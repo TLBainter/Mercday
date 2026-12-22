@@ -51,10 +51,10 @@ func _init() -> void:
 	consequence_row.add_child(_steppers)
 
 
-#cell is the Completion cell under event Style, else ""; nothing emits.
-func load(cell: String, config: String, time: int, consequence: String) -> void:
+#cell_value is the Completion cell under event Style, else ""; nothing emits.
+func load(cell_value: String, config: String, time: int, consequence: String) -> void:
 	_loading = true
-	_cell = cell
+	_cell = cell_value
 	_config = config
 	_time = time
 	_consequence = consequence

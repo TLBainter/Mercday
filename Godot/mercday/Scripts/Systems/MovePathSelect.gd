@@ -6,7 +6,7 @@ static var _turn_path_cache: Dictionary = {}
 
 
 #The route this merc is following this turn, from the cell it now stands on onward.
-static func turn_path(merc: MercenaryData) -> Array[Vector3i]:
+static func turn_path(merc: Battler) -> Array[Vector3i]:
 	var entry: Variant = _turn_path_cache.get(merc)
 	if entry == null:
 		return [] as Array[Vector3i]
@@ -18,13 +18,13 @@ static func turn_path(merc: MercenaryData) -> Array[Vector3i]:
 	return rest
 
 
-static func forget_turn_path(merc: MercenaryData) -> void:
+static func forget_turn_path(merc: Battler) -> void:
 	_turn_path_cache.erase(merc)
 
 
 #Path the walk follows and the index it starts from; blocked is true when no step is possible.
-static func _select_path(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
-		move_target: MercenaryData, old_pos: Vector3i, goal: Vector3i, raw_goal: Vector3i,
+static func _select_path(merc: Battler, state: BattleState, field: BattlefieldArea,
+		move_target: Battler, old_pos: Vector3i, goal: Vector3i, raw_goal: Vector3i,
 		reach: Dictionary, seeking: bool, ally_passable: Dictionary, fall_tolerance: float,
 		flying: bool, can_climb: bool, jump_stat: int, move_size: int, altitude: int,
 		known_enemies: Dictionary) -> Dictionary:
@@ -43,6 +43,11 @@ static func _select_path(merc: MercenaryData, state: BattleState, field: Battlef
 						path = _cpath
 						path_start_idx = _cj
 						break
+				#A route walked to its last cell has no step left; a fresh path is planned instead.
+				if not path.is_empty() and path_start_idx >= path.size() - 1:
+					path = []
+					path_start_idx = 0
+					_turn_path_cache.erase(merc)
 	if path.is_empty():
 		var _flank_blocked := PathTargeter.flanked_cells(old_pos, goal, field, known_enemies)
 		#The flood's own walk path serves unless it crosses a flanked cell; A* stays for the blocked and empty cases.

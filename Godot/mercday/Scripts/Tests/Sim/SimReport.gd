@@ -42,31 +42,36 @@ static func band_of(level: float) -> int:
 	return 0
 
 
-#Per band {name, n, mean, anchor, delta, mean_q, mean_km}; anchor is GenValue.anchor at the band's mean level.
-static func band_rows(values: Array, levels: Array, qualities: Array = [], kms: Array = []) -> Array[Dictionary]:
+#Per band {name, n, mean, mean_posted, anchor, delta, mean_q, mean_km}; mean is the value net of each sample's travel
+#add (0 past the end of adds), mean_posted the raw value; anchor is GenValue.anchor at the band's mean level.
+static func band_rows(values: Array, levels: Array, qualities: Array = [], kms: Array = [],
+		adds: Array = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i: int in SimThresholds.BANDS.size():
 		var band: Vector2i = SimThresholds.BANDS[i]
 		var name: String = "%d+" % band.x if i == SimThresholds.BANDS.size() - 1 else "%d-%d" % [band.x, band.y]
-		out.append({"name": name, "n": 0, "sum": 0.0, "level_sum": 0.0, "mean": 0.0, "anchor": 0.0, "delta": 0.0,
-			"q_sum": 0.0, "km_sum": 0.0, "mean_q": 0.0, "mean_km": 0.0})
+		out.append({"name": name, "n": 0, "sum": 0.0, "posted_sum": 0.0, "level_sum": 0.0, "mean": 0.0,
+			"mean_posted": 0.0, "anchor": 0.0, "delta": 0.0, "q_sum": 0.0, "km_sum": 0.0, "mean_q": 0.0, "mean_km": 0.0})
 	for k: int in mini(values.size(), levels.size()):
-		var row: Dictionary = out[band_of(float(levels[k]))]
-		row["n"] = int(row["n"]) + 1
-		row["sum"] = float(row["sum"]) + float(values[k])
-		row["level_sum"] = float(row["level_sum"]) + float(levels[k])
-		row["q_sum"] = float(row["q_sum"]) + (float(qualities[k]) if k < qualities.size() else 0.0)
-		row["km_sum"] = float(row["km_sum"]) + (float(kms[k]) if k < kms.size() else 0.0)
-	for row: Dictionary in out:
-		var n: int = int(row["n"])
+		var band_row: Dictionary = out[band_of(float(levels[k]))]
+		var add: float = float(adds[k]) if k < adds.size() else 0.0
+		band_row["n"] = int(band_row["n"]) + 1
+		band_row["sum"] = float(band_row["sum"]) + float(values[k]) - add
+		band_row["posted_sum"] = float(band_row["posted_sum"]) + float(values[k])
+		band_row["level_sum"] = float(band_row["level_sum"]) + float(levels[k])
+		band_row["q_sum"] = float(band_row["q_sum"]) + (float(qualities[k]) if k < qualities.size() else 0.0)
+		band_row["km_sum"] = float(band_row["km_sum"]) + (float(kms[k]) if k < kms.size() else 0.0)
+	for band_row: Dictionary in out:
+		var n: int = int(band_row["n"])
 		if n <= 0:
 			continue
-		row["mean"] = float(row["sum"]) / float(n)
-		row["mean_q"] = float(row["q_sum"]) / float(n)
-		row["mean_km"] = float(row["km_sum"]) / float(n)
-		row["anchor"] = GenValue.anchor(roundi(float(row["level_sum"]) / float(n)))
-		if float(row["anchor"]) > 0.0:
-			row["delta"] = (float(row["mean"]) - float(row["anchor"])) / float(row["anchor"])
+		band_row["mean"] = float(band_row["sum"]) / float(n)
+		band_row["mean_posted"] = float(band_row["posted_sum"]) / float(n)
+		band_row["mean_q"] = float(band_row["q_sum"]) / float(n)
+		band_row["mean_km"] = float(band_row["km_sum"]) / float(n)
+		band_row["anchor"] = GenValue.anchor(roundi(float(band_row["level_sum"]) / float(n)))
+		if float(band_row["anchor"]) > 0.0:
+			band_row["delta"] = (float(band_row["mean"]) - float(band_row["anchor"])) / float(band_row["anchor"])
 	return out
 
 
@@ -81,7 +86,7 @@ static func longest_zero_run(series: Array) -> int:
 
 
 #Each rule as {name, held, text}. series: bank, weeks ({gen, partial}), roster_open, mercs, succeeded, failed,
-#values, levels; every list is per sample or per run day.
+#values, levels and optional adds; every list is per sample or per run day.
 static func thresholds(series: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var bank: Array = series["bank"]
@@ -119,12 +124,12 @@ static func thresholds(series: Dictionary) -> Array[Dictionary]:
 	out.append(_rule("MERCS %d by day %d" % [SimThresholds.MERCS_TARGET, SimThresholds.MERCS_BY_DAY], mercs_ok, mercs_text))
 	var off: Array[String] = []
 	var checked: int = 0
-	for row: Dictionary in band_rows(series["values"], series["levels"]):
-		if int(row["n"]) < SimThresholds.BAND_MIN_SAMPLES:
+	for band_row: Dictionary in band_rows(series["values"], series["levels"], [], [], series.get("adds", [])):
+		if int(band_row["n"]) < SimThresholds.BAND_MIN_SAMPLES:
 			continue
 		checked += 1
-		if absf(float(row["delta"])) > SimThresholds.BAND_TOLERANCE:
-			off.append("%s %+d%%" % [str(row["name"]), roundi(float(row["delta"]) * 100.0)])
+		if absf(float(band_row["delta"])) > SimThresholds.BAND_TOLERANCE:
+			off.append("%s %+d%%" % [str(band_row["name"]), roundi(float(band_row["delta"]) * 100.0)])
 	out.append(_rule("BAND_TOLERANCE %d%%" % roundi(SimThresholds.BAND_TOLERANCE * 100.0), off.is_empty(),
 		"n/a (no band with %d samples)" % SimThresholds.BAND_MIN_SAMPLES if checked == 0
 		else ("%d bands checked" % checked if off.is_empty() else ", ".join(off))))
@@ -137,19 +142,21 @@ static func _rule(name: String, held: bool, text: String) -> Dictionary:
 
 static func series_of(c: Dictionary) -> Dictionary:
 	return {"bank": c["bank"], "weeks": c["weeks"], "roster_open": c["roster_open"], "mercs": c["mercs"],
-		"succeeded": c["succeeded"], "failed": c["failed"], "values": c["values"], "levels": c["levels"]}
+		"succeeded": c["succeeded"], "failed": c["failed"], "values": c["values"], "levels": c["levels"],
+		"adds": c.get("adds", [])}
 
 
 #Prints the band and threshold tables and the summary line; true when every threshold held.
 static func finish(c: Dictionary) -> bool:
-	print("BAND  samples  mean  anchor  delta  mean_q  mean_km")
-	for row: Dictionary in band_rows(c["values"], c["levels"], c["qualities"], c["kms"]):
-		var n: int = int(row["n"])
+	print("BAND  samples  mean  posted  anchor  delta  mean_q  mean_km")
+	for band_row: Dictionary in band_rows(c["values"], c["levels"], c["qualities"], c["kms"], c.get("adds", [])):
+		var n: int = int(band_row["n"])
 		if n < SimThresholds.BAND_MIN_SAMPLES:
-			print("%s  %d  n/a" % [str(row["name"]), n])
+			print("%s  %d  n/a" % [str(band_row["name"]), n])
 		else:
-			print("%s  %d  %.1f  %.1f  %+d%%  %.2f  %.1f" % [str(row["name"]), n, float(row["mean"]), float(row["anchor"]),
-				roundi(float(row["delta"]) * 100.0), float(row["mean_q"]), float(row["mean_km"])])
+			print("%s  %d  %.1f  %.1f  %.1f  %+d%%  %.2f  %.1f" % [str(band_row["name"]), n, float(band_row["mean"]),
+				float(band_row["mean_posted"]), float(band_row["anchor"]), roundi(float(band_row["delta"]) * 100.0),
+				float(band_row["mean_q"]), float(band_row["mean_km"])])
 	print("THRESHOLD  held  detail")
 	var rules: Array[Dictionary] = thresholds(series_of(c))
 	var held: int = 0

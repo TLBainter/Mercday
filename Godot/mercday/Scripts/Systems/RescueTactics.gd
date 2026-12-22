@@ -72,21 +72,21 @@ static func fighting(state: BattleState) -> bool:
 
 
 #Living rescuers still on the field; the captive is counted apart from them.
-static func party(state: BattleState) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
+static func party(state: BattleState) -> Array[Battler]:
+	var out: Array[Battler] = []
 	if not RescueSystem.is_active(state):
 		return out
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
-	for m: MercenaryData in state.teams[0]:
+	var captive: Battler = state.rescue["captive"] as Battler
+	for m: Battler in state.teams[0]:
 		if m == captive or not BattleState._is_alive(m):
 			continue
 		out.append(m)
 	return out
 
 
-static func side_hp(mercs: Array[MercenaryData]) -> int:
+static func side_hp(mercs: Array[Battler]) -> int:
 	var total: int = 0
-	for m: MercenaryData in mercs:
+	for m: Battler in mercs:
 		total += maxi(0, m.current_hp)
 	return total
 
@@ -95,11 +95,11 @@ static func side_hp(mercs: Array[MercenaryData]) -> int:
 static func odds(state: BattleState) -> float:
 	var rescue: Dictionary = state.rescue
 	var mine: int = side_hp(party(state))
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if bool(rescue["freed"]) and captive != null and BattleState._is_alive(captive):
 		mine += maxi(0, captive.current_hp)
 	var foe: int = 0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
+	for e: Battler in RescueSystem.enemy_team(state):
 		if BattleState._is_alive(e):
 			foe += maxi(0, e.current_hp)
 	if foe <= 0:
@@ -116,7 +116,7 @@ static func track_odds(state: BattleState) -> void:
 	rescue["min_odds"] = minf(o, float(rescue.get("min_odds", NO_ODDS)))
 
 
-static func hp_frac(merc: MercenaryData) -> float:
+static func hp_frac(merc: Battler) -> float:
 	if merc == null:
 		return 0.0
 	return float(maxi(0, merc.current_hp)) / maxf(1.0, float(merc.stats.get("maximum_hit_points", 0)))
@@ -128,7 +128,7 @@ static func _pct(v: float) -> int:
 
 #True when the captive holds a real weapon it can use now.
 static func captive_armed(state: BattleState) -> bool:
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	if captive == null:
 		return false
 	var weapon: WeaponData = captive.equipped_weapon
@@ -161,7 +161,7 @@ static func need(o: float) -> float:
 #Where the rescue stands: the captive still caged, out and walking, or the matter settled.
 static func phase(state: BattleState) -> String:
 	var rescue: Dictionary = state.rescue
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if not RescueSystem.captive_alive(captive):
 		return PHASE_DONE
 	if not bool(rescue["freed"]):
@@ -178,7 +178,7 @@ static func gate_wanted(state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["done"]) or bool(rescue["freed"]):
 		return false
-	if not RescueSystem.captive_alive(rescue["captive"] as MercenaryData):
+	if not RescueSystem.captive_alive(rescue["captive"] as Battler):
 		return false
 	if not fighting(state):
 		return true
@@ -186,7 +186,7 @@ static func gate_wanted(state: BattleState) -> bool:
 
 
 #Whether working the lock outranks swinging at what is in reach, weighed again every action slot.
-static func pick_first(merc: MercenaryData, state: BattleState) -> bool:
+static func pick_first(merc: Battler, state: BattleState) -> bool:
 	if merc == null or not RescueSystem.is_active(state) or not fighting(state):
 		return true
 	if melee_rule == MELEE_PICK:
@@ -206,9 +206,9 @@ static func pick_first(merc: MercenaryData, state: BattleState) -> bool:
 
 
 #What a swing is worth here: the best enemy left to finish, the crowd on the merc and its own danger.
-static func _fight_value(merc: MercenaryData, state: BattleState, adjacent: int) -> float:
+static func _fight_value(merc: Battler, state: BattleState, adjacent: int) -> float:
 	var best: float = 0.0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
+	for e: Battler in RescueSystem.enemy_team(state):
 		if BattleState._is_alive(e) and AutoBattle.can_attack_target(merc, e, state):
 			best = maxf(best, 1.0 - hp_frac(e))
 	var v: float = best + PRESSURE_PER_ENEMY * float(adjacent)
@@ -217,7 +217,7 @@ static func _fight_value(merc: MercenaryData, state: BattleState, adjacent: int)
 	return v
 
 
-static func _log_order(merc: MercenaryData, state: BattleState, ok: bool, pick_value: float,
+static func _log_order(merc: Battler, state: BattleState, ok: bool, pick_value: float,
 		fight_value: float) -> void:
 	if not EncounterLogger.is_active():
 		return
@@ -233,7 +233,7 @@ static func _log_order(merc: MercenaryData, state: BattleState, ok: bool, pick_v
 #Go or Stay on the cell, re-decided at the start of every picker turn while the fight runs.
 static func evaluate_gate(state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
-	var lead: MercenaryData = RescueSystem.picker(state)
+	var lead: Battler = RescueSystem.picker(state)
 	if lead == null or phase(state) != PHASE_CAGED or not fighting(state):
 		return
 	if int(rescue["gate_eval_round"]) == state.round_number:
@@ -269,7 +269,7 @@ static func evaluate_gate(state: BattleState, lines: Array[String]) -> void:
 	if go:
 		rescue["go_count"] = int(rescue["go_count"]) + 1
 		rescue["escort"] = _choose_escort(state)
-		RescueSystem.credit_role(state, "escort", rescue["escort"] as MercenaryData)
+		RescueSystem.credit_role(state, "escort", rescue["escort"] as Battler)
 	else:
 		rescue["stay_count"] = int(rescue["stay_count"]) + 1
 		rescue["escort"] = null
@@ -282,7 +282,7 @@ static func evaluate_gate(state: BattleState, lines: Array[String]) -> void:
 		lines.append("  %s gives up on the cell for now." % BattleState.colored_name(lead, state))
 
 
-static func _log_decision(lead: MercenaryData, go: bool, o: float, want: float, help: float,
+static func _log_decision(lead: Battler, go: bool, o: float, want: float, help: float,
 		cost: float, danger: float) -> void:
 	if not EncounterLogger.is_active():
 		return
@@ -297,14 +297,14 @@ static func _hopeless(state: BattleState, gate_obs: Dictionary) -> bool:
 	if DungeonLocks.lock_fails(gate_obs) < DungeonLocks.MAX_JAM:
 		return false
 	var best: float = 0.0
-	for m: MercenaryData in party(state):
+	for m: Battler in party(state):
 		best = maxf(best, DungeonLocks.pick_chance(m, gate_obs))
 	return best < HOPELESS_PICK
 
 
 #How much of the party's strength the captive would add; halved when the chest holds it no weapon.
 static func _captive_share(state: BattleState) -> float:
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	var c: float = float(maxi(0, captive.current_hp)) if captive != null else 0.0
 	var p: float = float(side_hp(party(state)))
 	if c + p <= 0.0:
@@ -326,7 +326,7 @@ static func _weapon_in_chest(state: BattleState) -> bool:
 
 
 #Rounds the picker spends walking and picking, weighed by the share of the party it is.
-static func _gate_cost(lead: MercenaryData, state: BattleState, gate_obs: Dictionary) -> float:
+static func _gate_cost(lead: Battler, state: BattleState, gate_obs: Dictionary) -> float:
 	var steps: int = RescueGrid.gate_steps(state, state.pos3(lead))
 	var walk_rounds: float = NO_ROUNDS
 	if steps >= 0:
@@ -342,16 +342,16 @@ static func _gate_danger(state: BattleState) -> float:
 	if gate_cell == PathTargeter.NO_CELL:
 		return 0.0
 	var friends: int = 0
-	for m: MercenaryData in party(state):
+	for m: Battler in party(state):
 		if RescueGrid.near(state.pos3(m), gate_cell, GATE_RADIUS):
 			friends += 1
 	return RescueTune.tuned("danger_per_enemy") * float(maxi(0, RescueGrid.enemy_near(gate_cell, state, GATE_RADIUS) - friends))
 
 
 #The merc told off to attend the picker, dropped once it dies, leaves or the cell opens.
-static func escort(state: BattleState) -> MercenaryData:
+static func escort(state: BattleState) -> Battler:
 	var rescue: Dictionary = state.rescue
-	var m: MercenaryData = rescue["escort"] as MercenaryData
+	var m: Battler = rescue["escort"] as Battler
 	if m == null:
 		return null
 	if bool(rescue["freed"]) or not BattleState._is_alive(m):
@@ -360,15 +360,15 @@ static func escort(state: BattleState) -> MercenaryData:
 	return m
 
 
-static func _choose_escort(state: BattleState) -> MercenaryData:
-	var lead: MercenaryData = RescueSystem.picker(state)
-	var crew: Array[MercenaryData] = party(state)
+static func _choose_escort(state: BattleState) -> Battler:
+	var lead: Battler = RescueSystem.picker(state)
+	var crew: Array[Battler] = party(state)
 	if lead == null or crew.size() < 3 or not _escort_warranted(lead, state):
 		return null
 	var own: Vector3i = state.pos3(lead)
-	var best: MercenaryData = null
+	var best: Battler = null
 	var best_d: int = 1 << 24
-	for m: MercenaryData in crew:
+	for m: Battler in crew:
 		if m == lead:
 			continue
 		var d: int = RescueGrid.spread(state.pos3(m), own)
@@ -379,7 +379,7 @@ static func _choose_escort(state: BattleState) -> MercenaryData:
 
 
 #An escort is warranted when enemies stand near the gate or anywhere along the picker's route.
-static func _escort_warranted(lead: MercenaryData, state: BattleState) -> bool:
+static func _escort_warranted(lead: Battler, state: BattleState) -> bool:
 	var gate_cell: Vector3i = state.rescue["gate_cell"] as Vector3i
 	if gate_cell != PathTargeter.NO_CELL and RescueGrid.enemy_near(gate_cell, state, ESCORT_RADIUS) > 0:
 		return true
@@ -392,16 +392,16 @@ static func _escort_warranted(lead: MercenaryData, state: BattleState) -> bool:
 	return false
 
 
-static func posture_of(state: BattleState, merc: MercenaryData) -> String:
+static func posture_of(state: BattleState, merc: Battler) -> String:
 	if not RescueSystem.is_active(state):
 		return POSTURE_FIGHT
 	return str((state.rescue["postures"] as Dictionary).get(merc, POSTURE_FIGHT))
 
 
-static func set_posture(merc: MercenaryData, state: BattleState, lines: Array[String]) -> String:
+static func set_posture(merc: Battler, state: BattleState, lines: Array[String]) -> String:
 	_check_abandon(state, lines)
 	var call_row: Dictionary = _decide(merc, state)
-	if merc == (state.rescue["captive"] as MercenaryData):
+	if merc == (state.rescue["captive"] as Battler):
 		state.rescue["captive_rule"] = int(call_row["rule"])
 	var p: String = str(call_row["posture"])
 	(state.rescue["postures"] as Dictionary)[merc] = p
@@ -411,9 +411,9 @@ static func set_posture(merc: MercenaryData, state: BattleState, lines: Array[St
 	return p
 
 
-static func _decide(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func _decide(merc: Battler, state: BattleState) -> Dictionary:
 	var rescue: Dictionary = state.rescue
-	if merc == (rescue["captive"] as MercenaryData):
+	if merc == (rescue["captive"] as Battler):
 		return _captive_posture(merc, state)
 	var ph: String = phase(state)
 	var o: float = odds(state)
@@ -438,8 +438,8 @@ static func _check_abandon(state: BattleState, lines: Array[String]) -> void:
 	lines.append("  The party gives up on the rescue and pulls out.")
 
 
-static func _party_posture(merc: MercenaryData, state: BattleState, ph: String, o: float) -> Dictionary:
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+static func _party_posture(merc: Battler, state: BattleState, ph: String, o: float) -> Dictionary:
+	var captive: Battler = state.rescue["captive"] as Battler
 	var own: Vector3i = state.pos3(merc)
 	if hp_frac(merc) <= WITHDRAW_HP:
 		return {"posture": POSTURE_WITHDRAW, "rule": RULE_WOUNDED}
@@ -469,11 +469,11 @@ static func _captive_sheltering(state: BattleState) -> bool:
 		return true
 	if not shelter_los:
 		return false
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	return rule == RULE_HIDE_SIGHT and posture_of(state, captive) == POSTURE_HIDE
 
 
-static func _nearer_exit(state: BattleState, merc: MercenaryData, captive: MercenaryData) -> bool:
+static func _nearer_exit(state: BattleState, merc: Battler, captive: Battler) -> bool:
 	var mine: int = RescueGrid.exit_steps(state, state.pos3(merc))
 	var theirs: int = RescueGrid.exit_steps(state, state.pos3(captive))
 	return mine >= 0 and theirs >= 0 and mine < theirs
@@ -481,7 +481,7 @@ static func _nearer_exit(state: BattleState, merc: MercenaryData, captive: Merce
 
 #The freed captive keeps itself alive: it walks only safe routes, shelters while the party fights,
 #and runs when nobody is left.
-static func _captive_posture(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func _captive_posture(merc: Battler, state: BattleState) -> Dictionary:
 	if not careful:
 		return _captive_posture_plain(merc, state)
 	var rescue: Dictionary = state.rescue
@@ -523,13 +523,13 @@ static func _captive_posture(merc: MercenaryData, state: BattleState) -> Diction
 
 
 #An unarmed captive in enemy sight breaks the sight line, else closes on an ally, else runs for the exit.
-static func _hide_posture(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func _hide_posture(merc: Battler, state: BattleState) -> Dictionary:
 	var rescue: Dictionary = state.rescue
 	var goal: Vector3i = RescueGrid.hide_cell(merc, state)
 	if goal == PathTargeter.NO_CELL:
 		var own: Vector3i = state.pos3(merc)
 		var best_dist: int = 1 << 24
-		for ally: MercenaryData in party(state):
+		for ally: Battler in party(state):
 			var spot: Vector3i = RescueGrid.adjacent_free_cell(state, state.pos3(ally), merc)
 			if spot == PathTargeter.NO_CELL:
 				continue
@@ -544,7 +544,7 @@ static func _hide_posture(merc: MercenaryData, state: BattleState) -> Dictionary
 
 
 #The freed captive fetches its gear while that is worth doing, then walks out; it never holds.
-static func _captive_posture_plain(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func _captive_posture_plain(merc: Battler, state: BattleState) -> Dictionary:
 	if RescueSystem.needs(state) > 0:
 		if gear_worth(state):
 			return {"posture": POSTURE_FIGHT, "rule": RULE_CHEST_RUN}
@@ -560,7 +560,7 @@ static func gear_worth(state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["chest_given_up"]):
 		return false
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var chest_cell: Vector3i = rescue["chest_cell"] as Vector3i
 	if captive == null or chest_cell == PathTargeter.NO_CELL:
 		return false
@@ -576,14 +576,14 @@ static func gear_worth(state: BattleState) -> bool:
 
 
 #True when the rescue director drives this merc's turn instead of the normal decision loop.
-static func takes_turn(merc: MercenaryData, state: BattleState) -> bool:
+static func takes_turn(merc: Battler, state: BattleState) -> bool:
 	if gate_run_due(merc, state) or escort_due(merc, state):
 		return true
 	var p: String = posture_of(state, merc)
 	return p == POSTURE_WITHDRAW or p == POSTURE_HOLD or p == POSTURE_HIDE
 
 
-static func gate_run_due(merc: MercenaryData, state: BattleState) -> bool:
+static func gate_run_due(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	if not fighting(state) or not bool(rescue["gate_go"]) or phase(state) != PHASE_CAGED:
 		return false
@@ -596,25 +596,25 @@ static func gate_run_due(merc: MercenaryData, state: BattleState) -> bool:
 		or state.can_afford(merc, state.get_cost(merc, "get_up", 2))
 
 
-static func escort_due(merc: MercenaryData, state: BattleState) -> bool:
+static func escort_due(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	if not fighting(state) or not bool(rescue["gate_go"]) or phase(state) != PHASE_CAGED:
 		return false
 	if merc != escort(state):
 		return false
-	var lead: MercenaryData = RescueSystem.picker(state)
+	var lead: Battler = RescueSystem.picker(state)
 	if lead == null or RescueGrid.is_adjacent(state.pos3(merc), state.pos3(lead)):
 		return false
-	for e: MercenaryData in state.get_enemies(merc):
+	for e: Battler in state.get_enemies(merc):
 		if AutoBattle.can_attack_target(merc, e, state):
 			return false
 	return true
 
 
 #True when this merc standing on the exit cell may walk out of the dungeon now.
-static func may_leave(merc: MercenaryData, state: BattleState) -> bool:
+static func may_leave(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
-	if merc == (rescue["captive"] as MercenaryData):
+	if merc == (rescue["captive"] as Battler):
 		return bool(rescue["freed"])
 	if not fighting(state):
 		return bool(rescue["freed"]) or bool(rescue["aborted"])

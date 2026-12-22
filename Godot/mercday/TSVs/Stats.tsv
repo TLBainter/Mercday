@@ -73,3 +73,4 @@ Jump	(vigor / 2.0) + (parkour / 10.0) + (athletics_vigor / 10.0)	floor	derived	T
 Pain Limit	vigor + 1	floor	derived	The maximum amount of pain a creature can tolerate.
 Raw Strength	(vigor * 10.0) + (power_vigor) + (athletics_vigor / 2.0)	none	derived	A character's raw strength; used for pushing around objects.
 Flee	avoid - (max(0, healthiness) * max(1, wile))	signed	derived	Base value; battles add the team HP swing.
+Blindsight	0	floor	granted	The range in Paces at which a creature senses others without sight; darkness does not hide them.

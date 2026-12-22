@@ -3,7 +3,7 @@ class_name WeaponTypeFacet extends DecisionFacet
 @export var require_ranged: bool = false
 @export var require_drawn: bool = true
 
-func evaluate(merc: MercenaryData, _ctx: Dictionary) -> float:
+func evaluate(merc: Battler, _ctx: Dictionary) -> float:
 	if merc.equipped_weapon == null:
 		return 0.0
 	if require_drawn and not merc.weapon_drawn:

@@ -194,6 +194,7 @@ func _build_buttons() -> Control:
 	_offer.custom_minimum_size = Vector2(0.0, BUTTON_H)
 	_offer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_offer.pressed.connect(press_offer)
+	EventTargets.tag(_offer, &"hire_offer")
 	row.add_child(_offer)
 	return row
 

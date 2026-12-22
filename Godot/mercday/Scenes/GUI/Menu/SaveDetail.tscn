@@ -1,0 +1,38 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/SaveDetail.gd" id="1"]
+
+[node name="SaveDetail" type="PanelContainer"]
+custom_minimum_size = Vector2(420, 0)
+theme_type_variation = &"RaisedPanel"
+script = ExtResource("1")
+title_path = NodePath("Pad/Rows/Title")
+thumb_path = NodePath("Pad/Rows/Thumb")
+rows_path = NodePath("Pad/Rows/Lines")
+
+[node name="Pad" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="Rows" type="VBoxContainer" parent="Pad"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Pad/Rows"]
+layout_mode = 2
+clip_text = true
+
+[node name="Thumb" type="TextureRect" parent="Pad/Rows"]
+visible = false
+custom_minimum_size = Vector2(388, 160)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Lines" type="VBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 6

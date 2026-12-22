@@ -71,6 +71,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
+	name_label.ellipsis_char = GuiStyle.TRIM_CHAR
+	tradition_label.ellipsis_char = GuiStyle.TRIM_CHAR
 	pressed.connect(_on_pressed)
 	level_badge.mouse_filter = MOUSE_FILTER_IGNORE
 	_refresh()

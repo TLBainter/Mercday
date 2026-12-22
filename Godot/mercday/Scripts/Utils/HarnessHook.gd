@@ -7,7 +7,8 @@ extends RefCounted
 const ENTRY_PATH: String = "res://Scripts/Tests/HarnessEntry.gd"
 
 #User args that belong to the GUI and never mean "run the harness".
-const GUI_FLAGS: Array[String] = ["--metrics-preview", "--results-preview", "--harness"]
+const GUI_FLAGS: Array[String] = ["--metrics-preview", "--results-preview", "--harness", "--onboarding",
+	"--amb-debug", "--play", "--storm-showcase", "--event-play", "--event-from", "--event-dev", "--event-shot"]
 
 static var _entry: GDScript = null
 
@@ -23,9 +24,14 @@ static func has_user_flags() -> bool:
 #True when any user arg asks for the harness rather than the GUI.
 static func wants_harness() -> bool:
 	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--") and not GUI_FLAGS.has(arg):
+		if arg.begins_with("--") and not is_gui_flag(arg):
 			return true
 	return false
+
+
+#True when arg, or its name before "=", is one of GUI_FLAGS.
+static func is_gui_flag(arg: String) -> bool:
+	return GUI_FLAGS.has(arg.get_slice("=", 0))
 
 
 #The harness entry script, loaded once; null on a launch without user flags.

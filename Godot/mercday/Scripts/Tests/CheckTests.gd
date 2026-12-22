@@ -15,6 +15,7 @@ static func run() -> bool:
 	_case_banking(res)
 	_case_resist(res)
 	_case_item_inflict(res)
+	_case_weapon_pain_rider(res)
 	_case_toxic_damage(res)
 	_case_attack_result(res)
 	_case_reward_pool(res)
@@ -272,6 +273,21 @@ static func _arena(hp: int, extra_names: Array[String] = []) -> Dictionary:
 		e.current_hp = hp
 	return {"atk": atk_m, "def": def_m, "extras": extras, "team_a": team_a, "team_b": team_b,
 		"state": state}
+
+
+#The Effect cell of a weapon row loads its pain rider token beside the readable SPECIAL text.
+static func _case_weapon_pain_rider(res: Dictionary) -> void:
+	var stun: WeaponData = DataManager.weapons.get("Stun Gun")
+	var prod: WeaponData = DataManager.weapons.get("Cattle Staff")
+	var whip: WeaponData = DataManager.weapons.get("Chain Whip")
+	TestFixtures.check(res, "the Stun Gun row loads a Shocked pain rider for fired bullets",
+		stun != null and stun.pain_rider == {"state": "Shocked", "rounds": 1, "fired_only": true},
+		str(stun.pain_rider) if stun != null else "no row")
+	TestFixtures.check(res, "the Cattle Staff row loads a Shocked pain rider for any hit",
+		prod != null and prod.pain_rider == {"state": "Shocked", "rounds": 1, "fired_only": false},
+		str(prod.pain_rider) if prod != null else "no row")
+	TestFixtures.check(res, "a weapon row with no rider token loads no pain rider",
+		whip != null and whip.pain_rider.is_empty(), str(whip.pain_rider) if whip != null else "no row")
 
 
 static func _case_item_inflict(res: Dictionary) -> void:

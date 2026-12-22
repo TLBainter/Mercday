@@ -25,6 +25,15 @@ static func run() -> bool:
 	_case_face(res)
 	_case_hobbled(res)
 	_case_shock_gate(res)
+	_case_shock_grace(res)
+	_case_shock_grace_first_mover(res)
+	_case_shock_aware(res)
+	_case_shock_immune_learned(res)
+	_case_shock_resist(res)
+	_case_shock_level_gap(res)
+	_case_shock_resist_knowledge(res)
+	_case_rider_shock(res)
+	_case_rider_shock_first_mover(res)
 	_case_escalation(res)
 	_case_attack_arm(res)
 	_case_ai(res)
@@ -190,7 +199,10 @@ static func _case_state_options(res: Dictionary) -> void:
 		var merc := _probe("Caller")
 		var target := _probe("Mark")
 		var state := _duel(merc, target)
+		if key == "vital_organ":
+			CheckSystem.forced_rolls.assign(_resist_rolls(false))
 		var lines := CalledShotSystem.apply_effect(merc, target, key, {}, state)
+		CheckSystem.forced_rolls.clear()
 		TestFixtures.check(res, "a called shot to the %s inflicts %s" % [key, str(expect[key])],
 			ConstStates.has_state(target, str(expect[key])) and not lines.is_empty(),
 			"%d lines" % lines.size())
@@ -329,6 +341,283 @@ static func _case_shock_gate(res: Dictionary) -> void:
 		not acts and blocked, "clear %s shocked %s" % [str(acts), str(blocked)])
 	TestFixtures.check(res, "the skipped turn names the state that blocked it",
 		TestFixtures.has_line(lines, "is shocked and cannot act!"), "%d lines" % lines.size())
+
+
+#The caller acts before the target each round; the target's own end of turn ends the Shocked.
+static func _case_shock_grace(res: Dictionary) -> void:
+	var merc := _probe("Lancer")
+	var target := _probe("Stunned")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([merc, target])
+	state.round_number = 2
+	var first_open := CalledShotSystem.is_valid(merc, target, "vital_organ", state)
+	_shock_unresisted(merc, target, state)
+	TestFixtures.check(res, "the first vital organ shot shocks the target",
+		first_open and ConstStates.has_state(target, "Shocked"), "open %s" % str(first_open))
+	StateInfliction.end_of_turn(target, state)
+	state.round_number = 3
+	TestFixtures.check(res, "the shock ends at the target's own end of turn",
+		not ConstStates.has_state(target, "Shocked"), "round 3")
+	TestFixtures.check(res, "a vital organ shot the round after the shock ends is refused",
+		not CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 3")
+	var others := true
+	for key: String in ["calf", "ear", "eye", "mouth", "throat", "wound", "wrist"]:
+		others = others and CalledShotSystem.is_valid(merc, target, key, state)
+	TestFixtures.check(res, "the shock grace leaves every other option open", others, "round 3")
+	StateInfliction.end_of_turn(target, state)
+	state.round_number = 4
+	TestFixtures.check(res, "a vital organ shot after one full target turn is allowed",
+		CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 4")
+	_shock_unresisted(merc, target, state)
+	TestFixtures.check(res, "the vital organ shot after the grace shocks again",
+		ConstStates.has_state(target, "Shocked"), "round 4")
+	var eye_merc := _probe("Squinter")
+	var eye_target := _probe("Squinted")
+	var eye_state := _duel(eye_merc, eye_target)
+	eye_state.turn_queue.assign([eye_merc, eye_target])
+	eye_state.round_number = 2
+	CalledShotSystem.apply_effect(eye_merc, eye_target, "eye", {}, eye_state)
+	StateInfliction.end_of_turn(eye_target, eye_state)
+	eye_state.round_number = 3
+	TestFixtures.check(res, "an eye shot can land again the round after its blindness ends",
+		not ConstStates.has_state(eye_target, "Blinded")
+			and CalledShotSystem.is_valid(eye_merc, eye_target, "eye", eye_state), "round 3")
+
+
+#The target acts before the caller, so the shock landed after its turn lasts through its next one.
+static func _case_shock_grace_first_mover(res: Dictionary) -> void:
+	var merc := _probe("Trailer")
+	var target := _probe("Leader")
+	var early := _probe("Opener")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([early, target, merc])
+	state.round_number = 2
+	_shock_unresisted(merc, target, state)
+	state.round_number = 3
+	TestFixtures.check(res, "an ally acting before the target still sees it shocked",
+		not CalledShotSystem.is_valid(early, target, "vital_organ", state), "round 3 early")
+	StateInfliction.end_of_turn(target, state)
+	TestFixtures.check(res, "a shock landed after the target's turn ends at its next turn end",
+		not ConstStates.has_state(target, "Shocked"), "round 3")
+	TestFixtures.check(res, "the caller acting after that turn end is refused the vital organ",
+		not CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 3")
+	state.round_number = 4
+	TestFixtures.check(res, "an ally acting before the target's next turn end is refused",
+		not CalledShotSystem.is_valid(early, target, "vital_organ", state), "round 4 early")
+	StateInfliction.end_of_turn(target, state)
+	TestFixtures.check(res, "a caller acting after the target's next turn end may shock again",
+		CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 4 late")
+
+
+#Vital Organ is never called, and is worth nothing, while the target cannot be Shocked by it.
+static func _case_shock_aware(res: Dictionary) -> void:
+	var was_force := CalledShotSystem.force_every
+	var was_option := CalledShotSystem.force_option
+	var merc := _probe("Seeker")
+	var target := _probe("Steady")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([merc, target])
+	state.round_number = 2
+	merc.current_ap = 6
+	merc.excess_ap = 0
+	var attack := {"type": "attack", "action_name": "Attack", "target": target}
+	var open_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	CalledShotSystem.force_every = true
+	CalledShotSystem.force_option = "vital_organ"
+	var open_pick := str(CalledShotOdds.upgrade(merc, attack, state).get("called_shot", ""))
+	_shock_unresisted(merc, target, state)
+	var held_pick := str(CalledShotOdds.upgrade(merc, attack, state).get("called_shot", ""))
+	var held_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	StateInfliction.end_of_turn(target, state)
+	state.round_number = 3
+	var grace_pick := str(CalledShotOdds.upgrade(merc, attack, state).get("called_shot", ""))
+	var grace_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	CalledShotSystem.force_every = false
+	CalledShotSystem.force_option = ""
+	var grace_choice := CalledShotOdds.choose(merc, target, state)
+	CalledShotSystem.force_every = was_force
+	CalledShotSystem.force_option = was_option
+	TestFixtures.check(res, "a target that can be Shocked keeps Vital Organ open and worth its state",
+		open_pick == "vital_organ" and open_worth > 0.0, "pick %s worth %.2f" % [open_pick, open_worth])
+	TestFixtures.check(res, "a Shocked target is never called for Vital Organ and the option is worth nothing",
+		held_pick == "" and is_zero_approx(held_worth), "pick %s worth %.2f" % [held_pick, held_worth])
+	TestFixtures.check(res, "a target in the shock grace is never called for Vital Organ and the option is worth nothing",
+		grace_pick == "" and grace_choice != "vital_organ" and is_zero_approx(grace_worth),
+		"pick %s choice %s worth %.2f" % [grace_pick, grace_choice, grace_worth])
+
+
+#An unknown Shocked immunity is tried once; the shrug teaches it and Vital Organ is not called again.
+static func _case_shock_immune_learned(res: Dictionary) -> void:
+	var was_force := CalledShotSystem.force_every
+	var was_option := CalledShotSystem.force_option
+	var merc := _probe("Prodder")
+	var target := _probe("Grounded")
+	target.passive_effects.append("immune:shocked")
+	var state := _duel(merc, target)
+	merc.current_ap = 6
+	merc.excess_ap = 0
+	var attack := {"type": "attack", "action_name": "Attack", "target": target}
+	CalledShotSystem.force_every = true
+	CalledShotSystem.force_option = "vital_organ"
+	var first_pick := str(CalledShotOdds.upgrade(merc, attack, state).get("called_shot", ""))
+	var lines := CalledShotSystem.apply_effect(merc, target, "vital_organ", {}, state)
+	var second_pick := str(CalledShotOdds.upgrade(merc, attack, state).get("called_shot", ""))
+	var known_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	CalledShotSystem.force_every = false
+	CalledShotSystem.force_option = ""
+	var known_choice := CalledShotOdds.choose(merc, target, state)
+	CalledShotSystem.force_every = was_force
+	CalledShotSystem.force_option = was_option
+	TestFixtures.check(res, "an unknown Shocked immunity is tried once and the shrug is learned",
+		first_pick == "vital_organ" and TestFixtures.has_line(lines, "is immune to Shocked!")
+			and BattleState.knows(merc, target, "immune:shocked"), "pick %s" % first_pick)
+	TestFixtures.check(res, "a known Shocked immunity is never called for Vital Organ and the option is worth nothing",
+		second_pick == "" and known_choice != "vital_organ" and is_zero_approx(known_worth),
+		"pick %s choice %s worth %.2f" % [second_pick, known_choice, known_worth])
+
+
+#A weapon rider Shocked lands with no roll, ends at the target's next turn end and shares the Vital Organ grace.
+static func _case_rider_shock(res: Dictionary) -> void:
+	var merc := _probe("Zapper")
+	var target := _probe("Zapped")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([merc, target])
+	state.round_number = 2
+	var lines: Array[String] = []
+	var landed := CalledShotSystem.apply_rider_state(merc, target, "Shocked", 1, "weapon:Stun Gun", state, lines)
+	TestFixtures.check(res, "a rider Shocked lands with no Resist roll",
+		landed and ConstStates.has_state(target, "Shocked") and TestFixtures.count_lines(lines, "Resist") == 0,
+		" | ".join(lines))
+	TestFixtures.check(res, "a rider Shocked closes Vital Organ for the shock grace",
+		not CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 2")
+	StateInfliction.end_of_turn(target, state)
+	TestFixtures.check(res, "a rider Shocked from a holder acting first ends at the target's turn end that round",
+		not ConstStates.has_state(target, "Shocked"), "round 2")
+	state.round_number = 3
+	var grace_lines: Array[String] = []
+	var in_grace := CalledShotSystem.apply_rider_state(merc, target, "Shocked", 1, "weapon:Stun Gun", state, grace_lines)
+	TestFixtures.check(res, "a second rider Shocked inside the grace does not land",
+		not in_grace and not ConstStates.has_state(target, "Shocked"), " | ".join(grace_lines))
+	StateInfliction.end_of_turn(target, state)
+	state.round_number = 4
+	var after_lines: Array[String] = []
+	TestFixtures.check(res, "a rider Shocked lands again after one full target turn",
+		CalledShotSystem.apply_rider_state(merc, target, "Shocked", 1, "weapon:Stun Gun", state, after_lines),
+		" | ".join(after_lines))
+
+	var caller := _probe("Organ Caller")
+	var called := _probe("Organ Called")
+	var called_state := _duel(caller, called)
+	called_state.turn_queue.assign([caller, called])
+	called_state.round_number = 2
+	_shock_unresisted(caller, called, called_state)
+	StateInfliction.end_of_turn(called, called_state)
+	called_state.round_number = 3
+	var after_organ: Array[String] = []
+	TestFixtures.check(res, "a rider Shocked inside a Vital Organ shock grace does not land",
+		not CalledShotSystem.apply_rider_state(caller, called, "Shocked", 1, "weapon:Cattle Staff", called_state,
+			after_organ) and not ConstStates.has_state(called, "Shocked"), " | ".join(after_organ))
+
+	var prodder := _probe("Rider Prodder")
+	var grounded := _probe("Rider Grounded")
+	grounded.passive_effects.append("immune:shocked")
+	var immune_state := _duel(prodder, grounded)
+	var immune_lines: Array[String] = []
+	var shrugged := not CalledShotSystem.apply_rider_state(prodder, grounded, "Shocked", 1, "weapon:Stun Gun",
+		immune_state, immune_lines)
+	TestFixtures.check(res, "a rider Shocked on an immune target does not land and the immunity is learned",
+		shrugged and TestFixtures.has_line(immune_lines, "is immune to Shocked!")
+			and BattleState.knows(prodder, grounded, "immune:shocked"), " | ".join(immune_lines))
+
+
+#The target acts first, so a rider Shocked landed after its turn lasts through its next turn end.
+static func _case_rider_shock_first_mover(res: Dictionary) -> void:
+	var merc := _probe("Late Zapper")
+	var target := _probe("Early Zapped")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([target, merc])
+	state.round_number = 2
+	var lines: Array[String] = []
+	CalledShotSystem.apply_rider_state(merc, target, "Shocked", 1, "weapon:Stun Gun", state, lines)
+	state.round_number = 3
+	var held_next_round := ConstStates.has_state(target, "Shocked")
+	StateInfliction.end_of_turn(target, state)
+	TestFixtures.check(res, "a rider Shocked landed after the target's turn ends at its next turn end",
+		held_next_round and not ConstStates.has_state(target, "Shocked"), " | ".join(lines))
+
+
+#A passed Resist leaves no Shocked yet still opens the shock grace; a failed one shocks the target.
+static func _case_shock_resist(res: Dictionary) -> void:
+	var merc := _probe("Jabber")
+	var target := _probe("Braced")
+	var state := _duel(merc, target)
+	state.turn_queue.assign([merc, target])
+	state.round_number = 2
+	CheckSystem.forced_rolls.assign(_resist_rolls(true))
+	var lines := CalledShotSystem.apply_effect(merc, target, "vital_organ", {}, state)
+	CheckSystem.forced_rolls.clear()
+	TestFixtures.check(res, "a resisted vital organ shot leaves no Shocked and names the resist",
+		not ConstStates.has_state(target, "Shocked") and TestFixtures.has_line(lines, "resists Shocked!"),
+		"%d lines" % lines.size())
+	TestFixtures.check(res, "a resisted vital organ shot still opens the shock grace",
+		CalledShotSystem.in_shock_grace(merc, target, state)
+			and not CalledShotSystem.is_valid(merc, target, "vital_organ", state), "round 2")
+	var hitter := _probe("Jolter")
+	var victim := _probe("Jolted")
+	var hit_state := _duel(hitter, victim)
+	var fail_lines := _shock_unresisted(hitter, victim, hit_state)
+	TestFixtures.check(res, "a failed Resist against the vital organ shot shocks the target",
+		ConstStates.has_state(victim, "Shocked") and TestFixtures.has_line(fail_lines, "fails to resist Shocked!"),
+		"%d lines" % fail_lines.size())
+
+
+#Each level the target holds over the caller, up to ten, makes the shock easier to resist and worth less to the planner.
+static func _case_shock_level_gap(res: Dictionary) -> void:
+	var merc := _probe("Climber")
+	var target := _probe("Elder")
+	var state := _duel(merc, target)
+	target.stats["vigor"] = 2
+	merc.stats["dexterity"] = 8
+	merc.stats["melee_accuracy"] = 90.0
+	_drained(target, 20, 0)
+	merc.stats["level"] = 10
+	target.stats["level"] = 10
+	var even := CalledShotSystem.shock_resist_chance(merc, target)
+	var even_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	var even_score := CalledShotOdds.option_score(merc, target, "vital_organ", state)
+	var full := PerkValuation.state_value("Shocked", target, merc, state)
+	target.stats["level"] = 20
+	var far := CalledShotSystem.shock_resist_chance(merc, target)
+	var far_worth := CalledShotOdds.effect_value(merc, target, "vital_organ", state)
+	var far_score := CalledShotOdds.option_score(merc, target, "vital_organ", state)
+	target.stats["level"] = 30
+	var capped := CalledShotSystem.shock_resist_chance(merc, target)
+	target.stats["level"] = 5
+	var below := CalledShotSystem.shock_resist_chance(merc, target)
+	TestFixtures.check(res, "a target ten levels over the caller resists the shock more often than one at its level",
+		far > even and even > 0.0, "even %.3f far %.3f" % [even, far])
+	TestFixtures.check(res, "the level term stops at ten levels and is absent below the caller's level",
+		is_equal_approx(capped, far) and is_equal_approx(below, even), "capped %.3f below %.3f" % [capped, below])
+	TestFixtures.check(res, "the planner values the shock at the chance it is not resisted",
+		even_worth < full and absf(even_worth - full * (1.0 - even)) < 1e-6, "worth %.3f full %.3f" % [even_worth, full])
+	TestFixtures.check(res, "the vital organ score falls as the resist chance rises",
+		far_worth < even_worth and far_score < even_score, "score %.4f to %.4f" % [even_score, far_score])
+
+
+#A merc who knows the calling monster's creature type resists its shock more often, in the odds as on the roll.
+static func _case_shock_resist_knowledge(res: Dictionary) -> void:
+	var wolf := Monster.new()
+	wolf.creature_types.assign(["Beast"])
+	wolf.stats = {"level": 10.0}
+	var target := _probe("Keeper")
+	target.stats["vigor"] = 2
+	target.stats["level"] = 10
+	target.knowledges.clear()
+	var plain := CalledShotSystem.shock_resist_chance(wolf, target)
+	target.knowledges.append(ContractFixtures.utility("Zoology"))
+	var known := CalledShotSystem.shock_resist_chance(wolf, target)
+	TestFixtures.check(res, "a merc who knows the caller's creature type has a higher chance to resist the shock",
+		known > plain and plain > 0.0, "plain %.3f known %.3f" % [plain, known])
 
 
 static func _case_escalation(res: Dictionary) -> void:
@@ -780,6 +1069,22 @@ static func _case_counters(res: Dictionary) -> void:
 		ConstStates.has_state(foe, "Blinded")
 			and CalledShotSystem.calls_landed == landed_before + 1,
 		"%d lines" % hit.size())
+
+
+#Forced rolls for the shock Resist: low rolls pass every die, high rolls fail every die and its reroll.
+static func _resist_rolls(passes: bool) -> Array[int]:
+	var rolls: Array[int] = []
+	rolls.resize(64)
+	rolls.fill(5 if passes else 100)
+	return rolls
+
+
+#A vital organ shot whose Resist fails on every die.
+static func _shock_unresisted(merc: Battler, target: Battler, state: BattleState) -> Array[String]:
+	CheckSystem.forced_rolls.assign(_resist_rolls(false))
+	var lines := CalledShotSystem.apply_effect(merc, target, "vital_organ", {}, state)
+	CheckSystem.forced_rolls.clear()
+	return lines
 
 
 #A merc whose attack rolls exactly `dexterity` dice against a flat 15 threshold, luck and reroll off.

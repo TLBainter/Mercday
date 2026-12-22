@@ -7,6 +7,8 @@ enum Fate {ALIVE, DEAD, CAPTURED, DEPARTED, DEFECTED}
 
 const FATE_NAMES: Array[String] = ["Alive", "Deceased", "Captured", "Departed", "Defected"]
 
+const SAVE_SKIP: Array[StringName] = []
+
 var uid: int = 0
 var name: String = ""
 var role: String = ""

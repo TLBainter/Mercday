@@ -14,7 +14,7 @@ static func weapon_weight(w: WeaponData) -> int:
 
 
 #Ammo weighs one Ammo.tsv Weight per started bundle of Amount rounds, reserve plus loaded.
-static func ammo_weight(merc: MercenaryData) -> int:
+static func ammo_weight(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	var names: Array[String] = []
@@ -37,7 +37,7 @@ static func ammo_weight(merc: MercenaryData) -> int:
 	return total
 
 
-static func carried_weight(merc: MercenaryData) -> int:
+static func carried_weight(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	var total: int = weapon_weight(merc.equipped_weapon) + weapon_weight(merc.offhand_weapon)
@@ -49,18 +49,18 @@ static func carried_weight(merc: MercenaryData) -> int:
 
 
 #A Weight Adjusted perk takes its own armor type out of the carried weight.
-static func _armor_weight_ignored(merc: MercenaryData) -> bool:
+static func _armor_weight_ignored(merc: Battler) -> bool:
 	var token: String = "armor_weight_ignore:" + merc.equipped_armor.armor_type.to_lower()
 	return WeaponArmorPerkLibrary.has_armor_perk_active(merc, token)
 
 
-static func weight_limit(merc: MercenaryData) -> int:
+static func weight_limit(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	return int(merc.stats.get("weight_limit", 0))
 
 
-static func over_by(merc: MercenaryData) -> int:
+static func over_by(merc: Battler) -> int:
 	return carried_weight(merc) - weight_limit(merc)
 
 
@@ -74,7 +74,7 @@ static func penalties_for(carried: int, limit: int) -> Dictionary:
 	return {"pace": PACE_AT_LIMIT + over, "dodge": over, "action_points": over}
 
 
-static func penalties(merc: MercenaryData) -> Dictionary:
+static func penalties(merc: Battler) -> Dictionary:
 	return penalties_for(carried_weight(merc), weight_limit(merc))
 
 
@@ -88,7 +88,7 @@ static func state_text(carried: int, limit: int) -> String:
 
 
 #The weight, the limit, the state and the penalties, without the merc name.
-static func detail_text(merc: MercenaryData) -> String:
+static func detail_text(merc: Battler) -> String:
 	var carried: int = carried_weight(merc)
 	var limit: int = weight_limit(merc)
 	var over: int = carried - limit
@@ -101,13 +101,13 @@ static func detail_text(merc: MercenaryData) -> String:
 	return "%s (pace -%d, dodge -%d, AP -%d)" % [head, int(pen["pace"]), int(pen["dodge"]), int(pen["action_points"])]
 
 
-static func line(merc: MercenaryData) -> String:
+static func line(merc: Battler) -> String:
 	if merc == null:
 		return ""
 	return "LOADOUT: %s %s" % [merc.merc_name, detail_text(merc)]
 
 
-static func short_text(merc: MercenaryData) -> String:
+static func short_text(merc: Battler) -> String:
 	var carried: int = carried_weight(merc)
 	var limit: int = weight_limit(merc)
 	var text: String = "wt %d/%d" % [carried, limit]

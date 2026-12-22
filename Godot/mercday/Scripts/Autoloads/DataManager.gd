@@ -64,6 +64,8 @@ var description_rows: Array[Dictionary] = []
 var organization_rows: Array[Dictionary] = []
 #Level Ups.tsv pool entries: {tier, levels: Array[int], option, weight, description, ordinal}
 var level_up_rows: Array[Dictionary] = []
+#Guild hall parts from Guild Parts.tsv and Guild Part Levels.tsv: part id -> GuildPartData, sheet order
+var guild_parts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -82,8 +84,12 @@ func _ready() -> void:
 	_load_ammo()
 	_load_armor()
 	_load_types()
+	ActionSheet.load_sheet()
+	MonsterSheet.load_sheet()
+	MonsterDice.load_sheet()
 	_seed_derived_perk_groups()
 	DataValidator.validate_effect_tokens(traits)
+	DataValidator.validate_monster_pools(MonsterSheet.defs())
 	DataValidator.require_stat_keys(stat_definitions, ["healthiness", "wile", "vigor"], "VacationDesire")
 	_load_critical_successes()
 	_load_obstacles()
@@ -98,6 +104,7 @@ func _ready() -> void:
 	_load_descriptions()
 	_load_organizations()
 	_load_level_ups()
+	guild_parts = GuildPartData.load_all()
 	NameGenerator.load_pools()
 
 
@@ -443,6 +450,20 @@ func _load_items() -> void:
 		}
 
 
+#The pain_rider:<state>:<rounds>:<fired|any> part of a weapon Effect cell, whose parts split on |; empty when absent.
+static func parse_pain_rider(cell: String, weapon_name: String = "") -> Dictionary:
+	for part: String in cell.split("|"):
+		var token := part.strip_edges()
+		if not token.begins_with("pain_rider:"):
+			continue
+		var bits := token.split(":")
+		if bits.size() != 4 or not bits[2].is_valid_int() or not (bits[3] in ["fired", "any"]):
+			push_warning("Weapons.tsv %s: bad pain_rider token '%s'" % [weapon_name, token])
+			return {}
+		return {"state": bits[1], "rounds": int(bits[2]), "fired_only": bits[3] == "fired"}
+	return {}
+
+
 func _load_weapons() -> void:
 	for row: PackedStringArray in TsvReader.data_rows("res://TSVs/Weapons.tsv", 1):
 		var weapon_name: String = TsvReader.row_get(row, 1)
@@ -472,6 +493,7 @@ func _load_weapons() -> void:
 		w.fuel_type = TsvReader.row_get(row, 23)
 		w.fuel_max = TsvReader.cell_int(row, 24, 0)
 		w.inflict_states = TsvReader.split_field(TsvReader.row_get(row, 25), "|")
+		w.pain_rider = parse_pain_rider(TsvReader.row_get(row, 17), weapon_name)
 		w.is_ranged = w.range_ranged != ""
 		w.is_throwable = w.range_thrown != ""
 		w.has_heavy = w.misc_properties.has("Heavy")

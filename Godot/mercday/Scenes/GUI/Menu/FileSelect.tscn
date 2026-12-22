@@ -1,0 +1,92 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/FileSelect.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/NoticeBanner.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ListPanel.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Menu/SaveDetail.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ConfirmDialog.tscn" id="6"]
+
+[node name="FileSelect" type="Control"]
+custom_minimum_size = Vector2(1200, 648)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1")
+back_path = NodePath("Pad/Rows/Header/Back")
+kicker_path = NodePath("Pad/Rows/Header/Titles/Kicker")
+title_path = NodePath("Pad/Rows/Header/Titles/Title")
+count_path = NodePath("Pad/Rows/Header/Count")
+banner_path = NodePath("Pad/Rows/Banner")
+list_path = NodePath("Pad/Rows/Body/List")
+detail_path = NodePath("Pad/Rows/Body/Detail")
+confirm_path = NodePath("Confirm")
+
+[node name="Pad" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Rows" type="VBoxContainer" parent="Pad"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Back" parent="Pad/Rows/Header" instance=ExtResource("2")]
+layout_mode = 2
+size_flags_vertical = 4
+min_size = Vector2(96, 36)
+text = "Back"
+kind = &"neutral"
+
+[node name="Titles" type="VBoxContainer" parent="Pad/Rows/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Kicker" type="Label" parent="Pad/Rows/Header/Titles"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+
+[node name="Title" type="Label" parent="Pad/Rows/Header/Titles"]
+layout_mode = 2
+
+[node name="Count" type="Label" parent="Pad/Rows/Header"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SmallLabel"
+horizontal_alignment = 2
+
+[node name="CloseReserve" type="Control" parent="Pad/Rows/Header"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Banner" parent="Pad/Rows" instance=ExtResource("3")]
+layout_mode = 2
+hold_seconds = 2.4
+
+[node name="Body" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="List" parent="Pad/Rows/Body" instance=ExtResource("4")]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Detail" parent="Pad/Rows/Body" instance=ExtResource("5")]
+layout_mode = 2
+
+[node name="Confirm" parent="." instance=ExtResource("6")]
+layout_mode = 1

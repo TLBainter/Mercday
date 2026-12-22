@@ -1,6 +1,6 @@
 class_name MapGroundTests extends RefCounted
 
-#E55 ground cases: lean kits, ice box, ice stacks, instancer, both merge paths, caps, wiring text and the real bake.
+#Ground cases: lean kits, ice box, ice stacks, kit table, instancer, both merge paths, caps, wiring text and the real bake.
 #Run: godot --headless --path . -- --map-ground-tests. Step cases write kits/ and props/ under the bake test scratch dir.
 
 const GROUND_INDEX: String = "props/ground/index"
@@ -14,7 +14,8 @@ static func run(_host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	var d2: Dictionary = MapBakeContext.new().get_value(BakeScatterRules.SCATTER_KEY)
 	var grass: ArrayMesh = GroundCoverMeshes.mesh("grass", 0, d2["GV"]["grass"][0])
-	_case_kit(res, grass, d2); _case_ice(res); _case_instancer(res, grass)
+	_case_kit(res, grass, d2); _case_ice(res); _case_table(res, grass); _case_instancer(res, grass)
+	_case_variants(res, grass)
 	var root: String = ProjectSettings.globalize_path(MapBakeTests.SCRATCH_DIR)
 	_wipe(root.path_join("kits")); _wipe(root.path_join("props"))
 	DirAccess.make_dir_recursive_absolute(root.path_join("kits"))
@@ -82,11 +83,13 @@ static func _case_ice(res: Dictionary) -> void:
 		["ice stacks: ty 5 tower", tower, true],
 		["ice stacks: ty 2 count", IceStacks.boxes(2, 100, 200, 5.0).size(), 5 + floori(MapRng.hh(131, 217) * 3.0)],
 		["ice stacks: ty 1 count", IceStacks.boxes(1, 100, 200, 5.0).size(), 2],
-		["ice stacks: ty 3 count", IceStacks.boxes(3, 100, 200, 5.0).size(), 2], ["ice stacks: ty 4 count 4..6", n4 >= 4 and n4 <= 6, true],
+		["ice stacks: ty 3 count", IceStacks.boxes(3, 100, 200, 5.0).size(), 2],
+		["ice stacks: ty 4 count 4..6", n4 >= 4 and n4 <= 6, true],
 		["ice stacks: ty 6 count", IceStacks.boxes(6, 100, 200, 5.0).size(), 5]])
 static func _case_instancer(res: Dictionary, grass: ArrayMesh) -> void:
 	var ps: MapPlacementSet = _fixture(); ps.sort_by_chunk(); var before: PackedFloat32Array = ps.xform.duplicate()
-	var kits: Dictionary = {"g/grass/0": grass, "ice": GroundCoverMeshes.ice_box()}
+	var kits: Dictionary = {"g/grass/0": grass, "g/grass": GroundKitTable.template([grass]),
+		"ice": GroundCoverMeshes.ice_box()}
 	var ch: MapInstanceChunk = GroundInstancer.build(ps, Vector2i.ZERO, kits, _nation())
 	if ch == null or ch.parts.size() != 2:
 		TestFixtures.check(res, "instancer: instancer chunk", false, "build returned null or not two parts"); return
@@ -95,15 +98,57 @@ static func _case_instancer(res: Dictionary, grass: ArrayMesh) -> void:
 	var o1: Vector3 = MapSpace.img_to_world(Vector2(10, 20), 1.0); var o2: Vector3 = MapSpace.img_to_world(Vector2(12, 20), 1.0)
 	var box: AABB = ch.aabb.grow(0.001); var gv: int = grass.surface_get_array_len(0)
 	var ice_want: Array = [5.0 + MapRng.hh(61, 57) * 4.0, 0.9, 3.0 + MapRng.hh(92, 74) * 3.0, W1.r, W1.g, W1.b, 2.0]
-	MapTestFixtures.rows(res, [["instancer: models", Array(ch.models), ["g/grass/0", "ice"]],
+	MapTestFixtures.rows(res, [["instancer: models", Array(ch.models), ["g/grass", "ice"]],
 		["instancer: instance_counts", MapTestFixtures.ints(ch.instance_counts),
 		[2, 1]], ["instancer: buffer sizes", sizes, [32, 16]],
 		["instancer: row x", _close(Array(g.slice(0, 4)), [1.0, 0.0, 0.0, o1.x], TOL), true], ["instancer: mirror", g[16], -1.0],
-		["instancer: custom", _close(Array(g.slice(12, 16)), [0.5, 0.6, 0.7, 7.0], C8), true],
+		["instancer: custom", _close(Array(g.slice(12, 16)), [0.5, 0.6, 0.7, 7.0 + 256.0], C8), true],
+		["instancer: template mesh", ch.parts[0].mesh == kits["g/grass"] and ch.parts[1].mesh == kits["ice"], true],
 		["instancer: ice", _close([ice[0], ice[5], ice[10], ice[12], ice[13], ice[14], ice[7]], ice_want, TOL), true],
 		["instancer: part_verts", MapTestFixtures.ints(ch.part_verts), [2 * gv, 16]],
 		["instancer: aabb", box.has_point(o1) and box.has_point(o2), true],
 		["instancer: set unchanged", ps.xform == before, true]])
+#Two variants of one kind share one part, v0 instances first, each tagged with its own table slot.
+static func _case_variants(res: Dictionary, grass: ArrayMesh) -> void:
+	var ps: MapPlacementSet = MapPlacementSet.new(); var c: Color = Color(0.5, 0.6, 0.7)
+	ps.add(&"g/grass/1/0", Vector3(14, 1, 20), 0.0, 1.0, Vector4i.ZERO, -1, c)
+	ps.add(&"g/grass/0/0", Vector3(10, 1, 20), 0.0, 1.0, Vector4i.ZERO, -1, c)
+	ps.add(&"g/snow/0/0", Vector3(16, 1, 20), 0.0, 1.0, Vector4i.ZERO, -1, c); ps.sort_by_chunk()
+	var kits: Dictionary = {"g/grass/0": grass, "g/grass/1": grass, "g/snow/0": grass,
+		"g/grass": GroundKitTable.template([grass]), "g/snow": GroundKitTable.template([grass])}
+	var ch: MapInstanceChunk = GroundInstancer.build(ps, Vector2i.ZERO, kits, _nation())
+	if ch == null or ch.parts.size() != 2:
+		TestFixtures.check(res, "variants: chunk", false, "build returned null or not two parts"); return
+	var g: PackedFloat32Array = ch.parts[0].buffer; var o0: Vector3 = MapSpace.img_to_world(Vector2(10, 20), 1.0)
+	var o1: Vector3 = MapSpace.img_to_world(Vector2(14, 20), 1.0); var gv: int = grass.surface_get_array_len(0)
+	var box: AABB = ch.parts[0].custom_aabb.grow(0.001)
+	var bare: Dictionary = {"g/grass/0": grass, "g/grass/1": grass, "g/snow/0": grass}
+	MapTestFixtures.rows(res, [["variants: models", Array(ch.models), ["g/grass", "g/snow"]],
+		["variants: counts", MapTestFixtures.ints(ch.instance_counts), [2, 1]],
+		["variants: v0 first", _close([g[3], g[19]], [o0.x, o1.x], TOL), true],
+		["variants: slots", [g[15], g[31], ch.parts[1].buffer[15]], [7.0 + 256.0, 7.0 + 512.0, 7.0 + 256.0 * 61.0]],
+		["variants: part_verts", MapTestFixtures.ints(ch.part_verts), [2 * gv, gv]],
+		["variants: box holds both", box.has_point(o0) and box.has_point(o1), true],
+		["variants: no template", GroundInstancer.build(ps, Vector2i.ZERO, bare, _nation()), null]])
+#Template quads, the table rows and the null template for a kit outside the clump index order.
+static func _case_table(res: Dictionary, grass: ArrayMesh) -> void:
+	var a: Array = grass.surface_get_arrays(0); var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var cols: PackedColorArray = a[Mesh.ARRAY_COLOR]; var tm: ArrayMesh = GroundKitTable.template([grass])
+	var ta: Array = tm.surface_get_arrays(0) if tm != null else []
+	var bad: ArrayMesh = ArrayMesh.new(); var ba: Array = []; ba.resize(Mesh.ARRAY_MAX)
+	ba[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.ONE])
+	ba[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3]); bad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ba)
+	var img: Image = GroundKitTable.table({"g/grass/0": grass, "g/snow/11": grass}).get_image()
+	var row: int = GroundKitTable.slot("snow", 11) - 1; var last: int = vs.size() - 1
+	var p: Color = img.get_pixel(2 * last, row); var q: Color = img.get_pixel(2 * last + 1, row)
+	MapTestFixtures.rows(res, [["table: slots", [GroundKitTable.slot("grass", 0), GroundKitTable.slot("snow", 11)], [1, 72]],
+		["table: template verts", (ta[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if tm != null else -1, vs.size()],
+		["table: template indices", ta[Mesh.ARRAY_INDEX] == a[Mesh.ARRAY_INDEX] if tm != null else false, true],
+		["table: kit index order", a[Mesh.ARRAY_INDEX] == GroundKitTable.quads(vs.size() / 4), true],
+		["table: bad kit", GroundKitTable.template([bad]), null], ["table: size", img.get_size(), Vector2i(2 * vs.size(), 72)],
+		["table: format", img.get_format(), Image.FORMAT_RGBAF],
+		["table: position", Vector3(p.r, p.g, p.b) == vs[last], true], ["table: colour", q == cols[last], true],
+		["table: empty row zero", img.get_pixel(0, 1), Color(0, 0, 0, 0)]])
 static func _case_ground_step(res: Dictionary, grass: ArrayMesh) -> void:
 	var dir: String = MapBakeTests.SCRATCH_DIR
 	var errs: int = ResourceSaver.save(grass, dir + "kits/g_0.res")
@@ -117,10 +162,14 @@ static func _case_ground_step(res: Dictionary, grass: ArrayMesh) -> void:
 	var p0: MultiMesh = ch.parts[0] if ch != null and ch.parts.size() > 0 else null
 	MapTestFixtures.rows(res, [["ground step: coords", Array(idx.coords), [Vector2(0, 0)]],
 		["ground step: surfaces_of", MapTestFixtures.ints(idx.surfaces_of(0)), [2 * gv, 16]],
-		["ground step: vert_counts", idx.vert_counts[0], 2 * gv + 16], ["ground step: aabb lift", idx.aabbs[0].size.y >= MapConst.LIFT, true],
+		["ground step: vert_counts", idx.vert_counts[0], 2 * gv + 16],
+		["ground step: aabb lift", idx.aabbs[0].size.y >= MapConst.LIFT, true],
 		["ground step: chunk parts", ch.parts.size() if ch != null else -1, 2],
 		["ground step: part 0 instances", p0.instance_count if p0 != null else -1, 2],
-		["ground step: kit referenced", p0 != null and p0.mesh != null and p0.mesh.resource_path.ends_with("kits/g_0.res"), true],
+		["ground step: template referenced", p0 != null and p0.mesh != null and p0.mesh.resource_path.ends_with(
+			"props/ground/kind_grass.res"), true],
+		["ground step: table saved", _load(dir + "props/ground/kit_table.res") is ImageTexture, true],
+		["ground step: tag", p0.buffer[15] if p0 != null else -1.0, 7.0 + 256.0],
 		["ground step: part 0 buffer", p0.buffer.size() if p0 != null else -1, 32]])
 static func _case_foliage_step(res: Dictionary) -> void:
 	var dir: String = MapBakeTests.SCRATCH_DIR; var fol: MapPlacementSet = MapPlacementSet.new()
@@ -132,7 +181,8 @@ static func _case_foliage_step(res: Dictionary) -> void:
 		MapConst.PROPS_CHUNK_VERTS)["counts"])
 	var has: bool = idx != null and not idx.coords.is_empty()
 	var sv: Array = MapTestFixtures.ints(idx.surface_verts[0]) if has and not idx.surface_verts.is_empty() else []
-	MapTestFixtures.rows(res, [["foliage step: kit saved", err, OK], ["foliage step: run", ok, true], ["foliage step: plan", plan, [48]],
+	MapTestFixtures.rows(res, [["foliage step: kit saved", err, OK], ["foliage step: run", ok, true],
+		["foliage step: plan", plan, [48]],
 		["foliage step: surface_verts", sv, plan],
 		["foliage step: surfaces_of", MapTestFixtures.ints(idx.surfaces_of(0)) if has else [], plan]])
 static func _case_caps(res: Dictionary) -> void:
@@ -153,11 +203,18 @@ static func _case_text(res: Dictionary) -> void:
 	var sh: String = FileAccess.get_file_as_string("res://Scripts/Map/Shaders/map_ground.gdshader")
 	var ly: String = FileAccess.get_file_as_string("res://Scripts/Map/View/MapLayer.gd")
 	var vw: String = FileAccess.get_file_as_string("res://Scripts/Map/View/MapView.gd")
+	var mt: String = FileAccess.get_file_as_string("res://Resources/Map/Materials/map_ground.tres")
 	MapTestFixtures.rows(res, [["wiring: shader INSTANCE_CUSTOM", sh.contains("INSTANCE_CUSTOM"), true],
-		["wiring: shader keeps islet bit", sh.contains("float(raw)") and not sh.contains("int(INSTANCE_CUSTOM.a + 0.5) & NATION_MASK"), true],
-		["wiring: shader no CUSTOM0", sh.contains("CUSTOM0"), false], ["wiring: layer MapInstanceChunk", ly.contains("MapInstanceChunk"), true],
+		["wiring: shader keeps islet bit", sh.contains("float(raw)")
+			and not sh.contains("int(INSTANCE_CUSTOM.a + 0.5) & NATION_MASK"), true],
+		["wiring: shader no CUSTOM0", sh.contains("CUSTOM0"), false],
+		["wiring: shader tilts each kit vertex to the planet up", sh.contains("planet_tilt(o, v_xz)"), true],
+		["wiring: shader reads the kit table", sh.contains("texelFetch(kit_table, at, 0)") and sh.contains("VERTEX_ID * 2"), true],
+		["wiring: material kit table", mt.contains("Baked/props/ground/kit_table.res"), true],
+		["wiring: layer MapInstanceChunk", ly.contains("MapInstanceChunk"), true],
 		["wiring: layer hint", ly.contains("load_threaded_request(path, \"\")"), true],
-		["wiring: view find_children", vw.contains("find_children"), true], ["wiring: view no _terrain", vw.contains("_terrain"), false]])
+		["wiring: view find_children", vw.contains("find_children"), true],
+		["wiring: view no _terrain", vw.contains("_terrain"), false]])
 static func _case_baked(res: Dictionary) -> void:
 	if not MapTestFixtures.require_baked(res, GROUND_INDEX): return
 	var b: String = MapData.BAKED_DIR; var idx: MapChunkIndex = _load(b + GROUND_INDEX + ".tres") as MapChunkIndex
@@ -167,13 +224,17 @@ static func _case_baked(res: Dictionary) -> void:
 	for i: int in idx.vert_counts.size():
 		var sum: int = 0
 		for n: int in idx.surfaces_of(i): sum += n
-		surf = surf and idx.surfaces_of(i).size() <= 73 and sum == idx.vert_counts[i]
+		surf = surf and idx.surfaces_of(i).size() <= BakeGroundCover.GKI.size() + 1 and sum == idx.vert_counts[i]
 	var ch: MapInstanceChunk = _load(idx.paths[idx.paths.size() >> 1]) as MapInstanceChunk
 	var ground: Array = Array(DirAccess.get_files_at(b + "kits")).filter(
 		func(f: String) -> bool: return f.begins_with("g_") and f.ends_with(".res"))
 	for mid: int in range(0, 144, 2): even = even and ground.has("g_%d.res" % mid)
+	var tables: bool = ResourceLoader.exists(b + "props/ground/kit_table.res")
+	for kind: String in BakeGroundCover.GKI: tables = tables and ResourceLoader.exists(b + "props/ground/kind_%s.res" % kind)
 	MapTestFixtures.rows(res, [["baked ground: coords > 100", idx.coords.size() > 100, true],
 		["baked ground: total 10M..20M", total >= 10000000 and total <= 20000000, true], ["baked ground: surfaces", surf, true],
 		["baked ground: chunk", ch != null and ch.parts.size() > 0 and ch.parts[0].mesh != null, true],
-		["baked ground: ground kits", [ground.size(), even], [72, true]], ["baked ground: ice kit", FileAccess.file_exists(b + "kits/ice_box.res"), true],
+		["baked ground: table and templates", tables, true],
+		["baked ground: ground kits", [ground.size(), even], [72, true]],
+		["baked ground: ice kit", FileAccess.file_exists(b + "kits/ice_box.res"), true],
 		["baked ground: Baked bytes", BakeBudgetCheck.dir_bytes(b) <= MapConst.BAKED_CAP_BYTES, true]])

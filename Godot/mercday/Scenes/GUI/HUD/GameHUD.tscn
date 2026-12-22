@@ -119,6 +119,7 @@ panel_path = NodePath("Panel")
 [node name="HelpTarget" type="Node" parent="Root/TopRight/BellSlot" unique_id=1798160850]
 script = ExtResource("10")
 hint = ExtResource("11")
+event_id = &"hud_bell"
 
 [node name="SettingsButton" parent="Root/TopRight" unique_id=1446079068 instance=ExtResource("4")]
 layout_mode = 0
@@ -130,7 +131,7 @@ offset_bottom = 56.0
 script = ExtResource("10")
 hint = ExtResource("12")
 
-[node name="MenuToggleButton" type="Button" parent="Root"]
+[node name="MenuToggleButton" type="Button" parent="Root" groups=["event_targets"]]
 z_index = 25
 layout_mode = 0
 offset_left = 20.0
@@ -141,6 +142,7 @@ script = ExtResource("20")
 toggle_path = NodePath("../MainMenuToggle")
 dim_path = NodePath("../MainMenuDim")
 tooltip_path = NodePath("../HudTooltip")
+metadata/event_id = &"hud_menu_toggle"
 
 [node name="BottomBar" parent="Root" unique_id=66763803 instance=ExtResource("5")]
 layout_mode = 0
@@ -158,6 +160,8 @@ script = ExtResource("17")
 menu_grid_path = NodePath("../MenuGrid")
 description_path = NodePath("../Description")
 map_view_path = NodePath("../MapView")
+under_paths = Array[NodePath]([NodePath("../TopRight"), NodePath("../MapWidgets")])
+tooltip_path = NodePath("../HudTooltip")
 
 [node name="Popup" parent="Root" unique_id=664105931 instance=ExtResource("6")]
 z_index = 100

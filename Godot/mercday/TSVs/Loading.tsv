@@ -1,0 +1,20 @@
+id	weight	label	notes	live
+ld_boot	5	Waking up MercDay		1
+ld_fonts	0	Loading fonts		0
+ld_icons	0	Unpacking the icon atlas		0
+ld_shaders_terrain	1	Compiling terrain shaders	Shader warm-up: compile every material once behind the loading screen.	1
+ld_shaders_water	1	Compiling water shaders		1
+ld_shaders_fx	13	Compiling particle & weather shaders		1
+ld_height	5	Reading the heightmap		1
+ld_biomes	4	Painting biomes		1
+ld_nations	2	Drawing borders		1
+ld_settlements	5	Raising settlements		1
+ld_routes	3	Laying rails & trade routes		1
+ld_vehicles	3	Fueling vehicles		1
+ld_saves	1	Reading save index		1
+ld_preload	0	Preloading your latest save	Most recent save is preloaded so Continue is near-instant.	0
+ld_audio	2	Loading ambience		1
+ld_campaign	31	Founding the company		1
+ld_restore	18	Restoring your save		1
+ld_hud	5	Opening the guild hall		1
+ld_ready	1	Ready		1

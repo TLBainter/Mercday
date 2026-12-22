@@ -25,7 +25,7 @@ static func campaign_state_names() -> Array[String]:
 
 
 #The campaign states a merc holds, with their APPLIED_BY_KEY record, so a new encounter can put them back.
-static func snapshot_campaign_states(merc: MercenaryData) -> Dictionary:
+static func snapshot_campaign_states(merc: Battler) -> Dictionary:
 	var states: Dictionary = {}
 	var applied: Dictionary = {}
 	var record = merc.active_states.get(ConstStates.APPLIED_BY_KEY)
@@ -38,7 +38,7 @@ static func snapshot_campaign_states(merc: MercenaryData) -> Dictionary:
 	return {"states": states, "applied": applied}
 
 
-static func restore_campaign_states(merc: MercenaryData, snap: Dictionary) -> void:
+static func restore_campaign_states(merc: Battler, snap: Dictionary) -> void:
 	var states: Dictionary = snap.get("states", {})
 	for state_name: String in states.keys():
 		merc.active_states[state_name] = _copy_entry(states[state_name])
@@ -58,7 +58,7 @@ static func _copy_entry(value: Variant) -> Variant:
 
 
 #Ends every campaign state whose expiry minute has arrived; returns one Remove Text line each.
-static func expire_campaign_states(merc: MercenaryData, now: int) -> Array[String]:
+static func expire_campaign_states(merc: Battler, now: int) -> Array[String]:
 	var lines: Array[String] = []
 	if merc.campaign_states.is_empty():
 		return lines

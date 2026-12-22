@@ -6,23 +6,44 @@ static var _file: FileAccess = null
 static var _bbcode_rx: RegEx = null
 static var _buffer: PackedStringArray = []
 static var _current_stem: String = ""
+static var _log_path: String = ""
 static var _field: BattlefieldArea = null
-#While true no log file is opened; batch runs use it to skip per-encounter logs.
-static var suppressed := false
+#While true a battle writes no file at all; the harness clears it under --include_log or --view_map.
+static var suppressed := true
+#While not suppressed, true opens each battle's text log; the harness sets it under --include_log.
+static var text_log := false
+#While not suppressed, true writes each battle's 3D viewer pages and level dump; the harness sets it under --view_map.
+static var view_map := false
+#Folder each battle's files go to.
+static var log_dir: String = LOG_DIR
+
+
+#Sets the switches from the user args: the text log under --include_log, the viewer and dump under --view_map.
+static func apply_flags(args: PackedStringArray) -> void:
+	text_log = args.has("--include_log")
+	view_map = args.has("--view_map")
+	suppressed = not (text_log or view_map)
 
 
 static func begin(encounter_type: String, state: BattleState) -> void:
+	_current_stem = ""
+	_log_path = ""
 	if suppressed:
 		return
-	ensure_dir()
-	var session := "%06x" % randi()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(log_dir))
+	#The session id comes from the clock so the switches never move the seeded random stream.
+	var session := "%06x" % (Time.get_ticks_usec() & 0xFFFFFF)
 	var safe_type := encounter_type.replace(" ", "-").to_lower()
 	var when: PackedStringArray = stamp()
 	var filename := "%s_log_%s_%s_%s.txt" % [safe_type, session, when[0], when[1]]
-	_current_stem = LOG_DIR + "/" + filename.get_basename()
-	_file = FileAccess.open(LOG_DIR + "/" + filename, FileAccess.WRITE)
+	_current_stem = log_dir + "/" + filename.get_basename()
+	if not text_log:
+		return
+	_log_path = log_dir + "/" + filename
+	_file = FileAccess.open(_log_path, FileAccess.WRITE)
 	if _file == null:
 		push_warning("EncounterLogger: could not open %s" % filename)
+		_log_path = ""
 		return
 	_field = null
 	if state != null and state.battlefield != null:
@@ -34,7 +55,7 @@ static func begin(encounter_type: String, state: BattleState) -> void:
 	if state != null:
 		for i in state.teams.size():
 			var names: Array[String] = []
-			for m: MercenaryData in state.teams[i]:
+			for m: Battler in state.teams[i]:
 				names.append(m.merc_name)
 			_buffer.append("Team %d: %s" % [i, ", ".join(names)])
 		for i in state.teams.size():
@@ -46,7 +67,7 @@ static func begin(encounter_type: String, state: BattleState) -> void:
 #Per merc: fly when the merc can fly, then the weapons held and packed.
 static func _gear_notes(team: Array) -> Array[String]:
 	var notes: Array[String] = []
-	for m: MercenaryData in team:
+	for m: Battler in team:
 		var parts: Array[String] = []
 		if int(m.stats.get("fly", 0)) > 0:
 			parts.append("fly")
@@ -84,9 +105,14 @@ static func is_active() -> bool:
 	return _file != null
 
 
-#Full path of the log file the last begin() opened; empty before the first encounter.
+#Full path of the text log the last begin() opened; empty when that begin opened none.
 static func current_log_path() -> String:
-	return _current_stem + ".txt" if _current_stem != "" else ""
+	return _log_path
+
+
+#Path stem of the latest battle's viewer pages and level dump; "" when suppressed, view_map is off or no battle began.
+static func map_stem() -> String:
+	return "" if suppressed or not view_map else _current_stem
 
 
 #Buffers one already stripped line; a no-op while no log file is open.
@@ -102,18 +128,20 @@ static func log_spawn_map(state: BattleState) -> void:
 		return
 	var spawns: Array[Dictionary] = []
 	for i: int in state.teams.size():
-		for m: MercenaryData in state.teams[i]:
+		for m: Battler in state.teams[i]:
 			spawns.append({"team": i, "floor": state.get_floor(m), "pos": state.get_position(m)})
 	_append("SPAWN MAP")
 	_append(BattlefieldRender.to_spawn_map_string(_field, spawns))
 
 
 static func log_line(text: String) -> void:
-	_append(_strip_bbcode(text))
+	if _file != null:
+		_append(_strip_bbcode(text))
 
 
 static func log_verbose(text: String) -> void:
-	_append("  >> " + _strip_bbcode(text))
+	if _file != null:
+		_append("  >> " + _strip_bbcode(text))
 
 
 static func log_cover_scan(merc_name: String, search_range: int, candidates: Array, best_score: float) -> void:

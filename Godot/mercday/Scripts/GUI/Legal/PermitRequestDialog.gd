@@ -1,6 +1,6 @@
 class_name PermitRequestDialog extends LegalConfirmDialog
 
-#The modal behind a Request button on the Permits tab: the two permits of one location and the
+#The modal behind a Request button on the Permits tab: the permits one location sells and the
 #standing the guild holds there. It asks the shared confirm before it spends and reports the
 #answer to the viewer; it never moves notes itself.
 
@@ -24,6 +24,8 @@ var list: VBoxContainer = null
 var list_scroll: ScrollContainer = null
 var ops_row: PermitRow = null
 var tele_row: PermitRow = null
+#Built the first time a location that sells the wall gate permit opens.
+var gate_row: PermitRow = null
 
 var _pending: StringName = &""
 
@@ -55,6 +57,8 @@ func press_review(index: int) -> void:
 func permit_row(kind: StringName) -> PermitRow:
 	if kind == LegalManager.PERMIT_TELE:
 		return tele_row
+	if kind == LegalManager.PERMIT_GATE:
+		return gate_row
 	return ops_row
 
 
@@ -103,7 +107,7 @@ func _build() -> void:
 
 func _permit_row(kind: StringName) -> PermitRow:
 	var row: PermitRow = ROW_SCENE.instantiate() as PermitRow
-	row.name = "Ops" if kind == LegalManager.PERMIT_OPS else "Tele"
+	row.name = String(kind).capitalize()
 	row.kind = kind
 	row.request_pressed.connect(_on_row_request)
 	return row
@@ -114,8 +118,16 @@ func _refresh() -> void:
 	var nation: String = place.nation if place != null else ""
 	kicker = KICKER_TEXT + LegalManager.LABEL_JOIN + nation
 	title = place.name if place != null else ""
-	ops_row.location_id = loc_id
-	tele_row.location_id = loc_id
+	var sold: Array[StringName] = LegalManager.kinds_at(loc_id)
+	if gate_row == null and sold.has(LegalManager.PERMIT_GATE):
+		gate_row = _permit_row(LegalManager.PERMIT_GATE)
+		rows.add_child(gate_row)
+		rows.move_child(gate_row, tele_row.get_index() + 1)
+	for row: PermitRow in [ops_row, tele_row, gate_row]:
+		if row == null:
+			continue
+		row.location_id = loc_id
+		row.visible = sold.has(row.kind)
 	_fill_violations()
 
 
@@ -146,7 +158,7 @@ static func _open_text(n: int) -> String:
 func _confirm_message(kind: StringName) -> String:
 	var place: LegalLocationData = LegalManager.location(loc_id)
 	var where: String = place.name if place != null else "this location"
-	var permit: String = LegalStyle.permit_name(kind)
+	var permit: String = LegalStyle.permit_name(kind, loc_id)
 	var cost: int = LegalManager.permit_cost(loc_id, kind)
 	return "Request the %s for %s for %s notes?" % [permit, where,
 		TransactionData.grouped(cost)]

@@ -11,6 +11,7 @@ const NOTES_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/NotesLabel.tsc
 const OPS_DESC: String = "Grants the right to conduct business in this location."
 const TELE_DESC: String = ("Grants the right to use a teleportation circle to venture to/from "
 	+ "this location.")
+const GATE_DESC: String = "Opens the wall gate to Cyfrolaef."
 const INACTIVE_NOTE: String = "Permit kept on file. Usable again once the upgrade is restored."
 const SCOPE_TEXT: Array[String] = ["most nations", "all nations", "other Domains"]
 const UPGRADE_TIERS: int = 3
@@ -154,15 +155,14 @@ func _build() -> void:
 func _refresh() -> void:
 	if title_label == null:
 		return
-	var tele: bool = is_tele()
-	title_label.text = LegalStyle.permit_name(kind)
-	desc_label.text = TELE_DESC if tele else OPS_DESC
+	title_label.text = LegalStyle.permit_name(kind, location_id)
+	desc_label.text = desc_text(location_id, kind)
 	var place: LegalLocationData = LegalManager.location(location_id)
 	if place == null or kind == &"":
 		_show_only(false, false, false)
 		return
 	var state: int = LegalManager.permit_state(location_id, kind)
-	var home: bool = location_id == LegalManager.home_location and not tele
+	var home: bool = location_id == LegalManager.home_location and kind == LegalManager.operating_kind(location_id)
 	var short: bool = permit_short(location_id, kind, place.scope)
 	if state != LegalManager.STATE_NONE:
 		_show_only(true, false, false)
@@ -210,22 +210,31 @@ func _owned_text(state: int, home: bool) -> String:
 	return "Owned%sInactive" % LegalManager.LABEL_JOIN
 
 
+static func desc_text(_loc_id: int, permit: StringName) -> String:
+	if permit == LegalManager.PERMIT_TELE:
+		return TELE_DESC
+	if permit == LegalManager.PERMIT_GATE:
+		return GATE_DESC
+	return OPS_DESC
+
+
 static func scope_text(scope: int) -> String:
 	var i: int = clampi(scope - 1, 0, SCOPE_TEXT.size() - 1)
 	return SCOPE_TEXT[i]
 
 
-#A permit falls short where its tier is under the location's scope; home Operations never does.
+#A permit falls short where its tier is under the tier it needs at that scope; home Operations never does.
 static func permit_short(loc_id: int, permit: StringName, scope: int) -> bool:
-	var home: bool = loc_id == LegalManager.home_location and permit == LegalManager.PERMIT_OPS
-	return not home and LegalManager.permit_tier(permit) < scope
+	var home: bool = loc_id == LegalManager.home_location and permit == LegalManager.operating_kind(loc_id)
+	return not home and LegalManager.permit_tier(permit) < LegalManager.required_tier(permit, scope)
 
 
 #The lock fields a short permit shows wherever it is drawn.
 static func fill_lock(target: FeatureLock, permit: StringName, scope: int) -> void:
 	var upgrade_id: String = LegalStyle.permit_upgrade(permit)
-	target.feature = "%ss in %s" % [LegalStyle.permit_name(permit), scope_text(scope)]
+	var tier: int = LegalManager.required_tier(permit, scope)
+	target.feature = "%ss in %s" % [LegalStyle.permit_name(permit), scope_text(tier)]
 	target.upgrade = UpgradeDefs.name_of(upgrade_id)
 	target.upgrade_id = upgrade_id
 	target.entitlement = TELE_KEY if permit == LegalManager.PERMIT_TELE else OPS_KEY
-	target.tier = scope
+	target.tier = tier

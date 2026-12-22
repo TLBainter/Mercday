@@ -33,7 +33,7 @@ func run(ctx: MapBakeContext) -> bool:
 	var dir: String = BakeChunkMerge.layer_dir(ctx, MapConst.ROUTE_LAYER)
 	var idx: MapChunkIndex = BakeChunkMerge.new_index(MapConst.ROUTE_LAYER)
 	var st: PackedInt32Array = PackedInt32Array([0, 0, 0])
-	for c: Vector2i in BakeChunkMerge._chunks(work):
+	for c: Vector2i in BakeChunkMerge.chunks_of(work):
 		var mesh: ArrayMesh = BakeChunkMerge.merge(work, c, kits, nation, true, MapConst.STRUCT_CHUNK_VERTS)
 		if mesh == null: return ctx.fail("BakeRouteMerge: chunk %02d_%02d did not merge" % [c.x, c.y])
 		if not BakeChunkMerge.save_mesh(ctx, idx, dir, c, mesh, st): return false

@@ -1,6 +1,6 @@
 class_name MoneyMenu extends HBoxContainer
 
-#Bank notes and month-end expenses; follows GameState.money_changed and roster_changed.
+#Bank notes and month-end expenses; follows GameState.money_changed, roster_changed and views_refreshed.
 #set_tint is the MoneyFly hook: the counter tints while a fly runs and clears when it ends.
 #IDLE_COLOR is the BigNumber theme colour, so clearing the tint leaves the palette cream.
 #A fly ticks each sprite's value as that sprite lands (leaves, for a spend); a cued fly sounds each step.
@@ -29,9 +29,15 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	GameState.money_changed.connect(_on_money_changed)
 	GameState.roster_changed.connect(_on_roster_changed)
+	GameState.views_refreshed.connect(_refresh)
 	GameState.money_fly_cued.connect(_on_fly_cued)
 	set_process(false)
 	_refresh()
+
+
+#The month-end expenses note: a minus sign only in front of an amount owed.
+static func expenses_line(amount: int) -> String:
+	return "- %d expenses" % amount if amount > 0 else "0 expenses"
 
 
 #Steps from from_value to to_value, the last exactly to_value; no steps gives [to_value].
@@ -136,7 +142,7 @@ func _on_roster_changed() -> void:
 
 func _refresh() -> void:
 	amount_label.text = "%d" % shown()
-	expenses_label.text = "- %d expenses" % GameState.month_expenses()
+	expenses_label.text = expenses_line(GameState.month_expenses())
 	if _tint == IDLE_COLOR:
 		_show_sign()
 

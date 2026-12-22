@@ -27,7 +27,7 @@ static func _d100() -> int:
 	return Dice.d100(forced_rolls)
 
 
-static func is_humanoid(merc: MercenaryData) -> bool:
+static func is_humanoid(merc: Battler) -> bool:
 	if merc == null:
 		return false
 	for entry: String in merc.creature_types:
@@ -37,7 +37,7 @@ static func is_humanoid(merc: MercenaryData) -> bool:
 
 
 #The number the flee d100 is rolled against: sheet plus the battle swing plus the ally spread.
-static func flee_chance(merc: MercenaryData, state: BattleState) -> float:
+static func flee_chance(merc: Battler, state: BattleState) -> float:
 	if merc == null:
 		return 0.0
 	return clampf(float(merc.stats.get("flee", 0.0)) + FleeSystem.swing(merc, state)
@@ -45,7 +45,7 @@ static func flee_chance(merc: MercenaryData, state: BattleState) -> float:
 
 
 #Zero for a merc the flee gate would never let roll, so it drags the team average down.
-static func gate_aware_chance(merc: MercenaryData, state: BattleState) -> float:
+static func gate_aware_chance(merc: Battler, state: BattleState) -> float:
 	if merc == null:
 		return 0.0
 	var sheet := float(merc.stats.get("flee", 0.0))
@@ -62,7 +62,7 @@ static func team_flee_average(state: BattleState, team_index: int) -> float:
 	var team: Array = state.teams[team_index]
 	var total := 0.0
 	var count := 0
-	for merc: MercenaryData in team:
+	for merc: Battler in team:
 		if not BattleState._is_alive(merc) or state.escaped.has(merc) or not is_humanoid(merc):
 			continue
 		if StateEffects.is_immune(merc, ConstStates.TERRIFIED):
@@ -74,14 +74,14 @@ static func team_flee_average(state: BattleState, team_index: int) -> float:
 	return total / float(count)
 
 
-static func team_ready(merc: MercenaryData, state: BattleState) -> bool:
+static func team_ready(merc: Battler, state: BattleState) -> bool:
 	if state == null or merc == null or not state._merc_team_index.has(merc):
 		return false
 	return team_flee_average(state, int(state._merc_team_index[merc])) > _CONFIG.kidnap_flee_average
 
 
 #1.0 on the border, 0.0 half the longer map side away from every edge.
-static func edge_closeness(merc: MercenaryData, state: BattleState) -> float:
+static func edge_closeness(merc: Battler, state: BattleState) -> float:
 	if state == null or state.battlefield == null:
 		return 1.0
 	var field := state.battlefield
@@ -92,7 +92,7 @@ static func edge_closeness(merc: MercenaryData, state: BattleState) -> float:
 
 
 #Chance a Grapple lands: the attacker check times the target failing the Grappled Resist.
-static func grapple_estimate(attacker: MercenaryData, target: MercenaryData, state: BattleState) -> float:
+static func grapple_estimate(attacker: Battler, target: Battler, state: BattleState) -> float:
 	if attacker == null or target == null:
 		return 0.0
 	if ConstStates.has_state(target, ConstStates.GRAPPLED):
@@ -112,15 +112,15 @@ static func grapple_estimate(attacker: MercenaryData, target: MercenaryData, sta
 
 
 #The merc this enemy would grab: the one it already holds, else the best estimate within reach.
-static func best_target(attacker: MercenaryData, state: BattleState) -> Dictionary:
+static func best_target(attacker: Battler, state: BattleState) -> Dictionary:
 	if attacker == null or state == null:
 		return {"merc": null, "chance": 0.0, "grappling": false}
 	var held := held_by(attacker, state)
 	if held != null:
 		return {"merc": held, "chance": 1.0, "grappling": true}
-	var best: MercenaryData = null
+	var best: Battler = null
 	var best_chance := 0.0
-	for foe: MercenaryData in state.get_enemies(attacker):
+	for foe: Battler in state.get_enemies(attacker):
 		if state.distance_to(attacker, foe) > _CONFIG.kidnap_reach_paces:
 			continue
 		var chance := grapple_estimate(attacker, foe, state)
@@ -132,10 +132,10 @@ static func best_target(attacker: MercenaryData, state: BattleState) -> Dictiona
 
 
 #Why a ready team drew no roll: the best in-reach estimate and the nearest foe.
-static func scan_line(attacker: MercenaryData, state: BattleState) -> String:
+static func scan_line(attacker: Battler, state: BattleState) -> String:
 	var best := 0.0
 	var nearest := -1
-	for foe: MercenaryData in state.get_enemies(attacker):
+	for foe: Battler in state.get_enemies(attacker):
 		var d := state.distance_to(attacker, foe)
 		if nearest < 0 or d < nearest:
 			nearest = d
@@ -146,7 +146,7 @@ static func scan_line(attacker: MercenaryData, state: BattleState) -> String:
 			attacker.merc_name, average, best * 100.0, nearest]
 
 
-static func kidnap_bonus(attacker: MercenaryData, target: MercenaryData, state: BattleState,
+static func kidnap_bonus(attacker: Battler, target: Battler, state: BattleState,
 		grappling: bool) -> float:
 	var likelihood: float = 1.0 if grappling else grapple_estimate(attacker, target, state)
 	var ceiling: float = _CONFIG.kidnap_bonus_max
@@ -158,7 +158,7 @@ static func kidnap_chance(flee: float, bonus: float) -> float:
 
 
 #True when this turn belongs to the kidnapper: the captor carrying its captive or the pending grabber.
-static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func start_of_turn(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	if not enabled or merc == null or state == null or not BattleState._is_alive(merc):
 		return false
 	if RescueSystem.is_active(state):
@@ -174,7 +174,7 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 	if not team_ready(merc, state):
 		return false
 	var pick := best_target(merc, state)
-	var target := pick.get("merc") as MercenaryData
+	var target := pick.get("merc") as Battler
 	if target == null:
 		EncounterLogger.log_verbose(scan_line(merc, state))
 		return false
@@ -199,7 +199,7 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 	return true
 
 
-static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[String], enhancements: int) -> void:
+static func run_turn(merc: Battler, state: BattleState, lines: Array[String], enhancements: int) -> void:
 	if merc == null or state == null:
 		return
 	if holds(merc, state):
@@ -209,7 +209,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 				_CONFIG.kidnap_escape_paces])
 		FleeMover.run_turn(merc, state, lines, enhancements)
 		return
-	var target: MercenaryData = state.kidnap_pending_target
+	var target: Battler = state.kidnap_pending_target
 	if target == null or not BattleState._is_alive(target) \
 			or state.distance_to(merc, target) > _CONFIG.kidnap_reach_paces:
 		give_up(merc, state, lines, "out of reach")
@@ -238,10 +238,10 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 
 
 #Ends the attempt and every later kidnap roll of this encounter.
-static func give_up(captor: MercenaryData, state: BattleState, lines: Array[String], why: String) -> void:
+static func give_up(captor: Battler, state: BattleState, lines: Array[String], why: String) -> void:
 	if captor == null or state == null:
 		return
-	var target: MercenaryData = state.kidnap_pending_target
+	var target: Battler = state.kidnap_pending_target
 	var who: String = target.merc_name if target != null else "its target"
 	state.kidnap_closed = true
 	state.kidnap_pending = null
@@ -249,7 +249,7 @@ static func give_up(captor: MercenaryData, state: BattleState, lines: Array[Stri
 	lines.append("  KIDNAP GRAPPLE: %s gives up on %s (%s)" % [captor.merc_name, who, why])
 
 
-static func register(captor: MercenaryData, target: MercenaryData, state: BattleState) -> void:
+static func register(captor: Battler, target: Battler, state: BattleState) -> void:
 	if captor == null or target == null or state == null:
 		return
 	state.kidnap_captor[captor] = target
@@ -257,7 +257,7 @@ static func register(captor: MercenaryData, target: MercenaryData, state: Battle
 	kidnaps_total += 1
 
 
-static func unregister(captor: MercenaryData, state: BattleState) -> void:
+static func unregister(captor: Battler, state: BattleState) -> void:
 	if captor == null:
 		return
 	if state != null:
@@ -265,17 +265,17 @@ static func unregister(captor: MercenaryData, state: BattleState) -> void:
 	captor.active_states.erase(DRAG_KEY)
 
 
-static func captive_of(captor: MercenaryData, state: BattleState) -> MercenaryData:
+static func captive_of(captor: Battler, state: BattleState) -> Battler:
 	if captor == null or state == null:
 		return null
-	return state.kidnap_captor.get(captor) as MercenaryData
+	return state.kidnap_captor.get(captor) as Battler
 
 
 #A merc this enemy already holds in Grappled, whatever put it there; nothing is registered here.
-static func held_by(captor: MercenaryData, state: BattleState) -> MercenaryData:
+static func held_by(captor: Battler, state: BattleState) -> Battler:
 	if captor == null or state == null:
 		return null
-	for foe: MercenaryData in state.get_enemies(captor):
+	for foe: Battler in state.get_enemies(captor):
 		if ConstStates.has_state(foe, ConstStates.GRAPPLED) \
 				and ConstStates.get_source(foe, ConstStates.GRAPPLED) == captor:
 			return foe
@@ -283,7 +283,7 @@ static func held_by(captor: MercenaryData, state: BattleState) -> MercenaryData:
 
 
 #True while the registered pair still stands; a broken grapple unregisters it here.
-static func holds(captor: MercenaryData, state: BattleState) -> bool:
+static func holds(captor: Battler, state: BattleState) -> bool:
 	var captive := captive_of(captor, state)
 	if captive == null:
 		return false
@@ -295,14 +295,14 @@ static func holds(captor: MercenaryData, state: BattleState) -> bool:
 	return true
 
 
-static func drag_size(captor: MercenaryData) -> int:
+static func drag_size(captor: Battler) -> int:
 	if captor == null:
 		return 0
 	return int(captor.active_states.get(DRAG_KEY, 0))
 
 
 #Pulls the captive into the cell the captor just left; a taken cell leaves it where it stands.
-static func drag(captor: MercenaryData, state: BattleState, from_cell: Vector3i) -> void:
+static func drag(captor: Battler, state: BattleState, from_cell: Vector3i) -> void:
 	if not holds(captor, state):
 		return
 	if from_cell == state.pos3(captor):
@@ -320,7 +320,7 @@ static func drag(captor: MercenaryData, state: BattleState, from_cell: Vector3i)
 
 
 #Breaks off the whole crew with no gate, no roll and no Terrified, so immune enemies run too.
-static func force_team_flee(state: BattleState, captor: MercenaryData, lines: Array[String]) -> void:
+static func force_team_flee(state: BattleState, captor: Battler, lines: Array[String]) -> void:
 	if state == null or captor == null:
 		return
 	var index: int = int(state._merc_team_index.get(captor, -1))
@@ -328,7 +328,7 @@ static func force_team_flee(state: BattleState, captor: MercenaryData, lines: Ar
 		return
 	var team: Array = state.teams[index]
 	var allies := 0
-	for other: MercenaryData in team:
+	for other: Battler in team:
 		if not BattleState._is_alive(other):
 			continue
 		other.flee_intent = true
@@ -341,7 +341,7 @@ static func force_team_flee(state: BattleState, captor: MercenaryData, lines: Ar
 
 
 #The captor has just banked its way off the map; the captive goes with it.
-static func on_escape(captor: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func on_escape(captor: Battler, state: BattleState, lines: Array[String]) -> void:
 	if captor == null or state == null:
 		return
 	if not holds(captor, state):
@@ -360,8 +360,8 @@ static func settle(run: ContractRun, state: BattleState, roster: Array[Mercenary
 	for merc: MercenaryData in roster:
 		if not state.kidnapped.has(merc):
 			continue
-		var crew: Array[MercenaryData] = []
-		for foe: MercenaryData in state.get_enemies(merc):
+		var crew: Array[Battler] = []
+		for foe: Battler in state.get_enemies(merc):
 			if foe != null and not foe.is_dead and foe.current_hp > 0:
 				crew.append(foe)
 		out.append_array(take_captive(run, merc, str(state.kidnap_taken.get(merc, "")), crew,
@@ -379,7 +379,8 @@ static func take_captive(run: ContractRun, merc: MercenaryData, captor_name: Str
 	out.append("KIDNAP MARK: %s (%s)" % [merc.merc_name, captor_name])
 	out.append_array(LifepathProgression.refresh_pool(merc, run))
 	var contract_type: String = run.contract.contract_type if run.contract != null else ""
-	var place: String = run.location.location_name if run.location != null else ""
+	var here: LocationData = run.here()
+	var place: String = here.location_name if here != null else ""
 	MercPool.add_captive(merc, contract_type, place, CampaignClock.stamp(), crew, crew_source)
 	out.append_array(run.depart(merc, run.kidnapped))
 	out.append("KIDNAPPED: %s taken by %s" % [merc.merc_name, captor_name])

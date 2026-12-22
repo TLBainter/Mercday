@@ -1,7 +1,7 @@
 class_name BattleStateUpdater
 
 
-static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func update_auto_states(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if state.battlefield == null:
 		return lines
@@ -9,7 +9,7 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 	var is_threatened := false
 	var merc_weapon := merc.equipped_weapon
 	if merc_weapon != null and (merc_weapon.is_ranged or merc_weapon.is_throwable):
-		for enemy: MercenaryData in state.get_enemies(merc):
+		for enemy: Battler in state.get_enemies(merc):
 			if state.get_floor(enemy) != state.get_floor(merc):
 				continue
 			if state.distance_to(merc, enemy) <= 2:
@@ -23,7 +23,7 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 	var has_south := false
 	var has_west := false
 	var has_east := false
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if state.get_floor(enemy) != state.get_floor(merc):
 			continue
 		var flanker_size := int(enemy.stats.get("size", 1))
@@ -47,9 +47,9 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 		is_flanked = _saber_flanked(merc, state)
 	_set_auto_state(merc, ConstStates.FLANKED, is_flanked, "flanked", state, lines)
 
-	var aura_source: MercenaryData = null
+	var aura_source: Battler = null
 	var aura_token := StateTokens.normalize_token(ConstStates.EMBOLDENED)
-	for ally: MercenaryData in state.get_allies(merc):
+	for ally: Battler in state.get_allies(merc):
 		if ally.auras.is_empty() or ConstStates.has_state(ally, ConstStates.DYING) \
 				or ConstStates.has_state(ally, ConstStates.UNCONSCIOUS):
 			continue
@@ -72,8 +72,8 @@ static func update_auto_states(merc: MercenaryData, state: BattleState) -> Array
 
 
 #Saber Flank: an unflanked saber holder flanks every enemy standing within 1 pace of it.
-static func _saber_flanked(merc: MercenaryData, state: BattleState) -> bool:
-	for enemy: MercenaryData in state.get_enemies(merc):
+static func _saber_flanked(merc: Battler, state: BattleState) -> bool:
+	for enemy: Battler in state.get_enemies(merc):
 		if ConstStates.has_state(enemy, ConstStates.FLANKED):
 			continue
 		if state.get_floor(enemy) != state.get_floor(merc) or state.distance_to(merc, enemy) > 1:
@@ -85,7 +85,7 @@ static func _saber_flanked(merc: MercenaryData, state: BattleState) -> bool:
 
 
 #Applies or removes an automatic state on the rising or falling edge, logging label on the rise.
-static func _set_auto_state(merc: MercenaryData, state_name: String, wanted: bool, label: String,
+static func _set_auto_state(merc: Battler, state_name: String, wanted: bool, label: String,
 		state: BattleState, lines: Array[String]) -> void:
 	var want := wanted and not StateEffects.is_immune(merc, state_name)
 	var had := ConstStates.has_state(merc, state_name)
@@ -97,7 +97,7 @@ static func _set_auto_state(merc: MercenaryData, state_name: String, wanted: boo
 
 
 #True when merc still senses the aura source: hearing needs range only, sight needs LOS.
-static func _aura_reaches(merc: MercenaryData, source: MercenaryData, gate: String,
+static func _aura_reaches(merc: Battler, source: Battler, gate: String,
 		state: BattleState) -> bool:
 	if gate != "sight" and not ConstStates.has_state(merc, ConstStates.DEAFENED):
 		return true
@@ -106,7 +106,7 @@ static func _aura_reaches(merc: MercenaryData, source: MercenaryData, gate: Stri
 	return bool(LineOfSight.check(state, merc, source)["visible"])
 
 
-static func apply_dot_effects(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func apply_dot_effects(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	for dot: Dictionary in StateEffects.dot_effects(merc):
 		var amount: int = int(dot["amount"])
@@ -115,21 +115,26 @@ static func apply_dot_effects(merc: MercenaryData, state: BattleState) -> Array[
 		var dot_state: String = str(dot["state"])
 		var dot_type: String = str(dot["type"])
 		var hp_before := merc.current_hp
-		var taken := ExcessPool.take_hp(merc, amount)
+		var applied: int = DefenseSystem.capped_damage(merc, amount)
+		var taken := ExcessPool.take_hp(merc, applied)
 		var dealt: int = int(taken["total"])
-		LifepathTally.record_damage_taken(merc, dealt, dot_type)
-		var src: MercenaryData = ConstStates.get_source(merc, dot_state)
+		if merc.campaign_uid() > 0:
+			LifepathTally.record_damage_taken(merc as MercenaryData, dealt, dot_type)
+		var src: Battler = ConstStates.get_source(merc, dot_state)
 		if src != null and state != null:
 			state.record_damage_dealt(src, merc, dealt)
 		var text := ""
+		var shown: String = str(applied) + (" (capped)" if applied < amount else "")
 		if dot_type == "Fire":
-			text = "  %s is burning! Takes %d Fire damage." % [BattleState.colored_name(merc, state), amount]
+			text = "  %s is burning! Takes %s Fire damage." % [BattleState.colored_name(merc, state), shown]
 		else:
-			text = "  %s takes %d %s damage from %s." % [BattleState.colored_name(merc, state), amount, dot_type, dot_state]
+			text = "  %s takes %s %s damage from %s." % [BattleState.colored_name(merc, state), shown, dot_type, dot_state]
 		var ex_note := " (%d ExHP)" % int(taken["from_excess"]) if int(taken["from_excess"]) > 0 else ""
 		lines.append("%s (HP [color=red]%d->%d[/color])%s" % [
 			text, maxi(0, hp_before), maxi(0, merc.current_hp), ex_note])
 		check_hp_death(merc, state, lines)
+		if dealt >= 1:
+			lines.append_array(MonsterHunt.on_damaged(merc, src, state))
 		if merc.off_field:
 			break
 
@@ -137,7 +142,7 @@ static func apply_dot_effects(merc: MercenaryData, state: BattleState) -> Array[
 
 
 #Dying, death or removal from the field for a merc a start-of-turn effect brought to 0 HP.
-static func check_hp_death(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func check_hp_death(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	if state != null and state.no_death_removal and ExcessPool.hp_total(merc) <= 1:
 		remove_without_death(merc, state, lines)
 		return
@@ -145,12 +150,15 @@ static func check_hp_death(merc: MercenaryData, state: BattleState, lines: Array
 		return
 	if ConstStates.has_state(merc, ConstStates.DYING):
 		mark_dead(merc, "  %s is dead!" % BattleState.colored_name(merc, state), lines)
+		if state != null:
+			SwallowSystem.on_holder_death(merc, state, lines)
+			TraitRuntime.on_self_death(merc, state, lines)
 	else:
 		mark_dying(merc, BattleState.colored_name(merc, state), lines)
 
 
 #Pulls a merc the no-death rule keeps alive off the field, clearing Dying and its recorded source.
-static func remove_without_death(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func remove_without_death(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	merc.current_hp = 1
 	if ConstStates.has_state(merc, ConstStates.DYING):
 		StateCascade.remove_state(merc, ConstStates.DYING)
@@ -158,23 +166,25 @@ static func remove_without_death(merc: MercenaryData, state: BattleState, lines:
 	state.remove_from_field(merc, "out", lines)
 
 
-#Full death tail: dead flags and death line, the verbose note, on-kill perks when asked, then the death hooks.
-static func kill(merc: MercenaryData, killer: MercenaryData, state: BattleState, lines: Array[String],
+#Full death tail: dead flags and death line, the verbose note, on-kill perks when asked, swallowed creatures freed,
+#then the death hooks.
+static func kill(merc: Battler, killer: Battler, state: BattleState, lines: Array[String],
 		death_line: String, verbose: String, kill_perks: bool = true) -> void:
 	mark_dead(merc, death_line, lines)
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose(verbose)
 	state.dying_source.erase(merc)
-	if killer != null and state.are_opponents(killer, merc):
-		LifepathTally.record_kill(killer)
+	if killer != null and killer.campaign_uid() > 0 and state.are_opponents(killer, merc):
+		LifepathTally.record_kill(killer as MercenaryData)
 	if kill_perks:
 		lines.append_array(CombatApplicator.handle_on_kill_perks(killer, merc, state))
+	SwallowSystem.on_holder_death(merc, state, lines)
 	TraitRuntime.on_death(merc, killer, state, lines)
 	StateInfliction.release_held_by(merc, state, lines)
 
 
 #Sets a merc dead at 0 HP with Dying cleared and logs death_line.
-static func mark_dead(merc: MercenaryData, death_line: String, lines: Array[String]) -> void:
+static func mark_dead(merc: Battler, death_line: String, lines: Array[String]) -> void:
 	merc.current_hp = 0
 	merc.is_dead = true
 	StateCascade.remove_state(merc, ConstStates.DYING)
@@ -182,7 +192,7 @@ static func mark_dead(merc: MercenaryData, death_line: String, lines: Array[Stri
 
 
 #Puts a merc at 0 HP into Dying and logs the line; the caller records the dying source.
-static func mark_dying(merc: MercenaryData, name_text: String, lines: Array[String]) -> void:
+static func mark_dying(merc: Battler, name_text: String, lines: Array[String]) -> void:
 	merc.current_hp = 0
 	StateCascade.apply_state(merc, ConstStates.DYING, null, "", "engine:dying")
 	lines.append("  %s is dying!" % name_text)

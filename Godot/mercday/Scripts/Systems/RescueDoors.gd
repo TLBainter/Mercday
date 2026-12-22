@@ -8,13 +8,13 @@ const GEAR_CHEST := "gear_chest"
 
 
 #The rescue's reason for this locked door; BLOCKED_GATE means nobody wants the gate open now.
-static func reason(merc: MercenaryData, obs: Dictionary, state: BattleState) -> String:
+static func reason(merc: Battler, obs: Dictionary, state: BattleState) -> String:
 	if merc == null or obs.is_empty() or not RescueSystem.is_active(state):
 		return ""
 	if RescueSystem.is_gate(state, obs):
 		return CAPTIVE_CELL if RescueTactics.gate_wanted(state) else BLOCKED_GATE
 	var rescue: Dictionary = state.rescue
-	if merc != (rescue["captive"] as MercenaryData):
+	if merc != (rescue["captive"] as Battler):
 		return ""
 	if not bool(rescue["freed"]) or RescueSystem.needs(state) <= 0:
 		return ""

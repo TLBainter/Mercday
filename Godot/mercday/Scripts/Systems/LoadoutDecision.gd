@@ -19,7 +19,7 @@ static func burden(over: int) -> float:
 	return AT_LIMIT_BURDEN + float(over) * PER_POINT_BURDEN
 
 
-static func _carries_ammo_for(merc: MercenaryData, w: WeaponData) -> bool:
+static func _carries_ammo_for(merc: Battler, w: WeaponData) -> bool:
 	if merc == null or w == null:
 		return false
 	if merc.ammo_loaded > 0 and merc.ammo_loaded_type != "":
@@ -29,7 +29,7 @@ static func _carries_ammo_for(merc: MercenaryData, w: WeaponData) -> bool:
 	return WeaponEvaluator.has_compatible_ammo(merc, w)
 
 
-static func weapon_value(merc: MercenaryData, w: WeaponData) -> float:
+static func weapon_value(merc: Battler, w: WeaponData) -> float:
 	if w == null or w.is_virtual:
 		return 0.0
 	var value: float = WeaponEvaluator.parse_formula_for_avg(w.damage_formula_1)
@@ -43,13 +43,13 @@ static func weapon_value(merc: MercenaryData, w: WeaponData) -> float:
 	return value
 
 
-static func _weapon_candidate(merc: MercenaryData, w: WeaponData, slot: String) -> Dictionary:
+static func _weapon_candidate(merc: Battler, w: WeaponData, slot: String) -> Dictionary:
 	return {"kind": "weapon", "name": w.item_name, "weight": w.weight,
 			"value": weapon_value(merc, w), "weapon": w, "ammo": "", "slot": slot}
 
 
 #Everything the decision may put down: weapons in any slot and reserve ammo bundles, never armor.
-static func candidates(merc: MercenaryData) -> Array[Dictionary]:
+static func candidates(merc: Battler) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if merc == null:
 		return out
@@ -81,7 +81,7 @@ static func candidates(merc: MercenaryData) -> Array[Dictionary]:
 	return kept
 
 
-static func _weapon_count(merc: MercenaryData) -> int:
+static func _weapon_count(merc: Battler) -> int:
 	var count: int = 0
 	if merc.equipped_weapon != null and not merc.equipped_weapon.is_virtual:
 		count += 1
@@ -120,7 +120,7 @@ static func _best_candidate(pool: Array[Dictionary], over: int) -> Dictionary:
 
 
 #Next item to put down at this over-weight amount; a lone weapon is kept, so then only ammo goes.
-static func next_drop(merc: MercenaryData, over: int) -> Dictionary:
+static func next_drop(merc: Battler, over: int) -> Dictionary:
 	var pool: Array[Dictionary] = candidates(merc)
 	if _weapon_count(merc) <= 1:
 		pool = _ammo_only(pool)
@@ -128,7 +128,7 @@ static func next_drop(merc: MercenaryData, over: int) -> Dictionary:
 
 
 #The burden points taking w would add to the merc's current load.
-static func pickup_burden(merc: MercenaryData, w: WeaponData) -> float:
+static func pickup_burden(merc: Battler, w: WeaponData) -> float:
 	if merc == null or w == null:
 		return 0.0
 	var over: int = Encumbrance.over_by(merc)
@@ -136,7 +136,7 @@ static func pickup_burden(merc: MercenaryData, w: WeaponData) -> float:
 
 
 #The packed item worth putting down to make room for w; never the equipped or offhand weapon.
-static func shed_for(merc: MercenaryData, w: WeaponData) -> Dictionary:
+static func shed_for(merc: Battler, w: WeaponData) -> Dictionary:
 	if merc == null or w == null:
 		return {}
 	var over_after: int = Encumbrance.over_by(merc) + Encumbrance.weapon_weight(w)
@@ -159,7 +159,7 @@ static func loadout_rules_line() -> String:
 
 
 #One put-down reported as a line: the item, what it weighed and the load left after it.
-static func drop_line(merc: MercenaryData, pick: Dictionary) -> String:
+static func drop_line(merc: Battler, pick: Dictionary) -> String:
 	return "LOADOUT DROP: %s drops %s (wt %d, value %.1f, relief %.1f) -> %d/%d" % [
 		merc.merc_name, str(pick["name"]), int(pick["weight"]), float(pick["value"]),
 		float(pick.get("relief", 0.0)), Encumbrance.carried_weight(merc), Encumbrance.weight_limit(merc)]

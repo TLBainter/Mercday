@@ -2,7 +2,10 @@ class_name TreeProgress
 extends RefCounted
 
 #Owned tiers, progress and fees of the Customize tree: what each category box and requirement gate
-#counts. None of it depends on where the tree draws anything.
+#counts, what the next tier costs and what the monthly income leaves. None of it depends on where the tree draws.
+
+const WARN_MARGIN: float = 0.15
+const BUDGET_YELLOW: Color = GuiColors.AMBER
 
 
 #True when the upgrade counts towards this category box, following the metrics alias.
@@ -89,3 +92,40 @@ static func need_fraction(have: int, need: int) -> float:
 	if need <= 0:
 		return 1.0
 	return float(mini(have, need)) / float(need)
+
+
+#What raising one tier costs right now: nothing when this cycle already paid for it.
+static func charge_today(id: String) -> int:
+	var tier: int = SubscriptionManager.tier_of(id)
+	if tier >= SubscriptionManager.max_tier(id):
+		return 0
+	return SubscriptionManager.upgrade_charge_today(id, tier + 1)
+
+
+static func next_fee(id: String) -> int:
+	var tier: int = SubscriptionManager.tier_of(id)
+	if tier >= SubscriptionManager.max_tier(id):
+		return 0
+	return SubscriptionManager.tier_price(id, tier + 1)
+
+
+#The next bill day on the game calendar: the first three letters of its month, then the day.
+static func bill_date_text() -> String:
+	var ahead: int = SubscriptionManager.days_to_bill() * TrynnCalendar.MINUTES_PER_DAY
+	var date: Dictionary = TrynnCalendar.date_of(CampaignClock.now() + ahead)
+	return String(date.get("month_name", "")).substr(0, 3) + " " + TrynnCalendar.ordinal(SubscriptionManager.BILL_DAY)
+
+
+#What is left of the monthly income once every bill the guild holds now is paid.
+static func income_value() -> int:
+	return SubscriptionManager.budget_available() - SubscriptionManager.service_fee() \
+		- SubscriptionManager.upgrade_fee()
+
+
+static func income_color() -> Color:
+	var left: int = income_value()
+	if left < 0:
+		return GuiColors.RED
+	if float(left) < float(SubscriptionManager.budget_available()) * WARN_MARGIN:
+		return BUDGET_YELLOW
+	return GuiColors.GREEN

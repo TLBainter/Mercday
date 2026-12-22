@@ -14,7 +14,7 @@ static func push(state: BattleState, pos: Vector2i, floor_num: int, weapon: Weap
 	})
 
 
-static func drop_weapon(state: BattleState, merc: MercenaryData) -> void:
+static func drop_weapon(state: BattleState, merc: Battler) -> void:
 	var weapon := merc.equipped_weapon
 	if weapon == null:
 		return
@@ -26,7 +26,7 @@ static func drop_weapon(state: BattleState, merc: MercenaryData) -> void:
 
 
 #Returns how many weapons the merc picked back up.
-static func retrieve_dropped_weapons_for(state: BattleState, merc: MercenaryData) -> int:
+static func retrieve_dropped_weapons_for(state: BattleState, merc: Battler) -> int:
 	if state.dropped_weapons.is_empty():
 		return 0
 	var merc_pos := state.get_position(merc)
@@ -49,7 +49,7 @@ static func retrieve_dropped_weapons_for(state: BattleState, merc: MercenaryData
 
 
 #Puts a packed weapon on the ground at the merc's cell; false when it is not in the inventory.
-static func drop_packed_weapon(state: BattleState, merc: MercenaryData, weapon: WeaponData) -> bool:
+static func drop_packed_weapon(state: BattleState, merc: Battler, weapon: WeaponData) -> bool:
 	if merc == null or weapon == null:
 		return false
 	var found := false
@@ -65,7 +65,7 @@ static func drop_packed_weapon(state: BattleState, merc: MercenaryData, weapon: 
 
 
 #Sheds one bundle of reserve ammo; the rounds are gone, loose ammo is not modelled on the ground.
-static func drop_ammo_bundle(merc: MercenaryData, ammo_name: String) -> int:
+static func drop_ammo_bundle(merc: Battler, ammo_name: String) -> int:
 	if merc == null or ammo_name == "":
 		return 0
 	var reserve: int = int(merc.ammo_inventory.get(ammo_name, 0))

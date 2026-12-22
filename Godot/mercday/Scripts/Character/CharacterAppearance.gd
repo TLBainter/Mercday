@@ -82,15 +82,15 @@ static func beard_gender(body_gender: String) -> String:
 
 
 #A unit whose pool sets parts: a link draws None against fill once, then each slot picks; a group or slot picks once.
-static func _roll_set_unit(rng: RandomNumberGenerator, unit: String, gender: String, pool: ResolvedPool,
+static func _roll_set_unit(rng: RandomNumberGenerator, unit: String, want_gender: String, pool: ResolvedPool,
 		picked: Dictionary) -> void:
-	var slots: Array[String] = CharacterOdds.unit_slots(unit)
+	var unit_slot_list: Array[String] = CharacterOdds.unit_slots(unit)
 	var candidates: Dictionary = {}
 	var none_w: float = 0.0
-	for slot: String in slots:
+	for slot: String in unit_slot_list:
 		var weights: Dictionary = pool.parts.get(slot, {})
-		candidates.merge(_fitting_weights(slot, weights, gender), true)
-		if not CharacterOdds.is_link(unit) or slot == slots[0]:
+		candidates.merge(_fitting_weights(slot, weights, want_gender), true)
+		if not CharacterOdds.is_link(unit) or slot == unit_slot_list[0]:
 			none_w += maxf(float(weights.get(CharacterOdds.NONE_ID, 0.0)), 0.0)
 	if CharacterOdds.is_link(unit):
 		var fill_w: float = 0.0
@@ -100,12 +100,12 @@ static func _roll_set_unit(rng: RandomNumberGenerator, unit: String, gender: Str
 			"fill": fill_w if fill_w > 0.0 else 1.0})
 		if draw == CharacterOdds.NONE_ID:
 			return
-		for slot: String in slots:
+		for slot: String in unit_slot_list:
 			var weights: Dictionary = pool.parts.get(slot, {})
-			var options: Array[Dictionary] = CharacterParts.parts(slot, gender)
+			var options: Array[Dictionary] = CharacterParts.parts(slot, want_gender)
 			if options.is_empty() or (weights.is_empty() and pool.strict):
 				continue
-			var part_pick: String = _pick_part(rng, slot, options, weights, gender)
+			var part_pick: String = _pick_part(rng, slot, options, weights, want_gender)
 			if not part_pick.is_empty():
 				picked[slot] = part_pick
 		return
@@ -120,70 +120,70 @@ static func _roll_set_unit(rng: RandomNumberGenerator, unit: String, gender: Str
 	if id_pick.is_empty():
 		var ids: Array = candidates.keys()
 		id_pick = String(ids[rng.randi_range(0, ids.size() - 1)])
-	id_pick = _any_member(rng, id_pick, gender)
+	id_pick = _any_member(rng, id_pick, want_gender)
 	picked[String(CharacterParts.part(id_pick).get("slot", ""))] = id_pick
 
 
 #A unit that passed its fill roll with no pool parts: uniform per slot for a link, else over the unit's options.
-static func _roll_open_unit(rng: RandomNumberGenerator, unit: String, gender: String, picked: Dictionary) -> void:
+static func _roll_open_unit(rng: RandomNumberGenerator, unit: String, want_gender: String, picked: Dictionary) -> void:
 	if CharacterOdds.is_link(unit):
 		for slot: String in CharacterOdds.unit_slots(unit):
-			var slot_options: Array[Dictionary] = CharacterParts.parts(slot, gender)
+			var slot_options: Array[Dictionary] = CharacterParts.parts(slot, want_gender)
 			if not slot_options.is_empty():
 				picked[slot] = String(slot_options[rng.randi_range(0, slot_options.size() - 1)]["id"])
 		return
-	var options: Array[Dictionary] = _unit_options(unit, gender)
+	var options: Array[Dictionary] = _unit_options(unit, want_gender)
 	var slot_weights: Dictionary = CharacterOdds.OPEN_SLOT_WEIGHTS.get(unit, {})
 	if not slot_weights.is_empty():
 		var open_slots: Dictionary = {}
 		for slot: String in CharacterOdds.unit_slots(unit):
-			if not CharacterParts.parts(slot, gender).is_empty():
+			if not CharacterParts.parts(slot, want_gender).is_empty():
 				open_slots[slot] = float(slot_weights.get(slot, 0.0))
 		if open_slots.is_empty():
 			return
-		options = CharacterParts.parts(ResolvedPool.weighted_pick(rng, open_slots), gender)
+		options = CharacterParts.parts(ResolvedPool.weighted_pick(rng, open_slots), want_gender)
 	if options.is_empty():
 		return
 	var id: String = String(options[rng.randi_range(0, options.size() - 1)]["id"])
 	picked[String(CharacterParts.part(id).get("slot", ""))] = id
 
 
-static func _unit_options(unit: String, gender: String) -> Array[Dictionary]:
+static func _unit_options(unit: String, want_gender: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for slot: String in CharacterOdds.unit_slots(unit):
-		out.append_array(CharacterParts.parts(slot, gender))
+		out.append_array(CharacterParts.parts(slot, want_gender))
 	return out
 
 
 #Pool keys (families, or raw ids read as their family) resolved to the member fitting the body: {id: weight}.
-static func _fitting_weights(slot: String, weights: Dictionary, gender: String) -> Dictionary:
+static func _fitting_weights(slot: String, weights: Dictionary, want_gender: String) -> Dictionary:
 	var out: Dictionary = {}
 	for key: Variant in weights:
 		var text: String = String(key)
 		if text == CharacterOdds.NONE_ID:
 			continue
 		var fam: String = CharacterParts.family(text) if not CharacterParts.part(text).is_empty() else text
-		var id: String = CharacterParts.family_member(slot, fam, gender)
+		var id: String = CharacterParts.family_member(slot, fam, want_gender)
 		if not id.is_empty():
 			out[id] = weights[key]
 	return out
 
 
 #A random member of the picked id's family for the body gender; draws only when the family has several.
-static func _any_member(rng: RandomNumberGenerator, id: String, gender: String) -> String:
+static func _any_member(rng: RandomNumberGenerator, id: String, want_gender: String) -> String:
 	var members: Array[String] = CharacterParts.family_members(String(CharacterParts.part(id).get("slot", "")),
-		CharacterParts.family(id), gender)
+		CharacterParts.family(id), want_gender)
 	return members[rng.randi_range(0, members.size() - 1)] if members.size() > 1 else id
 
 
 #Weighted among the pool families that have a member in options. When none fits the body the slot stays empty ("");
 #only the body falls back to a uniform draw over options.
 static func _pick_part(rng: RandomNumberGenerator, slot: String, options: Array[Dictionary], weights: Dictionary,
-		gender: String) -> String:
+		want_gender: String) -> String:
 	if not weights.is_empty():
-		var id_pick: String = ResolvedPool.weighted_pick(rng, _fitting_weights(slot, weights, gender))
+		var id_pick: String = ResolvedPool.weighted_pick(rng, _fitting_weights(slot, weights, want_gender))
 		if not id_pick.is_empty():
-			return _any_member(rng, id_pick, gender)
+			return _any_member(rng, id_pick, want_gender)
 		if slot != "body":
 			return ""
 	return String(options[rng.randi_range(0, options.size() - 1)]["id"])

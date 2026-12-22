@@ -201,7 +201,11 @@ vehicles.vh_team_bar = vRow(MV.team(spec, 0).slice(26), VRECT, 0);
 vehicles.vh_coach = vRow(MV.coach(0), VRECT, 0);
 vehicles.vh_puff = vRow(MV.puff(4, 0), VRECT, 0);
 vehicles.campfire = vRow(B.ME.kit('p_campfire', 'buern', () => 0.4).parts, ERECT, 0);
-if (Object.keys(vehicles).length !== 17) fail('vehicle rows ' + Object.keys(vehicles).length + ' != 17');
+//the airship kit exists only in PixelKitVehicles.gd, so its rows carry over from the written fixture
+const VFIX = path.join(ROOT, 'Scripts/Tests/Map/Fixtures/models_vehicles.json');
+const oldV = fs.existsSync(VFIX) ? JSON.parse(fs.readFileSync(VFIX, 'utf8')) : {};
+for (const id of ['vh_airship#0', 'vh_airship#1']) if (oldV[id]) vehicles[id] = oldV[id];
+if (Object.keys(vehicles).length !== 19) fail('vehicle rows ' + Object.keys(vehicles).length + ' != 19');
 const mj = toJson(modelsOut), sj = toJson(scatterOut);
 const write = (rel, s) => { const p = path.join(ROOT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
 const keep = rel => !FULL && fs.existsSync(path.join(ROOT, rel));

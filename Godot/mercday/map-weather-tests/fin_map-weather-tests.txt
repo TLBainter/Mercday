@@ -1,0 +1,84 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS table has every column | []
+PASS fourteen kinds load by id | [&"clear", &"overcast", &"light_rain", &"heavy_rain", &"thunderstorm", &"fog", &"dark_fog", &"windy", &"smog", &"snow", &"blizzard", &"sandstorm", &"seastorm", &"partly_cloudy"]
+PASS clear is the identity look | 
+PASS every value inside its range | []
+PASS only storms flash and only rain kinds rain | 
+PASS low has no precipitation, medium 60% of high, high and max full | [[0, 0], [5400, 2400], [9000, 4000], [9000, 4000]]
+PASS amount scales the count | 
+PASS rain grows with zoom to RAIN_ZOOM_GAIN and fits the pool | 11700 pool 12285
+PASS baked terrain/index.tres | needs a Bake Map run: no terrain/index.tres under Baked/
+PASS rain and snow pools allocated at the max counts | 
+PASS rain and snow counts follow kind and tier | [[0, 0], [6210, 0], [10350, 0], [10350, 0], [0, 0], [0, 2400], [0, 4000], [0, 4000]] want [[0, 0], [6210, 0], [10350, 0], [10350, 0], [0, 0], [0, 2400], [0, 4000], [0, 4000]]
+PASS tier and kind changes keep the same MultiMesh and size | 
+PASS precipitation amounts written | 
+PASS low: no rain, snow, cloud or fog instances and no weather token | 
+PASS low still writes the kind grade | 
+PASS visible rain holds the weather token | 
+PASS rain without flash rate schedules no strikes | 
+PASS thunderstorm schedules strikes while shown | 
+PASS flash token and screen quad held only while the flash runs | idle true during true after true quad true
+PASS flash envelope: quick attack to full, decay, a second flicker, then dark | 0.5625 0.75 0.000732421875
+PASS a tinted flash peaks higher than the white one | 
+PASS clouds fade to 0 at full zoom | zoom 2.00 alpha 0.0
+PASS precipitation box follows the view size | 864.930694580078 at max zoom, 864.930694580078 at min
+PASS precipitation box holds the camera target | box (2415.535, 808.6475) edge 864.930694580078 target (2848.0, 1580.0)
+PASS precipitation stands on the land block level texture | 
+PASS clouds hold a fixed height after a move | 96.0
+PASS no weather shader line multiplies the wind by the clock | []
+PASS windy pushes the wind and clear resets it | push 0.4
+PASS hidden map releases the weather and flash tokens and stops strikes | 
+PASS sound table loads the five weather layers | ["rain", "wind", "thunder", "sand_wind", "sea_storm"] []
+PASS every named sound file exists | []
+PASS every named sound file imports as a looping ogg | ["res://Sound/SFX/Map/Ambience/SFX_Rain-Light.ogg", "res://Sound/SFX/Map/Ambience/SFX_Forest-Normal_Rain.ogg", "res://Sound/SFX/Map/Ambience/SFX_Rain.ogg", "res://Sound/SFX/Map/Ambience/SFX_Forest-Wind-Day.ogg", "res://Sound/SFX/Map/Ambience/SFX_Snowy-Plain-Wind.ogg", "res://Sound/SFX/Map/Ambience/SFX_Snowy-Plain-Wind_2.ogg", "res://Sound/SFX/Map/Ambience/SFX_Windstorm-Light.ogg", "res://Sound/SFX/Map/Ambience/SFX_Windstorm.ogg", "res://Sound/SFX/Map/Ambience/SFX_Windstorm2.ogg", "res://Sound/SFX/Map/Ambience/SFX_Thunderstorm-Light.ogg", "res://Sound/SFX/Map/Ambience/SFX_Thunderstorm.ogg", "res://Sound/SFX/Map/Ambience/SFX_Thunderstorm_No-Rain.ogg", "res://Sound/SFX/Map/Ambience/SFX_Sandstorm.ogg", "res://Sound/SFX/Map/Ambience/SFX_Sea-Storm-Light.ogg", "res://Sound/SFX/Map/Ambience/SFX_Sea-Storm.ogg", "res://Sound/SFX/Map/Ambience/SFX_Seaside-Storm.ogg"]
+PASS missing lists the layers with no file | []
+PASS bad Source, From, Full At and Over rows are refused | ["line 2: Source must be one of rain, snow, dust, sea, wind_push, flash_rate, cloud, far_flash", "line 3: Full At must be a number above 0", "line 4: Over must be Any, Water or Land", "line 5: From must be blank or a number of 0 or more"]
+PASS layer weight is the source over Full At, clamped, and Over scales by water | 
+PASS rain plays Rain-Light under its From, Rain at or over it, a Class row on its class | ["Rain-Light", "Rain", "Forest-Normal_Rain", ""]
+PASS the playing band holds HOLD of Full At under its From | Rain
+PASS wind plays the terrain wind, then Windstorm-Light, then the Windstorm alternates | ["Forest-Wind-Day", "Snowy-Plain-Wind,Snowy-Plain-Wind_2", "", "Windstorm-Light", "Windstorm,Windstorm2"]
+PASS a storm over the camera plays Thunderstorm-Light or Thunderstorm, a far one No-Rain | ["Thunderstorm-Light", "Thunderstorm", "Thunderstorm_No-Rain"]
+PASS sea storm by intensity and coast, sand wind plays Sandstorm | ["Sea-Storm-Light", "Sea-Storm", "Seaside-Storm", "Sandstorm"]
+PASS the weather sound tuning sheet loads clean and names every key | [] missing []
+PASS bad weather sound tuning rows report errors, values clamp and steps round | ["MapWeatherSoundTuning: unknown key Bogus", "MapWeatherSoundTuning: Fade Sec needs a number"] share 1.0 fade 6.0 onset 4 hz 4.0
+PASS the wrap lead is the switch fade plus one step | 3.25
+PASS baked terrain/index.tres | needs a Bake Map run: no terrain/index.tres under Baked/
+PASS a storm at the frame edge feeds cloud lightning and neither it nor the rain over the camera strikes the ground | rate 6.0 kind partly_cloudy strikes from [-1, -1, -1]
+PASS cloud flash token held only during the decay | idle true during true after true
+PASS a cloud flash lights a spot inside the storm and never the screen | spot (4380.044, 1554.356) storm (4392.006, 1580.0) flash (0.86, 0.9, 1.0, 0.0)
+PASS a new cloud flash rate draws the next strike again | slow 120000.0 fast 2.0
+PASS the storm over the camera uses the screen flash, not cloud lightning | system { "kind": &"partly_cloudy", "strength": 0.11590971092294, "system": 32, "share": { 32: 0.11590971092294 }, "gain": 0.35, "minute": 176160, "nation": 6 }
+PASS a storm outside the frame schedules no cloud flash | 
+PASS low schedules no cloud lightning | 
+PASS a locked map stops cloud lightning at once until unlocked | 
+PASS a locked map stops the screen flash at once until unlocked | 
+PASS hidden map: no cloud flash scheduled or held | 
+PASS one Weather bus player per layer with a file | 5 players
+PASS clear weather leaves every layer silent and stopped | 
+PASS a layer holds silent until its weather lasts ONSET_STEPS steps | 
+PASS a rain layer starts at silence and fades in by one paced precipitation fade share per step | start 0.0 curve [0.20000000298023, 0.40000000596046, 0.60000002384186, 0.80000001192093]
+PASS heavy rain plays a Rain loop | res://Sound/SFX/Map/Ambience/SFX_Rain.ogg
+PASS the rain layer reaches its weight and plays its loop | level 1.0 goal 1.0
+PASS the sound timer runs while the map shows | 
+PASS a locked map keeps the layers playing at the ambience cover gain and cover cutoff | [{ "path": "res://Sound/SFX/Map/Ambience/SFX_Rain.ogg", "volume": 0.09143052995205, "gain": 0.60953688621521 }] level 1.0 floor 0.15 cover 1.0 cut 2500.0
+PASS unlocking restores full volume and opens the Weather bus | [{ "path": "res://Sound/SFX/Map/Ambience/SFX_Rain.ogg", "volume": 0.60953688621521, "gain": 0.60953688621521 }]
+PASS a hidden map silences the layers and stops the sound timer | 
+PASS a rain band swap crossfades on two players and never drops below -3 dB | ready true both true before 0.63949552944224 low 0.63949552944224 paths ["SFX_Rain.ogg"]
+PASS a listed rain loop past its wrap point crossfades into its head once, never below -3 dB | ready true path SFX_Rain.ogg fired 1 both true before 0.63949550406799 low 0.63949547846356
+PASS at the fast pan pace a rain swap rises slowly and falls at the fixed time | progress (0.066667, 0.166667) want 0.06666666666667 0.16666666666667
+PASS a vanished wind row keeps its file and fades over FADE_S, not SWITCH_FADE_S | drop 0.04166668653488 path res://Sound/SFX/Map/Ambience/SFX_Windstorm-Light.ogg
+PASS weather sound steps keep the look, ease on one tween at Step Hz and land on their volumes | same true tweens +0 wait 0.25 off 0.00000001490116
+PASS far thunder continues the inside flash at the edge and fades to 0 at FAR_REACH | inside 0.3825375 outside 0.37442329881657 mid 0.14201183431953 gone 0.0
+PASS far thunder from a storm outside the framed ground plays at UNFRAMED_FAR | seen 0.14201183431953 hidden 0.07100591715976 mid 0.14201183431953
+PASS baked region_id.res | needs a Bake Map run: no region_id.res under Baked/
+PASS soak: 30 days keep the system count inside the cap | most 24 of 24, 4368 ms
+PASS soak: every spawn sits inside its kind's place and windows | []
+PASS soak: no system outlives its life past the overage decay | []
+PASS soak: the weather under every probe changes within each season | []
+PASS soak: winter forms more snow than summer | 25 vs 7
+PASS soak: summer forms more thunderstorms than winter | { &"seastorm": 19, &"light_rain": 63, &"heavy_rain": 45, &"snow": 7, &"thunderstorm": 20, &"fog": 1, &"sandstorm": 2 } vs { &"light_rain": 49, &"snow": 17, &"heavy_rain": 41, &"seastorm": 12, &"blizzard": 8, &"thunderstorm": 5 }
+PASS soak: every season forms at least three kinds | { "spring": { &"heavy_rain": 34, &"snow": 29, &"light_rain": 56, &"blizzard": 4, &"seastorm": 8, &"thunderstorm": 9, &"fog": 2 }, "summer": { &"seastorm": 19, &"light_rain": 63, &"heavy_rain": 45, &"snow": 7, &"thunderstorm": 20, &"fog": 1, &"sandstorm": 2 }, "autumn": { &"light_rain": 55, &"snow": 14, &"heavy_rain": 37, &"thunderstorm": 14, &"seastorm": 12, &"blizzard": 4, &"fog": 2 }, "winter": { &"light_rain": 49, &"snow": 17, &"heavy_rain": 41, &"seastorm": 12, &"blizzard": 8, &"thunderstorm": 5 } }
+MAP WEATHER TESTS SUMMARY: 79/79 passed, 0 failed
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

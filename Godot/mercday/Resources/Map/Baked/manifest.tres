@@ -5,16 +5,41 @@
 [resource]
 script = ExtResource("1_sfk3x")
 steps = {
+"BakeAirLandings": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"palisade_occ": "a4b8c1a170c180a0dfab666e318ef637",
+"pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
+"river_mask": "1da61502b82d1bd45a93671db6e68150",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"route_network": "6fdbcd63015806730bf696f957b6ea92",
+"settle_hit": "1bfd9599d680a25bd9e6aaeb5b12d226",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
+"wall_occ": "316a773b6ed04cb45d395e51529a719c"
+},
+"ms": 38518,
+"outputs": {
+"air_landings": 414787
+},
+"script": "2fdd4514b38dc16b62cc30a329cc06fc"
+},
 "BakeBridges": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "src/map-bridges.json": "9dbcaab96e296cbd91ea86b89d872cd5",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806"
 },
-"ms": 4494,
+"ms": 6699,
 "outputs": {
 "bridge_list": 75333,
 "bridge_occ": 4215404,
@@ -22,73 +47,90 @@ steps = {
 "fire_sources_bridges": 27205,
 "place_bridge": 2580
 },
-"script": "009fdf6478774849cf9d3fc6f5b30a02"
+"script": "471d991946e2814a2b75911c1fa6af81"
 },
 "BakeBudgetCheck": {
 "inputs": {
-"cell_color": "756dc4fcf7d6b01e67afc50b447e2854",
-"palette": "be22a82a6ecab711f8286f3d5726b0c8",
-"props/foliage/index": "03fd2ab486007081559edc88b39fc639",
-"props/forts/index": "c3471166b85d2f15dce6dc64343bd968",
-"props/ground/index": "0a1ef5673a05cd47c913fe414ece5b38",
-"props/rail/index": "0026a5abb8d384a5c7d925c0d851d8e4",
-"props/routes/index": "f74079df7e025d30f36c143bcf5d3a72",
-"props/settlements/index": "5cfd7a368b9b3ff36ed3bdfe2a66c31b",
-"props/structures/index": "4e5d4f0ca1d825f51dcf49b9442d9b89",
-"terrain/index": "368e5531ee31ad001bf26a99dcd6c292"
+"cell_color": "ed2f21038078e8f9c0de3e35e6baccd2",
+"palette": "f601efa53f8b899fe8b1ae101e0d256b",
+"props/foliage/index": "4cb2f011290d34b562fc2e423ab2fd47",
+"props/forts/index": "c9ff544c66db748020a1a688ccfa1cb7",
+"props/ground/index": "716aa5aae94a8ef062e541cb82b49166",
+"props/rail/index": "8f956d650c69c8f03dd5c890aeee1759",
+"props/routes/index": "9143b10d92489318daaf2ed1ba86b138",
+"props/settlements/index": "774deb41cd63d7b0b0d18aebde6f00f3",
+"props/structures/index": "8fc070ca2787d66897f2a692bd2acfba",
+"terrain/index": "b86c1390b366008134c423ec9b0cea31"
 },
-"ms": 452,
+"ms": 352,
 "outputs": {
-"budget_report": 1701
+"budget_report": 1700
 },
-"script": "16c573a374d0b6adb214eb8de7f856d9"
+"script": "e0deb03031a2283d27f5f8cbe62a59e7"
 },
 "BakeCamField": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1"
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28"
 },
-"ms": 1184,
+"ms": 1267,
 "outputs": {
 "cam_field": 4224066
 },
-"script": "1a0829f036a3383116be22fafb1e9915"
+"script": "d00af13347954cda57ffd6815264a3b0"
 },
 "BakeCellColor": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
-"palette_table": "bbe2c3f2211eb5d79795b464c2e120bd",
+"palette_table": "44311525def07fea2b205d044a7e958c",
 "pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
 "src/map-color-water.png": "0ca548bc69bab3ea641f0359cca322dd",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
 "water_override": "db51c27bf2d9461e4e86c07b9b13e09f"
 },
-"ms": 26218,
+"ms": 40586,
 "outputs": {
 "cell_color": 4215404
 },
-"script": "77b86d3ce194c92e2acf0bae620a9940"
+"script": "64b52f987cbd3fd7e3f3a661c0d49523"
 },
 "BakeChunkMerge": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "kits/*": "",
-"place_foliage": "543a59239fdd7bcaa3c9ca3419eb189e",
-"place_ground": "78ebccee674970ce3779df4dffa8c6e8"
+"place_foliage": "d7ef0c7122a86ca2de523d109b24b731",
+"place_ground": "dd8e3cb77511cfd8addef55bcd959b8b"
 },
-"ms": 3721,
+"ms": 3013,
 "outputs": {
 "props/foliage/*": 0,
-"props/foliage/index": 20825,
+"props/foliage/index": 20824,
 "props/ground/*": 0,
-"props/ground/index": 53998
+"props/ground/index": 30980
 },
-"script": "846442598f21cafebaa7eeb5f8ceb967"
+"script": "6ba3c823437fdccebb02d354ae3e4699"
+},
+"BakeCyfrolaefMask": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"res://TSVs/MapCyfrolaefMist.tsv": "17cc496ef66405f7edb8de1ab122ba70",
+"res://TSVs/MapCyfrolaefSources.tsv": "6aba1522f5ba5b915f0467ca12aa40aa",
+"wall_placements": "772ba0c3babe80a2ed7579b153d41047"
+},
+"ms": 1914,
+"outputs": {
+"cyf_ground": 1459569,
+"cyf_mask": 365165,
+"cyf_mask_meta": 62,
+"cyf_spill": 91564
+},
+"script": "ac454e1870a8ccc2beed7f580b5f4130"
 },
 "BakeFires": {
 "inputs": {
@@ -96,61 +138,79 @@ steps = {
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
 "fire_sources_bridges": "42eee8dad77ee21001fa7869297084b3",
 "fire_sources_walls": "ce2d78bf0663d2b81c0f2e53a25b1405",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
-"wall_runs": "7ee9c3d1ac678689b96f7cd41577fc7e"
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"wall_runs": "c8de7092b78a3b511749e3c1047f6532"
 },
 "ms": 15,
 "outputs": {
-"fire_list": 37403,
-"fire_placements": 9502
+"fire_list": 42743,
+"fire_placements": 10486
 },
-"script": "952e18f5cacc8314c443c3a7c92f8121"
+"script": "04f5061fac9489fbdd228663c8786694"
 },
 "BakeFortresses": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"src/settlement-sites.json": "bad32938762e38fb37358981cc1dbeff"
+"src/settlement-sites.json": "9897bc8a46ff7e0feadd74b06b003590"
 },
-"ms": 1503,
+"ms": 2029,
 "outputs": {
-"fort_layout": 3145,
+"fort_layout": 3295,
 "fort_occ": 4215404,
 "mound_level": 4215404,
-"structure_footprints": 2477
+"structure_footprints": 2607
 },
-"script": "e826c63a291c8d2bb42c6b276bea5a03"
+"script": "6834daed2bee4d410021a7c075aadb28"
 },
 "BakeGroundCover": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
-"palette_table": "bbe2c3f2211eb5d79795b464c2e120bd",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"palette_table": "44311525def07fea2b205d044a7e958c",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
-"scatter_occ": "a35b15e187fe0d7775f5c90dee343de5",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"scatter_occ": "fceb1b56ffd2b8d7881413860a815fdc",
 "scatter_rules": "a5463162ff1ec377ebab67fb78feba4b",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-water.png": "0ca548bc69bab3ea641f0359cca322dd",
 "src/map-region.json": "8aff7b22d6a81a3e5ad050ca6e3b9445",
 "src/map-region.png": "4b7f00428216f1f0ae2505ae3c9dbc77",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8",
-"trail_occ": "40d43a46f1d55690c7aad6324db8b8d8",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
+"trail_occ": "25c4d56cff6ac71b200bbe708af891a2",
 "wall_occ": "316a773b6ed04cb45d395e51529a719c"
 },
-"ms": 10165,
+"ms": 12891,
 "outputs": {
-"place_ground": 18588704
+"place_ground": 18580352
 },
-"script": "4e819ea780e6c1aff4e66901d12a511a"
+"script": "9ffc297bebbe54d5fd3b29f478165782"
+},
+"BakeGuildSites": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_lift": "698789484595db3d16a73f17e975b369",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
+"river_mask": "1da61502b82d1bd45a93671db6e68150",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
+},
+"ms": 9209,
+"outputs": {
+"guild_mask": 4215404,
+"guild_sites": 25617
+},
+"script": "158a300419c02495d77fd982a32dd4c2"
 },
 "BakeHeightBlocks": {
 "inputs": {
@@ -158,21 +218,21 @@ steps = {
 "sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1",
 "src/map-height.png": "088074d6a84e3ad5e1104ca248781396"
 },
-"ms": 2268,
+"ms": 2385,
 "outputs": {
 "block_raw": 4215404
 },
-"script": "fb2f13e4cb836c502a65f0d448da67d7"
+"script": "fd07cece9dcfa5d9c4fa6c975ecb0f13"
 },
 "BakeHeightFlood": {
 "inputs": {
 "src/map-height.png": "088074d6a84e3ad5e1104ca248781396"
 },
-"ms": 10831,
+"ms": 9354,
 "outputs": {
 "sea_frac": 4215404
 },
-"script": "2acf55bf39e1edbf8cf61ce8578ef92d"
+"script": "b02951b3e23321658ecfc55505d3d7cd"
 },
 "BakeHeightRivers": {
 "inputs": {
@@ -181,58 +241,77 @@ steps = {
 "src/map-color-water.png": "0ca548bc69bab3ea641f0359cca322dd",
 "src/map-water-palette.json": "45e8d4a6db2a7c130752161185cadce4"
 },
-"ms": 1207,
+"ms": 1086,
 "outputs": {
 "river_mask": 4215404
 },
-"script": "601d193b77920f0babacbf489b701ff6"
+"script": "c9428dbc371e7d2ee6d1391a2b1ad885"
 },
 "BakeKits": {
 "inputs": {},
-"ms": 5280,
+"ms": 5946,
 "outputs": {
 "kits/*": 0
 },
-"script": "6ed139a6ca17e1fc7079771ae624e4b1"
+"script": "b143bf495bc0fd947fbe60d92e272868"
 },
 "BakeLabels": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "regions": "90c4285c8f2f30bdbdb525d8f4995f56",
-"settle_layout": "194358aa53c7337590294ac94bd0127e",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
 "src/map-label-points.json": "f5544669d1b296baff30f74440540b4d",
 "src/map-region.json": "8aff7b22d6a81a3e5ad050ca6e3b9445",
-"structure_footprints": "f743858dd28091610c90f919e090e9bd"
+"structure_footprints": "acef138e956e73de7fffc1ed361ccd62"
 },
-"ms": 522,
+"ms": 670,
 "outputs": {
 "labels": 25858
 },
-"script": "885c8d14170a6023b92cbbb890759d90"
+"script": "2d7eedd2b8ffdf363be1fc343feb6726"
+},
+"BakeLiftGroups": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
+"props/foliage/index": "4cb2f011290d34b562fc2e423ab2fd47",
+"props/forts/index": "c9ff544c66db748020a1a688ccfa1cb7",
+"props/rail/index": "8f956d650c69c8f03dd5c890aeee1759",
+"props/routes/index": "9143b10d92489318daaf2ed1ba86b138",
+"props/settlements/index": "774deb41cd63d7b0b0d18aebde6f00f3",
+"props/structures/index": "8fc070ca2787d66897f2a692bd2acfba",
+"river_mask": "1da61502b82d1bd45a93671db6e68150"
+},
+"ms": 16442,
+"outputs": {
+"block_lift": 4215404
+},
+"script": "99a0ed0afa99cff36f974f393f8ceec5"
 },
 "BakeLightMap": {
 "inputs": {
-"fire_placements": "800e8ca1a481e82792f82c7ccfb41407",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0"
+"fire_placements": "48aa173937277a000ca472d9c341ecd0",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd"
 },
-"ms": 264,
+"ms": 255,
 "outputs": {
 "light_map": 8430448
 },
-"script": "b3a5bb9657524c8f2d230fe1b604d833"
+"script": "95ea6910a79df4a8ca5d6101da4f2da7"
 },
 "BakeNationField": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7"
 },
-"ms": 11767,
+"ms": 8737,
 "outputs": {
 "nation_field": 8430448
 },
-"script": "778e2b946a927686b2071fa9d3b670ef"
+"script": "7d2cc6767fd3edd063b653a245549063"
 },
 "BakeNations": {
 "inputs": {
@@ -241,94 +320,94 @@ steps = {
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806",
 "src/map-nations.png": "d4e19e9af19c45a4c6f5057a7a3e1842"
 },
-"ms": 1330,
+"ms": 1909,
 "outputs": {
 "block_nation": 4215404
 },
-"script": "014a7788a14d8f7e2f4ba03ecf06ca41"
+"script": "6d2ff217e21b8c293a1f07f02a6ab41b"
 },
 "BakePalette": {
 "inputs": {
-"pond_keys": "603d34590b3942acc581c6ec5b122222",
+"pond_keys": "d751713988987e9331980363e24189ce",
 "settle_paint": "c300278d48339b0d5e9511cc0f466e15",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
 "src/map-water-palette.json": "45e8d4a6db2a7c130752161185cadce4",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
 "ms": 9,
 "outputs": {
 "palette": 1389,
-"palette_table": 4111
+"palette_table": 3792
 },
-"script": "77465d1ca0ab97190ac465922671b540"
+"script": "fe43840e5d375160aa08f09e6a03edaa"
 },
 "BakePalisades": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"src/map-walls.json": "bfed1e10549e05c8f39ef9bbe9bafb37",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"src/map-walls.json": "8fe9ce0e3cfa62781e889f09d6110051",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 256,
+"ms": 232,
 "outputs": {
 "palisade_meshes": 582,
 "palisade_occ": 4215404,
 "palisade_placements": 75121,
 "structures/palisades/*": 0
 },
-"script": "d454dd57bfc62af95a7c80295911b955"
+"script": "b3c004a2740f39c4a9b4553ef1ce8660"
 },
 "BakeRail": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"rail_profile": "a74b6304f21db7a8a2f6976d87b73d0c"
+"rail_profile": "e600621b56e4214106992c6eb2ecce37"
 },
-"ms": 19,
+"ms": 24,
 "outputs": {
-"rail_lines": 4448
+"rail_lines": 4315
 },
-"script": "804a64c5170601a3e853e47b27e5aef7"
+"script": "6bb715273b36a3edbc80a3e387daa65a"
 },
 "BakeRailBridges": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"rail_profile": "a74b6304f21db7a8a2f6976d87b73d0c"
+"rail_profile": "e600621b56e4214106992c6eb2ecce37"
 },
-"ms": 7,
+"ms": 3,
 "outputs": {
 "rail_bridge_list": 4506
 },
-"script": "dcc4866cd916ffdc2601ee68044e4257"
+"script": "14424b0380faddde5690d8e2fc67a9a9"
 },
 "BakeRailMask": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88"
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae"
 },
-"ms": 148,
+"ms": 190,
 "outputs": {
 "rail_mask": 4215404
 },
-"script": "e7071ef591a97d16c6706ab4f7314d10"
+"script": "a6b4fc2b0a70b5aea6c1501301976c4b"
 },
 "BakeRailMerge": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "rail_bridge_list": "9673312d2fddbb060e46377b99196978",
-"rail_lines": "a087fbc923213a94deeff07f28b72c4c",
-"rail_profile": "a74b6304f21db7a8a2f6976d87b73d0c"
+"rail_lines": "edf57b6e3f7637c874794120c8c53d6d",
+"rail_profile": "e600621b56e4214106992c6eb2ecce37"
 },
-"ms": 783,
+"ms": 868,
 "outputs": {
 "props/rail/*": 0,
 "props/rail/index": 5294
 },
-"script": "92b2cd0473151ae881f16ef208b3d625"
+"script": "80348142feb5fa74136df9f46200c55f"
 },
 "BakeRegionIds": {
 "inputs": {
@@ -336,12 +415,12 @@ steps = {
 "src/map-region.json": "8aff7b22d6a81a3e5ad050ca6e3b9445",
 "src/map-region.png": "4b7f00428216f1f0ae2505ae3c9dbc77"
 },
-"ms": 2659,
+"ms": 1485,
 "outputs": {
 "region_id": 4215404,
 "regions": 10160
 },
-"script": "824358e30d58115e3bbfe0a38de968e5"
+"script": "3ae80f57c8d0dd8bb2fd323b3f1be69d"
 },
 "BakeRouteMerge": {
 "inputs": {
@@ -349,26 +428,26 @@ steps = {
 "bridges/*": "",
 "kits/*": "",
 "place_bridge": "f50dc4728d7a3311fa5acfec4e6d1f1f",
-"place_trail": "acc8367ea9bc6cad3209a371106e292a"
+"place_trail": "d2be398e6832832fa296f12b87e813a9"
 },
-"ms": 674,
+"ms": 204,
 "outputs": {
 "props/routes/*": 0,
-"props/routes/index": 14282
+"props/routes/index": 14285
 },
-"script": "97ac3cccc91c22ae4c6a06fc2cc3000c"
+"script": "49cd0c64c68730c2b40866ef755dd5e0"
 },
 "BakeScatter": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
 "scatter_rules": "a5463162ff1ec377ebab67fb78feba4b",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
 "src/map-color-water.png": "0ca548bc69bab3ea641f0359cca322dd",
@@ -378,19 +457,19 @@ steps = {
 "src/map-water-palette.json": "45e8d4a6db2a7c130752161185cadce4",
 "sunken_occ": "6640ba75233fc4990fb14126e408bd42",
 "sunken_place": "bb61a3c2f22b5b0479dde942af90b471",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8",
-"trail_occ": "40d43a46f1d55690c7aad6324db8b8d8",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
+"trail_occ": "25c4d56cff6ac71b200bbe708af891a2",
 "wall_occ": "316a773b6ed04cb45d395e51529a719c",
 "water_override": "db51c27bf2d9461e4e86c07b9b13e09f"
 },
-"ms": 14662,
+"ms": 18846,
 "outputs": {
-"place_foliage": 347614,
+"place_foliage": 345886,
 "pond_keys": 33,
 "pond_mask": 4215404,
 "scatter_occ": 4215404
 },
-"script": "22b234a60b6099098d6c22cd2050d1ba"
+"script": "af92063e61eab051f1f3d8a4e62bd68d"
 },
 "BakeScatterRules": {
 "inputs": {
@@ -398,141 +477,170 @@ steps = {
 "src/map-scatter.json": "6b2597e1f2eae89af417ea71b9d8d778",
 "src/map-water-palette.json": "45e8d4a6db2a7c130752161185cadce4"
 },
-"ms": 14,
+"ms": 12,
 "outputs": {
 "scatter_rules": 24910
 },
-"script": "75bb73f47c6f58ec9702b31f98a85b7c"
+"script": "cfb1a164f69e9ae2e9535a5b9e57b392"
+},
+"BakeSettleLight": {
+"inputs": {
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"kits/*": "",
+"place_fort": "47814125d0a1313379d4807ed1343b02",
+"place_settlement": "f5d12d62ed4f67c42132eaf4cacd57c4",
+"res://TSVs/MapLights.tsv": "6c2939343888d703f10cf0ef0f8cf383",
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"wall_occ": "316a773b6ed04cb45d395e51529a719c"
+},
+"ms": 2637,
+"outputs": {
+"settle_light": 2212205
+},
+"script": "8c14cd2d7e338107980ef241b28ecfc0"
 },
 "BakeSettlementFlatten": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"fort_layout": "e6a2a35b348bda759aeb85fec53131fc",
+"fort_layout": "ba5fe4aca6e624744a29ac15558a264e",
 "mound_level": "c423c3ff5b9645c224aa462d9ef463dc",
-"settle_layout": "194358aa53c7337590294ac94bd0127e"
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8"
 },
-"ms": 171,
+"ms": 239,
 "outputs": {
 "settle_level": 4215404
 },
-"script": "e3cf6a046cabc0eaa377092ffd8db159"
+"script": "37bde72ee2b405df361fb4624248e079"
 },
 "BakeSettlementKits": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"fort_layout": "e6a2a35b348bda759aeb85fec53131fc",
+"fort_layout": "ba5fe4aca6e624744a29ac15558a264e",
 "kits/*": "",
-"settle_layout": "194358aa53c7337590294ac94bd0127e",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"structure_footprints": "f743858dd28091610c90f919e090e9bd"
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"structure_footprints": "acef138e956e73de7fffc1ed361ccd62"
 },
-"ms": 174,
+"ms": 251,
 "outputs": {
-"place_fort": 2546,
-"place_settlement": 204194,
-"settlements": 28813
+"place_fort": 2596,
+"place_settlement": 204162,
+"settlements": 28794
 },
-"script": "d28cd2f2f3009c563d3a78fac6883e7c"
+"script": "d8141096e4c754f61791ee71dfc7b0e5"
 },
 "BakeSettlementLayout": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"fort_layout": "e6a2a35b348bda759aeb85fec53131fc",
-"fort_occ": "244445b63454313cf1917e5171c6ea92",
+"fort_layout": "ba5fe4aca6e624744a29ac15558a264e",
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
 "mound_level": "c423c3ff5b9645c224aa462d9ef463dc",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "src/map-elements.json": "0f7402ed834f7f8648691e9cb93501f5",
 "src/map-label-points.json": "f5544669d1b296baff30f74440540b4d",
 "src/map-nations.png": "d4e19e9af19c45a4c6f5057a7a3e1842",
-"src/map-paths-railroad.json": "b6cbb6eedc5bc67f26035a307edacd04",
+"src/map-paths-railroad.json": "33e94f89e2f3b52a9b3613dab18f0055",
 "src/settlement-rules.json": "6e46c369195c74190e5043f678da205b",
-"src/settlement-sites.json": "bad32938762e38fb37358981cc1dbeff"
+"src/settlement-sites.json": "9897bc8a46ff7e0feadd74b06b003590"
 },
-"ms": 264668,
+"ms": 309676,
 "outputs": {
 "occupancy": 4215404,
-"settle_layout": 1013217,
+"settle_layout": 1013056,
 "settle_owner": 4215404
 },
-"script": "d8aa3c3a49de0a93fd6c863bfd51653c"
+"script": "2df7cb659ecfdcd4fde2927516379600"
 },
 "BakeSettlementMask": {
 "inputs": {
 "settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0"
+"settlements": "7578955d24fbb755c05cc85819d5dcdd"
 },
-"ms": 266,
+"ms": 359,
 "outputs": {
 "settle_hit": 4215404
 },
-"script": "7226b78635efc4ff3cc92be0ef8745cb"
+"script": "b5b0893ec0c4de59115d39b82e6da1c9"
 },
 "BakeSettlementMerge": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "kits/*": "",
-"place_fort": "4dc2eb2222f236fa75a6de2df8a84463",
-"place_settlement": "10ba7abfa55578786521308e36f0cd76"
+"place_fort": "47814125d0a1313379d4807ed1343b02",
+"place_settlement": "f5d12d62ed4f67c42132eaf4cacd57c4"
 },
-"ms": 675,
+"ms": 833,
 "outputs": {
 "props/forts/*": 0,
-"props/forts/index": 3158,
+"props/forts/index": 3319,
 "props/settlements/*": 0,
 "props/settlements/index": 16106
 },
-"script": "9a9ae97d88d05776c2532a1f3c4453e9"
+"script": "bcff9d62ee008a46c48f5803f856a1e7"
 },
 "BakeSettlementRoads": {
 "inputs": {
-"settle_layout": "194358aa53c7337590294ac94bd0127e",
-"src/settlement-sites.json": "bad32938762e38fb37358981cc1dbeff"
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8",
+"src/settlement-sites.json": "9897bc8a46ff7e0feadd74b06b003590"
 },
-"ms": 29,
+"ms": 30,
 "outputs": {
 "paint": 4215404,
 "settle_paint": 1043
 },
-"script": "ae636b4ab4a6276b8a236c516c23cc9e"
+"script": "75d160847235b7879749b429c79f5f26"
+},
+"BakeShoreDist": {
+"inputs": {
+"bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
+"cell_color": "ed2f21038078e8f9c0de3e35e6baccd2",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa"
+},
+"ms": 1619,
+"outputs": {
+"shore_dist": 4215404
+},
+"script": "4d264b0b1235ca20178a3a93571c7129"
 },
 "BakeStations": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"labels": "573cda1583da8de90ec1c4114c4b28c8",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
-"settle_layout": "194358aa53c7337590294ac94bd0127e",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
-"src/map-paths-railroad.json": "b6cbb6eedc5bc67f26035a307edacd04"
+"labels": "4fd2dbf668feb4445b26bdb890fea061",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
+"settle_layout": "1c49dcdb60ef43ecc0fa8ac6177c63b8",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"src/map-paths-railroad.json": "33e94f89e2f3b52a9b3613dab18f0055"
 },
-"ms": 15,
+"ms": 8,
 "outputs": {
-"station_list": 7629
+"station_list": 7287
 },
-"script": "a8690244c92545d0444a012c6f77b27b"
+"script": "792f0c435a18911f7f185909b49a616b"
 },
 "BakeStructureMerge": {
 "inputs": {
 "palisade_meshes": "24589003b50ff6fbddc93a771f12f678",
 "structures/palisades/*": "",
 "structures/walls/*": "",
-"wall_meshes": "435e7ac06e0ccdf97b7514ad7ff63ef8"
+"wall_meshes": "94b587e4a1ee6f06654ca35f13bbc701"
 },
-"ms": 82,
+"ms": 115,
 "outputs": {
 "props/structures/*": 0,
 "props/structures/index": 2387
 },
-"script": "a2d7286270aca5ef56c86115fd69937b"
+"script": "b1f76e80ce5caebf250d4cdeb36f7423"
 },
 "BakeSunken": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "region_id": "53f9a66d0744401f13c9d4cacf08f51e",
 "regions": "90c4285c8f2f30bdbdb525d8f4995f56",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
@@ -542,100 +650,165 @@ steps = {
 "src/map-scatter.json": "6b2597e1f2eae89af417ea71b9d8d778",
 "src/map-water-palette.json": "45e8d4a6db2a7c130752161185cadce4"
 },
-"ms": 2457,
+"ms": 3259,
 "outputs": {
 "sunken_occ": 25529,
 "sunken_place": 2706,
 "water_override": 101930
 },
-"script": "e6b309e3892ba6ac8d83df17ef554bef"
+"script": "f0af0c18410294179db013c83dd0ee6e"
 },
 "BakeTerrainGreedy": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_lift": "698789484595db3d16a73f17e975b369",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 588,
+"ms": 927,
 "outputs": {
 "terrain_tops": -1
 },
-"script": "84270f42e9167c739a180aa43b1b34da"
+"script": "3ed69a893e1c1d49fd8c3269d6ea8aa4"
 },
 "BakeTerrainSides": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_lift": "698789484595db3d16a73f17e975b369",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 845,
+"ms": 827,
 "outputs": {
 "terrain_sides": -1
 },
-"script": "cf9e7386a1d56e1991fe03c47bfbe6a7"
+"script": "0657ac9dc24c7429b98247d265906b22"
 },
 "BakeTerrainWriter": {
 "inputs": {
 "terrain_sides": "",
 "terrain_tops": ""
 },
-"ms": 1118,
+"ms": 1039,
 "outputs": {
 "terrain/*": 0,
 "terrain/index": 20384
 },
-"script": "48b57c4acb1922410a5373ca8cde837f"
+"script": "0e53dbb064bb0a07094f1964606241a2"
+},
+"BakeTownZone": {
+"inputs": {
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"res://Scripts/Map/Data/MapTownZone.gd": "3b83f405ec9f48aa1bd7fb112698b77e",
+"settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd"
+},
+"ms": 505,
+"outputs": {
+"town_zone": 271737
+},
+"script": "f7dc56cc4673a6b1f1d09f6e64b29c2c"
+},
+"BakeTripAccess": {
+"inputs": {
+"air_landings": "41b5f03053a6d9e67b30991e65af1a78",
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
+"labels": "4fd2dbf668feb4445b26bdb890fea061",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"palisade_occ": "a4b8c1a170c180a0dfab666e318ef637",
+"pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
+"region_id": "53f9a66d0744401f13c9d4cacf08f51e",
+"regions": "90c4285c8f2f30bdbdb525d8f4995f56",
+"res://Scripts/Contracts/Generation/LocationPoint.gd": "22a92885f5a272f39f10d6987d65694d",
+"res://Scripts/GUI/Data/GuiTypes.gd": "34ed6320f6812ff227d0e410a0fc27ca",
+"res://Scripts/Map/Core/MapConst.gd": "d86fc2dcbad5cd89cc4276d273b57f8e",
+"res://Scripts/Map/Data/FootCost.gd": "c2ab19982880cd9d50668f969bca92a4",
+"res://Scripts/Map/Data/GridWalkSearch.gd": "2f1e6a609eb5abb71918137aefc3f0f9",
+"res://Scripts/Map/Data/MapWallGates.gd": "ee7528dfb70d441e036e1669fd656ce7",
+"res://Scripts/Map/Data/RouteMeasure.gd": "61d74449987fe1ee4328e8df0ab69d7a",
+"res://Scripts/Map/Data/TripAccess.gd": "8f38aad0c4c406777a34570e26f0be9c",
+"res://Scripts/Map/Data/TripAccessShard.gd": "f827d6656f975183c33cd9692704b9d1",
+"res://Scripts/Map/Data/TripPlanner.gd": "7ee6c91c5555f19e285ec16cec89c621",
+"res://Scripts/Map/Data/WalkGround.gd": "09f7ccc125d3d8e354b79929481c5670",
+"res://addons/map_baker/routes/TripAccessJobs.gd": "6155055555809e09444c5b7eaf33399c",
+"river_mask": "1da61502b82d1bd45a93671db6e68150",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"route_network": "6fdbcd63015806730bf696f957b6ea92",
+"route_shortcuts": "256fbd3726832966e5dac5eadcf67f1c",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
+"wall_gates": "edde642bf937b1236834b3e18363205e",
+"wall_occ": "316a773b6ed04cb45d395e51529a719c",
+"wild_mask": "f282a569ede9d2b33d9aba997a06089a"
+},
+"ms": 245817,
+"outputs": {
+"trip_access/*": 0
+},
+"script": "0a89a20fe9c8e6cd321781d3eb87b00d"
 },
 "BakeVehicleKits": {
 "inputs": {
-"kits/hashes.json": "e6e356a839d2aad90b0131545c79f934"
+"kits/hashes.json": "eb6a41134a6d47ee280dbe7881f93cd9"
 },
-"ms": 36,
+"ms": 41,
 "outputs": {
 "vehicle_kits/*": 0
 },
-"script": "a0495d855a4a7f39ad29b8968d2bdc48"
+"script": "e290d4ae57ea8400a994b166b6cbcd58"
 },
 "BakeVehicleRoutes": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "rail_junctions": "e1f11a4904c87c318fb1cd237a27f8b5",
-"rail_lines": "a087fbc923213a94deeff07f28b72c4c",
+"rail_lines": "edf57b6e3f7637c874794120c8c53d6d",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
-"route_network": "b78c30049b815c68db1700c2864e64dc",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
-"station_list": "ee5344c56a8ea35f36b5770fbbd793c5",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"route_network": "6fdbcd63015806730bf696f957b6ea92",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"station_list": "70d719dbc81a00c62d2792071d3def60",
 "vehicle_zones": "90cfbe16927a8e21a52361f35480a645"
 },
-"ms": 1089,
+"ms": 3875,
 "outputs": {
-"vehicle_routes": 711633
+"vehicle_routes": 727775
 },
-"script": "a15d5951f8901a05715432243f51e4b2"
+"script": "cb21c8135123321ddcc10d83e5c65b14"
 },
 "BakeVehicleZones": {
 "inputs": {
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
-"rail_lines": "a087fbc923213a94deeff07f28b72c4c",
-"route_network": "b78c30049b815c68db1700c2864e64dc",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0"
+"rail_lines": "edf57b6e3f7637c874794120c8c53d6d",
+"route_network": "6fdbcd63015806730bf696f957b6ea92",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd"
 },
-"ms": 39,
+"ms": 74,
 "outputs": {
+"bridge_spans": 1036,
+"crossing_points": 892,
 "vehicle_zones": 3676
 },
-"script": "8750e3ee7e150104ef48f1e6cde384ac"
+"script": "ad4c615000b6de319a0bd4e333542160"
 },
 "BakeWalls": {
 "inputs": {
@@ -645,37 +818,53 @@ steps = {
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806",
-"src/map-walls.json": "bfed1e10549e05c8f39ef9bbe9bafb37",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"src/map-walls.json": "8fe9ce0e3cfa62781e889f09d6110051",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 446,
+"ms": 709,
 "outputs": {
 "fire_sources_walls": 5016,
 "structures/walls/*": 0,
-"wall_meshes": 949,
+"wall_gates": 979,
+"wall_meshes": 1189,
 "wall_occ": 4215404,
-"wall_placements": 230936,
+"wall_placements": 230597,
 "wall_runs": 84961,
 "wall_tower_placements": 13044
 },
-"script": "d0c67e222f4fb3693c7b25652d7d68bb"
+"script": "c932061a4e8bee973d6881453a1e869e"
+},
+"BakeWaterFlow": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
+"river_mask": "1da61502b82d1bd45a93671db6e68150",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28"
+},
+"ms": 1861,
+"outputs": {
+"water_flow": 8430448
+},
+"script": "800910889c4f3b99f6f3ce4fe31302ef"
 },
 "BakeWildMask": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
 "region_id": "53f9a66d0744401f13c9d4cacf08f51e",
 "regions": "90c4285c8f2f30bdbdb525d8f4995f56",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 4381,
+"ms": 4445,
 "outputs": {
 "wild_mask": 4215404,
-"wild_regions": 10850
+"wild_regions": 10844
 },
-"script": "2668cb55d2691174adf532ffe7bdacd7"
+"script": "48b2a60fab54e09a017e37340304aac7"
 },
 "RailAlign": {
 "inputs": {
@@ -683,41 +872,41 @@ steps = {
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1",
 "src/map-label-points.json": "f5544669d1b296baff30f74440540b4d",
-"src/map-paths-railroad.json": "b6cbb6eedc5bc67f26035a307edacd04"
+"src/map-paths-railroad.json": "33e94f89e2f3b52a9b3613dab18f0055"
 },
-"ms": 536,
+"ms": 546,
 "outputs": {
-"rail_aligned": 290516,
+"rail_aligned": 287914,
 "rail_bends": 2508,
 "rail_junctions": 17292
 },
-"script": "ef475dde40891ffc2cdfbd9224d865dc"
+"script": "6884d2643538850cbb412b2e19e30bc0"
 },
 "RailCutFill": {
 "inputs": {
 "block_raw": "b87bb2334a4e6c14fdc55566eb988a65",
-"rail_profile": "a74b6304f21db7a8a2f6976d87b73d0c",
+"rail_profile": "e600621b56e4214106992c6eb2ecce37",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1"
 },
-"ms": 50,
+"ms": 68,
 "outputs": {
 "block_level": 4215404
 },
-"script": "c2f41e628a68379317146dafc7988d15"
+"script": "dae7e39530e7b44e3415b851d9602500"
 },
 "RailGrade": {
 "inputs": {
 "block_raw": "b87bb2334a4e6c14fdc55566eb988a65",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "sea_frac": "f1994dbdcdacab422ebaead9b4bff6f1"
 },
-"ms": 35,
+"ms": 47,
 "outputs": {
-"rail_profile": 446768
+"rail_profile": 442664
 },
-"script": "b1bb8cf4c7e86ed3be14e2a09e2301e7"
+"script": "f7df5b04838158d0f8f5d81ac5eb42ff"
 },
 "RouteBuild": {
 "inputs": {
@@ -725,175 +914,199 @@ steps = {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"labels": "573cda1583da8de90ec1c4114c4b28c8",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
-"rail_aligned": "dc05869b3d14774bf920276214e0bc88",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
+"labels": "4fd2dbf668feb4445b26bdb890fea061",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"rail_aligned": "0a2bbe8e63cd833ba488fcd525e2f2ae",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
 "route_lines": "f17be13e3c72e3b416d2f900369a6cb2",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
-"station_list": "ee5344c56a8ea35f36b5770fbbd793c5"
+"station_list": "70d719dbc81a00c62d2792071d3def60"
 },
-"ms": 2035,
+"ms": 2649,
 "outputs": {
-"route_network": 670216
+"route_network": 668762
 },
-"script": "e6b6a10cb7d1379c7c8b7f57628d2e60"
+"script": "0f86e7cfc1a66c12af7db36487a572f1"
 },
 "RouteGrid": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
-"fort_layout": "e6a2a35b348bda759aeb85fec53131fc",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"fort_layout": "ba5fe4aca6e624744a29ac15558a264e",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "region_id": "53f9a66d0744401f13c9d4cacf08f51e",
 "regions": "90c4285c8f2f30bdbdb525d8f4995f56",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806"
 },
-"ms": 27566,
+"ms": 28638,
 "outputs": {
 "route_cost": 16860526
 },
-"script": "f6b79202e75b427ea2ce7d73f3bfc942"
+"script": "e1959f87a7542f5b5f13b41b46446c36"
 },
 "RoutePaint": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
 "route_lines": "f17be13e3c72e3b416d2f900369a6cb2",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806"
 },
-"ms": 1033,
+"ms": 1286,
 "outputs": {
 "trail_mask": 4215404
 },
-"script": "bca8d74895e00af1ec2c0f473daebb12"
+"script": "3ce49637c70e7704be7667b63bcc1217"
 },
 "RoutePairs": {
 "inputs": {
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
-"labels": "573cda1583da8de90ec1c4114c4b28c8",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
+"labels": "4fd2dbf668feb4445b26bdb890fea061",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806",
 "src/map-paths-trade.json": "4290862fb0c7502a4955bf127bb6bb45"
 },
-"ms": 24,
+"ms": 19,
 "outputs": {
 "route_pairs": 37345
 },
-"script": "cdb8cf4ca6c4a038575693e4d1758c39"
+"script": "2d12935d2634080ec788c00ef9703895"
 },
 "RouteRamp": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
 "route_lines": "f17be13e3c72e3b416d2f900369a6cb2",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "settle_owner": "d1a6d22dbc898b97bbf038ae735e057f"
 },
-"ms": 2385,
+"ms": 2993,
 "outputs": {
 "route_level": 4215404
 },
-"script": "b450522eb7dbecfadcb5999b91f2492f"
+"script": "c77b7581ac836a3ce839ebffd5041a53"
 },
 "RouteScatter": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "paint": "ac6c5d9760286c3e994765cf45267afa",
-"rail_mask": "f24982bf936e6c8ffb002908e6304ab1",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_level": "5d58b6f0416385aaab560abcfaa4fe76",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
 "route_lines": "f17be13e3c72e3b416d2f900369a6cb2",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "src/map-color-land.png": "9770cfe8a57bf7af1f469b07967fcf2a",
 "src/map-color-palette.json": "44dda4d99027fc2b186fff8c4e68af8b",
-"trail_mask": "cc57930e8c82f6d7cb8f9426ad8ce0b8"
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8"
 },
-"ms": 721,
+"ms": 1073,
 "outputs": {
-"place_trail": 67811,
+"place_trail": 67715,
 "trail_occ": 4215404
 },
-"script": "262a2a63681ae29e5f6c544a30fa35a7"
+"script": "4b4a64e04ce0fc889178d1e4f7be63de"
 },
 "RouteShape": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
 "bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_cost": "2e5b15b500eca15d737695d003e1a4ee",
-"route_pairs": "a2bcc2794ae98f1918896365d0bf751b",
+"route_cost": "b44e87ef2318702ea7d4e2f2f3adf08f",
+"route_pairs": "50536eeb08fe14a1338353647730af27",
 "route_raw": "08d6fd0d523313ef7fbdbb2e9961dc89",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1"
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28"
 },
-"ms": 2991,
+"ms": 2775,
 "outputs": {
 "route_shaped": 688774
 },
-"script": "b5bf45786185ce94ae4bc147e8fbc61a"
+"script": "43b41549937bed672a417102482a2a71"
+},
+"RouteShortcuts": {
+"inputs": {
+"block_level": "2bd6294f955392241d58ae1887a509ab",
+"block_nation": "ba01f5df7d74fce34b54323364b598b7",
+"bridge_occ": "2b1bb25ea53ae15859afd2bd4a6132b4",
+"fort_occ": "4b877ee5de30421fb4fee4405b1bcb8a",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
+"palisade_occ": "a4b8c1a170c180a0dfab666e318ef637",
+"pond_mask": "37e4d995b2242ad68c6e3703f8dd326b",
+"rail_mask": "419cfb6a1eac0c2c60706a97329e7ae8",
+"river_mask": "1da61502b82d1bd45a93671db6e68150",
+"route_level": "5a4e31e8e7b77024b8bd52e44cdbb4d2",
+"route_network": "6fdbcd63015806730bf696f957b6ea92",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
+"src/map-nations.json": "391d435e8d77228718f885ede1ab9806",
+"trail_mask": "f3d816fdd8a8ca8734b962c2171cf1e8",
+"wall_occ": "316a773b6ed04cb45d395e51529a719c"
+},
+"ms": 3055,
+"outputs": {
+"route_shortcuts": 45631
+},
+"script": "9e353a20924f7f26b777d1e5b6fea6b2"
 },
 "RouteSpurs": {
 "inputs": {
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
-"labels": "573cda1583da8de90ec1c4114c4b28c8",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"labels": "4fd2dbf668feb4445b26bdb890fea061",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "route_shaped": "f17be13e3c72e3b416d2f900369a6cb2",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0"
+"settlements": "7578955d24fbb755c05cc85819d5dcdd"
 },
-"ms": 90,
+"ms": 78,
 "outputs": {
 "route_lines": 688774
 },
-"script": "dc3dad50acb2f001026b0908551dcb63"
+"script": "75a7c92e340571192dda47fb2984af4a"
 },
 "RouteTrace": {
 "inputs": {
 "block_level": "2bd6294f955392241d58ae1887a509ab",
 "block_nation": "ba01f5df7d74fce34b54323364b598b7",
 "bridge_list": "b74d2e4ca38a66a76d8e12de70a2f500",
-"fort_layout": "e6a2a35b348bda759aeb85fec53131fc",
-"occupancy": "554386731b45ee4a2bb0d3eb27a26c3d",
+"fort_layout": "ba5fe4aca6e624744a29ac15558a264e",
+"occupancy": "a2000fc93e165f0e1778cb9f0911c9fa",
 "river_mask": "1da61502b82d1bd45a93671db6e68150",
-"route_cost": "2e5b15b500eca15d737695d003e1a4ee",
-"route_pairs": "a2bcc2794ae98f1918896365d0bf751b",
-"settle_level": "0c43b8b926eaf1f8bfee8a9b7a28ffd1",
+"route_cost": "b44e87ef2318702ea7d4e2f2f3adf08f",
+"route_pairs": "50536eeb08fe14a1338353647730af27",
+"settle_level": "12ac1e13f19ef2f2d2d9e62037680b28",
 "settle_owner": "d1a6d22dbc898b97bbf038ae735e057f",
-"settlements": "de58e6c186d6a259c655b94bdaa638f0",
+"settlements": "7578955d24fbb755c05cc85819d5dcdd",
 "src/map-nations.json": "391d435e8d77228718f885ede1ab9806"
 },
-"ms": 101861,
+"ms": 121091,
 "outputs": {
 "route_raw": 175370,
 "route_trace_report": 124
 },
-"script": "87b464ed5d83f8b9db4c068c59c1e93e"
+"script": "63d53eea7c24e330308649ae36dc2820"
 }
 }
 census = {
@@ -905,11 +1118,11 @@ census = {
 "blocks_total": 4215040,
 "chunks_non_empty": 175,
 "levels": 34,
-"side_quads": 292943,
-"skirt_quads": 5608,
+"side_quads": 292849,
+"skirt_quads": 5212,
 "terrain_verts_max": 31660,
-"terrain_verts_total": 1791924,
-"top_quads": 149430
+"terrain_verts_total": 1790084,
+"top_quads": 149460
 }
 chunk_verts = {
 "foliage": {
@@ -920,11 +1133,11 @@ chunk_verts = {
 "chunk_03_05": 5520,
 "chunk_03_06": 1120,
 "chunk_03_07": 48,
-"chunk_04_02": 2736,
+"chunk_04_02": 2704,
 "chunk_04_03": 7056,
 "chunk_04_04": 2736,
 "chunk_04_05": 14352,
-"chunk_04_06": 21072,
+"chunk_04_06": 17216,
 "chunk_04_07": 7680,
 "chunk_05_02": 5216,
 "chunk_05_03": 9744,
@@ -953,12 +1166,12 @@ chunk_verts = {
 "chunk_08_03": 6448,
 "chunk_08_04": 10720,
 "chunk_08_05": 6144,
-"chunk_08_06": 4272,
+"chunk_08_06": 4208,
 "chunk_08_07": 8464,
 "chunk_08_08": 8048,
 "chunk_08_09": 224,
 "chunk_09_03": 656,
-"chunk_09_04": 8816,
+"chunk_09_04": 8752,
 "chunk_09_05": 6352,
 "chunk_09_06": 7984,
 "chunk_09_07": 11232,
@@ -977,7 +1190,7 @@ chunk_verts = {
 "chunk_11_02": 1024,
 "chunk_11_03": 752,
 "chunk_11_04": 7152,
-"chunk_11_05": 2400,
+"chunk_11_05": 2480,
 "chunk_11_06": 176,
 "chunk_11_07": 17376,
 "chunk_11_08": 9920,
@@ -994,10 +1207,10 @@ chunk_verts = {
 "chunk_12_10": 1152,
 "chunk_13_02": 1872,
 "chunk_13_03": 7104,
-"chunk_13_04": 2592,
+"chunk_13_04": 2512,
 "chunk_13_05": 2816,
 "chunk_13_06": 1264,
-"chunk_13_07": 16944,
+"chunk_13_07": 16928,
 "chunk_13_08": 4896,
 "chunk_13_09": 1856,
 "chunk_13_10": 1088,
@@ -1018,7 +1231,7 @@ chunk_verts = {
 "chunk_15_09": 64,
 "chunk_16_02": 2288,
 "chunk_16_03": 10016,
-"chunk_16_04": 7488,
+"chunk_16_04": 7184,
 "chunk_16_05": 23584,
 "chunk_16_06": 14864,
 "chunk_16_07": 17616,
@@ -1041,6 +1254,7 @@ chunk_verts = {
 },
 "forts": {
 "chunk_04_02": 452,
+"chunk_04_06": 5456,
 "chunk_05_03": 1844,
 "chunk_06_04": 2256,
 "chunk_08_04": 696,
@@ -1078,11 +1292,11 @@ chunk_verts = {
 "chunk_03_06": 9912,
 "chunk_04_00": 3808,
 "chunk_04_01": 6976,
-"chunk_04_02": 175352,
+"chunk_04_02": 175448,
 "chunk_04_03": 226896,
 "chunk_04_04": 65192,
 "chunk_04_05": 225328,
-"chunk_04_06": 184928,
+"chunk_04_06": 167784,
 "chunk_04_07": 16256,
 "chunk_05_00": 5024,
 "chunk_05_01": 7808,
@@ -1095,7 +1309,7 @@ chunk_verts = {
 "chunk_05_08": 3200,
 "chunk_06_00": 6112,
 "chunk_06_01": 3636,
-"chunk_06_02": 170372,
+"chunk_06_02": 170340,
 "chunk_06_03": 275336,
 "chunk_06_04": 104636,
 "chunk_06_05": 237116,
@@ -1119,7 +1333,7 @@ chunk_verts = {
 "chunk_08_03": 140204,
 "chunk_08_04": 143028,
 "chunk_08_05": 249732,
-"chunk_08_06": 154216,
+"chunk_08_06": 154572,
 "chunk_08_07": 185288,
 "chunk_08_08": 87320,
 "chunk_08_09": 3172,
@@ -1127,8 +1341,8 @@ chunk_verts = {
 "chunk_09_01": 5088,
 "chunk_09_02": 3120,
 "chunk_09_03": 18808,
-"chunk_09_04": 154420,
-"chunk_09_05": 107212,
+"chunk_09_04": 154572,
+"chunk_09_05": 107308,
 "chunk_09_06": 79060,
 "chunk_09_07": 156444,
 "chunk_09_08": 214696,
@@ -1141,25 +1355,25 @@ chunk_verts = {
 "chunk_10_05": 102488,
 "chunk_10_06": 30792,
 "chunk_10_07": 56112,
-"chunk_10_08": 104328,
+"chunk_10_08": 104180,
 "chunk_10_09": 64756,
 "chunk_11_00": 2048,
 "chunk_11_01": 7056,
 "chunk_11_02": 88004,
 "chunk_11_03": 56712,
 "chunk_11_04": 182276,
-"chunk_11_05": 58096,
+"chunk_11_05": 58776,
 "chunk_11_06": 17160,
 "chunk_11_07": 56564,
-"chunk_11_08": 105344,
+"chunk_11_08": 105436,
 "chunk_11_09": 121840,
 "chunk_11_10": 29128,
 "chunk_12_00": 2240,
 "chunk_12_01": 6224,
 "chunk_12_02": 101320,
-"chunk_12_03": 113760,
+"chunk_12_03": 113728,
 "chunk_12_04": 170640,
-"chunk_12_05": 85308,
+"chunk_12_05": 85664,
 "chunk_12_06": 57672,
 "chunk_12_07": 101204,
 "chunk_12_08": 142036,
@@ -1169,10 +1383,10 @@ chunk_verts = {
 "chunk_13_01": 6256,
 "chunk_13_02": 130816,
 "chunk_13_03": 206760,
-"chunk_13_04": 185696,
+"chunk_13_04": 185912,
 "chunk_13_05": 51776,
 "chunk_13_06": 29256,
-"chunk_13_07": 149240,
+"chunk_13_07": 149580,
 "chunk_13_08": 44596,
 "chunk_13_09": 36280,
 "chunk_13_10": 8760,
@@ -1199,7 +1413,7 @@ chunk_verts = {
 "chunk_16_01": 7776,
 "chunk_16_02": 139212,
 "chunk_16_03": 228164,
-"chunk_16_04": 86024,
+"chunk_16_04": 86292,
 "chunk_16_05": 176308,
 "chunk_16_06": 153356,
 "chunk_16_07": 214776,
@@ -1251,12 +1465,12 @@ chunk_verts = {
 "chunk_11_02": 4216,
 "chunk_11_03": 936,
 "chunk_11_04": 6200,
-"chunk_11_05": 7304,
+"chunk_11_05": 6500,
 "chunk_11_06": 652,
 "chunk_11_07": 6780,
 "chunk_12_03": 8480,
 "chunk_12_04": 8856,
-"chunk_12_05": 14384,
+"chunk_12_05": 13636,
 "chunk_12_06": 7980,
 "chunk_12_07": 600,
 "chunk_13_05": 5668,
@@ -1282,13 +1496,13 @@ chunk_verts = {
 "chunk_07_06": 640,
 "chunk_07_07": 2824,
 "chunk_08_03": 2064,
-"chunk_08_04": 8220,
+"chunk_08_04": 8284,
 "chunk_08_05": 1872,
-"chunk_08_06": 6956,
+"chunk_08_06": 6796,
 "chunk_08_07": 2912,
 "chunk_08_08": 656,
 "chunk_09_04": 1232,
-"chunk_09_05": 5012,
+"chunk_09_05": 4964,
 "chunk_09_06": 1136,
 "chunk_09_07": 2288,
 "chunk_09_08": 7088,
@@ -1397,7 +1611,7 @@ chunk_verts = {
 "chunk_11_02": 7184,
 "chunk_11_03": 6848,
 "chunk_11_04": 4032,
-"chunk_11_05": 12480,
+"chunk_11_05": 12280,
 "chunk_11_06": 1988,
 "chunk_11_07": 5440,
 "chunk_11_08": 10864,
@@ -1454,11 +1668,11 @@ chunk_verts = {
 "structures": {
 "chunk_03_05": 6592,
 "chunk_04_05": 15200,
-"chunk_05_05": 15888,
+"chunk_05_05": 15872,
 "chunk_05_07": 15040,
 "chunk_06_05": 16048,
 "chunk_06_06": 10096,
-"chunk_06_07": 12080,
+"chunk_06_07": 12064,
 "chunk_07_05": 6768,
 "chunk_07_06": 3168,
 "chunk_15_03": 10064,
@@ -1477,55 +1691,55 @@ chunk_verts = {
 "chunk_02_02": 1004,
 "chunk_03_00": 15672,
 "chunk_03_01": 12964,
-"chunk_03_02": 12180,
-"chunk_03_03": 9848,
-"chunk_03_04": 1372,
-"chunk_03_05": 8988,
+"chunk_03_02": 12172,
+"chunk_03_03": 9816,
+"chunk_03_04": 1360,
+"chunk_03_05": 8980,
 "chunk_03_06": 1984,
 "chunk_04_00": 15268,
 "chunk_04_01": 13016,
-"chunk_04_02": 21736,
-"chunk_04_03": 9848,
-"chunk_04_04": 11440,
-"chunk_04_05": 14124,
-"chunk_04_06": 27356,
+"chunk_04_02": 21196,
+"chunk_04_03": 9492,
+"chunk_04_04": 11364,
+"chunk_04_05": 14228,
+"chunk_04_06": 27524,
 "chunk_04_07": 3100,
 "chunk_05_00": 14372,
 "chunk_05_01": 12492,
 "chunk_05_02": 14640,
-"chunk_05_03": 4096,
+"chunk_05_03": 4276,
 "chunk_05_04": 7692,
-"chunk_05_05": 12000,
+"chunk_05_05": 12160,
 "chunk_05_06": 19116,
-"chunk_05_07": 11056,
+"chunk_05_07": 11052,
 "chunk_05_08": 548,
 "chunk_06_00": 13588,
 "chunk_06_01": 14080,
-"chunk_06_02": 18868,
-"chunk_06_03": 15040,
+"chunk_06_02": 18804,
+"chunk_06_03": 15084,
 "chunk_06_04": 17100,
-"chunk_06_05": 14980,
+"chunk_06_05": 15084,
 "chunk_06_06": 10460,
 "chunk_06_07": 12544,
-"chunk_06_08": 11000,
+"chunk_06_08": 10992,
 "chunk_06_09": 128,
 "chunk_07_00": 15848,
 "chunk_07_01": 12392,
 "chunk_07_02": 15536,
-"chunk_07_03": 17956,
-"chunk_07_04": 20940,
-"chunk_07_05": 29616,
-"chunk_07_06": 26356,
+"chunk_07_03": 17980,
+"chunk_07_04": 21124,
+"chunk_07_05": 29724,
+"chunk_07_06": 26388,
 "chunk_07_07": 9428,
-"chunk_07_08": 9324,
+"chunk_07_08": 9316,
 "chunk_07_09": 228,
 "chunk_08_00": 14792,
 "chunk_08_01": 14436,
-"chunk_08_02": 7112,
-"chunk_08_03": 8124,
-"chunk_08_04": 20288,
+"chunk_08_02": 7056,
+"chunk_08_03": 8148,
+"chunk_08_04": 20264,
 "chunk_08_05": 31660,
-"chunk_08_06": 19552,
+"chunk_08_06": 19436,
 "chunk_08_07": 3688,
 "chunk_08_08": 7596,
 "chunk_08_09": 516,
@@ -1533,70 +1747,70 @@ chunk_verts = {
 "chunk_09_01": 13152,
 "chunk_09_02": 1744,
 "chunk_09_03": 3684,
-"chunk_09_04": 15792,
-"chunk_09_05": 12688,
-"chunk_09_06": 6500,
-"chunk_09_07": 7920,
-"chunk_09_08": 18604,
-"chunk_09_09": 13412,
+"chunk_09_04": 15836,
+"chunk_09_05": 12556,
+"chunk_09_06": 6476,
+"chunk_09_07": 8088,
+"chunk_09_08": 18528,
+"chunk_09_09": 13316,
 "chunk_10_00": 15184,
 "chunk_10_01": 12096,
 "chunk_10_02": 4548,
-"chunk_10_03": 4424,
-"chunk_10_04": 14524,
-"chunk_10_05": 8460,
-"chunk_10_06": 10276,
-"chunk_10_07": 11924,
-"chunk_10_08": 9444,
-"chunk_10_09": 7224,
+"chunk_10_03": 4412,
+"chunk_10_04": 14596,
+"chunk_10_05": 8572,
+"chunk_10_06": 10120,
+"chunk_10_07": 11876,
+"chunk_10_08": 9452,
+"chunk_10_09": 7064,
 "chunk_11_00": 15880,
 "chunk_11_01": 12980,
 "chunk_11_02": 12264,
-"chunk_11_03": 9664,
-"chunk_11_04": 10492,
-"chunk_11_05": 4560,
-"chunk_11_06": 5224,
-"chunk_11_07": 5580,
-"chunk_11_08": 13700,
-"chunk_11_09": 11756,
-"chunk_11_10": 5352,
+"chunk_11_03": 9672,
+"chunk_11_04": 10508,
+"chunk_11_05": 4536,
+"chunk_11_06": 5128,
+"chunk_11_07": 5572,
+"chunk_11_08": 13624,
+"chunk_11_09": 11828,
+"chunk_11_10": 5344,
 "chunk_12_00": 17112,
 "chunk_12_01": 12848,
-"chunk_12_02": 9352,
-"chunk_12_03": 12192,
-"chunk_12_04": 12392,
-"chunk_12_05": 11672,
-"chunk_12_06": 8532,
+"chunk_12_02": 9300,
+"chunk_12_03": 12132,
+"chunk_12_04": 12420,
+"chunk_12_05": 11580,
+"chunk_12_06": 8404,
 "chunk_12_07": 1924,
 "chunk_12_08": 11164,
 "chunk_12_09": 7596,
 "chunk_12_10": 928,
 "chunk_13_00": 14744,
 "chunk_13_01": 12768,
-"chunk_13_02": 10536,
-"chunk_13_03": 24012,
-"chunk_13_04": 17948,
-"chunk_13_05": 7200,
-"chunk_13_06": 6700,
-"chunk_13_07": 10264,
-"chunk_13_08": 5048,
-"chunk_13_09": 4340,
+"chunk_13_02": 10528,
+"chunk_13_03": 24044,
+"chunk_13_04": 17932,
+"chunk_13_05": 7124,
+"chunk_13_06": 6560,
+"chunk_13_07": 10224,
+"chunk_13_08": 5032,
+"chunk_13_09": 4332,
 "chunk_13_10": 1268,
 "chunk_14_00": 15076,
 "chunk_14_01": 14580,
-"chunk_14_02": 7292,
-"chunk_14_03": 9512,
-"chunk_14_04": 12456,
-"chunk_14_05": 7312,
-"chunk_14_06": 6048,
+"chunk_14_02": 7312,
+"chunk_14_03": 9508,
+"chunk_14_04": 12352,
+"chunk_14_05": 7060,
+"chunk_14_06": 6032,
 "chunk_14_07": 5308,
-"chunk_14_08": 3688,
+"chunk_14_08": 3672,
 "chunk_15_00": 14296,
 "chunk_15_01": 10320,
-"chunk_15_02": 10484,
-"chunk_15_03": 17992,
-"chunk_15_04": 9136,
-"chunk_15_05": 7916,
+"chunk_15_02": 10508,
+"chunk_15_03": 17952,
+"chunk_15_04": 9124,
+"chunk_15_05": 7852,
 "chunk_15_06": 2808,
 "chunk_15_07": 1792,
 "chunk_15_08": 6300,
@@ -1604,29 +1818,29 @@ chunk_verts = {
 "chunk_16_00": 14256,
 "chunk_16_01": 12844,
 "chunk_16_02": 11908,
-"chunk_16_03": 17872,
-"chunk_16_04": 7968,
-"chunk_16_05": 4260,
-"chunk_16_06": 7836,
+"chunk_16_03": 17944,
+"chunk_16_04": 7984,
+"chunk_16_05": 4220,
+"chunk_16_06": 7852,
 "chunk_16_07": 10080,
-"chunk_16_08": 9984,
+"chunk_16_08": 9968,
 "chunk_17_00": 12908,
 "chunk_17_01": 15660,
-"chunk_17_02": 11068,
-"chunk_17_03": 7216,
+"chunk_17_02": 11060,
+"chunk_17_03": 7196,
 "chunk_17_04": 4808,
-"chunk_17_05": 3428,
+"chunk_17_05": 3404,
 "chunk_17_06": 6668,
-"chunk_17_07": 13144,
+"chunk_17_07": 13096,
 "chunk_17_08": 2740,
 "chunk_18_00": 15360,
 "chunk_18_01": 10316,
-"chunk_18_02": 3652,
-"chunk_18_03": 4968,
-"chunk_18_04": 6796,
-"chunk_18_05": 1144,
-"chunk_18_06": 5060,
-"chunk_18_07": 1328,
+"chunk_18_02": 3628,
+"chunk_18_03": 4920,
+"chunk_18_04": 6764,
+"chunk_18_05": 1128,
+"chunk_18_06": 5044,
+"chunk_18_07": 1312,
 "chunk_19_00": 16004,
 "chunk_19_01": 12536,
 "chunk_19_02": 1136,
@@ -1643,4 +1857,4 @@ chunk_verts = {
 "chunk_22_02": 244
 }
 }
-wall_ms = 448298
+wall_ms = 10653

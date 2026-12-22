@@ -8,6 +8,7 @@ signal cancelled
 signal failed(entry_id: int)
 
 const SLOT_COUNT: int = 5
+const SLOT_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/TeamSlot.tscn")
 const WARN_ODDS: int = 25
 const CAUTION_ODDS: int = 50
 const SUPPORT_ROLE: String = TeamSlot.DEFAULT_ROLE
@@ -26,6 +27,7 @@ const TIME_COLOR: Color = GuiColors.CREAM
 @onready var team_title: Label = $Margin/Columns/Centre/TeamPanel/Pad/Rows/Head/Title
 @onready var team_count: Label = $Margin/Columns/Centre/TeamPanel/Pad/Rows/Head/Count
 @onready var picker: MercPicker = $Picker
+@onready var travel_rows: VBoxContainer = $Margin/Columns/Centre/TravelPanel/Pad/Rows
 
 var contract: ContractView = null
 var model: OddsModel = null
@@ -41,6 +43,8 @@ var venture_mode: Dictionary = {}
 var return_mode: Dictionary = {}
 #The last optimize_plan result: {team, leader_uid, mode, p, cost}.
 var last_plan: Dictionary = {}
+#The posting's settled chained trips, mode key -> {out, back} (DispatchTravel.settle); empty off the board.
+var trips: Dictionary = {}
 #Optimize's vacation screen {pool, pending} while Optimize runs; empty for manual placement.
 var _screen: Dictionary = {}
 
@@ -51,6 +55,16 @@ var _last_run: ActiveRun = null
 #The uid each slot held at the last refresh; _build_state seeds it with the empty team, so the opening refresh is silent.
 var _slot_uids: Array[int] = []
 var _popup: ViewerPopup = null
+var _fleet_label: Label = null
+#The odds the open recap shows; -1 while no recap is up.
+var _recap_odds: int = -1
+#Set before the window enters the tree: the posting state is built on the next frame, apart from the scene readies.
+var staged: bool = false
+var _built: bool = false
+var _slots_wired: bool = false
+var _sent: bool = false
+#The board entry this window asked the trip warmer to search first.
+var _warm_entry: BoardEntry = null
 
 
 func _ready() -> void:
@@ -76,10 +90,49 @@ func _ready() -> void:
 	roster.hire_button().pressed.connect(_open_hiring)
 	GameState.roster_changed.connect(_resync)
 	GameState.views_refreshed.connect(_resync)
+	_fleet_label = Label.new()
+	_fleet_label.name = "Fleet"
+	_fleet_label.add_theme_color_override("font_color", GuiColors.MUTED)
+	travel_rows.add_child(_fleet_label)
+	GuildBuild.changed_hooks.append(_on_guild_changed)
+	action_bar.optimize_button.disabled = true
+	if not await _next_stage():
+		return
 	_build_state()
 	_wire_slots()
 	_default_travel()
+	_built = true
+	action_bar.optimize_button.disabled = false
 	_refresh()
+	if not await _next_stage():
+		return
+	_grow_slots(SLOT_COUNT)
+
+
+#A staged window spreads its build over frames; false once the window has left the tree meanwhile.
+func _next_stage() -> bool:
+	if not staged:
+		return true
+	await get_tree().process_frame
+	return is_inside_tree() and not is_queued_for_deletion()
+
+
+func is_built() -> bool:
+	return _built
+
+
+func _exit_tree() -> void:
+	GuildBuild.changed_hooks.erase(_on_guild_changed)
+	if GameState.trip_warmer != null and _warm_entry != null and is_same(GameState.trip_warmer.preferred(), _warm_entry):
+		GameState.trip_warmer.prefer(null)
+
+
+func _on_guild_changed() -> void:
+	_refresh()
+
+
+func fleet_label() -> Label:
+	return _fleet_label
 
 
 func confirm() -> ConfirmDialog:
@@ -116,6 +169,49 @@ func team_uids() -> Array[int]:
 	return out
 
 
+#True when the mercs behind uids walk as the exempt foot class (PartyPace.exempt).
+func foot_exempt(uids: Array[int]) -> bool:
+	var party: Array = []
+	for uid: int in uids:
+		party.append(GameState.merc_by_uid(uid))
+	return bool(PartyPace.exempt(party)["exempt"])
+
+
+#The mercs behind uids whose prices a fare reads; a uid with no merc on the roster adds none.
+func team_mercs(uids: Array[int]) -> Array:
+	var party: Array = []
+	for uid: int in uids:
+		var merc: MercenaryData = GameState.merc_by_uid(uid)
+		if merc != null:
+			party.append(merc)
+	return party
+
+
+#The foot minutes out and back for the class of the mercs behind uids: the view's minutes for the normal class, -1 on
+#a side without a foot route; a missing way back bills the minutes out.
+func foot_pair(uids: Array[int]) -> Vector2i:
+	if contract == null:
+		return Vector2i(-1, -1)
+	var entry: BoardEntry = board_entry()
+	var pair: Vector2i = Vector2i(contract.foot_minutes, contract.foot_back_minutes)
+	if entry != null and foot_exempt(uids):
+		pair = Vector2i(Reachability.entry_minutes(entry, Reachability.FOOT, true),
+			Reachability.entry_back_minutes(entry, Reachability.FOOT, true))
+	if pair.y < 0:
+		pair.y = pair.x
+	return pair
+
+
+#The foot minutes out for the class of the mercs behind uids, as foot_pair's x without measuring the way back.
+func foot_out(uids: Array[int]) -> int:
+	if contract == null:
+		return -1
+	var entry: BoardEntry = board_entry()
+	if entry != null and foot_exempt(uids):
+		return Reachability.entry_minutes(entry, Reachability.FOOT, true)
+	return contract.foot_minutes
+
+
 func filled_count() -> int:
 	return team_uids().size()
 
@@ -125,7 +221,7 @@ func team_size() -> int:
 
 
 func place(uid: int, slot: int) -> bool:
-	if slot < 0 or slot >= slots or uid == 0:
+	if not _built or slot < 0 or slot >= slots or uid == 0:
 		return false
 	if _view_of(uid) == null:
 		return false
@@ -236,7 +332,7 @@ func set_role(slot: int, role_name: String) -> void:
 
 func pick_travel(leg: int, key: String) -> void:
 	var mode: Dictionary = GuiTypes.travel_mode(key)
-	if mode.is_empty():
+	if not _built or mode.is_empty():
 		return
 	if leg == 0:
 		if str(venture_mode.get("key", "")) == key:
@@ -255,7 +351,9 @@ func pick_travel(leg: int, key: String) -> void:
 func optimize() -> void:
 	if contract == null:
 		return
-	var hours: float = ContractPreview.total_hours(contract, venture_mode, return_mode)
+	var pair: Vector2i = foot_pair(team_uids())
+	var hours: float = ContractPreview.total_hours(contract, venture_mode, return_mode, pair.x, pair.y, out_side(),
+		back_side())
 	var trip_span: Vector2i = DispatchLogic.trip_days(CampaignClock.now(), hours)
 	_screen = DispatchLogic.vacation_screen(candidates, BenefitsManager.book, trip_span.x, trip_span.y)
 	var request: Dictionary = optimize_request()
@@ -280,8 +378,13 @@ func optimize() -> void:
 		team[i] = picked[i]
 	_fill_to_minimum()
 	_screen = {}
+	var picked_pair: Vector2i = foot_pair(team_uids())
+	var outs: Dictionary = DispatchTravel.sides(board_entry(), trips, false)
+	var backs: Dictionary = DispatchTravel.sides(board_entry(), trips, true)
 	var trip: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, GameState.bank_notes,
-		team_size(), contract.merc_min, contract.distance_km, venture_keys(), return_keys())
+		team_size(), contract.merc_min, contract.distance_km, venture_keys(), return_keys(), picked_pair.x,
+		picked_pair.y, DispatchTravel.side_legs(outs), DispatchTravel.side_legs(backs), DispatchTravel.side_minutes(outs),
+		DispatchTravel.side_minutes(backs), team_mercs(team_uids()))
 	var venture: Dictionary = trip.get("venture", {})
 	var chosen: Dictionary = GuiTypes.travel_mode(String(last_plan.get("mode", "")))
 	if not chosen.is_empty() and not picked.is_empty():
@@ -301,8 +404,9 @@ func optimize_request() -> Dictionary:
 	for view: MercView in candidates:
 		uids.append(view.uid)
 	var keys: Array[String] = venture_keys()
+	var outs: Dictionary = DispatchTravel.sides(board_entry(), trips, false)
 	var mode_fn: Callable = func(members: Array[int]) -> Dictionary:
-		return DispatchTravel.outbound_for(contract, members.size(), keys)
+		return DispatchTravel.outbound_for(contract, members.size(), keys, foot_out(members), outs, team_mercs(members))
 	return DispatchLogic.build_request(uids, mini(min_count(), slots), slots, contract.entry_id, model,
 		contract.contract, _open_postings(), mode_fn, _view_of)
 
@@ -376,7 +480,7 @@ func clear_team() -> void:
 func travel_total() -> int:
 	if contract == null:
 		return 0
-	var legs: Vector2i = _leg_costs()
+	var legs: Vector2i = _leg_costs(foot_pair(team_uids()))
 	return legs.x + legs.y
 
 
@@ -406,7 +510,20 @@ func ready_to_dispatch() -> bool:
 	if contract == null or team.is_empty():
 		return false
 	return team[0] != 0 and filled_count() >= min_count() and locked_filled() and fares_ok() \
-		and venture_keys().has(str(venture_mode.get("key", ""))) and return_keys().has(str(return_mode.get("key", "")))
+		and venture_keys().has(str(venture_mode.get("key", ""))) and return_keys().has(str(return_mode.get("key", ""))) \
+		and refusals().is_empty()
+
+
+#Each seated merc that refuses the send at the window odds, as {uid, reason} (DispatchGate).
+func refusals() -> Array[Dictionary]:
+	var none: Array[Dictionary] = []
+	if contract == null:
+		return none
+	var seated: Array = team_mercs(team_uids())
+	for merc: Variant in seated:
+		if merc is MercenaryData and (merc as MercenaryData).dispatch_min_odds > 0:
+			return DispatchGate.for_odds(contract.contract, current_odds(), seated)
+	return none
 
 
 #The board entry behind the posting, or null when the view is not on the board.
@@ -425,11 +542,25 @@ func return_keys() -> Array[String]:
 
 
 func fares_ok() -> bool:
-	return contract != null and DispatchTravel.fares_ok(venture_mode, return_mode, _leg_costs(), GameState.bank_notes)
+	return contract != null and DispatchTravel.fares_ok(venture_mode, return_mode, _leg_costs(foot_pair(team_uids())),
+		GameState.bank_notes)
 
 
-func _leg_costs() -> Vector2i:
-	return DispatchTravel.leg_costs(contract, venture_mode, return_mode, team_size())
+#The venture and return fares at the price modifiers of the placed team; travel_total, fares_ok, the tiles and the
+#preview all read these, and the run is charged their sum.
+func _leg_costs(pair: Vector2i) -> Vector2i:
+	return DispatchTravel.leg_costs(contract, venture_mode, return_mode, team_size(), pair.x, pair.y, out_side(),
+		back_side(), team_mercs(team_uids()))
+
+
+#The settled out side of the picked venture mode (DispatchTravel.side); empty for a mode without a chained trip.
+func out_side() -> Dictionary:
+	return DispatchTravel.side(board_entry(), trips, str(venture_mode.get("key", "")), false)
+
+
+#The settled back side of the picked return mode; empty for a mode without a chained trip.
+func back_side() -> Dictionary:
+	return DispatchTravel.side(board_entry(), trips, str(return_mode.get("key", "")), true)
 
 
 func _gate_entry() -> BoardEntry:
@@ -438,7 +569,7 @@ func _gate_entry() -> BoardEntry:
 
 #Builds the run and hands it to GameState; the answer dialog says which way it went.
 func commit() -> bool:
-	if contract == null:
+	if contract == null or GuildGate.contracts_reason() != "":
 		return false
 	var run: ActiveRun = ActiveRun.new()
 	run.entry_id = contract.entry_id
@@ -448,7 +579,12 @@ func commit() -> bool:
 	run.model = model
 	run.travel_mode = str(venture_mode.get("key", Reachability.FOOT))
 	run.return_mode = str(return_mode.get("key", Reachability.FOOT))
-	run.hours = roundf(ContractPreview.total_hours(contract, venture_mode, return_mode))
+	run.foot_exempt = foot_exempt(team_uids())
+	var pair: Vector2i = foot_pair(team_uids())
+	run.hours = roundf(ContractPreview.total_hours(contract, venture_mode, return_mode, pair.x, pair.y, out_side(),
+		back_side()))
+	run.out_legs = DispatchTravel.run_legs(trips, run.travel_mode, false)
+	run.back_legs = DispatchTravel.run_legs(trips, run.return_mode, true)
 	var members: Array[TeamMember] = []
 	for i: int in team.size():
 		if team[i] == 0:
@@ -461,10 +597,16 @@ func commit() -> bool:
 	run.team = members
 	_last_run = run
 	var ok: bool = GameState.dispatch(contract.entry_id, run)
+	_recap_odds = -1
 	if ok:
+		_sent = true
+		if Onboarding.flag(&"sure_first", false) == true:
+			Onboarding.set_flag(&"sure_contract", contract.entry_id)
+			Onboarding.set_flag(&"sure_first", false)
 		_pending = Pending.DONE
 		confirm_dialog.ask_buttons("Team Dispatched!", _dispatched_text(), ["OK"],
 			ConfirmDialog.Severity.GREEN, [ConfirmDialog.Kind.GO])
+		EventTargets.tag(confirm_dialog.go_button(), &"dispatch_ok")
 	else:
 		_pending = Pending.FAILED
 		UiSfx.reject_press()
@@ -490,18 +632,27 @@ func _build_state() -> void:
 		if is_locked(i):
 			roles[i] = required[i - 1]
 	_slot_uids.assign(team)
+	_grow_slots(slots)
+	trips = GameState.trip_warmer.settled(board_entry()) if GameState.trip_warmer != null \
+		else DispatchTravel.settle(board_entry())
+	if GameState.trip_warmer != null:
+		_warm_entry = board_entry()
+		GameState.trip_warmer.prefer(_warm_entry)
 	model = DispatchPricing.prepared_model(contract)
 	candidates = _free_views()
 	resting_views = _resting_views()
 	summary.set_contract(contract)
-	roster.configure(candidates, _price_of, resting_views)
+	roster.configure(candidates, _price_of, resting_views, false)
 
 
 func _free_views() -> Array[MercView]:
 	var out: Array[MercView] = []
 	var busy: Array[int] = GameState.busy_uids()
+	var only: Array = Onboarding.flag(&"roster", []) as Array
 	for view: MercView in GameState.roster:
 		if busy.has(view.uid) or view.status != GuiTypes.MercStatus.AVAILABLE:
+			continue
+		if not only.is_empty() and not only.has(view.uid):
 			continue
 		out.append(view)
 	return out
@@ -519,7 +670,7 @@ func _resting_views() -> Array[MercView]:
 #A hire, a departure, or equipment, states or HP changing while open: the list follows the roster and picks
 #still free stay seated. Time is held, so only real changes arrive.
 func _resync() -> void:
-	if contract == null or _last_run != null or not is_node_ready():
+	if contract == null or _last_run != null or not _built:
 		return
 	model = DispatchPricing.extend_model(model, contract)
 	candidates = _free_views()
@@ -527,7 +678,7 @@ func _resync() -> void:
 	for i: int in team.size():
 		if team[i] != 0 and _view_of(team[i]) == null:
 			team[i] = 0
-	roster.configure(candidates, _price_of, resting_views)
+	roster.configure(candidates, _price_of, resting_views, false)
 	_refresh()
 
 
@@ -560,57 +711,88 @@ func _wire_slots() -> void:
 	for i: int in range(1, mini(locked_count + 1, roles.size())):
 		if not offered_roles.has(roles[i]):
 			offered_roles.append(roles[i])
+	_slots_wired = true
 	for i: int in slot_row.get_child_count():
-		var node: TeamSlot = slot_at(i)
-		if node == null:
-			continue
-		node.set_slot(i, _is_required(i))
-		node.visible = i < slots
-		node.required = contract != null and i < min_count()
-		node.set_offered(offered_roles)
-		node.set_locked(roles[i] if is_locked(i) and i < roles.size() else "")
-		node.dropped.connect(place)
-		node.cleared.connect(remove_slot)
-		node.clicked.connect(open_picker)
-		node.role_changed.connect(set_role)
-		node.swapped.connect(swap_slots)
+		_wire_slot(i)
+
+
+#The scene holds the first slot; the slots the posting takes are added with its state and the hidden rest after it.
+func _grow_slots(count: int) -> void:
+	for i: int in range(slot_row.get_child_count(), count):
+		var node: TeamSlot = SLOT_SCENE.instantiate()
+		node.name = "Slot%d" % i
+		slot_row.add_child(node)
+		if _slots_wired:
+			_wire_slot(i)
+
+
+func _wire_slot(i: int) -> void:
+	var node: TeamSlot = slot_at(i)
+	if node == null:
+		return
+	node.set_slot(i, _is_required(i))
+	node.visible = i < slots
+	node.required = contract != null and i < min_count()
+	node.set_offered(offered_roles)
+	node.set_locked(roles[i] if is_locked(i) and i < roles.size() else "")
+	node.dropped.connect(place)
+	node.cleared.connect(remove_slot)
+	node.clicked.connect(open_picker)
+	node.role_changed.connect(set_role)
+	node.swapped.connect(swap_slots)
 
 
 func _is_required(index: int) -> bool:
 	return index == 0 or is_locked(index) or (contract != null and index < min_count())
 
 
-#Both legs open on foot; no faster default mode is chosen.
+#Both legs open on foot; a leg with exactly one open mode opens on that mode. No faster default mode is chosen.
 func _default_travel() -> void:
 	var foot: Dictionary = GuiTypes.travel_mode(Reachability.FOOT)
 	venture_mode = foot
 	return_mode = foot
+	if contract == null:
+		return
+	var out_keys: Array[String] = venture_keys()
+	if out_keys.size() == 1:
+		venture_mode = GuiTypes.travel_mode(out_keys[0])
+	var back_keys: Array[String] = return_keys()
+	if back_keys.size() == 1:
+		return_mode = GuiTypes.travel_mode(back_keys[0])
 
 
 func _refresh() -> void:
-	if not is_node_ready() or contract == null:
+	if not _built or contract == null:
 		return
 	roster.set_taken(team_uids())
 	_refresh_slots()
 	var crew_size: int = team_size()
-	var legs: Vector2i = _leg_costs()
+	var pair: Vector2i = foot_pair(team_uids())
+	var legs: Vector2i = _leg_costs(pair)
 	venture_selector.select_key(str(venture_mode.get("key", "")))
 	return_selector.select_key(str(return_mode.get("key", "")))
 	var entry: BoardEntry = _gate_entry()
 	var shown: Array[String] = DispatchTravel.shown_keys(entry)
 	var bars: Dictionary = DispatchTravel.bars(entry)
 	var return_hold: int = 0 if str(return_mode.get("key", "")) == Reachability.FOOT else legs.y
+	var party: Array = team_mercs(team_uids())
 	venture_selector.configure(crew_size, contract.merc_min, contract.distance_km,
-		GameState.bank_notes, return_hold, shown, venture_keys(), bars)
+		GameState.bank_notes, return_hold, shown, venture_keys(), bars, pair.x, -1,
+		DispatchTravel.sides(board_entry(), trips, false), party)
 	return_selector.configure(crew_size, contract.merc_min, contract.distance_km,
-		GameState.bank_notes, legs.x, shown, shown, bars)
-	preview_panel.set_preview(ContractPreview.preview(contract, venture_mode, return_mode, crew_size))
+		GameState.bank_notes, legs.x, shown, shown, bars, pair.x, pair.y, DispatchTravel.sides(board_entry(), trips, true),
+		party)
+	preview_panel.set_preview(ContractPreview.preview(contract, venture_mode, return_mode, crew_size, pair.x, pair.y,
+		out_side(), back_side(), party))
 	var odds: int = current_odds()
 	action_bar.set_odds(odds)
-	action_bar.set_hint(_hint_for(odds))
+	action_bar.set_hint(_hint())
 	action_bar.set_ready(ready_to_dispatch())
 	action_bar.set_dirty(is_dirty())
 	team_count.text = team_count_text()
+	var fleet: String = GuildGate.fleet_line()
+	_fleet_label.text = fleet
+	_fleet_label.visible = fleet != ""
 
 
 func _refresh_slots() -> void:
@@ -656,7 +838,7 @@ func _play_slot_sound() -> void:
 		UiSfx.play_unequip()
 
 
-func _hint_for(odds: int) -> String:
+func _hint() -> String:
 	if team.is_empty() or team[0] == 0:
 		return "Pick a leader"
 	for i: int in range(1, mini(locked_count + 1, team.size())):
@@ -674,7 +856,10 @@ func _hint_for(odds: int) -> String:
 		return String(DispatchTravel.bars(_gate_entry()).get(key if not in_time.has(key) else back, TravelSelector.REASON_LATE))
 	if not fares_ok():
 		return "Travel costs exceed your notes"
-	return "%d%% success odds" % odds
+	var refused: Array[Dictionary] = refusals()
+	if not refused.is_empty():
+		return String(refused[0]["reason"])
+	return ""
 
 
 #The merc priced where a click would seat them: their own slot when placed, else the next open slot, else in
@@ -727,7 +912,7 @@ func _dispatched_text() -> String:
 	var text: String = "%s set out for %s." % [_names_text(), contract.name]
 	if GameState.queued.has(contract.entry_id):
 		text += " They leave at 6:00 AM."
-	return text
+	return text + "\nTime to complete: %s." % span_text()
 
 
 #An assigned roster row was clicked: the merc leaves whichever slot holds it.
@@ -752,6 +937,8 @@ func _on_roster_picked(uid: int) -> void:
 
 #A clean form has nothing to lose, so Optimize, Clear and Cancel only ask once something has moved.
 func _on_optimize_pressed() -> void:
+	if not _built:
+		return
 	if not is_dirty():
 		optimize()
 		return
@@ -763,7 +950,7 @@ func _on_optimize_pressed() -> void:
 
 
 func _on_clear_pressed() -> void:
-	if not is_dirty():
+	if not _built or not is_dirty():
 		return
 	_pending = Pending.CLEAR
 	confirm_dialog.ask_buttons("Are you sure?", "This will clear all changes to this dispatch.",
@@ -783,14 +970,43 @@ func _on_cancel_pressed() -> void:
 
 
 func _on_dispatch_pressed() -> void:
+	if not _built:
+		return
 	if not ready_to_dispatch():
 		UiSfx.reject_press(action_bar.dispatch_button)
 		return
-	_ask_next_step(current_odds(), "")
+	#MercDave speaks the odds while the walkthrough runs, so Dispatch opens the recap with no warning first.
+	_ask_next_step(current_odds(), "final" if Onboarding.active() else "")
+
+
+#The odds of the recap on screen, or -1 when no recap shows.
+func recap_odds() -> int:
+	return _recap_odds if _pending == Pending.FINAL and confirm_dialog.is_visible_in_tree() else -1
+
+
+#True once this window has sent its team.
+func sent() -> bool:
+	return _sent
+
+
+#Closes an open recap and the window with nobody sent.
+func back_out() -> void:
+	if _pending == Pending.FINAL and confirm_dialog.visible:
+		_pending = Pending.NONE
+		_recap_odds = -1
+		confirm_dialog.close()
+	if not _sent:
+		cancelled.emit()
 
 
 #One warning at most before the recap: red under 25 percent, orange under 50 percent.
 func _ask_next_step(odds: int, stage: String) -> void:
+	var closed: String = GuildGate.contracts_reason()
+	if closed != "":
+		_pending = Pending.NONE
+		confirm_dialog.ask_buttons(GuildGate.TITLE, closed, ["Go Back"], ConfirmDialog.Severity.ORANGE,
+			[ConfirmDialog.Kind.NEUTRAL])
+		return
 	if stage == "" and odds < WARN_ODDS:
 		_pending = Pending.WARN
 		confirm_dialog.ask_buttons("Warning",
@@ -806,9 +1022,11 @@ func _ask_next_step(odds: int, stage: String) -> void:
 			[ConfirmDialog.Kind.NEUTRAL, ConfirmDialog.Kind.WARN])
 		return
 	_pending = Pending.FINAL
+	_recap_odds = odds
 	confirm_dialog.ask_recap("Dispatch This Team?", contract.name, recap_team(),
 		recap_stats(odds), ["Cancel", "Let's Go!"], ConfirmDialog.Severity.GREEN,
 		[ConfirmDialog.Kind.NEUTRAL, ConfirmDialog.Kind.GO])
+	EventTargets.tag(confirm_dialog.go_button(), &"dispatch_go")
 
 
 #The recap team block: every member in slot order beside the role it takes.
@@ -823,16 +1041,23 @@ func recap_team() -> Array[Dictionary]:
 	return out
 
 
+#The time the run takes as the recap and the receipt show it.
+func span_text() -> String:
+	var pair: Vector2i = foot_pair(team_uids())
+	return ContractPreview.days_text(ContractPreview.shown_hours(contract, venture_mode, return_mode,
+		pair.x, pair.y, out_side(), back_side()))
+
+
 #The recap number block: the odds, the time it takes and the reward left after travel.
 func recap_stats(odds: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if contract == null:
 		return out
-	var span: String = ContractPreview.days_text(ContractPreview.total_hours(contract, venture_mode, return_mode))
+	var span: String = span_text()
 	var net: int = contract.reward - travel_total()
 	var tint: Color = REWARD_UP if net >= 0 else REWARD_DOWN
 	out.append({"label": "Success Odds", "value": "%d%%" % odds,
-		"color": GuiTypes.odds_color(odds)})
+		"color": GuiTypes.odds_color(odds), "key": true})
 	out.append({"label": "Time to Complete", "value": span, "color": TIME_COLOR})
 	out.append({"label": "Expected Final Reward", "value": "%d" % net, "color": tint,
 		"glyph": true})

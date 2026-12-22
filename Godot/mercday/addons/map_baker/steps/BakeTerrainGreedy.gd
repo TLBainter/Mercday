@@ -13,7 +13,7 @@ const WATER_FLAG := 1 << 16
 
 func _init() -> void:
 	inputs = PackedStringArray(["block_level", "block_nation"])
-	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level"])
+	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level", "block_lift"])
 	outputs = PackedStringArray(["terrain_tops"])
 	run_last = true
 
@@ -54,7 +54,7 @@ class Inputs:
 static func load_inputs(ctx: MapBakeContext, what: String, river_note: String) -> Inputs:
 	var t: Inputs = Inputs.new()
 	t.level = ctx.get_image("block_level")
-	t.nation = ctx.get_image("block_nation")
+	t.nation = ctx.get_image("block_lift") if ctx.has("block_lift") else ctx.get_image("block_nation")
 	if t.level == null or t.nation == null:
 		ctx.fail("terrain %s need block_level and block_nation" % what)
 		return null
@@ -93,6 +93,19 @@ static func mark_pond(lv: PackedByteArray, pb: PackedByteArray) -> void:
 		lv[i] |= MapConst.POND_BIT if pb[i] != 0 else 0
 
 
+#True for a water block: below the shore level and not a pond (lv after mark_pond), or a river block (rv nonzero).
+static func water_block(lv: int, rv: int) -> bool:
+	return ((lv & 63) < MapConst.LEVEL_SHORE and (lv & MapConst.POND_BIT) == 0) or rv != 0
+
+
+#Sets the islet bit on the nation byte of every water block that has a nation: water keeps its nation for the highlight
+#rim and never lifts. rv may be empty.
+static func mark_water(nb: PackedByteArray, lv: PackedByteArray, rv: PackedByteArray) -> void:
+	for i: int in nb.size():
+		if (nb[i] & MapData.NATION_MASK) != 0 and water_block(lv[i], rv[i] if not rv.is_empty() else 0):
+			nb[i] |= BakeNations.ISLET_BIT
+
+
 #river may be null; then no top carries WATER_FLAG. A pond block keys as its level | POND_BIT, a block with trail != 0
 #as its level | TRAIL_BIT. trail is the whole-map trail_mask bytes, empty for none.
 static func merge_chunk(level: Image, nation: Image, c: Vector2i, river: Image = null, pond: Image = null,
@@ -106,7 +119,9 @@ static func merge_chunk(level: Image, nation: Image, c: Vector2i, river: Image =
 	if pond != null:
 		mark_pond(lv, chunk_bytes(pond, rect))
 	RouteLand.mark_carve(lv, trail, level.get_width(), rect, 0)
-	var keys: PackedInt32Array = _keys(lv, nb, chunk_bytes(river, rect) if river != null else PackedByteArray())
+	var rb: PackedByteArray = chunk_bytes(river, rect) if river != null else PackedByteArray()
+	mark_water(nb, lv, rb)
+	var keys: PackedInt32Array = _keys(lv, nb, rb)
 	var solid: PackedByteArray = top_levels()
 	var w: int = rect.size.x
 	var h: int = rect.size.y

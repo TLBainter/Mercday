@@ -1,7 +1,7 @@
 class_name MercPortrait extends SubViewportContainer
 
-#Renders characterScene.tscn into a small SubViewport for a merc portrait icon. set_merc shows the merc's
-#appearance resource (else the adult look rolled from its seed over its pool), stores the uid and the tooltip name and
+#Renders characterScene.tscn into a small SubViewport for a merc portrait icon. set_merc shows the look
+#MercAppearance resolves for the merc, stores the uid and the tooltip name and
 #puts the status badge in the bottom right corner at one icon cell, with a hover tip of the status text.
 #The viewport shows pixel_size / stretch_shrink px of the 64 px SV frame from the head
 #down (48x48 at multiples of 48, 44x44 or 56x56 at those sizes), or the whole frame when full_body is on.
@@ -84,12 +84,7 @@ func set_merc(merc_view: MercView) -> void:
 	_write_name(merc_view.name)
 	_badge_status = merc_view.status
 	_badge_fraction = merc_view.status_fraction_left
-	var app: CharacterAppearance = merc_view.appearance
-	if app == null and merc_view.appearance_seed == 0:
-		app = _roster_appearance(merc_view.uid)
-	if app == null:
-		app = _rolled(merc_view.uid, merc_view.appearance_seed)
-	_show_appearance(app)
+	_show_appearance(MercAppearance.of_view(merc_view))
 	_apply_badge()
 
 
@@ -97,36 +92,13 @@ func set_merc(merc_view: MercView) -> void:
 func show_uid(uid: int, display_name: String) -> void:
 	merc_uid = uid
 	_write_name(display_name)
-	if uid <= 0:
-		_show_appearance(null)
-		return
-	var app: CharacterAppearance = _roster_appearance(uid)
-	_show_appearance(app if app != null else _rolled(uid, 0))
+	_show_appearance(MercAppearance.of_uid(uid))
 
 
 func _write_name(value: String) -> void:
 	_name_text = value
 	if not _badge_hover:
 		tooltip_text = value
-
-
-func _roster_appearance(uid: int) -> CharacterAppearance:
-	var live: MercView = GameState.view_by_uid(uid)
-	return live.appearance if live != null else null
-
-
-#A view without a seed (picker rows, uid-only sites) takes the roster merc's seed, else the uid.
-func _seed_for(uid: int, appearance_seed: int) -> int:
-	if appearance_seed != 0:
-		return appearance_seed
-	var live: MercView = GameState.view_by_uid(uid)
-	return live.appearance_seed if live != null and live.appearance_seed != 0 else uid
-
-
-#A roll with no stored appearance uses the roster merc's resolved pool, so it matches the generated look.
-func _rolled(uid: int, appearance_seed: int) -> CharacterAppearance:
-	var pool: ResolvedPool = AppearanceRules.resolve(GameState.merc_by_uid(uid))
-	return CharacterAppearance.roll(_seed_for(uid, appearance_seed), true, pool)
 
 
 func _show_appearance(app: CharacterAppearance) -> void:

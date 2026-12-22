@@ -11,9 +11,15 @@ const IYAAD: Vector2 = Vector2(2976.0, 1191.0)
 const TIER_COUNTS: Array[int] = [11, 96, 10, 94, 32, 1]
 const HOVER_COLORS: Dictionary = {"Vaernebo": "#4fd35a", "Rossade": "#4fd35a", "Buern": "#4fd35a", "Aerdis": "#2fe0cf",
 	"Aldurstein": "#f2b51d", "Copari": "#9b4dff", "Zukei": "#ff2fd6", "Kathaya": "#ff3b30", "Miliim": "#ff8a1f",
-	"Suorr": "#6e7480", "Cyfrolaef": "#3a1458"}
+	"Suorr": "#6e7480", "Cyfrolaef": "#b48ae8"}
 const LAND: PackedStringArray = ["mountains", "plains", "forest", "savanna", "wood", "pass", "hills", "desert", "taiga"]
 const NATIONS: int = 11
+#Most camera settles the held drag snap case runs before the drag hold leaves the target.
+const SNAP_SETTLES: int = 8
+#Letter height per font step: letters are 625 of the 1000 units per em of the map font.
+const LETTER_PER_STEP: float = 0.625
+const FAR_LETTER_MIN_PX: float = 8.0
+const SIZE_CASES: GDScript = preload("res://Scripts/Tests/Map/MapLabelSizeCases.gd")
 
 #Sits earlier in the tree than the overlay, so its _input only runs for events the overlay left unhandled.
 class Probe extends Node:
@@ -46,6 +52,8 @@ static func run(host: Node) -> bool:
 	_pin_icons(res)
 	_chip_style(res, host)
 	_hover_flat_text(res)
+	_city_tint(res)
+	_scaled_widths(res)
 	_halo_shader(res)
 	return TestFixtures.summarize(res, "MAP LABEL")
 
@@ -199,6 +207,25 @@ static func _cull_and_colour(res: Dictionary) -> void:
 	TestFixtures.check(res,
 		"a POI over a region stays, a POI over a city or a POI drops and a later tier still tests POI rects",
 		mixed == PackedInt32Array([0, 1, 2, 4]) and MapLabels.cull(mix, all) == PackedInt32Array([0, 1, 4, 5]), str(mixed))
+	var flat_pins: Array[Rect2] = []
+	for i: int in mix.size():
+		flat_pins.append(Rect2(mix[(i + 1) % mix.size()].get_center(), Vector2(0.0, 8.0)))
+	var no_pins: PackedInt32Array = MapLabels.cull(mix, all, mix_tiers, flat_pins)
+	TestFixtures.check(res, "cull with pins without area gives the three argument result", no_pins == mixed, str(no_pins))
+	var chips: Array[Rect2] = [Rect2(140, 20, 80, 14), Rect2(50, 40, 60, 12), Rect2(240, 60, 60, 12)]
+	var pins: Array[Rect2] = [Rect2(100, 0, 36, 54), Rect2(10, 0, 36, 54), Rect2(200, 30, 36, 54)]
+	var pinned: PackedInt32Array = MapLabels.cull(chips, PackedInt32Array([0, 1, 2]), PackedByteArray(), pins)
+	TestFixtures.check(res, "a kept pin blocks a later chip and a later pin", pinned == PackedInt32Array([0]),
+		str(pinned))
+	var titled: Array[Rect2] = [Rect2(0, 0, 200, 40), Rect2(0, 100, 200, 20), Rect2(150, 10, 60, 12),
+		Rect2(150, 104, 60, 12), Rect2(20, 10, 60, 12)]
+	var title_tiers: PackedByteArray = PackedByteArray([t.NATION, t.REGION, t.POI, t.POI, t.POI])
+	var none: Array[Rect2] = []
+	var kept: PackedInt32Array = MapLabels.cull(titled, PackedInt32Array([0, 1, 2, 3, 4]), title_tiers, none,
+		PackedByteArray([0, 0, 0, 0, 1]))
+	TestFixtures.check(res,
+		"a POI on a nation title drops, a POI on a region name stays, and a record marked over_titles stays on the title",
+		kept == PackedInt32Array([0, 1, 3, 4]), str(kept))
 	var hues: PackedStringArray = PackedStringArray()
 	for id: int in range(1, NATIONS + 1):
 		var short: String = MapNations.short_name_of(id)
@@ -297,9 +324,9 @@ static func _fonts_and_keys(res: Dictionary) -> void:
 	var lead: Label = Label.new()
 	MapLabelStyle.apply(title, fx, 0, 0.0)
 	MapLabelStyle.apply_lead(lead, fx, 0, 0.0)
-	TestFixtures.check(res, "nation title uses SILK_BOLD and its lead uses SILK",
-		title.get_theme_font(&"font") == GuiStyle.SILK_BOLD
-		and lead.get_theme_font(&"font") == GuiStyle.SILK)
+	TestFixtures.check(res, "nation title uses the map MSDF bold font and its lead the map MSDF regular font",
+		title.get_theme_font(&"font") == MapLabelStyle.FONT_BOLD and lead.get_theme_font(&"font") == MapLabelStyle.FONT
+		and MapLabelStyle.FONT.multichannel_signed_distance_field and MapLabelStyle.FONT_BOLD.multichannel_signed_distance_field)
 	var bad: PackedStringArray = PackedStringArray()
 	for i: int in [1, 2, 3]:
 		var base: int = MapLabelStyle.font_size(MapLabelSet.Tier.REGION, fx.categories[i], false)
@@ -389,19 +416,48 @@ static func _overlay_cases(res: Dictionary, host: Node, data: MapLabelSet) -> vo
 			func() -> bool: return labels.hovered_record() == -1 and not tip.visible)
 		TestFixtures.check(res, "a hover is dropped when locked or a menu opens", leaked.is_empty(),
 			"leaked: " + str(leaked))
-		_move(host, hit)
+		var cam: MapCamera = view.camera()
+		var aim: Vector2 = cam.target()
+		cam.set_target(aim + Vector2(40.0, 24.0))
+		cam.settle()
+		labels.refresh()
+		var shifted: Label = _label_for(labels, data, cap)
+		var at: Vector2 = shifted.get_global_rect().get_center() if shifted != null else hit
+		_move(host, at)
 		probe.seen.clear()
-		_press(host, hit, MOUSE_BUTTON_LEFT)
+		_press(host, at, MOUSE_BUTTON_LEFT)
 		var on_label: bool = probe.saw(MOUSE_BUTTON_LEFT)
-		_press(host, hit, MOUSE_BUTTON_LEFT, false)
+		_press(host, at, MOUSE_BUTTON_LEFT, false)
+		var flying: bool = cam.is_flying()
+		cam.settle()
+		var flown: Vector2 = cam.target()
+		labels.refresh()
 		_move(host, away)
 		probe.seen.clear()
 		_press(host, away, MOUSE_BUTTON_LEFT)
 		var off_label: bool = probe.saw(MOUSE_BUTTON_LEFT)
 		_press(host, away, MOUSE_BUTTON_LEFT, false)
-		TestFixtures.check(res, "a press on a label is handled and a press off labels is not",
-			not on_label and off_label and clicks.count == 0,
-			"on %s off %s clicks %d" % [on_label, off_label, clicks.count])
+		TestFixtures.check(res, "a press on a label reaches the view and a release within the slop flies to the record point",
+			on_label and off_label and flying and flown.is_equal_approx(MapCamera.clamp_img(labels.ground_of(cap)))
+			and flown.is_equal_approx(aim) and clicks.count == 0,
+			"on %s off %s flying %s at %s want %s clicks %d" % [on_label, off_label, flying, flown, aim, clicks.count])
+		_move(host, hit)
+		_press(host, hit, MOUSE_BUTTON_LEFT)
+		var drag: InputEventMouseMotion = InputEventMouseMotion.new()
+		drag.relative = Vector2(24.0, 0.0)
+		drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+		_send(host, drag, hit + drag.relative)
+		_press(host, hit + drag.relative, MOUSE_BUTTON_LEFT, false)
+		var panned: Vector2 = cam.target()
+		var dragged_fly: bool = cam.is_flying()
+		var drag_pin: int = labels.pinned_record()
+		cam.set_target(aim)
+		cam.settle()
+		labels.refresh()
+		_move(host, away)
+		TestFixtures.check(res, "a drag past the slop that starts over a label pans the map and neither flies nor pins",
+			not panned.is_equal_approx(aim) and not dragged_fly and drag_pin == -1 and clicks.count == 0,
+			"at %s from %s flying %s pin %d clicks %d" % [panned, aim, dragged_fly, drag_pin, clicks.count])
 		probe.seen.clear()
 		_press(host, hit, MOUSE_BUTTON_WHEEL_UP)
 		_press(host, hit, MOUSE_BUTTON_WHEEL_DOWN)
@@ -413,9 +469,13 @@ static func _overlay_cases(res: Dictionary, host: Node, data: MapLabelSet) -> vo
 	_station_cases(res, labels, view, data)
 	_chip_cases(res, labels, view, data, cap)
 	_stack_cases(res, labels)
+	_horizon_case(res, labels, data)
 	await _record_hover_cases(res, host, labels, view, data, cap)
+	await _gate_cases(res, host, labels, view, data, cap)
 	await _snap_case(res, host, labels, view)
 	await _ease_out_case(res, host, labels, view, data)
+	await _distance_cases(res, host, labels, view, data)
+	await SIZE_CASES.run(res, host, labels, view, data)
 	labels.queue_free()
 	view.queue_free()
 	probe.queue_free()
@@ -468,20 +528,22 @@ static func _slot_case(res: Dictionary, labels: MapLabels) -> void:
 	for i: int in shown: before.append(labels.slot_of(i))
 	var flipped: PackedInt32Array = shown.duplicate()
 	flipped.reverse()
+	labels.settle_presence()
 	labels._visible = flipped
+	labels._drawn = flipped
 	labels._fill_pool()
 	var kept: bool = shown.size() > 1
 	for k: int in shown.size(): kept = kept and labels.slot_of(shown[k]) == before[k] and before[k] >= 0
 	TestFixtures.check(res, "a record keeps its pool slot when the shown order reverses", kept, "%d shown" % shown.size())
 	labels.refresh()
 
-#Centres the camera on one record of each tier at zoom 1.0 and 2.0; it must pass the screen test and show unless a
-#shown label's text rect covers its own.
+#Centres the camera on one record of each tier at ZOOM_MIN, ZOOM_DEFAULT and ZOOM_MAX. It must pass the screen test and
+#show unless a shown label's text rect covers its own; at ZOOM_MIN it is a candidate exactly when its scale admits it.
 static func _tier_cases(res: Dictionary, labels: MapLabels, view: MapView, data: MapLabelSet) -> void:
 	var bad: PackedStringArray = PackedStringArray()
 	var cam: MapCamera = view.camera()
-	for dir: int in [-1, 1]:
-		for _i: int in 4: cam.zoom_step(dir)
+	for z: float in [MapConst.ZOOM_MIN, MapConst.ZOOM_DEFAULT, MapConst.ZOOM_MAX]:
+		_zoom_to(cam, z)
 		for t: int in MapLabelSet.Tier.size():
 			var rec: int = -1
 			for i: int in data.of_tier(t):
@@ -494,37 +556,71 @@ static func _tier_cases(res: Dictionary, labels: MapLabels, view: MapView, data:
 			labels.refresh()
 			var shown: PackedInt32Array = labels.visible_records()
 			var covered: bool = _covered(labels, data, shown, rec)
-			if not labels.candidate_records().has(rec) or not (shown.has(rec) or covered):
+			var cand: bool = labels.candidate_records().has(rec)
+			var admit: bool = MapLabels.admits(t, data.categories[rec], labels.admit_scale_of(rec))
+			if z == MapConst.ZOOM_MIN and not admit:
+				if cand:
+					bad.append("tier %d rec %d admitted at zoom %s" % [t, rec, cam.zoom()])
+			elif not cand or not (shown.has(rec) or covered):
 				bad.append("tier %d rec %d zoom %s" % [t, rec, cam.zoom()])
-	TestFixtures.check(res, "every tier shows at zoom 1.0 and 2.0", bad.is_empty(), str(bad))
+	TestFixtures.check(res, "every tier shows centred at ZOOM_DEFAULT and ZOOM_MAX; at ZOOM_MIN it follows its scale",
+		bad.is_empty(), str(bad))
 	var y_ok: bool = true
 	var vp: Vector2 = cam.get_viewport().get_visible_rect().size
 	for i: int in labels.candidate_records():
 		var p: Vector3 = data.pos[i]
 		var world: Vector3 = MapSpace.img_to_world(Vector2(p.x, p.z), MapSpace.level_to_y(int(p.y)))
-		y_ok = y_ok and MapLabels.in_ndc(cam.unproject_position(world), vp)
+		var at: Variant = MapCurve.screen_point(cam, world)
+		y_ok = y_ok and at != null and MapLabels.in_ndc(at, vp)
 	TestFixtures.check(res, "no candidate lies above or below the screen band", y_ok
 		and labels.visible_records().size() <= MapLabels.POOL_SIZE)
 
-#A shown text rect over rec's own; a POI record counts only POI, capital and city rects, as the cull does.
+#A part (text rect, plus badge of a pinned tier) of a shown record over a part of rec, by the rule of the cull: a POI
+#counts POI, capital, city and nation parts, a guild POI passes nation titles, a capital or city pin passes them too.
 static func _covered(labels: MapLabels, data: MapLabelSet, shown: PackedInt32Array, rec: int) -> bool:
-	var poi: bool = data.tiers[rec] == MapLabelSet.Tier.POI
+	var t: Dictionary = MapLabelSet.Tier
+	var tier: int = data.tiers[rec]
+	var poi: bool = tier == t.POI
+	var guild: bool = data.categories[rec] == MapLabelStyle.GUILD_CATEGORY
+	var own: Array[Rect2] = _parts(labels, data, rec)
 	for v: int in shown:
-		var t: int = data.tiers[v]
-		var counts: bool = not poi or t == MapLabelSet.Tier.POI or t == MapLabelSet.Tier.CAPITAL or t == MapLabelSet.Tier.CITY
-		if v != rec and counts and labels.text_rect(v).intersects(labels.text_rect(rec)):
-			return true
+		var vt: int = data.tiers[v]
+		var counts: bool = not poi or vt == t.POI or vt == t.CAPITAL or vt == t.CITY or (vt == t.NATION and not guild)
+		if v == rec or not counts:
+			continue
+		for p: int in own.size():
+			var passes: bool = vt == t.NATION and p == 1 and (tier == t.CAPITAL or tier == t.CITY)
+			for q: Rect2 in _parts(labels, data, v):
+				if not passes and q.intersects(own[p]):
+					return true
 	return false
 
-#Every station and junction record, centred at ZOOM_MIN and ZOOM_MAX, shows unless a POI or settlement text rect covers it.
+static func _parts(labels: MapLabels, data: MapLabelSet, i: int) -> Array[Rect2]:
+	var out: Array[Rect2] = [labels.text_rect(i)]
+	if MapLabelStyle.is_pinned(data.tiers[i]):
+		out.append(labels.pin_rect(i))
+	return out
+
+#Every station and junction record, centred at ZOOM_DEFAULT and ZOOM_MAX, shows unless a POI or settlement text rect
+#covers it; at ZOOM_MIN each one enters the cull exactly when its scale admits it.
 static func _station_cases(res: Dictionary, labels: MapLabels, view: MapView, data: MapLabelSet) -> void:
 	var cam: MapCamera = view.camera()
 	var recs: PackedInt32Array = PackedInt32Array()
 	for i: int in data.of_tier(MapLabelSet.Tier.POI):
 		if data.texts[i].ends_with(" Station") or data.texts[i].ends_with(" Junction"):
 			recs.append(i)
-	for dir: int in [-1, 1]:
-		for _i: int in 4: cam.zoom_step(dir)
+	_zoom_to(cam, MapConst.ZOOM_MIN)
+	var wide: PackedStringArray = PackedStringArray()
+	for rec: int in recs:
+		cam.set_target(Vector2(data.pos[rec].x, data.pos[rec].z))
+		cam.settle()
+		labels.refresh()
+		if labels.candidate_records().has(rec) != MapLabels.admits(MapLabelSet.Tier.POI, "", labels.admit_scale_of(rec)):
+			wide.append("%s %.2f" % [data.texts[rec], labels.admit_scale_of(rec)])
+	TestFixtures.check(res, "a station label centred at ZOOM_MIN enters the cull exactly when its scale admits it",
+		recs.size() == 15 and wide.is_empty(), str(wide))
+	for z: float in [MapConst.ZOOM_DEFAULT, MapConst.ZOOM_MAX]:
+		_zoom_to(cam, z)
 		var bad: PackedStringArray = PackedStringArray()
 		var shown_n: int = 0
 		var covered: PackedStringArray = PackedStringArray()
@@ -542,7 +638,67 @@ static func _station_cases(res: Dictionary, labels: MapLabels, view: MapView, da
 			recs.size() == 15
 			and bad.is_empty(), "%d records, %d shown, hidden: %s, covered: %s" % [recs.size(), shown_n, bad, covered])
 
-#Text positions stay fractional while the camera glides or a drag is held, and snap to whole px on their own once it settles.
+#A rendered map frame with the view unchanged does not refresh the labels; a settle or a lift change with the camera
+#still does, with no moved signal.
+static func _gate_cases(res: Dictionary, host: Node, labels: MapLabels, view: MapView, data: MapLabelSet,
+		cap: int) -> void:
+	var cam: MapCamera = view.camera()
+	var gate: MapRenderGate = view.gate()
+	cam.set_target(Vector2(data.pos[cap].x, data.pos[cap].z))
+	cam.settle()
+	labels.refresh()
+	await _settle_frames(host, cam)
+	await _lift_still(host)
+	var rendered := TestFixtures.count_signal(gate.frame_rendered)
+	var moved := TestFixtures.count_signal(cam.moved)
+	var timing_was: bool = MapTickTiming.enabled()
+	MapTickTiming.start()
+	var n0: int = MapTickTiming.count(MapTickTiming.LABELS)
+	gate.mark_dirty()
+	await _settle_frames(host, cam)
+	var idle: int = MapTickTiming.count(MapTickTiming.LABELS) - n0
+	TestFixtures.check(res, "a rendered frame with the camera still and nothing else changed runs no label refresh",
+		rendered.count > 0 and moved.count == 0 and idle == 0,
+		"rendered %d moved %d refreshes %d" % [rendered.count, moved.count, idle])
+	cam.set_dragging(true)
+	labels.refresh()
+	await _settle_frames(host, cam)
+	n0 = MapTickTiming.count(MapTickTiming.LABELS)
+	var moved_before: int = moved.count
+	cam.set_dragging(false)
+	await _settle_frames(host, cam)
+	var settled: int = MapTickTiming.count(MapTickTiming.LABELS) - n0
+	TestFixtures.check(res, "the camera settling with no moved signal refreshes the labels on the next rendered frame",
+		cam.is_settled() and moved.count == moved_before and settled > 0,
+		"settled %s moved %d refreshes %d" % [cam.is_settled(), moved.count - moved_before, settled])
+	var y0: float = _label_y(labels, data, cap)
+	n0 = MapTickTiming.count(MapTickTiming.LABELS)
+	MapGroupState.set_channel(MapGroupState.Kind.NATION, data.nations[cap], MapGroupState.CH_LIFT, 1.0)
+	gate.mark_dirty()
+	await _settle_frames(host, cam)
+	var lifted: int = MapTickTiming.count(MapTickTiming.LABELS) - n0
+	var y1: float = _label_y(labels, data, cap)
+	MapGroupState.set_channel(MapGroupState.Kind.NATION, data.nations[cap], MapGroupState.CH_LIFT, 0.0)
+	gate.mark_dirty()
+	await _settle_frames(host, cam)
+	if not timing_was:
+		MapTickTiming.stop()
+	TestFixtures.check(res, "a lift change with the camera still refreshes the labels on the next rendered frame",
+		moved.count == moved_before and lifted > 0 and y1 < y0 - 0.5,
+		"refreshes %d y %.1f to %.1f" % [lifted, y0, y1])
+
+#Waits until no nation lift has eased for 4 frames (240 frame cap), so a hover lift easing out ends first.
+static func _lift_still(host: Node) -> void:
+	var still: int = 0
+	var serial: int = MapGroupState.lift_serial
+	for _i: int in 240:
+		await host.get_tree().process_frame
+		still = still + 1 if MapGroupState.lift_serial == serial else 0
+		serial = MapGroupState.lift_serial
+		if still >= 4:
+			return
+
+#Text positions sit on whole window px while the camera glides or a drag is held, and after it settles.
 static func _snap_case(res: Dictionary, host: Node, labels: MapLabels, view: MapView) -> void:
 	var cam: MapCamera = view.camera()
 	cam.set_target(MapConst.PLAY_RECT.get_center())
@@ -551,13 +707,12 @@ static func _snap_case(res: Dictionary, host: Node, labels: MapLabels, view: Map
 	cam.step(0.05)
 	labels.refresh()
 	var moving: bool = not cam.is_settled()
-	var fractional: bool = _fractional(labels)
+	var gliding: bool = _whole(labels)
 	cam.settle()
 	await _settle_frames(host, cam)
 	var whole: bool = _whole(labels)
-	TestFixtures.check(res,
-		"label positions are fractional while the camera glides and snap without a manual refresh once it settles",
-		moving and fractional and whole, "moving %s fractional %s whole %s" % [moving, fractional, whole])
+	TestFixtures.check(res, "label positions are whole px while the camera glides and after it settles",
+		moving and gliding and whole, "moving %s gliding %s whole %s" % [moving, gliding, whole])
 	var input: MapCameraInput = view.get_node("Input") as MapCameraInput
 	var press: InputEventMouseButton = InputEventMouseButton.new()
 	press.button_index = MapCameraInput.DRAG_BUTTON
@@ -568,34 +723,43 @@ static func _snap_case(res: Dictionary, host: Node, labels: MapLabels, view: Map
 	motion.relative = Vector2(10.3, 4.7)
 	motion.position = press.position + motion.relative
 	input.handle(motion)
-	cam.settle()
+	var settles: int = _settle_hold(cam, input)
 	#Holds still past FLING_WINDOW so the stroke sample ages out and the release starts no fling.
 	var t0: int = Time.get_ticks_msec()
 	for n: int in 600:
 		if n >= 6 and Time.get_ticks_msec() - t0 >= 300:
 			break
 		await host.get_tree().process_frame
-	var held: bool = not cam.is_settled() and not view.gate().is_held(MapCamera.TOKEN)
-	fractional = _fractional(labels)
+	var held: bool = settles <= SNAP_SETTLES and not cam.is_settled() and not view.gate().is_held(MapCamera.TOKEN)
+	var dragging: bool = _whole(labels)
 	press.pressed = false
 	press.position = motion.position
 	input.handle(press)
 	await _settle_frames(host, cam)
 	whole = _whole(labels)
 	TestFixtures.check(res,
-		"a held drag keeps labels fractional without the gate token; they snap on their own after release", held
-		and fractional and whole, "held %s fractional %s whole %s" % [held, fractional, whole])
+		"a held drag keeps labels on whole px without the gate token, and they stay whole after release", held
+		and dragging and whole, "held %s dragging %s whole %s settles %d" % [held, dragging, whole, settles])
 
-static func _fractional(labels: MapLabels) -> bool:
-	for i: int in labels.visible_records():
-		if labels.text_rect(i).position != labels.text_rect(i).position.round():
-			return true
-	return false
 
+#Settles the camera until the held drag stops moving the target, since each settle shifts the eye and the hold pans
+#the grab back under the cursor. Returns the settles taken, or SNAP_SETTLES + 1 when the target never came to rest.
+static func _settle_hold(cam: MapCamera, input: MapCameraInput) -> int:
+	for n: int in SNAP_SETTLES:
+		var at: Vector2 = cam.target()
+		cam.settle()
+		input.step(0.0)
+		if cam.target() == at:
+			return n + 1
+	return SNAP_SETTLES + 1
+
+#Every shown text rect starts on a whole window px and every pooled Label on a whole text px.
 static func _whole(labels: MapLabels) -> bool:
 	var whole: bool = not labels.visible_records().is_empty()
+	var ws: float = labels.text_scale()
 	for i: int in labels.visible_records():
-		whole = whole and labels.text_rect(i).position == labels.text_rect(i).position.round()
+		var p: Vector2 = labels.text_rect(i).position * ws
+		whole = whole and p.is_equal_approx(p.round())
 	for n: Node in labels.get_node(POOL_PATH).get_children():
 		var l: Label = n as Label
 		whole = whole and (l == null or not l.visible or l.position == l.position.round())
@@ -659,20 +823,49 @@ static func _chip_style(res: Dictionary, host: Node) -> void:
 	label.remove_theme_stylebox_override(&"normal")
 	var text_only: Vector2 = label.get_minimum_size()
 	TestFixtures.check(res, "the chip adds 8 px width and 6 px height to the measured text",
-		with_chip - text_only == Vector2(8.0, 6.0),
+		(with_chip - text_only).is_equal_approx(Vector2(8.0, 6.0)),
 		"%s vs %s" % [with_chip, text_only])
 	var wrong: PackedStringArray = PackedStringArray()
-	var want: Array[Color] = [MapLabelStyle.ICON_COLOR["capital"], MapLabelStyle.ICON_COLOR["city"], MapLabelStyle.ICON_COLOR["poi"],
-		MapLabelStyle.ICON_COLOR["volcano"], MapLabelStyle.ICON_COLOR["poi"]]
-	for i: int in 5:
+	var want: Dictionary = {0: MapLabelStyle.ICON_COLOR["capital"], 2: MapLabelStyle.ICON_COLOR["poi"],
+		3: MapLabelStyle.ICON_COLOR["volcano"], 4: MapLabelStyle.ICON_COLOR["poi"]}
+	for i: int in want:
 		MapLabelStyle.apply(label, fx, i, 0.0, box)
 		var rest: Color = box.border_color
 		MapLabelStyle.apply(label, fx, i, 1.0, box)
-		if not rest.is_equal_approx(want[i]) or not box.border_color.is_equal_approx(MapLabelStyle.ORANGE):
+		if not rest.is_equal_approx(want[i] as Color) or not box.border_color.is_equal_approx(MapLabelStyle.ORANGE):
 			wrong.append("%s %s %s" % [fx.texts[i], rest.to_html(), box.border_color.to_html()])
-	TestFixtures.check(res, "chip border is the type colour at rest (volcano its own) and ORANGE at t 1", wrong.is_empty(),
-		str(wrong))
+	TestFixtures.check(res, "capital and POI chip border is the type colour at rest (volcano its own) and ORANGE at t 1",
+		wrong.is_empty(), str(wrong))
+	var city_wrong: PackedStringArray = PackedStringArray()
+	for t: float in [0.0, 1.0]:
+		MapLabelStyle.apply(label, fx, 1, t, box)
+		var text: Color = label.get_theme_color(&"font_color")
+		if not box.border_color.is_equal_approx(text) or box.border_color.is_equal_approx(MapLabelStyle.ORANGE):
+			city_wrong.append("%s %s %s" % [t, box.border_color.to_html(), text.to_html()])
+	TestFixtures.check(res, "a city chip border equals its text colour at t 0 and t 1 and is not ORANGE",
+		city_wrong.is_empty(), str(city_wrong))
+	var mid: Color = MapLabelStyle.pin_tint(fx, 1, 0.5)
+	TestFixtures.check(res, "pin_tint of a city at t 0.5 is the city text colour at t 0.5",
+		mid.is_equal_approx(MapLabelStyle.city_color(fx.nations[1], 0.5)), mid.to_html())
 	label.free()
+	var labels: MapLabels = MapLabels.new()
+	labels._set = fx
+	var ring_wrong: PackedStringArray = PackedStringArray()
+	for t: float in [0.0, 1.0]:
+		labels._hover = 1
+		labels._hover_t = t
+		var city_ring: Color = labels.pin_ring(1)
+		var city_want: Color = MapLabelStyle.city_color(fx.nations[1], t)
+		if not city_ring.is_equal_approx(city_want) or (t == 1.0 and city_ring.is_equal_approx(MapLabelStyle.ORANGE)):
+			ring_wrong.append("city %s %s %s" % [t, city_ring.to_html(), city_want.to_html()])
+		labels._hover = 0
+		var cap_ring: Color = labels.pin_ring(0)
+		var cap_want: Color = MapLabelStyle.ICON_COLOR["capital"] if t == 0.0 else MapLabelStyle.ORANGE
+		if not cap_ring.is_equal_approx(cap_want):
+			ring_wrong.append("capital %s %s %s" % [t, cap_ring.to_html(), cap_want.to_html()])
+	labels.free()
+	TestFixtures.check(res, "the pin ring of a city follows its text colour; a capital ring eases to ORANGE",
+		ring_wrong.is_empty(), str(ring_wrong))
 
 static func _hover_flat_text(res: Dictionary) -> void:
 	var fx: MapLabelSet = _pin_fixture()
@@ -682,20 +875,22 @@ static func _hover_flat_text(res: Dictionary) -> void:
 	var shadow: PackedStringArray = PackedStringArray()
 	var cases: Array = [[fx, 0], [fx, 1], [fx, 2], [fx, 3], [fx, 4], [fx, 5], [regions, 1], [regions, 2], [regions, 3]]
 	for c: Array in cases:
-		var set: MapLabelSet = c[0]
+		var label_set: MapLabelSet = c[0]
 		var i: int = c[1]
-		MapLabelStyle.apply(label, set, i, 0.0)
+		MapLabelStyle.apply(label, label_set, i, 0.0)
 		var cold: Color = label.get_theme_color(&"font_color")
 		var cold_edge: Color = label.get_theme_color(&"font_outline_color")
-		MapLabelStyle.apply(label, set, i, 1.0)
-		var white: bool = not MapLabelStyle.is_pinned(set.tiers[i]) or cold == Color.WHITE
+		MapLabelStyle.apply(label, label_set, i, 1.0)
+		var city: bool = label_set.tiers[i] == MapLabelSet.Tier.CITY
+		var white: bool = not MapLabelStyle.is_pinned(label_set.tiers[i]) or city or cold == Color.WHITE
 		var hot_edge: Color = label.get_theme_color(&"font_outline_color")
-		if cold != label.get_theme_color(&"font_color") or not white or cold_edge != MapLabelStyle.OUTLINE_COLOR \
+		if (cold != label.get_theme_color(&"font_color") and not city) or not white \
+				or cold_edge != MapLabelStyle.OUTLINE_COLOR \
 				or hot_edge != MapLabelStyle.OUTLINE_COLOR:
-			bad.append(set.texts[i])
+			bad.append(label_set.texts[i])
 		if label.has_theme_color_override(&"font_shadow_color") or label.has_theme_constant_override(&"shadow_offset_x") \
 				or label.has_theme_constant_override(&"shadow_offset_y") or label.get_theme_constant(&"shadow_outline_size") != 0:
-			shadow.append(set.texts[i])
+			shadow.append(label_set.texts[i])
 	var hue: Color = MapNations.label_color(fx.nations[6])
 	MapLabelStyle.apply(label, fx, 6, 1.0)
 	if not label.get_theme_color(&"font_color").is_equal_approx(hue) or label.get_theme_font_size(&"font_size") \
@@ -729,12 +924,60 @@ static func _hover_flat_text(res: Dictionary) -> void:
 	var region_hot: int = label.get_theme_font_size(&"font_size")
 	var region_base: int = MapLabelStyle.font_size(MapLabelSet.Tier.REGION, "wood", false)
 	TestFixtures.check(res,
-		"hover keeps pin and region colour and dark outline; a nation title and lead ease to its colour and grow",
+		"hover keeps capital, POI and region colour and dark outline; a nation title and lead ease to its colour and grow",
 		bad.is_empty() and poi_hot == MapConst.LABEL_POI_HOVER and region_hot == region_base + 4,
 		"%s poi %d region %d" % [bad, poi_hot, region_hot])
 	TestFixtures.check(res, "no drop shadow override after apply and the shadow outline size is 0", shadow.is_empty(),
 		str(shadow))
 	label.free()
+
+#City text is its nation colour 35% white at rest and 65% white fully hovered; capital and POI text stays white.
+static func _city_tint(res: Dictionary) -> void:
+	var fx: MapLabelSet = _pin_fixture()
+	var label: Label = Label.new()
+	var hue: Color = MapNations.label_color(fx.nations[1])
+	var rest: Color = hue.lerp(Color.WHITE, 0.35)
+	var hot: Color = hue.lerp(Color.WHITE, 0.65)
+	var bad: PackedStringArray = PackedStringArray()
+	if not MapLabelStyle.color(MapLabelSet.Tier.CITY, "city", fx.nations[1]).is_equal_approx(rest):
+		bad.append("color")
+	MapLabelStyle.apply(label, fx, 1, 0.0)
+	if not label.get_theme_color(&"font_color").is_equal_approx(rest):
+		bad.append("rest " + label.get_theme_color(&"font_color").to_html())
+	MapLabelStyle.apply(label, fx, 1, 1.0)
+	if not label.get_theme_color(&"font_color").is_equal_approx(hot):
+		bad.append("hot " + label.get_theme_color(&"font_color").to_html())
+	var unknown: Color = MapConst.SETTLEMENT_TINT.lerp(Color.WHITE, 0.35)
+	if not MapLabelStyle.color(MapLabelSet.Tier.CITY, "city", 0).is_equal_approx(unknown):
+		bad.append("no nation")
+	for i: int in [0, 2]:
+		for t: float in [0.0, 1.0]:
+			MapLabelStyle.apply(label, fx, i, t)
+			if label.get_theme_color(&"font_color") != Color.WHITE:
+				bad.append("%s t %.0f" % [fx.texts[i], t])
+	TestFixtures.check(res, "city text is the nation colour 35% white at rest and 65% at t 1; capital and POI stay white",
+		bad.is_empty() and MapConst.LABEL_CITY_REST_WHITE == 0.35 and MapConst.LABEL_CITY_HOVER_WHITE == 0.65, str(bad))
+	label.free()
+
+#Chip border, padding and outline at size factor 0.5 are half those at 1.0 within rounding; border and outline never
+#drop below 1 theme px; a zero scale and size factor give the 1 px border and outline with no padding.
+static func _scaled_widths(res: Dictionary) -> void:
+	var bad: PackedStringArray = PackedStringArray()
+	for ws: float in [1.0, 1.5, 2.0, 3.0]:
+		for sc: float in [0.9, 1.0, 1.1]:
+			var full: Vector4i = MapLabelStyle.widths(ws, sc, 1.0)
+			var half: Vector4i = MapLabelStyle.widths(ws, sc, 0.5)
+			var tiny: Vector4i = MapLabelStyle.widths(ws, sc, 0.01)
+			for c: int in 4:
+				if absf(half[c] - full[c] * 0.5) > 0.75:
+					bad.append("ws %.1f sc %.1f part %d %d/%d" % [ws, sc, c, half[c], full[c]])
+			if half.x < 1 or half.w < 1 or tiny.x < 1 or tiny.w < 1:
+				bad.append("ws %.1f sc %.1f floor %s %s" % [ws, sc, half, tiny])
+	var base: Vector4i = MapLabelStyle.widths(1.0, 1.0, 1.0)
+	var zero: Vector4i = MapLabelStyle.widths(1.0, 0.0, 0.0)
+	TestFixtures.check(res, "widths at size factor 0.5 are half those at 1.0 and border and outline stay at least 1",
+		bad.is_empty() and base == Vector4i(2, 4, 3, 1) and zero == Vector4i(1, 0, 0, 1), "%s base %s zero %s"
+		% [bad.slice(0, 6), base, zero])
 
 #Overlay chip checks on the shown pins around the capital: rects, seam, hit strip, fade, and the text viewport.
 static func _chip_cases(res: Dictionary, labels: MapLabels, view: MapView, data: MapLabelSet, cap: int) -> void:
@@ -742,6 +985,7 @@ static func _chip_cases(res: Dictionary, labels: MapLabels, view: MapView, data:
 	cam.set_target(Vector2(data.pos[cap].x, data.pos[cap].z))
 	cam.settle()
 	labels.refresh()
+	labels.settle_presence()
 	var pins: PackedInt32Array = PackedInt32Array()
 	for i: int in labels.visible_records():
 		if MapLabelStyle.is_pinned(data.tiers[i]) and labels.slot_of(i) >= 0:
@@ -750,14 +994,28 @@ static func _chip_cases(res: Dictionary, labels: MapLabels, view: MapView, data:
 	var off_rect: PackedStringArray = PackedStringArray()
 	var seam: PackedStringArray = PackedStringArray()
 	var dead: PackedStringArray = PackedStringArray()
+	var unscaled: PackedStringArray = PackedStringArray()
+	var short: PackedStringArray = PackedStringArray()
+	var ws: float = labels.text_scale()
 	for i: int in pins:
 		var lbl: Label = labels._pool[labels.slot_of(i)]
 		var r: Rect2 = labels.text_rect(i)
+		var r_text: Rect2 = Rect2(r.position * ws, r.size * ws)
 		poi_chip = poi_chip or (data.tiers[i] == MapLabelSet.Tier.POI and _chip_of(lbl) != null)
-		if _chip_of(lbl) == null or not r.is_equal_approx(lbl.get_rect()):
+		if _chip_of(lbl) == null or not r_text.is_equal_approx(Rect2(lbl.position, lbl.size * lbl.scale)):
 			off_rect.append(data.texts[i])
-		if r.position.x != MapLabels.badge_rect(labels._anchors[i]).end.x + 2.0:
+		var s: float = labels.drawn_scale_of(i)
+		if absf(r.position.x - (labels.badge_of(i).end.x + 2.0 * s)) > 1.0 / ws:
 			seam.append(data.texts[i])
+		var drawn: Rect2 = labels.badge_of(i).grow(MapLabels.PIN_INK).merge(MapLabels.pin_dot(labels._anchors[i]))
+		if not (labels._pin_rects[i].encloses(drawn) and labels._rects[i].encloses(drawn)):
+			short.append("%s %s in %s" % [data.texts[i], drawn, labels._pin_rects[i]])
+		var base: int = MapLabelStyle.font_size(data.tiers[i], data.categories[i], false)
+		var exact: float = base * labels.font_k(i)
+		if not lbl.scale.is_equal_approx(Vector2.ONE * exact / labels.font_step_of(i)) \
+				or lbl.get_theme_font_size(&"font_size") != labels.font_step_of(i) \
+				or not r_text.size.is_equal_approx(labels._size_of(i)):
+			unscaled.append(data.texts[i])
 		var p: Vector2 = Vector2(r.end.x - 2.0, r.get_center().y)
 		var owners: int = 0
 		for k: int in labels.visible_records():
@@ -770,6 +1028,10 @@ static func _chip_cases(res: Dictionary, labels: MapLabels, view: MapView, data:
 		not pins.is_empty() and seam.is_empty(),
 		str(seam))
 	TestFixtures.check(res, "a point 2 px inside a resting chip's right edge hovers its record", dead.is_empty(), str(dead))
+	TestFixtures.check(res, "the cull and hit rect of a shown pin hold its badge ink edge and anchor dot",
+		not pins.is_empty() and short.is_empty(), "%d pins, short %s" % [pins.size(), short])
+	TestFixtures.check(res, "a pooled pin Label sits at its font step, scaled to the exact size, and its text rect is its size",
+		not pins.is_empty() and unscaled.is_empty(), str(unscaled))
 	var pois: int = 0
 	for i: int in pins:
 		pois += 1 if data.tiers[i] == MapLabelSet.Tier.POI else 0
@@ -789,11 +1051,68 @@ static func _chip_cases(res: Dictionary, labels: MapLabels, view: MapView, data:
 	var vp: SubViewport = labels.get_node_or_null("Text/Viewport") as SubViewport
 	var pool: Control = labels.get_node_or_null(POOL_PATH) as Control
 	var ok: bool = text != null and vp != null and pool != null
-	ok = ok and text.mouse_filter == Control.MOUSE_FILTER_IGNORE and text.stretch and text.stretch_shrink == 1
+	ok = ok and text.mouse_filter == Control.MOUSE_FILTER_IGNORE and not text.stretch
 	ok = ok and text.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and vp.transparent_bg and vp.gui_disable_input
-	ok = ok and Vector2(vp.size) == pool.size and pool.size == labels.size and pool.get_parent() == vp
-	TestFixtures.check(res, "the text viewport ignores the mouse, filters nearest and is the Pool rect in canvas px", ok,
-		"%s %s %s" % [vp.size if vp != null else Vector2i.ZERO, pool.size if pool != null else Vector2.ZERO, labels.size])
+	ok = ok and Vector2(vp.size) == pool.size and pool.get_parent() == vp
+	ok = ok and vp.size == MapRenderScale.viewport_size(labels.size, labels.text_scale())
+	ok = ok and (text.scale * Vector2(vp.size)).is_equal_approx(labels.size)
+	TestFixtures.check(res, "the text viewport ignores the mouse, filters nearest and renders the Pool at window px",
+		ok, "%s %s %s ws %s" % [vp.size if vp != null else Vector2i.ZERO, pool.size if pool != null else Vector2.ZERO,
+		labels.size, labels.text_scale()])
+	_hidden_case(res, labels, pins)
+	_step_case(res, labels, data)
+
+#A pointer cover at alpha 0 over a hovered pin drops its hover with no mouse event and keeps the pointer off it; a
+#hiding cover without the pointer flag leaves the hit as it is.
+static func _hidden_case(res: Dictionary, labels: MapLabels, pins: PackedInt32Array) -> void:
+	var rec: int = -1
+	var p: Vector2 = Vector2.ZERO
+	for i: int in pins:
+		var r: Rect2 = labels.text_rect(i)
+		p = Vector2(r.end.x - 2.0, r.get_center().y)
+		var owners: int = 0
+		for k: int in labels.visible_records():
+			owners += 1 if labels._rects[k].has_point(p) else 0
+		if owners == 1:
+			rec = i
+			break
+	var name: String = "a label hidden by a cover takes no hover and loses its hover"
+	if rec < 0:
+		TestFixtures.skip(res, name, "no pin with a free chip point")
+		return
+	var over: Rect2 = Rect2(labels.global_position + labels._rects[rec].position, labels._rects[rec].size)
+	labels._set_hover(rec)
+	labels.set_cover(over, &"hide_probe", 0.0, true)
+	var dropped: bool = labels.hovered_record() == -1
+	var blocked: bool = labels._hit(p) != rec
+	labels.set_cover(Rect2(), &"hide_probe")
+	var back: bool = labels._hit(p) == rec
+	labels.set_cover(over, &"hide_probe", 0.0)
+	var plain: bool = labels._hit(p) == rec
+	labels.set_cover(Rect2(), &"hide_probe")
+	labels.refresh()
+	TestFixtures.check(res, name, dropped and blocked and back and plain,
+		"hover dropped %s blocked %s back %s plain cover %s" % [dropped, blocked, back, plain])
+
+#Each shown plain label sits at its whole font step, centred on its rounded anchor in text px.
+static func _step_case(res: Dictionary, labels: MapLabels, data: MapLabelSet) -> void:
+	var ws: float = labels.text_scale()
+	var bad: PackedStringArray = PackedStringArray()
+	var checked: int = 0
+	for i: int in labels.visible_records():
+		if MapLabelStyle.is_pinned(data.tiers[i]) or labels._has_lead(i) or labels.slot_of(i) < 0:
+			continue
+		var lbl: Label = labels._pool[labels.slot_of(i)]
+		var base: int = MapLabelStyle.font_size(data.tiers[i], data.categories[i], false)
+		var want_step: int = maxi(1, roundi(base * labels.scale_of(i) * ws))
+		var a: Vector2 = (labels.anchor_of(i) * ws).round()
+		var want_at: Vector2 = (a - lbl.size.round() * 0.5).round()
+		checked += 1
+		if lbl.get_theme_font_size(&"font_size") != want_step or not lbl.position.is_equal_approx(want_at):
+			bad.append("%s %d/%d %s/%s" % [data.texts[i], lbl.get_theme_font_size(&"font_size"), want_step,
+				lbl.position, want_at])
+	TestFixtures.check(res, "a shown label's font size is roundi(base * scale) and it sits at the rounded anchor minus half "
+		+ "its rounded size", checked > 0 and bad.is_empty(), "%d checked %s" % [checked, bad])
 
 #Pool stacking follows the shown order, the viewport renders on demand, the ring eases with the chip, the halo is wired.
 static func _stack_cases(res: Dictionary, labels: MapLabels) -> void:
@@ -812,13 +1131,19 @@ static func _stack_cases(res: Dictionary, labels: MapLabels) -> void:
 		stacked,
 		"%d shown" % vis.size())
 	var vp: SubViewport = labels.get_node("Text/Viewport") as SubViewport
+	var probe: Rect2 = Rect2(Vector2.ZERO, Vector2.ONE)
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	labels.set_cover(Rect2())
+	labels.set_cover(probe, &"probe")
 	var woke: bool = vp.render_target_update_mode == SubViewport.UPDATE_ONCE
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	labels.set_cover(probe, &"probe")
+	var idle: bool = vp.render_target_update_mode == SubViewport.UPDATE_DISABLED
+	labels.set_cover(Rect2(), &"probe")
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	labels._fill_pool()
-	TestFixtures.check(res, "a fade or a pool fill asks the text viewport for one render; it idles otherwise", woke
+	TestFixtures.check(res, "a fade or a pool fill asks the text viewport for one render", woke
 		and vp.render_target_update_mode == SubViewport.UPDATE_ONCE)
+	TestFixtures.check(res, "a cover set again unchanged asks the text viewport for no render", idle)
 	var held: int = labels._hover
 	var held_t: float = labels._hover_t
 	var other: int = vis[0] if not vis.is_empty() else -1
@@ -834,6 +1159,43 @@ static func _stack_cases(res: Dictionary, labels: MapLabels) -> void:
 	var mat: ShaderMaterial = (labels.get_node("Text") as SubViewportContainer).material as ShaderMaterial
 	TestFixtures.check(res, "the text container carries the one texel ink halo shader", mat != null and mat.shader != null
 		and mat.shader.code.contains("ink"))
+
+#Pulls the horizon fade in around the farthest shown record: its label takes the ramp alpha, then hides past the end.
+static func _horizon_case(res: Dictionary, labels: MapLabels, data: MapLabelSet) -> void:
+	labels.refresh()
+	var was: Vector2 = Vector2(MapCurve.fade_start, MapCurve.fade_end)
+	var rec: int = -1
+	var d: float = 0.0
+	var xz: Vector2 = Vector2.ZERO
+	for i: int in labels.visible_records():
+		var p: Vector3 = data.pos[i]
+		var w: Vector3 = MapSpace.img_to_world(Vector2(p.x, p.z), MapSpace.level_to_y(int(p.y)))
+		var di: float = Vector2(w.x, w.z).distance_to(MapCurve.center)
+		if di > d:
+			rec = i
+			d = di
+			xz = Vector2(w.x, w.z)
+	if rec < 0 or d < 20.0:
+		TestFixtures.check(res, "the horizon fade case needs a shown label away from the view centre", false, "d %.1f" % d)
+		return
+	MapCurve.fade_start = 0.0
+	MapCurve.fade_end = 2.0 * d
+	labels.refresh()
+	labels.settle_presence()
+	#At distance d on a 0..2d ramp the horizon fade is exactly 0.5.
+	var want: float = 1.0 - 0.5 / MapConst.LABEL_FADE_HIDE
+	var slot: int = labels.slot_of(rec)
+	var a: float = labels._pool[slot].modulate.a if slot >= 0 else -1.0
+	var mul: float = MapLabels.FADE if labels._faded.has(rec) else 1.0
+	TestFixtures.check(res, "refresh gives a shown label its horizon alpha on the fade ramp",
+		want > 0.0 and want < 1.0 and absf(a - want * mul) < 1e-3, "alpha %f want %f x %f" % [a, want, mul])
+	MapCurve.fade_end = d
+	labels.refresh()
+	TestFixtures.check(res, "refresh hides a label whose ground point is past the horizon fade end",
+		not labels.visible_records().has(rec) and labels.slot_of(rec) < 0, "slot %d" % labels.slot_of(rec))
+	MapCurve.fade_start = was.x
+	MapCurve.fade_end = was.y
+	labels.refresh()
 
 #While a label is hovered or pinned the map hover follows its record, not the ground under the cursor.
 static func _record_hover_cases(res: Dictionary, host: Node, labels: MapLabels, view: MapView, data: MapLabelSet,
@@ -966,9 +1328,9 @@ static func _nation_text_pick(res: Dictionary, host: Node, labels: MapLabels, vi
 
 #Badge centre, text centre and chip right edge of a pinned record, in MapLabels px.
 static func _pin_points(labels: MapLabels, i: int) -> Array[Vector2]:
-	var tr: Rect2 = labels.text_rect(i)
-	var b: Rect2 = MapLabels.badge_rect(labels.anchor_of(i))
-	return [b.position + Vector2.ONE * MapLabels.BADGE * 0.5, tr.get_center(), Vector2(tr.end.x - 1.0, tr.get_center().y)]
+	var text_box: Rect2 = labels.text_rect(i)
+	var b: Rect2 = labels.badge_of(i)
+	return [b.position + Vector2.ONE * b.size.x * 0.5, text_box.get_center(), Vector2(text_box.end.x - 1.0, text_box.get_center().y)]
 
 static func _aim(host: Node, labels: MapLabels, view: MapView, data: MapLabelSet, i: int) -> void:
 	view.camera().set_target(Vector2(data.pos[i].x, data.pos[i].z))
@@ -1039,9 +1401,276 @@ static func _ease_out_case(res: Dictionary, host: Node, labels: MapLabels, view:
 	var lead_slot: int = int(labels._slot_of.get(n * 2 + 1, -1))
 	var rest: int = labels._pool[slot].get_theme_font_size(&"font_size") if slot >= 0 else -1
 	var lead: int = labels._pool[lead_slot].get_theme_font_size(&"font_size") if lead_slot >= 0 else -1
-	TestFixtures.check(res, label, peak == 1.0 and hot == MapConst.LABEL_TITLE + MapConst.LABEL_TITLE_HOVER_ADD and falling
-		and rest == MapConst.LABEL_TITLE and lead == MapConst.LABEL_LEAD and labels._leaving == -1,
-		"peak %s hot %d steps %d first %s rest %d lead %d" % [peak, hot, trail.size(), trail[0], rest, lead])
+	var k: float = labels.font_k(n)
+	var want_hot: int = roundi((MapConst.LABEL_TITLE + MapConst.LABEL_TITLE_HOVER_ADD) * k)
+	var lead_scale: float = labels._pool[lead_slot].scale.x if lead_slot >= 0 else -1.0
+	TestFixtures.check(res, label, peak == 1.0 and hot == want_hot and falling
+		and rest == labels.font_step_of(n) and lead == roundi(MapConst.LABEL_LEAD * k) and labels._leaving == -1
+		and is_equal_approx(lead_scale, MapConst.LABEL_LEAD * k / maxi(lead, 1)),
+		"peak %s hot %d/%d steps %d first %s rest %d/%d lead %d scale %.3f k %.3f" % [peak, hot, want_hot, trail.size(),
+		trail[0], rest, labels.font_step_of(n), lead, lead_scale, k])
+
+#Depth scale, admission by scale, the pool overflow release and the presence ease; zoom ends where it began.
+static func _distance_cases(res: Dictionary, host: Node, labels: MapLabels, view: MapView, data: MapLabelSet) -> void:
+	var near: float = MapConst.LABEL_NEAR_PX
+	var far: float = MapConst.LABEL_FAR_PX
+	var nation: int = MapLabelSet.Tier.NATION
+	var mid: float = MapLabels.distance_scale((near + far) * 0.5, nation, true)
+	TestFixtures.check(res, "titles keep scale 1 out to LABEL_NEAR_PX and draw at LABEL_FAR_SCALE from LABEL_FAR_PX",
+		MapLabels.distance_scale(0.0, nation, true) == 1.0 and MapLabels.distance_scale(near, nation, true) == 1.0
+		and is_equal_approx(MapLabels.distance_scale(far, nation, true), MapConst.LABEL_FAR_SCALE)
+		and is_equal_approx(MapLabels.distance_scale(far * 3.0, nation, true), MapConst.LABEL_FAR_SCALE)
+		and mid < 1.0 and mid > MapConst.LABEL_FAR_SCALE, "mid %s" % mid)
+	var city: int = MapLabelSet.Tier.CITY
+	var vanish: float = MapConst.LABEL_TIER_VANISH_PX[city]
+	var city_mid: float = MapLabels.distance_scale((near + vanish) * 0.5, city, false)
+	TestFixtures.check(res, "a shrinking tier keeps scale 1 out to LABEL_NEAR_PX and reaches 0 at its vanish depth",
+		MapLabels.distance_scale(near, city, false) == 1.0 and MapLabels.distance_scale(vanish, city, false) == 0.0
+		and MapLabels.distance_scale(vanish * 2.0, city, false) == 0.0 and city_mid > 0.0 and city_mid < 1.0
+		and is_equal_approx(MapLabels.distance_scale(vanish, MapLabelSet.Tier.REGION, true), MapConst.LABEL_FAR_SCALE),
+		"mid %s" % city_mid)
+	var floor_s: float = MapConst.LABEL_VANISH_MIN_SCALE
+	TestFixtures.check(res, "a shrinking tier is admitted down to LABEL_VANISH_MIN_SCALE and not below; titles at any scale",
+		MapLabels.admits(city, "", floor_s) and not MapLabels.admits(city, "", floor_s - 0.01)
+		and MapLabels.admits(MapLabelSet.Tier.POI, "", floor_s) and not MapLabels.admits(MapLabelSet.Tier.POI, "", floor_s - 0.01)
+		and MapLabels.admits(MapLabelSet.Tier.REGION, "wood", floor_s)
+		and not MapLabels.admits(MapLabelSet.Tier.REGION, "wood", floor_s - 0.01)
+		and not MapLabels.admits(MapLabelSet.Tier.WATER, "lake", floor_s - 0.01)
+		and not MapLabels.admits(MapLabelSet.Tier.CAPITAL, "capital", floor_s - 0.01)
+		and MapLabels.admits(nation, "", 0.0) and MapLabels.admits(MapLabelSet.Tier.REGION, "sea", 0.0))
+	var wide: float = 3840.0 / float(ProjectSettings.get_setting("display/window/size/viewport_width"))
+	var far_steps: PackedInt32Array = PackedInt32Array()
+	var tall: bool = true
+	for base: int in [MapConst.LABEL_REGION_RIVER, MapConst.LABEL_POI, MapConst.LABEL_REGION_OTHER]:
+		var step: int = MapLabelStyle.font_step(base, base, 0.0, MapConst.LABEL_DRAWN_MIN_SCALE * wide)
+		far_steps.append(step)
+		tall = tall and LETTER_PER_STEP * step >= FAR_LETTER_MIN_PX
+	TestFixtures.check(res, "the smallest far label is at least FAR_LETTER_MIN_PX tall at 3840 px width", tall,
+		"steps %s at window scale %.2f" % [far_steps, wide])
+	var unlike: PackedStringArray = PackedStringArray()
+	var capital: int = MapLabelSet.Tier.CAPITAL
+	for d: float in [0.0, near, (near + vanish) * 0.5, vanish * 0.9, vanish, far * 3.0]:
+		var cs: float = MapLabels.distance_scale(d, capital, MapLabels.is_title(capital, "capital"))
+		var ts: float = MapLabels.distance_scale(d, city, MapLabels.is_title(city, "city"))
+		if cs != ts or MapLabels.admits(capital, "capital", cs) != MapLabels.admits(city, "city", ts):
+			unlike.append("%.0f %.3f %.3f" % [d, cs, ts])
+	TestFixtures.check(res, "a capital at any depth gets the scale and admission of a city at that depth",
+		not MapLabels.is_title(capital, "capital") and unlike.is_empty(), str(unlike))
+	_overflow_case(res, labels, data)
+	var cam: MapCamera = view.camera()
+	var z0: float = cam.zoom_target()
+	labels._set_hover(-1)
+	_edge_case(res, cam)
+	_zoom_to(cam, MapConst.ZOOM_DEFAULT)
+	#The first POI shown at its own target with a drop target; the edge tilt at the target decides how deep the top row is.
+	var q: int = -1
+	var drop: Variant = null
+	for i: int in data.of_tier(MapLabelSet.Tier.POI):
+		var at: Vector2 = Vector2(data.pos[i].x, data.pos[i].z)
+		if not MapCamera.clamp_img(at).is_equal_approx(at):
+			continue
+		_look(labels, cam, at)
+		if labels.visible_records().has(i):
+			drop = _drop_target(labels, cam, data, i)
+		if drop != null:
+			q = i
+			break
+	var aim: Vector2 = Vector2(data.pos[q].x, data.pos[q].z) if q >= 0 else Vector2.ZERO
+	if drop == null:
+		TestFixtures.check(res, "the drop and presence cases need a POI shown at ZOOM_DEFAULT and dropped near the top edge",
+			false, "poi %d" % q)
+		_zoom_to(cam, z0)
+		labels.refresh()
+		return
+	_look(labels, cam, drop)
+	labels.settle_presence()
+	var q_d: float = MapLabels.ground_depth(cam, labels.ground_of(q))
+	var bad: PackedStringArray = PackedStringArray()
+	var title_d: float = -INF
+	#A nation placed on the dropped POI is a title at its depth; it must stay a candidate.
+	var live: MapLabelSet = labels.label_set()
+	var placed: int = live.of_tier(MapLabelSet.Tier.NATION)[0]
+	var nation_at: Vector3 = live.pos[placed]
+	live.pos[placed] = live.pos[q]
+	labels.refresh()
+	for i: int in labels.candidate_records():
+		if not MapLabels.admits(data.tiers[i], data.categories[i], labels.admit_scale_of(i)):
+			bad.append(data.texts[i])
+		if MapLabels.is_title(data.tiers[i], data.categories[i]):
+			title_d = maxf(title_d, MapLabels.ground_depth(cam, labels.ground_of(i)))
+	live.pos[placed] = nation_at
+	labels.refresh()
+	labels.settle_presence()
+	TestFixtures.check(res, "a POI near the top edge projects but drops below its floor; a title as deep stays a candidate",
+		_projects(labels, cam, q) and not labels.candidate_records().has(q) and title_d >= q_d and bad.is_empty()
+		and labels.slot_of(q) < 0, "poi depth %.0f deepest title %.0f admitted below floor %s slot %d" % [q_d, title_d, bad,
+		labels.slot_of(q)])
+	var scaled: bool = false
+	var off_depth: PackedStringArray = PackedStringArray()
+	for i: int in labels.visible_records():
+		var s: float = labels.scale_of(i)
+		var slot: int = labels.slot_of(i)
+		var d: float = MapLabels.anchor_depth(cam, labels.world_anchor_of(i)) - MapLabels.near_depth(cam)
+		var want: float = maxf(MapLabels.distance_scale(d, data.tiers[i], MapLabels.is_title(data.tiers[i],
+			data.categories[i])), MapConst.LABEL_DRAWN_MIN_SCALE)
+		if not is_equal_approx(s, want):
+			off_depth.append(data.texts[i])
+		scaled = scaled or (s < 1.0 and slot >= 0
+			and labels._pool[slot].get_theme_font_size(&"font_size") == labels.font_step_of(i))
+	TestFixtures.check(res, "every shown label draws at the scale of its view depth past the bottom frame edge"
+		+ ", at least the vanish floor",
+		scaled and off_depth.is_empty(), str(off_depth))
+	_look(labels, cam, aim)
+	var slot_in: int = labels.slot_of(q)
+	var start: float = labels.presence_of(q)
+	var alpha0: float = labels._pool[slot_in].modulate.a if slot_in >= 0 else -1.0
+	var rise: PackedFloat32Array = await _ease_trail(host, labels, q, 1.0)
+	TestFixtures.check(res, "an admitted label takes a pool slot at presence 0 and eases up to 1",
+		labels.visible_records().has(q) and slot_in >= 0 and start == 0.0 and alpha0 == 0.0 and rise.size() > 2
+		and rise[rise.size() - 1] == 1.0 and _monotonic(rise, 1.0),
+		"slot %d start %s alpha %s steps %d" % [slot_in, start, alpha0, rise.size()])
+	_look(labels, cam, drop)
+	var kept: bool = not labels.visible_records().has(q) and labels.slot_of(q) >= 0 and labels.presence_of(q) == 1.0
+	TestFixtures.check(res, "a dropped label keeps the drawn floor while it fades out",
+		kept and labels.scale_of(q) >= MapConst.LABEL_DRAWN_MIN_SCALE,
+		"kept %s scale %.3f admit %.3f" % [kept, labels.scale_of(q), labels.admit_scale_of(q)])
+	var fall: PackedFloat32Array = await _ease_trail(host, labels, q, 0.0)
+	TestFixtures.check(res, "a dropped label keeps its slot while presence eases to 0, then returns it to the pool",
+		kept and fall.size() > 2 and fall[fall.size() - 1] == 0.0 and _monotonic(fall, -1.0) and labels.slot_of(q) < 0,
+		"kept %s steps %d slot %d" % [kept, fall.size(), labels.slot_of(q)])
+	for _i: int in 4:
+		await host.get_tree().process_frame
+	TestFixtures.check(res, "the overlay stops processing once no presence or hover eases", not labels.is_processing())
+	_zoom_to(cam, z0)
+	labels.refresh()
+
+#A camera target at the current zoom that leaves record q projected on screen but out of the cull: q is pushed up
+#toward the top edge, where its depth scale falls below LABEL_VANISH_MIN_SCALE. Null when no such target exists.
+static func _drop_target(labels: MapLabels, cam: MapCamera, data: MapLabelSet, q: int) -> Variant:
+	var at: Vector2 = Vector2(data.pos[q].x, data.pos[q].z)
+	for dir: Vector2 in [Vector2(0.0, 1.0), Vector2(0.0, -1.0), Vector2(1.0, 0.0), Vector2(-1.0, 0.0)]:
+		for n: int in range(1, 80):
+			var goal: Vector2 = at + dir * 10.0 * n
+			if not MapCamera.clamp_img(goal).is_equal_approx(goal):
+				break
+			_look(labels, cam, goal)
+			if not _projects(labels, cam, q):
+				break
+			if not labels.candidate_records().has(q):
+				return goal
+	return null
+
+#View depth past the bottom frame edge and the scale of frame points on the bent ground at ZOOM_MIN, ZOOM_DEFAULT and
+#ZOOM_MAX with the target at the PLAY_RECT centre: bottom centre and corners, centre, top centre and corners; the detail
+#carries the measured values.
+static func _edge_case(res: Dictionary, cam: MapCamera) -> void:
+	var points: Array[Vector2] = [Vector2(0.0, -1.0), Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2.ZERO,
+		Vector2(0.0, 1.0), Vector2(-1.0, 1.0), Vector2(1.0, 1.0)]
+	var vp: Vector2 = cam.get_viewport().get_visible_rect().size
+	var ty: float = tan(deg_to_rad(MapConst.CAM_FOV) * 0.5)
+	var tx: float = ty * vp.x / maxf(vp.y, 1.0)
+	var ok: bool = true
+	var rows: PackedStringArray = PackedStringArray()
+	var was: Vector2 = cam.target()
+	cam.set_target(Vector2(MapConst.PLAY_RECT.get_center()))
+	for z: float in [MapConst.ZOOM_MIN, MapConst.ZOOM_DEFAULT, MapConst.ZOOM_MAX]:
+		_zoom_to(cam, z)
+		var eye: Vector3 = cam.transform.origin
+		var plane: float = eye.y - MapConst.CAM_HEIGHT / z
+		var near: float = MapLabels.near_depth(cam)
+		var depth: PackedFloat32Array = PackedFloat32Array()
+		var sizes: PackedFloat32Array = PackedFloat32Array()
+		var city: PackedFloat32Array = PackedFloat32Array()
+		var cells: PackedStringArray = PackedStringArray()
+		for c: Vector2 in points:
+			var hit: Variant = MapCurve.ray_hit(eye, MapCamera.view_ray(cam.transform.basis, c.x * tx, c.y * ty).normalized(), plane)
+			var d: float = MapLabels.ground_depth(cam, hit) if hit != null else INF
+			depth.append(d)
+			sizes.append(MapLabels.distance_scale(d - near, MapLabelSet.Tier.NATION, true))
+			city.append(MapLabels.distance_scale(d - near, MapLabelSet.Tier.CITY, false))
+			cells.append("%.0f/%.2f/%.3f" % [d - near, sizes[sizes.size() - 1], city[city.size() - 1]] if hit != null
+				else "sky")
+		rows.append("zoom %.2f near %.0f: %s" % [z, near, " ".join(cells)])
+		ok = ok and sizes[0] == 1.0 and sizes[1] == 1.0 and sizes[2] == 1.0
+		ok = ok and city[0] == 1.0 and city[1] == 1.0 and city[2] == 1.0
+		ok = ok and sizes[3] <= sizes[0] and sizes[4] <= sizes[3] and city[3] <= city[0] and city[4] <= city[3]
+		if z == MapConst.ZOOM_DEFAULT:
+			ok = ok and city[3] >= MapConst.LABEL_VANISH_MIN_SCALE
+			for k: int in [4, 5, 6]:
+				ok = ok and is_equal_approx(sizes[k], MapConst.LABEL_FAR_SCALE)
+				ok = ok and city[k] < MapConst.LABEL_VANISH_MIN_SCALE
+	cam.set_target(was)
+	cam.settle()
+	TestFixtures.check(res, "bottom row full size at all zooms; at the top row of ZOOM_DEFAULT titles draw at far scale and a "
+		+ "city below LABEL_VANISH_MIN_SCALE", ok, "depth/title/city " + " | ".join(rows))
+
+#Dropped records past the pool budget release lowest presence first and keep the rest easing out.
+static func _overflow_case(res: Dictionary, labels: MapLabels, data: MapLabelSet) -> void:
+	var picks: PackedInt32Array = PackedInt32Array()
+	for i: int in data.count():
+		if data.tiers[i] != MapLabelSet.Tier.NATION and picks.size() < 4:
+			picks.append(i)
+	var saved_visible: PackedInt32Array = labels._visible.duplicate()
+	var saved_shown: PackedByteArray = labels._shown.duplicate()
+	var saved_drawn: PackedInt32Array = labels._drawn.duplicate()
+	var saved_presence: PackedFloat32Array = labels._presence.duplicate()
+	var levels: PackedFloat32Array = PackedFloat32Array([0.875, 0.25, 0.625, 0.5])
+	labels._visible = PackedInt32Array()
+	labels._shown.fill(0)
+	labels._drawn = picks
+	for k: int in picks.size():
+		labels._presence[picks[k]] = levels[k]
+	var projected: PackedByteArray = PackedByteArray()
+	projected.resize(data.count())
+	projected.fill(1)
+	var out: PackedInt32Array = labels._with_dropping(projected, MapLabels.POOL_SIZE - 2)
+	var ok: bool = picks.size() == 4 and out.size() == 2 and out.has(picks[0]) and out.has(picks[2])
+	ok = ok and labels._presence[picks[0]] == 0.875 and labels._presence[picks[2]] == 0.625
+	ok = ok and labels._presence[picks[1]] == 0.0 and labels._presence[picks[3]] == 0.0
+	labels._visible = saved_visible
+	labels._shown = saved_shown
+	labels._drawn = saved_drawn
+	labels._presence = saved_presence
+	TestFixtures.check(res, "with two pool slots left the two highest presence dropping labels keep easing and the rest release",
+		ok, "kept %s of %s" % [out, picks])
+
+#Steps the zoom goal to z and settles the camera there.
+static func _zoom_to(cam: MapCamera, z: float) -> void:
+	for _i: int in 8:
+		if is_equal_approx(cam.zoom_target(), z):
+			break
+		cam.zoom_step(1 if z > cam.zoom_target() else -1)
+	cam.settle()
+
+static func _look(labels: MapLabels, cam: MapCamera, at: Vector2) -> void:
+	cam.set_target(at)
+	cam.settle()
+	labels.refresh()
+
+#The record passes the horizon and screen tests refresh applies before the cull, at its lifted anchor.
+static func _projects(labels: MapLabels, cam: MapCamera, i: int) -> bool:
+	var world: Vector3 = labels.world_anchor_of(i)
+	if MapLabels.horizon_alpha(world) <= 0.0:
+		return false
+	var at: Variant = MapCurve.screen_point(cam, world)
+	return at != null and MapLabels.in_ndc(at, cam.get_viewport().get_visible_rect().size)
+
+#Presence of record i per frame until it reaches goal, the pool slot is gone at 0, or 3 s pass.
+static func _ease_trail(host: Node, labels: MapLabels, i: int, goal: float) -> PackedFloat32Array:
+	var trail: PackedFloat32Array = PackedFloat32Array([labels.presence_of(i)])
+	var t0: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3000:
+		await host.get_tree().process_frame
+		trail.append(labels.presence_of(i))
+		if labels.presence_of(i) == goal and (goal > 0.0 or labels.slot_of(i) < 0):
+			break
+	return trail
+
+static func _monotonic(trail: PackedFloat32Array, dir: float) -> bool:
+	for k: int in range(1, trail.size()):
+		if (trail[k] - trail[k - 1]) * dir < 0.0:
+			return false
+	return true
 
 #The halo ring follows a white outline and keeps the ink uniform.
 static func _halo_shader(res: Dictionary) -> void:

@@ -10,8 +10,8 @@ const PEOPLE_SUBS: Array[String] = ["Commoner", "Aristocrat", "Mercenary", "Nobl
 const PLACE_SUBS: Array[String] = ["Town", "Village", "Fort", "Port", "Temple", "Mine", "Keep",
 	"Outpost"]
 const ORG_SUB: String = "Company"
-const LOCATIONS: Array[String] = ["Buern", "Aerdis", "Aldurstein", "Zukei", "Rossade", "Copari",
-	"Miliim", "Vaernebo", "Cyfrolaef", "Gledd Sea", "Marric Ocean", "Weird", "Umbra", "Hel"]
+const LOCATIONS: Array[String] = ["Aerdis", "Aldurstein", "Miliim", "Zukei", "Copari", "Rossade",
+	"Buern", "Vaernebo", "Cyfrolaef", "Gledd Sea", "Marric Ocean", "Weird", "Umbra", "Hel"]
 const ABOUT: Array[String] = ["person desc.", "place desc.", "org desc."]
 const SORTS: Array[Dictionary] = [
 	{"key": &"recent", "label": "Most Recent"},

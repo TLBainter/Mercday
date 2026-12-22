@@ -57,9 +57,7 @@ static func crew_leaves(run: ContractRun, out: Dictionary, crew_size: int) -> Di
 
 #The whole crew the row's Enemy and Enemy Counter cells build; only the pair acts before a battle.
 static func crew(event: EventData, run: ContractRun) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
-	out.assign(EnemyTeamBuilder.build(event, run, 0))
-	return out
+	return EnemyTeamBuilder.build_mercs(event, run, 0)
 
 
 #Resting mercs a fresh crew would try for: Surprised immunity is the only bar.

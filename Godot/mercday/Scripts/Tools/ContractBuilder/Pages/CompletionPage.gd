@@ -137,7 +137,8 @@ func is_complete() -> bool:
 
 
 #The clear under another Style reaches the draft at the next store_draft; load_draft never notifies.
-func load_draft(draft: ContractDraft) -> void:
+func load_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	_loading = true
@@ -190,7 +191,8 @@ func load_draft(draft: ContractDraft) -> void:
 	_loading = false
 
 
-func store_draft(draft: ContractDraft) -> void:
+func store_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	draft.completion = _completion
@@ -496,11 +498,11 @@ func _present_builder(taken: Array[String], row: Array[String], step_rule: bool)
 
 
 #CheckBuilder and MishapBuilder both take these sheet sources.
-static func _feed_sources(builder: Variant) -> void:
-	builder.set_attributes(ContractBuilderData.attribute_names())
-	builder.set_circumstances(ContractBuilderData.circumstance_rows())
-	builder.set_knowledges(ContractBuilderData.knowledge_rows())
-	builder.set_tools(ContractBuilderData.tool_rows())
+static func _feed_sources(builder_ref: Variant) -> void:
+	builder_ref.set_attributes(ContractBuilderData.attribute_names())
+	builder_ref.set_circumstances(ContractBuilderData.circumstance_rows())
+	builder_ref.set_knowledges(ContractBuilderData.knowledge_rows())
+	builder_ref.set_tools(ContractBuilderData.tool_rows())
 
 
 #Different check offers the sheet checks, edited names, the pending, timeline and opposed rows, minus own names.

@@ -45,6 +45,8 @@ static func run() -> bool:
 	_case_target_display(res)
 	_case_description_pick(res)
 	_case_fill_tags(res)
+	_case_fill_tags_guild_name(res)
+	_case_fill_tags_empty_guild_name(res)
 	_case_requestor_name(res)
 	_case_target_name(res)
 	_case_build_tags(res)
@@ -52,6 +54,7 @@ static func run() -> bool:
 	_case_merc_line(res)
 	_case_event_config_validator(res)
 	await MatchScoreTests.add_cases(res)
+	_case_log_switches(res)
 	return TestFixtures.summarize(res, "CONTRACT")
 
 
@@ -78,12 +81,9 @@ static func _case_build(res: Dictionary) -> void:
 	var allowed: Array[String] = [
 		"ContractResourceBuilder: Contracts.tsv row 8 column 10% Stat: duplicate entry Luck",
 	]
-	#Terrain Odds cells that name TBD areas Areas.tsv does not hold.
-	for gap: Array in [[10, ["Desert", "Mountain", "Plain", "Snowy"]],
-			[13, ["Desert", "Mountain", "Plain", "Sea", "Sky", "Snowy", "Tropical"]]]:
-		for area_name: String in gap[1]:
-			allowed.append("ContractResourceBuilder: Contracts.tsv row %d column Terrain Odds: unknown area %s"
-				% [int(gap[0]), area_name])
+	#Terrain Odds names that are neither an Areas.tsv row nor an Environments tag.
+	for area_name: String in ["Sea", "Sky", "Tropical"]:
+		allowed.append("ContractResourceBuilder: Contracts.tsv row 13 column Terrain Odds: unknown area %s" % area_name)
 	var unexpected: Array[String] = []
 	for text: String in texts:
 		if not allowed.has(text):
@@ -616,7 +616,7 @@ static func _contract_run(contract_name: String, count: int, level: int) -> Cont
 static func _case_enemy_team(res: Dictionary) -> void:
 	var contract_run: ContractRun = _contract_run("Military", 3, 5)
 	var skirmish: EventData = ContractLibrary.event("Assist with the Skirmish")
-	var mercs: Array[MercenaryData] = EnemyTeamBuilder.build(skirmish, contract_run, 0)
+	var mercs: Array[MercenaryData] = EnemyTeamBuilder.build_mercs(skirmish, contract_run, 0)
 	TestFixtures.check(res, "enemy_team_merc_count", mercs.size() == 5, "enemies %d" % mercs.size())
 	var avg: float = float(PartyStats.context(contract_run.living_team())["average_level"])
 	var lo: int = maxi(1, int(floorf(avg * 0.5)))
@@ -641,7 +641,7 @@ static func _case_enemy_team(res: Dictionary) -> void:
 		"forced_level %d forced_tradition '%s' odds %s"
 		% [MercGenerator.forced_level, MercGenerator.forced_tradition, str(MercGenerator.tradition_odds)])
 	var brawl: EventData = ContractLibrary.event("Tavern Brawl")
-	var npcs: Array[MercenaryData] = EnemyTeamBuilder.build(brawl, contract_run, 2)
+	var npcs: Array[MercenaryData] = EnemyTeamBuilder.build_mercs(brawl, contract_run, 2)
 	var npc_ok: bool = npcs.size() == 5
 	for npc: MercenaryData in npcs:
 		if npc.tradition != null:
@@ -768,6 +768,66 @@ static func _case_run_helpers(res: Dictionary) -> void:
 static func _case_log_path(res: Dictionary) -> void:
 	var path: String = EncounterLogger.current_log_path()
 	TestFixtures.check(res, "log_path_shape", path == "" or path.ends_with(".txt"), "path '%s'" % path)
+
+
+#One battle set up and finalized per flag set in a scratch folder under user://: no flags write no file,
+#--include_log the text log only, --view_map the viewer pages and the level dump only, and suppressed set
+#on top of --view_map writes nothing.
+static func _case_log_switches(res: Dictionary) -> void:
+	var kept: Array = [EncounterLogger.suppressed, EncounterLogger.text_log, EncounterLogger.view_map,
+		EncounterLogger.log_dir]
+	var dir: String = EncounterLogger.LOG_DIR + "/log_switch_test"
+	var field: BattlefieldArea = ContractTerrain.field_for(ContractLibrary.event("Assist with the Skirmish"),
+		ContractFixtures.location("Rossade"), 1, 1)
+	var cases: Array = [["none", [], false, 0, 0, 0], ["include_log", ["--include_log"], false, 1, 0, 0],
+		["view_map", ["--view_map"], false, 0, 2, 1], ["both", ["--include_log", "--view_map"], false, 1, 2, 1],
+		["suppressed_view_map", ["--view_map"], true, 0, 0, 0]]
+	for case: Array in cases:
+		_clear_dir(dir)
+		EncounterLogger.log_dir = dir
+		EncounterLogger.apply_flags(PackedStringArray(case[1]))
+		if bool(case[2]):
+			EncounterLogger.suppressed = true
+		var a: Array[MercenaryData] = [MercGenerator.generate(0)]
+		var b: Array[MercenaryData] = [MercGenerator.generate(1)]
+		var state: BattleState = BattleState.create(a, b, field)
+		AutoBattle.setup(state, Callable(), "switch test")
+		CriticalSuccessSystem.banking = false
+		AutoBattle.finalize(state, Callable())
+		var counts: Array[int] = [0, 0, 0]
+		var files: PackedStringArray = _files_in(dir)
+		for file_name: String in files:
+			if file_name.ends_with("_level.txt"):
+				counts[2] += 1
+			elif file_name.ends_with(".html"):
+				counts[1] += 1
+			elif file_name.ends_with(".txt"):
+				counts[0] += 1
+		TestFixtures.check(res, "log_switch_%s" % str(case[0]),
+			counts[0] == int(case[3]) and counts[1] == int(case[4]) and counts[2] == int(case[5])
+			and files.size() == int(case[3]) + int(case[4]) + int(case[5]),
+			"text %d html %d level %d of %d files" % [counts[0], counts[1], counts[2], files.size()])
+	_clear_dir(dir)
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(dir)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+	EncounterLogger.suppressed = kept[0]
+	EncounterLogger.text_log = kept[1]
+	EncounterLogger.view_map = kept[2]
+	EncounterLogger.log_dir = kept[3]
+
+
+static func _clear_dir(dir: String) -> void:
+	var abs_dir: String = ProjectSettings.globalize_path(dir)
+	for file_name: String in _files_in(dir):
+		DirAccess.remove_absolute(abs_dir + "/" + file_name)
+
+
+#File names in a user:// folder; empty when the folder does not exist.
+static func _files_in(dir: String) -> PackedStringArray:
+	var abs_dir: String = ProjectSettings.globalize_path(dir)
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return PackedStringArray()
+	return DirAccess.get_files_at(abs_dir)
 
 
 static func _display_name(loc: LocationData) -> String:
@@ -1183,9 +1243,28 @@ static func _case_fill_tags(res: Dictionary) -> void:
 	var token: String = ContractGenerator.fill_tags("Rescue [location_a.name]", "x", "y", "z")
 	TestFixtures.check(res, "fill_tags_untouched",
 		plain == "Escort the caravan." and token == "Rescue [location_a.name]", "'%s' and '%s'" % [plain, token])
+	GuildIdentity.reset()
 	var guild: String = ContractGenerator.fill_tags("Work for %guildname%.", "x", "y", "z")
 	TestFixtures.check(res, "fill_tags_guildname", guild == "Work for %s." % GenConstants.GUILD_NAME
 		and GenConstants.GUILD_NAME == "Mercday", guild)
+
+
+static func _case_fill_tags_guild_name(res: Dictionary) -> void:
+	var text: String = "Work for %guildname%."
+	GuildIdentity.set_guild_name("Test Guild")
+	var named: String = ContractGenerator.fill_tags(text, "x", "y", "z")
+	GuildIdentity.reset()
+	var reset_text: String = ContractGenerator.fill_tags(text, "x", "y", "z")
+	TestFixtures.check(res, "fill_tags_guild_identity",
+		named == "Work for Test Guild." and reset_text == "Work for %s." % GenConstants.GUILD_NAME,
+		"'%s' and '%s'" % [named, reset_text])
+
+
+static func _case_fill_tags_empty_guild_name(res: Dictionary) -> void:
+	GuildIdentity.set_guild_name("")
+	var text: String = ContractGenerator.fill_tags("Work for %guildname%.", "x", "y", "z")
+	GuildIdentity.reset()
+	TestFixtures.check(res, "fill_tags_empty_guild_name", text == "Work for %s." % GenConstants.GUILD_NAME, text)
 
 
 static func _case_requestor_name(res: Dictionary) -> void:
@@ -1273,7 +1352,15 @@ static func _case_build_tags(res: Dictionary) -> void:
 static func _case_log_write(res: Dictionary) -> void:
 	var r := ContractRun.new()
 	r.log_lines.assign(["alpha", "beta"])
+	var kept_text_log: bool = EncounterLogger.text_log
+	EncounterLogger.text_log = false
+	var files_before: int = TestFixtures.contract_log_files()
+	var off_path: String = ContractLog.write(r)
+	TestFixtures.check(res, "log_write_off", off_path == "" and TestFixtures.contract_log_files() == files_before,
+		"path %s files %d then %d" % [off_path, files_before, TestFixtures.contract_log_files()])
+	EncounterLogger.text_log = true
 	var path: String = ContractLog.write(r)
+	EncounterLogger.text_log = kept_text_log
 	TestFixtures.check(res, "log_write_name",
 		path != "" and path.get_file().begins_with("contract_log_") and path.ends_with(".txt"),
 		"path %s" % path)

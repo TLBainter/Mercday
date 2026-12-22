@@ -298,7 +298,7 @@ static func _case_speed_button(res: Dictionary, host: Node) -> void:
 		SpeedButton.tooltip_for(0) == "Slow (1 minute per second)" and SpeedButton.tooltip_for(1) == "Pause"
 			and SpeedButton.tooltip_for(2) == "Play (5 minutes per second; after hours 30 minutes per second)"
 			and SpeedButton.tooltip_for(3) == "Fast Forward (15 minutes per second; after hours 1 hour per second)"
-			and SpeedButton.tooltip_for(4) == "Fastest (1 hour per second; after hours jumps to 8:00 AM)"
+			and SpeedButton.tooltip_for(4) == "Fastest (1 hour per second; after hours 2 hours per second)"
 			and SpeedButton.tooltip_for(9) == "",
 		"got %s" % [[SpeedButton.tooltip_for(0), SpeedButton.tooltip_for(1), SpeedButton.tooltip_for(2),
 			SpeedButton.tooltip_for(3), SpeedButton.tooltip_for(4), SpeedButton.tooltip_for(9)]])
@@ -325,8 +325,13 @@ static func _case_grid_menu_button(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "label writes the strip text",
 		btn.text_label.text == "Metrics", "got '%s'" % btn.text_label.text)
 	btn.description = "Opens the metrics window"
-	TestFixtures.check(res, "description sets the tooltip",
-		btn.tooltip_text == "Opens the metrics window", "got '%s'" % btn.tooltip_text)
+	TestFixtures.check(res, "description leaves the native tooltip empty",
+		btn.tooltip_text == "", "got '%s'" % btn.tooltip_text)
+	btn.locked_tooltip = "Not open yet"
+	btn.locked = true
+	TestFixtures.check(res, "a locked tile shows its locked tooltip",
+		btn.tooltip_text == "Not open yet", "got '%s'" % btn.tooltip_text)
+	btn.locked = false
 	btn.hover(true)
 	TestFixtures.check(res, "hover on reads the orange highlight",
 		btn.caption_color().is_equal_approx(GridMenuButton.HOVER_COLOR), "got %s" % btn.caption_color())

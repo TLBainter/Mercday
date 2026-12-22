@@ -1,0 +1,88 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Onboarding/NationPopup.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/Stars.gd" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="3"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/GlyphBevelButton.gd" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/GlyphRect.tscn" id="5"]
+
+[node name="NationPopup" type="PanelContainer"]
+custom_minimum_size = Vector2(300, 0)
+offset_right = 300.0
+script = ExtResource("1")
+name_path = NodePath("Box/Head/Name")
+stars_path = NodePath("Box/Stars")
+desc_path = NodePath("Box/Desc")
+groups_path = NodePath("Box/Groups")
+nobuild_path = NodePath("Box/NoBuild")
+confirm_path = NodePath("Box/Buttons/Confirm")
+prev_path = NodePath("Box/Head/Prev")
+next_path = NodePath("Box/Head/Next")
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Box"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Prev" type="Button" parent="Box/Head"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+script = ExtResource("4")
+
+[node name="Glyph" parent="Box/Head/Prev" instance=ExtResource("5")]
+icon_id = "caret_left"
+pixel_scale = 2
+
+[node name="Name" type="Label" parent="Box/Head"]
+custom_minimum_size = Vector2(204, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Next" type="Button" parent="Box/Head"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+script = ExtResource("4")
+
+[node name="Glyph" parent="Box/Head/Next" instance=ExtResource("5")]
+icon_id = "caret_right"
+pixel_scale = 2
+
+[node name="Stars" type="Control" parent="Box"]
+layout_mode = 2
+size_flags_horizontal = 4
+script = ExtResource("2")
+
+[node name="Desc" type="Label" parent="Box"]
+layout_mode = 2
+custom_minimum_size = Vector2(276, 0)
+autowrap_mode = 3
+
+[node name="Groups" type="VBoxContainer" parent="Box"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="NoBuild" type="Label" parent="Box"]
+layout_mode = 2
+custom_minimum_size = Vector2(276, 0)
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Box"]
+layout_mode = 2
+alignment = 1
+
+[node name="Confirm" parent="Box/Buttons" instance=ExtResource("3")]
+layout_mode = 2
+focus_mode = 0
+text = "Confirm"
+kind = &"go"

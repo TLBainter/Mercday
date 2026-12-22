@@ -36,6 +36,9 @@ static func run() -> bool:
 	_case_wile_row(res)
 	_case_vigor_row(res)
 	_case_pool_target_row(res)
+	_case_travel_type(res)
+	_case_contract_position(res)
+	_case_run_return_mode(res)
 	LifepathAudit.pool_summary()
 	return TestFixtures.summarize(res, "LIFEPATH")
 
@@ -902,6 +905,165 @@ static func _case_pool_target_row(res: Dictionary) -> void:
 			and String(row.get("label", "")) == "HP"
 			and int(row.get("before", 0)) == before and int(row.get("after", 0)) == before + 1,
 		"%s from hit points %d" % [str(row), before])
+
+
+#A run built for mercs travelling by the given modes, with each merc's dispatch role.
+static func _travel_run(team: Array[MercenaryData], out_mode: String, home_mode: String, roles: Dictionary = {}) -> ContractRun:
+	var run := TestFixtures.run_for(team)
+	run.travel_mode = out_mode
+	run.return_mode = home_mode
+	run.roles = roles
+	return run
+
+
+static func _case_travel_type(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bo")
+	var team: Array[MercenaryData] = [a, b]
+	var zeppelin: LifepathData = TestFixtures.lifepath("Zeppelin Ride")
+	TestFixtures.check(res, "zeppelin row found", zeppelin != null, "Lifepaths.tsv holds Zeppelin Ride")
+	if zeppelin != null:
+		TestFixtures.check(res, "travel type: an airship run decides Zeppelin Ride, a caravan run does not",
+			LifepathRequirements.allows(a, zeppelin, _travel_run(team, "airship", "airship"))
+			and not LifepathRequirements.allows(a, zeppelin, _travel_run(team, "caravan", "caravan")),
+			"IS Air holds on the airship run only")
+		TestFixtures.check(res, "zeppelin row supported", LifepathRequirements.is_supported(zeppelin),
+			"Travel Type IS Air is readable")
+	TestFixtures.check(res, "travel type: either leg counts",
+		TestFixtures.ok(a, _travel_run(team, "foot", "airship"), "Travel Type", "IS", "Air")
+		and TestFixtures.ok(a, _travel_run(team, "airship", "foot"), "Travel Type", "IS", "Air"),
+		"an airship on the way out or the way home gives Air")
+	TestFixtures.check(res, "travel type: caravan, horse and train are Land",
+		TestFixtures.ok(a, _travel_run(team, "caravan", "foot"), "Travel Type", "IS", "Land")
+		and TestFixtures.ok(a, _travel_run(team, "foot", "horse"), "Travel Type", "IS", "Land")
+		and TestFixtures.ok(a, _travel_run(team, "train", "train"), "Travel Type", "IS", "Land"),
+		"each ground vehicle gives Land")
+	var walk: ContractRun = _travel_run(team, "foot", "teleport")
+	TestFixtures.check(res, "travel type: foot and teleport name no class",
+		walk.travel_types(a).is_empty() and not TestFixtures.ok(a, walk, "Travel Type", "IS", "Land")
+		and not TestFixtures.ok(a, walk, "Travel Type", "IS", "Air"),
+		"travel types %s" % str(walk.travel_types(a)))
+	var mixed: ContractRun = _travel_run(team, "airship", "train")
+	var types: PackedStringArray = mixed.travel_types(a)
+	TestFixtures.check(res, "travel type: two classes listed once each", types.size() == 2 and types.has("Air")
+		and types.has("Land"), "travel types %s" % str(types))
+	var same: PackedStringArray = _travel_run(team, "horse", "caravan").travel_types(a)
+	TestFixtures.check(res, "travel type: one class on both legs lists once", same.size() == 1 and same.has("Land"),
+		"travel types %s" % str(same))
+	TestFixtures.check(res, "travel type: no run decides nothing", not TestFixtures.ok(a, null, "Travel Type", "IS", "Air"),
+		"a null run holds no travel facts")
+	var driver_roles: Dictionary = {a.merc_uid: "Driver"}
+	var air_driven: ContractRun = _travel_run(team, "airship", "airship", driver_roles)
+	TestFixtures.check(res, "travel type: CONTAINS Pilot needs the Driver role on an Air leg",
+		TestFixtures.ok(a, air_driven, "Travel Type", "CONTAINS", "Pilot")
+		and not TestFixtures.ok(b, air_driven, "Travel Type", "CONTAINS", "Pilot")
+		and not TestFixtures.ok(a, _travel_run(team, "airship", "airship"), "Travel Type", "CONTAINS", "Pilot"),
+		"the driver holds Pilot; a passenger and an undriven run do not")
+	TestFixtures.check(res, "travel type: a Driver role on a ground leg gives Driver, not Pilot",
+		TestFixtures.ok(a, _travel_run(team, "horse", "foot", driver_roles), "Travel Type", "CONTAINS", "Driver")
+		and not TestFixtures.ok(a, _travel_run(team, "horse", "foot", driver_roles), "Travel Type", "CONTAINS", "Pilot"),
+		"Land gives the Driver word")
+	TestFixtures.check(res, "travel type: a Driver role on foot gives nothing",
+		_travel_run(team, "foot", "foot", driver_roles).travel_types(a).is_empty(),
+		"no vehicle, no driver word")
+	TestFixtures.check(res, "travel type: another role gives no driver word",
+		not TestFixtures.ok(a, _travel_run(team, "airship", "airship", {a.merc_uid: "Support"}), "Travel Type",
+			"CONTAINS", "Pilot"), "Support is not a driver")
+	var any_of: ContractRun = _travel_run(team, "train", "train", driver_roles)
+	TestFixtures.check(res, "travel type: CONTAINS reads any listed word",
+		TestFixtures.ok(a, any_of, "Travel Type", "CONTAINS", "Captain, Driver, Pilot")
+		and not TestFixtures.ok(a, any_of, "Travel Type", "CONTAINS", "Captain, Pilot"),
+		"Driver is held on a Land leg; Captain and Pilot are not")
+	var read: Array[Dictionary] = [TestFixtures.req("Travel Type", "CONTAINS", "Captain, Driver, Pilot")]
+	var spelled: Array[Dictionary] = [TestFixtures.req("Travel Type", "CONTAINS", "Captain, Drive, Pilot")]
+	var sea: Array[Dictionary] = [TestFixtures.req("Travel Type", "IS", "Sea")]
+	var two: Array[Dictionary] = [TestFixtures.req("Travel Type", "IS", "Air, Land")]
+	var bad_op: Array[Dictionary] = [TestFixtures.req("Travel Type", "IS NOT", "Air")]
+	TestFixtures.check(res, "travel type: sheet words supported",
+		LifepathRequirements.is_supported(TestFixtures.hand(read)), "Captain, Driver and Pilot are Types.tsv words")
+	TestFixtures.check(res, "travel type: Drive is not a Types.tsv word",
+		not LifepathRequirements.is_supported(TestFixtures.hand(spelled)), "Drive names no vehicle or driver word")
+	TestFixtures.check(res, "travel type: unknown class unsupported",
+		not LifepathRequirements.is_supported(TestFixtures.hand(sea)), "Sea is no vehicle class")
+	TestFixtures.check(res, "travel type: IS takes one word", not LifepathRequirements.is_supported(TestFixtures.hand(two)),
+		"IS Air, Land names two words")
+	TestFixtures.check(res, "travel type: IS NOT unsupported", not LifepathRequirements.is_supported(TestFixtures.hand(bad_op)),
+		"only IS and CONTAINS are read")
+
+
+static func _case_contract_position(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	var a := _merc("Ada")
+	var b := _merc("Bo")
+	var c := _merc("Cai")
+	var team: Array[MercenaryData] = [a, b, c]
+	var run: ContractRun = _travel_run(team, "foot", "foot", {a.merc_uid: "Driver", b.merc_uid: "Support"})
+	run.leader_uid = c.merc_uid
+	TestFixtures.check(res, "contract position: IS Driver reads the run role",
+		TestFixtures.ok(a, run, "Contract Position", "IS", "Driver")
+		and not TestFixtures.ok(b, run, "Contract Position", "IS", "Driver")
+		and not TestFixtures.ok(c, run, "Contract Position", "IS", "Driver"),
+		"only Ada holds the Driver role")
+	TestFixtures.check(res, "contract position: IS Support reads another role",
+		TestFixtures.ok(b, run, "Contract Position", "IS", "Support")
+		and not TestFixtures.ok(a, run, "Contract Position", "IS", "Support"),
+		"only Bo holds Support")
+	TestFixtures.check(res, "contract position: IS Leader reads the leader slot",
+		TestFixtures.ok(c, run, "Contract Position", "IS", "Leader")
+		and not TestFixtures.ok(a, run, "Contract Position", "IS", "Leader"),
+		"Cai leads")
+	TestFixtures.check(res, "contract position: IS NOT inverts the read",
+		TestFixtures.ok(b, run, "Contract Position", "IS NOT", "Driver")
+		and not TestFixtures.ok(a, run, "Contract Position", "IS NOT", "Driver"),
+		"Bo is not the driver, Ada is")
+	TestFixtures.check(res, "contract position: no run decides nothing",
+		not TestFixtures.ok(a, null, "Contract Position", "IS", "Driver")
+		and not TestFixtures.ok(a, null, "Contract Position", "IS NOT", "Driver"),
+		"a null run holds no roles")
+	var driver: Array[Dictionary] = [TestFixtures.req("Contract Position", "IS", "Driver")]
+	var everyman: Array[Dictionary] = [TestFixtures.req("Contract Position", "IS", "Everyman")]
+	var contains: Array[Dictionary] = [TestFixtures.req("Contract Position", "CONTAINS", "Driver")]
+	TestFixtures.check(res, "contract position: dispatch roles supported",
+		LifepathRequirements.is_supported(TestFixtures.hand(driver)), "Driver is a dispatch role")
+	TestFixtures.check(res, "contract position: a position no dispatch role holds is unsupported",
+		not LifepathRequirements.is_supported(TestFixtures.hand(everyman)), "no dispatch slot is named Everyman")
+	TestFixtures.check(res, "contract position: CONTAINS unsupported",
+		not LifepathRequirements.is_supported(TestFixtures.hand(contains)), "only IS and IS NOT are read")
+	var aptitude: LifepathData = TestFixtures.lifepath("Leader's Aptitude")
+	TestFixtures.check(res, "leader aptitude row found", aptitude != null, "Lifepaths.tsv holds Leader's Aptitude")
+	if aptitude != null:
+		TestFixtures.check(res, "leader aptitude row supported", LifepathRequirements.is_supported(aptitude),
+			"every entry of the row is readable")
+
+
+static func _case_run_return_mode(res: Dictionary) -> void:
+	TestFixtures.reset_campaign()
+	CampaignClock.reset()
+	var team: Array[MercenaryData] = [_merc("Ada"), _merc("Bo")]
+	var board := ContractBoard.new()
+	var first: BoardEntry = ContractFixtures.entry_for(ContractData.new())
+	var second: BoardEntry = ContractFixtures.entry_for(ContractData.new())
+	first.id = 1
+	second.id = 2
+	board.entries.append(first)
+	board.entries.append(second)
+	var roles: Dictionary = {team[0].merc_uid: "Driver"}
+	var out: ContractScheduler = board.activate(first.id, team, 240, 0, Callable(), -1, "airship", roles, -1, null, -1, "foot")
+	TestFixtures.check(res, "activate keeps the return mode apart from the travel mode",
+		out != null and out.run.travel_mode == "airship" and out.run.return_mode == "foot",
+		"modes %s and %s" % [out.run.travel_mode if out != null else "", out.run.return_mode if out != null else ""])
+	var back: ContractScheduler = board.activate(second.id, team, 240, 0, Callable(), -1, "horse")
+	TestFixtures.check(res, "activate without a return mode returns by the travel mode",
+		back != null and back.run.return_mode == "horse", "return mode %s" % (back.run.return_mode if back != null else ""))
+	if out == null:
+		return
+	var saved: Dictionary = bytes_to_var(var_to_bytes(SaveWalk.pack_fields(out.run, SaveContext.new())))
+	var loaded := ContractRun.new()
+	SaveWalk.restore_fields(loaded, saved, SaveContext.new())
+	TestFixtures.check(res, "a saved run keeps its return mode and roles",
+		loaded.return_mode == "foot" and loaded.roles.get(team[0].merc_uid, "") == "Driver"
+		and loaded.travel_mode == "airship", "return %s roles %s" % [loaded.return_mode, str(loaded.roles)])
 
 
 #Grants merc a one-token perk through a stub event, then removes both; returns the first record and the lines.

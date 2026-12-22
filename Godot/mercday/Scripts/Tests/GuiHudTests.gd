@@ -29,9 +29,12 @@ static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	await _case_layout(res, host)
 	await _case_settings(res, host)
+	await _case_save_hold(res, host)
 	await _case_entries(res, host)
 	await _case_money(res, host)
 	await _case_time(res, host)
+	await _case_campaign_refresh(res, host)
+	await _case_paused_jump(res, host)
 	await _case_time_lock(res, host)
 	await _case_menus(res, host)
 	await _case_locks(res, host)
@@ -49,6 +52,9 @@ static func run(host: Node) -> bool:
 	await _case_hud_tips(res, host)
 	await _case_coords(res, host)
 	await _case_module_hover(res, host)
+	await _case_rail_cover(res, host)
+	await _case_walker_tip(res, host)
+	await _case_hurt_stamps(res)
 	_case_retext(res, host)
 	_case_tile_ids(res)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
@@ -261,7 +267,8 @@ static func _layout_window(res: Dictionary, host: Node, hud: GameHUD) -> void:
 static func _case_settings(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var old_path: String = GameSettings.cfg_path
-	var prev: int = GameSettings.map_quality
+	var prev: Array[int] = [GameSettings.map_water_quality, GameSettings.map_quality, GameSettings.map_light_quality,
+		GameSettings.map_particles, GameSettings.map_view_distance, GameSettings.map_weather]
 	GameSettings.cfg_path = SETTINGS_CFG
 	var hud := spawn_hud(host)
 	await host.get_tree().process_frame
@@ -270,23 +277,189 @@ static func _case_settings(res: Dictionary, host: Node) -> void:
 	hud.settings_button.button_pressed = true
 	await host.get_tree().process_frame
 	var dialog: SettingsDialog = hud.open_settings()
+	var pairs: Array = [[dialog.water_quality_dropdown(), &"water"], [dialog.quality_dropdown(), &"terrain"],
+		[dialog.light_quality_dropdown(), &"light_q"], [dialog.particles_dropdown(), &"par_a"],
+		[dialog.view_distance_dropdown(), &"view_distance"], [dialog.weather_dropdown(), &"atm_q"]]
+	var wrong: Array[String] = []
+	for pair: Array in pairs:
+		var at: SettingRow = dialog.row(pair[1])
+		if pair[0] == null or at == null or at.control() != pair[0] or not dialog.rows_of(&"graphics").has(at):
+			wrong.append(String(pair[1]))
+	TestFixtures.check(res, "hud settings gives the six drop-down accessors their graphics rows",
+		wrong.is_empty(), str(wrong))
+	await host.get_tree().process_frame
+	_settings_fit(res, dialog)
 	var drop: OptionDropdown = dialog.quality_dropdown()
 	TestFixtures.check(res, "hud settings opens the dialog",
 		dialog.is_open() and drop.selected == StringName(GameSettings.QUALITY_NAMES[GameSettings.map_quality]),
 		"open %s selected %s quality %d" % [dialog.is_open(), drop.selected, GameSettings.map_quality])
-	drop.select(&"high", true)
+	var first: StringName = SettingDefs.TIER_OPTIONS[0].key
+	var top: StringName = SettingDefs.TIER_OPTIONS[SettingDefs.TIER_OPTIONS.size() - 1].key
+	drop.select(top, true)
 	TestFixtures.check(res, "hud settings pick changes map quality",
-		GameSettings.map_quality == GameSettings.MapQuality.HIGH and drop.selected == &"high",
+		GameSettings.map_quality == GameSettings.QUALITY_NAMES.find(String(top)) and drop.selected == top,
 		"quality %d selected %s" % [GameSettings.map_quality, drop.selected])
+	var picks: Array = [[dialog.water_quality_dropdown(), first, "map_water_quality"],
+		[dialog.light_quality_dropdown(), top, "map_light_quality"], [dialog.particles_dropdown(), first, "map_particles"],
+		[dialog.weather_dropdown(), first, "map_weather"]]
+	for pick: Array in picks:
+		var menu: OptionDropdown = pick[0]
+		var was: StringName = StringName(GameSettings.QUALITY_NAMES[int(GameSettings.get(pick[2]))])
+		var shown: bool = menu != null and menu.selected == was
+		if was == pick[1]:
+			pick[1] = top if pick[1] == first else first
+		if menu != null:
+			menu.select(pick[1], true)
+		var level: int = int(GameSettings.get(pick[2]))
+		var saved: ConfigFile = ConfigFile.new()
+		var stored: String = str(saved.get_value(GameSettings.MAP_SECTION, _key_for(pick[2]), "")) \
+			if saved.load(SETTINGS_CFG) == OK else ""
+		TestFixtures.check(res, "hud settings %s row shows, applies and saves" % pick[2],
+			shown and GameSettings.QUALITY_NAMES[level] == String(pick[1]) and stored == String(pick[1]),
+			"shown %s level %d stored %s" % [shown, level, stored])
+	var view: OptionDropdown = dialog.view_distance_dropdown()
+	TestFixtures.check(res, "hud settings shows the view distance row on the saved level",
+		view != null and view.selected == StringName(GameSettings.VIEW_DISTANCE_NAMES[GameSettings.map_view_distance]),
+		"selected %s level %d" % [view.selected if view != null else &"", GameSettings.map_view_distance])
+	if view != null:
+		view.select(&"maximum", true)
+	TestFixtures.check(res, "hud settings view distance pick changes the map view distance",
+		GameSettings.map_view_distance == 3, "level %d" % GameSettings.map_view_distance)
+	await _quit_cases(res, hud)
 	dialog.close()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud settings close unpresses the gear",
 		not dialog.is_open() and not hud.settings_button.button_pressed,
 		"open %s pressed %s" % [dialog.is_open(), hud.settings_button.button_pressed])
-	GameSettings.set_map_quality(prev)
+	GameSettings.set_map_water_quality(prev[0], false)
+	GameSettings.set_map_quality(prev[1], false)
+	GameSettings.set_map_light_quality(prev[2], false)
+	GameSettings.set_map_particles(prev[3], false)
+	GameSettings.set_map_view_distance(prev[4], false)
+	GameSettings.set_map_weather(prev[5], false)
 	GameSettings.cfg_path = old_path
 	if FileAccess.file_exists(SETTINGS_CFG):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_CFG))
+	hud.queue_free()
+
+
+#Every graphics row and the longest option of each drop-down fit inside box_width without growing the box.
+static func _settings_fit(res: Dictionary, dialog: SettingsDialog) -> void:
+	var box: Control = dialog.get_node(^"Box") as Control
+	var page: Control = dialog.page(&"graphics")
+	var widest: float = 0.0
+	var clipped: Array[String] = []
+	for at: SettingRow in dialog.rows_of(&"graphics"):
+		widest = maxf(widest, at.get_combined_minimum_size().x)
+		if at.dropdown == null:
+			continue
+		var toggle: Button = at.dropdown.toggle
+		var shown: String = toggle.text
+		toggle.clip_text = false
+		for opt: Dictionary in at.dropdown.options:
+			toggle.text = String(opt.get("label", ""))
+			var w: float = toggle.get_minimum_size().x
+			if w > toggle.size.x + 0.5:
+				clipped.append("%s %s %.0f>%.0f" % [at.key, toggle.text, w, toggle.size.x])
+		toggle.clip_text = true
+		toggle.text = shown
+	TestFixtures.check(res, "hud settings rows fit box_width %d" % int(dialog.box_width),
+		clipped.is_empty() and widest <= page.size.x + 0.5 and box.size.x <= dialog.box_width + 0.5,
+		"widest row %.1f page %.1f box %.1f clipped %s" % [widest, page.size.x, box.size.x, clipped])
+
+
+#The HUD session and both quit paths: one confirm, Stay left and Quit right, the last-save line, Stay leaves the
+#scene alone. Quit is never pressed.
+static func _quit_cases(res: Dictionary, hud: GameHUD) -> void:
+	TestFixtures.check(res, "hud session holds mode and slot",
+		hud.session.has("mode") and hud.session.has("slot"), str(hud.session))
+	var menu: GameMenuTab = hud.open_settings().game_menu()
+	TestFixtures.check(res, "hud settings opens in game with the Game Menu tab", menu != null, str(menu))
+	if menu == null:
+		return
+	var scene: Node = hud.get_tree().current_scene
+	var line: String = GuiDates.last_save_line(SaveIndex.last_save())
+	var asks: Array = [[menu.quit_menu_requested, "Quit to main menu?"], [menu.quit_desktop_requested, "Quit to desktop?"]]
+	for ask: Array in asks:
+		(ask[0] as Signal).emit()
+		await hud.get_tree().process_frame
+		var c: ConfirmDialog = hud.quit_confirm()
+		var ok: bool = c != null and c.is_open() and c.title == ask[1] and c.message == line \
+			and c.cancel_button.text == "Stay" and c.confirm_button.text == "Quit" \
+			and c.cancel_button.get_index() < c.confirm_button.get_index()
+		TestFixtures.check(res, "hud %s confirm shows Stay left, Quit right and the last-save line" % ask[1], ok,
+			str([c.title, c.message, c.cancel_button.text, c.confirm_button.text] if c != null else []))
+		if c != null:
+			c.press_cancel()
+		await hud.get_tree().process_frame
+		TestFixtures.check(res, "hud %s Stay closes the confirm and keeps the scene" % ask[1],
+			c != null and not c.is_open() and hud.get_tree().current_scene == scene and hud.is_inside_tree(),
+			"open %s" % (c.is_open() if c != null else false))
+
+
+static func _key_for(setting: String) -> String:
+	match setting:
+		"map_water_quality":
+			return GameSettings.WATER_QUALITY_KEY
+		"map_light_quality":
+			return GameSettings.LIGHT_QUALITY_KEY
+		"map_weather":
+			return GameSettings.WEATHER_KEY
+	return GameSettings.PARTICLES_KEY
+
+
+static func _case_save_hold(res: Dictionary, host: Node) -> void:
+	var hud := await _hud_case(host)
+	SaveKit.scratch_root()
+	var was_on: bool = SaveGame.enabled
+	SaveGame.enabled = true
+	for close_settings: bool in [false, true]:
+		var dialog: SettingsDialog = hud.open_settings()
+		var menu: GameMenuTab = dialog.game_menu()
+		if menu == null:
+			TestFixtures.check(res, "hud save hold finds the Game Menu tab", false, "no menu")
+			break
+		menu.open_files(&"load")
+		SaveGame.mark(&"build")
+		SaveGame._process(0.0)
+		var held: bool = SaveGame._state == SaveGame.State.WANTED
+		if close_settings:
+			dialog.close()
+		else:
+			menu.files_window().close()
+		SaveGame._process(0.0)
+		var started: bool = SaveGame._state == SaveGame.State.WRITING
+		var how: String = "closing the settings dialog" if close_settings else "closing the file window"
+		TestFixtures.check(res, "hud open file window holds the auto-save; %s starts it" % how, held and started,
+			"held %s state %d" % [held, SaveGame._state])
+		SaveGame.flush()
+		if dialog.is_open():
+			dialog.close()
+		await host.get_tree().process_frame
+	SaveGame.enabled = was_on
+	hud._load_session("Slot 9")
+	var load_note: ConfirmDialog = null
+	for child: Node in hud.root.get_children():
+		if child is ConfirmDialog:
+			load_note = child as ConfirmDialog
+	TestFixtures.check(res, "hud load failure notice shows its reason",
+		load_note != null and load_note.message.length() > 1 and load_note.message.ends_with("."),
+		load_note.message if load_note != null else "no notice")
+	if load_note != null:
+		load_note.free()
+	hud._on_save_requested(SaveGame.AUTO_SLOT)
+	var save_note: ConfirmDialog = hud.save_notice()
+	TestFixtures.check(res, "hud save failure notice shows its reason",
+		save_note != null and save_note.message == "The game was not saved: this slot cannot be written.",
+		save_note.message if save_note != null else "no notice")
+	FrameSlicer.arm()
+	hud._on_save_requested("slot01")
+	FrameSlicer.disarm()
+	save_note = hud.save_notice()
+	TestFixtures.check(res, "hud save failure notice carries the reason the save gave",
+		save_note != null and save_note.message == "The game was not saved: the campaign is busy.",
+		save_note.message if save_note != null else "no notice")
+	SaveKit.clear_scratch()
 	hud.queue_free()
 
 
@@ -298,8 +471,22 @@ static func _case_money(res: Dictionary, host: Node) -> void:
 	GameState.money_changed.emit(90)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud money updated text", money.text().contains("90"), money.text())
-	var expected_expenses := "- %d expenses" % GameState.month_expenses()
-	TestFixtures.check(res, "hud money expenses line", money.expenses_text() == expected_expenses, money.expenses_text())
+	for merc: MercenaryData in GameState.mercs:
+		merc.monthly_salary = 0
+	GameState.roster_changed.emit()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud money expenses line with nothing owed has no sign",
+		money.expenses_text() == "0 expenses", money.expenses_text())
+	var hired: Array[MercenaryData] = TestFixtures.add_mercs(1)
+	hired[0].monthly_salary = 40
+	GameState.roster_changed.emit()
+	await host.get_tree().process_frame
+	var owed: int = GameState.month_expenses()
+	TestFixtures.check(res, "hud money expenses line owes with a minus sign",
+		owed >= 40 and money.expenses_text() == "- %d expenses" % owed, money.expenses_text())
+	TestFixtures.check(res, "the expenses note formats nothing and an amount",
+		MoneyMenu.expenses_line(0) == "0 expenses" and MoneyMenu.expenses_line(38) == "- 38 expenses",
+		"%s, %s" % [MoneyMenu.expenses_line(0), MoneyMenu.expenses_line(38)])
 	hud.queue_free()
 
 
@@ -342,6 +529,48 @@ static func _case_time(res: Dictionary, host: Node) -> void:
 	hud.queue_free()
 
 
+#A campaign started under a bar that shows another bank and clock reads the new campaign at once.
+static func _case_campaign_refresh(res: Dictionary, host: Node) -> void:
+	_fresh()
+	GameState.bank_notes = 777
+	CampaignClock.advance(CampaignClock.minutes_of(3, "day"))
+	var hud := spawn_hud(host)
+	await host.get_tree().process_frame
+	var money := hud.bottom_bar.money_menu()
+	var time_menu := hud.bottom_bar.time_menu()
+	var stale_time: String = time_menu.time_label().text + time_menu.date_label().text
+	GameState.start_new_game({"bank": 4321, "mercs": 0, "board": false})
+	var minute: int = CampaignClock.now()
+	TestFixtures.check(res, "a new campaign shows its bank in the bar at once",
+		money.amount_label.text == "4321", "amount %s" % money.amount_label.text)
+	TestFixtures.check(res, "a new campaign shows its clock in the bar at once",
+		time_menu.time_label().text == TrynnCalendar.time_text(minute)
+			and time_menu.date_label().text == TrynnCalendar.date_text(minute)
+			and time_menu.time_label().text + time_menu.date_label().text != stale_time,
+		"%s %s want %s %s" % [time_menu.date_label().text, time_menu.time_label().text,
+			TrynnCalendar.date_text(minute), TrynnCalendar.time_text(minute)])
+	hud.queue_free()
+
+
+#A paused clock jump reaches the labels within one timer period; an unchanged minute writes no text.
+static func _case_paused_jump(res: Dictionary, host: Node) -> void:
+	var hud := await _hud_case(host)
+	var time_menu := hud.bottom_bar.time_menu()
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	var period: float = time_menu.refresh_timer.wait_time + 0.1
+	CampaignClock.advance(CampaignClock.minutes_of(1, "hour"))
+	var minute: int = CampaignClock.now()
+	await host.get_tree().create_timer(period).timeout
+	TestFixtures.check(res, "a paused clock jump shows in the bar within one timer period",
+		time_menu.time_label().text == TrynnCalendar.time_text(minute),
+		"%s want %s" % [time_menu.time_label().text, TrynnCalendar.time_text(minute)])
+	time_menu.time_label().text = "held"
+	await host.get_tree().create_timer(period).timeout
+	TestFixtures.check(res, "the same minute writes no label text",
+		time_menu.time_label().text == "held", time_menu.time_label().text)
+	hud.queue_free()
+
+
 #The speed modes whose button passes test.
 static func _speeds_where(time_menu: TimeMenu, test: Callable) -> Array[int]:
 	var out: Array[int] = []
@@ -365,7 +594,7 @@ static func _greyed_speeds(time_menu: TimeMenu) -> Array[int]:
 	return _speeds_where(time_menu, func(b: SpeedButton) -> bool: return b.material is ShaderMaterial)
 
 
-#A time hold locks all five speed buttons on Pause; the release unlocks them on the speed from before.
+#A time hold locks all five speed buttons with the returning speed pressed; the release unlocks them.
 static func _case_time_lock(res: Dictionary, host: Node) -> void:
 	var hud := await _hud_case(host)
 	var time_menu := hud.bottom_bar.time_menu()
@@ -379,26 +608,53 @@ static func _case_time_lock(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud hold disables all five speed buttons",
 		_locked_speeds(time_menu) == [0, 1, 2, 3, 4], "locked %s" % str(_locked_speeds(time_menu)))
-	TestFixtures.check(res, "hud hold shows Pause pressed",
-		_pressed_speeds(time_menu) == [ClockRunner.Speed.PAUSE],
-		"pressed %s" % str(_pressed_speeds(time_menu)))
+	TestFixtures.check(res, "hud hold keeps the speed from before pressed",
+		_pressed_speeds(time_menu) == [ClockRunner.Speed.PLAY] and GameState.clock.speed == ClockRunner.Speed.PAUSE,
+		"pressed %s clock %d" % [str(_pressed_speeds(time_menu)), GameState.clock.speed])
 	var late := spawn_hud(host)
 	await host.get_tree().process_frame
 	var late_menu := late.bottom_bar.time_menu()
-	TestFixtures.check(res, "hud opened during a hold starts locked on Pause",
-		_locked_speeds(late_menu) == [0, 1, 2, 3, 4] and _pressed_speeds(late_menu) == [ClockRunner.Speed.PAUSE],
+	TestFixtures.check(res, "hud opened during a hold starts locked on the speed from before",
+		_locked_speeds(late_menu) == [0, 1, 2, 3, 4] and _pressed_speeds(late_menu) == [ClockRunner.Speed.PLAY],
 		"locked %s pressed %s" % [str(_locked_speeds(late_menu)), str(_pressed_speeds(late_menu))])
 	TestFixtures.check(res, "hud hold greys every speed button",
 		_greyed_speeds(time_menu) == [0, 1, 2, 3, 4], "greyed %s" % str(_greyed_speeds(time_menu)))
+	GameState.set_speed(ClockRunner.Speed.VERY_FAST)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud speed set during a hold moves the pressed locked button",
+		_pressed_speeds(time_menu) == [ClockRunner.Speed.VERY_FAST] and _locked_speeds(time_menu) == [0, 1, 2, 3, 4]
+		and GameState.clock.speed == ClockRunner.Speed.PAUSE,
+		"pressed %s locked %s clock %d" % [str(_pressed_speeds(time_menu)), str(_locked_speeds(time_menu)),
+		GameState.clock.speed])
+	var second := RefCounted.new()
+	GameState.hold_time(second)
+	GameState.release_time(second)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud second holder in and out keeps the bar locked on the returning speed",
+		_locked_speeds(time_menu) == [0, 1, 2, 3, 4] and _greyed_speeds(time_menu) == [0, 1, 2, 3, 4]
+		and _pressed_speeds(time_menu) == [ClockRunner.Speed.VERY_FAST],
+		"locked %s greyed %s pressed %s" % [str(_locked_speeds(time_menu)), str(_greyed_speeds(time_menu)),
+		str(_pressed_speeds(time_menu))])
 	late.queue_free()
 	GameState.release_time(screen)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud release clears the grey",
 		_greyed_speeds(time_menu).is_empty(), "greyed %s" % str(_greyed_speeds(time_menu)))
 	TestFixtures.check(res, "hud release enables the speed buttons on the speed from before",
-		_locked_speeds(time_menu).is_empty() and _pressed_speeds(time_menu) == [ClockRunner.Speed.PLAY]
-		and GameState.clock.speed == ClockRunner.Speed.PLAY,
+		_locked_speeds(time_menu).is_empty() and _pressed_speeds(time_menu) == [ClockRunner.Speed.VERY_FAST]
+		and GameState.clock.speed == ClockRunner.Speed.VERY_FAST,
 		"locked %s pressed %s" % [str(_locked_speeds(time_menu)), str(_pressed_speeds(time_menu))])
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	GameState.hold_time(screen)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud hold taken while paused shows Pause pressed and locked",
+		_pressed_speeds(time_menu) == [ClockRunner.Speed.PAUSE] and _locked_speeds(time_menu) == [0, 1, 2, 3, 4],
+		"pressed %s locked %s" % [str(_pressed_speeds(time_menu)), str(_locked_speeds(time_menu))])
+	GameState.release_time(screen)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "hud release of a paused hold unlocks on Pause",
+		_pressed_speeds(time_menu) == [ClockRunner.Speed.PAUSE] and _locked_speeds(time_menu).is_empty(),
+		"pressed %s locked %s" % [str(_pressed_speeds(time_menu)), str(_locked_speeds(time_menu))])
 	TestFixtures.release_clock(ticking)
 	hud.queue_free()
 	await host.get_tree().process_frame
@@ -469,13 +725,13 @@ static func _case_entries(res: Dictionary, host: Node) -> void:
 		if tile == null or hud.entry_key(i) != KEYS[i] or tile.label != LABELS[i]:
 			order_ok = false
 			continue
-		if tile.description == "" or tile.tooltip_text != tile.description:
+		if tile.description == "" or tile.tooltip_text != "":
 			tips_ok = false
 		if tile.disabled or tile.locked:
 			live_ok = false
 	TestFixtures.check(res, "hud grid orders the nine viewer keys row by row", order_ok,
 		"first %s last %s" % [hud.entry_key(0), hud.entry_key(8)])
-	TestFixtures.check(res, "hud grid hover descriptions double as tooltips", tips_ok,
+	TestFixtures.check(res, "hud grid live tiles leave the description to the label and show no native tooltip", tips_ok,
 		"tile 3 tooltip %s" % hud.button(3).tooltip_text)
 	TestFixtures.check(res, "hud grid tiles are live while the guild owns everything", live_ok,
 		"plan %d" % SubscriptionManager.plan())
@@ -629,7 +885,7 @@ static func _case_locks(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "hud clears both locks once the upgrades are owned",
 		not bazaar.locked and not promotions.locked and not bazaar.lock_badge.visible
-			and bazaar.tooltip_text == bazaar.description,
+			and bazaar.tooltip_text == "",
 		"bazaar %s promotions %s" % [bazaar.locked, promotions.locked])
 	promotions.press()
 	await host.get_tree().process_frame
@@ -1293,6 +1549,7 @@ static func _case_hud_tips(res: Dictionary, host: Node) -> void:
 	var old_rects: Array[Rect2] = labels._rects.duplicate()
 	var stubbed: bool = labels.shown_rects().is_empty()
 	if stubbed:
+		labels._set_hover(-1)
 		labels._rects = [Rect2(40, 40, 60, 20)]
 		labels._visible = PackedInt32Array([0])
 	var first: int = labels.visible_records()[0]
@@ -1451,11 +1708,11 @@ static func _case_coords(res: Dictionary, host: Node) -> void:
 static func _case_module_hover(res: Dictionary, host: Node) -> void:
 	var rig: Node = await widgets_rig(host)
 	var contracts: ActiveContracts = (rig.get_node("Widgets") as MapWidgets).contracts()
-	var run: ActiveRun = ActiveRun.new()
-	run.entry_id = 987001
-	GameState.active_contracts[run.entry_id] = run
+	var active_run: ActiveRun = ActiveRun.new()
+	active_run.entry_id = 987001
+	GameState.active_contracts[active_run.entry_id] = active_run
 	contracts.sync()
-	var module: HudContractModule = contracts.module_for(run.entry_id)
+	var module: HudContractModule = contracts.module_for(active_run.entry_id)
 	TestFixtures.check(res, "an active run gets one contract module", module != null, "module %s" % module)
 	if module != null:
 		(rig.get_node("Toggle") as MainMenuToggle).set_menu_visible(false)
@@ -1463,11 +1720,62 @@ static func _case_module_hover(res: Dictionary, host: Node) -> void:
 		TestFixtures.check(res, "a module expands on hover", module.is_expanded(), "expanded false")
 		(rig.get_node("Toggle") as MainMenuToggle).set_menu_visible(true)
 		TestFixtures.check(res, "the menu toggle collapses it", not module.is_expanded(), "expanded true")
-	GameState.active_contracts.erase(run.entry_id)
+	GameState.active_contracts.erase(active_run.entry_id)
 	contracts.sync()
-	TestFixtures.check(res, "a settled run frees its module", contracts.module_for(run.entry_id) == null,
+	TestFixtures.check(res, "a settled run frees its module", contracts.module_for(active_run.entry_id) == null,
 		"count %d" % contracts.module_count())
 	rig.queue_free()
+
+
+#The rail of the widgets rig with a map view and its labels: the cover tracks the rail, the registered labels and the
+#module count.
+static func _case_rail_cover(res: Dictionary, host: Node) -> void:
+	if not MapData.has_bake():
+		TestFixtures.skip(res, "the rail covers the labels under it", "needs the terrain bake")
+		return
+	var rig: Node = await widgets_rig(host)
+	var view: MapView = MapTestFixtures.make_view(rig)
+	var labels: MapLabels = (load("res://Scenes/Map/MapLabels.tscn") as PackedScene).instantiate() as MapLabels
+	labels.map_view_path = NodePath("../" + String(view.name))
+	rig.add_child(labels)
+	var rail: ActiveContracts = (rig.get_node("Widgets") as MapWidgets).contracts()
+	rail.setup(view)
+	var active_run: ActiveRun = ActiveRun.new()
+	active_run.entry_id = 987002
+	GameState.active_contracts[active_run.entry_id] = active_run
+	rail.sync()
+	await TestFixtures.frames(host, 2)
+	var box: Rect2 = rail.get_global_rect()
+	var held: Rect2 = labels._covers.get(ActiveContracts.COVER, Rect2())
+	var old_visible: PackedInt32Array = labels._visible.duplicate()
+	var old_rects: Array[Rect2] = labels._rects.duplicate()
+	labels._set_hover(-1)
+	labels._rects = [Rect2(box.position - labels.global_position, box.size).grow(-2.0)]
+	labels._visible = PackedInt32Array([0])
+	labels._fade()
+	var alpha: float = float(labels._faded.get(0, 1.0))
+	labels._visible = old_visible
+	labels._rects = old_rects
+	labels._fade()
+	TestFixtures.check(res, "the rail covers the labels under it", rail.is_visible_in_tree() and box.has_area()
+		and held == box and is_zero_approx(alpha), "visible %s rail %s cover %s alpha %.2f" % [rail.is_visible_in_tree(),
+		box, held, alpha])
+	var had: bool = labels._covers.has(ActiveContracts.COVER)
+	view.set_labels(null)
+	var dropped: bool = not labels._covers.has(ActiveContracts.COVER)
+	view.set_labels(labels)
+	var back: Rect2 = labels._covers.get(ActiveContracts.COVER, Rect2())
+	TestFixtures.check(res, "the cover follows the registered labels", had and dropped and back == rail.get_global_rect(),
+		"had %s dropped %s back %s" % [had, dropped, back])
+	GameState.active_contracts.erase(active_run.entry_id)
+	rail.sync()
+	TestFixtures.check(res, "a rail without modules clears the cover", not labels._covers.has(ActiveContracts.COVER),
+		"cover %s rail %s" % [labels._covers.get(ActiveContracts.COVER, Rect2()), rail.get_global_rect()])
+	GameState.active_contracts[active_run.entry_id] = active_run
+	rail.sync()
+	rig.queue_free()
+	await host.get_tree().process_frame
+	GameState.active_contracts.erase(active_run.entry_id)
 
 
 static func _case_retext(res: Dictionary, host: Node) -> void:
@@ -1483,3 +1791,148 @@ static func _case_retext(res: Dictionary, host: Node) -> void:
 		"text %s links %d" % [tip.text_for(widget), widget.mouse_entered.get_connections().size()])
 	tip.queue_free()
 	widget.queue_free()
+
+
+#A test HUD one frame in with the menu shut, its walker card layer (a bare one while the map has none) and the card slot
+#of uid.
+static func walker_rig(host: Node, uid: int) -> Dictionary:
+	var hud: GameHUD = spawn_hud(host)
+	await host.get_tree().process_frame
+	GuiFrameStack.clear()
+	var view: MapView = hud.root.get_node("MapView") as MapView
+	var widgets: MapWidgets = hud.root.get_node("MapWidgets") as MapWidgets
+	var toggle: MainMenuToggle = widgets.get_node_or_null(widgets.menu_toggle_path) as MainMenuToggle
+	if toggle != null:
+		toggle.set_menu_visible(false)
+	var walkers: MapWalkerHud = widgets.walker_hud()
+	var drawn: bool = walkers.layer() != null
+	if not drawn:
+		var spec: MapCardSpec = MapCardSpec.new()
+		spec.group_kind = MapGroupState.Kind.WALKER
+		spec.shader = load("res://Scripts/Map/Shaders/map_walker.gdshader") as Shader
+		var bare: MapCardLayer = MapCardLayer.new()
+		bare.setup(spec, MapCardAtlas.new())
+		hud.add_child(bare)
+		walkers.cards = bare
+	var layer: MapCardLayer = walkers.layer()
+	return {"hud": hud, "view": view, "widgets": widgets, "toggle": toggle, "walkers": walkers, "layer": layer,
+		"drawn": drawn, "slot": layer.atlas.acquire(uid)}
+
+
+#A merc card on the map: hover shows the merc tip, the lock and the clock act on it, a hurt merc flashes, a click opens
+#the merc viewer.
+static func _case_walker_tip(res: Dictionary, host: Node) -> void:
+	_fresh()
+	if GameState.roster.is_empty():
+		TestFixtures.add_mercs(1)
+	var target: MercView = GameState.roster.front()
+	var rig: Dictionary = await walker_rig(host, target.uid)
+	var view: MapView = rig["view"]
+	var widgets: MapWidgets = rig["widgets"]
+	var walkers: MapWalkerHud = rig["walkers"]
+	var layer: MapCardLayer = rig["layer"]
+	var toggle: MainMenuToggle = rig["toggle"]
+	var slot: int = rig["slot"]
+	var tip: HudTooltip = widgets.get_node(widgets.tooltip_path) as HudTooltip
+	var kind: int = MapGroupState.Kind.WALKER
+	GameState.set_speed(ClockRunner.Speed.PLAY)
+	view.hovered.emit(kind, slot + 1)
+	TestFixtures.check(res, "walker hover: the merc tip shows by the cursor",
+		walkers.uid_at(kind, slot + 1) == target.uid and walkers.is_showing() and tip.visible
+		and tip.title_label.text == DispatchRosterItem.merc_tip(target),
+		"drawn layer %s slot %d uid %d text '%s'" % [rig["drawn"], slot, walkers.uid_at(kind, slot + 1),
+		tip.title_label.text.c_escape()])
+	var atlas: MapCardAtlas = layer.atlas
+	var rest_cell: Image = atlas.image().get_region(Rect2i(atlas.cell_origin(slot, atlas.frames), atlas.cell_size))
+	var walk_cell: Image = atlas.image().get_region(Rect2i(atlas.cell_origin(slot, 0), atlas.cell_size))
+	var rest: Image = MercAppearance.rest_frame(target.uid)
+	var want: Image = rest.duplicate() as Image if rest != null else Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	want.convert(Image.FORMAT_RGBA8)
+	want.resize(atlas.cell_size.x, atlas.cell_size.y, Image.INTERPOLATE_NEAREST)
+	TestFixtures.check(res, "walker atlas: the rest cell of the merc slot holds its rest frame and differs from walk frame 0",
+		rest != null and slot >= 0 and rest_cell.get_data() == want.get_data() and rest_cell.get_data() != walk_cell.get_data(),
+		"rest %s slot %d" % [rest != null, slot])
+	view.hovered.emit(kind, 0)
+	var off: bool = not walkers.is_showing() and not tip.visible
+	view.hovered.emit(kind, slot + 1)
+	toggle.set_menu_visible(true)
+	var lock_hid: bool = widgets.is_locked() and not walkers.is_showing() and not tip.visible
+	view.hovered.emit(kind, slot + 1)
+	var lock_kept: bool = not walkers.is_showing() and not tip.visible
+	toggle.set_menu_visible(false)
+	TestFixtures.check(res, "walker hover: leaving the card or the widget lock hides the tip and a locked hover shows none",
+		off and lock_hid and lock_kept, "off %s lock hid %s lock kept %s" % [off, lock_hid, lock_kept])
+	var running: bool = layer.clock_running()
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	var paused: bool = layer.clock_running()
+	view.hovered.emit(kind, slot + 1)
+	var paused_tip: bool = walkers.is_showing()
+	GameState.set_speed(ClockRunner.Speed.PLAY)
+	TestFixtures.check(res, "walker clock: the cards wobble while the clock runs and rest while paused; the tip still shows",
+		running and not paused and paused_tip and layer.clock_running() == MapTrainSound.clock_running(),
+		"running %s paused %s tip %s" % [running, paused, paused_tip])
+	GameState.merc_hurt.emit(1, target.uid)
+	var flashed: float = layer.flash_value(slot)
+	GameState.merc_hurt.emit(1, target.uid + 100000)
+	TestFixtures.check(res, "merc_hurt flashes the card of that merc alone", is_equal_approx(flashed, 1.0)
+		and layer.flash_value(slot + 1) == 0.0, "flash %.2f" % flashed)
+	toggle.set_menu_visible(true)
+	view.clicked.emit(kind, slot + 1)
+	var locked_open: int = _viewers_on(widgets)
+	toggle.set_menu_visible(false)
+	view.clicked.emit(kind, slot + 1)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "walker click: the merc viewer opens on the map widgets, never while they are locked",
+		locked_open == 0 and _viewers_on(widgets) == 1 and not walkers.is_showing(),
+		"locked %d open %d" % [locked_open, _viewers_on(widgets)])
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	GuiFrameStack.clear()
+	(rig["hud"] as Node).queue_free()
+	await host.get_tree().process_frame
+
+
+static func _viewers_on(node: Node) -> int:
+	var count: int = 0
+	for child: Node in node.get_children():
+		if child is ViewerPopup and not child.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+#A merc that loses HP in an event is stamped once on the run; GameState reads the stamps out as merc_hurt once per merc.
+static func _case_hurt_stamps(res: Dictionary) -> void:
+	var a: MercenaryData = MercenaryData.new()
+	a.merc_uid = 9101
+	a.current_hp = 20
+	var b: MercenaryData = MercenaryData.new()
+	b.merc_uid = 9102
+	b.current_hp = 20
+	var team: Array[MercenaryData] = [a, b]
+	var hurt: Callable = func(_line: String) -> void: a.current_hp -= 1
+	var run: ContractRun = ContractRun.make(null, team, hurt)
+	var event: EventData = EventData.new()
+	event.event_name = "Walker Probe"
+	await ContractManager.run_event(event, run)
+	var first: PackedInt32Array = run.hurt_uids.duplicate()
+	var lost_b: bool = b.current_hp < 20
+	run.line_fn = Callable()
+	run.hurt_uids = PackedInt32Array()
+	await ContractManager.run_event(null, run)
+	var idle: int = run.hurt_uids.size()
+	TestFixtures.check(res, "run_event stamps each merc that lost HP once and nothing when no HP is lost",
+		a.current_hp < 20 and first.count(a.merc_uid) == 1 and first.count(b.merc_uid) == (1 if lost_b else 0)
+		and idle == 0, "stamps %s a hp %d idle %d" % [first, a.current_hp, idle])
+	run.hurt_uids = PackedInt32Array([a.merc_uid, b.merc_uid])
+	var entry: BoardEntry = BoardEntry.new()
+	entry.id = 9100
+	entry.scheduler = ContractScheduler.new()
+	entry.scheduler.run = run
+	var seen: Array[String] = []
+	var sink: Callable = func(entry_id: int, uid: int) -> void: seen.append("%d:%d" % [entry_id, uid])
+	GameState.merc_hurt.connect(sink)
+	GameState.emit_hurt(entry)
+	GameState.emit_hurt(entry)
+	GameState.emit_hurt(null)
+	GameState.merc_hurt.disconnect(sink)
+	TestFixtures.check(res, "emit_hurt sends merc_hurt once per stamped merc and clears the stamps",
+		seen == ["9100:9101", "9100:9102"] and run.hurt_uids.is_empty(), "%s" % [seen])

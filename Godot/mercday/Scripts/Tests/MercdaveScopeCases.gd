@@ -9,8 +9,11 @@ const PANEL_SCENE: String = "res://Scenes/GUI/Notifications/NotificationPanel.ts
 const PROBE_A: String = "res://mercdave_probe_a.tscn"
 const PROBE_B: String = "res://mercdave_probe_b.tscn"
 const MARK_OFFSET: Vector2 = Vector2(-17, -17)
-#Nine hud_* targets and the nine menu_* tiles.
-const HUD_HINTS: int = 18
+#The six hud_* targets outside the top row and the nine menu_* tiles, which are all present while the menu is open.
+const HUD_HINTS: int = 15
+#The nine hud_* targets once the menu is closed: the top row is back and the tiles are gone.
+const CLOSED_HINTS: int = 9
+const TOP_ROW: Array[StringName] = [&"hud_mail", &"hud_bell", &"hud_settings"]
 
 
 #Counts errors and warnings, the warnings naming watched as hits, and keeps the first message.
@@ -99,16 +102,17 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	for id: StringName in HintBook.ids():
 		if (String(id).begins_with("hud_") or String(id).begins_with("menu_")) and not Mercdave.marks.has(id):
 			missing.append(id)
-	TestFixtures.check(res, "no frame: HUD scope, a marker on every unread HUD target, no card",
+	TestFixtures.check(res, "no frame: HUD scope, a marker on every unread target under the open menu, no card",
 		layer != null and layer.is_live() and GuiFrameStack.top() == null and Mercdave.scope_key == HintScope.HUD_KEY
 			and Mercdave.marks == Mercdave.unread and Mercdave.marks.size() == HUD_HINTS
-			and shown_markers(layer) == HUD_HINTS and not Mercdave.card_open and not layer.card.visible,
+			and shown_markers(layer) == HUD_HINTS and not Mercdave.card_open and not layer.card.visible
+			and missing == TOP_ROW,
 		"key %s marks %d shown %d open %s missing %s" % [Mercdave.scope_key, Mercdave.marks.size(),
 			shown_markers(layer), Mercdave.card_open, missing])
 	var head: StringName = Mercdave.marks[0] if not Mercdave.marks.is_empty() else &""
 	Mercdave.toggle()
 	await settle(host)
-	TestFixtures.check(res, "the tab opens the first HUD hint, step 1 of 18, and its mark goes",
+	TestFixtures.check(res, "the tab opens the first HUD hint, step 1 of 15, and its mark goes",
 		Mercdave.card_open and Mercdave.current == head and not Mercdave.marks.has(head)
 			and layer.card.visible and layer.card.step.text == "1 of %d" % HUD_HINTS,
 		"open %s current %s step %s" % [Mercdave.card_open, Mercdave.current, layer.card.step.text])
@@ -142,6 +146,14 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	TestFixtures.check(res, "an open SubWindow keys the scope by its content scene and swaps it on the next open",
 		key_a == StringName(PROBE_A) and key_b == StringName(PROBE_B) and Mercdave.scope_key == HintScope.HUD_KEY,
 		"a %s b %s after %s" % [key_a, key_b, Mercdave.scope_key])
+	var menu: MainMenuToggle = hud.main_menu()
+	menu.set_menu_visible(false)
+	await settle(host)
+	var closed_ids: Array[StringName] = Mercdave.marks.duplicate()
+	TestFixtures.check(res, "closing the menu brings the top row targets back and takes the tiles away",
+		closed_ids.size() == CLOSED_HINTS and TOP_ROW.all(func(id: StringName) -> bool: return closed_ids.has(id))
+			and not closed_ids.has(&"menu_contracts") and Mercdave.marks == Mercdave.unread,
+		"marks %s" % [closed_ids])
 	var bell: NotificationBell = hud.bell() as NotificationBell
 	if bell == null:
 		TestFixtures.check(res, "the HUD has a NotificationBell", false, "no bell")
@@ -154,6 +166,8 @@ static func _case_scope(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	TestFixtures.check(res, "an open NotificationPanel is its own scope and closing it returns to the HUD",
 		panel_key == StringName(PANEL_SCENE) and Mercdave.scope_key == HintScope.HUD_KEY,
 		"panel %s after %s" % [panel_key, Mercdave.scope_key])
+	menu.set_menu_visible(true)
+	await settle(host)
 
 
 static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
@@ -255,21 +269,21 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	TestFixtures.check(res, "the focus settles on the target in 0.5 s",
 		_near(end, aim) and absf(layer.focus.dim_alpha() - HintFocus.DIM_ALPHA) < 0.001,
 		"ring %s target %s dim %.3f" % [end, aim, layer.focus.dim_alpha()])
-	var wrap: Rect2 = Rect2(layer.outline.global_position, layer.outline.size)
+	var wrap_rect: Rect2 = Rect2(layer.outline.global_position, layer.outline.size)
 	TestFixtures.check(res, "the outline wraps the current target",
 		Mercdave.current == ids[0] and layer.outline.visible
-			and wrap.is_equal_approx(first.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
-		"current %s ring %s" % [Mercdave.current, wrap])
+			and wrap_rect.is_equal_approx(first.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
+		"current %s ring %s" % [Mercdave.current, wrap_rect])
 	layer.markers[0].pressed.emit()
 	await TestFixtures.frames(host, 1)
 	var again_dim: float = layer.focus.dim_alpha()
 	TestFixtures.check(res, "a second hint restarts the focus",
 		Mercdave.current == ids[1] and again_dim < HintFocus.DIM_ALPHA, "dim %.3f" % again_dim)
 	await _settle_focus(host)
-	wrap = Rect2(layer.outline.global_position, layer.outline.size)
+	wrap_rect = Rect2(layer.outline.global_position, layer.outline.size)
 	TestFixtures.check(res, "pressing a marker opens its hint and the outline follows",
-		Mercdave.current == ids[1] and wrap.is_equal_approx(second.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
-		"current %s ring %s" % [Mercdave.current, wrap])
+		Mercdave.current == ids[1] and wrap_rect.is_equal_approx(second.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
+		"current %s ring %s" % [Mercdave.current, wrap_rect])
 	var third: Control = target(content, ids[5], Rect2(480, 40, 120, 40))
 	target(content, ids[6], Rect2(480, 120, 120, 40))
 	await settle(host)
@@ -282,11 +296,11 @@ static func _case_targets(res: Dictionary, host: Node, hud: GameHUD) -> void:
 	poke.global_position = layer.markers[0].global_position + Vector2(2, 2)
 	layer.markers[0]._gui_input(poke)
 	await _settle_focus(host)
-	wrap = Rect2(layer.outline.global_position, layer.outline.size)
+	wrap_rect = Rect2(layer.outline.global_position, layer.outline.size)
 	TestFixtures.check(res, "a click in the hit box corner, off the glyph, opens that hint",
 		Mercdave.current == ids[5] and layer.card.visible
-			and wrap.is_equal_approx(third.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
-		"current %s card %s ring %s" % [Mercdave.current, layer.card.visible, wrap])
+			and wrap_rect.is_equal_approx(third.get_global_rect().grow(MercdaveLayer.OUTLINE_PX)),
+		"current %s card %s ring %s" % [Mercdave.current, layer.card.visible, wrap_rect])
 	Mercdave.close()
 	await TestFixtures.frames(host, 1)
 	TestFixtures.check(res, "the dim leaves with the card",
@@ -360,9 +374,9 @@ static func _case_bad_links(res: Dictionary, host: Node, content: Control, id: S
 	holder.size = Vector2(120, 40)
 	holder.add_child(lost)
 	content.add_child(holder)
+	await settle(host)
 	var no_target: int = sink.hits
 	OS.remove_logger(sink)
-	await settle(host)
 	TestFixtures.check(res, "a null hint and an unresolvable target push one warning each and add no mark",
 		no_hint == 1 and no_target == 1 and not Mercdave.unread.has(id) and not Mercdave.marks.has(&""),
 		"no hint %d no target %d unread %s" % [no_hint, no_target, Mercdave.unread])

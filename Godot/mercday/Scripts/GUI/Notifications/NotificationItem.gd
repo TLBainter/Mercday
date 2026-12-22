@@ -203,6 +203,10 @@ func _build_body() -> void:
 		var line := Label.new()
 		line.text = _row.odds_text()
 		_body = line
+	elif _row != null and _row.type == NotificationData.TYPE_RETURN_PAID:
+		var paid := Label.new()
+		paid.text = _row.lines_text()
+		_body = paid
 	elif scene == null:
 		return
 	else:
@@ -244,9 +248,11 @@ func _icon_texture() -> Texture2D:
 			return Icons.baked("alert", MARK_SCALE, Icons.MODE_PLAIN)
 		NotificationData.TYPE_EXPIRED:
 			return Icons.baked("scroll", MARK_SCALE, Icons.MODE_GRAY, true)
+		NotificationData.TYPE_GUILD_BUILT:
+			return Icons.baked("g_renovate", MARK_SCALE, Icons.MODE_PLAIN)
 		NotificationData.TYPE_NEW_POSTINGS:
 			return Icons.tinted("scroll", NotificationData.TITLE_CONTRACT, MARK_SCALE, true)
-		NotificationData.TYPE_LOAN_OFFER:
+		NotificationData.TYPE_LOAN_OFFER, NotificationData.TYPE_RETURN_PAID:
 			return CrewGlyphs.note(LOAN_GLYPH, GLYPH_SCALE)
 		NotificationData.TYPE_STOCK_MOVE:
 			var id: String = "trend_up" if _row.rising() else "trend_down"

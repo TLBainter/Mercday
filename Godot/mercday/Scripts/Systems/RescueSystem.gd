@@ -32,11 +32,11 @@ static func is_active(state: BattleState) -> bool:
 
 
 #True while the freed captive keeps to its cell and has neither struck nor taken gear: no enemy may target it.
-static func shelters(state: BattleState, merc: MercenaryData) -> bool:
+static func shelters(state: BattleState, merc: Battler) -> bool:
 	if state == null or merc == null or state.rescue.is_empty():
 		return false
 	var rescue: Dictionary = state.rescue
-	if merc != (rescue["captive"] as MercenaryData):
+	if merc != (rescue["captive"] as Battler):
 		return false
 	if not bool(rescue["freed"]) or bool(rescue["captive_acted"]):
 		return false
@@ -57,39 +57,39 @@ static func mark_acted(state: BattleState, why: String) -> void:
 		return
 	rescue["captive_acted"] = true
 	if EncounterLogger.is_active():
-		var captive: MercenaryData = rescue["captive"] as MercenaryData
+		var captive: Battler = rescue["captive"] as Battler
 		EncounterLogger.log_verbose("RESCUE: %s has acted (%s) and can be targeted from now on" % [
 			captive.merc_name, why])
 
 
 #Chest gear in the captive's hands ends its shelter.
-static func on_gear_taken(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func on_gear_taken(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	if state == null or merc == null or state.rescue.is_empty():
 		return
 	var rescue: Dictionary = state.rescue
-	if merc != (rescue["captive"] as MercenaryData) or bool(rescue["captive_acted"]):
+	if merc != (rescue["captive"] as Battler) or bool(rescue["captive_acted"]):
 		return
 	mark_acted(state, "took gear")
 	lines.append("  %s has taken gear and can be targeted from now on." % BattleState.colored_name(merc, state))
 
 
 #Called just before a merc's attack counters reset: an attack by the captive ends its shelter.
-static func on_turn_reset(merc: MercenaryData, state: BattleState) -> void:
+static func on_turn_reset(merc: Battler, state: BattleState) -> void:
 	if state == null or merc == null or state.rescue.is_empty():
 		return
 	var rescue: Dictionary = state.rescue
-	if merc == (rescue["captive"] as MercenaryData) and bool(rescue["freed"]) and merc.turn_attack_total > 0:
+	if merc == (rescue["captive"] as Battler) and bool(rescue["freed"]) and merc.turn_attack_total > 0:
 		mark_acted(state, "attacked")
 
 
 #True when the rescue drives this merc's turn instead of the normal decision loop.
-static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func start_of_turn(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	if merc == null or not is_active(state):
 		return false
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["done"]) or merc.off_field:
 		return false
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var stealth: bool = str(rescue["mode"]) == MODE_STEALTH
 	var alarm: bool = bool(rescue["alarm"])
 	var team: int = int(state._merc_team_index.get(merc, -1))
@@ -117,16 +117,16 @@ static func start_of_turn(merc: MercenaryData, state: BattleState, lines: Array[
 
 
 #True when the freed captive should run for the chest: gear is still to take and the careful rule allows it.
-static func _chest_run_due(merc: MercenaryData, state: BattleState) -> bool:
+static func _chest_run_due(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
-	if merc != (rescue["captive"] as MercenaryData) or not bool(rescue["freed"]) or needs(state) <= 0:
+	if merc != (rescue["captive"] as Battler) or not bool(rescue["freed"]) or needs(state) <= 0:
 		return false
 	return not RescueTactics.careful or not RescueTactics.fighting(state) \
 		or RescueTactics.captive_rule(state) == RescueTactics.RULE_CHEST_RUN
 
 
 #Rescue-driven turn: creeping, patrolling, picking the gate or running for the chest.
-static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[String], enhancements: int) -> bool:
+static func run_turn(merc: Battler, state: BattleState, lines: Array[String], enhancements: int) -> bool:
 	if merc == null or not is_active(state) or merc.off_field:
 		return false
 	var rescue: Dictionary = state.rescue
@@ -134,7 +134,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 		EncounterLogger.log_verbose("RESCUE: %s acts under the rescue director (enh %d)" % [
 			merc.merc_name, enhancements])
 	var turn: Dictionary = AutoBattle.new_turn(merc, state)
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if merc == captive and not bool(rescue["freed"]):
 		lines.append("  %s waits behind the bars." % BattleState.colored_name(merc, state))
 		return true
@@ -150,7 +150,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 
 
 #Hook in the turn loop: a rescuer making a fighting withdrawal bends its chosen action toward the exit.
-static func adjust_decision(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func adjust_decision(merc: Battler, decision: Dictionary, state: BattleState,
 		turn: Dictionary, lines: Array[String]) -> Dictionary:
 	if merc == null or not is_active(state) or bool(state.rescue["done"]):
 		return decision
@@ -169,7 +169,7 @@ static func suspends_stalemate(state: BattleState) -> bool:
 
 
 #Counts one Pick Lock attempt, rolls notice against the picker and opens the cell on success.
-static func on_pick_attempt(merc: MercenaryData, obs: Dictionary, state: BattleState,
+static func on_pick_attempt(merc: Battler, obs: Dictionary, state: BattleState,
 		lines: Array[String], success: bool) -> void:
 	if not is_active(state):
 		return
@@ -178,7 +178,7 @@ static func on_pick_attempt(merc: MercenaryData, obs: Dictionary, state: BattleS
 	if not success:
 		rescue["pick_fails"] = int(rescue["pick_fails"]) + 1
 	if merc != null and not bool(rescue["alarm"]) and ConstStates.has_state(merc, STATE_HIDDEN):
-		for enemy: MercenaryData in enemy_team(state):
+		for enemy: Battler in enemy_team(state):
 			if not BattleState._is_alive(enemy):
 				continue
 			RescueStealth.sight_contest(state, enemy, merc, lines)
@@ -199,12 +199,12 @@ static func enemy_team(state: BattleState) -> Array:
 	return state.teams[1] as Array
 
 
-static func captive_alive(captive: MercenaryData) -> bool:
+static func captive_alive(captive: Battler) -> bool:
 	return captive != null and not captive.is_dead and captive.current_hp > 0
 
 
 static func enemies_dead(state: BattleState) -> bool:
-	for m: MercenaryData in enemy_team(state):
+	for m: Battler in enemy_team(state):
 		if BattleState._is_alive(m):
 			return false
 	return true
@@ -213,10 +213,10 @@ static func enemies_dead(state: BattleState) -> bool:
 static func team_wiped(state: BattleState) -> bool:
 	if not is_active(state):
 		return false
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	if bool(state.rescue["freed"]) and captive_alive(captive):
 		return false
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		if m == captive:
 			continue
 		if not m.is_dead and m.current_hp > 0:
@@ -224,22 +224,22 @@ static func team_wiped(state: BattleState) -> bool:
 	return true
 
 
-static func _is_sneaking(merc: MercenaryData, state: BattleState) -> bool:
+static func _is_sneaking(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
 	return str(rescue["mode"]) == MODE_STEALTH and not bool(rescue["alarm"]) \
 		and ConstStates.has_state(merc, STATE_HIDDEN)
 
 
 #Best odds on the gate itself; without a gate, the best Finesse roll on the team.
-static func best_picker(state: BattleState) -> MercenaryData:
-	var best: MercenaryData = null
+static func best_picker(state: BattleState) -> Battler:
+	var best: Battler = null
 	var best_score: float = -1.0
 	var best_tie: float = -1.0
 	var check: Dictionary = DungeonLocks.pick_def()
 	var rescue: Dictionary = state.rescue
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var gate_obs: Dictionary = rescue["gate_obs"] as Dictionary
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		if m == captive or m.off_field or not BattleState._is_alive(m):
 			continue
 		var tie: float = CheckSystem.expected_successes(m, check)
@@ -254,41 +254,42 @@ static func best_picker(state: BattleState) -> MercenaryData:
 
 
 #The merc leading the approach; a dead or departed one hands the job to the next best.
-static func picker(state: BattleState) -> MercenaryData:
+static func picker(state: BattleState) -> Battler:
 	if not is_active(state):
 		return null
 	var rescue: Dictionary = state.rescue
-	var held: MercenaryData = rescue["picker"] as MercenaryData
+	var held: Battler = rescue["picker"] as Battler
 	if held != null and BattleState._is_alive(held) and not held.off_field:
 		return held
-	var fresh: MercenaryData = best_picker(state)
+	var fresh: Battler = best_picker(state)
 	rescue["picker"] = fresh
 	credit_role(state, "picker", fresh)
 	return fresh
 
 
 #The lock picker and the captive escort each count one kill toward the MVP, once per role per fight.
-static func credit_role(state: BattleState, role: String, merc: MercenaryData) -> void:
+static func credit_role(state: BattleState, role: String, merc: Battler) -> void:
 	var credited: Dictionary = state.rescue["role_credit"]
 	if merc == null or credited.has(role):
 		return
 	credited[role] = true
-	LifepathTally.record_kill(merc)
+	if merc.campaign_uid() > 0:
+		LifepathTally.record_kill(merc as MercenaryData)
 
 
 #True when this merc should risk the jam rather than leave the lock to a better hand.
-static func worth_picking(merc: MercenaryData, state: BattleState, obs: Dictionary) -> bool:
+static func worth_picking(merc: Battler, state: BattleState, obs: Dictionary) -> bool:
 	if not DungeonLocks.can_pick(merc, state):
 		return false
 	if DungeonLocks.lock_fails(obs) >= DungeonLocks.MAX_JAM:
 		return true
 	var p_me: float = DungeonLocks.pick_chance(merc, obs)
-	var captive: MercenaryData = null
+	var captive: Battler = null
 	if is_active(state):
-		captive = state.rescue["captive"] as MercenaryData
-	var best: MercenaryData = null
+		captive = state.rescue["captive"] as Battler
+	var best: Battler = null
 	var p_best: float = -1.0
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		if m == merc or m == captive or m.off_field or not BattleState._is_alive(m):
 			continue
 		var p: float = DungeonLocks.pick_chance(m, obs)
@@ -302,7 +303,7 @@ static func worth_picking(merc: MercenaryData, state: BattleState, obs: Dictiona
 
 
 #Cell of the rescue gate this merc should Interact with now, or NO_CELL.
-static func gate_target(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func gate_target(merc: Battler, state: BattleState) -> Vector3i:
 	if merc == null or not is_active(state):
 		return PathTargeter.NO_CELL
 	var rescue: Dictionary = state.rescue
@@ -329,7 +330,7 @@ static func free_target_cell(state: BattleState) -> Vector3i:
 	var gate_cell: Vector3i = rescue["gate_cell"] as Vector3i
 	if gate_cell != PathTargeter.NO_CELL:
 		return gate_cell
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if captive == null:
 		return PathTargeter.NO_CELL
 	return state.pos3(captive)
@@ -349,12 +350,12 @@ static func is_gate(state: BattleState, obs: Dictionary) -> bool:
 
 
 #Opens the cell for good and puts the captive back on the team.
-static func free_captive(state: BattleState, lines: Array[String], opener: MercenaryData,
+static func free_captive(state: BattleState, lines: Array[String], opener: Battler,
 		cleared: bool) -> void:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["freed"]):
 		return
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if captive == null:
 		return
 	var gate_obs: Dictionary = rescue["gate_obs"] as Dictionary
@@ -388,7 +389,7 @@ static func needs(state: BattleState) -> int:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["chest_given_up"]):
 		return 0
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var chest_obs: Dictionary = rescue["chest_obs"] as Dictionary
 	if captive == null or chest_obs.is_empty() or ChestLoot.is_empty(chest_obs):
 		return 0
@@ -400,7 +401,7 @@ static func needs(state: BattleState) -> int:
 
 
 #Opens the cell when the merc stands beside it; picks the lock when it is still locked.
-static func try_free(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func try_free(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["freed"]) or not RescueTactics.gate_wanted(state):
 		return false
@@ -424,7 +425,7 @@ static func try_free(merc: MercenaryData, state: BattleState, lines: Array[Strin
 #Cells under living enemies, keyed by cell with the enemy as value.
 static func enemy_cells(state: BattleState) -> Dictionary:
 	var out: Dictionary = {}
-	for enemy: MercenaryData in enemy_team(state):
+	for enemy: Battler in enemy_team(state):
 		if BattleState._is_alive(enemy):
 			out[state.pos3(enemy)] = enemy
 	return out

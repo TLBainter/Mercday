@@ -6,7 +6,7 @@ static func export_campaign_timers(state: BattleState) -> void:
 	var now: int = CampaignClock.now()
 	var names: Array[String] = StateCampaign.campaign_state_names()
 	for team: Array in state.teams:
-		for merc: MercenaryData in team:
+		for merc: Battler in team:
 			for state_name: String in names:
 				if ConstStates.has_state(merc, state_name):
 					merc.campaign_states[state_name] = _campaign_expiry(state, merc, state_name, now)
@@ -14,7 +14,7 @@ static func export_campaign_timers(state: BattleState) -> void:
 					merc.campaign_states.erase(state_name)
 
 
-static func _campaign_expiry(state: BattleState, merc: MercenaryData, state_name: String, now: int) -> int:
+static func _campaign_expiry(state: BattleState, merc: Battler, state_name: String, now: int) -> int:
 	var expiry: int = -1
 	var expires: int = int(state.get_state_timer(merc, state_name).get("expires", 0))
 	if expires > 0:
@@ -30,7 +30,7 @@ static func _campaign_expiry(state: BattleState, merc: MercenaryData, state_name
 	return expiry
 
 
-static func get_timed_states(state: BattleState, merc: MercenaryData) -> Array[String]:
+static func get_timed_states(state: BattleState, merc: Battler) -> Array[String]:
 	var names: Array[String] = []
 	if state.state_timers.has(merc):
 		for k: String in (state.state_timers[merc] as Dictionary).keys():

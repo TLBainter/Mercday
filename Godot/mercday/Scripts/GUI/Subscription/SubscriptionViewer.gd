@@ -14,9 +14,9 @@ const PLANS_TITLE: String = "Mercday Plans"
 const CUSTOMIZE_TITLE: String = "Customize"
 const CUSTOMIZE_LOCKED_TITLE: String = "Customize (Mercday Enterprise only)"
 
-@onready var page_panel: PanelContainer = $Margin/Rows/PagePanel
 @onready var plans: PlansPage = $Margin/Rows/PagePanel/PagePad/Pages/PlansPage
-@onready var customize: CustomizePage = $Margin/Rows/PagePanel/PagePad/Pages/CustomizePage
+@onready var customize: UpgradeTreePage = $Margin/Rows/PagePanel/PagePad/Pages/CustomizePage
+@onready var customize_config: SubscriptionTreeConfig = $Margin/Rows/PagePanel/PagePad/Pages/CustomizePage/Config
 @onready var switch_dialog: PlanSwitchDialog = $Dialog
 @onready var _pages: Dictionary = {PLANS_TAB: plans, CUSTOMIZE_TAB: customize}
 
@@ -26,10 +26,9 @@ var _pending_tier: int = 1
 
 func _ready() -> void:
 	super()
-	GuiStyle.pad_panel(page_panel, -1.0)
 	plans.switch_requested.connect(_on_switch_requested)
 	plans.customize_requested.connect(_on_customize_requested)
-	customize.plans_requested.connect(_on_plans_requested)
+	customize_config.plans_requested.connect(_on_plans_requested)
 	switch_dialog.confirmed.connect(_on_switch_confirmed)
 	SubscriptionManager.changed.connect(_apply)
 	_apply()
@@ -39,7 +38,7 @@ func plans_page() -> PlansPage:
 	return plans
 
 
-func customize_page() -> CustomizePage:
+func customize_page() -> UpgradeTreePage:
 	return customize
 
 
@@ -79,7 +78,7 @@ func open_target(target: Dictionary) -> void:
 func refresh() -> void:
 	_apply()
 	plans.refresh()
-	customize.refresh()
+	customize_config.push()
 
 
 func _open_tab(key: StringName) -> void:

@@ -1,0 +1,6 @@
+Name	Kind	X	Y	X2	Y2	Strength	Radius	Rise
+Yrspholahs Crater	point	1175	1635			0.8	80	0.6
+Drag Scar	segment	1175	1635	1375	1543	0.6	45	0.6
+Effarswyd Scar	segment	1375	1543	1700	1528	0.55	45	0.5
+Impact Track	segment	1700	1528	1870	1492	0.6	45	0.6
+Effarswyd Impact	point	1885	1490			0.8	80	0.6

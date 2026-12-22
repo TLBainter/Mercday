@@ -10,20 +10,21 @@ enum Urgency {LOW, MEDIUM, HIGH, EXTREME}
 
 const ROLES: Array[String] = ["Leader", "Support", "Driver", "Assassin", "Guide", "Escort", "Investigator"]
 
-#km_per_day 0 means the trip takes no time; per_merc multiplies the cost by the team size.
+#km_per_day 0 means the trip takes no time; per_merc multiplies the cost by the team size. icon is an id of the
+#icon atlas; foot shows the backpack.
 const TRAVEL_MODES: Array[Dictionary] = [
 	{"key": "foot", "label": "Foot", "full": "On Foot", "km_per_day": 30, "rate": 1,
-		"per_km": 100, "per_merc": true},
+		"per_km": 100, "per_merc": true, "icon": "backpack"},
 	{"key": "caravan", "label": "Caravan", "full": "By Caravan", "km_per_day": 45, "rate": 7,
-		"per_km": 100, "per_merc": false},
+		"per_km": 100, "per_merc": false, "icon": "cart"},
 	{"key": "horse", "label": "Horse", "full": "By Horse", "km_per_day": 120, "rate": 5,
-		"per_km": 100, "per_merc": true},
+		"per_km": 100, "per_merc": true, "icon": "g_stables"},
 	{"key": "train", "label": "Train", "full": "By Train", "km_per_day": 250, "rate": 25,
-		"per_km": 100, "per_merc": true},
+		"per_km": 100, "per_merc": true, "icon": "g_station"},
 	{"key": "airship", "label": "Airship", "full": "By Airship", "km_per_day": 300, "rate": 35,
-		"per_km": 100, "per_merc": true},
+		"per_km": 100, "per_merc": true, "icon": "g_skydocks"},
 	{"key": "teleport", "label": "Teleport", "full": "By Teleportation", "km_per_day": 0,
-		"rate": 50, "per_km": 40, "per_merc": true},
+		"rate": 50, "per_km": 40, "per_merc": true, "icon": "teleport"},
 ]
 
 const TRADITION_COLORS: Dictionary = {

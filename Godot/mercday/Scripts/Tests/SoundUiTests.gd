@@ -5,7 +5,7 @@ class_name SoundUiTests
 
 const GRID_BUTTON_SCENE: String = "res://Scenes/GUI/Shared/GridMenuButton.tscn"
 const BEVEL_SCENE: String = "res://Scenes/GUI/Shared/BevelButton.tscn"
-const TIER_SCENE: String = "res://Scenes/GUI/Subscription/UpgradeTierDialog.tscn"
+const TIER_SCENE: String = "res://Scenes/GUI/Subscription/SubscriptionTree.tscn"
 #A tier dialog hold slice a little over 1 / HOLD_RATE seconds, so each slice steps exactly once.
 const TIER_SLICE: float = 0.17
 const STAR_PICKER_SCENE: String = "res://Scenes/GUI/Shared/StarRangePicker.tscn"
@@ -15,7 +15,7 @@ const HOOK_SCENES: Array[String] = [
 	"res://Scenes/GUI/Contracts/TeamSlot.tscn",
 	STAR_PICKER_SCENE,
 	BELL_SCENE,
-	"res://Scenes/GUI/Subscription/SkillTree.tscn",
+	"res://Scenes/GUI/Subscription/SubscriptionTree.tscn",
 ]
 const STEPPER_SCENE: String = "res://Scenes/GUI/Shared/QuantityStepper.tscn"
 const PAYROLL_STEPPER_SCENE: String = "res://Scenes/GUI/Finance/Payroll/PayrollStepper.tscn"
@@ -58,6 +58,7 @@ static func run(host: Node) -> bool:
 	await _case_overrides(res, host, heard)
 	await _case_hover_gate(res, host, heard)
 	await _case_hover_replay(res, host, heard)
+	await _case_slid_hover(res, host, heard)
 	await _case_notice_replay(res, host, heard)
 	await _case_hover_cue(res, host, heard)
 	await _case_generic_hook(res, host, heard)
@@ -361,6 +362,37 @@ static func _case_hover_replay(res: Dictionary, host: Node, heard: SoundTests.Pl
 	TestFixtures.check(res, "leaving the parent's rect and coming back plays the parent's hover again",
 		heard.only(cfg.hover, SoundTests.UI_BUS), heard.text())
 	UiSfx.clear_overrides(inner)
+	layer.queue_free()
+	await _stale_pointer(host)
+	heard.clear()
+
+
+#A button that slides under a still pointer stays silent, then plays its hover once on the next motion inside it.
+static func _case_slid_hover(res: Dictionary, host: Node, heard: SoundTests.PlayLog) -> void:
+	var cfg: SfxConfig = UiSfx.config
+	var layer := CanvasLayer.new()
+	layer.layer = 128
+	host.add_child(layer)
+	var button := Button.new()
+	button.position = Vector2(400.0, 300.0)
+	button.size = Vector2(120.0, 60.0)
+	layer.add_child(button)
+	await _stale_pointer(host)
+	var spot: Vector2 = _point_in(button, button.size * 0.5) + Vector2(0.0, 200.0)
+	await EventShieldTests.hover(host, spot)
+	await _stale_pointer(host)
+	heard.clear()
+	button.position += Vector2(0.0, 200.0)
+	await TestFixtures.frames(host, 3)
+	var still: int = heard.size()
+	await EventShieldTests.hover(host, spot + Vector2(4.0, 0.0))
+	await host.get_tree().process_frame
+	var moved: bool = heard.only(cfg.hover, SoundTests.UI_BUS)
+	heard.clear()
+	await EventShieldTests.hover(host, spot + Vector2(8.0, 0.0))
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a button slid under a still pointer plays its hover once on the next motion inside it",
+		still == 0 and moved and heard.size() == 0, "still %d moved %s again %s" % [still, moved, heard.text()])
 	layer.queue_free()
 	await _stale_pointer(host)
 	heard.clear()
@@ -761,19 +793,21 @@ static func _case_star_hover(res: Dictionary, host: Node, heard: SoundTests.Play
 
 static func _case_block_reject(res: Dictionary, host: Node, heard: SoundTests.PlayLog) -> void:
 	var cfg: SfxConfig = UiSfx.config
-	var dim: CustomizeBlock = CustomizeBlock.new()
-	var base: CustomizeBlock = CustomizeBlock.new()
-	host.add_child(dim)
-	host.add_child(base)
+	var plan_was: int = SubscriptionManager.plan()
+	var tiers_was: Dictionary = SubscriptionManager.tiers().duplicate()
+	SubscriptionManager.set_state(SubscriptionManager.Plan.PRO, {})
+	var tree: UpgradeTree = (load(TIER_SCENE) as PackedScene).instantiate() as UpgradeTree
+	host.add_child(tree)
+	tree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await host.get_tree().process_frame
 	var id: String = ""
-	for key: String in TreeLayout.block_ids():
-		if key != CustomizeBlock.BASE_ID:
+	for key: String in tree.canvas().block_ids():
+		if key != SubscriptionTreeConfig.ROOT_ID and not tree.canvas().block(key).is_usable():
 			id = key
 			break
-	dim.setup(id)
-	dim.refresh({}, false)
-	base.setup(CustomizeBlock.BASE_ID)
-	base.refresh({}, true)
+	var dim: TreeNodeTile = tree.canvas().block(id)
+	var base: TreeNodeTile = tree.canvas().block(SubscriptionTreeConfig.ROOT_ID)
+	await SoundTests._drain(host, heard)
 	var caught: Array[String] = []
 	dim.pressed_block.connect(func(pressed_id: String) -> void: caught.append(pressed_id))
 	heard.clear()
@@ -800,8 +834,8 @@ static func _case_block_reject(res: Dictionary, host: Node, heard: SoundTests.Pl
 	base.mouse_entered.emit()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a base module hover stays silent", heard.size() == 0, heard.text())
-	dim.queue_free()
-	base.queue_free()
+	tree.queue_free()
+	SubscriptionManager.set_state(plan_was, tiers_was)
 
 
 static func _case_pitch(res: Dictionary, host: Node, heard: SoundTests.PlayLog) -> void:
@@ -860,8 +894,10 @@ static func _case_pitch(res: Dictionary, host: Node, heard: SoundTests.PlayLog) 
 static func _case_upgrade_dialog(res: Dictionary, host: Node, heard: SoundTests.PlayLog) -> void:
 	var cfg: SfxConfig = UiSfx.config
 	GuiFrameStack.clear()
-	var dlg: UpgradeTierDialog = (load(TIER_SCENE) as PackedScene).instantiate() as UpgradeTierDialog
-	host.add_child(dlg)
+	var tree: UpgradeTree = (load(TIER_SCENE) as PackedScene).instantiate() as UpgradeTree
+	host.add_child(tree)
+	tree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dlg: TreeLevelDialog = tree.dialog()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the tier dialog's plus and minus buttons are silenced",
 		UiSfx.click_library(dlg._plus) == null and UiSfx.click_library(dlg._minus) == null,
@@ -912,7 +948,7 @@ static func _case_upgrade_dialog(res: Dictionary, host: Node, heard: SoundTests.
 	dlg.close()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "closing it again while hidden plays nothing", heard.size() == 0, heard.text())
-	dlg.queue_free()
+	tree.queue_free()
 	GuiFrameStack.clear()
 
 
@@ -1083,7 +1119,7 @@ static func _case_payroll_steps(res: Dictionary, host: Node, heard: SoundTests.P
 	await SoundTests._drain(host, heard)
 
 
-#UpgradeTierDialog hold-repeat, walked down from the top tier: a raise also needs budget a fresh game may lack.
+#TreeLevelDialog hold-repeat, walked down from the top tier: a raise also needs budget a fresh game may lack.
 static func _case_tier_hold(res: Dictionary, host: Node, heard: SoundTests.PlayLog) -> void:
 	var cfg: SfxConfig = UiSfx.config
 	GuiFrameStack.clear()
@@ -1093,8 +1129,10 @@ static func _case_tier_hold(res: Dictionary, host: Node, heard: SoundTests.PlayL
 		if each != "seats" and each != "contracts" and UpgradeDefs.tier_count(each) >= 4:
 			id = each
 			break
-	var dlg: UpgradeTierDialog = (load(TIER_SCENE) as PackedScene).instantiate() as UpgradeTierDialog
-	host.add_child(dlg)
+	var tree: UpgradeTree = (load(TIER_SCENE) as PackedScene).instantiate() as UpgradeTree
+	host.add_child(tree)
+	tree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dlg: TreeLevelDialog = tree.dialog()
 	await host.get_tree().process_frame
 	dlg.open_for(id)
 	await SoundTests._drain(host, heard)
@@ -1119,7 +1157,7 @@ static func _case_tier_hold(res: Dictionary, host: Node, heard: SoundTests.PlayL
 		first_tier == top - 1 and armed and heard.only(cfg.upgrade_click, SoundTests.UI_BUS),
 		"tier %d of %d, armed %s, heard %s" % [first_tier, top, armed, heard.text()])
 	heard.clear()
-	dlg.step_hold(UpgradeTierDialog.HOLD_DELAY)
+	dlg.step_hold(TreeLevelDialog.HOLD_DELAY)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a held minus steps nothing and plays nothing until HOLD_DELAY has passed",
 		dlg.tier() == top - 1 and dlg.is_holding() and heard.size() == 0,
@@ -1179,7 +1217,7 @@ static func _case_tier_hold(res: Dictionary, host: Node, heard: SoundTests.PlayL
 	TestFixtures.check(res, "closing the dialog mid hold ends the hold and its processing",
 		was_holding and not dlg.is_holding() and not dlg.is_processing(),
 		"holding before %s, after %s, processing %s" % [was_holding, dlg.is_holding(), dlg.is_processing()])
-	dlg.queue_free()
+	tree.queue_free()
 	GuiFrameStack.clear()
 	SubscriptionManager.max_out()
 	await SoundTests._drain(host, heard)

@@ -72,6 +72,7 @@ const XP_FILL_FLASH: Color = Color("#fff08a")
 const SUCCESS_TEXT: String = "SUCCESS!"
 const FAILURE_TEXT: String = "FAILURE"
 const TITLE_TEXT: String = "Contract Complete"
+const TITLE_FAILED_TEXT: String = "Contract Failed"
 const PENDING_TEXT: String = "..."
 const BLANK_TEXT: String = "-"
 const REWARD_LABEL: String = "Reward"
@@ -149,11 +150,17 @@ static func verdict_dark(result: ContractResultData) -> Color:
 	return SUCCESS_DARK
 
 
-#Orange until the verdict finishes docking, then the outcome colour.
+#The heading stays orange and neutral until the verdict finishes docking, then takes the outcome colour and words.
 static func accent_color(result: ContractResultData, t: float) -> Color:
 	if t < VERDICT_DOCKED:
 		return ACCENT
 	return verdict_color(result)
+
+
+static func title_text(result: ContractResultData, t: float) -> String:
+	if result != null and result.failed and t >= VERDICT_DOCKED:
+		return TITLE_FAILED_TEXT
+	return TITLE_TEXT
 
 
 static func verdict_move(t: float) -> float:
@@ -255,10 +262,11 @@ static func pay_value(member: ResultMemberData, index: int, t: float) -> int:
 
 static func pay_text(member: ResultMemberData, index: int, t: float, failed: bool) -> String:
 	if not told(t):
-		return "+0"
+		return "0"
 	if member == null or not member.alive() or failed:
 		return BLANK_TEXT
-	return "+%d" % pay_value(member, index, t)
+	var paid: int = pay_value(member, index, t)
+	return "+%d" % paid if paid > 0 else "0"
 
 
 static func pay_color(member: ResultMemberData, t: float, failed: bool) -> Color:

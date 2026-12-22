@@ -1,0 +1,170 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/SaveBar.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/IconRect.gd" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="3"]
+
+[node name="SaveBar" type="Button"]
+custom_minimum_size = Vector2(0, 64)
+script = ExtResource("1")
+stripe_path = NodePath("Stripe")
+logo_path = NodePath("Box/Cells/Logo")
+tag_path = NodePath("Box/Cells/Names/Top/Tag")
+guild_path = NodePath("Box/Cells/Names/Top/Guild")
+when_path = NodePath("Box/Cells/Names/When")
+plan_path = NodePath("Box/Cells/Info/Plan")
+kind_path = NodePath("Box/Cells/Info/Kind")
+played_path = NodePath("Box/Cells/Ages/Played")
+created_path = NodePath("Box/Cells/Ages/Created")
+size_path = NodePath("Box/Cells/Size")
+star_path = NodePath("Box/Cells/Star")
+actions_path = NodePath("Box/Actions")
+copy_path = NodePath("Box/Actions/Copy")
+load_path = NodePath("Box/Actions/Load")
+delete_path = NodePath("Box/Actions/Delete")
+
+[node name="Stripe" type="ColorRect" parent="."]
+anchor_bottom = 1.0
+offset_right = 6.0
+mouse_filter = 2
+color = Color(0.94902, 0.701961, 0.239216, 1)
+
+[node name="Box" type="VBoxContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 8.0
+offset_right = -16.0
+offset_bottom = -8.0
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Cells" type="HBoxContainer" parent="Box"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Logo" type="TextureRect" parent="Box/Cells"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+script = ExtResource("2")
+pixel_scale = 2
+icon_id = "guild_banner"
+
+[node name="Names" type="VBoxContainer" parent="Box/Cells"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="Box/Cells/Names"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Tag" type="Label" parent="Box/Cells/Names/Top"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+theme_override_colors/font_color = Color(0.94902, 0.701961, 0.239216, 1)
+text = "AUTO-SAVE"
+
+[node name="Guild" type="Label" parent="Box/Cells/Names/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="When" type="Label" parent="Box/Cells/Names"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Info" type="VBoxContainer" parent="Box/Cells"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Plan" type="Label" parent="Box/Cells/Info"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Kind" type="Label" parent="Box/Cells/Info"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Ages" type="VBoxContainer" parent="Box/Cells"]
+custom_minimum_size = Vector2(130, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.5
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Played" type="Label" parent="Box/Cells/Ages"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Created" type="Label" parent="Box/Cells/Ages"]
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Size" type="Label" parent="Box/Cells"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Star" type="TextureRect" parent="Box/Cells"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+script = ExtResource("2")
+pixel_scale = 2
+icon_id = "star_unused"
+
+[node name="Actions" type="HBoxContainer" parent="Box"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Copy" parent="Box/Actions" instance=ExtResource("3")]
+layout_mode = 2
+min_size = Vector2(96, 36)
+text = "Copy"
+kind = &"blue"
+
+[node name="Load" parent="Box/Actions" instance=ExtResource("3")]
+layout_mode = 2
+min_size = Vector2(96, 36)
+text = "Load"
+kind = &"go"
+
+[node name="Delete" parent="Box/Actions" instance=ExtResource("3")]
+layout_mode = 2
+min_size = Vector2(96, 36)
+text = "Delete"
+kind = &"danger"

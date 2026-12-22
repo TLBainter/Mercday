@@ -8,7 +8,7 @@ static func outcome(state: BattleState) -> Dictionary:
 	if not RescueSystem.is_active(state):
 		return {}
 	var rescue: Dictionary = state.rescue
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var resolved: bool = bool(rescue["resolved"])
 	var alive: bool = bool(rescue["captive_alive"]) if resolved else RescueSystem.captive_alive(captive)
 	var cleared: bool = bool(rescue["cleared"]) if resolved else RescueSystem.enemies_dead(state)
@@ -63,7 +63,7 @@ static func on_battle_end(state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["done"]):
 		return
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var field: BattlefieldArea = state.battlefield
 	var cleared: bool = RescueSystem.enemies_dead(state)
 	var alive: bool = RescueSystem.captive_alive(captive)
@@ -72,12 +72,12 @@ static func on_battle_end(state: BattleState, lines: Array[String]) -> void:
 	if not state.teams[0].has(captive):
 		state.teams[0].append(captive)
 	state._merc_team_index[captive] = 0
-	for m: MercenaryData in state.exited:
+	for m: Battler in state.exited:
 		m.off_field = false
 	var filled: int = ChestLoot.chests(field).filter(func(obs: Dictionary) -> bool: return not ChestLoot.is_empty(obs)).size()
 	var restored: int = ChestLoot.loot_all(field, captive)
 	rescue["loot_restored"] = restored
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		ChestLoot.wear_carried_armor(m)
 	if restored > 0:
 		lines.append("LOOT: %d item(s) recovered from %d chest(s)." % [restored, filled])
@@ -149,10 +149,10 @@ static func reason_text(code: String) -> String:
 
 #"" while a rescuer still stands inside; "withdrew" when any walked out, "routed" when the rest only fled.
 static func _party_left(state: BattleState) -> String:
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	var exits: int = 0
 	var ran: int = 0
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		if m == captive:
 			continue
 		if state.exited.has(m):
@@ -168,9 +168,9 @@ static func _party_left(state: BattleState) -> String:
 
 #Rescuers other than the captive that the dungeon killed.
 static func _party_dead(state: BattleState) -> int:
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	var n: int = 0
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		if m == captive:
 			continue
 		if m.is_dead or m.current_hp <= 0:

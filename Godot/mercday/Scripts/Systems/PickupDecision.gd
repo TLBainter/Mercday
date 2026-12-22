@@ -4,18 +4,18 @@ class_name PickupDecision
 static func _score_weapon_at_pos(
 		weapon_entry: Dictionary,
 		weapon_pos: Vector2i,
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		state: BattleState) -> float:
 	var weapon: WeaponData = weapon_entry.get("weapon")
 	if weapon == null or state.battlefield == null or enemies.is_empty():
 		return -999.0
 	if weapon.is_ranged:
 		var stored_ammo: int = weapon_entry.get("ammo_loaded", 0)
-		if not (stored_ammo > 0 or MercenaryData.has_reserve_ammo(merc)):
+		if not (stored_ammo > 0 or Battler.has_reserve_ammo(merc)):
 			return -999.0
 	var closest_dist := 999999
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		var ep := state.get_position(enemy)
 		var d := Pathfinder.chebyshev2(weapon_pos, ep)
 		if d < closest_dist:
@@ -29,14 +29,14 @@ static func _score_weapon_at_pos(
 	else:
 		if weapon.is_ranged:
 			var in_range := 0
-			for enemy: MercenaryData in enemies:
+			for enemy: Battler in enemies:
 				var ep := state.get_position(enemy)
 				var d := Pathfinder.chebyshev2(weapon_pos, ep)
 				if weapon.ranged_extended_range <= 0 or d <= weapon.ranged_extended_range:
 					in_range += 1
 			score += 1.5 * float(in_range)
 		elif weapon.is_throwable:
-			for enemy: MercenaryData in enemies:
+			for enemy: Battler in enemies:
 				var ep := state.get_position(enemy)
 				var d := Pathfinder.chebyshev2(weapon_pos, ep)
 				if weapon.thrown_extended_range <= 0 or d <= weapon.thrown_extended_range:
@@ -45,7 +45,7 @@ static func _score_weapon_at_pos(
 
 
 #Pickup score after the weight it would add, with the packed item worth shedding to soften it.
-static func _burden_adjust(merc: MercenaryData, w: WeaponData, score: float) -> Dictionary:
+static func _burden_adjust(merc: Battler, w: WeaponData, score: float) -> Dictionary:
 	if w == null:
 		return {"score": score, "shed": {}}
 	var pb: float = LoadoutDecision.pickup_burden(merc, w)
@@ -75,9 +75,9 @@ static func _burden_adjust(merc: MercenaryData, w: WeaponData, score: float) -> 
 
 #Interact cost plus the stow or drop the hands need first; -1 if no plan can free them.
 static func _pickup_total_cost(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon: WeaponData,
-		enemies: Array[MercenaryData],
+		enemies: Array[Battler],
 		state: BattleState,
 		attack_base_cost: int) -> int:
 	var plan := WeaponActionExecutor.plan_free_hands(merc, weapon, enemies, state, attack_base_cost)
@@ -86,14 +86,21 @@ static func _pickup_total_cost(
 	return state.get_cost(merc, "Interact", InteractTargetFacet.INTERACT_AP) + int(plan.get("cost", 0))
 
 
+#True when the battler can fight with a weapon it picks up: any merc, or a creature that carries rolled weapon gear.
+static func wields_pickups(merc: Battler) -> bool:
+	return not (merc is Monster) or (merc as Monster).gear_melee != null
+
+
 static func decide_pickup_action(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		state: BattleState,
 		attack_base_cost: int,
 		move_base_cost: int) -> Dictionary:
 	var no_action := {"type": "none", "action_name": "", "target": null, "weapon": null,
 			"weapon_entry": {}, "weapon_pos": Vector2i(-1, -1)}
+	if not wields_pickups(merc):
+		return no_action
 
 	var ctx: Dictionary = _pickup_context(merc, enemies, state)
 	var merc_pos: Vector2i = ctx["merc_pos"] as Vector2i
@@ -176,7 +183,7 @@ static func decide_pickup_action(
 
 
 #Position, held-weapon score, reach and enemy spread one pickup decision reads.
-static func _pickup_context(merc: MercenaryData, enemies: Array[MercenaryData],
+static func _pickup_context(merc: Battler, enemies: Array[Battler],
 		state: BattleState) -> Dictionary:
 	var merc_pos := state.get_position(merc)
 	var current_score := -9999.0
@@ -186,7 +193,7 @@ static func _pickup_context(merc: MercenaryData, enemies: Array[MercenaryData],
 	var reach_paces := int(PaceBudget.turn_paces(merc, state, 0)["paces"])
 	var enemy_far := true
 	var enemy_adjacent := false
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		var ed := state.distance_to(merc, enemy)
 		if ed <= reach_paces:
 			enemy_far = false
@@ -203,7 +210,7 @@ static func _pickup_context(merc: MercenaryData, enemies: Array[MercenaryData],
 
 
 #Gate callables every dropped entry must clear, keyed priority, ranged and stow.
-static func _pickup_gates(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+static func _pickup_gates(merc: Battler, enemies: Array[Battler], state: BattleState,
 		attack_base_cost: int, ranged_priority: bool, enemy_adjacent: bool) -> Dictionary:
 	var entry_usable := func(entry: Dictionary) -> bool:
 		var w: WeaponData = entry.get("weapon")
@@ -248,7 +255,7 @@ static func _pickup_gates(merc: MercenaryData, enemies: Array[MercenaryData], st
 
 
 #Best dropped weapon on the mover's own cell that clears every gate, with the shed it wants.
-static func _pickup_at_pos(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+static func _pickup_at_pos(merc: Battler, enemies: Array[Battler], state: BattleState,
 		attack_base_cost: int, merc_pos: Vector2i, current_score: float, inv_score: float, enemy_far: bool,
 		at_pos: Array, gates: Dictionary) -> Dictionary:
 	var best_entry: Dictionary = {}
@@ -296,7 +303,7 @@ static func _pickup_at_pos(merc: MercenaryData, enemies: Array[MercenaryData], s
 
 
 #Best dropped weapon within reach, with its cell and score; entry is empty when none qualifies.
-static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+static func _pickup_scan(merc: Battler, enemies: Array[Battler], state: BattleState,
 		merc_pos: Vector2i, pace: int, enemy_far: bool, gates: Dictionary) -> Dictionary:
 	var best_wp_entry: Dictionary = {}
 	var best_wp_pos := Vector2i(-1, -1)
@@ -304,14 +311,19 @@ static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], sta
 	var best_is_priority := false
 	var best_shed: Dictionary = {}
 	var blocked_pu: Vector2i = merc.active_states.get("blocked_pickup_pos", Vector2i(-1, -1)) as Vector2i
+	var reach: Dictionary = ReachCache.reachable_for(merc, state)
+	var floor_z := state.get_floor(merc)
 	for pos: Vector2i in state.dropped_weapons.keys():
 		var dist := Pathfinder.chebyshev2(pos, merc_pos)
 		if dist > pace or dist == 0:
 			continue
 		if pos == blocked_pu:
 			continue
+		var reach_cost: int = reach.get(Vector3i(pos.x, pos.y, floor_z), -1) as int
+		if reach_cost < 0 or reach_cost >= PathTargeter.JUMP_COST_OFFSET:
+			continue
 		var enemies_adj := 0
-		for enemy: MercenaryData in enemies:
+		for enemy: Battler in enemies:
 			var ep := state.get_position(enemy)
 			if Pathfinder.chebyshev2(pos, ep) <= 1:
 				enemies_adj += 1
@@ -352,7 +364,7 @@ static func _pickup_scan(merc: MercenaryData, enemies: Array[MercenaryData], sta
 
 
 #Runs the ranged and stow gates, then scores the entry at pos after burden; skip names the gate that refused it.
-static func _gated_candidate(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+static func _gated_candidate(merc: Battler, enemies: Array[Battler], state: BattleState,
 		entry: Dictionary, pos: Vector2i, enemy_far: bool, gates: Dictionary) -> Dictionary:
 	var w: WeaponData = entry.get("weapon") as WeaponData
 	if not ((gates["ranged"] as Callable).call(entry, pos) as bool):

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Guild/GuildPeek.gd" id="1_root"]
+
+[node name="GuildPeek" type="PanelContainer"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_root")

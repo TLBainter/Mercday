@@ -14,6 +14,8 @@ static func run() -> bool:
 	_train_legs(res)
 	_air_teleport_repeat(res)
 	_far_settlement_train(res)
+	_walk_shapes(res)
+	_walled_areas(res)
 	TrainSlotCases.run(res)
 	return TestFixtures.summarize(res, "LOCATION POINT")
 
@@ -32,6 +34,74 @@ static func _zero_and_day_minutes(res: Dictionary) -> void:
 	var got: Array[int] = [RouteMeasure.minutes_for(45.0, "caravan"), RouteMeasure.minutes_for(30.0, "foot"),
 			RouteMeasure.minutes_for(250.0, "train"), RouteMeasure.minutes_for(900.0, "teleport")]
 	_check(res, "minutes_for: one day of km is 1440 minutes, teleport 0", got == [1440, 1440, 1440, 0], str(got))
+
+
+#Caravan and train legs carry no walk shape; rerated keeps a walk leg's pts, w and parts and prices minutes from w.
+static func _walk_shapes(res: Dictionary) -> void:
+	LocationPointCases.reset_all()
+	var home: Vector2 = LocationPointCases.home_px()
+	var cath: Vector2 = LocationPointCases.label_of("Cathistii")
+	var shaped: Array[String] = []
+	for mode: String in ["caravan", "horse", "train"]:
+		for leg: Dictionary in (RouteMeasure.measure(home, cath, mode)["legs"] as Array):
+			if leg.has("pts") or leg.has("w") or leg.has("parts"):
+				shaped.append(mode)
+	_check(res, "caravan, horse and train legs carry no walk pts, w or parts", shaped.is_empty(), str(shaped))
+	var pts: PackedVector2Array = PackedVector2Array([home, home + Vector2(4.0, 0.0), home + Vector2(4.0, 6.0)])
+	var w: PackedFloat32Array = PackedFloat32Array([0.0, 30.0, 75.0])
+	var walk: Dictionary = {"mode": &"off", "rate_key": "foot", "km": 10.0, "minutes": 3600, "from_node": -1,
+		"to_node": -1, "from_img": pts[0], "to_img": pts[2], "pts": pts, "w": w, "parts": {FootCost.FLAT: 10.0}}
+	var base: Dictionary = {"ok": true, "reason": "", "legs": [walk]}
+	var out: Dictionary = RouteMeasure.rerated(base, "horse")
+	var leg: Dictionary = (out["legs"] as Array)[0]
+	_check(res, "rerated keeps a walk leg's pts, w and parts and prices minutes from its weighted km",
+		leg.get("pts") == pts and leg.get("w") == w and leg.get("parts") == walk["parts"]
+		and int(leg["minutes"]) == RouteMeasure.minutes_for(75.0, "horse") and int(out["minutes"]) == int(leg["minutes"]),
+		str(leg))
+
+
+#Areas that lie in the walled nation and another one resolve to no point inside it (or to null) over 200 seeded draws
+#each, cache no point inside it and repeat a seed exactly; a null one is flagged by shut_out_fixed(); the walled nation
+#by name still resolves inside it.
+static func _walled_areas(res: Dictionary) -> void:
+	LocationPointCases.reset_all()
+	var closed: String = MapNations.short_name_of(MapCyfrolaefTable.NATION)
+	var areas: Array[String] = []
+	for key: String in DataManager.locations.keys():
+		var loc: LocationData = DataManager.locations[key] as LocationData
+		var countries: Array[String] = GenLocation.countries_of(key)
+		if loc != null and loc.location_type == "Area" and countries.has(closed) and countries.size() > 1:
+			areas.append(key)
+	var inside: Array[String] = []
+	var kept: Array[String] = []
+	var unflagged: Array[String] = []
+	var flagged: int = 0
+	for area: String in areas:
+		for seed_value: int in range(1, 201):
+			var p: ResolvedLocation = LocationPoint.resolve(area, LocationPointCases.rng_of(seed_value), "")
+			if p != null and MapData.nation_at_img(p.img_px) == MapCyfrolaefTable.NATION:
+				inside.append("%s seed %d" % [area, seed_value])
+		var again: Array[ResolvedLocation] = [LocationPoint.resolve(area, LocationPointCases.rng_of(7), ""),
+			LocationPoint.resolve(area, LocationPointCases.rng_of(7), "")]
+		var same: bool = (again[0] == null and again[1] == null) or (again[0] != null and again[1] != null
+			and again[0].img_px == again[1].img_px)
+		var cached: ResolvedLocation = LocationPoint._cache.get(area, null) as ResolvedLocation
+		if (cached != null and MapData.nation_at_img(cached.img_px) == MapCyfrolaefTable.NATION) or not same:
+			kept.append(area)
+		if again[0] == null:
+			if LocationPoint.shut_out_fixed(area):
+				flagged += 1
+			elif LocationPoint._region_index(area) < LocationPoint.WATER_REGIONS:
+				unflagged.append(area)
+	_check(res, "areas shared with the walled nation never resolve inside it (%d areas)" % areas.size(),
+		not areas.is_empty() and inside.is_empty(), ", ".join(PackedStringArray(inside.slice(0, 8))))
+	_check(res, "a shared area caches no point inside the walled nation and repeats a seed exactly",
+		not areas.is_empty() and kept.is_empty(), str(kept))
+	_check(res, "a shared fixed area that resolves to null is one whose fixed point lies in the walled nation (%d)"
+		% flagged, flagged > 0 and unflagged.is_empty(), str(unflagged))
+	var cyf: ResolvedLocation = LocationPoint.resolve(closed, LocationPointCases.rng_of(7), "")
+	_check(res, "the walled nation by name resolves inside it", cyf != null
+		and MapData.nation_at_img(cyf.img_px) == MapCyfrolaefTable.NATION, LocationPointCases.brief(cyf))
 
 
 static func _capitals_by_caravan(res: Dictionary) -> void:
@@ -75,7 +145,7 @@ static func _train_legs(res: Dictionary) -> void:
 			"ok %s rails %d legs %d" % [str(m["ok"]), rails, (m["legs"] as Array).size()])
 	LocationPointCases.reset_all()
 	var kahf: Dictionary = RouteMeasure.measure(home, Vector2(3054, 1390), "train")
-	_check(res, "train home to Kahfald Station is not ok with reason no_rail (one station at both ends)",
+	_check(res, "train from home to a point without a station nearby is not ok with reason no_rail",
 			not bool(kahf["ok"]) and str(kahf["reason"]) == "no_rail", "ok %s %s" % [str(kahf["ok"]), kahf["reason"]])
 
 

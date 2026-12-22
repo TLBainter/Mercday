@@ -19,13 +19,13 @@ var dot_color: Color = NO_DOT:
 		queue_redraw()
 
 
-static func make_row(text: String, is_on: bool) -> ToolFilterCheckRow:
+static func make_row(label_text: String, is_on: bool) -> ToolFilterCheckRow:
 	var row: ToolFilterCheckRow = ToolFilterCheckRow.new()
 	row.custom_minimum_size = Vector2(0, 20)
 	row.toggle_mode = true
 	row.flat = true
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	row.label = text
+	row.label = label_text
 	row.on = is_on
 	return row
 

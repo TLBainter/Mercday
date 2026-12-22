@@ -55,6 +55,9 @@ const TRAIT_KINDS: Array[Dictionary] = [
 	{"kind": "Perk", "field": "perks"},
 ]
 
+#The re-entrancy flag is never saved.
+const SAVE_SKIP: Array[StringName] = [&"_quiet"]
+
 var profit_pct: int = DEFAULT_PROFIT_PCT
 var per_contract: int = DEFAULT_PER_CONTRACT
 var odd_default: int = DEFAULT_ODD_DEFAULT
@@ -89,6 +92,21 @@ func reset() -> void:
 	book.clear()
 	book.furlough_lines.clear()
 	_tick_day = -1
+	changed.emit()
+
+
+#Restores the saved fields, then fills the one live book in place so the signal links to it stay.
+func load_state(d: Dictionary, ctx: SaveContext) -> void:
+	var fields: Dictionary = d.duplicate()
+	fields.erase("book")
+	SaveWalk.restore_fields(self, fields, ctx)
+	var saved: VacationBook = SaveWalk.restore(d.get("book"), ctx) as VacationBook
+	if saved != null:
+		book.rows.assign(saved.rows)
+		book.rng.seed = saved.rng.seed
+		book.rng.state = saved.rng.state
+		book.furlough_lines.assign(saved.furlough_lines)
+	book.changed.emit()
 	changed.emit()
 
 

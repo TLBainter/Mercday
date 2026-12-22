@@ -38,6 +38,8 @@ class_name SfxConfig extends Resource
 @export var reject: SoundLibrary
 #MercDave showing new text.
 @export var mercdave_text: SoundLibrary
+#One typing tick of a MercDave event line.
+@export var mercdave_type: SoundLibrary
 @export_group("Dispatch")
 @export var dispatch_foot: SoundLibrary
 @export var dispatch_caravan: SoundLibrary

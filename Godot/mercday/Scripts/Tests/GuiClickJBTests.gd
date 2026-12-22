@@ -758,7 +758,7 @@ static func _open_results(host: Node, hud: GameHUD, entry_id: int) -> ContractRe
 
 
 #Open Contract 15: bars -> fates (skull, bars) -> FAILURE slams, shrinks, docks
-#above "Contract Complete" -> XP -> Total Cost -168 -> Continue enables. A failure flies no notes.
+#above the heading -> XP -> Total Cost -168 -> Continue enables. A failure flies no notes.
 static func _case_failure_results(res: Dictionary, host: Node) -> void:
 	GuiFixtures.fresh_promotions()
 	TestFixtures.add_mercs(PREVIEW_CREW - GameState.mercs.size())
@@ -884,13 +884,15 @@ static func _failure_verdict(res: Dictionary, panel: ContractResults, _result: C
 	TestFixtures.check(res, "the forfeited reward is named once the verdict is told",
 		panel.notes().reward_label_text() == FORFEIT_LABEL, panel.notes().reward_label_text())
 	panel.set_time(T_DOCKED)
+	TestFixtures.check(res, "the heading reads Contract Failed under the docked verdict",
+		panel.title_label.text == ResultsTimeline.TITLE_FAILED_TEXT, panel.title_label.text)
 	var dock: Rect2 = _dock_rect(panel)
 	var center: Vector2 = _verdict_center(panel)
 	TestFixtures.check(res, "the verdict docks in the slot of the header",
 		absf(center.y - dock.get_center().y) <= SLACK
 		and absf(center.x - box.size.x * box.scale.x / 2.0 - dock.position.x) <= SLACK,
 		"%s %s" % [str(center), str(dock)])
-	TestFixtures.check(res, "the dock slot stands above the words Contract Complete",
+	TestFixtures.check(res, "the dock slot stands above the heading",
 		panel.dock_slot.get_global_rect().end.y
 		<= panel.title_label.get_global_rect().position.y + SLACK,
 		"%f %f" % [panel.dock_slot.get_global_rect().end.y,

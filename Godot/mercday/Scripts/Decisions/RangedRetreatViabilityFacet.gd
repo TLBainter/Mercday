@@ -1,7 +1,7 @@
 class_name RangedRetreatViabilityFacet extends DecisionFacet
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state") as BattleState
 	if state == null:
 		return 0.0
@@ -33,16 +33,16 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 		var viable := false
 		var in_range := false
 		if w.is_ranged and not w.is_throwable:
-			var has_ammo := merc.ammo_loaded > 0 or MercenaryData.has_reserve_ammo(merc)
+			var has_ammo := merc.ammo_loaded > 0 or Battler.has_reserve_ammo(merc)
 			if has_ammo:
 				viable = true
-				for enemy: MercenaryData in enemies:
+				for enemy: Battler in enemies:
 					if w.ranged_extended_range <= 0 or state.distance_to(merc, enemy) <= w.ranged_extended_range:
 						in_range = true
 						break
 		elif w.is_throwable and not w.is_ranged and w.thrown_intended_range >= pace:
 			viable = true
-			for enemy: MercenaryData in enemies:
+			for enemy: Battler in enemies:
 				if state.distance_to(merc, enemy) <= w.thrown_intended_range:
 					in_range = true
 					break

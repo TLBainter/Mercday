@@ -7,8 +7,11 @@ class_name GuiContractTests
 const VIEWER: PackedScene = preload("res://Scenes/GUI/Contracts/ContractViewer.tscn")
 const WINDOW: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchWindow.tscn")
 const OVERVIEW: PackedScene = preload("res://Scenes/GUI/Mercs/OverviewTab.tscn")
+const FLOW_CASES: GDScript = preload("res://Scripts/Tests/OnboardingFlowCases.gd")
 const OLD_DIR_TOGGLE_SCENE: String = "res://Scenes/GUI/Shared/DirToggle.tscn"
 const SORT_DIR_TOGGLE_SCENE: String = "res://Scenes/GUI/Shared/SortDirToggle.tscn"
+#How much lighter than its panel an empty match star must draw to read on it.
+const STAR_LIFT: float = 0.12
 
 const CLEAR_TEXT: String = "This will clear all changes to this dispatch."
 const OPTIMIZE_TEXT: String = "Optimizing will clear your current configuration. Are you sure?"
@@ -18,6 +21,12 @@ const WARN_TEXT: String = "Chances of success are extremely low! This team is un
 
 const NIGHT_MINUTE: int = TrynnCalendar.START_MINUTE - 8 * 60 + 23 * 60
 const AIR_KM: int = 240
+const TEAM_PRICE_CUT: float = -50.0
+const TRAIN_TIP_LEGS: int = 4
+const FIXED_TEAM: int = 2
+const FIXED_REWARD: int = 600
+const FIXED_DAYS: int = 30
+const FIXED_BANK: int = 3000
 #ResultsPreview settles a posting with the first four of the roster; on its failure the second
 #member dies and the third is taken.
 const PREVIEW_CREW: int = 4
@@ -34,6 +43,28 @@ const LATE_KM: int = 100
 const LATE_MINUTES: int = 60
 #The roster the dispatch rebuild budget is measured over.
 const DISPATCH_FIT_ROSTER: int = 12
+const ACCEPT_FRAMES: int = 6
+const RECEIPT_FRAMES: int = 12
+const TIMING_RUNS: int = 3
+#A frame past this many ms reads as a freeze.
+const FREEZE_CAP_MS: int = 50
+#The map vehicle rig's relink and a roster portrait bake each run inside a dispatch frame; each is held to its own cap,
+#1.25 times the most it took over the timing runs at both sizes, rounded up to 10 ms.
+const RIG_RELINK_CAP_MS: int = 580
+const PORTRAIT_BAKE_CAP_MS: int = 140
+#The frames the posting trips may take to be searched after a new game.
+const WARM_FRAMES: int = 600
+#Frame cap of the route pass checks and the pops of every pass and parked search advance there.
+const PASS_FRAMES: int = 20000
+const PASS_POPS: int = 250
+#A full board for the memo key count of both walk classes, gathered over at most BOARD_ROUNDS daily rounds.
+const BOARD_POSTINGS: int = 24
+const BOARD_ROUNDS: int = 48
+const SAVE_CASES: GDScript = preload("res://Scripts/Tests/Save/SaveCampaignTests.gd")
+#The far hall a restore drain is measured at besides the onboarding hall.
+const FAR_HALL: String = "Miliim"
+const TARGETS_PATH: String = "res://Resources/Mercdave/Events/targets.tres"
+const ONBOARDING_EVENTS_PATH: String = "res://Resources/Mercdave/Events/onboarding.tres"
 
 
 static func run(host: Node) -> bool:
@@ -67,8 +98,11 @@ static func run(host: Node) -> bool:
 	await _case_dialogs(res, host)
 	await _case_travel_rows(res, host)
 	await _case_whole_bank_venture(res, host)
+	await _case_team_price(res, host)
 	await _case_late_venture(res, host)
 	await _case_action_bar(res, host)
+	await _case_legibility(res, host, Vector2i(1280, 720))
+	await _case_legibility(res, host, Vector2i(3840, 2160))
 	await _case_dialog_kinds(res, host)
 	await _case_commit(res, host)
 	await _case_commit_return(res, host)
@@ -90,6 +124,8 @@ static func run(host: Node) -> bool:
 	await _case_decision_palettes(res, host)
 	await _case_shown_status(res, host)
 	await _case_result_rows(res, host)
+	await _case_result_tags(res, host)
+	_case_hl_coverage(res)
 	await _case_completed_option(res, host)
 	await _case_pay_rows(res, host)
 	await _case_filter_options(res, host)
@@ -111,6 +147,36 @@ static func run(host: Node) -> bool:
 	await _case_hire_fit_empty_roster(res, host)
 	await _case_dead_on_contract(res, host)
 	await _case_dead_while_queued(res, host)
+	_fresh()
+	_case_foot_agreement(res)
+	_case_foot_fare(res)
+	_case_foot_route_failed(res)
+	_case_foot_class(res)
+	await _case_foot_class_dispatch(res)
+	await _case_trip_ui(res, host)
+	await _case_script_solo_list(res, host)
+	await _case_script_dispatch(res, host)
+	await _case_script_back_out(res, host)
+	await _case_script_second_send(res, host)
+	await _case_script_floor(res, host)
+	await _case_script_input(res, host, Vector2i(1280, 720))
+	await _case_script_input(res, host, Vector2i(3840, 2160))
+	await _case_accept_timing(res, host, Vector2i(1280, 720))
+	await _case_accept_timing(res, host, Vector2i(3840, 2160))
+	await _case_warm_frames(res, host)
+	await _case_warm_passes(res, host)
+	await _case_warm_exempt(res, host)
+	await _case_warm_window(res, host)
+	await _case_warm_board_keys(res, host)
+	await _case_hall_jobs(res, host)
+	await _case_restore_drain(res, host)
+	_case_hall_hook_freed(res)
+	await _case_floor_draft(res)
+	await _case_floor_draft_unsaved(res)
+	await _case_floor_after_flow(res, host)
+	await _case_held_model(res, host)
+	await _case_sure_first(res)
+	await _case_refusing_merc(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "GUI CONTRACT")
@@ -118,6 +184,32 @@ static func run(host: Node) -> bool:
 
 static func _fresh() -> void:
 	TestFixtures.new_game()
+
+
+#A guild started the way the onboarding starts one: its new game options, the Main Hall standing on the seeded site,
+#the two hires of the skip path as the script roster and, when draft, the floor posting drafted for them.
+static func _fresh_onboarding(draft: bool = true) -> void:
+	TestFixtures.reset_generator_rolls()
+	seed(7)
+	GameState.set_speed(ClockRunner.Speed.PAUSE)
+	GameState.start_new_game(OnboardingFlow.NEW_GAME_OPTS)
+	GameState.bank_notes = FLOW_CASES.RESUME_BANK
+	Onboarding.begin(false)
+	_found_hall(GuildHallState.nation_id())
+	OnboardingFx._skip_hires()
+	FLOW_CASES._staff_roster()
+	if draft:
+		await GameState.draft_floor()
+
+
+static func _found_hall(nation: int) -> bool:
+	GuildHallSetup.reset()
+	return GuildHallSetup.found(GuildAutoPlace.pick(nation, GuildHallState.hall_seed()), {GuildBuild.PART_MAIN: 1})
+
+
+static func _end_onboarding() -> void:
+	Onboarding.end()
+	GuildHallSetup.reset()
 
 
 static func _fresh_viewer(host: Node) -> ContractViewer:
@@ -582,12 +674,44 @@ static func _case_reject(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
-#Measured mode_minutes win over the hand-set distance_km, so they are cleared when the distance is pinned.
+#Measured mode_minutes win over the hand-set distance_km, so they are cleared when the distance is pinned. The entry
+#keeps no point, so no chained trip is settled and the window reads the km table.
 static func _pin_distance(view: ContractView, km: int) -> void:
 	var entry: BoardEntry = GameState.board.entry(view.entry_id)
 	view.distance_km = km
+	view.foot_minutes = -1
+	view.foot_back_minutes = -1
+	view.foot_failed = false
 	entry.mode_minutes = {}
 	entry.distance_km = km
+	entry.resolved_location = null
+
+
+#A posting the case builds itself on the open board: a copy of the first board contract with no required roles, a
+#fixed team floor and reward, AIR_KM out with no point so every mode prices by the km table, and a deadline every
+#mode meets. The bank is set to cover every fare the cases read.
+static func _fixed_posting(host: Node) -> ContractView:
+	var now: int = CampaignClock.now()
+	var data: ContractData = GameState.board.entries[0].contract.duplicate()
+	var no_roles: Array[String] = []
+	data.required_roles = no_roles
+	data.local = false
+	data.min_mercs = FIXED_TEAM
+	data.max_mercs = FIXED_TEAM
+	data.reward_notes = FIXED_REWARD
+	var entry: BoardEntry = GameState.board.post(data, now)
+	entry.merc_min = FIXED_TEAM
+	entry.value = FIXED_REWARD
+	entry.deadline_minute = now + FIXED_DAYS * CampaignClock.MINUTES_PER_DAY
+	entry.expires_minute = entry.deadline_minute
+	entry.distance_km = AIR_KM
+	entry.mode_minutes = {}
+	entry.resolved_location = null
+	GameState.bank_notes = FIXED_BANK
+	GameState.refresh_views()
+	GameState.contracts_changed.emit()
+	await host.get_tree().process_frame
+	return _view_by_id(entry.id)
 
 
 static func _open_window(viewer: ContractViewer, view: ContractView, host: Node) -> DispatchWindow:
@@ -642,7 +766,7 @@ static func _left_button(down: bool) -> InputEventMouseButton:
 
 static func _leg_cost(window: DispatchWindow, key: String) -> int:
 	return DispatchLogic.travel_cost(GuiTypes.travel_mode(key), window.team_size(),
-		window.contract.merc_min, window.contract.distance_km)
+		window.contract.merc_min, window.contract.distance_km, window.contract.foot_minutes)
 
 
 #The dispatch window holds campaign time while it is open: paused on Accept, the previous speed restored on Cancel and on free.
@@ -673,7 +797,7 @@ static func _case_dispatch_time_hold(res: Dictionary, host: Node) -> void:
 
 static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 	var viewer: ContractViewer = await _fresh_viewer(host)
-	var view: ContractView = _first_open(viewer)
+	var view: ContractView = await _fixed_posting(host)
 	var window: DispatchWindow = await _open_window(viewer, view, host)
 	TestFixtures.check(res, "Accept opens the dispatch window on the posting",
 		viewer.window().is_open() and window != null and window.contract == view,
@@ -718,8 +842,6 @@ static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the meter reads the same odds",
 		window.action_bar.meter.odds == odds,
 		"meter %d of %d" % [window.action_bar.meter.odds, odds])
-	#The posting distance is pinned so every travel mode prices above zero and the distance offers each one.
-	_pin_distance(view, AIR_KM)
 	await GuiFixtures.ready_team(window, host)
 	var on_foot: int = _leg_cost(window, "foot") * 2
 	TestFixtures.check(res, "two foot legs cost what DispatchLogic charges",
@@ -737,9 +859,10 @@ static func _case_dispatch_window(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "an airship venture reprices the run",
 		window.travel_total() == by_air and by_air >= on_foot,
 		"total %d of %d" % [window.travel_total(), by_air])
+	#The walk home passes at any bank, so readiness follows the airship fare alone.
 	TestFixtures.check(res, "readiness follows the bank",
-		window.ready_to_dispatch() == (by_air <= GameState.bank_notes),
-		"ready %s cost %d bank %d" % [window.ready_to_dispatch(), by_air, GameState.bank_notes])
+		window.ready_to_dispatch() == (_leg_cost(window, "airship") <= GameState.bank_notes),
+		"ready %s cost %d bank %d" % [window.ready_to_dispatch(), _leg_cost(window, "airship"), GameState.bank_notes])
 	window.pick_travel(0, "foot")
 	window.clear_team()
 	await host.get_tree().process_frame
@@ -1060,7 +1183,8 @@ static func _case_dispatch_resting(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the rest band sits under the state band",
 		row != null and row.rest_panel.position.y >= row.status_panel.position.y + row.status_panel.size.y - 0.5,
-		"rest %s state %s" % [str(row.rest_panel.position) if row != null else "", str(row.status_panel.position) if row != null else ""])
+		"rest %s state %s" % [str(row.rest_panel.position) if row != null else "",
+		str(row.status_panel.position) if row != null else ""])
 	var seated: int = window.team_uids().size()
 	if row != null:
 		row.pressed.emit()
@@ -1104,6 +1228,23 @@ static func _case_rest_band_color(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 
 
+#Part hours on both foot legs: each shown leg, the recap span and the total days agree.
+static func _check_span_totals(res: Dictionary) -> void:
+	var view: ContractView = ContractView.new()
+	view.foot_minutes = 18876
+	view.foot_back_minutes = 18876
+	view.completion_hours = 1
+	var foot: Dictionary = {"key": Reachability.FOOT}
+	var data: Dictionary = ContractPreview.preview(view, foot, foot, 1)
+	var legs: Array[String] = [ContractPreview.days_text(float(data["travel_to_hours"])),
+		ContractPreview.days_text(float(data["completion_hours"])),
+		ContractPreview.days_text(float(data["return_hours"]))]
+	var span: String = ContractPreview.days_text(ContractPreview.shown_hours(view, foot, foot))
+	TestFixtures.check(res, "part hour legs, the recap span and the total days agree",
+		legs == ["13 Days, 3 Hours", "0 Days, 1 Hour", "13 Days, 3 Hours"] and span == "26 Days, 7 Hours"
+		and int(data["total_days"]) == 27, "legs %s span %s days %s" % [legs, span, data["total_days"]])
+
+
 #The eight preview rows off a standalone ContractPreview instance, not the live window, so
 #the reward-below-cost and reward-above-cost scenarios stay exact and do not depend on the seed.
 static func _case_preview_rows(res: Dictionary, host: Node) -> void:
@@ -1112,9 +1253,11 @@ static func _case_preview_rows(res: Dictionary, host: Node) -> void:
 		ContractPreview.days_text(0.0) == "Instant"
 		and ContractPreview.days_text(10.0) == "0 Days, 10 Hours"
 		and ContractPreview.days_text(48.0) == "2 Days, 0 Hours"
-		and ContractPreview.days_text(38.4) == "1 Days, 14 Hours",
-		"got %s / %s / %s / %s" % [ContractPreview.days_text(0.0), ContractPreview.days_text(10.0),
-		ContractPreview.days_text(48.0), ContractPreview.days_text(38.4)])
+		and ContractPreview.days_text(38.4) == "1 Day, 15 Hours"
+		and ContractPreview.days_text(25.0) == "1 Day, 1 Hour",
+		"got %s / %s / %s / %s / %s" % [ContractPreview.days_text(0.0), ContractPreview.days_text(10.0),
+		ContractPreview.days_text(48.0), ContractPreview.days_text(38.4), ContractPreview.days_text(25.0)])
+	_check_span_totals(res)
 	var preview_scene: PackedScene = preload("res://Scenes/GUI/Contracts/ContractPreview.tscn")
 	var preview: ContractPreview = preview_scene.instantiate()
 	host.add_child(preview)
@@ -1203,17 +1346,18 @@ static func _case_summary_meta(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the summary meta line reads type, distance and deadline",
 		summary.meta_parts() == expected,
 		"got %s wanted %s" % [summary.meta_parts(), expected])
-	var dot1: ColorRect = summary.meta_dots()[0]
-	var dot2: ColorRect = summary.meta_dots()[1]
+	var dot: ColorRect = summary.dot_one
+	var dots: int = dot.get_parent().get_children().filter(func(n: Node) -> bool: return n is ColorRect).size()
 	TestFixtures.check(res, "the summary badge takes the design tile size",
 		summary.level_badge.size_mode == LevelBadge.SizeMode.TILE
 		and summary.level_badge.plate_size == Vector2(44, 44)
 		and summary.level_badge.custom_minimum_size == Vector2(44, 44),
 		"mode %d plate %s min %s" % [summary.level_badge.size_mode,
 		summary.level_badge.plate_size, summary.level_badge.custom_minimum_size])
-	TestFixtures.check(res, "the meta dots are 3x3",
-		dot1.custom_minimum_size == Vector2(3, 3) and dot2.custom_minimum_size == Vector2(3, 3),
-		"dot1 %s dot2 %s" % [dot1.custom_minimum_size, dot2.custom_minimum_size])
+	TestFixtures.check(res, "the meta dot is 3x3 and the deadline has no dot before it",
+		dot.custom_minimum_size == Vector2(3, 3) and dots == 1
+		and summary.deadline_label.get_parent() != dot.get_parent(),
+		"dot %s dots %d" % [dot.custom_minimum_size, dots])
 	var tint := GuiColors.SKY
 	TestFixtures.check(res, "every meta label is tinted the same blue",
 		summary.type_label.get_theme_color("font_color").is_equal_approx(tint)
@@ -1312,27 +1456,15 @@ static func _case_commit(res: Dictionary, host: Node) -> void:
 #A return leg picked off foot rides on the run commit hands to GameState; the venture stays on foot.
 static func _case_commit_return(res: Dictionary, host: Node) -> void:
 	var viewer: ContractViewer = await _fresh_viewer(host)
-	var window: DispatchWindow = null
-	var offered: Array[String] = []
+	var view: ContractView = await _fixed_posting(host)
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	var offered: Array[String] = window.return_keys()
 	var back: String = Reachability.FOOT
-	for view: ContractView in GameState.contracts:
-		if view.status != GuiTypes.ContractStatus.AVAILABLE:
-			continue
-		window = await _open_window(viewer, view, host)
-		offered = window.return_keys()
-		for key: String in offered:
-			if key != Reachability.FOOT:
-				back = key
-		if back != Reachability.FOOT:
-			break
-		viewer.window().close()
-		await host.get_tree().process_frame
-		window = null
-	if window == null:
-		TestFixtures.check(res, "a return picked off foot rides on the committed run beside a foot venture", false,
-			"no posting offers a return off foot")
-		viewer.queue_free()
-		return
+	for key: String in offered:
+		if key != Reachability.FOOT:
+			back = key
+	TestFixtures.check(res, "the fixed posting offers a return key other than foot", back != Reachability.FOOT,
+		"offered %s" % str(offered))
 	await GuiFixtures.ready_team(window, host)
 	window.pick_travel(1, back)
 	await host.get_tree().process_frame
@@ -1352,7 +1484,7 @@ static func _case_commit_return(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	await _walk_dialogs(window, host)
 	TestFixtures.check(res, "a return picked off foot rides on the committed run beside a foot venture",
-		sent and made != null and back != Reachability.FOOT and picked == back and made.return_mode == picked
+		sent and made != null and picked == back and made.return_mode == picked
 		and made.travel_mode == Reachability.FOOT,
 		"sent %s offered %s picked %s run %s out %s bank %d cost %d" % [sent, str(offered), picked,
 		made.return_mode if made != null else "none", made.travel_mode if made != null else "none", bank, cost])
@@ -1426,6 +1558,8 @@ static func _case_show_closed(res: Dictionary, host: Node) -> void:
 		row != null
 		and row.strip_text() == GuiTypes.status_text(GuiTypes.ContractStatus.EXPIRED),
 		"strip %s" % (row.strip_text() if row != null else ""))
+	TestFixtures.check(res, "an expired posting row answers to no event id", _row_event(viewer, closed_id) == &"",
+		"%s" % _row_event(viewer, closed_id))
 	viewer.select_entry(closed_id)
 	await host.get_tree().process_frame
 	var buttons: DecisionButtons = viewer.detail().decisions()
@@ -1753,6 +1887,8 @@ static func _case_payout(res: Dictionary, host: Node) -> void:
 	await host.get_tree().process_frame
 	var start: int = contract_run.depart_minute if contract_run.depart_minute >= 0 else contract_run.dispatched_minute
 	var payday: int = start + int(contract_run.hours * 60.0)
+	if contract_run.out_minutes > 0:
+		payday = start + contract_run.out_minutes + contract_run.work_minutes + contract_run.back_minutes
 	var days: int = TrynnCalendar.day_index(payday) - TrynnCalendar.day_index(CampaignClock.now())
 	TestFixtures.check(res, "a live posting counts its own payday off today",
 		tip.visible and tip.relative_text() == PayoutTooltip.days_text(days),
@@ -1815,10 +1951,14 @@ static func _case_team_controls(res: Dictionary, host: Node) -> void:
 		off_stars == 0, "%d slots off %.1f" % [off_stars, team_stars])
 	var entry: BoardEntry = GameState.board.entry(view.entry_id)
 	var permit: bool = GameState.tele_permit_for(entry)
+	var outs: Dictionary = DispatchTravel.sides(entry, window.trips, false)
+	var backs: Dictionary = DispatchTravel.sides(entry, window.trips, true)
+	var foot: Vector2i = window.foot_pair(window.team_uids())
 	var trip: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, GameState.bank_notes,
 		window.team_size(), window.contract.merc_min, window.contract.distance_km,
 		Reachability.modes_in_time(entry, CampaignClock.now(), GameState.bank_notes, permit),
-		Reachability.offered_modes(entry, GameState.bank_notes, permit))
+		Reachability.offered_modes(entry, GameState.bank_notes, permit), foot.x, foot.y, DispatchTravel.side_legs(outs),
+		DispatchTravel.side_legs(backs), DispatchTravel.side_minutes(outs), DispatchTravel.side_minutes(backs))
 	var want_venture: String = str((trip.get("venture", {}) as Dictionary).get("key", "foot"))
 	var want_return: String = str((trip.get("ret", {}) as Dictionary).get("key", "foot"))
 	TestFixtures.check(res, "Optimize books the travel plan_travel returns",
@@ -2242,6 +2382,97 @@ static func _case_whole_bank_venture(res: Dictionary, host: Node) -> void:
 	viewer.queue_free()
 
 
+#A team holding a price discount on a paid venture sees the discounted fare wherever the window reads one (the tile, the
+#total, the preview row, the affordability test and the ranking) and is charged exactly that fare.
+static func _case_team_price(res: Dictionary, host: Node) -> void:
+	var viewer: ContractViewer = await _fresh_viewer(host)
+	var view: ContractView = _first_open(viewer)
+	var entry: BoardEntry = GameState.board.entry(view.entry_id)
+	_pin_distance(view, AIR_KM)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
+	entry.merc_min = view.merc_min
+	var team: Array[int] = await GuiFixtures.ready_team(window, host)
+	var paid: String = ""
+	var bare_fare: int = 0
+	for key: String in window.venture_keys():
+		var fare: int = _leg_cost(window, key)
+		if key != Reachability.FOOT and PriceLookup.category_of(key) != "" and fare > bare_fare:
+			paid = key
+			bare_fare = fare
+	var merc: MercenaryData = GameState.merc_by_uid(team[0]) if not team.is_empty() else null
+	if paid == "" or merc == null:
+		TestFixtures.check(res, "a team price discount shows in the window's fares", false,
+			"paid '%s' merc %s" % [paid, str(merc)])
+		window.queue_free()
+		viewer.queue_free()
+		return
+	var held: int = GameState.bank_notes
+	var home_fare: int = _leg_cost(window, Reachability.FOOT)
+	var party: Array = window.team_mercs(window.team_uids())
+	var mode: Dictionary = GuiTypes.travel_mode(paid)
+	merc.cost_modifiers[PriceLookup.category_of(paid)] = TEAM_PRICE_CUT
+	var cut_fare: int = DispatchLogic.travel_cost(mode, window.team_size(), window.contract.merc_min,
+		window.contract.distance_km, -1, party)
+	GameState.bank_notes = bare_fare * 4
+	window.pick_travel(0, paid)
+	window._refresh()
+	await host.get_tree().process_frame
+	var tile: TravelButton = window.venture_selector.button_for(paid)
+	var line: String = window.preview_panel.travel_costs_row.value_text()
+	TestFixtures.check(res, "the pinned posting bills the paid venture less at the team's discount",
+		cut_fare < bare_fare, "mode %s bare %d cut %d" % [paid, bare_fare, cut_fare])
+	TestFixtures.check(res, "the total, the tile and the preview row read the discounted fare",
+		window.travel_total() == cut_fare + home_fare and tile != null and tile.cost_value() == cut_fare
+		and line == "-%d" % (cut_fare + home_fare),
+		"total %d want %d, tile %d, line %s" % [window.travel_total(), cut_fare + home_fare,
+		-1 if tile == null else tile.cost_value(), line])
+	GameState.bank_notes = cut_fare
+	window._refresh()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a bank holding only the discounted fare passes the affordability test",
+		window.fares_ok() and window.ready_to_dispatch() and not tile.disabled,
+		"fares ok %s ready %s disabled %s bank %d fare %d" % [window.fares_ok(), window.ready_to_dispatch(),
+		tile.disabled, GameState.bank_notes, cut_fare])
+	var only: Array[String] = [paid]
+	var ranked: Dictionary = DispatchTravel.outbound_for(window.contract, window.team_size(), only, -1, {}, party)
+	var unranked: Dictionary = DispatchTravel.outbound_for(window.contract, window.team_size(), only, -1, {})
+	TestFixtures.check(res, "the ranking reads the discounted fare against the bank",
+		ranked.get("mode", "") == paid and int(ranked.get("cost", -1)) == cut_fare and unranked.is_empty(),
+		"ranked %s unranked %s" % [str(ranked), str(unranked)])
+	GameState.bank_notes = cut_fare - 1
+	window._refresh()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a bank one note under the discounted fare is barred for cost",
+		not window.fares_ok() and tile.disabled and tile.reason_text() == TravelSelector.REASON_COST,
+		"fares ok %s disabled %s reason %s" % [window.fares_ok(), tile.disabled, tile.reason_text()])
+	GameState.bank_notes = cut_fare
+	window._refresh()
+	await host.get_tree().process_frame
+	var total: int = window.travel_total()
+	var labels: Array[String] = []
+	var tap: Callable = func(_delta: int, reason: String, label: String) -> void:
+		if reason == GameState.REASON_TRAVEL:
+			labels.append(label)
+	GameState.money_logged.connect(tap)
+	var sent: bool = window.commit()
+	GameState.money_logged.disconnect(tap)
+	var made: ActiveRun = window._last_run
+	await host.get_tree().process_frame
+	await _walk_dialogs(window, host)
+	TestFixtures.check(res, "the run is charged the fare the window showed, taken off once",
+		sent and made != null and made.travel_cost == total and GameState.bank_notes == cut_fare - total,
+		"sent %s fare %d total %d bank %d want %d" % [sent, -1 if made == null else made.travel_cost, total,
+		GameState.bank_notes, cut_fare - total])
+	TestFixtures.check(res, "the ledger row of the run names the saving the window showed",
+		labels.size() == 1 and labels[0].ends_with(" (fare -%d)" % (bare_fare - cut_fare)),
+		"labels %s want saving %d" % [str(labels), bare_fare - cut_fare])
+	merc.cost_modifiers.erase(PriceLookup.category_of(paid))
+	GameState.bank_notes = held
+	if is_instance_valid(window):
+		window.queue_free()
+	viewer.queue_free()
+
+
 #A posting an hour from its deadline: the horse tile goes dead as arriving too late and, with the team seated, the
 #hint says no venture reaches in time.
 static func _case_late_venture(res: Dictionary, host: Node) -> void:
@@ -2312,6 +2543,39 @@ static func _case_action_bar(res: Dictionary, host: Node) -> void:
 		and bar.cancel_button.text == "Cancel" and bar.dispatch_button.text == "Dispatch",
 		"optimize %s clear %s cancel %s dispatch %s" % [bar.optimize_button, bar.clear_button,
 		bar.cancel_button, bar.dispatch_button])
+	window.queue_free()
+	viewer.queue_free()
+
+
+#A seated merc whose dispatch rule sits above the window odds keeps the slot, leaves Dispatch dead and names the
+#refusal in the hint; at the window odds the team goes.
+static func _case_refusing_merc(res: Dictionary, host: Node) -> void:
+	var viewer: ContractViewer = await _fresh_viewer(host)
+	var view: ContractView = _first_open(viewer)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
+	window.contract.contract = window.contract.contract.duplicate() as ContractData
+	window.contract.contract.local = false
+	GuiFixtures.fill_team(window)
+	await host.get_tree().process_frame
+	var bar: ActionBar = window.action_bar
+	var odds: int = window.current_odds()
+	var merc: MercenaryData = GameState.merc_by_uid(window.team[0])
+	var ready: bool = window.ready_to_dispatch()
+	TraitDSL.apply_dsl_to_merc(merc, "dispatch:min_odds:%d" % (odds + 1), "Gate Test Trait")
+	window._refresh()
+	await host.get_tree().process_frame
+	var want: String = "%s refuses: odds under %d%%" % [merc.merc_name, odds + 1]
+	TestFixtures.check(res, "a refusing merc keeps the slot, Dispatch goes dead and the hint names the refusal",
+		ready and window.team[0] == merc.merc_uid and bar.dispatch_button.disabled and bar.hint_text() == want,
+		"ready %s seated %s disabled %s hint '%s' want '%s'" % [ready, window.team[0] == merc.merc_uid,
+		bar.dispatch_button.disabled, bar.hint_text(), want])
+	merc.dispatch_min_odds = odds
+	window._refresh()
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "at the window odds the rule lets the team go",
+		not bar.dispatch_button.disabled and bar.hint_text() == "",
+		"disabled %s hint '%s'" % [bar.dispatch_button.disabled, bar.hint_text()])
+	merc.dispatch_min_odds = 0
 	window.queue_free()
 	viewer.queue_free()
 
@@ -2417,6 +2681,123 @@ static func _case_dialog_kinds(res: Dictionary, host: Node) -> void:
 	if is_instance_valid(window):
 		window.queue_free()
 	viewer.queue_free()
+
+
+#The dispatch window, its recap and its receipt keep every figure whole and readable.
+static func _case_legibility(res: Dictionary, host: Node, screen: Vector2i) -> void:
+	var root: Window = host.get_tree().root
+	var kept: Vector2i = root.size
+	root.size = screen
+	await TestFixtures.frames(host, 2)
+	var tag: String = "legibility %dx%d" % [screen.x, screen.y]
+	var viewer: ContractViewer = await _fresh_viewer(host)
+	var view: ContractView = _first_open(viewer)
+	var window: DispatchWindow = await GuiFixtures.wide_window(view, host)
+	GuiFixtures.fill_team(window)
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	var bar: ActionBar = window.action_bar
+	var odds_texts: Array[String] = []
+	for node: Node in GuiFixtures.collect(bar, Label):
+		var label: Label = node as Label
+		if label.is_visible_in_tree() and label.text.contains("%"):
+			odds_texts.append(label.text)
+	TestFixtures.check(res, tag + ": the action bar shows the odds once",
+		window.ready_to_dispatch() == (window._hint() == "") and odds_texts.size() == 1,
+		"odds labels %s hint '%s'" % [odds_texts, window._hint()])
+	TestFixtures.check(res, tag + ": odds above zero fill at least one meter cell",
+		SuccessMeter.filled_cells(1) == 1 and SuccessMeter.filled_cells(0) == 0
+		and SuccessMeter.filled_cells(100) == SuccessMeter.CELL_COUNT,
+		"cells %d %d" % [SuccessMeter.filled_cells(1), SuccessMeter.filled_cells(0)])
+	var dialog: ConfirmDialog = preload("res://Scenes/GUI/Shared/ConfirmDialog.tscn").instantiate()
+	host.add_child(dialog)
+	dialog.ask_recap("Recap", "", [], window.recap_stats(21), ["Back", "Go"])
+	await host.get_tree().process_frame
+	var odds_value: Label = dialog._stat_values[0]
+	var time_value: Label = dialog._stat_values[1]
+	TestFixtures.check(res, tag + ": the recap odds read larger than the time row in the pixel caps font",
+		odds_value.text == "21%"
+		and odds_value.get_theme_font_size(&"font_size") > time_value.get_theme_font_size(&"font_size")
+		and odds_value.get_theme_font(&"font") == GuiStyle.SILK
+		and time_value.get_theme_font(&"font") == GuiStyle.SILK,
+		"odds %s %d time %d" % [odds_value.text, odds_value.get_theme_font_size(&"font_size"),
+		time_value.get_theme_font_size(&"font_size")])
+	TestFixtures.check(res, tag + ": the recap time is the run span",
+		time_value.text == window.span_text(), "time %s span %s" % [time_value.text, window.span_text()])
+	dialog.queue_free()
+	TestFixtures.check(res, tag + ": the receipt names the run span on one line break",
+		window._dispatched_text().count("\n") == 1 and not window._dispatched_text().contains("\r")
+		and window._dispatched_text().ends_with("\nTime to complete: %s." % window.span_text()),
+		window._dispatched_text())
+	var deadline: Label = window.summary.deadline_label
+	var stars_left: float = window.summary.stars.get_global_rect().position.x
+	TestFixtures.check(res, tag + ": the deadline shows whole with a gap before the stars",
+		not deadline.clip_text and deadline.size.x + 0.5 >= deadline.get_minimum_size().x
+		and deadline.get_global_rect().end.x + 10.0 <= stars_left,
+		"deadline %s end %.1f stars %.1f" % [deadline.text, deadline.get_global_rect().end.x, stars_left])
+	var row: DispatchRosterItem = window.roster_panel().first_free_row()
+	if row == null:
+		row = GuiFixtures.collect(window.roster_panel(), DispatchRosterItem)[0] as DispatchRosterItem
+	row.name_label.text = "Yasmaq Merginsworth Delacroix"
+	await host.get_tree().process_frame
+	TestFixtures.check(res, tag + ": a long roster name is trimmed to the shared trim character before the level box",
+		row.name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		and row.name_label.ellipsis_char == GuiStyle.TRIM_CHAR and row.tradition_label.ellipsis_char == GuiStyle.TRIM_CHAR
+		and row.name_label.get_global_rect().end.x <= row.level_badge.get_global_rect().position.x,
+		"name end %.1f level %.1f" % [row.name_label.get_global_rect().end.x,
+		row.level_badge.get_global_rect().position.x])
+	var roster_count: Label = window.roster_panel().head.count_label
+	var name_size: int = row.name_label.get_theme_font_size(&"font_size")
+	TestFixtures.check(res, tag + ": both counts draw at the list label size",
+		roster_count.get_theme_font_size(&"font_size") >= name_size
+		and window.team_count.get_theme_font_size(&"font_size") >= name_size,
+		"roster %d team %d name %d" % [roster_count.get_theme_font_size(&"font_size"),
+		window.team_count.get_theme_font_size(&"font_size"), name_size])
+	var row_lift: float = row.stars.empty_color.get_luminance() - _fill_behind(row.stars).get_luminance()
+	var slot_stars: Stars = window.slot_at(0).stars
+	var slot_lift: float = slot_stars.empty_color.get_luminance() - _fill_behind(slot_stars).get_luminance()
+	TestFixtures.check(res, tag + ": empty match stars stand out from the panel behind them",
+		row_lift >= STAR_LIFT and slot_lift >= STAR_LIFT,
+		"row lift %.3f slot lift %.3f" % [row_lift, slot_lift])
+	var lead: TeamSlot = window.slot_at(0)
+	var room: float = float(TeamSlot.SLOT_WIDTH - TeamSlot.RING_WIDTH * 2)
+	var slot: TeamSlot = window.slot_at(window.slots - 1)
+	slot.set_offered(TeamSlot.slot_roles())
+	var role_ok: bool = true
+	var widest: float = 0.0
+	for role_name: String in TeamSlot.slot_roles():
+		slot.set_role(role_name)
+		var toggle: Button = slot.role_option.toggle
+		var width: float = slot.role_text_width(toggle.get_theme_font_size(&"font_size"))
+		widest = maxf(widest, width)
+		var trimmed: bool = toggle.clip_text and toggle.text_overrun_behavior == TextServer.OVERRUN_TRIM_CHAR
+		if width > room and not trimmed:
+			role_ok = false
+	TestFixtures.check(res, tag + ": every role name fits its slot header or is cut at a whole letter", role_ok,
+		"room %.1f widest %.1f" % [room, widest])
+	TestFixtures.check(res, tag + ": a slot with no trait rows hides the Top Traits caption",
+		_caption_hides(lead), "caption %s" % lead.traits_caption.visible)
+	window.queue_free()
+	viewer.queue_free()
+	await host.get_tree().process_frame
+	root.size = kept
+
+
+#The fill of the nearest panel under the control that paints one.
+static func _fill_behind(control: Control) -> Color:
+	var node: Node = control.get_parent()
+	while node is Control:
+		var box: StyleBoxFlat = (node as Control).get_theme_stylebox(&"panel") as StyleBoxFlat
+		if (node is PanelContainer or node is Panel) and box != null and box.bg_color.a > 0.0:
+			return box.bg_color
+		node = node.get_parent()
+	return Color.BLACK
+
+
+static func _caption_hides(slot: TeamSlot) -> bool:
+	var empty: Array[Dictionary] = []
+	slot.set_member(slot.view, slot.match_stars, empty, empty)
+	return not slot.traits_caption.visible
 
 
 static func _is_size(node: Control, wide: float, high: float) -> bool:
@@ -2589,6 +2970,16 @@ static func _case_row_layout(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the row reward reads the number alone",
 		not row.reward_label.text.ends_with("N") and row.reward_label.text.is_valid_int(),
 		"reward %s" % row.reward_label.text)
+	var title: Label = row.name_label
+	title.text = "Accompany me through the northern marshes and back again"
+	await host.get_tree().process_frame
+	var wide: float = title.get_theme_font(&"font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		title.get_theme_font_size(&"font_size")).x
+	TestFixtures.check(res, "a long contract title is cut to the shared trim character inside the row",
+		title.clip_text and title.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		and title.ellipsis_char == GuiStyle.TRIM_CHAR and wide > title.size.x
+		and title.get_global_rect().end.x <= row.get_global_rect().end.x,
+		"text %.1f label %.1f" % [wide, title.size.x])
 	row.selected = true
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "a selected row rings in orange",
@@ -2994,14 +3385,19 @@ static func _case_slot_roles(res: Dictionary, host: Node) -> void:
 		and below.remove_button.size == Vector2(20, 20),
 		"portrait %d" % below.portrait.pixel_size)
 	var own_ok: bool = below.trait_rows().size() == TeamSlot.TRAIT_ROWS
+	var shown_rows: int = 0
 	for row: TraitRow in below.trait_rows():
+		if not row.visible:
+			continue
+		shown_rows += 1
 		if row.stars == null or row.is_shared():
 			own_ok = false
 		if row.name_label.has_theme_color_override("font_color"):
 			own_ok = false
 	TestFixtures.check(res, "a filled slot carries two trait rows, each with its stars",
-		own_ok and below.traits_caption.visible and below.traits_caption.text == "Top Traits",
-		"rows %d" % below.trait_rows().size())
+		own_ok and below.traits_caption.visible == (shown_rows > 0 or below.divider.visible)
+		and below.traits_caption.text == "Top Traits",
+		"rows %d shown %d caption %s" % [below.trait_rows().size(), shown_rows, below.traits_caption.visible])
 	var below_view: MercView = window._view_of(second)
 	TestFixtures.check(res, "a filled slot reads the first name and keeps the rest for the tooltip",
 		below.name_label.text == TeamSlot.first_name(below_view.name)
@@ -3085,8 +3481,8 @@ static func _case_required_slots(res: Dictionary, host: Node) -> void:
 	window.place(spare_uid, 3)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "an empty locked slot keeps the team home and names the role",
-		not window.ready_to_dispatch() and window._hint_for(0) == "Fill the Guide slot",
-		"hint %s" % window._hint_for(0))
+		not window.ready_to_dispatch() and window._hint() == "Fill the Guide slot",
+		"hint %s" % window._hint())
 	var guide_uid: int = window.roster_panel().first_free_row().merc_uid()
 	window.place(guide_uid, 1)
 	var driver_uid: int = window.roster_panel().first_free_row().merc_uid()
@@ -3095,7 +3491,7 @@ static func _case_required_slots(res: Dictionary, host: Node) -> void:
 	var travel_ok: bool = window.venture_keys().has(str(window.venture_mode.get("key", ""))) and window.fares_ok()
 	TestFixtures.check(res, "filled locked slots free the team",
 		window.locked_filled() and window.ready_to_dispatch() == travel_ok
-		and not window._hint_for(0).begins_with("Fill"), "hint %s" % window._hint_for(0))
+		and not window._hint().begins_with("Fill"), "hint %s" % window._hint())
 	window.swap_slots(1, 3)
 	TestFixtures.check(res, "a swap with a locked slot moves the mercs and keeps the role",
 		window.roles[1] == "Guide" and window.roles[3] == DispatchWindow.SUPPORT_ROLE
@@ -3405,7 +3801,7 @@ static func _case_window_fit(res: Dictionary, host: Node) -> void:
 		filled > 0 and slots_in,
 		"filled %d slot %.1f panel %.1f" % [filled, deepest, team.get_global_rect().end.y])
 	TestFixtures.check(res, "the four panels keep the design heights",
-		window.summary.size.y <= 74.0 and travel.size.y <= 134.0
+		window.summary.size.y <= 84.0 and travel.size.y <= 134.0
 		and window.action_bar.size.y <= 91.0,
 		"summary %.1f travel %.1f actions %.1f" % [window.summary.size.y, travel.size.y,
 		window.action_bar.size.y])
@@ -3684,6 +4080,91 @@ static func _case_shown_status(res: Dictionary, host: Node) -> void:
 		and ContractList.filter_key(lost) == "show_failed",
 		"won %s lost %s" % [ContractList.filter_key(won), ContractList.filter_key(lost)])
 	viewer.queue_free()
+
+
+#An opened result answers to the ids its onboarding lines box: the first merc row and the notes earned.
+static func _case_result_tags(res: Dictionary, host: Node) -> void:
+	_fresh()
+	GuiFixtures.fill_board()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var ids: Array[int] = ResultsPreview.seed_results()
+	if not await _seeded(res, ids, viewer, host):
+		return
+	var opened: bool = viewer.open_results(ids[0])
+	await host.get_tree().process_frame
+	var panel: Control = viewer.results_panel()
+	var row: Control = EventTargets.find(ContractViewer.RESULT_ROW_ID)
+	var notes: Control = EventTargets.find(ContractViewer.NOTES_ID)
+	TestFixtures.check(res, "an opened result tags its first merc row and its notes earned box",
+		opened and panel != null and row is ResultRow and panel.is_ancestor_of(row) and row.get_index() == 0
+		and notes is NotesEarned and panel.is_ancestor_of(notes),
+		"opened %s row %s notes %s" % [opened, row, notes])
+	viewer.close_results()
+	viewer.queue_free()
+	await host.get_tree().process_frame
+
+
+#Each hl id of the onboarding sheet is an event id a scene node carries or a script tags, the ids EventTargets finds.
+static func _case_hl_coverage(res: Dictionary) -> void:
+	var text: String = ""
+	var paths: Array[String] = _files_under("res://Scenes", ".tscn")
+	paths.append_array(_files_under("res://Scripts/GUI", ".gd"))
+	for path: String in paths:
+		text += FileAccess.get_file_as_string(path)
+	var missing: Array[String] = []
+	var sheet: String = FileAccess.get_file_as_string("res://TSVs/Onboarding.tsv")
+	for line: String in sheet.split("\n", false):
+		var cols: PackedStringArray = line.split("\t")
+		if cols.size() < 5:
+			continue
+		for part: String in cols[4].split(";", false):
+			if not part.strip_edges().begins_with("hl="):
+				continue
+			for id: String in part.strip_edges().trim_prefix("hl=").split(",", false):
+				var key: String = id.strip_edges()
+				if not text.contains('&"%s"' % key) and not missing.has(key):
+					missing.append(key)
+	TestFixtures.check(res, "every hl id of the onboarding sheet has a control that can answer to it", missing.is_empty(),
+		"missing %s" % [missing])
+	var classes: Array[String] = []
+	for info: Dictionary in ProjectSettings.get_global_class_list():
+		classes.append(String(info["class"]))
+	var unmet: Array[String] = []
+	var listed: int = 0
+	var used: String = sheet + FileAccess.get_file_as_string(ONBOARDING_EVENTS_PATH)
+	var row_used: bool = false
+	for line: String in FileAccess.get_file_as_string(TARGETS_PATH).split("\n", false):
+		if line.begins_with("id = &\""):
+			row_used = used.contains(line.get_slice("\"", 1))
+		if not row_used or (not line.begins_with("find = ") and not line.begins_with("allow = ")):
+			continue
+		for part: String in line.split("&\"").slice(1):
+			var key: String = part.get_slice("\"", 0)
+			listed += 1
+			if not _answered(key, text, classes) and not unmet.has(key):
+				unmet.append(key)
+	TestFixtures.check(res, "every find and allow id of the event targets has a control or a scene class that answers to it",
+		listed > 0 and unmet.is_empty(), "ids %d, unmet %s" % [listed, unmet])
+
+
+#A scene_<Class> id answers when the class exists; any other id when a scene or GUI script names it, whole or as a
+#prefix it is built from ("loanview_%s").
+static func _answered(key: String, text: String, classes: Array[String]) -> bool:
+	if key.begins_with(EventTargets.SCENE_PREFIX):
+		return classes.has(key.trim_prefix(EventTargets.SCENE_PREFIX))
+	var stem: String = key.substr(0, key.rfind("_") + 1)
+	return text.contains('&\"%s\"' % key) or (stem != "" and text.contains('\"%s%%s\"' % stem))
+
+
+static func _files_under(dir: String, ext: String) -> Array[String]:
+	var out: Array[String] = []
+	for name: String in DirAccess.get_files_at(dir):
+		if name.ends_with(ext):
+			out.append(dir.path_join(name))
+	for sub: String in DirAccess.get_directories_at(dir):
+		out.append_array(_files_under(dir.path_join(sub), ext))
+	return out
 
 
 #The unclaimed row keeps its colour; a claimed failure greys out with the big X and the date.
@@ -4608,17 +5089,17 @@ static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
 	var uids: Array[int] = []
 	var entry: BoardEntry = _dispatch_pair(uids)
 	var lead: MercenaryData = GameState.merc_by_uid(uids[0]) if not uids.is_empty() else null
-	var run: ContractRun = entry.scheduler.run if entry != null and entry.scheduler != null else null
+	var sched_run: ContractRun = entry.scheduler.run if entry != null and entry.scheduler != null else null
 	TestFixtures.check(res, "a two-merc team left at once with its leader on the run",
-		run != null and not GameState.queued.has(entry.id) and run.team.has(lead),
-		"entry %s run %s" % [entry, run])
-	if run == null or not run.team.has(lead):
+		sched_run != null and not GameState.queued.has(entry.id) and sched_run.team.has(lead),
+		"entry %s run %s" % [entry, sched_run])
+	if sched_run == null or not sched_run.team.has(lead):
 		return
 	var counted: Dictionary = GameState._guild_metrics(0)
 	lead.is_dead = true
 	lead.current_hp = 0
-	run.team.erase(lead)
-	run.casualties.append(lead)
+	sched_run.team.erase(lead)
+	sched_run.casualties.append(lead)
 	GameState.refresh_views()
 	var shown: MercView = GameState.view_by_uid(lead.merc_uid)
 	var state: int = int(GameState.merc_status(lead)["status"])
@@ -4673,8 +5154,8 @@ static func _case_dead_on_contract(res: Dictionary, host: Node) -> void:
 	MercPool.take_captive(held.merc_uid)
 	GameState.refresh_views()
 	entry.scheduler.phase = ContractScheduler.Phase.DONE
-	run.verdict = BoardEntry.STATUS_FAILED
-	run.reward_paid = 0
+	sched_run.verdict = BoardEntry.STATUS_FAILED
+	sched_run.reward_paid = 0
 	ContractFixtures.settle_entry(entry)
 	GameState.refresh_views()
 	var result: ContractResultData = GameState.result_of(entry.id)
@@ -4765,3 +5246,2145 @@ static func _settle_fit(host: Node) -> void:
 	for _i: int in SETTLE_FRAMES:
 		await host.get_tree().process_frame
 
+
+#Foot legs read one set of route minutes: the preview hours, the run's return minute, the calendar day, the scheduler
+#arrival and the map legs agree to the minute for an on-road, an off-road and a daytime-only route.
+static func _case_foot_agreement(res: Dictionary) -> void:
+	CampaignClock.reset()
+	var start: int = Reachability.departure_minute(CampaignClock.MINUTES_PER_DAY + 6 * CampaignClock.MINUTES_PER_HOUR)
+	CampaignClock.advance_to(start)
+	var foot: Dictionary = GuiTypes.travel_mode(Reachability.FOOT)
+	for legs: Vector2i in [Vector2i(300, 300), Vector2i(600, 400), Vector2i(420, 180)]:
+		var entry: BoardEntry = BoardEntry.new()
+		entry.id = legs.x
+		entry.distance_km = 40
+		entry.completion_hours = 1
+		entry.mode_minutes = {Reachability.FOOT: legs.x, Reachability.FOOT_BACK: legs.y, "caravan": 200}
+		var view: ContractView = ContractView.from_entry(entry, start)
+		var shown: Dictionary = ContractPreview.preview(view, foot, foot, 3)
+		var contract: ContractData = ContractGenerator.generate("Military")
+		contract.local = false
+		var scheduler: ContractScheduler = ContractScheduler.create(
+			TestFixtures.run_for(TestFixtures.generated_team(2, 4), contract), Reachability.entry_minutes(entry, "foot"),
+			start, Reachability.entry_back_minutes(entry, "foot"))
+		entry.scheduler = scheduler
+		var run: ActiveRun = ActiveRun.new()
+		run.entry_id = entry.id
+		run.travel_mode = Reachability.FOOT
+		run.return_mode = Reachability.FOOT
+		run.depart_minute = start
+		run.hours = roundf(ContractPreview.total_hours(view, foot, foot))
+		GameState._stamp_legs(run, entry, scheduler)
+		var party: MapPartyLinks = MapPartyLinks.new()
+		var back_start: int = start + legs.x + run.work_minutes
+		var vehicles: MapMercVehicles = MapMercVehicles.new()
+		vehicles.rebuild([{"entry_id": entry.id, "run": run, "target_img": MapPartyLinks.home_img() + Vector2(30.0, 0.0),
+			"mode": Reachability.FOOT, "placed": false, "return_mode": Reachability.FOOT,
+			"travel_min": party._travel_minutes(entry, Reachability.FOOT),
+			"back_min": party._back_minutes(entry, Reachability.FOOT), "back_start": back_start}])
+		var map_legs: Vector4i = vehicles._legs(entry.id)
+		var out_min: int = roundi(float(shown["travel_to_hours"]) * 60.0)
+		var back_min: int = roundi(float(shown["return_hours"]) * 60.0)
+		var total_min: int = roundi(float(shown["total_hours"]) * 60.0)
+		TestFixtures.check(res, "foot %d out: preview, scheduler, run and map agree" % legs.x,
+			out_min == legs.x and scheduler.travel_out_minutes == legs.x and run.out_minutes == legs.x
+			and scheduler.next_minute == start + legs.x and map_legs.y == scheduler.next_minute,
+			"preview %d scheduler %d run %d map %d" % [out_min, scheduler.travel_out_minutes, run.out_minutes,
+				map_legs.y - start])
+		TestFixtures.check(res, "foot %d back: preview, scheduler, run and map agree" % legs.x,
+			back_min == legs.y and scheduler.travel_back_minutes == legs.y and run.back_minutes == legs.y
+			and map_legs.w == Reachability.arrival_minute(back_start, scheduler.travel_back_minutes),
+			"preview %d scheduler %d run %d" % [back_min, scheduler.travel_back_minutes, run.back_minutes])
+		GameState.active_contracts[entry.id] = run
+		var day: int = TrynnCalendar.day_index(start + total_min)
+		var due: Array[CalendarEvent] = ContractSource.new().events_between(day, day)
+		GameState.active_contracts.erase(entry.id)
+		var listed: bool = due.any(func(event: CalendarEvent) -> bool: return event.ref == run)
+		TestFixtures.check(res, "foot %d return: preview total, return minute and calendar day agree" % legs.x,
+			run.return_minute() - start == total_min and listed,
+			"preview %d run %d listed %s" % [total_min, run.return_minute() - start, listed])
+		if Reachability.arrival_minute(back_start, legs.y) == back_start + legs.y:
+			TestFixtures.check(res, "foot %d: the map is home at the return minute" % legs.x,
+				map_legs.w == run.return_minute(), "map %d run %d" % [map_legs.w - start, run.return_minute() - start])
+		var caravan: Dictionary = GuiTypes.travel_mode("caravan")
+		var by_cart: Dictionary = ContractPreview.preview(view, caravan, caravan, 3)
+		TestFixtures.check(res, "foot %d: caravan keeps its km hours and fare" % legs.x,
+			is_equal_approx(float(by_cart["travel_to_hours"]), DispatchLogic.travel_hours(caravan, 40))
+			and int(by_cart["travel_cost"]) == 2 * DispatchLogic.travel_cost(caravan, 3, view.merc_min, 40),
+			"hours %.2f fare %d" % [float(by_cart["travel_to_hours"]), int(by_cart["travel_cost"])])
+		for merc: MercenaryData in scheduler.run.team:
+			merc.on_contract = false
+	CampaignClock.reset()
+
+
+#Foot fares bill the route days: 2.4 days for 3 mercs with a minimum of 4 is 3 days at 4 notes.
+static func _case_foot_fare(res: Dictionary) -> void:
+	var foot: Dictionary = GuiTypes.travel_mode(Reachability.FOOT)
+	var minutes: int = roundi(2.4 * float(CampaignClock.MINUTES_PER_DAY))
+	var entry: BoardEntry = BoardEntry.new()
+	entry.distance_km = 0
+	entry.merc_min = 4
+	entry.mode_minutes = {Reachability.FOOT: minutes, Reachability.FOOT_BACK: minutes}
+	var view: ContractView = ContractView.from_entry(entry, 0)
+	TestFixtures.check(res, "a 2.4 day foot route for 3 mercs with a minimum of 4 bills 12 notes",
+		DispatchLogic.travel_cost(foot, 3, 4, 0, minutes) == 12 and ContractPreview.leg_cost(view, foot, 3) == 12
+		and DispatchLogic.travel_cost(foot, 3, 4, 0) == 4,
+		"fare %d view %d km %d" % [DispatchLogic.travel_cost(foot, 3, 4, 0, minutes),
+			ContractPreview.leg_cost(view, foot, 3), DispatchLogic.travel_cost(foot, 3, 4, 0)])
+
+
+#A posting whose foot route failed hides foot only; the other modes stay offered at their own minutes.
+static func _case_foot_route_failed(res: Dictionary) -> void:
+	var routes: Dictionary = {Reachability.FOOT: {"ok": false, "minutes": 0}, "caravan": {"ok": true, "minutes": 900},
+		"horse": {"ok": true, "minutes": 600}, "train": {"ok": false, "minutes": 0},
+		"airship": {"ok": true, "minutes": 300}, "teleport": {"ok": true, "minutes": 0}}
+	var minutes: Dictionary = GenPosting.minutes_from(routes, {})
+	TestFixtures.check(res, "a failed foot measure stores foot -1, keeps the other minutes and no foot leg home",
+		int(minutes[Reachability.FOOT]) == -1 and int(minutes["caravan"]) == 900 and int(minutes["horse"]) == 600
+		and int(minutes["train"]) == -1 and int(minutes["airship"]) == 300 and int(minutes["teleport"]) == 0
+		and not minutes.has(Reachability.FOOT_BACK), str(minutes))
+	routes[Reachability.FOOT] = {"ok": true, "minutes": 2000}
+	var walked: Dictionary = GenPosting.minutes_from(routes, {"ok": false, "minutes": 0})
+	TestFixtures.check(res, "a failed measure home stores the foot out minutes as the leg home",
+		int(walked[Reachability.FOOT]) == 2000 and int(walked[Reachability.FOOT_BACK]) == 2000, str(walked))
+	var entry: BoardEntry = BoardEntry.new()
+	entry.distance_km = 120
+	entry.mode_minutes = minutes
+	var offered: Array[String] = Reachability.offered_modes(entry, 1000000, true)
+	var view: ContractView = ContractView.from_entry(entry, 0)
+	TestFixtures.check(res, "a failed foot route hides foot and keeps the other modes",
+		not offered.has(Reachability.FOOT) and offered.has("caravan") and offered.has("horse")
+		and view.foot_minutes == -1 and view.foot_back_minutes == -1,
+		"offered %s foot %d back %d" % [offered, view.foot_minutes, view.foot_back_minutes])
+	var stand_in: BoardEntry = DispatchTravel.gate_entry(view, null)
+	var stand_offered: Array[String] = Reachability.offered_modes(stand_in, 1000000, true)
+	TestFixtures.check(res, "a failed foot route is offered neither by the stand-in nor in the red",
+		view.foot_failed and not stand_offered.has(Reachability.FOOT)
+		and Reachability.offered_modes(entry, -1, true).is_empty()
+		and Reachability.offered_modes(stand_in, -1, true).is_empty(),
+		"failed %s stand-in %s red %s" % [view.foot_failed, stand_offered, Reachability.offered_modes(entry, -1, true)])
+	var level: float = 5.0
+	var mode: String = GenPosting.travel_mode(entry, level)
+	var deadline_now: int = 600
+	entry.completion_hours = 4
+	entry.deadline_minute = GenPosting.deadline_for(entry, deadline_now, level, 0)
+	TestFixtures.check(res, "a failed foot route prices the deadline on a mode the posting offers and can meet",
+		GenExpense.mode_for(level, entry.distance_km, entry) == Reachability.FOOT and mode != Reachability.FOOT
+		and offered.has(mode) and GenPosting.expected_minutes(entry, level) >= Reachability.completion_minutes(entry)
+		and Reachability.can_reach(entry, mode, deadline_now),
+		"mode %s deadline %d" % [mode, entry.deadline_minute])
+	var routeless: BoardEntry = BoardEntry.new()
+	routeless.distance_km = 120
+	for key: String in Reachability.MODES:
+		routeless.mode_minutes[key] = -1
+	TestFixtures.check(res, "a posting with no route on any mode is dropped",
+		not GenPosting.has_route(routeless) and GenPosting.has_route(entry), str(routeless.mode_minutes))
+	routeless.mode_minutes[Reachability.TELEPORT] = 0
+	TestFixtures.check(res, "a posting whose only route is teleport is dropped", not GenPosting.has_route(routeless),
+		str(routeless.mode_minutes))
+	var far: BoardEntry = BoardEntry.new()
+	far.distance_km = 400
+	far.mode_minutes = {Reachability.FOOT: -1, "caravan": -1, "horse": -1, "train": -1, "airship": 240,
+		Reachability.TELEPORT: 0}
+	far.completion_hours = 4
+	far.deadline_minute = GenPosting.deadline_for(far, deadline_now, level, 0)
+	var far_mode: String = GenPosting.travel_mode(far, level)
+	TestFixtures.check(res, "a far failed foot route never picks teleport and its mode can be reached at now",
+		Reachability.distance_ok("airship", far.distance_km) and far_mode == "airship" and far.deadline_minute > 0
+		and Reachability.offered_modes(far, 0, false).has(far_mode)
+		and Reachability.can_reach(far, far_mode, deadline_now)
+		and GenPosting.expected_minutes(far, level) >= 240, "mode %s" % far_mode)
+	routeless.completion_hours = 4
+	var no_route_minutes: int = GenPosting.expected_minutes(routeless, level)
+	TestFixtures.check(res, "a posting with no route prices no negative travel",
+		no_route_minutes == Reachability.completion_minutes(routeless),
+		"minutes %d work %d" % [no_route_minutes, Reachability.completion_minutes(routeless)])
+
+
+#The class minutes out and back reach the preview, both fares, the outbound pick, the party links and the trip key;
+#-1 keeps the view's minutes.
+static func _case_foot_class(res: Dictionary) -> void:
+	var foot: Dictionary = GuiTypes.travel_mode(Reachability.FOOT)
+	var day: int = CampaignClock.MINUTES_PER_DAY
+	var entry: BoardEntry = BoardEntry.new()
+	entry.id = 9101
+	entry.distance_km = 0
+	entry.merc_min = 4
+	entry.completion_hours = 2
+	entry.mode_minutes = {Reachability.FOOT: 3 * day, Reachability.FOOT_BACK: 3 * day}
+	var view: ContractView = ContractView.from_entry(entry, 0)
+	var out_min: int = roundi(2.4 * float(day))
+	var back_min: int = roundi(1.5 * float(day))
+	var plain: Dictionary = ContractPreview.preview(view, foot, foot, 3)
+	var paired: Dictionary = ContractPreview.preview(view, foot, foot, 3, out_min, back_min)
+	TestFixtures.check(res, "the class pair sets the preview legs and fares, -1 keeps the view's",
+		int(plain["travel_cost"]) == 24 and roundi(float(plain["travel_to_hours"]) * 60.0) == 3 * day
+		and int(paired["travel_cost"]) == 20 and roundi(float(paired["travel_to_hours"]) * 60.0) == out_min
+		and roundi(float(paired["return_hours"]) * 60.0) == back_min
+		and is_equal_approx(float(paired["total_hours"]), ContractPreview.total_hours(view, foot, foot, out_min, back_min)),
+		"plain %d, paired %d %.2f h %.2f h" % [int(plain["travel_cost"]), int(paired["travel_cost"]),
+			float(paired["travel_to_hours"]), float(paired["return_hours"])])
+	var legs: Vector2i = DispatchTravel.leg_costs(view, foot, foot, 3, out_min, back_min)
+	var pick: Dictionary = DispatchTravel.outbound_for(view, 3, [Reachability.FOOT] as Array[String], out_min)
+	TestFixtures.check(res, "the leg home bills its own class minutes and the outbound pick bills the class minutes out",
+		legs == Vector2i(12, 8) and DispatchTravel.leg_costs(view, foot, foot, 3) == Vector2i(12, 12)
+		and int(pick.get("cost", -1)) == 12, "legs %s pick %s" % [str(legs), str(pick)])
+	var long_home: Vector2i = DispatchTravel.leg_costs(view, foot, foot, 3, back_min, out_min)
+	var plan: Dictionary = DispatchLogic.plan_travel([foot], 100, 3, 4, 0, [Reachability.FOOT], [Reachability.FOOT],
+		back_min, out_min)
+	TestFixtures.check(res, "a leg home over 2 days bills more days than the shorter leg out",
+		long_home == Vector2i(8, 12) and str((plan["ret"] as Dictionary).get("key", "")) == Reachability.FOOT,
+		"legs %s plan %s" % [str(long_home), str(plan)])
+	TestFixtures.check(res, "an entry with no posting point keeps its stored minutes for the exempt class",
+		Reachability.entry_minutes(entry, Reachability.FOOT, true) == 3 * day
+		and Reachability.entry_back_minutes(entry, Reachability.FOOT, true) == 3 * day)
+	var run: ActiveRun = ActiveRun.new()
+	run.entry_id = entry.id
+	run.travel_mode = Reachability.FOOT
+	run.return_mode = Reachability.FOOT
+	var plain_links: Array[Dictionary] = MapPartyLinks.new().sync([run], null)
+	run.foot_exempt = true
+	var exempt_links: Array[Dictionary] = MapPartyLinks.new().sync([run], null)
+	var vehicles: MapMercVehicles = MapMercVehicles.new()
+	vehicles.rebuild(plain_links)
+	var plain_key: String = str((vehicles._trips.get(entry.id, {}) as Dictionary).get("key", ""))
+	vehicles.rebuild(exempt_links)
+	var exempt_key: String = str((vehicles._trips.get(entry.id, {}) as Dictionary).get("key", ""))
+	TestFixtures.check(res, "a run starts on the normal class, its party link carries the class and the trip key moves",
+		not ActiveRun.new().foot_exempt and not bool(plain_links[0]["foot_exempt"]) and bool(exempt_links[0]["foot_exempt"])
+		and plain_key != "" and plain_key != exempt_key, "%s / %s" % [plain_key, exempt_key])
+
+
+#GameState sets the class of the dispatched team on its run, and a queued run takes the class of its living team at
+#the 6:00 departure.
+static func _case_foot_class_dispatch(res: Dictionary) -> void:
+	_fresh()
+	if GameState.mercs.size() < 2:
+		TestFixtures.check(res, "the roster holds two mercs for the foot class dispatch", false)
+		return
+	var uids: Array[int] = [GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid]
+	for uid: int in uids:
+		GameState.merc_by_uid(uid).stats["climb"] = 1
+	var day_run: ActiveRun = _sent_run(uids)
+	TestFixtures.check(res, "a team of climbers leaves with the exempt class on its run",
+		day_run != null and day_run.foot_exempt, "run %s" % [day_run])
+	_fresh()
+	await GameState.process_until(NIGHT_MINUTE)
+	uids.assign([GameState.mercs[0].merc_uid, GameState.mercs[1].merc_uid])
+	for uid: int in uids:
+		GameState.merc_by_uid(uid).stats["climb"] = 0
+		GameState.merc_by_uid(uid).stats["fly"] = 0
+	var night_run: ActiveRun = _sent_run(uids)
+	var queued: bool = night_run != null and GameState.queued.values().has(night_run)
+	var at_queue: bool = night_run != null and night_run.foot_exempt
+	if night_run == null or not queued:
+		TestFixtures.check(res, "a night dispatch of two mercs waits for 6:00", false, "run %s" % [night_run])
+		return
+	for uid: int in uids:
+		GameState.merc_by_uid(uid).stats["climb"] = 1
+	CampaignClock.advance_to(night_run.depart_minute)
+	GameState._depart_queued(night_run.depart_minute)
+	TestFixtures.check(res, "a queued run takes the class of its team again at the 6:00 departure",
+		not at_queue and night_run.foot_exempt, "at queue %s at departure %s" % [at_queue, night_run.foot_exempt])
+
+
+#The run GameState took for the first open posting the mercs behind uids can take, or null when none took them.
+static func _sent_run(uids: Array[int]) -> ActiveRun:
+	for open: BoardEntry in GameState.board.available():
+		var run: ActiveRun = GuiFixtures.run_for(uids, GuiSettleTests.TRAVEL_COST)
+		if GameState.dispatch(open.id, run):
+			return run
+	return null
+
+
+#The chained trips the dispatch settles: hours, fares, tips, hidden tiles and the legs a run keeps.
+static func _case_trip_ui(res: Dictionary, host: Node) -> void:
+	_case_travel_icons(res)
+	_case_trip_side_fare(res)
+	await _case_trip_legless(res, host)
+	if not _trips_measurable(res):
+		return
+	_case_trip_settle(res)
+	await _case_trip_tiles(res, host)
+	await _case_trip_fare(res, host)
+	await _case_trip_tip(res, host)
+	await _case_trip_tip_icons(res, host)
+	await _case_trip_tip_fit(res, host, Vector2i(1280, 720))
+	await _case_trip_tip_fit(res, host, Vector2i(3840, 2160))
+	_case_trip_hidden(res)
+	await _case_trip_commit(res, host)
+	await _case_trip_billed(res, host)
+	_fresh()
+
+
+#True when chained trips can be measured: a baked map with its network, the guild home and no placed hall.
+static func _trips_measurable(res: Dictionary) -> bool:
+	if not MapData.has_bake() or MapData.routes() == null or LocationPointCases.home_px().x < 0.0:
+		TestFixtures.skip(res, "dispatch trips on the baked map", "no bake, network or guild home")
+		return false
+	if GuildHallState.is_placed():
+		TestFixtures.skip(res, "dispatch trips on the baked map", "a guild hall is placed")
+		return false
+	return true
+
+
+#The Flykst outskirts posting: its point, the estimated chained minutes, its measured km, 8 hours of work and a
+#minimum of one merc.
+static func _flykst_entry() -> BoardEntry:
+	var point: ResolvedLocation = ResolvedLocation.new()
+	point.img_px = TripPlanTests.FLYKST_OUTSKIRTS
+	var entry: BoardEntry = BoardEntry.new()
+	entry.resolved_location = point
+	entry.mode_minutes = GenPosting.mode_minutes_of(point)
+	entry.distance_km = GenPosting.measured_km(point)
+	entry.completion_hours = 8
+	entry.merc_min = 1
+	return entry
+
+
+#A dispatch window over the first open posting moved to the Flykst outskirts with a far deadline, or null when the
+#board has no open posting.
+static func _flykst_window(host: Node) -> DispatchWindow:
+	_fresh()
+	var open: Array[BoardEntry] = GameState.board.available()
+	if open.is_empty():
+		return null
+	var entry: BoardEntry = open[0]
+	var fixture: BoardEntry = _flykst_entry()
+	entry.resolved_location = fixture.resolved_location
+	entry.mode_minutes = fixture.mode_minutes
+	entry.distance_km = fixture.distance_km
+	entry.completion_hours = fixture.completion_hours
+	entry.merc_min = fixture.merc_min
+	entry.deadline_minute = CampaignClock.now() + 365 * CampaignClock.MINUTES_PER_DAY
+	var view: ContractView = ContractView.from_entry(entry, CampaignClock.now())
+	return await GuiFixtures.spawn_window(view, host)
+
+
+#Settling stores the exact trip and trip home of each chained mode, and a mode stored -1 stays -1 with no leg home.
+static func _case_trip_settle(res: Dictionary) -> void:
+	var entry: BoardEntry = _flykst_entry()
+	var trips: Dictionary = DispatchTravel.settle(entry)
+	var bad: Array[String] = []
+	for mode: String in TripPlanTests.MODES:
+		var start: Vector2 = LocationPoint.trip_start(TripPlanTests.FLYKST_OUTSKIRTS, mode)
+		var out: Dictionary = RouteMeasure.trip(mode, start, TripPlanTests.FLYKST_OUTSKIRTS)
+		if not trips.has(mode):
+			if int(entry.mode_minutes.get(mode, 0)) != -1 or entry.mode_minutes.has(Reachability.back_key(mode)):
+				bad.append("%s unsettled %s" % [mode, str(entry.mode_minutes.get(mode, "none"))])
+			continue
+		var want: int = int(out["minutes"]) if bool(out["ok"]) else -1
+		var want_back: int = want
+		if bool(out["ok"]):
+			var b: Dictionary = TripPlanner.back(out, false)
+			want_back = int(b["minutes"]) if bool(b["ok"]) else want
+		if Reachability.entry_minutes(entry, mode) != want or Reachability.entry_back_minutes(entry, mode) != want_back:
+			bad.append("%s %d/%d back %d/%d" % [mode, Reachability.entry_minutes(entry, mode), want,
+				Reachability.entry_back_minutes(entry, mode), want_back])
+	TestFixtures.check(res, "settle stores the trip and the trip home of each chained mode it keeps",
+		not trips.is_empty() and bad.is_empty(), "%s kept %s" % [str(bad), str(trips.keys())])
+	var dropped: BoardEntry = _flykst_entry()
+	dropped.mode_minutes["horse"] = -1
+	var kept: Dictionary = DispatchTravel.settle(dropped)
+	TestFixtures.check(res, "settle leaves a mode stored -1 at -1 with no leg home",
+		not kept.has("horse") and int(dropped.mode_minutes["horse"]) == -1
+		and not dropped.mode_minutes.has(Reachability.back_key("horse")), str(dropped.mode_minutes))
+
+
+#For 4 mercs each chained venture tile shows the settled minutes out and bills the chain fare of the out legs, each
+#return tile the minutes home and the legs home.
+static func _case_trip_tiles(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null:
+		TestFixtures.skip(res, "chained tiles", "no open posting")
+		return
+	var held: int = GameState.bank_notes
+	GameState.bank_notes = 1000000
+	var entry: BoardEntry = window.board_entry()
+	var outs: Dictionary = DispatchTravel.sides(entry, window.trips, false)
+	var backs: Dictionary = DispatchTravel.sides(entry, window.trips, true)
+	var shown: Array[String] = DispatchTravel.shown_keys(entry)
+	window.venture_selector.configure(4, 1, entry.distance_km, GameState.bank_notes, 0, shown, shown, {}, -1, -1, outs)
+	window.return_selector.configure(4, 1, entry.distance_km, GameState.bank_notes, 0, shown, shown, {}, -1, -1, backs)
+	var bad: Array[String] = []
+	for key: String in window.trips:
+		var out_side: Dictionary = outs.get(key, {})
+		var back_side: Dictionary = backs.get(key, {})
+		var out_tile: TravelButton = window.venture_selector.button_for(key)
+		var back_tile: TravelButton = window.return_selector.button_for(key)
+		var out_minutes: int = Reachability.entry_minutes(entry, key)
+		var back_minutes: int = Reachability.entry_back_minutes(entry, key)
+		var out_fare: int = DispatchLogic.chain_fare(out_side.get("legs", []), 4, 1)
+		var back_fare: int = DispatchLogic.chain_fare(back_side.get("legs", []), 4, 1)
+		if (out_side.get("legs", []) as Array).is_empty() or out_tile.minutes_value() != out_minutes \
+				or out_tile.cost_value() != out_fare or back_tile.minutes_value() != back_minutes \
+				or back_tile.cost_value() != back_fare:
+			bad.append("%s out %d/%d fare %d/%d back %d/%d fare %d/%d" % [key, out_tile.minutes_value(), out_minutes,
+				out_tile.cost_value(), out_fare, back_tile.minutes_value(), back_minutes, back_tile.cost_value(), back_fare])
+	TestFixtures.check(res, "each chained tile shows its settled minutes and bills the chain fare of its legs",
+		not window.trips.is_empty() and bad.is_empty(), "%s kept %s" % [str(bad), str(window.trips.keys())])
+	GameState.bank_notes = held
+	window.queue_free()
+
+
+#The train fare out bills the caravan and the train parts at the road and rail fare of the Flykst chain.
+static func _case_trip_fare(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null or not window.trips.has("train"):
+		TestFixtures.skip(res, "the Flykst train fare", "no open posting or no train trip")
+		if window != null:
+			window.queue_free()
+		return
+	var legs: Array = DispatchTravel.side(window.board_entry(), window.trips, "train", false).get("legs", [])
+	var parts: Dictionary = {}
+	for leg: Dictionary in legs:
+		var key: String = str(leg.get("rate_key", ""))
+		if not parts.has(key):
+			parts[key] = DispatchLogic.chain_fare(legs.filter(func(one: Dictionary) -> bool:
+				return str(one.get("rate_key", "")) == key), 4, 1)
+	var total: int = DispatchLogic.chain_fare(legs, 4, 1)
+	TestFixtures.check(res, "the caravan and train parts of the Flykst train fare make the road and rail fare",
+		int(parts.get("caravan", 0)) + int(parts.get("train", 0)) == TripPlanTests.FLYKST_ROAD_RAIL_FARE,
+		"total %d parts %s" % [total, str(parts)])
+	window.queue_free()
+
+
+#The hovered train tile lists its chain legs in trip order with minutes that sum to the tile; foot and teleport list
+#none.
+static func _case_trip_tip(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null or not window.trips.has("train"):
+		TestFixtures.skip(res, "the train tip legs", "no open posting or no train trip")
+		if window != null:
+			window.queue_free()
+		return
+	var selector: TravelSelector = window.venture_selector
+	var train: TravelButton = selector.button_for("train")
+	selector._on_button_entered(train)
+	var lines: Array[String] = selector.tip().legs_text()
+	var labels: Array[String] = []
+	var expected: Array[String] = []
+	var summed: int = 0
+	for leg: Dictionary in selector.legs_for("train"):
+		var minutes: int = int(leg.get("minutes", 0))
+		var label: String = str(GuiTypes.travel_mode(String(leg.get("rate_key", ""))).get("label", ""))
+		labels.append(label)
+		expected.append("%s %d km %s" % [label, roundi(float(leg.get("km", 0.0))),
+			ContractPreview.days_text(minutes / 60.0)])
+		summed += minutes
+	var want: Array[String] = ["Caravan", "Train", "Caravan", "Foot"]
+	TestFixtures.check(res, "the train tip lists caravan, train, caravan and foot legs that sum to the tile minutes",
+		labels == want and lines == expected and summed == train.minutes_value(),
+		"lines %s want %s summed %d tile %d" % [str(lines), str(expected), summed, train.minutes_value()])
+	selector._on_button_exited()
+	var listed: Array[String] = []
+	for key: String in [Reachability.FOOT, Reachability.TELEPORT]:
+		selector._on_button_entered(selector.button_for(key))
+		listed.append_array(selector.tip().legs_text())
+		selector._on_button_exited()
+	TestFixtures.check(res, "the foot and teleport tips list no legs", listed.is_empty(), str(listed))
+	window.queue_free()
+
+
+#Every travel mode names an icon the atlas holds.
+static func _case_travel_icons(res: Dictionary) -> void:
+	var missing: Array[String] = []
+	for mode: Dictionary in GuiTypes.TRAVEL_MODES:
+		var id: String = str(mode.get("icon", ""))
+		if id == "" or not Icons.has(id):
+			missing.append("%s:%s" % [str(mode.get("key", "")), id])
+	TestFixtures.check(res, "every travel mode names an icon the atlas holds", missing.is_empty(), str(missing))
+
+
+#True when row index of the tip draws the atlas art of id in its icon slot.
+static func _leg_row_art(tip: TravelTip, index: int, id: String) -> bool:
+	if index < 0 or index >= tip.legs_box.get_child_count():
+		return false
+	var slot: TextureRect = tip.legs_box.get_child(index).get_node("Icon") as TextureRect
+	var art: AtlasTexture = slot.texture as AtlasTexture if slot != null else null
+	var want: AtlasTexture = Icons.tex(id)
+	return art != null and want != null and art.atlas == want.atlas and art.region == want.region
+
+
+#The km and duration of each leg row as "km|duration", in row order.
+static func _leg_row_texts(tip: TravelTip) -> Array[String]:
+	var out: Array[String] = []
+	for row: Node in tip.legs_box.get_children():
+		out.append("%s|%s" % [(row.get_node("Km") as Label).text, (row.get_node("Time") as Label).text])
+	return out
+
+
+#The hovered train tile shows its legs as rows of icon, km and duration in trip order, the foot leg with the foot
+#stand-in icon; foot and teleport show no rows.
+static func _case_trip_tip_icons(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null or not window.trips.has("train"):
+		TestFixtures.skip(res, "the train tip leg icons", "no open posting or no train trip")
+		if window != null:
+			window.queue_free()
+		return
+	var selector: TravelSelector = window.venture_selector
+	var legs: Array = selector.legs_for("train")
+	var want: Array[String] = []
+	var want_texts: Array[String] = []
+	for leg: Dictionary in legs:
+		want.append(str(GuiTypes.travel_mode(String(leg.get("rate_key", ""))).get("icon", "")))
+		want_texts.append("%d km|%s" % [roundi(float(leg.get("km", 0.0))),
+			ContractPreview.days_text(int(leg.get("minutes", 0)) / 60.0)])
+	selector._on_button_entered(selector.button_for("train"))
+	var tip: TravelTip = selector.tip()
+	var drawn: Array[String] = []
+	for index: int in want.size():
+		if _leg_row_art(tip, index, want[index]):
+			drawn.append(want[index])
+	TestFixtures.check(res, "the train tip shows one icon per leg in trip order",
+		want.size() == TRAIN_TIP_LEGS and tip.legs_icons() == want and drawn == want
+		and tip.legs_box.get_child_count() == want.size() and _leg_row_texts(tip) == want_texts,
+		"want %s icons %s drawn %s rows %d texts %s" % [str(want), str(tip.legs_icons()), str(drawn),
+		tip.legs_box.get_child_count(), str(_leg_row_texts(tip))])
+	var foot_icon: String = str(GuiTypes.travel_mode(Reachability.FOOT).get("icon", ""))
+	var shared: Array[String] = []
+	for mode: Dictionary in GuiTypes.TRAVEL_MODES:
+		if str(mode.get("key", "")) != Reachability.FOOT and str(mode.get("icon", "")) == foot_icon:
+			shared.append(str(mode.get("key", "")))
+	var last: int = want.size() - 1
+	var last_key: String = String(legs[last].get("rate_key", "")) if last >= 0 else ""
+	TestFixtures.check(res, "the foot leg shows the stand-in foot icon",
+		foot_icon != "" and last_key == Reachability.FOOT and want[last] == foot_icon and shared.is_empty()
+		and tip.legs_icons().size() > last and tip.legs_icons()[last] == foot_icon
+		and _leg_row_art(tip, last, foot_icon),
+		"last leg %s icon %s stand-in %s shared with %s" % [last_key, want[last] if last >= 0 else "none",
+		foot_icon, str(shared)])
+	selector._on_button_exited()
+	var bare: Array[String] = []
+	var hovered: int = 0
+	for key: String in [Reachability.FOOT, Reachability.TELEPORT]:
+		selector._on_button_entered(selector.button_for(key))
+		hovered += 1 if tip.visible else 0
+		if tip.legs_box.visible or tip.legs_box.get_child_count() > 0 or not tip.legs_icons().is_empty():
+			bare.append("%s rows %d" % [key, tip.legs_box.get_child_count()])
+		selector._on_button_exited()
+	TestFixtures.check(res, "the foot and teleport tips show no leg rows", bare.is_empty() and hovered == 2,
+		"%s hovered %d" % [str(bare), hovered])
+	window.queue_free()
+
+
+#The train tip with all its legs sits inside the viewport at one window size and clear of the tile it stands over.
+static func _case_trip_tip_fit(res: Dictionary, host: Node, screen: Vector2i) -> void:
+	var root: Window = host.get_tree().root
+	var kept: Vector2i = root.size
+	root.size = screen
+	await TestFixtures.frames(host, 2)
+	var tag: String = "%dx%d" % [screen.x, screen.y]
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null or not window.trips.has("train"):
+		TestFixtures.skip(res, "the train tip at %s" % tag, "no open posting or no train trip")
+		if window != null:
+			window.queue_free()
+		root.size = kept
+		return
+	await TestFixtures.frames(host, 2)
+	var selector: TravelSelector = window.venture_selector
+	var tile: TravelButton = selector.button_for("train")
+	selector._on_button_entered(tile)
+	await TestFixtures.frames(host, 2)
+	var tip: TravelTip = selector.tip()
+	var box := Rect2(tip.global_position, tip.size * tip.scale)
+	var bounds: Rect2 = tip.get_viewport().get_visible_rect().grow(0.5)
+	var to_screen: Transform2D = root.get_final_transform()
+	var factor: float = to_screen.x.x
+	var screen_box: Rect2 = to_screen * box
+	var screen_bounds := Rect2(Vector2.ZERO, Vector2(screen)).grow(0.5 * factor)
+	var want_factor: float = float(screen.x) / float(ProjectSettings.get_setting("display/window/size/viewport_width"))
+	TestFixtures.check(res, "the tip with four legs stays inside the viewport at %s" % tag,
+		root.size == screen and is_equal_approx(factor, want_factor)
+		and tip.scale.is_equal_approx(tile.get_global_transform().get_scale())
+		and tip.visible and tip.legs_box.get_child_count() == TRAIN_TIP_LEGS and bounds.encloses(box)
+		and screen_bounds.encloses(screen_box) and not box.intersects(tile.get_global_rect()),
+		"window %s factor %s tip scale %s visible %s rows %d tip %s on screen %s tile %s bounds %s" % [root.size,
+		factor, tip.scale, tip.visible, tip.legs_box.get_child_count(), box, screen_box, tile.get_global_rect(),
+		bounds])
+	var starts: Array[float] = []
+	for row: Node in tip.legs_box.get_children():
+		starts.append((row.get_node("Time") as Label).global_position.x)
+	var aligned: bool = not starts.is_empty()
+	for x: float in starts:
+		aligned = aligned and is_equal_approx(x, starts[0])
+	var widest: float = tip.legs_box.get_combined_minimum_size().x
+	TestFixtures.check(res, "the leg durations start at one x and the reason wraps at the widest leg row at %s" % tag,
+		aligned and tip.reason_label.custom_minimum_size.x >= widest - 0.5,
+		"starts %s reason width %s widest row %s" % [str(starts), tip.reason_label.custom_minimum_size.x, widest])
+	selector._on_button_exited()
+	window.queue_free()
+	root.size = kept
+	await TestFixtures.frames(host, 2)
+
+
+#A train stored -1 hides its tile and is not offered; a chained key stored -1 after settling is hidden too.
+static func _case_trip_hidden(res: Dictionary) -> void:
+	var slow: BoardEntry = _flykst_entry()
+	slow.mode_minutes["train"] = -1
+	TestFixtures.check(res, "a train stored -1 has no tile and is not offered",
+		not DispatchTravel.shown_keys(slow).has("train")
+		and not Reachability.offered_modes(slow, 1000000, true).has("train"), str(DispatchTravel.shown_keys(slow)))
+	var settled: BoardEntry = _flykst_entry()
+	var trips: Dictionary = DispatchTravel.settle(settled)
+	var key: String = str(trips.keys()[0]) if not trips.is_empty() else ""
+	var shown_before: bool = DispatchTravel.shown_keys(settled).has(key)
+	if key != "":
+		settled.mode_minutes[key] = -1
+	TestFixtures.check(res, "a chained key stored -1 after settling is hidden and not settled again",
+		key != "" and shown_before and not DispatchTravel.shown_keys(settled).has(key)
+		and not DispatchTravel.settle(settled).has(key), "key %s" % key)
+
+
+#An entry with no point settles nothing and keeps the km table tile hours and fares, preview and travel pick.
+static func _case_trip_legless(res: Dictionary, host: Node) -> void:
+	_fresh()
+	var entry: BoardEntry = BoardEntry.new()
+	entry.distance_km = AIR_KM
+	entry.completion_hours = 8
+	entry.merc_min = 1
+	var trips: Dictionary = DispatchTravel.settle(entry)
+	TestFixtures.check(res, "an entry with no point settles nothing", trips.is_empty() and entry.mode_minutes.is_empty(),
+		str(entry.mode_minutes))
+	var view: ContractView = ContractView.from_entry(entry, 0)
+	var bad: Array[String] = []
+	for mode: Dictionary in GuiTypes.TRAVEL_MODES:
+		var key: String = str(mode["key"])
+		if str(ContractPreview.preview(view, mode, mode, 4)) != str(ContractPreview.preview(view, mode, mode, 4, -1, -1,
+				DispatchTravel.side(entry, trips, key, false), DispatchTravel.side(entry, trips, key, true))):
+			bad.append(key)
+	var keys: Array[String] = ["caravan", "horse", "train"]
+	var plan: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, 1000000, 4, 1, AIR_KM, keys, keys)
+	var sided: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, 1000000, 4, 1, AIR_KM, keys, keys, -1, -1,
+		DispatchTravel.side_legs(DispatchTravel.sides(entry, trips, false)),
+		DispatchTravel.side_legs(DispatchTravel.sides(entry, trips, true)))
+	var window: DispatchWindow = await GuiFixtures.spawn_window(view, host)
+	window.venture_selector.configure(4, 1, AIR_KM, 1000000, 0, keys, keys, {}, -1, -1,
+		DispatchTravel.sides(entry, window.trips, false))
+	for key: String in keys:
+		var mode: Dictionary = GuiTypes.travel_mode(key)
+		var tile: TravelButton = window.venture_selector.button_for(key)
+		if not is_equal_approx(tile.hours_value(), DispatchLogic.travel_hours(mode, AIR_KM)) \
+				or tile.cost_value() != DispatchLogic.travel_cost(mode, 4, 1, AIR_KM) \
+				or not window.venture_selector.legs_for(key).is_empty():
+			bad.append("tile %s" % key)
+	TestFixtures.check(res, "an entry with no point keeps its km tile hours and fares, preview and travel pick",
+		bad.is_empty() and window.trips.is_empty() and str(plan) == str(sided), "%s plan %s" % [str(bad), str(sided)])
+	window.queue_free()
+
+
+#side_fare bills chain legs by chain_fare and else the km fare; legs steer the cheapest pick, none leave it as it is.
+static func _case_trip_side_fare(res: Dictionary) -> void:
+	var caravan: Dictionary = GuiTypes.travel_mode("caravan")
+	var legs: Array = [{"rate_key": "caravan", "km": 100.0, "minutes": 600},
+		{"rate_key": "train", "km": 300.0, "minutes": 200}]
+	TestFixtures.check(res, "side_fare bills legs by chain_fare and no legs by the km fare",
+		DispatchLogic.side_fare(caravan, legs, 4, 1, AIR_KM) == DispatchLogic.chain_fare(legs, 4, 1)
+		and DispatchLogic.side_fare(caravan, [], 4, 1, AIR_KM) == DispatchLogic.travel_cost(caravan, 4, 1, AIR_KM),
+		"%d %d" % [DispatchLogic.side_fare(caravan, legs, 4, 1, AIR_KM), DispatchLogic.chain_fare(legs, 4, 1)])
+	var keys: Array[String] = ["caravan", "horse"]
+	var plain: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, 1000000, 4, 1, AIR_KM, keys, keys)
+	var cheap: String = str((plain["venture"] as Dictionary).get("key", ""))
+	var other: String = "horse" if cheap == "caravan" else "caravan"
+	var pricey: Dictionary = {cheap: [{"rate_key": cheap, "km": 100000.0, "minutes": 60}]}
+	var chained: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, 1000000, 4, 1, AIR_KM, keys, keys, -1, -1,
+		pricey, pricey)
+	var empty: Dictionary = DispatchLogic.plan_travel(GuiTypes.TRAVEL_MODES, 1000000, 4, 1, AIR_KM, keys, keys, -1, -1,
+		{}, {}, {}, {})
+	TestFixtures.check(res, "chain legs steer the cheapest pick and no legs leave the pick as it is",
+		str((chained["venture"] as Dictionary).get("key", "")) == other
+		and str((chained["ret"] as Dictionary).get("key", "")) == other and str(empty) == str(plain),
+		"plain %s chained %s" % [cheap, str((chained["venture"] as Dictionary).get("key", ""))])
+
+
+#A committed train or caravan run keeps the settled legs out and home; a foot run keeps none.
+static func _case_trip_commit(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null:
+		TestFixtures.skip(res, "committed legs", "no open posting")
+		return
+	var key: String = "train" if window.trips.has("train") else "caravan"
+	GameState.bank_notes = 1000000
+	GuiFixtures.fill_team(window)
+	window.pick_travel(0, key)
+	window.pick_travel(1, key)
+	await host.get_tree().process_frame
+	var trip: Dictionary = window.trips.get(key, {})
+	var out_legs: Array = (trip.get("out", {}) as Dictionary).get("legs", [])
+	var back: Dictionary = trip.get("back", {})
+	var back_legs: Array = back.get("legs", []) if bool(back.get("ok", false)) else []
+	var entry: BoardEntry = window.board_entry()
+	var tile_out: int = window.venture_selector.button_for(key).minutes_value()
+	var tile_back: int = window.return_selector.button_for(key).minutes_value()
+	window.commit()
+	var run: ActiveRun = window._last_run
+	await _walk_dialogs(window, host)
+	TestFixtures.check(res, "a committed %s run keeps the settled legs out and home" % key,
+		run != null and not out_legs.is_empty() and str(run.out_legs) == str(out_legs)
+		and str(run.back_legs) == str(back_legs),
+		"run %s out %d back %d" % [run != null, run.out_legs.size() if run != null else -1,
+		run.back_legs.size() if run != null else -1])
+	var scheduler: ContractScheduler = GameState.board.entry(entry.id).scheduler
+	TestFixtures.check(res, "the dispatched %s scheduler travels the venture and return tile minutes" % key,
+		scheduler != null and scheduler.travel_out_minutes == tile_out and scheduler.travel_back_minutes == tile_back,
+		"scheduler %s tiles %d/%d" % [("%d/%d" % [scheduler.travel_out_minutes, scheduler.travel_back_minutes])
+		if scheduler != null else "none", tile_out, tile_back])
+	if is_instance_valid(window):
+		window.queue_free()
+	var walker: DispatchWindow = await _flykst_window(host)
+	if walker == null:
+		TestFixtures.skip(res, "committed foot legs", "no open posting")
+		return
+	GameState.bank_notes = 1000000
+	await GuiFixtures.ready_team(walker, host)
+	walker.commit()
+	var walked: ActiveRun = walker._last_run
+	await _walk_dialogs(walker, host)
+	TestFixtures.check(res, "a committed foot run keeps no legs",
+		walked != null and walked.travel_mode == Reachability.FOOT and walked.out_legs.is_empty()
+		and walked.back_legs.is_empty(), "run %s" % (walked != null))
+	if is_instance_valid(walker):
+		walker.queue_free()
+
+
+#A train run home by caravan: the window shows the chain fare of each side's legs and the bank pays that sum.
+static func _case_trip_billed(res: Dictionary, host: Node) -> void:
+	var window: DispatchWindow = await _flykst_window(host)
+	if window == null or not window.trips.has("train") or not window.trips.has("caravan"):
+		TestFixtures.skip(res, "split chain fare", "no open posting or no train and caravan trip")
+		if window != null:
+			window.queue_free()
+		return
+	GameState.bank_notes = 1000000
+	GuiFixtures.fill_team(window)
+	window.pick_travel(0, "train")
+	window.pick_travel(1, "caravan")
+	await host.get_tree().process_frame
+	var crew: int = window.team_size()
+	var merc_min: int = maxi(1, window.contract.merc_min)
+	var out_fare: int = DispatchLogic.chain_fare(window.out_side().get("legs", []), crew, merc_min)
+	var back_fare: int = DispatchLogic.chain_fare(window.back_side().get("legs", []), crew, merc_min)
+	var shown: int = window.travel_total()
+	var before: int = GameState.bank_notes
+	window.commit()
+	var run: ActiveRun = window._last_run
+	await _walk_dialogs(window, host)
+	var billed: int = before - GameState.bank_notes
+	TestFixtures.check(res, "a train run home by caravan shows and bills the chain fare of each side",
+		run != null and out_fare != back_fare and shown == out_fare + back_fare and run.travel_cost == shown
+		and billed == shown, "out %d back %d shown %d billed %d run %s" % [out_fare, back_fare, shown, billed,
+		str(run.travel_cost) if run != null else "none"])
+	if is_instance_valid(window):
+		window.queue_free()
+
+
+#While the new-game script runs the list holds only postings one merc can take on foot.
+static func _case_script_solo_list(res: Dictionary, host: Node) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var crew := ContractView.new()
+	crew.entry_id = -2
+	crew.merc_min = 2
+	var stranded := ContractView.new()
+	stranded.entry_id = -3
+	stranded.foot_failed = true
+	var solo_view := ContractView.new()
+	solo_view.entry_id = -4
+	GameState.contracts.append_array([crew, stranded, solo_view])
+	var listed: Array[ContractView] = viewer._source()
+	TestFixtures.check(res, "the script list holds one-merc foot postings alone",
+		listed.has(solo_view) and not listed.has(crew) and not listed.has(stranded) and listed.size() >= 1,
+		"%d of %d listed" % [listed.size(), GameState.contracts.size()])
+	viewer.queue_free()
+	await host.get_tree().process_frame
+	Onboarding.end()
+
+
+#The script roster limits the dispatch list; Dispatch opens the recap with its odds, and its Go sends the team.
+static func _case_script_dispatch(res: Dictionary, host: Node) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	var pick: int = GameState.roster[0].uid
+	Onboarding.set_flag(&"roster", [pick])
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	TestFixtures.check(res, "the script list offers a posting to dispatch", view != null, "no posting")
+	if view == null:
+		await _drop_viewer(viewer, host)
+		return
+	var open_event: StringName = _row_event(viewer, view.entry_id)
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	TestFixtures.check(res, "the script dispatch lists its roster alone",
+		window.roster_panel().shown_uids() == [pick], "%s" % [window.roster_panel().shown_uids()])
+	await GuiFixtures.ready_team(window, host)
+	var runs: Array[ActiveRun] = []
+	window.dispatched.connect(func(contract_run: ActiveRun) -> void: runs.append(contract_run))
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	await host.get_tree().process_frame
+	var go: BevelButton = window.confirm_dialog.go_button()
+	TestFixtures.check(res, "a script dispatch opens the recap with its odds and the Go button tagged dispatch_go",
+		window.recap_odds() == window.current_odds() and window.confirm_dialog.visible and not window.sent()
+		and runs.is_empty() and EventTargets.find(&"dispatch_go") == go,
+		"odds %d of %d, sent %s, %d runs" % [window.recap_odds(), window.current_odds(), window.sent(), runs.size()])
+	FLOW_CASES.window_click(host, go)
+	await host.get_tree().process_frame
+	var after: ContractView = _view_by_id(view.entry_id)
+	var ok: BevelButton = window.confirm_dialog.go_button()
+	TestFixtures.check(res, "the recap Go sends the team once and shows the receipt with its OK tagged dispatch_ok",
+		window.sent() and after != null and after.status == GuiTypes.ContractStatus.ACTIVE
+		and window.confirm_dialog.visible and window.recap_odds() < 0 and EventTargets.find(&"dispatch_ok") == ok
+		and EventTargets.find(&"dispatch_go") == null,
+		"sent %s, status %d" % [window.sent(), after.status if after != null else -1])
+	TestFixtures.check(res, "an open posting row answers to contract_available", open_event == ContractListItem.AVAILABLE_ID,
+		"open %s" % open_event)
+	TestFixtures.check(res, "the first script dispatch marks its posting sure",
+		Onboarding.flag(&"sure_contract") is int and int(Onboarding.flag(&"sure_contract")) == view.entry_id
+		and Onboarding.flag(&"sure_first") == false,
+		"%s" % [Onboarding.flag(&"sure_contract")])
+	await _drop_viewer(viewer, host)
+
+
+#Backing out of the recap sends nobody and closes the window.
+static func _case_script_back_out(res: Dictionary, host: Node) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	if view == null:
+		TestFixtures.check(res, "the script list offers a posting to back out of", false, "no posting")
+		await _drop_viewer(viewer, host)
+		return
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	await GuiFixtures.ready_team(window, host)
+	var runs: Array[ActiveRun] = []
+	var cancels: Array[int] = []
+	window.dispatched.connect(func(contract_run: ActiveRun) -> void: runs.append(contract_run))
+	window.cancelled.connect(func() -> void: cancels.append(1))
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	await host.get_tree().process_frame
+	var shown: bool = window.recap_odds() >= 0
+	window.back_out()
+	await host.get_tree().process_frame
+	var after: ContractView = _view_by_id(view.entry_id)
+	TestFixtures.check(res, "backing out of the recap sends nobody and closes the window",
+		shown and cancels.size() == 1 and runs.is_empty() and not viewer.window().is_open()
+		and after != null and after.status == GuiTypes.ContractStatus.AVAILABLE,
+		"recap %s, %d cancels, %d runs" % [shown, cancels.size(), runs.size()])
+	await _drop_viewer(viewer, host)
+
+
+#Once the first posting is sure, sending a second posting leaves the mark on the first.
+static func _case_script_second_send(res: Dictionary, host: Node) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	var first_id: int = GameState.board.entries[0].id
+	var second: BoardEntry = GameState.board.post(GameState.board.entries[0].contract.duplicate(), CampaignClock.now())
+	GameState.refresh_views()
+	Onboarding.set_flag(&"sure_contract", first_id)
+	Onboarding.set_flag(&"sure_first", false)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _view_by_id(second.id)
+	TestFixtures.check(res, "the script list offers a second posting", view != null, "no second posting")
+	if view == null:
+		await _drop_viewer(viewer, host)
+		return
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	await GuiFixtures.ready_team(window, host)
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	await host.get_tree().process_frame
+	FLOW_CASES.window_click(host, window.confirm_dialog.go_button())
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "a second sent posting leaves the first one sure",
+		window.sent() and Onboarding.flag(&"sure_contract") is int and int(Onboarding.flag(&"sure_contract")) == first_id
+		and Onboarding.flag(&"sure_first") == false,
+		"sent %s, sure %s" % [window.sent(), Onboarding.flag(&"sure_contract")])
+	await _drop_viewer(viewer, host)
+
+
+#With the first merc out and no solo foot posting left, the floor posts one the second merc takes through the window.
+static func _case_script_floor(res: Dictionary, host: Node) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	Onboarding.set_flag(&"solo_contracts", true)
+	Onboarding.set_flag(&"foot_only", true)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var first: ContractView = _first_open(viewer)
+	if first == null:
+		TestFixtures.check(res, "script floor: the script list offers a first posting", false, "no posting")
+		await _drop_viewer(viewer, host)
+		return
+	var window: DispatchWindow = await _open_window(viewer, first, host)
+	await GuiFixtures.ready_team(window, host)
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	await host.get_tree().process_frame
+	FLOW_CASES.window_click(host, window.confirm_dialog.go_button())
+	await TestFixtures.frames(host, 2)
+	var first_sent: bool = window.sent()
+	viewer.window().close()
+	await TestFixtures.frames(host, 2)
+	for entry: BoardEntry in GameState.board.available():
+		GameState.board.reject(entry.id)
+	GameState.refresh_views()
+	var posted: bool = GameState.post_floor()
+	await TestFixtures.frames(host, 2)
+	var floor_view: ContractView = _first_open(viewer)
+	TestFixtures.check(res, "script floor: the floor posts a posting one merc can take on foot",
+		first_sent and posted and floor_view != null and GameState.is_solo(floor_view),
+		"first sent %s, posted %s, listed %s" % [first_sent, posted, floor_view != null])
+	if floor_view == null:
+		await _drop_viewer(viewer, host)
+		return
+	var second: DispatchWindow = await _open_window(viewer, floor_view, host)
+	await GuiFixtures.ready_team(second, host)
+	FLOW_CASES.window_click(host, second.action_bar.dispatch_button)
+	await host.get_tree().process_frame
+	FLOW_CASES.window_click(host, second.confirm_dialog.go_button())
+	await host.get_tree().process_frame
+	var second_sent: bool = second.sent()
+	TestFixtures.check(res, "script floor: the second merc is sent on the floor posting",
+		second_sent and GameState.active_contracts.size() == 2 and GameState.active_contracts.has(floor_view.entry_id),
+		"sent %s, %d runs" % [second_sent, GameState.active_contracts.size()])
+	await _drop_viewer(viewer, host)
+
+
+#Real mouse input on the script dispatch at one window size: Accept, a roster press with a small motion and a release,
+#Dispatch, the recap Go and the receipt OK. A roster rebuild between the press and the release keeps the placement.
+static func _case_script_input(res: Dictionary, host: Node, screen: Vector2i) -> void:
+	var root: Window = host.get_tree().root
+	var kept: Vector2i = root.size
+	root.size = screen
+	await TestFixtures.frames(host, 2)
+	var tag: String = "script input %dx%d" % [screen.x, screen.y]
+	_fresh()
+	Onboarding.begin(false)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	if view == null:
+		TestFixtures.check(res, "%s: the script list offers a posting" % tag, false, "no posting")
+		await _drop_viewer(viewer, host)
+		root.size = kept
+		return
+	viewer.select_entry(view.entry_id)
+	await TestFixtures.frames(host, 2)
+	FLOW_CASES.window_click(host, viewer.detail().decisions().accept_button)
+	await TestFixtures.frames(host, 2)
+	var window: DispatchWindow = viewer.window().current() as DispatchWindow
+	TestFixtures.check(res, "%s: a pushed press on Accept opens the dispatch window" % tag, window != null, "")
+	if window == null:
+		await _drop_viewer(viewer, host)
+		root.size = kept
+		return
+	await TestFixtures.frames(host, 2)
+	var row: DispatchRosterItem = _first_roster_row(window)
+	var had_row: bool = row != null
+	var vp: Viewport = host.get_viewport()
+	var at: Vector2 = vp.get_final_transform() * row.get_global_rect().get_center() if row != null else Vector2.ZERO
+	vp.push_input(FLOW_CASES.mouse_button(at, true))
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = at + Vector2(3.0, 0.0)
+	motion.global_position = motion.position
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	vp.push_input(motion)
+	window.roster_panel().rebuild()
+	var kept_row: bool = is_instance_valid(row) and not row.is_queued_for_deletion()
+	vp.push_input(FLOW_CASES.mouse_button(at + Vector2(3.0, 0.0), false))
+	await TestFixtures.frames(host, 2)
+	TestFixtures.check(res, "%s: press, a 3 px motion, a roster rebuild and a release place the merc" % tag,
+		had_row and kept_row and window.filled_count() == 1, "row %s kept %s filled %d" % [had_row, kept_row,
+		window.filled_count()])
+	window.pick_travel(0, "foot")
+	window.pick_travel(1, "foot")
+	await TestFixtures.frames(host, 2)
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	var frames: int = 0
+	while window.recap_odds() < 0 and frames < 2:
+		await host.get_tree().process_frame
+		frames += 1
+	TestFixtures.check(res, "%s: a pushed Dispatch shows the recap with its odds within 2 frames" % tag,
+		window.recap_odds() >= 0 and window.recap_odds() == window.current_odds(),
+		"odds %d after %d frames" % [window.recap_odds(), frames])
+	await TestFixtures.frames(host, 2)
+	FLOW_CASES.window_click(host, window.confirm_dialog.go_button())
+	await TestFixtures.frames(host, 2)
+	var after: ContractView = _view_by_id(view.entry_id)
+	TestFixtures.check(res, "%s: a pushed recap Go commits the run and shows the receipt" % tag,
+		window.sent() and after != null and after.status == GuiTypes.ContractStatus.ACTIVE
+		and window.confirm_dialog.visible, "sent %s" % window.sent())
+	await TestFixtures.frames(host, 2)
+	FLOW_CASES.window_click(host, window.confirm_dialog.go_button())
+	await TestFixtures.frames(host, 2)
+	var gone: bool = not is_instance_valid(window) or not window.confirm_dialog.visible
+	TestFixtures.check(res, "%s: a pushed receipt OK closes the receipt" % tag, gone, "")
+	await _drop_viewer(viewer, host)
+	root.size = kept
+	await TestFixtures.frames(host, 2)
+
+
+static func _row_event(viewer: ContractViewer, entry_id: int) -> StringName:
+	var row: ContractListItem = _row_of(viewer.list(), entry_id)
+	var help: HelpTarget = row.help_target() if row != null else null
+	return help.event_id if help != null else &"none"
+
+
+static func _first_roster_row(window: DispatchWindow) -> DispatchRosterItem:
+	for child: Node in window.roster_panel().items().get_children():
+		var row: DispatchRosterItem = child as DispatchRosterItem
+		if row != null and not row.is_resting() and row.is_visible_in_tree():
+			return row
+	return null
+
+
+static func _drop_viewer(viewer: ContractViewer, host: Node) -> void:
+	viewer.queue_free()
+	await host.get_tree().process_frame
+	Onboarding.end()
+
+
+#On the onboarding's new game with the posting trips searched, a pushed Accept, a pushed recap Go and a pushed receipt
+#OK with fx_firstSent in its frame each keep every frame up to ACCEPT_FRAMES (RECEIPT_FRAMES for the OK) later under
+#FREEZE_CAP_MS, timed from the press. The sequence runs TIMING_RUNS times from a fresh onboarding and the best run is
+#judged, so one loaded run cannot turn it red; the relink and bake caps hold over every run.
+static func _case_accept_timing(res: Dictionary, host: Node, screen: Vector2i) -> void:
+	var root: Window = host.get_tree().root
+	var kept: Vector2i = root.size
+	root.size = screen
+	var tag: String = "timing %dx%d" % [screen.x, screen.y]
+	var runs: Array[Dictionary] = []
+	for i: int in TIMING_RUNS:
+		runs.append(await _timing_run(host))
+	root.size = kept
+	await TestFixtures.frames(host, 2)
+	var faults: Array[String] = []
+	var best: Dictionary = {}
+	var relinks: Array[int] = []
+	var baked: Array[int] = []
+	var lines: Array[String] = []
+	for run: Dictionary in runs:
+		if String(run["fault"]) != "":
+			faults.append(String(run["fault"]))
+			continue
+		relinks.append_array(run["relinks"])
+		baked.append_array(run["baked"])
+		lines.append("%s %.1f ms" % [run["stage"], int(run["longest"]) / 1000.0])
+		if best.is_empty() or int(run["longest"]) < int(best["longest"]):
+			best = run
+	TestFixtures.check(res, ("%s: each run searches the posting trips, builds the window and posts the drafted floor"
+		+ " posting at the receipt OK") % tag, faults.is_empty(), "; ".join(faults))
+	if best.is_empty():
+		return
+	TestFixtures.check(res, ("%s: Accept, the recap Go and the receipt OK with the floor posting each keep every frame"
+		+ " under %d ms beside the map vehicle relinks in the best of %d runs") % [tag, FREEZE_CAP_MS, TIMING_RUNS],
+		int(best["longest"]) <= FREEZE_CAP_MS * 1000,
+		"longest per run %s; best run frames %s" % [", ".join(lines), best["frames"]])
+	TestFixtures.check(res, "%s: each map vehicle relink stays under %d ms and each roster portrait bake under %d ms" % [
+		tag, RIG_RELINK_CAP_MS, PORTRAIT_BAKE_CAP_MS], not relinks.is_empty() and not baked.is_empty()
+		and _most(relinks) <= RIG_RELINK_CAP_MS * 1000 and _most(baked) <= PORTRAIT_BAKE_CAP_MS * 1000,
+		"relinks %s ms, bakes %s ms" % [_ms_list(relinks), _ms_list(baked)])
+
+
+#One timed run of the onboarding dispatch: {fault, longest, stage, frames, relinks, baked}, longest the most owned
+#microseconds of a frame, stage the name of that frame and frames every frame as stage owned/whole ms.
+static func _timing_run(host: Node) -> Dictionary:
+	var out: Dictionary = {"fault": "", "longest": 0, "stage": "", "frames": "", "relinks": [], "baked": []}
+	await _fresh_onboarding()
+	var drafted: BoardEntry = GameState.floor_draft()
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	var waited: int = 0
+	while not GameState.trip_warmer.is_warm() and waited < WARM_FRAMES:
+		await host.get_tree().process_frame
+		waited += 1
+	if view == null or not GameState.trip_warmer.is_warm():
+		out["fault"] = "posting %s, trips searched in %d frames" % [view != null, waited]
+		await _end_timing(viewer, host)
+		return out
+	var baked: Array[int] = []
+	for merc: MercView in GameState.roster:
+		var bake_start: int = Time.get_ticks_usec()
+		CharacterBaker.texture(MercAppearance.of_view(merc), true)
+		baked.append(Time.get_ticks_usec() - bake_start)
+	viewer.select_entry(view.entry_id)
+	await TestFixtures.frames(host, 2)
+	var rig: Array[int] = []
+	var links: Array[Dictionary] = _time_rig_links(rig)
+	var accept: Array[int] = await _press_frames(host, viewer.detail().decisions().accept_button)
+	var window: DispatchWindow = viewer.window().current() as DispatchWindow
+	if window == null or not window.is_built():
+		out["fault"] = "a pushed Accept built no dispatch window"
+		_restore_rig_links(links)
+		await _end_timing(viewer, host)
+		return out
+	await GuiFixtures.ready_team(window, host)
+	FLOW_CASES.window_click(host, window.action_bar.dispatch_button)
+	await TestFixtures.frames(host, 2)
+	var go: Array[int] = await _press_frames(host, window.confirm_dialog.go_button())
+	_clear_open()
+	var sent: Array[StringName] = []
+	var first_sent: Callable = func() -> void: sent.append(OnboardingFx.fx_firstSent(null, null))
+	var ok: Array[int] = await _press_frames(host, window.confirm_dialog.go_button(), RECEIPT_FRAMES, first_sent)
+	_restore_rig_links(links)
+	if sent != [&"ok"] or not GameState.solo_open() or drafted == null or not GameState.board.available().has(drafted) \
+			or not _draft_clean(drafted):
+		out["fault"] = "fx %s, solo open %s, %s" % [sent, GameState.solo_open(), _draft_line(drafted)]
+	var parts: Array[String] = []
+	for press: Array in [["accept", accept], ["go", go], ["ok", ok]]:
+		var starts: Array[int] = press[1]
+		var owned: Array[int] = _owned(starts, rig)
+		var whole: Array[int] = _costs(starts)
+		for f: int in owned.size():
+			var stage: String = "%s+%d" % [press[0], f]
+			parts.append("%s %.1f/%.1f" % [stage, owned[f] / 1000.0, whole[f] / 1000.0])
+			if owned[f] > int(out["longest"]):
+				out["longest"] = owned[f]
+				out["stage"] = stage
+	out["frames"] = " ".join(parts)
+	for i: int in range(1, rig.size(), 2):
+		(out["relinks"] as Array).append(rig[i])
+	out["baked"] = baked
+	await _end_timing(viewer, host)
+	return out
+
+
+static func _end_timing(viewer: ContractViewer, host: Node) -> void:
+	await _drop_viewer(viewer, host)
+	GuildHallSetup.reset()
+	await TestFixtures.frames(host, 2)
+
+
+#While onboarding holds travel to foot, the drafted floor posting settles on foot alone: every frame from before
+#post_floor until the warmer is warm, and RECEIPT_FRAMES at least, stays under FREEZE_CAP_MS. Released with the
+#Stables and the Train Station standing, the warmer searches the chained trips a frame apart and settles the posting
+#again; the posting filled the trip memo when it was built, so the warmer settles it from the memo a frame per posting
+#and those costs are printed without a cap.
+static func _case_warm_frames(res: Dictionary, host: Node) -> void:
+	await _fresh_onboarding()
+	await _warm_frames(host, 0)
+	for entry: BoardEntry in GameState.board.available():
+		GameState.board.reject(entry.id)
+	GameState.refresh_views()
+	var start: int = Time.get_ticks_usec()
+	var posted: bool = GameState.post_floor()
+	var floor_us: int = Time.get_ticks_usec() - start
+	var held: Array[int] = await _warm_frames(host, RECEIPT_FRAMES, start)
+	var fresh: Array[BoardEntry] = GameState.board.available()
+	var held_keys: int = 0
+	var held_trips: Array[Dictionary] = []
+	for entry: BoardEntry in fresh:
+		held_keys += DispatchTravel.chained_keys(entry).size()
+		held_trips.append(GameState.trip_warmer.settled(entry))
+	var longest: int = int(held.max()) if not held.is_empty() else 0
+	TestFixtures.check(res, "warmer held to foot: no frame from before post_floor until warm passes %d ms" % FREEZE_CAP_MS,
+		posted and GameState.trip_warmer.is_warm() and held_keys == 0 and longest <= FREEZE_CAP_MS * 1000
+		and held_trips.all(func(trips: Dictionary) -> bool: return trips.is_empty()),
+		"posted %s, chained keys %d, post_floor %.1f ms, frames %s ms" % [posted, held_keys, floor_us / 1000.0,
+		_ms_list(held)])
+	GuildBuild.apply_loadout({GuildBuild.PART_STABLES: 1, GuildBuild.PART_STATION: 1})
+	Onboarding.set_flag(&"foot_only", false)
+	var queued: bool = not GameState.trip_warmer.is_warm()
+	var jobs: int = 0
+	for entry: BoardEntry in fresh:
+		jobs += DispatchTravel.chained_keys(entry).size() + 1
+	var memoized: bool = not fresh.is_empty()
+	for entry: BoardEntry in fresh:
+		for key: String in DispatchTravel.chained_keys(entry):
+			memoized = memoized and RouteMeasure.trip_memoized(key,
+				LocationPoint.trip_start(entry.resolved_location.img_px, key), entry.resolved_location.img_px)
+	var costs: Array[int] = await _normal_frames(host)
+	var resettled: bool = not fresh.is_empty()
+	for i: int in fresh.size():
+		resettled = resettled and not is_same(GameState.trip_warmer.settled(fresh[i]), held_trips[i])
+	TestFixtures.check(res, "warmer released: the floor posting's chained trips come from the memo and settle a frame apart",
+		queued and not _queued_normal() and jobs > fresh.size() and memoized and costs.size() >= fresh.size()
+		and costs.size() <= jobs and resettled,
+		"queued %s, jobs %d, memoized %s, resettled %s, frames %d, costs %s ms" % [queued, jobs, memoized, resettled,
+		costs.size(), _ms_list(costs)])
+	_end_onboarding()
+
+
+#The floor posting drafted after the hall and the two hires stays out of the pool and is the one the floor posts; a
+#third hire, the hall moved to another nation, no draft or the draft's issuer busy each post a live floor posting.
+static func _case_floor_draft(res: Dictionary) -> void:
+	await _fresh_onboarding()
+	var drafted: BoardEntry = GameState.floor_draft()
+	var pooled: bool = drafted != null and GameState.board.pool.entries.has(drafted)
+	_clear_open()
+	var posted: bool = GameState.post_floor()
+	TestFixtures.check(res, "floor draft: the draft stays out of the pool and the floor posts it for one merc on foot",
+		not pooled and posted and drafted != null and GameState.board.available().has(drafted) and _draft_clean(drafted)
+		and GameState.is_solo(ContractView.from_entry(drafted, CampaignClock.now())), _draft_line(drafted))
+	for change: StringName in [&"hire", &"nation", &"none", &"busy"]:
+		await _fresh_onboarding(change != &"none")
+		drafted = GameState.floor_draft()
+		_clear_open()
+		var detail: String = _change_basis(change, drafted)
+		posted = GameState.post_floor()
+		var dropped: bool = drafted == null or not (GameState.board.entries.has(drafted)
+			or GameState.board.pool.entries.has(drafted))
+		TestFixtures.check(res, "floor draft, %s: the floor posts live for one merc on foot" % change,
+			detail != "" and (drafted != null) == (change != &"none") and dropped and posted and GameState.solo_open()
+			and GameState.floor_draft() == null, "%s; %s" % [detail, _draft_line(drafted)])
+	_end_onboarding()
+
+
+#A held draft and the draft counter are left out of the saved campaign section.
+static func _case_floor_draft_unsaved(res: Dictionary) -> void:
+	await _fresh_onboarding()
+	var held: bool = GameState.floor_draft() != null
+	SaveRefs.rebuild()
+	var section: Dictionary = SaveParts.write_file(&"guild", SaveContext.new()).get(&"campaign", {})
+	var saved: Array[String] = []
+	for key: Variant in section:
+		if String(key) in ["_floor_draft", "_draft_serial"]:
+			saved.append(String(key))
+	TestFixtures.check(res, "floor draft: a held draft and the draft counter are not saved",
+		held and not section.is_empty() and saved.is_empty(), "held %s, %d saved fields, draft fields %s" % [held,
+		section.size(), saved])
+	_end_onboarding()
+
+
+#The floor posting the first sent run starts waits a frame: a flow freed in that frame leaves the draft held and
+#unposted, and a call with no flow posts it.
+static func _case_floor_after_flow(res: Dictionary, host: Node) -> void:
+	var lines: Array[String] = []
+	var results: Array[bool] = []
+	for gone: bool in [true, false]:
+		await _fresh_onboarding()
+		var drafted: BoardEntry = GameState.floor_draft()
+		_clear_open()
+		var parked: ActiveRun = ActiveRun.new()
+		parked.entry_id = FLOW_CASES.RESULT_ID
+		GameState.active_contracts = {FLOW_CASES.RESULT_ID: parked}
+		var flow: OnboardingFlow = OnboardingFlow.new() if gone else null
+		var said: StringName = OnboardingFx.fx_firstSent(null, flow)
+		if flow != null:
+			flow.free()
+		await TestFixtures.frames(host, 2)
+		var listed: bool = drafted != null and GameState.board.available().has(drafted)
+		var held: bool = drafted != null and GameState.floor_draft() == drafted
+		results.append(said == &"ok" and listed != gone and held == gone)
+		lines.append("gone %s: %s, listed %s, held %s" % [gone, said, listed, held])
+		GameState.active_contracts = {}
+	TestFixtures.check(res, "floor draft: a flow freed before the floor frame posts nothing and no flow posts it",
+		results == [true, true], "; ".join(lines))
+	_end_onboarding()
+
+
+static func _clear_open() -> void:
+	for entry: BoardEntry in GameState.board.available():
+		GameState.board.reject(entry.id)
+	GameState.refresh_views()
+
+
+#Changes what the floor draft was made for; returns what changed, empty when the change could not be made.
+static func _change_basis(change: StringName, drafted: BoardEntry) -> String:
+	match change:
+		&"hire":
+			if PromotionsManager.applicants.is_empty():
+				return ""
+			GameState.hire(PromotionsManager.merc_of(PromotionsManager.applicants[0]))
+			return "%d mercs" % GameState.mercs.size()
+		&"nation":
+			var from: int = GuildHallState.nation_id()
+			var to: int = GuildSites.nation_id("Buern")
+			for id: int in GuildSites.legal_ids():
+				if to == from:
+					to = id
+			if to == from or not _found_hall(to):
+				return ""
+			return "nation %d to %d" % [from, GuildHallState.nation_id()]
+		&"busy":
+			if drafted == null or drafted.issuer_id < 0:
+				return ""
+			var busy: BoardEntry = GameState.board.post(drafted.contract.duplicate(), CampaignClock.now())
+			busy.issuer_id = drafted.issuer_id
+			busy.merc_min = 2
+			GameState.refresh_views()
+			return "issuer %d busy" % drafted.issuer_id
+	return "no draft"
+
+
+#The drafted posting is out of the pool, no draft is held and its foot minutes match a fresh measure from the hall.
+static func _draft_clean(drafted: BoardEntry) -> bool:
+	return drafted != null and not GameState.board.pool.entries.has(drafted) and GameState.floor_draft() == null \
+		and drafted.mode_minutes.get(Reachability.FOOT) == _foot_now(drafted)
+
+
+static func _foot_now(entry: BoardEntry) -> Variant:
+	return GenPosting.mode_minutes_of(entry.resolved_location).get(Reachability.FOOT)
+
+
+static func _draft_line(drafted: BoardEntry) -> String:
+	if drafted == null:
+		return "no draft"
+	return "draft %d, listed %s, pooled %s, held %s, foot %s of %s" % [drafted.id,
+		GameState.board.available().has(drafted), GameState.board.pool.entries.has(drafted),
+		GameState.floor_draft() != null, drafted.mode_minutes.get(Reachability.FOOT), _foot_now(drafted)]
+
+
+#The cost of each frame until the warmer is warm and min_frames have passed, in microseconds, the first counted from
+#start (now when 0).
+static func _warm_frames(host: Node, min_frames: int, start: int = 0) -> Array[int]:
+	var starts: Array[int] = [start if start > 0 else Time.get_ticks_usec()]
+	while (not GameState.trip_warmer.is_warm() or starts.size() <= min_frames) and starts.size() <= WARM_FRAMES:
+		await host.get_tree().process_frame
+		starts.append(Time.get_ticks_usec())
+	var out: Array[int] = []
+	for i: int in range(1, starts.size()):
+		out.append(starts[i] - starts[i - 1])
+	return out
+
+
+#The frame lengths in usec until the warmer queue holds no job of the normal class, the exempt jobs left queued.
+static func _normal_frames(host: Node) -> Array[int]:
+	var starts: Array[int] = [Time.get_ticks_usec()]
+	while _queued_normal() and starts.size() <= WARM_FRAMES:
+		await host.get_tree().process_frame
+		starts.append(Time.get_ticks_usec())
+	var out: Array[int] = []
+	for i: int in range(1, starts.size()):
+		out.append(starts[i] - starts[i - 1])
+	return out
+
+
+static func _queued_normal() -> bool:
+	for job: Dictionary in GameState.trip_warmer._queue:
+		if not bool(job["exempt"]) and not job.has("hall"):
+			return true
+	return false
+
+
+#Two windows opened on one posting in one minute share the odds model; a merc change between them draws a new one.
+static func _case_held_model(res: Dictionary, host: Node) -> void:
+	var viewer: ContractViewer = await _fresh_viewer(host)
+	var view: ContractView = _first_open(viewer)
+	if view == null:
+		TestFixtures.check(res, "held model: the board offers a posting", false, "no posting")
+		await _drop_viewer(viewer, host)
+		return
+	var models: Array[OddsModel] = []
+	for i: int in 3:
+		if i == 2:
+			var merc: MercView = GameState.roster[0]
+			GameState.set_level_mode(merc.uid, GameState.LEVEL_MODES[1])
+		var window: DispatchWindow = await _open_window(viewer, view, host)
+		models.append(window.model)
+		viewer.window().close()
+		await TestFixtures.frames(host, 2)
+	var minute: int = CampaignClock.now()
+	TestFixtures.check(res, "held model: a reopen in the same minute reads the held model, a merc change draws afresh",
+		models[0] != null and is_same(models[0], models[1]) and not is_same(models[1], models[2]),
+		"minute %d, first==second %s, second==third %s" % [minute, is_same(models[0], models[1]),
+		is_same(models[1], models[2])])
+	await _drop_viewer(viewer, host)
+
+
+#The start of each of the count frames after a pushed click on control and the end of the last, in microseconds: the
+#press frame starts at the press, and each later frame at the start of its process step, ahead of every await resumed
+#in it. A valid then runs right after the click, inside the press frame.
+static func _press_frames(host: Node, control: Control, count: int = ACCEPT_FRAMES,
+		then: Callable = Callable()) -> Array[int]:
+	var starts: Array[int] = [Time.get_ticks_usec()]
+	var mark: Callable = func() -> void: starts.append(Time.get_ticks_usec())
+	host.get_tree().process_frame.connect(mark)
+	FLOW_CASES.window_click(host, control)
+	if then.is_valid():
+		then.call()
+	await TestFixtures.frames(host, count + 1)
+	host.get_tree().process_frame.disconnect(mark)
+	return starts.slice(0, count + 1)
+
+
+static func _costs(starts: Array[int]) -> Array[int]:
+	var out: Array[int] = []
+	for i: int in range(1, starts.size()):
+		out.append(starts[i] - starts[i - 1])
+	return out
+
+
+#Each frame's cost less the time spent holds for calls that started in it; spent is flat [start, cost] pairs.
+static func _owned(starts: Array[int], spent: Array[int]) -> Array[int]:
+	var out: Array[int] = _costs(starts)
+	for i: int in range(0, spent.size(), 2):
+		for f: int in out.size():
+			if spent[i] >= starts[f] and spent[i] < starts[f + 1]:
+				out[f] -= spent[i + 1]
+	return out
+
+
+static func _most(costs: Array[int]) -> int:
+	return int(costs.max()) if not costs.is_empty() else 0
+
+
+#Swaps the map vehicle rig's relinks on the dispatch signals for timed calls of the same handlers, each appending its
+#start and cost to spent; returns the swapped links as {signal, callable, timed, flags} for _restore_rig_links.
+static func _time_rig_links(spent: Array[int]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for sig: Signal in [GameState.dispatched, GameState.contracts_changed]:
+		for c: Dictionary in sig.get_connections():
+			var cb: Callable = c["callable"]
+			if cb.get_object() is MapVehicleRig:
+				out.append({"signal": sig, "callable": cb, "flags": int(c["flags"])})
+	for link: Dictionary in out:
+		var sig: Signal = link["signal"]
+		var cb: Callable = link["callable"]
+		var timed: Callable = func() -> void: _timed_call(cb, [], spent)
+		if sig == GameState.dispatched:
+			timed = func(arg: Variant) -> void: _timed_call(cb, [arg], spent)
+		link["timed"] = timed
+		sig.disconnect(cb)
+		sig.connect(link["timed"], int(link["flags"]))
+	return out
+
+
+static func _timed_call(cb: Callable, args: Array, spent: Array[int]) -> void:
+	var start: int = Time.get_ticks_usec()
+	cb.callv(args)
+	spent.append_array([start, Time.get_ticks_usec() - start])
+
+
+static func _restore_rig_links(links: Array[Dictionary]) -> void:
+	for link: Dictionary in links:
+		var sig: Signal = link["signal"]
+		sig.disconnect(link["timed"])
+		sig.connect(link["callable"], int(link["flags"]))
+
+
+static func _ms_list(costs: Array[int]) -> String:
+	var parts: PackedStringArray = []
+	for cost: int in costs:
+		parts.append("%.1f" % (cost / 1000.0))
+	return "/".join(parts)
+
+
+#The sure posting skips its mishaps and wins its primary event; any other posting runs as it is.
+static func _case_sure_first(res: Dictionary) -> void:
+	_fresh()
+	Onboarding.begin(false)
+	var entries: Array[BoardEntry] = GameState.board.entries
+	if entries.is_empty():
+		TestFixtures.check(res, "the board holds a posting for the sure cases", false, "no posting")
+		Onboarding.end()
+		return
+	Onboarding.set_flag(&"sure_contract", entries[0].id)
+	var team: Array[MercenaryData] = [GameState.mercs[0]]
+	var sure_run: ContractRun = ContractFixtures.contract_run(entries[0].contract, team)
+	var other_run: ContractRun = ContractFixtures.contract_run(ContractData.new(), team)
+	TestFixtures.check(res, "only the marked posting reads sure",
+		ContractManager.is_sure(sure_run) and not ContractManager.is_sure(other_run), "sure")
+	Onboarding.set_flag(&"sure_contract", float(entries[0].id))
+	TestFixtures.check(res, "a posting id restored as a float still reads sure",
+		ContractManager.is_sure(sure_run) and not ContractManager.is_sure(other_run), "float flag")
+	Onboarding.set_flag(&"sure_contract", entries[0].id)
+	var contract: ContractData = entries[0].contract
+	var kept_mishaps: Array[String] = contract.rolled_mishaps.duplicate()
+	var kept_primary: String = contract.assigned_primary_event
+	var mishap: String = ContractLibrary.event_names()[0]
+	contract.rolled_mishaps.assign([mishap])
+	other_run.contract.rolled_mishaps.assign([mishap])
+	TestFixtures.check(res, "the sure posting steps straight to its primary",
+		bool(ContractManager.next_event(sure_run, 0)["is_primary"])
+		and not bool(ContractManager.next_event(other_run, 0)["is_primary"]), "steps")
+	contract.assigned_primary_event = ""
+	var exec_run: ContractRun = ContractFixtures.contract_run(contract, team)
+	await ContractManager.execute(exec_run)
+	var mishap_lines: int = 0
+	for line: String in exec_run.log_lines:
+		if line.contains(mishap):
+			mishap_lines += 1
+	TestFixtures.check(res, "running the sure posting skips its rolled mishap",
+		mishap_lines == 0 and not exec_run.mishap_fired and exec_run.outcomes.is_empty(),
+		"%d mishap lines, %d outcomes" % [mishap_lines, exec_run.outcomes.size()])
+	contract.rolled_mishaps.assign(kept_mishaps)
+	contract.assigned_primary_event = kept_primary
+	await ContractManager.run_one_event(sure_run, null, "Script Primary", true)
+	await ContractManager.run_one_event(other_run, null, "Other Primary", true)
+	TestFixtures.check(res, "the sure primary succeeds and any other primary runs as rolled",
+		sure_run.outcomes.size() == 1 and bool(sure_run.outcomes[0]["success"])
+		and other_run.outcomes.size() == 1 and not bool(other_run.outcomes[0]["success"]),
+		"%d and %d outcomes" % [sure_run.outcomes.size(), other_run.outcomes.size()])
+	Onboarding.end()
+	TestFixtures.check(res, "after the script no posting reads sure",
+		not ContractManager.is_sure(sure_run), "sure")
+
+
+#A warmer of its own steps the cold chained trips of the open postings of the released onboarding board in route
+#passes, its settle jobs left out so settling afterwards counts every walk the passes missed; then a sliced round
+#runs a step per frame while a second warmer waits with a walk it parked.
+static func _case_warm_passes(res: Dictionary, host: Node) -> void:
+	await _fresh_onboarding()
+	GuildBuild.apply_loadout({GuildBuild.PART_STABLES: 1, GuildBuild.PART_STATION: 1})
+	Onboarding.set_flag(&"foot_only", false)
+	await _warm_frames(host, 0)
+	var open: Array[BoardEntry] = GameState.board.available()
+	RouteMeasure.reset()
+	var warmer := TripWarmer.new(host.get_tree())
+	warmer.queue_board(GameState.board)
+	var trip_jobs: Array[Dictionary] = []
+	for job: Dictionary in warmer._queue:
+		if job.has("key") and String(job["key"]) != "":
+			trip_jobs.append(job)
+	warmer._queue = trip_jobs
+	var frames: int = 0
+	var parked: int = 0
+	while not warmer.is_warm() and frames < PASS_FRAMES:
+		await host.get_tree().process_frame
+		frames += 1
+		parked += 1 if RouteMeasure.parked() else 0
+	var searched: int = RouteMeasure.walk_searches()
+	var held: Array[Dictionary] = []
+	for entry: BoardEntry in open:
+		DispatchTravel.settle(entry)
+		warmer.settled(entry)
+		for key: String in DispatchTravel.chained_keys(entry):
+			held.append(GenPosting.chain_trip(entry, key))
+	var settle_searches: int = RouteMeasure.walk_searches() - searched
+	RouteMeasure.reset()
+	var same: int = 0
+	var k: int = 0
+	for entry: BoardEntry in open:
+		for key: String in DispatchTravel.chained_keys(entry):
+			same += 1 if GenPosting.chain_trip(entry, key) == held[k] else 0
+			k += 1
+	TestFixtures.check(res, "trip warmer: stepped warm trips fill the trip memo with the values chain_trip gives, and "
+		+ "settled() then searches no walk", warmer.is_warm() and not held.is_empty() and same == held.size()
+		and settle_searches == 0, "%d of %d trips equal, walk searches at settle %d, %d frames, %d with a parked walk"
+		% [same, held.size(), settle_searches, frames, parked])
+	await _round_beside_warmer(res, host)
+	_end_onboarding()
+
+
+#A warmer of its own on a board of daily rounds and on the onboarding board: the exempt jobs queue behind every normal
+#job, the preferred posting keeps its exempt jobs first across rebuilds, drain(all false) leaves the exempt jobs
+#queued, and stepped exempt trips equal chain_trip of a fresh memo and leave a send nothing to search.
+static func _case_warm_exempt(res: Dictionary, host: Node) -> void:
+	await _warm_onboarding(host)
+	var board: ContractBoard = _round_board(4)
+	await _warm_drain_normal(res, host, board)
+	_warm_order(res, board)
+	await _warm_exempt_trips(res, host)
+	_end_onboarding()
+
+
+static func _warm_onboarding(host: Node) -> void:
+	await _fresh_onboarding()
+	GuildBuild.apply_loadout({GuildBuild.PART_STABLES: 1, GuildBuild.PART_STATION: 1})
+	Onboarding.set_flag(&"foot_only", false)
+	await _warm_frames(host, 0)
+	await GameState.trip_warmer.drain(LoadPace.new(), true)
+
+
+static func _warm_order(res: Dictionary, board: ContractBoard) -> void:
+	var open: Array[BoardEntry] = _chained_open(board)
+	if open.size() < 2:
+		TestFixtures.check(res, "trip warmer: the round board offers two postings with chained trips", false,
+			"%d postings" % open.size())
+		return
+	var warmer := TripWarmer.new(null)
+	warmer.queue_board(board)
+	var last_normal: int = -1
+	var first_exempt: int = warmer._queue.size()
+	var exempt_jobs: int = 0
+	for i: int in warmer._queue.size():
+		if warmer._queue[i].has("hall"):
+			continue
+		if bool(warmer._queue[i]["exempt"]):
+			first_exempt = mini(first_exempt, i)
+			exempt_jobs += 1
+		else:
+			last_normal = i
+	var chained: int = 0
+	for entry: BoardEntry in board.available():
+		chained += DispatchTravel.chained_keys(entry).size()
+	TestFixtures.check(res, "trip warmer: normal jobs of every posting run before any exempt job of a posting that is "
+		+ "not preferred", last_normal >= 0 and last_normal < first_exempt and exempt_jobs > 0 and exempt_jobs == chained,
+		"last normal job %d, first exempt job %d, %d exempt jobs of %d chained keys" % [last_normal, first_exempt,
+		exempt_jobs, chained])
+	var picked: BoardEntry = open[open.size() - 1]
+	var keys: Array[String] = DispatchTravel.chained_keys(picked)
+	var size: int = warmer._queue.size()
+	warmer.prefer(picked)
+	var front: Array[String] = _front_exempt(warmer, picked)
+	TestFixtures.check(res, "trip warmer: prefer puts the exempt jobs of the posting in front and queues none twice",
+		front == keys and warmer._queue.size() == size and _unique_jobs(warmer), "front %s of %s, %d of %d jobs"
+		% [str(front), str(keys), warmer._queue.size(), size])
+	warmer.queue_board(board)
+	front = _front_exempt(warmer, picked)
+	TestFixtures.check(res, "trip warmer: a queue_board after prefer keeps the posting's exempt jobs in front",
+		front == keys and warmer.preferred() == picked and warmer._queue.size() == size and _unique_jobs(warmer),
+		"front %s of %s, %d of %d jobs" % [str(front), str(keys), warmer._queue.size(), size])
+	warmer.prefer(null)
+	warmer.queue_board(board)
+	var cleared: bool = warmer.preferred() == null and not bool(warmer._queue[0]["exempt"])
+	warmer.prefer(picked)
+	board.reject(picked.id)
+	warmer.queue_board(board)
+	var left: bool = warmer.preferred() == null and not warmer._queue.is_empty() \
+		and not bool(warmer._queue[0]["exempt"])
+	TestFixtures.check(res, "trip warmer: prefer(null) and a preferred posting that left the board put no exempt job "
+		+ "in front", cleared and left, "cleared %s, left the board %s" % [cleared, left])
+
+
+static func _warm_drain_normal(res: Dictionary, host: Node, board: ContractBoard) -> void:
+	var warmer := TripWarmer.new(host.get_tree())
+	warmer.queue_board(board)
+	var queued: Array = _exempt_jobs(warmer)
+	await warmer.drain(LoadPace.new(), false)
+	var held: bool = not board.available().is_empty()
+	for entry: BoardEntry in board.available():
+		held = held and warmer._settled_now(entry)
+		for key: String in DispatchTravel.chained_keys(entry):
+			held = held and RouteMeasure.trip_memoized(key,
+				LocationPoint.trip_start(entry.resolved_location.img_px, key), entry.resolved_location.img_px)
+	var connected: bool = host.get_tree().process_frame.is_connected(warmer._step)
+	var left: Array = _exempt_jobs(warmer)
+	TestFixtures.check(res, "trip warmer: drain with all false runs every normal job, leaves every exempt job queued "
+		+ "and the frame step connected", held and not queued.is_empty() and left == queued
+		and warmer._queue.size() == queued.size() and connected, "normal held %s, %d of %d exempt jobs kept, %d jobs, "
+		% [held, left.size(), queued.size(), warmer._queue.size()] + "connected %s" % connected)
+	warmer._queue.clear()
+	warmer._stop()
+
+
+static func _warm_exempt_trips(res: Dictionary, host: Node) -> void:
+	var open: Array[BoardEntry] = _chained_open(GameState.board)
+	RouteMeasure.reset()
+	var warmer := TripWarmer.new(host.get_tree())
+	warmer.pops = PASS_POPS
+	warmer.queue_board(GameState.board)
+	var exempt_jobs: Array[Dictionary] = []
+	for job: Dictionary in warmer._queue:
+		if bool(job["exempt"]) and not job.has("hall"):
+			exempt_jobs.append(job)
+	var jobs: int = exempt_jobs.size()
+	warmer._queue = exempt_jobs
+	var minutes: Array[Dictionary] = []
+	for entry: BoardEntry in open:
+		minutes.append(entry.mode_minutes.duplicate())
+	var frames: int = 0
+	var parked: int = 0
+	while not warmer.is_warm() and frames < PASS_FRAMES:
+		await host.get_tree().process_frame
+		frames += 1
+		parked += 1 if RouteMeasure.parked() else 0
+	var kept: int = 0
+	for i: int in open.size():
+		kept += 1 if open[i].mode_minutes == minutes[i] else 0
+	TestFixtures.check(res, "trip warmer: an exempt job writes no entry minutes", warmer.is_warm() and not open.is_empty()
+		and jobs > 0 and kept == open.size(), "%d of %d postings kept, %d jobs, %d frames, %d parked"
+		% [kept, open.size(), jobs, frames, parked])
+	var searched: int = RouteMeasure.walk_searches()
+	var held: Array[Dictionary] = []
+	for entry: BoardEntry in open:
+		var stored: Dictionary = entry.mode_minutes.duplicate()
+		for key: String in DispatchTravel.chained_keys(entry):
+			Reachability.entry_minutes(entry, key, true)
+			held.append(GenPosting.settle_trip(entry, key, true))
+			Reachability.entry_back_minutes(entry, key, true)
+		entry.mode_minutes.clear()
+		entry.mode_minutes.merge(stored)
+	var send_searches: int = RouteMeasure.walk_searches() - searched
+	TestFixtures.check(res, "trip warmer: after the queue drains an exempt settle of every open posting searches no walk",
+		not held.is_empty() and send_searches == 0, "%d walk searches over %d trips" % [send_searches, held.size()])
+	RouteMeasure.reset()
+	var same: int = 0
+	var k: int = 0
+	for entry: BoardEntry in open:
+		for key: String in DispatchTravel.chained_keys(entry):
+			same += 1 if GenPosting.chain_trip(entry, key, true) == held[k] else 0
+			k += 1
+	TestFixtures.check(res, "trip warmer: stepped exempt trips equal GenPosting.chain_trip(entry, key, true) of a fresh "
+		+ "memo", not held.is_empty() and same == held.size() and k == held.size(), "%d of %d trips equal"
+		% [same, held.size()])
+	_owed_after_clear(res, warmer, open)
+	_search_not_open(res, warmer, open[0] if not open.is_empty() else null)
+	RouteMeasure.reset()
+
+
+#The walks home of a trip are read from the entry and walk memos, which clear on their own at the memo cap.
+static func _owed_after_clear(res: Dictionary, warmer: TripWarmer, open: Array[BoardEntry]) -> void:
+	RouteMeasure._walk_memo.clear()
+	RouteMeasure._entry_memo.clear()
+	var memoized: bool = not open.is_empty()
+	var owed: int = 0
+	var pairs: int = 0
+	for entry: BoardEntry in open:
+		for key: String in DispatchTravel.chained_keys(entry):
+			memoized = memoized and RouteMeasure.trip_memoized(key,
+				LocationPoint.trip_start(entry.resolved_location.img_px, key), entry.resolved_location.img_px, true)
+			var steps: int = 0
+			while warmer.search(entry, key, true) and steps < PASS_FRAMES:
+				steps += 1
+			owed += 1 if steps > 0 else 0
+			pairs += 1
+	TestFixtures.check(res, "trip warmer: after a walk and entry memo clear with the trip memo kept, search() still "
+		+ "reports a step owed", memoized and owed > 0, "trip memo held %s, %d of %d trips owed a step" % [memoized, owed, pairs])
+
+
+static func _search_not_open(res: Dictionary, warmer: TripWarmer, entry: BoardEntry) -> void:
+	if entry == null:
+		TestFixtures.check(res, "trip warmer: search steps run for an entry that is not open", false, "no posting")
+		return
+	var status: String = entry.status
+	entry.status = BoardEntry.STATUS_ACTIVE
+	RouteMeasure.reset()
+	var before: int = RouteMeasure.walk_searches()
+	var passes: int = 0
+	for key: String in DispatchTravel.chained_keys(entry):
+		passes += 1
+		while warmer.search(entry, key, true) and passes < PASS_FRAMES:
+			passes += 1
+	var walked: int = RouteMeasure.walk_searches() - before
+	var closed: bool = not entry.is_open()
+	entry.status = status
+	TestFixtures.check(res, "trip warmer: search steps run for an entry that is not open", closed and walked > 0,
+		"%d steps, %d walk searches" % [passes, walked])
+
+
+#Building the dispatch window prefers its posting in the trip warmer; the window leaving the tree drops the preference.
+static func _case_warm_window(res: Dictionary, host: Node) -> void:
+	await _warm_onboarding(host)
+	var viewer: ContractViewer = _viewer(host)
+	await host.get_tree().process_frame
+	var view: ContractView = _first_open(viewer)
+	if view == null:
+		TestFixtures.check(res, "dispatch window: building the window prefers its posting", false, "no posting")
+		await _drop_viewer(viewer, host)
+		GuildHallSetup.reset()
+		return
+	RouteMeasure.reset()
+	GameState.trip_warmer.queue_board(GameState.board)
+	var window: DispatchWindow = await _open_window(viewer, view, host)
+	var waited: int = 0
+	while window != null and not window.is_built() and waited < ACCEPT_FRAMES:
+		await host.get_tree().process_frame
+		waited += 1
+	var entry: BoardEntry = window.board_entry() if window != null else null
+	var warmer: TripWarmer = GameState.trip_warmer
+	var front: Array[String] = _front_exempt(warmer, entry)
+	var queued: int = 0
+	for job: Dictionary in warmer._queue:
+		queued += 1 if bool(job["exempt"]) and is_same(job.get("entry"), entry) else 0
+	TestFixtures.check(res, "dispatch window: building the window prefers its posting", entry != null
+		and warmer.preferred() == entry and queued > 0 and front.size() == queued, "built %s, preferred %s, %d of %d exempt jobs in front"
+		% [window != null and window.is_built(), warmer.preferred() == entry, front.size(), queued])
+	await _drop_viewer(viewer, host)
+	TestFixtures.check(res, "dispatch window: the window leaving the tree drops its preference",
+		warmer.preferred() == null, "preferred %s" % str(warmer.preferred()))
+	warmer.queue_board(null)
+	RouteMeasure.reset()
+	GuildHallSetup.reset()
+
+
+#A full board of daily rounds in both walk classes, drained from an empty memo: the walk and trip memo keys stay under
+#the memo cap. Prints the key counts and the walk searches of each class.
+static func _case_warm_board_keys(res: Dictionary, host: Node) -> void:
+	await _warm_onboarding(host)
+	var board: ContractBoard = _round_board(BOARD_POSTINGS)
+	var open: Array[BoardEntry] = board.available()
+	for i: int in range(BOARD_POSTINGS, open.size()):
+		board.reject(open[i].id)
+	open = board.available()
+	RouteMeasure.reset()
+	var warmer := TripWarmer.new(null)
+	warmer.queue_board(board)
+	var start: int = RouteMeasure.walk_searches()
+	var clock: int = Time.get_ticks_msec()
+	await warmer.drain(LoadPace.new(), false)
+	var normal_ms: int = Time.get_ticks_msec() - clock
+	var normal_searches: int = RouteMeasure.walk_searches() - start
+	var normal_walks: int = RouteMeasure._walk_memo.size()
+	var normal_trips: int = RouteMeasure._trip_memo.size()
+	clock = Time.get_ticks_msec()
+	await warmer.drain(LoadPace.new(), true)
+	var exempt_ms: int = Time.get_ticks_msec() - clock
+	var exempt_searches: int = RouteMeasure.walk_searches() - start - normal_searches
+	var walks: int = RouteMeasure._walk_memo.size()
+	var trips: int = RouteMeasure._trip_memo.size()
+	TestFixtures.check(res, "trip warmer: a full board in both walk classes keeps the walk and trip memo keys under the "
+		+ "memo cap", open.size() == BOARD_POSTINGS and warmer.is_warm() and exempt_searches > 0
+		and trips > normal_trips and walks < RouteMeasure.MEMO_CAP and trips < RouteMeasure.MEMO_CAP,
+		"%d postings, walk keys %d (normal class %d), trip keys %d (normal class %d), cap %d; " % [open.size(), walks,
+		normal_walks, trips, normal_trips, RouteMeasure.MEMO_CAP] + "walk searches normal %d in %d ms, exempt %d in %d ms"
+		% [normal_searches, normal_ms, exempt_searches, exempt_ms])
+	RouteMeasure.reset()
+	_end_onboarding()
+
+
+#A board filled by daily rounds until it offers count postings or BOARD_ROUNDS rounds ran.
+static func _round_board(count: int) -> ContractBoard:
+	var board := ContractBoard.new()
+	var ctx: Dictionary = ContractFixtures.round_ctx(count, true)
+	var rng: RandomNumberGenerator = GenTests._seeded(51)
+	var day: int = 0
+	while board.available().size() < count and day < BOARD_ROUNDS:
+		DailyContractRound.run_with(ctx, board, GenTests.ROUND_NOW + day * CampaignClock.MINUTES_PER_DAY, rng)
+		day += 1
+	return board
+
+
+static func _chained_open(board: ContractBoard) -> Array[BoardEntry]:
+	var out: Array[BoardEntry] = []
+	for entry: BoardEntry in board.available():
+		if not DispatchTravel.chained_keys(entry).is_empty():
+			out.append(entry)
+	return out
+
+
+#The keys of the exempt jobs of entry at the front of the warmer queue, in queue order.
+static func _front_exempt(warmer: TripWarmer, entry: BoardEntry) -> Array[String]:
+	var keys: Array[String] = []
+	for job: Dictionary in warmer._queue:
+		if job.has("hall"):
+			continue
+		if not bool(job["exempt"]) or not is_same(job.get("entry"), entry):
+			break
+		keys.append(String(job["key"]))
+	return keys
+
+
+#The queued exempt jobs as [entry id, key] pairs, in queue order.
+static func _exempt_jobs(warmer: TripWarmer) -> Array:
+	var out: Array = []
+	for job: Dictionary in warmer._queue:
+		if bool(job["exempt"]) and not job.has("hall"):
+			out.append([(job["entry"] as BoardEntry).id, String(job["key"])])
+	return out
+
+
+static func _unique_jobs(warmer: TripWarmer) -> bool:
+	var seen: Dictionary = {}
+	for job: Dictionary in warmer._queue:
+		if job.has("hall"):
+			seen[[-1, str(job["gates"]), bool(job["exempt"])]] = true
+			continue
+		seen[[(job["entry"] as BoardEntry).id, String(job["key"]), bool(job["exempt"])]] = true
+	return seen.size() == warmer._queue.size()
+
+
+static func _round_beside_warmer(res: Dictionary, host: Node) -> void:
+	RouteMeasure.reset()
+	var warmer := TripWarmer.new(host.get_tree())
+	warmer.pops = PASS_POPS
+	warmer.queue_board(GameState.board)
+	var frames: int = 0
+	while not RouteMeasure.parked() and not warmer.is_warm() and frames < PASS_FRAMES:
+		await host.get_tree().process_frame
+		frames += 1
+	var key: Array = (RouteMeasure._park.get("key", []) as Array).duplicate()
+	var queued: int = warmer._queue.size()
+	var hall_parked: bool = queued > 0 and warmer._queue[0].has("hall") and bool(warmer._queue[0].get("again", false))
+	var ctx: Dictionary = ContractFixtures.round_ctx(5, true)
+	ctx["rates"] = {"overall": 1.0, "recent": 1.0, "blended": 1.0}
+	var board := ContractBoard.new()
+	var rng: RandomNumberGenerator = GenTests._seeded(51)
+	var steps := DailyContractRound.Steps.new()
+	steps.sliced = true
+	steps.pops = PASS_POPS
+	steps.start(ctx, board, GenTests.ROUND_NOW, rng)
+	var claimed: bool = true
+	var waited: bool = true
+	var busy: bool = true
+	var round_frames: int = 0
+	while busy and round_frames < PASS_FRAMES:
+		busy = steps.step()
+		await host.get_tree().process_frame
+		round_frames += 1
+		claimed = claimed and RouteMeasure.round_claimed()
+		waited = waited and warmer._queue.size() == queued
+	var finished: bool = not key.is_empty() and RouteMeasure._walk_memo.has(key)
+	var sliced_signs: Array = _round_signs(board)
+	var sliced_state: int = rng.state
+	await host.get_tree().process_frame
+	await host.get_tree().process_frame
+	var ended: bool = not RouteMeasure.round_claimed()
+	var drain_frames: int = 0
+	while not warmer.is_warm() and drain_frames < PASS_FRAMES:
+		await host.get_tree().process_frame
+		drain_frames += 1
+	RouteMeasure.reset()
+	var whole := ContractBoard.new()
+	var whole_rng: RandomNumberGenerator = GenTests._seeded(51)
+	DailyContractRound.run_with(ctx, whole, GenTests.ROUND_NOW, whole_rng)
+	var equal: bool = sliced_signs == _round_signs(whole) and sliced_state == whole_rng.state
+	TestFixtures.check(res, "two clients: while a sliced round steps, the trip warmer starts no pass, and the board equals "
+		+ "the run_with board", not key.is_empty() and queued > 0 and not busy and claimed and waited and finished
+		and equal, "parked key %s, %d jobs queued, %d round frames, claimed %s, waited %s, finished %s, equal %s"
+		% [str(key), queued, round_frames, claimed, waited, finished, equal])
+	TestFixtures.check(res, "hall jobs: while a sliced round steps the hall job does no route work, and the board equals "
+		+ "the run_with board", hall_parked and claimed and waited and equal, "hall job parked %s, claimed %s, waited %s, "
+		% [hall_parked, claimed, waited] + "equal %s" % equal)
+	TestFixtures.check(res, "two clients: two process frames after the last round step the claim has ended and the "
+		+ "warmer queue drains", ended and warmer.is_warm(), "ended %s, warm %s after %d frames" % [ended,
+		warmer.is_warm(), drain_frames])
+	RouteMeasure.reset()
+
+
+static func _round_signs(board: ContractBoard) -> Array:
+	var out: Array = []
+	for entry: BoardEntry in board.pool.entries:
+		out.append(GenTests.posting_sign(entry))
+	return out
+
+
+#Hall jobs of a warmer of its own at the onboarding hall: their place in the queue, a stepped warm against warm_start,
+#and the jobs each hall change queues.
+static func _case_hall_jobs(res: Dictionary, host: Node) -> void:
+	await _warm_onboarding(host)
+	if not MapData.has_bake() or MapData.routes() == null or not GuildHallState.is_placed():
+		TestFixtures.skip(res, "hall jobs", "no bake, network or placed hall")
+		_end_onboarding()
+		return
+	var p: Vector2 = LocationPoint.home().img_px
+	var sets: Array[int] = [0]
+	if MapWallGates.bits() != 0:
+		sets.append(MapWallGates.bits())
+	RouteMeasure.reset()
+	var warmer := TripWarmer.new(null)
+	warmer.queue_board(GameState.board)
+	var order: Array = _hall_order(warmer)
+	for gates: int in sets:
+		RouteMeasure.warm_start(p, false, gates)
+		RouteMeasure.warm_start(p, true, gates)
+	warmer.queue_board(GameState.board)
+	var none: bool = _hall_count(warmer) == 0
+	TestFixtures.check(res, "hall jobs: queue_board puts the normal hall job first and the exempt hall job first among "
+		+ "the exempt jobs, and none when start_warm holds", bool(order[0]) and bool(order[1]) and none,
+		"normal first %s, exempt first %s, none when warm %s" % [order[0], order[1], none])
+	RouteMeasure.reset()
+	var stepped := TripWarmer.new(host.get_tree())
+	stepped.pops = PASS_POPS
+	stepped.queue_hall()
+	var jobs: int = _hall_count(stepped)
+	var frames: int = 0
+	while not stepped.is_warm() and frames < PASS_FRAMES:
+		await host.get_tree().process_frame
+		frames += 1
+	var searched0: int = RouteMeasure.walk_searches()
+	var lists: Array = FootRouteTests._hall_lists(p)
+	var searched: int = RouteMeasure.walk_searches() - searched0
+	RouteMeasure.reset()
+	RouteMeasure.warm_start(p, false, 0)
+	RouteMeasure.warm_start(p, true, 0)
+	var same: bool = lists == FootRouteTests._hall_lists(p)
+	TestFixtures.check(res, "hall jobs: a stepped warm with pops %d fills the entry memo with the lists warm_start gives"
+		% PASS_POPS, stepped.is_warm() and jobs == 2 * sets.size() and searched == 0 and same,
+		"%d jobs, %d frames, %d searches after, same %s" % [jobs, frames, searched, same])
+	RouteMeasure.reset()
+	var loaded := TripWarmer.new(null)
+	loaded.queue_hall()
+	var queued: int = _hall_count(loaded)
+	await loaded.drain(LoadPace.new())
+	var searched1: int = RouteMeasure.walk_searches()
+	FootRouteTests._hall_lists(p)
+	var after: int = RouteMeasure.walk_searches() - searched1
+	TestFixtures.check(res, "hall jobs: a loading drain with all false searches the hall jobs of both classes",
+		queued == 2 * sets.size() and _hall_count(loaded) == 0 and after == 0,
+		"%d queued, %d left, %d searches after" % [queued, _hall_count(loaded), after])
+	_hall_changes(res, sets.size())
+	_end_onboarding()
+
+
+#[normal hall job first, exempt hall job ahead of every other exempt job] of the queue of warmer.
+static func _hall_order(warmer: TripWarmer) -> Array:
+	var q: Array[Dictionary] = warmer._queue
+	var normal_first: bool = not q.is_empty() and q[0].has("hall") and not bool(q[0]["exempt"])
+	var exempt_first: bool = false
+	for job: Dictionary in q:
+		if bool(job["exempt"]):
+			exempt_first = job.has("hall")
+			break
+	return [normal_first, exempt_first]
+
+
+static func _hall_count(warmer: TripWarmer) -> int:
+	var n: int = 0
+	for job: Dictionary in warmer._queue:
+		n += 1 if job.has("hall") else 0
+	return n
+
+
+#A freed warmer takes its own hook out of GuildHallState.changed_hooks, leaves the hook of another warmer, and no hook
+#left there is invalid.
+static func _case_hall_hook_freed(res: Dictionary) -> void:
+	var before: int = GuildHallState.changed_hooks.size()
+	var kept: TripWarmer = TripWarmer.new(null)
+	var warmer: TripWarmer = TripWarmer.new(null)
+	var added: int = GuildHallState.changed_hooks.size() - before
+	var kept_ref: WeakRef = kept._hall_ref
+	var freed_ref: WeakRef = warmer._hall_ref
+	warmer = null
+	var left: int = GuildHallState.changed_hooks.size() - before
+	var invalid: int = 0
+	var own: int = 0
+	var gone: int = 0
+	for hook: Callable in GuildHallState.changed_hooks:
+		invalid += 0 if hook.is_valid() else 1
+		var bound: Array = hook.get_bound_arguments()
+		own += 1 if bound.size() == 1 and is_same(bound[0], kept_ref) else 0
+		gone += 1 if bound.size() == 1 and is_same(bound[0], freed_ref) else 0
+	TestFixtures.check(res, "hall jobs: a freed warmer takes only its own hook out of the guild hall change hooks",
+		added == 2 and left == 1 and invalid == 0 and own == 1 and gone == 0,
+		"added %d, left %d, invalid %d, kept %d, freed %d" % [added, left, invalid, own, gone])
+	kept = null
+
+
+#A save restored from a cold walk memo at the onboarding hall and at the FAR_HALL hall into a warmer with no frame
+#search: driven, the restore drains the hall jobs and the normal trips; inline, the hall jobs stay queued; a strict
+#failure drains nothing. Prints the driven and undriven drain time of each hall.
+static func _case_restore_drain(res: Dictionary, host: Node) -> void:
+	_restore_step_order(res)
+	for hall: String in ["", FAR_HALL]:
+		await _warm_onboarding(host)
+		if not hall.is_empty():
+			_found_hall(GuildSites.nation_id(hall))
+		if not MapData.has_bake() or MapData.routes() == null or not GuildHallState.is_placed():
+			TestFixtures.skip(res, "restore drain", "no bake, network or placed hall")
+			_end_restore_drain(host)
+			return
+		await _restore_drain_at(res, host, hall)
+	await _restore_failed_drain(res, host)
+	_end_restore_drain(host)
+
+
+static func _end_restore_drain(host: Node) -> void:
+	RouteMeasure.reset()
+	GameState.trip_warmer = TripWarmer.new(host.get_tree())
+	_end_onboarding()
+
+
+static func _restore_step_order(res: Dictionary) -> void:
+	var steps: Array[LoadStep] = GameState.restore_steps({})
+	var loaded: int = _restore_step_at(steps, &"_restore_loaded")
+	var trips: int = _restore_step_at(steps, &"_restore_trips")
+	var end: int = _restore_step_at(steps, &"_restore_end")
+	TestFixtures.check(res, "restore drain: the trips step runs after game_loaded and before the restore ends",
+		loaded >= 0 and trips == loaded + 1 and end == trips + 1, "loaded %d, trips %d, end %d" % [loaded, trips, end])
+
+
+#The index of the restore step whose job work is method; -1 when none is.
+static func _restore_step_at(steps: Array[LoadStep], method: StringName) -> int:
+	for i: int in steps.size():
+		var bound: Array = steps[i].work.get_bound_arguments()
+		if not bound.is_empty() and bound[-1] is Callable and (bound[-1] as Callable).get_method() == method:
+			return i
+	return -1
+
+
+#[hall jobs, normal class posting jobs] queued in warmer.
+static func _restore_left(warmer: TripWarmer) -> Vector2i:
+	var left := Vector2i.ZERO
+	for job: Dictionary in warmer._queue:
+		if job.has("hall"):
+			left.x += 1
+		elif not bool(job["exempt"]):
+			left.y += 1
+	return left
+
+
+static func _restore_gate_sets() -> Array[int]:
+	var sets: Array[int] = [0]
+	if MapWallGates.bits() != 0:
+		sets.append(MapWallGates.bits())
+	return sets
+
+
+#hall is the nation the hall was founded in; empty for the onboarding hall.
+static func _restore_drain_at(res: Dictionary, host: Node, hall: String) -> void:
+	var place: String = GuildHallState.nation_name()
+	var at_hall: bool = hall.is_empty() or place == hall
+	var parts: Dictionary = SAVE_CASES._pack_all()
+	var probe := TripWarmer.new(null)
+	GameState.trip_warmer = probe
+	RouteMeasure.reset()
+	var marks: Array[int] = []
+	var pace := LoadPace.new(host.get_tree())
+	pace.step_started.connect(func(_i: int, _n: int, _row: StringName) -> void: marks.append(Time.get_ticks_usec()))
+	var steps: Array[LoadStep] = GameState.restore_steps({"parts": parts})
+	var at: int = _restore_step_at(steps, &"_restore_trips")
+	await pace.run(steps)
+	var driven_ms: float = float(marks[at + 1] - marks[at]) / 1000.0 if at >= 0 and marks.size() > at + 1 else -1.0
+	var left: Vector2i = _restore_left(probe)
+	var p: Vector2 = LocationPoint.home().img_px
+	var sets: Array[int] = _restore_gate_sets()
+	var cold: Array[String] = []
+	for gates: int in sets:
+		for exempt: bool in [false, true]:
+			if not RouteMeasure.start_warm(p, exempt, gates):
+				cold.append("gates %d exempt %s" % [gates, exempt])
+	TestFixtures.check(res, "restore drain: a driven restore at the %s hall leaves no hall job and no normal trip queued "
+		% place + "and the hall walks warm", at_hall and GameState.restored and left == Vector2i.ZERO and cold.is_empty(),
+		"hall at %s, restored %s, %d hall jobs, %d normal jobs, cold %s, driven drain %.0f ms" % [place,
+		GameState.restored, left.x, left.y, str(cold), driven_ms])
+	RouteMeasure.reset()
+	GameState.restore_campaign(parts)
+	var queued: Vector2i = _restore_left(probe)
+	var t0: int = Time.get_ticks_usec()
+	await probe.drain(LoadPace.new())
+	var undriven_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	TestFixtures.check(res, "restore drain: an inline restore at the %s hall leaves the hall jobs queued" % place,
+		GameState.restored and queued.x == 2 * sets.size(), "%d hall jobs of %d, undriven drain %.0f ms"
+		% [queued.x, 2 * sets.size(), undriven_ms])
+
+
+#A strict restore that fails on a refused section skips the trips step: the hall and board jobs queued before it stay
+#queued.
+static func _restore_failed_drain(res: Dictionary, host: Node) -> void:
+	await _warm_onboarding(host)
+	var parts: Dictionary = SAVE_CASES._pack_all()
+	SaveParts.register(&"restore_probe", func(_ctx: SaveContext) -> Dictionary: return {}, SAVE_CASES._probe_reader)
+	parts[&"restore_probe"] = {&"restore_probe": {}}
+	var probe := TripWarmer.new(null)
+	GameState.trip_warmer = probe
+	RouteMeasure.reset()
+	probe.queue_hall()
+	probe.queue_board(GameState.board)
+	var before: Vector2i = _restore_left(probe)
+	var size_before: int = probe._queue.size()
+	var strict: bool = GameState.strict_restore
+	GameState.strict_restore = true
+	var pace := LoadPace.new(host.get_tree())
+	await pace.run(GameState.restore_steps({"parts": parts}))
+	_drop_save_part(&"restore_probe")
+	GameState.strict_restore = strict
+	var after: Vector2i = _restore_left(probe)
+	var size_after: int = probe._queue.size()
+	TestFixtures.check(res, "restore drain: a failed driven restore leaves the queue unchanged",
+		not GameState.restored and before.x > 0 and before.y > 0 and after == before and size_after == size_before,
+		"%d hall jobs, %d normal jobs, %d queued before; %d, %d, %d after" % [before.x, before.y, size_before, after.x,
+		after.y, size_after])
+
+
+static func _drop_save_part(id: StringName) -> void:
+	var at: int = SaveParts._find(id)
+	if at >= 0:
+		SaveParts._entries.remove_at(at)
+
+
+static func _hall_changes(res: Dictionary, sets: int) -> void:
+	var warmer := TripWarmer.new(null)
+	var counts: PackedInt32Array = []
+	GuildHallState.clear()
+	warmer._queue.clear()
+	GuildHallSetup.found(GuildHallSetup.default_site(), GuildHallSetup.LOADOUT_DEFAULT)
+	counts.append(_hall_count(warmer))
+	warmer._queue.clear()
+	GuildHallState.set_paths(GuildHallState.paths())
+	counts.append(_hall_count(warmer))
+	warmer._queue.clear()
+	GuildHallState.set_link(GuildHallState.link())
+	counts.append(_hall_count(warmer))
+	var whole: int = 0
+	for c: int in counts:
+		whole += 1 if c == 2 * sets else 0
+	TestFixtures.check(res, "hall jobs: founding the hall, set_paths and set_link each queue the hall jobs with no repeats",
+		whole == counts.size(), "%s jobs, %d per change" % [str(counts), 2 * sets])

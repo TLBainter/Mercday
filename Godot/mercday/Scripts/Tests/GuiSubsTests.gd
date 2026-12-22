@@ -93,7 +93,7 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) 
 	var seen: Array[String] = []
 	viewer.tab_changed.connect(func(key: StringName) -> void: seen.append(String(key)))
 	var plans: PlansPage = viewer.plans_page()
-	var customize: CustomizePage = viewer.customize_page()
+	var customize: UpgradeTreePage = viewer.customize_page()
 	TestFixtures.check(res, "the window opens on the Plans tab",
 		viewer.current_tab() == SubscriptionViewer.PLANS_TAB and plans.visible
 			and not customize.visible,
@@ -135,14 +135,14 @@ static func _case_tabs(res: Dictionary, host: Node, viewer: SubscriptionViewer) 
 			and customize_tab.tooltip_text == SubscriptionViewer.CUSTOMIZE_LOCKED_TITLE,
 		"tooltip %s" % [customize_tab.tooltip_text])
 	TestFixtures.check(res, "the locked Customize page covers itself and names the plan",
-		customize.lock.visible and customize.note_text() == CustomizePage.NOTE_LOCKED
-			and customize.note_color().is_equal_approx(CustomizePage.NOTE_LOCKED_COLOR),
+		customize.overlay().visible and customize.note_text() == SubscriptionTreeConfig.NOTE_LOCKED
+			and customize.note_color().is_equal_approx(SubscriptionTreeConfig.NOTE_LOCKED_COLOR),
 		"note %s" % [customize.note_text()])
 	SubscriptionManager.max_out()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the open Customize page invites a click",
-		not customize.lock.visible and customize.note_text() == CustomizePage.NOTE_OPEN
-			and customize.note_color().is_equal_approx(CustomizePage.NOTE_OPEN_COLOR),
+		not customize.overlay().visible and customize.note_text() == SubscriptionTreeConfig.NOTE_OPEN
+			and customize.note_color().is_equal_approx(SubscriptionTreeConfig.NOTE_OPEN_COLOR),
 		"note %s" % [customize.note_text()])
 	viewer.open_target({"tab": "plans"})
 	TestFixtures.check(res, "a plain lock target opens the Plans tab",
@@ -472,7 +472,7 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 		if (card.tier() != most or card.max_tier() != most
 				or card.fee() != UpgradeDefs.monthly_of(id, most)
 				or card.tier_text() != SubscriptionManager.roman(most)
-				or card.fee_text() != TransactionData.grouped(card.fee()) + CustomizeBlock.SUFFIX
+				or card.fee_text() != TransactionData.grouped(card.fee()) + SubscriptionTreeConfig.SUFFIX
 				or card.give_text() != UpgradeDefs.tier_text(id, most)):
 			worn.append(id)
 		var miss: String = _card_drift(card, canvas.block(id))
@@ -527,13 +527,13 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 		var owned: int = int(PART_STATE.get(part.upgrade_id, 0))
 		var filled: int = 0
 		for p: int in range(part.pip_count()):
-			if not part.pip_color(p).is_equal_approx(CustomizeBlock.CHUNK_BG):
+			if not part.pip_color(p).is_equal_approx(TreeNodeTile.CHUNK_BG):
 				filled += 1
 		kept.append(part.upgrade_id)
 		if (part.tier() != owned or part.max_tier() != UpgradeDefs.tier_count(part.upgrade_id)
 				or part.fee() != UpgradeDefs.monthly_of(part.upgrade_id, owned)
 				or part.pip_count() != part.max_tier() or filled != owned
-				or part.well_color().is_equal_approx(CustomizeBlock.BG_MAX)
+				or part.well_color().is_equal_approx(TreeNodeTile.BG_MAX)
 				or part.tier_text() != SubscriptionManager.roman(owned)
 				or not part.ring_color().is_equal_approx(part.icon_tint())):
 			part_off.append(part.upgrade_id)
@@ -572,7 +572,7 @@ static func _case_loss_cards(res: Dictionary, host: Node, viewer: SubscriptionVi
 
 
 #The first way a loss card reads differently from the Customize tile of its upgrade, or "" when they match.
-static func _card_drift(card: UpgradeLossCard, block: CustomizeBlock) -> String:
+static func _card_drift(card: UpgradeLossCard, block: TreeNodeTile) -> String:
 	var id: String = card.upgrade_id
 	if block == null:
 		return "%s has no tile" % id
@@ -586,9 +586,9 @@ static func _card_drift(card: UpgradeLossCard, block: CustomizeBlock) -> String:
 		return "%s name %s kind %s" % [id, card.name_text(), card.kind_text()]
 	if card.desc_text() != block.desc_text():
 		return "%s desc %s" % [id, card.desc_text()]
-	if card.tier() != block.tier() or card.max_tier() != block.max_tier() or card.fee() != block.monthly_fee():
+	if card.tier() != block.tier() or card.max_tier() != block.max_tier() or card.fee() != block.cost_value():
 		return "%s tier %d of %d fee %d, tile %d of %d fee %d" % [id, card.tier(), card.max_tier(),
-			card.fee(), block.tier(), block.max_tier(), block.monthly_fee()]
+			card.fee(), block.tier(), block.max_tier(), block.cost_value()]
 	if card.pip_count() != block.max_tier():
 		return "%s pips %d" % [id, card.pip_count()]
 	for i: int in range(card.pip_count()):
@@ -829,7 +829,7 @@ static func _case_spend(res: Dictionary, host: Node, viewer: SubscriptionViewer)
 		"1001 of 1000 reads %s" % [SpendReadout.tint_for(1001, 1000)])
 	GuiTreeTests._set_crew(3)
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {"seats": 2})
-	var readout: SpendReadout = viewer.customize_page().spend_readout()
+	var readout: SpendReadout = viewer.customize_page().get_node(^"Pad/Rows/Top/Readout") as SpendReadout
 	readout.refresh()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the readout adds the plan fee to the add-ons",

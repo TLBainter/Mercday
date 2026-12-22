@@ -40,14 +40,14 @@ static var _cached_def_count: int = -1
 
 
 #Snapshots the formula output so the next refresh can merge only what the change moved.
-static func prime(merc: MercenaryData) -> void:
+static func prime(merc: Battler) -> void:
 	if merc == null or merc.stats.is_empty():
 		return
 	merc.stats_baseline = calculate_all(merc)
 
 
 #Adds a flat amount to one stat; the fold applies it before the multiplier.
-static func add_flat(merc: MercenaryData, key: String, amount: float) -> void:
+static func add_flat(merc: Battler, key: String, amount: float) -> void:
 	if merc == null or key == "":
 		return
 	if merc.stats_baseline.is_empty():
@@ -56,7 +56,7 @@ static func add_flat(merc: MercenaryData, key: String, amount: float) -> void:
 
 
 #Sums a fractional multiplier; two +5% boosts store 0.10 and scale the computed value once.
-static func add_percent(merc: MercenaryData, key: String, fraction: float) -> void:
+static func add_percent(merc: Battler, key: String, fraction: float) -> void:
 	if merc == null or key == "":
 		return
 	if merc.stats_baseline.is_empty():
@@ -65,7 +65,7 @@ static func add_percent(merc: MercenaryData, key: String, fraction: float) -> vo
 
 
 #The single recalculation point; merges the formula change so direct merc.stats writes survive a later pass.
-static func refresh(merc: MercenaryData) -> void:
+static func refresh(merc: Battler) -> void:
 	if merc == null:
 		return
 	var fresh: Dictionary = calculate_all(merc)
@@ -106,6 +106,12 @@ static func invalidate_cache() -> void:
 	_expr_cache.clear()
 
 
+#Every stat name a merc's stats can hold: the seeded inputs and the Stats.tsv rows.
+static func var_names() -> PackedStringArray:
+	_ensure_cache()
+	return _var_names.duplicate()
+
+
 #True when key names a Stats.tsv row, so the formula loop can fold a flat bonus on it.
 static func has_stat_row(key: String) -> bool:
 	_ensure_cache()
@@ -113,7 +119,7 @@ static func has_stat_row(key: String) -> bool:
 
 
 #Adds the flat bonuses then scales by the summed multipliers; the factor never goes below zero.
-static func _fold(merc: MercenaryData, var_name: String, value: float, folded: Dictionary) -> float:
+static func _fold(merc: Battler, var_name: String, value: float, folded: Dictionary) -> float:
 	if not merc.stat_flat_bonuses.has(var_name) and not merc.stat_multipliers.has(var_name):
 		return value
 	folded[var_name] = true
@@ -171,7 +177,7 @@ static func _ensure_cache() -> void:
 		_expr_cache[str(stat_def["var_name"])] = expr
 
 
-static func calculate_all(merc: MercenaryData) -> Dictionary:
+static func calculate_all(merc: Battler) -> Dictionary:
 	_ensure_cache()
 	var vars: Dictionary = {}
 	for name: String in _var_names:
@@ -191,7 +197,7 @@ static func calculate_all(merc: MercenaryData) -> Dictionary:
 
 
 #Seeds the ancestry, level, core bonus and circumstance vars, folding each through the token stores.
-static func _seed_vars(merc: MercenaryData, vars: Dictionary, folded: Dictionary,
+static func _seed_vars(merc: Battler, vars: Dictionary, folded: Dictionary,
 		raw_level: float) -> void:
 	vars["size"] = _fold(merc, "size", float(merc.max_stats.get("size", 0)), folded)
 	vars["level"] = _fold(merc, "level", raw_level, folded)
@@ -221,7 +227,7 @@ static func _seed_vars(merc: MercenaryData, vars: Dictionary, folded: Dictionary
 
 
 #Runs every Stats.tsv formula in row order, then clamps, encumbers and adds the held gear bonus.
-static func _run_formula_loop(merc: MercenaryData, vars: Dictionary, values: Array,
+static func _run_formula_loop(merc: Battler, vars: Dictionary, values: Array,
 		folded: Dictionary, carried: int, held_bonuses: Dictionary) -> void:
 	for stat_def: Dictionary in DataManager.stat_definitions:
 		var var_name: String = stat_def["var_name"]
@@ -243,6 +249,10 @@ static func _run_formula_loop(merc: MercenaryData, vars: Dictionary, values: Arr
 			push_error("StatCalculator: failed to execute formula '%s' for stat '%s'" % [stat_def["formula"], stat_def["stat"]])
 			_set_var(vars, values, idx, var_name, 0.0)
 			continue
+		if var_name == "defend_reduction" and merc is Monster:
+			raw = MonsterStats.defend_reduction(float(vars["size"]), (merc as Monster).difficulty)
+		elif var_name == "dodge_reduction" and merc is Monster:
+			raw = MonsterStats.dodge_reduction(float(raw), float(vars["size"]), (merc as Monster).difficulty)
 
 		var value: float = _fold(merc, var_name, float(raw), folded)
 		if stat_type == "core" and vars.has("max_" + var_name):
@@ -269,7 +279,7 @@ static func _run_formula_loop(merc: MercenaryData, vars: Dictionary, values: Arr
 
 
 #Folds the flat and multiplier keys the formula loop never produced.
-static func _sweep_leftovers(merc: MercenaryData, vars: Dictionary, folded: Dictionary) -> void:
+static func _sweep_leftovers(merc: Battler, vars: Dictionary, folded: Dictionary) -> void:
 	for key: String in merc.stat_flat_bonuses:
 		_fold_leftover(merc, vars, folded, key)
 	for key: String in merc.stat_multipliers:
@@ -296,7 +306,7 @@ static func _encumber(vars: Dictionary, var_name: String, value: float, carried:
 
 
 #Folds a key the formula loop never produced, or reports it once when no Stats.tsv row owns it.
-static func _fold_leftover(merc: MercenaryData, vars: Dictionary, folded: Dictionary, key: String) -> void:
+static func _fold_leftover(merc: Battler, vars: Dictionary, folded: Dictionary, key: String) -> void:
 	if folded.has(key):
 		return
 	if vars.has(key):

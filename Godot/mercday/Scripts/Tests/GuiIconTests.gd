@@ -3,13 +3,16 @@ class_name GuiIconTests
 #The icon atlas engine: the id table, the atlas cuts, the tint passes, the star row and the
 #IconRect bake. Run with the gui-icon-tests harness flag.
 
-const ID_COUNT: int = 204
+const ID_COUNT: int = 230
 const LOOSE_ART: Vector2i = Vector2i(16, 16)
 const SETTINGS_SCENE: String = "res://Scenes/GUI/HUD/SettingsButton.tscn"
 const BELL_ORANGE: Color = Color("#f28c28")
 const BELL_GRAY: int = 159
 const CHANNEL_EPS: float = 1.0 / 255.0
 const X_REDS: Array[Color] = [Color("#ff8a70"), Color("#ff3b2f"), Color("#a83a28")]
+const SHEET_CELLS: Dictionary = {"woman": Vector2i(7, 13), "man": Vector2i(8, 13), "ear": Vector2i(9, 13),
+	"speaker": Vector2i(0, 21), "trash": Vector2i(1, 21), "eraser": Vector2i(2, 21), "bucket": Vector2i(3, 21),
+	"brush": Vector2i(4, 21), "monitor": Vector2i(5, 21)}
 
 
 #A Control that runs the three draw helpers inside a real draw pass.
@@ -27,6 +30,8 @@ class DrawProbe extends Control:
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	_case_ids(res, host)
+	_case_pick(res, host)
+	_case_sheet_cells(res, host)
 	_case_atlas(res, host)
 	_case_regions(res, host)
 	_case_cache(res, host)
@@ -122,6 +127,25 @@ static func _case_ids(res: Dictionary, _host: Node) -> void:
 	TestFixtures.check(res, "has answers for a known id and refuses an unknown one",
 		Icons.has("mercs") and not Icons.has("nope"),
 		"mercs %s nope %s" % [Icons.has("mercs"), Icons.has("nope")])
+
+
+static func _case_pick(res: Dictionary, _host: Node) -> void:
+	var present: String = Icons.pick("gear", "mercs")
+	TestFixtures.check(res, "pick returns an id that is in the table", present == "gear", present)
+	var absent: String = Icons.pick("no_such_icon", "gear")
+	TestFixtures.check(res, "pick returns the fallback for an id that is not in the table", absent == "gear", absent)
+	var wanted: String = Icons.pick("speaker", "gear")
+	TestFixtures.check(res, "pick of speaker gives the speaker, and that id has a texture",
+		wanted == "speaker" and Icons.tex(wanted) != null, wanted)
+
+
+static func _case_sheet_cells(res: Dictionary, _host: Node) -> void:
+	var bad: Array[String] = []
+	for id: String in SHEET_CELLS:
+		if Icons.cell(id) != SHEET_CELLS[id] or Icons.tex(id) == null:
+			bad.append("%s at %s" % [id, Icons.cell(id)])
+	TestFixtures.check(res, "the restriction, menu and paint icons sit on their sheet cells", bad.is_empty(),
+		TestFixtures.detail(bad, SHEET_CELLS.size(), "icons"))
 
 
 static func _case_atlas(res: Dictionary, _host: Node) -> void:

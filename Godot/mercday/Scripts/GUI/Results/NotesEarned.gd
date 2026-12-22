@@ -39,6 +39,11 @@ func set_result(result: ContractResultData) -> void:
 	apply_time(0.0)
 
 
+#An amount taken off the notes: a minus sign in front of anything above zero, none on zero.
+static func minus_text(amount: int) -> String:
+	return MINUS + "%d" % amount if amount > 0 else "%d" % amount
+
+
 func apply_time(t: float) -> void:
 	if not is_node_ready():
 		return
@@ -48,12 +53,12 @@ func apply_time(t: float) -> void:
 	reward_value.text = "%d" % int(state["reward"])
 	reward_value.add_theme_color_override("font_color", reward_color)
 	reward_glyph.texture = CrewGlyphs.note(reward_color)
-	expense_value.text = MINUS + "%d" % int(state["expenses"])
+	expense_value.text = minus_text(int(state["expenses"]))
 	net_label.text = String(state["net_label"])
 	net_value.text = "%d" % int(state["net"])
 	net_value.add_theme_color_override("font_color", state["net_color"] as Color)
 	bonus_label.text = String(state["bonus_label"])
-	bonus_value.text = MINUS + "%d" % int(state["bonus"])
+	bonus_value.text = minus_text(int(state["bonus"]))
 	_bonus_shown = bool(state["bonus_visible"])
 	bonus_row.modulate.a = 1.0 if _bonus_shown else 0.0
 

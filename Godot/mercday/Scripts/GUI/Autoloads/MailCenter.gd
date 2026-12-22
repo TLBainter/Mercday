@@ -1,10 +1,13 @@
 extends Node
 
-#The mailbox, memory only: delivered mail, rows due and answers. game_started resets it; GameState ticks it in TICK_ORDER.
+#The mailbox: delivered mail, rows due and answers, saved with the campaign. game_started resets it; GameState ticks
+#it in TICK_ORDER.
 
 signal changed
 signal delivered(mail: MailInstance)
 signal open_requested(id: StringName)
+
+const SAVE_SKIP: Array[StringName] = []
 
 var _mail: Dictionary = {}
 var _bills: Dictionary = {}
@@ -24,11 +27,26 @@ func reset() -> void:
 	_mail.clear()
 	_bills.clear()
 	_due.clear()
+	_serial = 0
 	_last_day = GameState.day()
 	rolls.randomize()
 	for def_id: StringName in MailCatalog.start_rows():
 		var row: Dictionary = MailCatalog.row(def_id)
 		_queue((_last_day + int(row["start_day"])) * TrynnCalendar.MINUTES_PER_DAY + int(row["start_minute"]), def_id, &"")
+	changed.emit()
+
+
+#Restores the saved mailbox and points each vacation mail back at the live book row of its request.
+func load_state(d: Dictionary, ctx: SaveContext) -> void:
+	SaveWalk.restore_fields(self, d, ctx)
+	for value: Variant in _mail.values():
+		var mail: MailInstance = value as MailInstance
+		if mail == null or mail.request == null or mail.request.mail_id == &"":
+			continue
+		for req: VacationRequest in BenefitsManager.book.rows:
+			if req.mail_id == mail.request.mail_id:
+				mail.request = req
+				break
 	changed.emit()
 
 

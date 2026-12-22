@@ -45,6 +45,8 @@ const NO_AMOUNT: int = -1
 const GUILD_RATE: int = 30
 const RATE_DAYS: int = 30
 
+const SAVE_SKIP: Array[StringName] = []
+
 #Oldest first; rows() hands them back newest first.
 var transactions: Array[TransactionData] = []
 
@@ -192,17 +194,24 @@ func projection(h: int) -> Dictionary:
 	out.append(_row("notes", "Current Notes", "", GameState.bank_notes, 0))
 	out.append(_row("income", "Expected Income", "", _pro_rated(monthly_income(), days), 0))
 	var pay_day: int = int(BILL_DAYS["payroll"])
-	out.append(_row("payroll", "Payroll", _next_sub(next_in(pay_day)), -GameState.month_expenses(),
-		count_in(pay_day, days)))
+	var pays: int = count_in(pay_day, days)
+	var payroll: int = -GameState.month_expenses() if pays > 0 else 0
+	out.append(_row("payroll", "Payroll", _next_sub(next_in(pay_day)), payroll, pays))
 	var soonest: int = _soonest_loan_days()
 	var loan_sub: String = "No active loans" if soonest < 0 else _next_sub(soonest)
-	out.append(_row("loans", "Loans", loan_sub, -loans_total(), _loan_bills_in(days)))
+	var due: Array[LoanData] = _loans_due_in(days)
+	var instalments: int = 0
+	for loan: LoanData in due:
+		instalments += FinanceManager.loan_payment(loan)
+	out.append(_row("loans", "Loans", loan_sub, -instalments, due.size()))
 	var guild_day: int = int(BILL_DAYS["guild"])
-	out.append(_row("guild", GUILD_LABEL, _next_sub(next_in(guild_day)), -guild_bill(),
-		count_in(guild_day, days)))
+	var guild_bills: int = count_in(guild_day, days)
+	var guild: int = -guild_bill() if guild_bills > 0 else 0
+	out.append(_row("guild", GUILD_LABEL, _next_sub(next_in(guild_day)), guild, guild_bills))
 	var travel: Dictionary = travel_forecast()
 	out.append(_row("travel", "Travel (est.)", _travel_sub(travel), -int(travel["total"]), 0))
-	out.append(_row("ads", "Ads", _promo_sub(""), -ads(), _ad_bill_count(days)))
+	var ad_bill: int = PromotionsManager.ad_bill_in(_today(), maxi(0, days))
+	out.append(_row("ads", "Ads", _promo_sub(""), -ad_bill, _ad_bill_count(days)))
 	var total: int = 0
 	for row: Dictionary in out:
 		total += int(row["amount"])
@@ -439,21 +448,29 @@ func _soonest_loan_days() -> int:
 	return best
 
 
-#How many active loans make their next payment inside the window starting today.
-func _loan_bills_in(days: int) -> int:
-	var found: int = 0
-	for day: int in _loan_due_days():
-		if day < _today() + days:
-			found += 1
-	return found
+#The active loans that make their next payment inside the window starting today.
+func _loans_due_in(days: int) -> Array[LoanData]:
+	var out: Array[LoanData] = []
+	for row: Dictionary in _loan_dues():
+		if int(row["day"]) < _today() + days:
+			out.append(row["loan"] as LoanData)
+	return out
 
 
 func _loan_due_days() -> Array[int]:
 	var out: Array[int] = []
+	for row: Dictionary in _loan_dues():
+		out.append(int(row["day"]))
+	return out
+
+
+#Each active loan with a payment date and the day index of its next payment.
+func _loan_dues() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	for loan: LoanData in _active_loans():
 		var minute: int = FinanceManager.next_due_minute(loan.id)
 		if minute >= 0:
-			out.append(TrynnCalendar.day_index(minute))
+			out.append({"loan": loan, "day": TrynnCalendar.day_index(minute)})
 	return out
 
 

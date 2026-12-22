@@ -1,0 +1,744 @@
+[gd_resource type="Resource" script_class="EventScript" load_steps=160 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventNode.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventScript.gd" id="2"]
+
+[sub_resource type="Resource" id="n1"]
+script = ExtResource("1")
+label = &"ch_intro"
+fx = &"intro"
+
+[sub_resource type="Resource" id="n2"]
+script = ExtResource("1")
+id = &"ob_01"
+
+[sub_resource type="Resource" id="n3"]
+script = ExtResource("1")
+id = &"ob_02"
+
+[sub_resource type="Resource" id="n4"]
+script = ExtResource("1")
+id = &"ob_03"
+
+[sub_resource type="Resource" id="n5"]
+script = ExtResource("1")
+id = &"ob_04"
+branches = {
+"No": &"fresh",
+"Yes": &"played"
+}
+
+[sub_resource type="Resource" id="n6"]
+script = ExtResource("1")
+id = &"ob_04y"
+label = &"played"
+branches = {
+"No": &"fresh",
+"Yes": &"skipyes"
+}
+
+[sub_resource type="Resource" id="n7"]
+script = ExtResource("1")
+id = &"ob_04yy"
+label = &"skipyes"
+go = &"ch_name"
+
+[sub_resource type="Resource" id="n8"]
+script = ExtResource("1")
+id = &"ob_04n"
+label = &"fresh"
+
+[sub_resource type="Resource" id="n9"]
+script = ExtResource("1")
+id = &"ob_05"
+label = &"ch_name"
+
+[sub_resource type="Resource" id="n10"]
+script = ExtResource("1")
+id = &"ob_06"
+branches = {
+"No": &"ch_name",
+"Yes": &"logo"
+}
+
+[sub_resource type="Resource" id="n11"]
+script = ExtResource("1")
+id = &"ob_07"
+label = &"logo"
+
+[sub_resource type="Resource" id="n12"]
+script = ExtResource("1")
+id = &"ob_08"
+branches = {
+"No": &"logo",
+"Yes": &"logook"
+}
+
+[sub_resource type="Resource" id="n13"]
+script = ExtResource("1")
+id = &"ob_09"
+label = &"logook"
+
+[sub_resource type="Resource" id="n14"]
+script = ExtResource("1")
+id = &"ob_10"
+
+[sub_resource type="Resource" id="n15"]
+script = ExtResource("1")
+label = &"ch_tour"
+fx = &"mapIn"
+
+[sub_resource type="Resource" id="n16"]
+script = ExtResource("1")
+id = &"ob_13"
+only = &"onb"
+
+[sub_resource type="Resource" id="n17"]
+script = ExtResource("1")
+id = &"ob_14"
+only = &"onb"
+
+[sub_resource type="Resource" id="n28"]
+script = ExtResource("1")
+fx = &"tour"
+only = &"onb"
+
+[sub_resource type="Resource" id="n29"]
+script = ExtResource("1")
+id = &"ob_16"
+only = &"onb"
+
+[sub_resource type="Resource" id="n30"]
+script = ExtResource("1")
+id = &"ob_17"
+only = &"onb"
+
+[sub_resource type="Resource" id="n31"]
+script = ExtResource("1")
+id = &"ob_18"
+only = &"onb"
+
+[sub_resource type="Resource" id="n32"]
+script = ExtResource("1")
+id = &"ob_19"
+only = &"onb"
+
+[sub_resource type="Resource" id="n33"]
+script = ExtResource("1")
+id = &"ob_20"
+only = &"onb"
+
+[sub_resource type="Resource" id="n34"]
+script = ExtResource("1")
+id = &"ob_21"
+only = &"onb"
+
+[sub_resource type="Resource" id="n35"]
+script = ExtResource("1")
+label = &"ch_pick"
+
+[sub_resource type="Resource" id="n36"]
+script = ExtResource("1")
+id = &"ob_22"
+
+[sub_resource type="Resource" id="n37"]
+script = ExtResource("1")
+id = &"ob_23"
+
+[sub_resource type="Resource" id="n38"]
+script = ExtResource("1")
+id = &"ob_24"
+label = &"nationpick"
+ok = &"site"
+
+[sub_resource type="Resource" id="n39"]
+script = ExtResource("1")
+id = &"ob_25"
+label = &"nationok"
+branches = {
+"No": &"nationpick",
+"Yes": &"site"
+}
+
+[sub_resource type="Resource" id="n40"]
+script = ExtResource("1")
+label = &"site"
+fx = &"place"
+
+[sub_resource type="Resource" id="n41"]
+script = ExtResource("1")
+id = &"ob_26"
+
+[sub_resource type="Resource" id="n42"]
+script = ExtResource("1")
+id = &"ob_27"
+branches = {
+"No": &"nationok",
+"Yes": &"founded"
+}
+
+[sub_resource type="Resource" id="n43"]
+script = ExtResource("1")
+label = &"founded"
+fx = &"quickLoan"
+go = &"ch_build"
+only = &"skip"
+
+[sub_resource type="Resource" id="n44"]
+script = ExtResource("1")
+id = &"ob_29"
+label = &"ch_loan"
+
+[sub_resource type="Resource" id="n45"]
+script = ExtResource("1")
+id = &"ob_30"
+
+[sub_resource type="Resource" id="n46"]
+script = ExtResource("1")
+id = &"ob_31"
+
+[sub_resource type="Resource" id="n47"]
+script = ExtResource("1")
+id = &"ob_32"
+
+[sub_resource type="Resource" id="n48"]
+script = ExtResource("1")
+id = &"ob_33"
+
+[sub_resource type="Resource" id="n49"]
+script = ExtResource("1")
+id = &"ob_34"
+
+[sub_resource type="Resource" id="n50"]
+script = ExtResource("1")
+fx = &"uxIn"
+
+[sub_resource type="Resource" id="n51"]
+script = ExtResource("1")
+id = &"ob_35"
+
+[sub_resource type="Resource" id="n52"]
+script = ExtResource("1")
+id = &"ob_36"
+
+[sub_resource type="Resource" id="n53"]
+script = ExtResource("1")
+id = &"ob_37"
+
+[sub_resource type="Resource" id="n54"]
+script = ExtResource("1")
+id = &"ob_38"
+
+[sub_resource type="Resource" id="n55"]
+script = ExtResource("1")
+id = &"ob_39"
+
+[sub_resource type="Resource" id="n56"]
+script = ExtResource("1")
+id = &"ob_40"
+
+[sub_resource type="Resource" id="n57"]
+script = ExtResource("1")
+id = &"ob_41"
+
+[sub_resource type="Resource" id="n58"]
+script = ExtResource("1")
+id = &"ob_42"
+
+[sub_resource type="Resource" id="n59"]
+script = ExtResource("1")
+id = &"ob_43a"
+
+[sub_resource type="Resource" id="n60"]
+script = ExtResource("1")
+id = &"ob_43c0"
+
+[sub_resource type="Resource" id="n61"]
+script = ExtResource("1")
+fx = &"waitOffer"
+
+[sub_resource type="Resource" id="n62"]
+script = ExtResource("1")
+id = &"ob_43c"
+
+[sub_resource type="Resource" id="n63"]
+script = ExtResource("1")
+id = &"ob_43d"
+
+[sub_resource type="Resource" id="n64"]
+script = ExtResource("1")
+id = &"ob_43f"
+
+[sub_resource type="Resource" id="n65"]
+script = ExtResource("1")
+id = &"ob_43g"
+
+[sub_resource type="Resource" id="n66"]
+script = ExtResource("1")
+id = &"ob_44a"
+
+[sub_resource type="Resource" id="n67"]
+script = ExtResource("1")
+id = &"ob_44b"
+
+[sub_resource type="Resource" id="n68"]
+script = ExtResource("1")
+id = &"ob_45"
+label = &"ch_build"
+
+[sub_resource type="Resource" id="n69"]
+script = ExtResource("1")
+fx = &"startBuild"
+fail = &"site"
+
+[sub_resource type="Resource" id="n70"]
+script = ExtResource("1")
+go = &"skiptail"
+only = &"skip"
+
+[sub_resource type="Resource" id="n71"]
+script = ExtResource("1")
+id = &"ob_47"
+
+[sub_resource type="Resource" id="n72"]
+script = ExtResource("1")
+id = &"ob_48"
+
+[sub_resource type="Resource" id="n73"]
+script = ExtResource("1")
+id = &"ob_49"
+
+[sub_resource type="Resource" id="n74"]
+script = ExtResource("1")
+id = &"ob_50"
+
+[sub_resource type="Resource" id="n75"]
+script = ExtResource("1")
+id = &"ob_51"
+
+[sub_resource type="Resource" id="n76"]
+script = ExtResource("1")
+id = &"ob_52"
+
+[sub_resource type="Resource" id="n77"]
+script = ExtResource("1")
+fx = &"waitBuilt"
+
+[sub_resource type="Resource" id="n78"]
+script = ExtResource("1")
+id = &"ob_53a"
+label = &"pause53"
+scold = &"scold53"
+
+[sub_resource type="Resource" id="n79"]
+script = ExtResource("1")
+id = &"ob_53"
+label = &"ch_hire"
+
+[sub_resource type="Resource" id="n80"]
+script = ExtResource("1")
+id = &"ob_54"
+
+[sub_resource type="Resource" id="n81"]
+script = ExtResource("1")
+id = &"ob_54a"
+
+[sub_resource type="Resource" id="n82"]
+script = ExtResource("1")
+id = &"ob_54b"
+
+[sub_resource type="Resource" id="n83"]
+script = ExtResource("1")
+id = &"ob_54c"
+
+[sub_resource type="Resource" id="n84"]
+script = ExtResource("1")
+id = &"ob_55a2"
+
+[sub_resource type="Resource" id="n85"]
+script = ExtResource("1")
+id = &"ob_55a4"
+
+[sub_resource type="Resource" id="n86"]
+script = ExtResource("1")
+id = &"ob_55a5"
+
+[sub_resource type="Resource" id="n87"]
+script = ExtResource("1")
+id = &"ob_55a6"
+
+[sub_resource type="Resource" id="n88"]
+script = ExtResource("1")
+id = &"ob_55a6b"
+
+[sub_resource type="Resource" id="n89"]
+script = ExtResource("1")
+id = &"ob_55a7"
+
+[sub_resource type="Resource" id="n90"]
+script = ExtResource("1")
+id = &"ob_55a8"
+
+[sub_resource type="Resource" id="n91"]
+script = ExtResource("1")
+id = &"ob_55a9"
+
+[sub_resource type="Resource" id="n92"]
+script = ExtResource("1")
+id = &"ob_55b"
+
+[sub_resource type="Resource" id="n93"]
+script = ExtResource("1")
+id = &"ob_56"
+label = &"ch_contract"
+fx = &"settlePostings"
+
+[sub_resource type="Resource" id="n94"]
+script = ExtResource("1")
+id = &"ob_56b"
+
+[sub_resource type="Resource" id="n95"]
+script = ExtResource("1")
+id = &"ob_57"
+
+[sub_resource type="Resource" id="n96"]
+script = ExtResource("1")
+id = &"ob_58"
+
+[sub_resource type="Resource" id="n97"]
+script = ExtResource("1")
+id = &"ob_58b"
+
+[sub_resource type="Resource" id="n98"]
+script = ExtResource("1")
+id = &"ob_59a3"
+label = &"pickfirst"
+
+[sub_resource type="Resource" id="n99"]
+script = ExtResource("1")
+id = &"ob_59a5"
+label = &"addmerc"
+
+[sub_resource type="Resource" id="n100"]
+script = ExtResource("1")
+id = &"ob_59t1"
+
+[sub_resource type="Resource" id="n101"]
+script = ExtResource("1")
+id = &"ob_59t2"
+
+[sub_resource type="Resource" id="n102"]
+script = ExtResource("1")
+id = &"ob_59a6"
+label = &"dispatchfirst"
+
+[sub_resource type="Resource" id="n103"]
+script = ExtResource("1")
+fx = &"odds"
+good = &"oddsgood"
+mid = &"oddsmid"
+low = &"oddslow"
+fail = &"dispatchfirst"
+
+[sub_resource type="Resource" id="n104"]
+script = ExtResource("1")
+id = &"ob_59og"
+label = &"oddsgood"
+go = &"sendit"
+
+[sub_resource type="Resource" id="n105"]
+script = ExtResource("1")
+id = &"ob_59om"
+label = &"oddsmid"
+branches = {
+"Go Back": &"goback",
+"Send Them": &"sendit"
+}
+
+[sub_resource type="Resource" id="n106"]
+script = ExtResource("1")
+id = &"ob_59ol"
+label = &"oddslow"
+branches = {
+"Go Back": &"goback",
+"Proceed Anyway": &"sendit"
+}
+
+[sub_resource type="Resource" id="n107"]
+script = ExtResource("1")
+label = &"goback"
+fx = &"undoContract"
+go = &"pickfirst"
+
+[sub_resource type="Resource" id="n109"]
+script = ExtResource("1")
+id = &"ob_59a7"
+label = &"sendit"
+fx = &"recap"
+fail = &"dispatchfirst"
+
+[sub_resource type="Resource" id="n110"]
+script = ExtResource("1")
+id = &"ob_59a8"
+
+[sub_resource type="Resource" id="n111"]
+script = ExtResource("1")
+id = &"ob_59r1"
+
+[sub_resource type="Resource" id="n112"]
+script = ExtResource("1")
+id = &"ob_59a9"
+
+[sub_resource type="Resource" id="n113"]
+script = ExtResource("1")
+id = &"ob_59a10"
+label = &"acceptsecond"
+
+[sub_resource type="Resource" id="n114"]
+script = ExtResource("1")
+id = &"ob_59a11"
+label = &"addmerc2"
+
+[sub_resource type="Resource" id="n163"]
+script = ExtResource("1")
+fx = &"team"
+fail = &"addmerc"
+
+[sub_resource type="Resource" id="n164"]
+script = ExtResource("1")
+fx = &"firstSent"
+fail = &"pickfirst"
+
+[sub_resource type="Resource" id="n165"]
+script = ExtResource("1")
+fx = &"team"
+fail = &"addmerc2"
+
+[sub_resource type="Resource" id="n166"]
+script = ExtResource("1")
+id = &"ob_59a6"
+
+[sub_resource type="Resource" id="n167"]
+script = ExtResource("1")
+id = &"ob_59a7"
+
+[sub_resource type="Resource" id="n168"]
+script = ExtResource("1")
+id = &"ob_59a8"
+
+[sub_resource type="Resource" id="n169"]
+script = ExtResource("1")
+fx = &"bothSent"
+fail = &"acceptsecond"
+
+[sub_resource type="Resource" id="n116"]
+script = ExtResource("1")
+id = &"ob_59r2"
+
+[sub_resource type="Resource" id="n117"]
+script = ExtResource("1")
+id = &"ob_59b"
+
+[sub_resource type="Resource" id="n118"]
+script = ExtResource("1")
+id = &"ob_59c"
+
+[sub_resource type="Resource" id="n119"]
+script = ExtResource("1")
+id = &"ob_60"
+label = &"ch_return"
+
+[sub_resource type="Resource" id="n120"]
+script = ExtResource("1")
+id = &"ob_61"
+
+[sub_resource type="Resource" id="n121"]
+script = ExtResource("1")
+id = &"ob_62"
+
+[sub_resource type="Resource" id="n122"]
+script = ExtResource("1")
+fx = &"waitReturn"
+
+[sub_resource type="Resource" id="n123"]
+script = ExtResource("1")
+id = &"ob_63r"
+
+[sub_resource type="Resource" id="n124"]
+script = ExtResource("1")
+id = &"ob_63a"
+label = &"pause63"
+scold = &"rant"
+
+[sub_resource type="Resource" id="n125"]
+script = ExtResource("1")
+id = &"ob_63b"
+
+[sub_resource type="Resource" id="n126"]
+script = ExtResource("1")
+id = &"ob_63c"
+
+[sub_resource type="Resource" id="n127"]
+script = ExtResource("1")
+fx = &"outcome"
+ok = &"resok"
+fail = &"resfail"
+
+[sub_resource type="Resource" id="n128"]
+script = ExtResource("1")
+id = &"ob_63d"
+label = &"resok"
+
+[sub_resource type="Resource" id="n129"]
+script = ExtResource("1")
+id = &"ob_63e"
+
+[sub_resource type="Resource" id="n130"]
+script = ExtResource("1")
+id = &"ob_63f"
+go = &"resdone"
+
+[sub_resource type="Resource" id="n131"]
+script = ExtResource("1")
+id = &"ob_63dF"
+label = &"resfail"
+
+[sub_resource type="Resource" id="n132"]
+script = ExtResource("1")
+id = &"ob_63e"
+
+[sub_resource type="Resource" id="n133"]
+script = ExtResource("1")
+id = &"ob_63fF"
+
+[sub_resource type="Resource" id="n134"]
+script = ExtResource("1")
+id = &"ob_63g"
+label = &"resdone"
+
+[sub_resource type="Resource" id="n135"]
+script = ExtResource("1")
+id = &"ob_63h"
+
+[sub_resource type="Resource" id="n136"]
+script = ExtResource("1")
+id = &"ob_64"
+label = &"ch_end"
+
+[sub_resource type="Resource" id="n137"]
+script = ExtResource("1")
+id = &"ob_65"
+
+[sub_resource type="Resource" id="n138"]
+script = ExtResource("1")
+id = &"ob_66"
+
+[sub_resource type="Resource" id="n139"]
+script = ExtResource("1")
+id = &"ob_67"
+
+[sub_resource type="Resource" id="n140"]
+script = ExtResource("1")
+id = &"ob_68"
+
+[sub_resource type="Resource" id="n141"]
+script = ExtResource("1")
+id = &"ob_68b"
+
+[sub_resource type="Resource" id="n142"]
+script = ExtResource("1")
+id = &"ob_69"
+
+[sub_resource type="Resource" id="n143"]
+script = ExtResource("1")
+id = &"ob_69b"
+
+[sub_resource type="Resource" id="n144"]
+script = ExtResource("1")
+id = &"ob_71"
+label = &"tail"
+
+[sub_resource type="Resource" id="n145"]
+script = ExtResource("1")
+fx = &"dismiss"
+
+[sub_resource type="Resource" id="n146"]
+script = ExtResource("1")
+id = &"ob_71c"
+
+[sub_resource type="Resource" id="n147"]
+script = ExtResource("1")
+id = &"ob_70"
+
+[sub_resource type="Resource" id="n148"]
+script = ExtResource("1")
+id = &"ob_72"
+go = &"end"
+
+[sub_resource type="Resource" id="n149"]
+script = ExtResource("1")
+label = &"skiptail"
+fx = &"uxIn"
+go = &"tail"
+
+[sub_resource type="Resource" id="n150"]
+script = ExtResource("1")
+id = &"ob_53x"
+label = &"scold53"
+resume = &"pause53"
+
+[sub_resource type="Resource" id="n151"]
+script = ExtResource("1")
+id = &"ob_rant01"
+label = &"rant"
+
+[sub_resource type="Resource" id="n152"]
+script = ExtResource("1")
+id = &"ob_rant02"
+
+[sub_resource type="Resource" id="n153"]
+script = ExtResource("1")
+id = &"ob_rant03"
+
+[sub_resource type="Resource" id="n154"]
+script = ExtResource("1")
+id = &"ob_rant04"
+
+[sub_resource type="Resource" id="n155"]
+script = ExtResource("1")
+id = &"ob_rant05"
+
+[sub_resource type="Resource" id="n156"]
+script = ExtResource("1")
+id = &"ob_rant06"
+
+[sub_resource type="Resource" id="n157"]
+script = ExtResource("1")
+id = &"ob_rant07"
+
+[sub_resource type="Resource" id="n158"]
+script = ExtResource("1")
+id = &"ob_rant08"
+
+[sub_resource type="Resource" id="n159"]
+script = ExtResource("1")
+id = &"ob_rant09"
+
+[sub_resource type="Resource" id="n160"]
+script = ExtResource("1")
+id = &"ob_rant10"
+
+[sub_resource type="Resource" id="n161"]
+script = ExtResource("1")
+id = &"ob_rant11"
+resume = &"pause63"
+
+[sub_resource type="Resource" id="n162"]
+script = ExtResource("1")
+label = &"end"
+fx = &"free"
+last = true
+
+[resource]
+script = ExtResource("2")
+nodes = Array[ExtResource("1")]([SubResource("n1"), SubResource("n2"), SubResource("n3"), SubResource("n4"), SubResource("n5"), SubResource("n6"), SubResource("n7"), SubResource("n8"), SubResource("n9"), SubResource("n10"), SubResource("n11"), SubResource("n12"), SubResource("n13"), SubResource("n14"), SubResource("n15"), SubResource("n16"), SubResource("n17"), SubResource("n28"), SubResource("n29"), SubResource("n30"), SubResource("n31"), SubResource("n32"), SubResource("n33"), SubResource("n34"), SubResource("n35"), SubResource("n36"), SubResource("n37"), SubResource("n38"), SubResource("n39"), SubResource("n40"), SubResource("n41"), SubResource("n42"), SubResource("n43"), SubResource("n44"), SubResource("n45"), SubResource("n46"), SubResource("n47"), SubResource("n48"), SubResource("n49"), SubResource("n50"), SubResource("n51"), SubResource("n52"), SubResource("n53"), SubResource("n54"), SubResource("n55"), SubResource("n56"), SubResource("n57"), SubResource("n58"), SubResource("n59"), SubResource("n60"), SubResource("n61"), SubResource("n62"), SubResource("n63"), SubResource("n64"), SubResource("n65"), SubResource("n66"), SubResource("n67"), SubResource("n68"), SubResource("n69"), SubResource("n70"), SubResource("n71"), SubResource("n72"), SubResource("n73"), SubResource("n74"), SubResource("n75"), SubResource("n76"), SubResource("n77"), SubResource("n78"), SubResource("n79"), SubResource("n80"), SubResource("n81"), SubResource("n82"), SubResource("n83"), SubResource("n84"), SubResource("n85"), SubResource("n86"), SubResource("n87"), SubResource("n88"), SubResource("n89"), SubResource("n90"), SubResource("n91"), SubResource("n92"), SubResource("n93"), SubResource("n94"), SubResource("n95"), SubResource("n96"), SubResource("n97"), SubResource("n98"), SubResource("n99"), SubResource("n100"), SubResource("n101"), SubResource("n163"), SubResource("n102"), SubResource("n103"), SubResource("n104"), SubResource("n105"), SubResource("n106"), SubResource("n107"), SubResource("n109"), SubResource("n110"), SubResource("n164"), SubResource("n111"), SubResource("n112"), SubResource("n113"), SubResource("n114"), SubResource("n165"), SubResource("n166"), SubResource("n167"), SubResource("n168"), SubResource("n169"), SubResource("n116"), SubResource("n117"), SubResource("n118"), SubResource("n119"), SubResource("n120"), SubResource("n121"), SubResource("n122"), SubResource("n123"), SubResource("n124"), SubResource("n125"), SubResource("n126"), SubResource("n127"), SubResource("n128"), SubResource("n129"), SubResource("n130"), SubResource("n131"), SubResource("n132"), SubResource("n133"), SubResource("n134"), SubResource("n135"), SubResource("n136"), SubResource("n137"), SubResource("n138"), SubResource("n139"), SubResource("n140"), SubResource("n141"), SubResource("n142"), SubResource("n143"), SubResource("n144"), SubResource("n145"), SubResource("n146"), SubResource("n147"), SubResource("n148"), SubResource("n149"), SubResource("n150"), SubResource("n151"), SubResource("n152"), SubResource("n153"), SubResource("n154"), SubResource("n155"), SubResource("n156"), SubResource("n157"), SubResource("n158"), SubResource("n159"), SubResource("n160"), SubResource("n161"), SubResource("n162")])

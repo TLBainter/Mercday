@@ -7,7 +7,11 @@ class_name TravelButton extends BevelButton
 signal mode_picked(key: String)
 
 const DIM_ALPHA: float = 0.45
+const LOCK_ICON: String = "lock"
+#Room between the lock icon and the label area on a barred tile; the label centres in the width past it.
+const LOCK_GAP: float = 4.0
 
+@onready var rows_node: Control = $Rows
 @onready var label_node: Label = $Rows/Label
 
 var mode: Dictionary = {}
@@ -98,6 +102,9 @@ func _refresh() -> void:
 	label_node.text = str(mode.get("label", ""))
 	disabled = not is_open()
 	tooltip_text = reason
+	var lock_id: String = Icons.pick(LOCK_ICON, "") if reason != "" else ""
+	icon = Icons.tex(lock_id) if lock_id != "" else null
+	rows_node.offset_left = 0.0 if icon == null else _pad() + icon.get_size().x + LOCK_GAP
 	if is_open():
 		apply_palette(kind)
 		label_node.remove_theme_color_override(&"font_color")

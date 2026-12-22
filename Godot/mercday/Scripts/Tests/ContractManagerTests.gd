@@ -11,6 +11,7 @@ static func run() -> bool:
 	_case_manager_end_rest(res)
 	await _case_between_events(res)
 	await _case_local_run(res)
+	await _case_log_off(res)
 	_case_departure_odds(res)
 	return TestFixtures.summarize(res, "CONTRACTMANAGER")
 
@@ -47,6 +48,32 @@ static func _case_local_run(res: Dictionary) -> void:
 	CheckStore.reset()
 
 
+#With text_log off a finished contract writes no contract_log_ file and emits no CONTRACT LOG line.
+static func _case_log_off(res: Dictionary) -> void:
+	CampaignClock.reset()
+	CampaignClock.advance(8 * CampaignClock.MINUTES_PER_HOUR)
+	CheckStore.reset()
+	var cat: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
+	if cat == null:
+		TestFixtures.check(res, "log_off:run_cat", false, "Cat Stuck in Tree! did not generate")
+		return
+	cat.rolled_mishaps.clear()
+	var team: Array[MercenaryData] = ContractFixtures.generated_team(1, 5)
+	var kept_text_log: bool = EncounterLogger.text_log
+	EncounterLogger.text_log = false
+	var files_before: int = TestFixtures.contract_log_files()
+	var contract_run: ContractRun = await ContractManager.run(cat, team, Callable())
+	EncounterLogger.text_log = kept_text_log
+	var files_after: int = TestFixtures.contract_log_files()
+	var printed: bool = false
+	for line: String in contract_run.log_lines:
+		if line.begins_with("CONTRACT LOG: "):
+			printed = true
+	TestFixtures.check(res, "log_off:no_file_no_line", files_after == files_before and not printed,
+		"files %d then %d, line printed %s" % [files_before, files_after, str(printed)])
+	CheckStore.reset()
+
+
 static func _case_manager_flow(res: Dictionary) -> void:
 	CampaignClock.reset()
 	var team: Array[MercenaryData] = ContractFixtures.generated_team(3, 5)
@@ -59,7 +86,12 @@ static func _case_manager_flow(res: Dictionary) -> void:
 	#ContractManager.run skips the dispatch roll, so the mishap is set by hand.
 	contract.rolled_mishaps.assign(["Tavern Brawl"])
 	var prelude: Array[String] = ["PRELUDE TEST LINE"]
+	var kept_logs: Array[bool] = [EncounterLogger.suppressed, EncounterLogger.text_log]
+	EncounterLogger.suppressed = false
+	EncounterLogger.text_log = true
 	var contract_run: ContractRun = await ContractManager.run(contract, team, Callable(), prelude)
+	EncounterLogger.suppressed = kept_logs[0]
+	EncounterLogger.text_log = kept_logs[1]
 	#A triggered event (an Ambush during a respite) adds its own outcome; the flow checks count the scheduled ones.
 	var scheduled: Array[Dictionary] = []
 	for outcome: Dictionary in contract_run.outcomes:
@@ -84,7 +116,7 @@ static func _case_manager_flow(res: Dictionary) -> void:
 	for outcome: Dictionary in contract_run.outcomes:
 		if String(outcome.get("log_file", "")) != "":
 			fought += 1
-	TestFixtures.check(res, "manager_encounter_logs", contract_run.encounter_logs.size() == fought,
+	TestFixtures.check(res, "manager_encounter_logs", fought > 0 and contract_run.encounter_logs.size() == fought,
 		"logs %d fought %d outcomes %d" % [contract_run.encounter_logs.size(), fought, contract_run.outcomes.size()])
 	var has_verdict_line: bool = false
 	var log_path: String = ""

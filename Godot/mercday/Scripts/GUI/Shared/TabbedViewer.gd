@@ -1,9 +1,11 @@
 class_name TabbedViewer extends Control
 
 #A viewer page with a TabStrip: it owns the open tab, lights it on the strip and hands each opened
-#key to _show_tab, which a viewer overrides to swap its body.
+#key to _show_tab, which a viewer overrides to swap its body. A page panel, when named, drops its own content margin
+#so the page padding alone sets the inset.
 
 @export var tab_strip_path: NodePath
+@export var page_panel_path: NodePath
 @export var default_tab: StringName = &""
 
 var tab_strip: TabStrip = null
@@ -18,6 +20,9 @@ func _ready() -> void:
 	if _tab == &"" and not tab_strip.keys.is_empty():
 		_tab = tab_strip.keys[0]
 	tab_strip.set_active(_tab)
+	var panel: Control = get_node_or_null(page_panel_path) as Control
+	if panel != null:
+		GuiStyle.pad_panel(panel, -1.0)
 
 
 func current_tab() -> StringName:

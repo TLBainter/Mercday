@@ -1,0 +1,32 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/MenuList.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Menu/MenuRow.tscn" id="2"]
+
+[node name="MenuList" type="VBoxContainer"]
+custom_minimum_size = Vector2(480, 0)
+theme_override_constants/separation = 10
+script = ExtResource("1")
+
+[node name="continue" parent="." instance=ExtResource("2")]
+layout_mode = 2
+big = "Sign in"
+sub = "Continue"
+
+[node name="new_game" parent="." instance=ExtResource("2")]
+layout_mode = 2
+tooltip_text = "Start a new campaign"
+big = "Create account"
+sub = "New game"
+
+[node name="settings" parent="." instance=ExtResource("2")]
+layout_mode = 2
+tooltip_text = "Open the settings"
+big = "Customize MercDay"
+sub = "Settings"
+
+[node name="quit" parent="." instance=ExtResource("2")]
+layout_mode = 2
+tooltip_text = "Close MercDay"
+big = "Sign out"
+sub = "Quit"

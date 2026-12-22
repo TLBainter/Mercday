@@ -5,22 +5,28 @@
 [ext_resource type="Script" uid="uid://bdvdetq7h8jcx" path="res://Scripts/Map/View/MapLayer.gd" id="layer"]
 [ext_resource type="Material" path="res://Resources/Map/Materials/map_prop.tres" id="prop_mat"]
 [ext_resource type="Script" uid="uid://muu15fxlpeaf" path="res://Scripts/Map/View/MapWorld.gd" id="script"]
+[ext_resource type="Material" path="res://Resources/Map/Materials/sky.tres" id="sky_mat"]
 [ext_resource type="Material" path="res://Resources/Map/Materials/terrain.tres" id="terrain_mat"]
 [ext_resource type="Material" path="res://Resources/Map/Materials/water.tres" id="water_mat"]
 
+[sub_resource type="Sky" id="Sky_map"]
+sky_material = ExtResource("sky_mat")
+
 [sub_resource type="Environment" id="Environment_map"]
-background_mode = 1
-background_color = Color(0.14902, 0.243137, 0.384314, 1)
+background_mode = 2
+sky = SubResource("Sky_map")
 ambient_light_source = 1
 reflected_light_source = 1
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_water"]
 size = Vector2(40000, 40000)
+subdivide_width = 399
+subdivide_depth = 399
 
 [node name="World" type="Node3D" unique_id=1683532360]
 script = ExtResource("script")
 show_railroads = false
-time_of_day = 1268
+time_of_day = 662
 
 [node name="Env" type="WorldEnvironment" parent="." unique_id=2015195265]
 environment = SubResource("Environment_map")

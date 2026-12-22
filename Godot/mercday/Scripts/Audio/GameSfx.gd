@@ -141,6 +141,10 @@ func play_mercdave_text() -> void:
 	_queue(config.mercdave_text)
 
 
+func play_mercdave_type() -> void:
+	_queue(config.mercdave_type)
+
+
 func play_reject() -> void:
 	_queue(config.reject)
 

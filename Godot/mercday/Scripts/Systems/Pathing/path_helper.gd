@@ -91,10 +91,13 @@ static func find_path_toward(from: Vector3i, to: Vector3i, field: BattlefieldAre
 		var curr_entry: Array = PathCost.static_entry(field, curr, merc_size)
 		var dz := absi(curr.z - to.z)
 		var dist := Pathfinder.chebyshev(curr, to)
-		#A flyer may not stop on a flyover cell, so it is never a partial goal.
+		#A flyer may not stop on a flyover cell, a burrower in solid ground nor an incorporeal mover inside an obstacle,
+		#so none of them is a partial goal.
 		if (dz < best_dz or (dz == best_dz and dist < best_dist)) \
 				and not curr_entry[PathCost.SE_VAULT_CELL] \
-				and not (is_flying and PathCost.is_flyover_cell(curr, field)):
+				and not (is_flying and PathCost.is_flyover_cell(curr, field)) \
+				and not (MoverRouting.burrow_pace > 0 and PathCost.is_burrow_cell(field, curr)) \
+				and not (MoverRouting.pass_through and not is_flying and not is_standable(curr, field, merc_size)):
 			var has_fwd := false
 			for fn: Vector3i in PathCost.neighbors(curr, field):
 				var fdz := absi(fn.z - to.z)
@@ -163,7 +166,7 @@ static func _toward_reached(cell: Vector3i, from: Vector3i, to: Vector3i, exit_o
 
 #True when the mover could end on `cell`: standable, unoccupied and enterable from a cardinal neighbour.
 static func is_goal_passable(cell: Vector3i, field: BattlefieldArea, p_fall_tolerance: float, p_can_climb: bool,
-		p_merc_size: int, p_is_flying: bool, p_altitude: int, p_state: BattleState, p_merc: MercenaryData) -> bool:
+		p_merc_size: int, p_is_flying: bool, p_altitude: int, p_state: BattleState, p_merc: Battler) -> bool:
 	if not is_standable(cell, field, p_merc_size):
 		return false
 	if p_state != null and p_state.is_position_occupied(Vector2i(cell.x, cell.y), p_merc, cell.z):
@@ -192,7 +195,7 @@ static func nearest_passable_to(pos: Vector3i, field: BattlefieldArea, mover: Di
 	var p_is_flying := bool(mover.get("flying", false))
 	var p_altitude := int(mover.get("altitude", 0))
 	var p_state: BattleState = mover.get("state") as BattleState
-	var p_merc: MercenaryData = mover.get("merc") as MercenaryData
+	var p_merc: Battler = mover.get("merc") as Battler
 	var is_passable := func(cell: Vector3i) -> bool:
 		return is_goal_passable(cell, field, p_fall_tolerance, p_can_climb, p_merc_size, p_is_flying, p_altitude, p_state, p_merc)
 

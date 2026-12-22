@@ -75,9 +75,11 @@ theme_override_font_sizes/font_size = 12
 text = "Travel"
 
 [node name="Venture" parent="Margin/Columns/Centre/TravelPanel/Pad/Rows" instance=ExtResource("5")]
+build_on_ready = false
 layout_mode = 2
 
 [node name="Return" parent="Margin/Columns/Centre/TravelPanel/Pad/Rows" instance=ExtResource("5")]
+build_on_ready = false
 layout_mode = 2
 
 [node name="TeamPanel" type="PanelContainer" parent="Margin/Columns/Centre"]
@@ -111,6 +113,7 @@ layout_mode = 2
 size_flags_horizontal = 10
 size_flags_vertical = 4
 theme_type_variation = &"SmallLabel"
+theme_override_font_sizes/font_size = 12
 text = "0 / 5, 1 required"
 
 [node name="Slots" type="HBoxContainer" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows"]
@@ -119,18 +122,6 @@ size_flags_vertical = 3
 theme_override_constants/separation = 10
 
 [node name="Slot0" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows/Slots" instance=ExtResource("6")]
-layout_mode = 2
-
-[node name="Slot1" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows/Slots" instance=ExtResource("6")]
-layout_mode = 2
-
-[node name="Slot2" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows/Slots" instance=ExtResource("6")]
-layout_mode = 2
-
-[node name="Slot3" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows/Slots" instance=ExtResource("6")]
-layout_mode = 2
-
-[node name="Slot4" parent="Margin/Columns/Centre/TeamPanel/Pad/Rows/Slots" instance=ExtResource("6")]
 layout_mode = 2
 
 [node name="Actions" parent="Margin/Columns/Centre" instance=ExtResource("13")]

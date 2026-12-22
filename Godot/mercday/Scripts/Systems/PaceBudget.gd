@@ -4,7 +4,7 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 
 #Paces one Move action banks for this mover.
-static func pace_per_move(merc: MercenaryData) -> int:
+static func pace_per_move(merc: Battler) -> int:
 	var pace := maxi(1, int(merc.stats.get("pace", 1)))
 	var drag := KidnapSystem.drag_size(merc)
 	if drag > 0:
@@ -19,7 +19,7 @@ static func pace_per_move(merc: MercenaryData) -> int:
 
 
 #Paces the mover can still walk this turn: the pool plus every Move it can buy while keeping reserve_ap.
-static func turn_paces(merc: MercenaryData, state: BattleState, reserve_ap: int = 0, max_moves: int = 2) -> Dictionary:
+static func turn_paces(merc: Battler, state: BattleState, reserve_ap: int = 0, max_moves: int = 2) -> Dictionary:
 	var pool := state.get_pace_pool(merc)
 	var ap := merc.current_ap + merc.excess_ap
 	var moves := 0
@@ -34,7 +34,7 @@ static func turn_paces(merc: MercenaryData, state: BattleState, reserve_ap: int 
 
 
 #Buys one Move action: charges its AP, escalates it and banks its paces.
-static func buy_move(merc: MercenaryData, state: BattleState, action_name: String) -> int:
+static func buy_move(merc: Battler, state: BattleState, action_name: String) -> int:
 	var cost := state.get_cost(merc, action_name, _CONFIG.move_base_ap)
 	state.spend_ap(merc, cost)
 	state.record_action(merc, action_name)
@@ -47,7 +47,7 @@ static func buy_move(merc: MercenaryData, state: BattleState, action_name: Strin
 
 
 #Moves the plan must buy so `budget` can pay `cost`; -1 with buy["why"] when it cannot afford them.
-static func fund_need(merc: MercenaryData, state: BattleState, buy: Dictionary, budget: int, cost: int) -> int:
+static func fund_need(merc: Battler, state: BattleState, buy: Dictionary, budget: int, cost: int) -> int:
 	if budget >= cost:
 		return 0
 	var pp := pace_per_move(merc)
@@ -80,7 +80,7 @@ static func fund_need(merc: MercenaryData, state: BattleState, buy: Dictionary, 
 
 
 #Raises `budget` until it can pay `cost`, buying Moves the plan still allows. -1 when it cannot.
-static func fund_step(merc: MercenaryData, state: BattleState, buy: Dictionary, budget: int, cost: int) -> int:
+static func fund_step(merc: Battler, state: BattleState, buy: Dictionary, budget: int, cost: int) -> int:
 	var need := fund_need(merc, state, buy, budget, cost)
 	if need < 0:
 		return -1
@@ -92,6 +92,6 @@ static func fund_step(merc: MercenaryData, state: BattleState, buy: Dictionary, 
 
 
 #Paces the walk holds once it buys the Moves that let `budget` pay `cost`.
-static func purchase_reach(merc: MercenaryData, budget: int, cost: int) -> int:
+static func purchase_reach(merc: Battler, budget: int, cost: int) -> int:
 	var pp := maxi(1, pace_per_move(merc))
 	return budget + int(ceil(float(cost - budget) / float(pp))) * pp

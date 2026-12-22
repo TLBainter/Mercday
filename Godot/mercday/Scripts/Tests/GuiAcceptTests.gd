@@ -91,7 +91,8 @@ const SCROLL_OWNERS: Dictionary = {
 	"res://Scripts/GUI/Bazaar/FilterPanel.gd": 1,
 	"res://Scripts/GUI/Clients/ClientList.gd": 1,
 	"res://Scripts/GUI/Clients/ClientOverview.gd": 1,
-	"res://Scripts/GUI/Subscription/UpgradeTierDialog.gd": 1,
+	"res://Scripts/GUI/Shared/UpgradeTree/TreeLevelDialog.gd": 1,
+	"res://Scripts/GUI/Guild/GuildHallPopup.gd": 1,
 	"res://Scripts/GUI/Finance/Overview/FinanceTransactions.gd": 1,
 	"res://Scripts/GUI/Finance/Loans/LoansTab.gd": 1,
 	"res://Scripts/GUI/Finance/Invest/InvestCompanyList.gd": 1,
@@ -627,7 +628,7 @@ static func _case_viewer_fit(res: Dictionary, host: Node) -> void:
 
 
 #The HUD never scrolls except the notification list of the bell dropdown, so the walk of
-#SCROLL_OWNERS applies, with NotificationPanel.gd allowed one container.
+#SCROLL_OWNERS applies, with NotificationPanel.gd and the closed GuildHallPopup.gd allowed one container each.
 static func _case_hud_scrolls(res: Dictionary, host: Node) -> void:
 	_fresh()
 	var hud: GameHUD = GuiHudTests.spawn_hud(host)

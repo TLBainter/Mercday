@@ -90,38 +90,65 @@ static func bonus_pct() -> int:
 	return BenefitsManager.per_contract
 
 
-#The notes one leg of the trip costs for a crew of team_size.
-static func leg_cost(contract: ContractView, mode: Dictionary, team_size: int) -> int:
-	return DispatchLogic.travel_cost(mode, team_size, contract.merc_min, contract.distance_km)
+#The notes one leg of the trip costs for a crew of team_size; a foot leg bills foot_minutes when 0 or more, else the
+#view's foot minutes out. A side with legs (DispatchTravel.side) bills them by chain_fare. The fare is the one the mercs
+#in team bill at.
+static func leg_cost(contract: ContractView, mode: Dictionary, team_size: int, foot_minutes: int = -1,
+		side: Dictionary = {}, team: Array = []) -> int:
+	return DispatchLogic.side_fare(mode, side.get("legs", []), team_size, contract.merc_min, contract.distance_km,
+		foot_minutes if foot_minutes >= 0 else contract.foot_minutes, team)
 
 
-#Hours out, on the job and back; the crew size changes no leg's time.
-static func total_hours(contract: ContractView, venture: Dictionary, ret: Dictionary) -> float:
-	var distance: int = contract.distance_km
-	return DispatchLogic.travel_hours(venture, distance) + float(contract.completion_hours) \
-		+ DispatchLogic.travel_hours(ret, distance)
+#Hours out, on the job and back; the crew size changes no leg's time. foot_out and foot_back, when 0 or more, are the
+#foot minutes of the party's class, else the view's. out_side and back_side as leg_hours.
+static func total_hours(contract: ContractView, venture: Dictionary, ret: Dictionary, foot_out: int = -1,
+		foot_back: int = -1, out_side: Dictionary = {}, back_side: Dictionary = {}) -> float:
+	var legs: PackedFloat64Array = _legs(contract, venture, ret, foot_out, foot_back, out_side, back_side)
+	return legs[0] + legs[1] + legs[2]
 
 
+#Hours out, on the job and back in that order. Arguments as total_hours.
+static func _legs(contract: ContractView, venture: Dictionary, ret: Dictionary, foot_out: int, foot_back: int,
+		out_side: Dictionary, back_side: Dictionary) -> PackedFloat64Array:
+	return PackedFloat64Array([leg_hours(contract, venture, _pick(foot_out, contract.foot_minutes), out_side),
+		float(contract.completion_hours),
+		leg_hours(contract, ret, _pick(foot_back, contract.foot_back_minutes), back_side)])
+
+
+static func _pick(minutes: int, fallback: int) -> int:
+	return minutes if minutes >= 0 else fallback
+
+
+#One leg in hours: a side with legs reads its chain minutes, a foot leg the view's foot route minutes when it holds
+#them, every leg else the km table.
+static func leg_hours(contract: ContractView, mode: Dictionary, foot_minutes: int, side: Dictionary = {}) -> float:
+	if not (side.get("legs", []) as Array).is_empty():
+		return float(int(side.get("minutes", 0))) / 60.0
+	if foot_minutes >= 0 and str(mode.get("key", "")) == Reachability.FOOT:
+		return float(foot_minutes) / 60.0
+	return DispatchLogic.travel_hours(mode, contract.distance_km)
+
+
+#foot_out, foot_back, out_side and back_side as total_hours; the return leg bills foot_back when 0 or more, as the
+#venture bills foot_out. The cost is the fare the mercs in team bill at.
 static func preview(contract: ContractView, venture: Dictionary, ret: Dictionary,
-		team_size: int) -> Dictionary:
+		team_size: int, foot_out: int = -1, foot_back: int = -1, out_side: Dictionary = {},
+		back_side: Dictionary = {}, team: Array = []) -> Dictionary:
 	if contract == null:
 		return {}
-	var distance: int = contract.distance_km
-	var out_hours: float = DispatchLogic.travel_hours(venture, distance)
-	var back_hours: float = DispatchLogic.travel_hours(ret, distance)
-	var work_hours: float = float(contract.completion_hours)
-	var total: float = out_hours + work_hours + back_hours
-	var cost: int = leg_cost(contract, venture, team_size) + leg_cost(contract, ret, team_size)
+	var legs: PackedFloat64Array = _legs(contract, venture, ret, foot_out, foot_back, out_side, back_side)
+	var cost: int = leg_cost(contract, venture, team_size, foot_out, out_side, team) \
+		+ leg_cost(contract, ret, team_size, foot_back, back_side, team)
 	var final_reward: int = contract.reward - cost
 	var pct: int = bonus_pct()
 	var merc_bonus: int = ContractResultData.bonus_of(contract.reward, pct)
 	var guild_cut: int = final_reward - merc_bonus
 	return {
-		"travel_to_hours": out_hours,
-		"completion_hours": work_hours,
-		"return_hours": back_hours,
-		"total_hours": total,
-		"total_days": int(ceil(total / 24.0)),
+		"travel_to_hours": legs[0],
+		"completion_hours": legs[1],
+		"return_hours": legs[2],
+		"total_hours": legs[0] + legs[1] + legs[2],
+		"total_days": ceili(_shown(legs) / 24.0),
 		"travel_cost": cost,
 		"final_reward": final_reward,
 		"bonus_pct": pct,
@@ -130,8 +157,24 @@ static func preview(contract: ContractView, venture: Dictionary, ret: Dictionary
 	}
 
 
-#"2 Days, 1 Hours"; a span with no time in it arrives at once.
+#The hours a span shows: a part hour counts as a whole one, so shown legs add up to the shown total.
+static func whole_hours(hours: float) -> int:
+	return maxi(0, ceili(snappedf(hours, 0.001)))
+
+
+#The total a dispatch shows: the sum of its legs as days_text shows them. Arguments as total_hours.
+static func shown_hours(contract: ContractView, venture: Dictionary, ret: Dictionary, foot_out: int = -1,
+		foot_back: int = -1, out_side: Dictionary = {}, back_side: Dictionary = {}) -> int:
+	return _shown(_legs(contract, venture, ret, foot_out, foot_back, out_side, back_side))
+
+
+#The sum of the legs of _legs, each as days_text shows it.
+static func _shown(legs: PackedFloat64Array) -> int:
+	return whole_hours(legs[0]) + whole_hours(legs[1]) + whole_hours(legs[2])
+
+
+#"2 Days, 1 Hour" of whole_hours; a span with no time in it arrives at once.
 static func days_text(hours: float) -> String:
 	if hours <= 0.0:
 		return "Instant"
-	return GuiDates.duration_text(hours)
+	return GuiDates.duration_text(whole_hours(hours))

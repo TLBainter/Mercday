@@ -142,10 +142,10 @@ static func _case_no_save(res: Dictionary) -> void:
 	var before: Array[String] = _saved_names()
 	var team: Array[MercenaryData] = HarnessPlays.make_team(1, 1)
 	var contract: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
-	var run: ContractRun = await HarnessContracts.run_on_team(contract, team, "PLAY TEST NO SAVE")
+	var contract_run: ContractRun = await HarnessContracts.run_on_team(contract, team, "PLAY TEST NO SAVE")
 	var after_play: int = _saved_names().size()
-	TestFixtures.check(res, "play:auto_play_no_save", run != null and after_play == before.size(),
-		"run %s, files %d before %d after" % [run != null, before.size(), after_play])
+	TestFixtures.check(res, "play:auto_play_no_save", contract_run != null and after_play == before.size(),
+		"run %s, files %d before %d after" % [contract_run != null, before.size(), after_play])
 	TestFixtures.set_roster(team)
 	var contract_b: ContractData = ContractGenerator.generate_named("Cat Stuck in Tree!")
 	var saved_run: ContractRun = await HarnessContracts._run_saved(contract_b, team, [], "PLAY TEST SAVE")

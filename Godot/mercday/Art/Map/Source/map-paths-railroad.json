@@ -82,12 +82,6 @@
    "name": "Dukstalon Memorial Station",
    "x": 2784,
    "y": 2387
-  },
-  {
-   "name": "Kahfald Station",
-   "x": 3045,
-   "y": 1398,
-   "note": "TEMPORARY #990"
   }
  ],
  "lines": [
@@ -5490,24 +5484,6 @@
      2387.0
     ]
    ]
-  },
-  {
-   "id": "E15",
-   "from": "Kahfald Station",
-   "to": "Alcazar Central Station",
-   "length_px": 10.0,
-   "points": [
-    [
-     3045.0,
-     1398.0
-    ],
-    [
-     3055.0,
-     1398.0
-    ]
-   ],
-   "note": "TEMPORARY #990",
-   "spur": true
   }
  ]
 }

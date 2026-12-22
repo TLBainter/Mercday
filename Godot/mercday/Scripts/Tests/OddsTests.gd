@@ -18,6 +18,7 @@ const TIMELINE_LEADER := "a=check:Get Cat from Tree role=Leader fail ; b=check:G
 const TIMELINE_DRIVER := "a=check:Get Cat from Tree role=Driver fail ; b=check:Get Cat from Tree fail"
 const TIMELINE_BROKEN := "a=event:Fight Bandits"
 const SEED_EXTEND := 7717
+const SEED_BATTLE := 31
 
 
 static func run() -> bool:
@@ -43,12 +44,15 @@ static func run() -> bool:
 	_case_check_contract(res)
 	_case_check_difficulty(res)
 	_case_check_area(res)
+	_case_monster_dice(res)
 	_case_counter_factor(res)
 	_case_chase(res)
 	_case_timeline(res)
 	_case_extend(res)
 	_case_rng(res)
 	_case_enemy_unit(res)
+	_case_contract_seed(res)
+	_case_respite_triggers(res)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "ODDS")
 
@@ -57,6 +61,13 @@ static func _team(size: int, level: int) -> Array[MercenaryData]:
 	var team: Array[MercenaryData] = TestFixtures.generated_team(size, level)
 	GuildRoster.set_roster(team)
 	return team
+
+
+#A team drawn from the battle seed, so a weak and a strong team compare the same way on every run.
+static func _seeded_team(size: int, level: int) -> Array[MercenaryData]:
+	TestFixtures.reset_generator_rolls()
+	seed(SEED_BATTLE)
+	return _team(size, level)
 
 
 static func _uids(team: Array[MercenaryData]) -> Array[int]:
@@ -119,10 +130,12 @@ static func _case_formula_primary(res: Dictionary) -> void:
 
 
 static func _case_battle_strength(res: Dictionary) -> void:
-	var weak: Array[MercenaryData] = _team(3, 2)
+	var names: Array[Dictionary] = NameGenerator.take_recent()
+	var weak: Array[MercenaryData] = _seeded_team(3, 2)
 	var contract_a: ContractData = _contract("Military", BATTLE_EVENT, [], 10, 3.0, 3)
 	var low: int = OddsEstimator.for_contract(contract_a, weak)
-	var strong: Array[MercenaryData] = _team(3, 25)
+	var strong: Array[MercenaryData] = _seeded_team(3, 25)
+	NameGenerator.put_recent(names)
 	var contract_b: ContractData = _contract("Military", BATTLE_EVENT, [], 10, 3.0, 3)
 	var high: int = OddsEstimator.for_contract(contract_b, strong)
 	TestFixtures.check(res, "battle_stronger_team_wins_more", high > low,
@@ -713,8 +726,8 @@ static func _case_counter_factor(res: Dictionary) -> void:
 	var once: float = _priced_count(plain, team, event)
 	TestFixtures.check(res, labels[0], _near(twice, 6.0), "count %.3f, want 6" % twice)
 	TestFixtures.check(res, labels[1], _near(once, 3.0), "count %.3f, want 3" % once)
-	var run: ContractRun = ContractRun.make(doubled, team, Callable())
-	var built: Array[MercenaryData] = EnemyTeamBuilder.build(event, run, 0)
+	var contract_run: ContractRun = ContractRun.make(doubled, team, Callable())
+	var built: Array[Battler] = EnemyTeamBuilder.build(event, contract_run, 0)
 	TestFixtures.check(res, labels[2], _near(twice, 6.0) and built.size() == 6,
 		"odds count %.3f, builder size %d" % [twice, built.size()])
 
@@ -805,7 +818,8 @@ static func _timeline_odds(cell: String, team: Array[MercenaryData]) -> float:
 	return OddsEstimator.chance(OddsEstimator.prepare(ContractFixtures.timeline_contract(cell), team), _uids(team))
 
 
-#A passed check step's reward raises the later check steps' odds; an event step's reward is never priced.
+#A passed check step's reward raises the later check steps' odds on its success path only; an event step's reward
+#is never priced.
 static func _case_timeline_reward(res: Dictionary) -> void:
 	var team: Array[MercenaryData] = []
 	for i: int in range(3):
@@ -821,6 +835,15 @@ static func _case_timeline_reward(res: Dictionary) -> void:
 	var fwd3: float = _timeline_odds(three % [cat, " reward=forward", cat, cat], team)
 	TestFixtures.check(res, "odds_timeline_reward_order", fwd3 >= next3 and next3 >= none3 and fwd3 > none3,
 		"none %.6f next %.6f forward %.6f" % [none3, next3, fwd3])
+	var weak: Array[MercenaryData] = []
+	for i: int in range(3):
+		weak.append(TestFixtures.fixed_merc("OW %d" % (i + 1), {"dexterity": 1, "wile": 1, "base_success_chance": 10.0}))
+	var after_fail: String = "a=check:%s%s ; b=check:%s if a.failure fail ; c=event:Chase fail"
+	var plain_fail: float = _timeline_odds(after_fail % [cat, "", cat], weak)
+	var next_fail: float = _timeline_odds(after_fail % [cat, " reward=next", cat], weak)
+	TestFixtures.check(res, "odds_timeline_reward_success_only", plain_fail > 0.05 and _near(next_fail, plain_fail),
+		"plain %.6f rewarded %.6f" % [plain_fail, next_fail])
+	_case_timeline_reward_fraction(res, weak, cat)
 	var model: OddsModel = OddsEstimator.prepare(ContractFixtures.timeline_contract("a=event:Chase ; b=check:%s fail" % cat), team)
 	var entry: Dictionary = _last_event(model)
 	var uids: Array[int] = _uids(team)
@@ -832,6 +855,33 @@ static func _case_timeline_reward(res: Dictionary) -> void:
 	var rewarded: float = OddsEstimator.chance(model, uids)
 	TestFixtures.check(res, "odds_timeline_event_reward_unpriced", timeline.size() == 2 and _near(plain, rewarded),
 		"plain %.6f rewarded %.6f" % [plain, rewarded])
+
+
+#A rewarding check carries its expected successes given a pass unrounded: the next check prices between the two
+#whole dice counts around that gain.
+static func _case_timeline_reward_fraction(res: Dictionary, team: Array[MercenaryData], cat: String) -> void:
+	var model: OddsModel = OddsEstimator.prepare(
+		ContractFixtures.timeline_contract("a=check:%s reward=next ; b=check:%s fail" % [cat, cat]), team)
+	var entry: Dictionary = _last_event(model)
+	var uids: Array[int] = _uids(team)
+	var size: int = clampi(uids.size(), 1, model.max_team)
+	var subs: Array = entry.get("steps", []) as Array
+	if subs.size() != 2:
+		TestFixtures.check(res, "odds_timeline_reward_fraction", false, "steps %d" % subs.size())
+		return
+	var means: Dictionary = {}
+	var p_a: float = OddsEstimator._check_chance(model, subs[0], uids, size, -1, -1, 0, means)
+	var gain: float = float(means.get("mean", 0.0)) / p_a if p_a > 0.0 else 0.0
+	var low: int = floori(gain)
+	var b_low: float = OddsEstimator._check_chance(model, subs[1], uids, size, -1, -1, low)
+	var b_high: float = OddsEstimator._check_chance(model, subs[1], uids, size, -1, -1, low + 1)
+	var b_plain: float = OddsEstimator._check_chance(model, subs[1], uids, size, -1)
+	var want: float = p_a * lerpf(b_low, b_high, gain - low) + (1.0 - p_a) * b_plain
+	var got: float = OddsEstimator._chance(model, entry, uids, size, -1)
+	var frac: float = gain - low
+	TestFixtures.check(res, "odds_timeline_reward_fraction", frac > 0.2 and frac < 0.8 and b_high - b_low > 0.01
+		and _near(got, want), "a %.6f gain %.3f b %.6f..%.6f (plain %.6f) timeline %.6f want %.6f"
+		% [p_a, gain, b_low, b_high, b_plain, got, want])
 
 
 #A mishap step prices as (1 - c) + c * the event chance; chance 100 prices as the plain event step.
@@ -1050,6 +1100,62 @@ static func _case_rng(res: Dictionary) -> void:
 	TestFixtures.check(res, "rng_fallback_draws_the_global", a == b, "%f vs %f" % [a, b])
 
 
+#Two prepares of one posting on one roster draw one field, so every screen shows one number; another posting draws
+#its own.
+static func _case_contract_seed(res: Dictionary) -> void:
+	var team: Array[MercenaryData] = _team(2, 3)
+	var contract: ContractData = _contract("Military", BATTLE_EVENT, [], 3, 3.0, 2)
+	var other: ContractData = _contract("Military", BATTLE_EVENT, [], 4, 2.0, 2)
+	if contract == null or other == null:
+		TestFixtures.check(res, "contract_seed_loads", false, "Military contract did not load")
+		return
+	seed(3)
+	var first: OddsModel = OddsEstimator.prepare(contract, team)
+	seed(9)
+	var again: OddsModel = OddsEstimator.prepare(contract, team)
+	TestFixtures.check(res, "contract_seed_one_field_per_posting", first.rng.seed == again.rng.seed
+		and first.rng.seed == OddsEstimator.contract_seed(contract)
+		and OddsEstimator.odds(first, _uids(team)) == OddsEstimator.odds(again, _uids(team)),
+		"seeds %d %d, odds %d %d" % [first.rng.seed, again.rng.seed, OddsEstimator.odds(first, _uids(team)),
+		OddsEstimator.odds(again, _uids(team))])
+	TestFixtures.check(res, "contract_seed_differs_per_posting",
+		OddsEstimator.contract_seed(contract) != OddsEstimator.contract_seed(other), "same seed")
+
+
+#A run away from home at a wilderness place risks the respite triggers after its primary, which a run of one cannot
+#come through when it is a kidnapping; a local run rests at home.
+static func _case_respite_triggers(res: Dictionary) -> void:
+	var contract: ContractData = _contract("Escort", BATTLE_EVENT, [], 3, 1.0, 2)
+	var wild: String = ""
+	for name: String in DataManager.locations:
+		if EventTrigger.is_wilderness(DataManager.locations[name] as LocationData):
+			wild = name
+			break
+	if contract == null or wild == "":
+		TestFixtures.check(res, "respite_triggers_fixtures", false, "contract %s, place %s" % [contract != null, wild])
+		return
+	contract.location_a = wild
+	var team: Array[MercenaryData] = _team(1, 3)
+	var config: ContractConfig = ContractLibrary.config()
+	var kept: Array[float] = [config.ambush_base_chance, config.ambush_chance_floor]
+	var streak: int = EventTrigger.missed_respites
+	EventTrigger.missed_respites = 0
+	var sprung: Array[String] = OddsEstimator.respite_triggers(contract)
+	var risked: float = OddsEstimator.chance(OddsEstimator.prepare(contract, team), _uids(team))
+	config.ambush_base_chance = 0.0
+	config.ambush_chance_floor = 0.0
+	var quiet: float = OddsEstimator.chance(OddsEstimator.prepare(contract, team), _uids(team))
+	config.ambush_base_chance = kept[0]
+	config.ambush_chance_floor = kept[1]
+	EventTrigger.missed_respites = streak
+	contract.local = true
+	var home: Array[String] = OddsEstimator.respite_triggers(contract)
+	TestFixtures.check(res, "respite_triggers_listed_at_wilderness", sprung.has("Kidnapping"), str(sprung))
+	TestFixtures.check(res, "respite_triggers_cost_a_solo_run", quiet > 0.0 and risked < quiet,
+		"with triggers %.3f, without %.3f" % [risked, quiet])
+	TestFixtures.check(res, "respite_triggers_none_at_home", home.is_empty(), str(home))
+
+
 static func _case_enemy_unit(res: Dictionary) -> void:
 	var event: EventData = ContractLibrary.event(BATTLE_EVENT)
 	var contract: ContractData = _contract("Military", BATTLE_EVENT, [], 10, 3.0, 3)
@@ -1072,12 +1178,11 @@ static func _case_enemy_unit(res: Dictionary) -> void:
 	var x: int = randi()
 	TestFixtures.check(res, "enemy_unit_draws_no_global", x == y, "%d vs %d" % [x, y])
 	OddsEstimator.clear_unit_cache()
-	for label: String in ["prepare_draws_one_global", "prepare_draws_one_global_warm"]:
+	for label: String in ["prepare_draws_no_global", "prepare_draws_no_global_warm"]:
 		seed(7)
 		OddsEstimator.prepare(contract, team)
 		var after: int = randi()
 		seed(7)
-		randi()
 		var second: int = randi()
 		TestFixtures.check(res, label, after == second, "%d vs %d" % [after, second])
 	var rng := RandomNumberGenerator.new()
@@ -1107,3 +1212,23 @@ static func _case_enemy_unit(res: Dictionary) -> void:
 	var calls: int = ceili(float(OddsEstimator.ENEMY_SAMPLES) / float(maxi(1, per_call)))
 	TestFixtures.check(res, "enemy_unit_prices_a_crew", per_call > 1 and crew.size() == calls * per_call,
 		"%s: %d per call, %d samples" % [crew_event.event_name, per_call, crew.size()])
+
+
+static func _case_monster_dice(res: Dictionary) -> void:
+	var merc: MercenaryData = TestFixtures.generated_team(1, 30)[0]
+	var plain: float = OddsEstimator.battle_power(merc)
+	TestFixtures.check(res, "monster_dice_no_marker_adds_nothing", OddsEstimator.monster_dice_bonus(merc, 0.6) == 0.0)
+	merc.set_meta(OddsEstimator.MONSTER_MARK, 0)
+	var want: float = MonsterDice.expected(30, 60.0, 0)
+	TestFixtures.check(res, "monster_dice_marker_reads_the_mean_bonus",
+		is_equal_approx(OddsEstimator.monster_dice_bonus(merc, 0.6), want) and want > 0.0, "%.4f" % want)
+	merc.set_meta(OddsEstimator.MONSTER_MARK, 2)
+	TestFixtures.check(res, "monster_dice_shift_adds_dice",
+		OddsEstimator.monster_dice_bonus(merc, 0.6) > want, "%.4f" % OddsEstimator.monster_dice_bonus(merc, 0.6))
+	var marked: float = OddsEstimator.battle_power(merc)
+	TestFixtures.check(res, "monster_dice_raise_battle_power", marked > plain, "%.4f vs %.4f" % [marked, plain])
+	MonsterDice.enabled = false
+	TestFixtures.check(res, "monster_dice_off_prices_nothing", OddsEstimator.monster_dice_bonus(merc, 0.6) == 0.0
+		and is_equal_approx(OddsEstimator.battle_power(merc), plain))
+	MonsterDice.enabled = true
+	merc.remove_meta(OddsEstimator.MONSTER_MARK)

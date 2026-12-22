@@ -4,7 +4,7 @@ class_name RangedPlanStore
 const KEY := "ranged_plan"
 
 
-static func store(merc: MercenaryData, weapon: WeaponData, state: BattleState, result: Dictionary) -> void:
+static func store(merc: Battler, weapon: WeaponData, state: BattleState, result: Dictionary) -> void:
 	if str(result.get("mode", "none")) == "none":
 		var held: Dictionary = merc.active_states.get(KEY, {}) as Dictionary
 		if held.get("weapon") == weapon:
@@ -19,12 +19,12 @@ static func store(merc: MercenaryData, weapon: WeaponData, state: BattleState, r
 	}
 
 
-static func clear_plan(merc: MercenaryData) -> void:
+static func clear_plan(merc: Battler) -> void:
 	merc.active_states.erase(KEY)
 
 
 #The stored plan, or an empty dictionary once it ages out or the weapon leaves the merc.
-static func stored_plan(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func stored_plan(merc: Battler, state: BattleState) -> Dictionary:
 	var held: Dictionary = merc.active_states.get(KEY, {}) as Dictionary
 	if held.is_empty():
 		return {}

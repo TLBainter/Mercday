@@ -32,6 +32,11 @@ static func auto_spec(flag: String) -> String:
 	return HarnessHook.auto_spec(flag)
 
 
+#Level index of a "--map-view-distance" value in GameSettings.VIEW_DISTANCE_NAMES; -1 when empty or unknown.
+static func view_distance_level(spec: String) -> int:
+	return GameSettings.VIEW_DISTANCE_NAMES.find(spec.strip_edges().to_lower())
+
+
 #"--probe-levels=1,9" picks the levels a probe runs; the caller's fallback when the flag is absent.
 static func probe_levels(fallback: Array[int]) -> Array[int]:
 	var out: Array[int] = []

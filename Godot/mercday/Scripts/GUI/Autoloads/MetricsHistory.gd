@@ -15,6 +15,10 @@ const DAYS_PER_WEEK := 10
 const DAYS_PER_MONTH := 33
 const DAYS_PER_QUARTER := 99
 
+#The metric table, the source callables and the preview store are rebuilt at startup.
+const SAVE_SKIP: Array[StringName] = [&"defs", &"merc_source", &"contract_source", &"guild_source",
+	&"_preview_rows", &"_preview_first", &"_use_preview"]
+
 var defs: Array[MetricDef] = []
 var merc_source: Callable = Callable()
 var contract_source: Callable = Callable()
@@ -44,6 +48,15 @@ func clear_preview() -> void:
 	_preview_rows = _blank()
 	_preview_first = -1
 	_use_preview = false
+
+
+#Restores the saved days, then rebuilds the typed stores the readers cast.
+func load_state(d: Dictionary, ctx: SaveContext) -> void:
+	SaveWalk.restore_fields(self, d, ctx)
+	var saved: Dictionary = _rows
+	_rows = _blank()
+	for source: String in SOURCES:
+		(_rows[source] as Array[Dictionary]).assign(saved.get(source, []))
 
 
 #Test hook: picks which store days(), first_day(), series() and combined_series() read.

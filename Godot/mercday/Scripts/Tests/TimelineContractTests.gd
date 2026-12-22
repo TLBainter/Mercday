@@ -24,7 +24,11 @@ const STRAY := "a=event:Fight Bandits role=Driver ; b=event:Fight Bandits fail"
 const PASS_ROLL := 1
 const FAIL_ROLL := 99
 const RETRY_LINE := "STEP CONSEQUENCE: retry has no meaning for an event, ignored"
-const ACTIONS := "res://Scripts/Actions/Resources/DefaultActionSet.tres"
+#A contract site and the town a night rests in, with different area knowledges and terrain environments.
+const HALT_SITE := "Zukei"
+const HALT_TOWN := "Cathistii"
+const HALT_SEED := 4242
+const HALT_SEED_TRIES := 64
 
 
 static func run() -> bool:
@@ -44,6 +48,7 @@ static func run() -> bool:
 	_case_board_roles(res)
 	await _case_config(res)
 	await _case_battle(res)
+	await _case_halt_terrain(res)
 	_case_board(res)
 	_case_harness_run(res, held.ten)
 	await _case_contract_cc(res)
@@ -101,7 +106,7 @@ static func _walk(contract: ContractData, team: Array[MercenaryData], leader_uid
 
 #Fixed mercs carry no action set; a real battle turn needs the default one.
 static func _armed(team: Array[MercenaryData]) -> Array[MercenaryData]:
-	var actions: MercActionSet = load(ACTIONS)
+	var actions: MercActionSet = ActionSheet.default_set()
 	for merc: MercenaryData in team:
 		merc.action_set = actions
 	return team
@@ -517,6 +522,59 @@ static func _case_battle(res: Dictionary) -> void:
 		and wipe.failed_event == "a " + CAT and not _starts(wipe.log_lines, "TIMELINE STEP b "),
 		"success %s failed_step '%s' failed_event '%s'" % [str(wipe_out.get("success", true)),
 			String(wipe_out.get("failed_step", "")), wipe.failed_event])
+
+
+#Event terrain on a night spent in a town reads the town through here(): the check names the town's area knowledges,
+#the battle draws its field from the town's environments and a chase starts at the town's gap.
+static func _case_halt_terrain(res: Dictionary) -> void:
+	var site: LocationData = ContractFixtures.location(HALT_SITE)
+	var town: LocationData = ContractFixtures.location(HALT_TOWN)
+	var team: Array[MercenaryData] = _armed(_team(3))
+	var contract: ContractData = _contract("halt", CHECK_BATTLE)
+	CheckSystem.forced_rolls.clear()
+	for _i: int in range(20):
+		CheckSystem.forced_rolls.append(PASS_ROLL)
+	var contract_run: ContractRun = ContractRun.make(contract, team, Callable(), team[0].merc_uid)
+	contract_run.location = site
+	contract_run.halt_place = town
+	await ContractManager.run_one_event(contract_run, ContractLibrary.event(contract.assigned_primary_event),
+		contract.assigned_primary_event, true)
+	CheckSystem.forced_rolls.clear()
+	var town_area: Array[String] = ContractTerrain.area_knowledges(town)
+	var area_line: String = "CHECK AREA KNOWLEDGES: " + ", ".join(PackedStringArray(town_area))
+	TestFixtures.check(res, "timeline: a check on a town night reads the town's area knowledges",
+		site != null and town != null and town_area != ContractTerrain.area_knowledges(site)
+		and contract_run.log_lines.has(area_line), "want '%s' site %s" % [area_line,
+			str(ContractTerrain.area_knowledges(site))])
+	var terrain: String = ""
+	for line: String in contract_run.log_lines:
+		if line.begins_with("TERRAIN: "):
+			terrain = line
+	var town_env: String = ContractTerrain.env_text(town)
+	TestFixtures.check(res, "timeline: a battle on a town night draws its field from the town's environments",
+		town_env != "" and town_env != ContractTerrain.env_text(site) and terrain.contains(" via %s (" % town_env),
+		"line '%s' town '%s' site '%s'" % [terrain, town_env, ContractTerrain.env_text(site)])
+	var at_town: ContractRun = ContractRun.make(contract, team, Callable(), team[0].merc_uid)
+	at_town.location = town
+	var at_site: ContractRun = ContractRun.make(contract, team, Callable(), team[0].merc_uid)
+	at_site.location = site
+	var halted_gap: float = 0.0
+	var town_gap: float = 0.0
+	var site_gap: float = 0.0
+	for draw_seed: int in range(HALT_SEED, HALT_SEED + HALT_SEED_TRIES):
+		seed(draw_seed)
+		town_gap = ChaseResolver.start_gap(at_town, contract)
+		seed(draw_seed)
+		site_gap = ChaseResolver.start_gap(at_site, contract)
+		if is_equal_approx(site_gap, town_gap):
+			continue
+		seed(draw_seed)
+		halted_gap = ChaseResolver.start_gap(contract_run, contract)
+		break
+	TestFixtures.check(res, "timeline: a chase on a town night starts at the gap drawn for the town",
+		not is_equal_approx(site_gap, town_gap) and is_equal_approx(halted_gap, town_gap),
+		"halted %.1f town %.1f site %.1f" % [halted_gap, town_gap, site_gap])
+	randomize()
 
 
 static func _case_board(res: Dictionary) -> void:

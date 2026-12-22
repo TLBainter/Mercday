@@ -24,13 +24,10 @@ static func run(host: Node, spec: String, out: String) -> bool:
 
 
 static func _shoot_all(host: Node, spec: String, out: String) -> String:
-	var tree: SceneTree = host.get_tree() if host != null else null
-	if tree == null:
-		return "host is not in the scene tree"
-	if DisplayServer.get_name() == "headless":
-		return "needs a window; run without --headless"
-	if DirAccess.make_dir_recursive_absolute(out) != OK and not DirAccess.dir_exists_absolute(out):
-		return "cannot create out dir " + out
+	var error: String = frame_error(host, out)
+	if error != "":
+		return error
+	var tree: SceneTree = host.get_tree()
 	var draft_path: String = ""
 	var page_spec: String = spec
 	var cut: int = spec.find(":")
@@ -46,66 +43,86 @@ static func _shoot_all(host: Node, spec: String, out: String) -> String:
 	var shell: ContractBuilder = scene.instantiate() as ContractBuilder if scene != null else null
 	if shell == null:
 		return "cannot instance the Contract Builder scene"
-	var had_draft: bool = FileAccess.file_exists(ContractBuilder.DRAFT_PATH)
-	var kept: PackedByteArray = FileAccess.get_file_as_bytes(ContractBuilder.DRAFT_PATH) if had_draft else PackedByteArray()
 	var seed_bytes: PackedByteArray = FileAccess.get_file_as_bytes(draft_path) if draft_path != "" else PackedByteArray()
-	if had_draft:
-		DirAccess.remove_absolute(ContractBuilder.DRAFT_PATH)
+	var stash: Dictionary = stash_draft(ContractBuilder.DRAFT_PATH)
 	if draft_path != "":
 		var seeded: FileAccess = FileAccess.open(ContractBuilder.DRAFT_PATH, FileAccess.WRITE)
 		if seeded == null:
 			shell.free()
-			_put_back(had_draft, kept)
+			put_back_draft(ContractBuilder.DRAFT_PATH, stash)
 			return "cannot write " + ContractBuilder.DRAFT_PATH
 		seeded.store_buffer(seed_bytes)
 		seeded.close()
 	shell.hosted = true
 	shell.rebuild_on_confirm = false
-	var hidden: Array[Node] = _hide_others(tree, host)
-	var layer: CanvasLayer = CanvasLayer.new()
-	layer.layer = TOP_LAYER
-	host.add_child(layer)
-	layer.add_child(shell)
+	var frame: Dictionary = open_frame(host, shell)
 	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	await _frames(tree, SETTLE_FRAMES)
-	var shots: Array[String] = []
+	await frames(tree, SETTLE_FRAMES)
+	var count: int = 0
 	var failure: String = _page_error(page_spec, shell.pages.size(), with_mishap)
-	var wanted: Array[int] = []
 	if failure == "":
-		wanted = _pages_of(page_spec, shell.pages.size())
-		var launch: Vector2i = DisplayServer.window_get_size()
-		for size: Vector2i in [launch, WIDE]:
+		var wanted: Array[int] = _pages_of(page_spec, shell.pages.size())
+		for size: Vector2i in [frame["launch"], WIDE]:
 			DisplayServer.window_set_size(size)
-			await _frames(tree, SETTLE_FRAMES)
+			await frames(tree, SETTLE_FRAMES)
 			for page: int in wanted:
 				shell.show_page(page - 1, false)
-				await _frames(tree, 1)
+				await frames(tree, 1)
 				if with_mishap:
 					var completion: CompletionPage = shell.pages[page - 1] as CompletionPage
 					if completion == null or not completion.open_first_mishap_builder():
 						failure = "no mishap step to open on page %d" % page
 						break
-					await _frames(tree, SETTLE_FRAMES)
+					await frames(tree, SETTLE_FRAMES)
 				await RenderingServer.frame_post_draw
-				failure = _save(host, out, page, shots)
+				failure = save_viewport(host, "%s/page%d" % [out, page], "BUILDERSHOT")
 				if failure != "":
 					break
+				count += 1
 			if failure != "":
 				break
-		DisplayServer.window_set_size(launch)
-	layer.queue_free()
-	for node: Node in hidden:
-		node.set("visible", true)
-	await _frames(tree, 1)
-	_put_back(had_draft, kept)
+	await close_frame(tree, frame)
+	put_back_draft(ContractBuilder.DRAFT_PATH, stash)
 	if failure != "":
 		return failure
-	print("BUILDERSHOT DONE %d" % shots.size())
+	print("BUILDERSHOT DONE %d" % count)
 	return ""
 
 
+#Empty when the host can render shots into out; else why it cannot.
+static func frame_error(host: Node, out: String) -> String:
+	if host == null or host.get_tree() == null:
+		return "host is not in the scene tree"
+	if DisplayServer.get_name() == "headless":
+		return "needs a window; run without --headless"
+	if DirAccess.make_dir_recursive_absolute(out) != OK and not DirAccess.dir_exists_absolute(out):
+		return "cannot create out dir " + out
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	return ""
+
+
+#Hides the other overlays and puts the control on a top canvas layer under the host.
+#Returns the frame close_frame takes: the layer, the hidden nodes and the launch window size.
+static func open_frame(host: Node, control: Control) -> Dictionary:
+	var hidden: Array[Node] = hide_others(host.get_tree(), host)
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.layer = TOP_LAYER
+	host.add_child(layer)
+	layer.add_child(control)
+	return {"layer": layer, "hidden": hidden, "launch": DisplayServer.window_get_size()}
+
+
+#Restores the launch window size, frees the layer with its control and shows the hidden nodes again.
+static func close_frame(tree: SceneTree, frame: Dictionary) -> void:
+	DisplayServer.window_set_size(frame["launch"])
+	(frame["layer"] as CanvasLayer).queue_free()
+	for node: Node in frame["hidden"]:
+		node.set("visible", true)
+	await frames(tree, 1)
+
+
 #The HUD and autoload overlays would draw over the shell, so the visible canvas children of the root and the host are hidden.
-static func _hide_others(tree: SceneTree, host: Node) -> Array[Node]:
+static func hide_others(tree: SceneTree, host: Node) -> Array[Node]:
 	var hidden: Array[Node] = []
 	for parent: Node in [tree.root, host]:
 		for child: Node in parent.get_children():
@@ -115,7 +132,7 @@ static func _hide_others(tree: SceneTree, host: Node) -> Array[Node]:
 	return hidden
 
 
-static func _frames(tree: SceneTree, count: int) -> void:
+static func frames(tree: SceneTree, count: int) -> void:
 	for _i: int in count:
 		await tree.process_frame
 
@@ -140,23 +157,35 @@ static func _page_error(page_spec: String, count: int, with_mishap: bool = false
 	return ""
 
 
-static func _save(host: Node, out: String, page: int, shots: Array[String]) -> String:
+#Saves the viewport as <stem>_<width>x<height>.png and prints the prefix and the saved path; returns any error.
+static func save_viewport(host: Node, stem: String, prefix: String) -> String:
 	var image: Image = host.get_viewport().get_texture().get_image()
-	var path: String = "%s/page%d_%dx%d.png" % [out, page, image.get_width(), image.get_height()]
+	var path: String = "%s_%dx%d.png" % [stem, image.get_width(), image.get_height()]
 	var err: Error = image.save_png(path)
 	if err != OK:
 		return "cannot save %s (%s)" % [path, error_string(err)]
-	shots.append(path)
-	print("BUILDERSHOT " + ProjectSettings.globalize_path(path))
+	print(prefix + " " + ProjectSettings.globalize_path(path))
 	return ""
 
 
-static func _put_back(had_draft: bool, kept: PackedByteArray) -> void:
-	if FileAccess.file_exists(ContractBuilder.DRAFT_PATH):
-		DirAccess.remove_absolute(ContractBuilder.DRAFT_PATH)
-	if not had_draft:
-		return
-	var file: FileAccess = FileAccess.open(ContractBuilder.DRAFT_PATH, FileAccess.WRITE)
-	if file != null:
-		file.store_buffer(kept)
-		file.close()
+#Moves a builder draft aside so a shot run starts from its own draft; put_back_draft restores it.
+static func stash_draft(path: String) -> Dictionary:
+	var had: bool = FileAccess.file_exists(path)
+	var kept: PackedByteArray = FileAccess.get_file_as_bytes(path) if had else PackedByteArray()
+	if had:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return {"had": had, "kept": kept}
+
+
+#Drops the run's draft and writes back the stashed one; returns an error when it cannot be written.
+static func put_back_draft(path: String, stash: Dictionary) -> String:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if not bool(stash["had"]):
+		return ""
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return "cannot put back " + path
+	file.store_buffer(stash["kept"])
+	file.close()
+	return ""

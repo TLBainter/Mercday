@@ -9,14 +9,14 @@ static func chance_of(effect: float) -> float:
 
 
 #First hit at the chance, the k-th extra at chance x PROMO_CHAIN_DECAY^k, stopping at the first miss.
-static func roll(effect: float, active: Array[String], rng: RandomNumberGenerator) -> Array[Dictionary]:
-	var hits: Array[Dictionary] = []
+static func roll(effect: float, active_tags: Array[String], rng: RandomNumberGenerator) -> Array[Dictionary]:
+	var rolled: Array[Dictionary] = []
 	var p: float = chance_of(effect)
 	var chance: float = p
 	while rng.randf() < chance:
-		hits.append(_hit(active, p, rng))
+		rolled.append(_hit(active_tags, p, rng))
 		chance *= GenConstants.PROMO_CHAIN_DECAY
-	return hits
+	return rolled
 
 
 static func active(campaign: Dictionary) -> Array[String]:

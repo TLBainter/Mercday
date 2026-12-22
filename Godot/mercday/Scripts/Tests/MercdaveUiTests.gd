@@ -9,10 +9,14 @@ const TAB_PATH: NodePath = ^"Pad/Inset/Row/MercdaveTab"
 const BADGE_IDS: int = 5
 const OPINION_FACES: Array[int] = [-5, -1, 0, 2, 5]
 const DEVIL_FACES: Array[int] = [20, 21, 22, 23]
+const CORNER_BOX: Rect2 = Rect2(2.0, 2.0, 40.0, 24.0)
+const GLOW_STEPS: int = 60
 
 
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
+	_case_placement(res)
+	await _case_glow_edge(res, host, Vector2i(1280, 720))
 	_fresh()
 	var muted: Array[MercdaveLayer] = _mute_layers(host)
 	var bar: BottomBar = await _spawn_bar(host)
@@ -43,6 +47,82 @@ static func run(host: Node) -> bool:
 	_unmute(muted)
 	_fresh()
 	return TestFixtures.summarize(res, "MERCDAVE UI")
+
+
+#A pulsing event focus on a box at the top-left corner keeps its outline, every full glow stroke and the whole soft
+#edge on screen. At 3840x2160 with content scale 3 the canvas is the same 1280x720, so one size covers both.
+static func _case_glow_edge(res: Dictionary, host: Node, screen: Vector2i) -> void:
+	var window: Window = host.get_tree().root
+	var kept: Vector2i = window.size
+	window.size = screen
+	await TestFixtures.frames(host, 2)
+	var focus: HintFocus = HintFocus.new()
+	focus.set_anchors_preset(Control.PRESET_FULL_RECT)
+	focus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var outline: Panel = Panel.new()
+	outline.name = "Outline"
+	focus.add_child(outline)
+	window.add_child(focus)
+	await TestFixtures.frames(host, 1)
+	var view: Rect2 = window.get_visible_rect()
+	focus.focus(CORNER_BOX, true)
+	focus.set_waiting(true)
+	var lit: int = 0
+	var out: Array[String] = []
+	for i in GLOW_STEPS:
+		focus._process(0.1)
+		var rings: Array[Rect2] = focus.glow_rects()
+		lit += 1 if not rings.is_empty() else 0
+		for ring: Rect2 in rings:
+			var stroke: Rect2 = Rect2(ring.position + focus.global_position, ring.size).grow(HintFocus.GLOW_STEP_PX * 0.5)
+			if not view.encloses(stroke):
+				out.append("%s" % stroke)
+		if not view.encloses(focus.ring_rect()):
+			out.append("ring %s" % focus.ring_rect())
+		var hole: Rect2 = Rect2(focus.ring_rect().position - focus.global_position, focus.ring_rect().size)
+		if not Rect2(Vector2.ZERO, focus.size).encloses(hole.grow(focus.soft_width())):
+			out.append("soft %s around %s" % [focus.soft_width(), hole])
+	TestFixtures.check(res, "glow at %dx%d: a corner box keeps its outline, glow strokes and soft edge inside the screen"
+		% [screen.x, screen.y], lit > 0 and out.is_empty(), "lit %d view %s out %s" % [lit, view, out.slice(0, 3)])
+	focus.queue_free()
+	window.size = kept
+	await TestFixtures.frames(host, 2)
+
+
+#The event card keeps clear of the open dialog and of the target, narrowing down to the dock width when only a
+#narrow side is free, and never covers the target.
+static func _case_placement(res: Dictionary) -> void:
+	var area: Rect2 = Rect2(0, 0, 1280, 644)
+	var view: Rect2 = Rect2(0, 0, 1280, 720)
+	var none: Array[Rect2] = []
+	var low: Array[Rect2] = [Rect2(380, 420, 520, 200)]
+	var rect: Rect2 = CardPlacement.place(90.0, Rect2(), none, -1, none, area, &"", Rect2(), HintCard.EVENT_W, low)
+	TestFixtures.check(res, "event card leaves the bottom centre when a dialog sits there",
+		not rect.intersects(low[0]) and view.encloses(rect), "card %s" % rect)
+	var wide: Array[Rect2] = [Rect2(0, 0, 920, 644)]
+	rect = CardPlacement.place(90.0, Rect2(), wide, 0, none, area, &"", Rect2(), HintCard.EVENT_W)
+	TestFixtures.check(res, "event card narrows to fit the only free side of its target",
+		not rect.intersects(wide[0]) and rect.size.x >= CardPlacement.DOCK_W and rect.size.x < HintCard.EVENT_W
+			and view.encloses(rect), "card %s" % rect)
+	var middle: Array[Rect2] = [Rect2(370, 0, 540, 644)]
+	rect = CardPlacement.place(90.0, Rect2(), middle, 0, none, area, &"", Rect2(), HintCard.EVENT_W,
+		[view] as Array[Rect2], view)
+	TestFixtures.check(res, "event card keeps off its target when a dialog fills the view",
+		not rect.intersects(middle[0]) and rect.size.x >= CardPlacement.DOCK_W and area.encloses(rect), "card %s" % rect)
+	var entry: Array[Rect2] = [Rect2(332, 102, 616, 440)]
+	var ring_px: float = HintFocus.EVENT_PAD_PX + MercdaveLayer.OUTLINE_PX
+	rect = CardPlacement.place(90.0, Rect2(), entry, 0, none, area, &"", Rect2(), HintCard.EVENT_W, none, view)
+	TestFixtures.check(res, "event card above a tall dialog stays outside its focus ring",
+		CardPlacement.gap(rect, entry[0]) >= ring_px and view.encloses(rect), "card %s gap %.1f" % [rect,
+		CardPlacement.gap(rect, entry[0])])
+	var strip: Rect2 = Rect2(100, 100, 900, 60)
+	var below: Callable = func(rect_in: Rect2) -> bool: return rect_in.position.y >= strip.end.y
+	var hint_below: Rect2 = CardPlacement.beside(strip, 90.0, area).filter(below).front()
+	var event_below: Rect2 = CardPlacement.beside(strip, 90.0, area, HintCard.EVENT_W).filter(below).front()
+	TestFixtures.check(res, "a hint card below a wide target keeps its left edge; an event card centres on it",
+		is_equal_approx(hint_below.position.x, strip.position.x)
+			and is_equal_approx(event_below.get_center().x, strip.get_center().x),
+		"hint %s event %s" % [hint_below, event_below])
 
 
 static func _fresh() -> void:
@@ -108,6 +188,15 @@ static func _case_badge(res: Dictionary, host: Node, tab: MercdaveTab) -> void:
 			and tab.badge_color == GuiColors.AMBER and style != null and style.bg_color == GuiColors.AMBER
 			and not Mercdave.card_open,
 		"badge %d visible %s colour %s" % [tab.badge, tab.badge_panel.visible, tab.badge_color])
+	var kept: bool = Mercdave.hints_suppressed
+	Mercdave.hints_suppressed = true
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "badge hides while hints are suppressed", tab.badge == 0 and not tab.badge_panel.visible,
+		"badge %d visible %s" % [tab.badge, tab.badge_panel.visible])
+	Mercdave.hints_suppressed = false
+	TestFixtures.check(res, "badge shows the unread count again when hints are released", tab.badge == BADGE_IDS,
+		"badge %d" % tab.badge)
+	Mercdave.hints_suppressed = kept
 	_fresh()
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "badge hides again when the scope empties", not tab.badge_panel.visible,

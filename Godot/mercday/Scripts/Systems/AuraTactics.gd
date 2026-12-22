@@ -10,12 +10,12 @@ const DENY_EMBOLDENED := 0.5
 const DENY_MAX := 2.0
 
 
-static func is_aura_source(merc: MercenaryData) -> bool:
+static func is_aura_source(merc: Battler) -> bool:
 	return merc != null and not merc.auras.is_empty()
 
 
 #The widest aura radius in paces this merc projects; 0 when it carries none.
-static func aura_reach(merc: MercenaryData) -> int:
+static func aura_reach(merc: Battler) -> int:
 	if merc == null:
 		return 0
 	var reach := 0
@@ -25,14 +25,14 @@ static func aura_reach(merc: MercenaryData) -> int:
 
 
 #Extra pick_target multiplier for an aura source, scaled by the allies it is currently holding up.
-static func leader_bonus(enemy: MercenaryData, state: BattleState) -> float:
+static func leader_bonus(enemy: Battler, state: BattleState) -> float:
 	if not is_aura_source(enemy):
 		return 0.0
 	return minf(LEADER_MAX, LEADER_BASE + float(_followers(enemy, state)) * LEADER_PER_FOLLOWER)
 
 
 #Worth of blinding or deafening this target; a sense cut costs it the aura it gives or receives.
-static func sense_denial_value(target: MercenaryData, state: BattleState) -> float:
+static func sense_denial_value(target: Battler, state: BattleState) -> float:
 	if target == null:
 		return 0.0
 	var value := 0.0
@@ -43,11 +43,11 @@ static func sense_denial_value(target: MercenaryData, state: BattleState) -> flo
 	return minf(DENY_MAX, value)
 
 
-static func _followers(merc: MercenaryData, state: BattleState) -> int:
+static func _followers(merc: Battler, state: BattleState) -> int:
 	if state == null:
 		return 0
 	var count := 0
-	for ally: MercenaryData in state.get_allies(merc):
+	for ally: Battler in state.get_allies(merc):
 		if ConstStates.has_state(ally, ConstStates.EMBOLDENED):
 			count += 1
 	return count

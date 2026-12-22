@@ -53,6 +53,7 @@ hint = ExtResource("4")
 [node name="HelpTarget" type="Node" parent="Btn1"]
 script = ExtResource("3")
 hint = ExtResource("5")
+event_id = &"menu_contracts"
 
 [node name="HelpTarget" type="Node" parent="Btn2"]
 script = ExtResource("3")
@@ -69,6 +70,7 @@ hint = ExtResource("8")
 [node name="HelpTarget" type="Node" parent="Btn5"]
 script = ExtResource("3")
 hint = ExtResource("9")
+event_id = &"menu_finance"
 
 [node name="HelpTarget" type="Node" parent="Btn6"]
 script = ExtResource("3")

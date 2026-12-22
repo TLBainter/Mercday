@@ -9,6 +9,9 @@ const MIN_SIDE: float = 4.0
 const PROBE: Vector2 = Vector2(24, 18)
 const MAX_CONTROLS: int = 300
 const MIN_CONTROL: float = 6.0
+const CONTENT_SHARE: float = 0.25
+
+static var _defined: Dictionary[String, bool] = {}
 
 
 #The scan of the topmost scope: {root, key, present, visible, controls}. present holds the ids of
@@ -64,6 +67,21 @@ static func owner_of(node: Node, top: Control, panels: Array[Control]) -> Contro
 	return null
 
 
+#The panel of the window or modal that holds target, else the rect of its MenuGrid, else Rect2() (bottom bar controls).
+static func window_rect(target: Control) -> Rect2:
+	if target == null or not target.is_inside_tree():
+		return Rect2()
+	var holder: Control = owner_of(target, GuiFrameStack.top(), [] as Array[Control])
+	if holder != null:
+		return CardPlacement.box_of(holder)
+	var walk: Node = target
+	while walk != null:
+		if walk is MenuGrid:
+			return (walk as Control).get_global_rect()
+		walk = walk.get_parent()
+	return Rect2()
+
+
 #&"hud", else the scene of the frame (a SubWindow's open content) or of the scope panel.
 static func key_of(root: Control) -> StringName:
 	if root == null:
@@ -112,3 +130,95 @@ static func control_rects(root: Node, skip: Node) -> Array[Rect2]:
 		for child: Node in node.get_children():
 			queue.append(child)
 	return out
+
+
+#Rects of what an event card keeps off under root, breadth first so the top rows stay inside MAX_CONTROLS: buttons and
+#line edits, labels with text, textures and ranges. A rect over CONTENT_SHARE of the viewport is a backdrop and is left
+#out; a rect is cut to its clip_contents ancestors and dropped when nothing of it shows; nothing under skip or inside
+#a nested viewport is read.
+static func content_rects(root: Node, skip: Array[Node]) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if root == null or not root.is_inside_tree():
+		return out
+	var view: Rect2 = root.get_viewport().get_visible_rect()
+	var most: float = view.get_area() * CONTENT_SHARE
+	var queue: Array[Node] = [root]
+	var clips: Array[Rect2] = [view]
+	var at: int = 0
+	while at < queue.size() and out.size() < MAX_CONTROLS:
+		var node: Node = queue[at]
+		var clip: Rect2 = clips[at]
+		at += 1
+		if skip.has(node) or (node is CanvasItem and not (node as CanvasItem).visible) or (node is Viewport and node != root):
+			continue
+		var box: Control = node as Control
+		if box != null and box.top_level:
+			clip = view
+		if _is_content(node):
+			var rect: Rect2 = _inked(box)
+			var shown: Rect2 = rect.intersection(clip)
+			if rect.size.x >= MIN_CONTROL and rect.size.y >= MIN_CONTROL and rect.get_area() <= most \
+					and shown.size.x >= MIN_CONTROL and shown.size.y >= MIN_CONTROL:
+				out.append(shown)
+		if box != null and box.clip_contents:
+			clip = clip.intersection(box.get_global_rect())
+		for child: Node in node.get_children(node is ScrollContainer):
+			queue.append(child)
+			clips.append(clip)
+	return out
+
+
+#The global rect of box; a label that does not wrap keeps only the width its text takes, placed by its alignment.
+static func _inked(box: Control) -> Rect2:
+	var rect: Rect2 = box.get_global_rect()
+	var label: Label = box as Label
+	if label == null or label.autowrap_mode != TextServer.AUTOWRAP_OFF or box.size.x <= 0.0:
+		return rect
+	var settings: LabelSettings = label.label_settings
+	var font: Font = settings.font if settings != null and settings.font != null else label.get_theme_font(&"font")
+	var font_size: int = settings.font_size if settings != null else label.get_theme_font_size(&"font_size")
+	var text: String = label.text.to_upper() if label.uppercase else label.text
+	var inner: float = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var style: StyleBox = label.get_theme_stylebox(&"normal")
+	if style != null:
+		inner += style.get_minimum_size().x
+	var wide: float = minf(rect.size.x, inner * rect.size.x / box.size.x)
+	var spare: float = rect.size.x - wide
+	if label.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		rect.position.x += spare * 0.5
+	elif label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		rect.position.x += spare
+	rect.size.x = wide
+	return rect
+
+
+static func _is_content(node: Node) -> bool:
+	if node is BaseButton or node is LineEdit or node is Range:
+		return true
+	if node is Label:
+		return (node as Label).text != ""
+	if node is RichTextLabel:
+		return (node as RichTextLabel).get_parsed_text() != ""
+	if node is TextureRect:
+		return (node as TextureRect).texture != null
+	if not (node is Control):
+		return false
+	var source: Script = node.get_script() as Script
+	return _defines(source, &"_can_drop_data") or (node.get_child_count() == 0 and _defines(source, &"_draw"))
+
+
+#True when source or a script it extends defines method: a drop target (a team slot) is content with its frame, a leaf
+#control that defines _draw paints content (stars, badges).
+static func _defines(source: Script, method: StringName) -> bool:
+	if source == null:
+		return false
+	if source.resource_path == "":
+		return _lists(source, method)
+	var key: String = "%s %s" % [source.resource_path, method]
+	if not _defined.has(key):
+		_defined[key] = _lists(source, method)
+	return _defined[key]
+
+
+static func _lists(source: Script, method: StringName) -> bool:
+	return source.get_script_method_list().any(func(entry: Dictionary) -> bool: return entry["name"] == method)

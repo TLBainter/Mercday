@@ -1,45 +1,60 @@
 @tool
 class_name VehicleTimetable extends RefCounted
 
-#Seg quads (t0, t1, km0, km1) for one vehicle: runs, stops, night halts kept off zones and, with a cycle_min,
-#a home rest at the path end until cycle_min.
+#Seg quads (t0, t1, km0, km1) for one vehicle: runs, stops, night rests and, with a cycle_min, a home rest at the
+#path end until cycle_min. Inside a zone span a vehicle runs at fast times its speed and never rests; a dusk inside a
+#span drives on to the span end; rests happen only at night outside spans. A night rest that falls inside an approach
+#span drives on at fast to the approach end when it gets there before 06:00 and rests there.
 #Local minute 0 is DEPART_CLOCK on the game clock; a coach offset_min is therefore DEPART_CLOCK mod 1440.
 #A stops entry is {at_km, dwell_min} or a zone span {zone_from, zone_to} in km; overlapping spans merge into one.
 
 const DEPART_CLOCK := 720
 const DAY := 1440
 const EPS := 1e-4
+const GUARD_PASSES := 100000
 
 
+#Quads of one walk over cum_km; spans are crossed at fast (at least 1) times km_per_min with no rest inside them.
+#approach holds sorted disjoint [from, to, ...] km runs that end at a town zone; by day they are ordinary road.
+#town holds the [from, to] km runs inside a town zone; a night halt on one leaves at 06:00 from its exit edge.
 static func build(cum_km: PackedFloat32Array, stops: Array[Dictionary], km_per_min: float, night_halt: bool,
-		cycle_min: int) -> PackedFloat32Array:
+		cycle_min: int, fast: float = 1.0, approach: PackedFloat32Array = PackedFloat32Array(),
+		town: PackedVector2Array = PackedVector2Array()) -> PackedFloat32Array:
 	var seg: PackedFloat32Array = PackedFloat32Array()
 	if cum_km.is_empty() or km_per_min <= 0.0:
 		return seg
+	fast = maxf(fast, 1.0)
 	var total: float = cum_km[cum_km.size() - 1]
+	var spans: PackedFloat32Array = merge_spans(stops)
+	var dwells: Array = []
+	for s: Dictionary in stops:
+		if not s.has("zone_from"):
+			dwells.append([clampf(float(s.get("at_km", 0.0)), 0.0, total), float(s.get("dwell_min", 0))])
+	dwells.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var st: Vector2 = Vector2.ZERO
+	for d: Array in dwells:
+		st = _run(seg, st, float(d[0]), km_per_min, night_halt, spans, false, fast, approach, town)
+		st = _stop(seg, st, float(d[1]))
+	st = _run(seg, st, total, km_per_min, night_halt, spans, false, fast, approach, town)
+	if cycle_min > 0:
+		_stop(seg, st, float(cycle_min) - st.x)
+	return seg
+
+
+#The {zone_from, zone_to} entries of stops sorted by start and merged (max end) as [from, to, from, to, ...].
+static func merge_spans(stops: Array[Dictionary]) -> PackedFloat32Array:
 	var spans: PackedFloat32Array = PackedFloat32Array()
 	var raw: Array[Vector2] = []
-	var dwells: Array = []
 	for s: Dictionary in stops:
 		if s.has("zone_from"):
 			raw.append(Vector2(float(s["zone_from"]), float(s["zone_to"])))
-		else:
-			dwells.append([clampf(float(s.get("at_km", 0.0)), 0.0, total), float(s.get("dwell_min", 0))])
-	dwells.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	raw.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.x < y.x)
 	for r: Vector2 in raw:
 		if not spans.is_empty() and r.x <= spans[spans.size() - 1] + EPS:
 			spans[spans.size() - 1] = maxf(spans[spans.size() - 1], r.y)
 		else:
 			spans.append_array(PackedFloat32Array([r.x, r.y]))
-	var st: Vector2 = Vector2.ZERO
-	for d: Array in dwells:
-		st = _run(seg, st, float(d[0]), km_per_min, night_halt, spans)
-		st = _stop(seg, st, float(d[1]))
-	st = _run(seg, st, total, km_per_min, night_halt, spans)
-	if cycle_min > 0:
-		_stop(seg, st, float(cycle_min) - st.x)
-	return seg
+	return spans
 
 
 #Train shuttle over stops_km (first and last are the termini): front km in [first + L, last], and the consist
@@ -121,6 +136,18 @@ static func span_stops(spans: PackedFloat32Array) -> Array[Dictionary]:
 	return out
 
 
+#Stops entries {zone_from, zone_to} in km, one per chord of a BRIDGE or CROSSING disc widened by clear_px on the
+#flat path (x, z map px); build merges them.
+static func crossing_stops(path: Array, cum_km: Array, zones: MapVehicleZones, clear_px: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in mini(cum_km.size(), path.size() >> 1):
+		pts.append(Vector2(float(path[i * 2]), float(path[i * 2 + 1])))
+	for v: Vector2 in MapVehicleZones.disc_intervals(pts, cum_km, zones.stop_discs(clear_px)):
+		out.append({"zone_from": v.x, "zone_to": v.y})
+	return out
+
+
 #Dwell stops where the path rides straight back (sites only once the gate passes); the cycle wrap is the home pad.
 static func turn_stops(path: Array, cum_km: Array, dwell_min: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -140,30 +167,72 @@ static func holds(seg: PackedFloat32Array) -> PackedInt32Array:
 
 
 static func _run(seg: PackedFloat32Array, st: Vector2, target: float, kpm: float, halt: bool,
-		spans: PackedFloat32Array, at_stop: bool = false) -> Vector2:
+		spans: PackedFloat32Array, at_stop: bool = false, fast: float = 1.0,
+		approach: PackedFloat32Array = PackedFloat32Array(), town: PackedVector2Array = PackedVector2Array()) -> Vector2:
+	if st.y >= target - EPS:
+		return st
+	if not halt:
+		return _move(seg, st, target, (target - st.y) / kpm)
+	if at_stop:
+		return _run_station(seg, st, target, kpm)
+	return _run_road(seg, st, target, kpm, spans, fast, approach, town)
+
+
+#Night halts 22:00 to 06:00 wherever the vehicle is, then one run to target.
+static func _run_station(seg: PackedFloat32Array, st: Vector2, target: float, kpm: float) -> Vector2:
 	while st.y < target - EPS:
-		if not halt:
+		var clock: float = fposmod(st.x + DEPART_CLOCK, DAY)
+		if clock >= MapVehicleConst.NIGHT_HALT_FROM or clock < MapVehicleConst.NIGHT_HALT_TO:
+			st = _stop(seg, st, fposmod(MapVehicleConst.NIGHT_HALT_TO - clock, DAY))
+			continue
+		return _move(seg, st, target, (target - st.y) / kpm)
+	return st
+
+
+#Road run to target: kpm outside spans and kpm * fast inside; at night a vehicle inside a span drives on to the span
+#end and judges the clock again, one outside rests to 06:00. A night rest inside an approach run whose end lies within
+#target drives there at kpm * fast instead when it arrives before 06:00. A rest on a town run leaves at 06:00 from
+#the run exit by a zero-minute quad. Quads split at span ends and at 22:00.
+static func _run_road(seg: PackedFloat32Array, st: Vector2, target: float, kpm: float, spans: PackedFloat32Array,
+		fast: float, approach: PackedFloat32Array = PackedFloat32Array(),
+		town: PackedVector2Array = PackedVector2Array()) -> Vector2:
+	var from: float = MapVehicleConst.NIGHT_HALT_FROM
+	var to: float = MapVehicleConst.NIGHT_HALT_TO
+	var tol: float = MapVehicleConst.NIGHT_TOL_MIN
+	var passes: int = 0
+	while st.y < target - EPS:
+		passes += 1
+		if passes > GUARD_PASSES:
+			push_error("VehicleTimetable: road run passed %d steps at km %.3f" % [GUARD_PASSES, st.y])
 			return _move(seg, st, target, (target - st.y) / kpm)
 		var clock: float = fposmod(st.x + DEPART_CLOCK, DAY)
-		var here: int = _span_at(spans, st.y)
-		if clock >= MapVehicleConst.NIGHT_HALT_FROM or clock < MapVehicleConst.NIGHT_HALT_TO:
-			if here >= 0 and spans[here + 1] > st.y + EPS:
-				var out_km: float = minf(spans[here + 1], target)
-				st = _move(seg, st, out_km, (out_km - st.y) / kpm)
+		var sp: int = _span_in(spans, st.y)
+		if clock >= from - tol or clock < to - tol:
+			if sp >= 0:
+				var out_km: float = minf(spans[sp + 1], target)
+				st = _move(seg, st, out_km, (out_km - st.y) / (kpm * fast))
 			else:
-				st = _stop(seg, st, fposmod(MapVehicleConst.NIGHT_HALT_TO - clock, DAY))
+				var dawn: float = fposmod(to - clock, DAY)
+				var ap: int = _span_in(approach, st.y)
+				var run: float = (approach[ap + 1] - st.y) / (kpm * fast) if ap >= 0 else INF
+				if run < dawn and approach[ap + 1] <= target + EPS:
+					st = _move(seg, st, approach[ap + 1], run)
+				else:
+					st = _stop(seg, st, dawn)
+					var exit: float = _town_exit(town, spans, st.y, target)
+					if exit > st.y + EPS:
+						seg.append_array(PackedFloat32Array([st.x, st.x, st.y, exit]))
+						st.y = exit
 			continue
-		var reach: float = st.y + (MapVehicleConst.NIGHT_HALT_FROM - clock) * kpm
-		if at_stop or reach >= target - EPS:
-			return _move(seg, st, target, (target - st.y) / kpm)
-		var h: float = reach
-		var sp: int = _span_at(spans, h)
-		if sp >= 0:
-			h = minf(spans[sp + 1], target)
-		st = _move(seg, st, h, (h - st.y) / kpm)
-		if h >= target - EPS:
-			return st
-		st = _stop(seg, st, fposmod(MapVehicleConst.NIGHT_HALT_TO - fposmod(st.x + DEPART_CLOCK, DAY), DAY))
+		var speed: float = kpm * (fast if sp >= 0 else 1.0)
+		var goal: float = minf(spans[sp + 1] if sp >= 0 else _next_start(spans, st.y), target)
+		var avail: float = from - clock
+		var need: float = (goal - st.y) / speed
+		if need <= avail:
+			st = _move(seg, st, goal, need)
+		else:
+			var reach: float = st.y + avail * speed
+			st = _move(seg, st, goal if goal - reach <= EPS else reach, avail)
 	return st
 
 
@@ -179,9 +248,27 @@ static func _stop(seg: PackedFloat32Array, st: Vector2, minutes: float) -> Vecto
 	return Vector2(st.x + minutes, st.y)
 
 
-#Index (even) of the span holding km (start open, end closed), or -1; build merges spans so they are disjoint.
-static func _span_at(spans: PackedFloat32Array, km: float) -> int:
+#Km a rest at km on a town run leaves from at 06:00: the run exit, or the start of the no-rest span holding that exit;
+#km when no run holds km or the run reaches target.
+static func _town_exit(town: PackedVector2Array, spans: PackedFloat32Array, km: float, target: float) -> float:
+	var out: float = MapTownZone.zone_exit(town, km, target)
+	if out >= target - MapTownZone.EXIT_SNAP:
+		return km
+	var sp: int = _span_in(spans, out)
+	return spans[sp] if sp >= 0 else out
+
+
+#Index (even) of the span holding km (start closed, end open), or -1; build merges spans so they are disjoint.
+static func _span_in(spans: PackedFloat32Array, km: float) -> int:
 	for i: int in range(0, spans.size() - 1, 2):
-		if km > spans[i] + EPS and km < spans[i + 1] + EPS:
+		if km >= spans[i] - EPS and km < spans[i + 1] - EPS:
 			return i
 	return -1
+
+
+#First span start past km, or INF.
+static func _next_start(spans: PackedFloat32Array, km: float) -> float:
+	for i: int in range(0, spans.size() - 1, 2):
+		if spans[i] > km + EPS:
+			return spans[i]
+	return INF

@@ -114,7 +114,7 @@ func execute(ordered: Array[MapBakeStep]) -> bool:
 				dirty[key] = true
 		manifest.record(step, ctx, Time.get_ticks_msec() - t0)
 	var live: PackedStringArray = PackedStringArray()
-	for step: MapBakeStep in ordered:
+	for step: MapBakeStep in load_steps():
 		live.append(String(step.step_name))
 	manifest.prune(live)
 	manifest.absorb(ctx)

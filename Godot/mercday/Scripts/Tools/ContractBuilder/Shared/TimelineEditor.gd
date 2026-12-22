@@ -325,9 +325,9 @@ func set_edited_names(names: Array[String]) -> void:
 
 #Silent. A blank cell shows two unnamed steps and stores nothing until the first change; a parsable cell is
 #kept verbatim until the first edit; an unparsable one is kept, with no steps, until Start over.
-func load(cell: String) -> void:
+func load(cell_value: String) -> void:
 	var old_count: int = _steps.size()
-	_cell = cell.strip_edges()
+	_cell = cell_value.strip_edges()
 	_bad = ""
 	_config_key = ""
 	if _cell == "":

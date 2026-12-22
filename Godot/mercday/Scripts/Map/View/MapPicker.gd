@@ -12,16 +12,35 @@ var camera: Camera3D = null
 var levels: Image = null
 #Each entry is [kind, mask, priority], sorted by priority descending.
 var _masks: Array = []
+#Set before _ready to leave the level and mask loads to setup().
+var deferred: bool = false
 
 
 func _ready() -> void:
+	if not deferred:
+		setup()
+
+
+func setup() -> void:
+	setup_levels()
+	setup_nations()
+	setup_settlements()
+
+
+func setup_levels() -> void:
 	if camera == null:
 		camera = get_node_or_null(camera_path) as Camera3D
 	if levels == null:
 		levels = MapData.block_level()
+
+
+func setup_nations() -> void:
 	var nations: Image = MapData.block_nation()
 	if nations != null:
 		register_mask(MapGroupState.Kind.NATION, nations, 0)
+
+
+func setup_settlements() -> void:
 	MapSettlements.register(self)
 
 
@@ -54,7 +73,7 @@ func pick_img(img: Vector2) -> Dictionary:
 	return {"kind": 0, "id": 0, "img": img}
 
 
-#Image px under the cursor, or (-1, -1) when the ray misses the ground or the camera is not in a tree.
+#Image px under the cursor on the bent ground, or (-1, -1) when the ray misses it or the camera is not in a tree.
 func band_to_img(band_px: Vector2) -> Vector2:
 	var miss: Vector2 = Vector2(-1.0, -1.0)
 	if camera == null or not camera.is_inside_tree():
@@ -62,22 +81,30 @@ func band_to_img(band_px: Vector2) -> Vector2:
 	var vp: Vector2 = _band_to_viewport(band_px)
 	var o: Vector3 = camera.project_ray_origin(vp)
 	var d: Vector3 = camera.project_ray_normal(vp)
-	if d.y >= -0.0001:
-		return miss
 	var y: float = _start_y()
-	var p: Vector2 = MapSpace.plane_hit(o, d, y)
+	var hit: Variant = MapCurve.ray_hit(o, d, y)
+	if hit == null:
+		return miss
+	var p: Vector2 = hit
 	for _i: int in REFINE_PASSES:
 		y = surface_y(p)
-		p = MapSpace.plane_hit(o, d, y)
+		hit = MapCurve.ray_hit(o, d, y)
+		if hit == null:
+			return miss
+		p = hit
 	return p
 
 
-#World y of the unlifted top under image px p; water covers anything below the water line.
+#World y of the unlifted top under image px p; water covers anything below the water line. A runtime terrain
+#patch replaces the baked levels while active.
 func surface_y(p: Vector2) -> float:
 	var water: float = MapSpace.height_to_y(MapConst.WATER_H)
-	if levels == null or not _in_image(p):
+	var lv: Image = MapTerrainPatch.patched_level()
+	if lv == null:
+		lv = levels
+	if lv == null or not _in_image(p):
 		return water
-	return maxf(water, MapSpace.level_to_y(sample(levels, p)))
+	return maxf(water, MapSpace.level_to_y(sample(lv, p)))
 
 
 #Red byte of a mask at image px p; the mask may be any whole fraction of the source image size.
@@ -102,7 +129,7 @@ func _band_to_viewport(band_px: Vector2) -> Vector2:
 		return band_px
 	var view: MapView = get_parent() as MapView
 	if view == null:
-		return (band_px - c.position) / float(maxi(c.stretch_shrink, 1))
+		return (band_px - c.position) / (c.scale * float(maxi(c.stretch_shrink, 1)))
 	return (band_px - c.position) / view.render_scale
 
 

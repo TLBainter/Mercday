@@ -49,6 +49,16 @@ layout_mode = 2
 theme_type_variation = &"ValueLabel"
 autowrap_mode = 3
 
+[node name="EventText" type="RichTextLabel" parent="Row/Body"]
+visible = false
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+mouse_filter = 2
+fit_content = true
+scroll_active = false
+autowrap_mode = 3
+visible_characters_behavior = 1
+
 [node name="Buttons" type="HBoxContainer" parent="Row/Body"]
 layout_mode = 2
 mouse_filter = 2
@@ -71,6 +81,20 @@ mouse_filter = 1
 text = "Next Hint"
 min_size = Vector2(0, 28)
 pad_x = 4.0
+
+[node name="Wait" type="Label" parent="Row/Body/Buttons"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KeySmall"
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Choices" type="HBoxContainer" parent="Row/Body/Buttons"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
 
 [node name="Ok" parent="Row/Body/Buttons" instance=ExtResource("3")]
 custom_minimum_size = Vector2(56, 28)

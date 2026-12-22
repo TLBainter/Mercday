@@ -1,0 +1,108 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/EventDevPanel.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/PixelSlider.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="3"]
+
+[node name="EventDevPanel" type="PanelContainer"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 8.0
+offset_bottom = 8.0
+theme_type_variation = &"PopupBox"
+script = ExtResource("1")
+title_path = NodePath("Body/Head/Title")
+named_path = NodePath("Body/Named")
+grid_path = NodePath("Body/Grid")
+slider_path = NodePath("Body/ShakeRow/Slider")
+level_path = NodePath("Body/ShakeRow/Level")
+test_path = NodePath("Body/ShakeRow/Test")
+data_path = NodePath("Body/DataRow/Data")
+copy_path = NodePath("Body/DataRow/Copy")
+
+[node name="Body" type="VBoxContainer" parent="."]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="Body/Head"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "ROW"
+
+[node name="Title" type="Label" parent="Body/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PanelTitle"
+text_overrun_behavior = 3
+
+[node name="PositionCaption" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "POSITION"
+
+[node name="Named" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Grid" type="GridContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="ShakeCaption" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "SCREEN SHAKE"
+
+[node name="ShakeRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Slider" parent="Body/ShakeRow" instance=ExtResource("2")]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Level" type="Label" parent="Body/ShakeRow"]
+custom_minimum_size = Vector2(24, 0)
+layout_mode = 2
+theme_type_variation = &"ValueLabel"
+text = "0"
+horizontal_alignment = 2
+
+[node name="Test" parent="Body/ShakeRow" instance=ExtResource("3")]
+custom_minimum_size = Vector2(56, 28)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Test"
+min_size = Vector2(56, 28)
+pad_x = 4.0
+
+[node name="DataCaption" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "DATA"
+
+[node name="DataRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Data" type="LineEdit" parent="Body/DataRow"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "(empty)"
+editable = false
+
+[node name="Copy" parent="Body/DataRow" instance=ExtResource("3")]
+custom_minimum_size = Vector2(56, 28)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Copy"
+min_size = Vector2(56, 28)
+pad_x = 4.0

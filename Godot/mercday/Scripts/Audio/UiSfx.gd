@@ -34,6 +34,8 @@ var _inside: Dictionary = {}
 var _exited: Dictionary = {}
 #Instance id to the frame its re-entry consumed _inside; a hover that re-entry raises in that frame stays quiet.
 var _reentered: Dictionary = {}
+#Instance id to [control, library, pitch] for a hover skipped under a still pointer; the next motion inside plays it.
+var _pending_hover: Dictionary = {}
 
 
 func _ready() -> void:
@@ -46,12 +48,14 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		note_pointer()
+		_play_pending((event as InputEventMouse).position)
 	if event is InputEventMouse:
 		_settle_inside((event as InputEventMouse).position)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		_pending_hover.clear()
 		_inside.clear()
 		_exited.clear()
 		_reentered.clear()
@@ -122,9 +126,23 @@ func _play_hover_gated(control: Control, library: SoundLibrary) -> void:
 		return
 	if _pointer_moved():
 		note_pointer()
-	if library == null or Engine.get_process_frames() - _pointer_frame > HOVER_FRAMES:
+	if library == null:
 		return
-	_queue(library, randf_range(HOVER_PITCH_LOW, HOVER_PITCH_HIGH))
+	var pitch: float = randf_range(HOVER_PITCH_LOW, HOVER_PITCH_HIGH)
+	if Engine.get_process_frames() - _pointer_frame > HOVER_FRAMES:
+		_pending_hover[id] = [control, library, pitch]
+		return
+	_pending_hover.erase(id)
+	_queue(library, pitch)
+
+
+func _play_pending(at: Vector2) -> void:
+	for id: int in _pending_hover.keys():
+		var entry: Array = _pending_hover[id]
+		var control: Variant = entry[0]
+		if is_instance_valid(control) and _holds_pointer(control as Control, at):
+			_queue(entry[1] as SoundLibrary, entry[2] as float)
+		_pending_hover.erase(id)
 
 
 #The default hover at pitch, or at a random hover pitch when pitch <= 0.0, past every override and the pointer gate.
@@ -229,6 +247,7 @@ func _on_hooked_input(event: InputEvent, control: Control) -> void:
 
 func _on_hooked_exit(control: Control) -> void:
 	var id: int = control.get_instance_id()
+	_pending_hover.erase(id)
 	if _holds_pointer(control, get_viewport().get_mouse_position()):
 		_inside[id] = control
 	else:

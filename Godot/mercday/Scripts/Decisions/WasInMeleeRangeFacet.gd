@@ -1,6 +1,6 @@
 class_name WasInMeleeRangeFacet extends DecisionFacet
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var old_pos = ctx.get("old_pos")
 	var state: BattleState = ctx.get("state")
 	if old_pos == null or state == null or merc.equipped_weapon == null:

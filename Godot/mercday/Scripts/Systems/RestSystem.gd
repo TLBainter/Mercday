@@ -223,6 +223,7 @@ static func _respite_recover(merc: MercenaryData, lines: Array[String]) -> void:
 	_top_up(merc, "current_ep", MAX_EP, 1.0)
 	_top_up(merc, "current_mp", MAX_MP, 1.0)
 	_top_up(merc, "current_hp", MAX_HP, PARTIAL_CAP)
+	merc.respite_uses.clear()
 	var fatigue_kept: String = ""
 	if fatigue_before > 0:
 		fatigue_kept = reduce_fatigue(merc, KIND_RESPITE)
@@ -290,6 +291,7 @@ static func idle_furlough(merc: MercenaryData, now: int, lines: Array[String]) -
 static func _furlough_finish(merc: MercenaryData, minute: int, lines: Array[String]) -> void:
 	var fatigue_before: int = ConstStates.get_count(merc, ConstStates.FATIGUED)
 	var restored: Array[String] = _furlough_restore(merc)
+	merc.respite_uses.clear()
 	var keep: Array[String] = [ConstStates.MADNESS, ConstStates.FATIGUED]
 	var removed: Array[String] = clear_by_verb(merc, KIND_FURLOUGH, keep)
 	removed.append_array(StateCampaign.expire_campaign_states(merc, minute))

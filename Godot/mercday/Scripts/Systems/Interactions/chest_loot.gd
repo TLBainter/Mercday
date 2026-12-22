@@ -58,7 +58,7 @@ static func entry_name(entry: Dictionary) -> String:
 
 
 #Takes every piece of gear off the merc and returns the chest entries for it.
-static func strip_gear(merc: MercenaryData) -> Array[Dictionary]:
+static func strip_gear(merc: Battler) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if merc == null:
 		return out
@@ -100,7 +100,7 @@ static func strip_gear(merc: MercenaryData) -> Array[Dictionary]:
 
 
 #Chest entry for one stripped weapon; only the weapon in hand keeps its loaded ammo.
-static func _weapon_entry(merc: MercenaryData, w: WeaponData, was_equipped: bool) -> Dictionary:
+static func _weapon_entry(merc: Battler, w: WeaponData, was_equipped: bool) -> Dictionary:
 	return {"type": "weapon", "name": w.item_name, "owner": merc, "data": w,
 		"ammo_loaded": merc.ammo_loaded if was_equipped else 0,
 		"ammo_loaded_type": merc.ammo_loaded_type if was_equipped else "",
@@ -108,7 +108,7 @@ static func _weapon_entry(merc: MercenaryData, w: WeaponData, was_equipped: bool
 
 
 #Entry this merc would reach for first, or -1 when the chest is empty.
-static func pick_index(merc: MercenaryData, obs: Dictionary) -> int:
+static func pick_index(merc: Battler, obs: Dictionary) -> int:
 	var list: Array = entries(obs)
 	if list.is_empty() or merc == null:
 		return -1
@@ -151,7 +151,7 @@ static func pick_index(merc: MercenaryData, obs: Dictionary) -> int:
 
 
 #Hands one entry to a merc mid-battle; armor is only carried, never worn here.
-static func give(merc: MercenaryData, entry: Dictionary, state: BattleState, lines: Array[String]) -> void:
+static func give(merc: Battler, entry: Dictionary, state: BattleState, lines: Array[String]) -> void:
 	if merc == null or entry.is_empty():
 		return
 	if not _apply_item(merc, entry, false):
@@ -161,10 +161,10 @@ static func give(merc: MercenaryData, entry: Dictionary, state: BattleState, lin
 
 
 #Puts one entry back on its owner after the battle; armor goes back on.
-static func restore(entry: Dictionary, fallback_owner: MercenaryData) -> void:
+static func restore(entry: Dictionary, fallback_owner: Battler) -> void:
 	if entry.is_empty():
 		return
-	var owner: MercenaryData = entry.get("owner") as MercenaryData
+	var owner: Battler = entry.get("owner") as Battler
 	if owner == null:
 		owner = fallback_owner
 	if owner == null:
@@ -175,7 +175,7 @@ static func restore(entry: Dictionary, fallback_owner: MercenaryData) -> void:
 
 #Puts one entry on the merc; returns false when the entry holds nothing to hand over.
 #Restoring fills the offhand and wears armor again; mid-battle a free hand draws the weapon and armor is only carried.
-static func _apply_item(merc: MercenaryData, entry: Dictionary, restoring: bool) -> bool:
+static func _apply_item(merc: Battler, entry: Dictionary, restoring: bool) -> bool:
 	var t: String = str(entry.get("type", ""))
 	if t == "weapon":
 		var w: WeaponData = entry.get("data") as WeaponData
@@ -214,7 +214,7 @@ static func _apply_item(merc: MercenaryData, entry: Dictionary, restoring: bool)
 
 
 #Puts on a suit carried in the inventory; a merc already wearing one keeps it.
-static func wear_carried_armor(merc: MercenaryData) -> void:
+static func wear_carried_armor(merc: Battler) -> void:
 	if merc == null or merc.equipped_armor != null:
 		return
 	for i: int in range(merc.inventory.size()):
@@ -231,7 +231,7 @@ static func wear_carried_armor(merc: MercenaryData) -> void:
 
 
 #Empties every chest on the field back onto its owners; returns the entries restored.
-static func loot_all(field: BattlefieldArea, fallback_owner: MercenaryData) -> int:
+static func loot_all(field: BattlefieldArea, fallback_owner: Battler) -> int:
 	var count: int = 0
 	for obs: Dictionary in chests(field):
 		while not is_empty(obs):

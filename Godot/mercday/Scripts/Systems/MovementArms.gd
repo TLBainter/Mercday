@@ -2,7 +2,7 @@ class_name MovementArms extends RefCounted
 
 
 #True when a walk under this name buys nothing because a climb, a leap or a scored post owns the cell.
-static func move_yields(merc: MercenaryData, state: BattleState, action_name: String) -> bool:
+static func move_yields(merc: Battler, state: BattleState, action_name: String) -> bool:
 	if state == null:
 		return false
 	if not state.jump_routes.is_empty() and JumpExecutor.route_ready(merc, state):
@@ -19,7 +19,7 @@ static func move_yields(merc: MercenaryData, state: BattleState, action_name: St
 
 
 #Move arm of the turn slot loop: prices the walk, runs it and updates the turn flags.
-static func run_move_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_move_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var _is_seeking: bool = decision.get("seeking", false)
@@ -29,6 +29,7 @@ static func run_move_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 		"reserve_ap": maxi(0, int(decision.get("reserve_ap", 0))),
 	}
 	var _pool_before := state.get_pace_pool(merc)
+	var _ap_before := merc.current_ap + merc.excess_ap
 	var move_lines := MovementExecutor.execute_move(merc, decision["action_name"], decision["target"], state,
 		decision.get("flank_ally"), enhancements, decision.get("move_stop_dist", -1), _is_seeking,
 		state.get_enemies(merc), decision.get("goal_cell", PathTargeter.NO_CELL) as Vector3i)
@@ -44,10 +45,11 @@ static func run_move_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 			turn["climb_foot_seen"] = true
 			return lines
 		turn["movement_blocked"] = true
-		state.record_action(merc, decision["action_name"])
+		if merc.current_ap + merc.excess_ap < _ap_before:
+			state.record_action(merc, decision["action_name"])
 		if _is_seeking:
 			turn["seeking_failed"] = true
-			var _bt: MercenaryData = decision.get("target")
+			var _bt: Battler = decision.get("target")
 			if _bt != null:
 				(turn["blocked_targets"] as Dictionary)[_bt] = true
 	else:
@@ -66,7 +68,7 @@ static func run_move_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 
 
 #Jump arm of the turn slot loop.
-static func run_jump_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_jump_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var jump_pos: Vector2i = decision.get("jump_target_pos", Vector2i(-1, -1))
@@ -83,7 +85,7 @@ static func run_jump_arm(merc: MercenaryData, decision: Dictionary, state: Battl
 
 
 #Climb arm of the turn slot loop.
-static func run_climb_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_climb_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var climb_lines := ClimbExecutor.execute_climb(merc, decision, decision["action_name"], state)
@@ -96,14 +98,19 @@ static func run_climb_arm(merc: MercenaryData, decision: Dictionary, state: Batt
 
 #Walk toward the cell decision[key] names: a dropped weapon or an obstacle the merc means to break.
 #note_pickup blacklists a refused weapon cell for the rest of the turn.
-static func run_move_to_cell_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_move_to_cell_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, turn: Dictionary, key: String, note_pickup: bool) -> Array[String]:
 	var lines: Array[String] = []
 	var mv_lines := MovementExecutor.execute_move_to_pos(merc, decision[key], state, enhancements)
 	if mv_lines.is_empty():
-		turn["movement_blocked"] = true
-		if note_pickup:
+		#A first refused weapon cell is blacklisted and leaves the turn open; a second refusal blocks movement.
+		if note_pickup and merc.active_states.has("blocked_pickup_pos"):
 			merc.active_states["blocked_pickup_pos"] = decision[key]
+			turn["movement_blocked"] = true
+		elif note_pickup:
+			merc.active_states["blocked_pickup_pos"] = decision[key]
+		else:
+			turn["movement_blocked"] = true
 	else:
 		lines.append_array(mv_lines)
 		turn["movement_blocked"] = false
@@ -112,7 +119,7 @@ static func run_move_to_cell_arm(merc: MercenaryData, decision: Dictionary, stat
 
 
 #Bookkeeping shared by the move, jump and climb arms once the movement produced lines.
-static func _movement_succeeded(merc: MercenaryData, turn: Dictionary, moved_lines: Array[String],
+static func _movement_succeeded(merc: Battler, turn: Dictionary, moved_lines: Array[String],
 		lines: Array[String]) -> void:
 	lines.append_array(moved_lines)
 	turn["movement_blocked"] = false

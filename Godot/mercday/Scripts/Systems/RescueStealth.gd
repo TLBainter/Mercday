@@ -4,25 +4,25 @@ class_name RescueStealth extends RefCounted
 
 
 #One enemy looks over every hidden rescuer it can see.
-static func notice_scan(enemy: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func notice_scan(enemy: Battler, state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["alarm"]):
 		return
-	var watch: Array[MercenaryData] = []
-	for m: MercenaryData in state.teams[0]:
+	var watch: Array[Battler] = []
+	for m: Battler in state.teams[0]:
 		watch.append(m)
 	#The caged captive is no intruder; only a freed one can be spotted.
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if captive != null and bool(rescue["freed"]) and not watch.has(captive):
 		watch.append(captive)
-	for m: MercenaryData in watch:
+	for m: Battler in watch:
 		if not BattleState._is_alive(m) or not ConstStates.has_state(m, RescueSystem.STATE_HIDDEN):
 			continue
 		sight_contest(state, enemy, m, lines)
 
 
 #The contest between an enemy and a hidden merc, run only while the alarm is down and the enemy can see it.
-static func sight_contest(state: BattleState, enemy: MercenaryData, hidden: MercenaryData,
+static func sight_contest(state: BattleState, enemy: Battler, hidden: Battler,
 		lines: Array[String]) -> void:
 	if bool(state.rescue["alarm"]):
 		return
@@ -32,7 +32,7 @@ static func sight_contest(state: BattleState, enemy: MercenaryData, hidden: Merc
 
 
 #Grace against Notice; a loss raises the alarm.
-static func contest(hidden: MercenaryData, enemy: MercenaryData, unseen_paces: int,
+static func contest(hidden: Battler, enemy: Battler, unseen_paces: int,
 		state: BattleState, lines: Array[String]) -> void:
 	var a_def: Dictionary = CheckSystem.grace_def(unseen_paces)
 	var b_def: Dictionary = CheckSystem.notice_def()
@@ -61,7 +61,7 @@ static func _rouse(state: BattleState, lines: Array[String], line: String) -> bo
 
 
 #The hidden merc gives up its cover to strike first; the alarm follows at once.
-static func spring_ambush(state: BattleState, merc: MercenaryData, blocker: MercenaryData,
+static func spring_ambush(state: BattleState, merc: Battler, blocker: Battler,
 		lines: Array[String]) -> void:
 	var line: String = "AMBUSH: %s strikes from hiding at %s; the dungeon is roused." % [
 		merc.merc_name, blocker.merc_name]
@@ -71,24 +71,24 @@ static func spring_ambush(state: BattleState, merc: MercenaryData, blocker: Merc
 
 static func start_hidden(state: BattleState) -> void:
 	var removal: Array[String] = []
-	for m: MercenaryData in state.teams[0]:
+	for m: Battler in state.teams[0]:
 		StateCascade.apply_state(m, RescueSystem.STATE_HIDDEN, null, "", "engine:rescue", removal, true)
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	if captive != null:
 		StateCascade.apply_state(captive, RescueSystem.STATE_HIDDEN, null, "", "engine:rescue", removal, true)
 
 
 static func clear_hidden(state: BattleState) -> void:
 	for team: Array in state.teams:
-		for m: MercenaryData in team:
+		for m: Battler in team:
 			if ConstStates.has_state(m, RescueSystem.STATE_HIDDEN):
 				StateCascade.remove_state(m, RescueSystem.STATE_HIDDEN)
-	var captive: MercenaryData = state.rescue["captive"] as MercenaryData
+	var captive: Battler = state.rescue["captive"] as Battler
 	if captive != null and ConstStates.has_state(captive, RescueSystem.STATE_HIDDEN):
 		StateCascade.remove_state(captive, RescueSystem.STATE_HIDDEN)
 
 
-static func enemy_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func enemy_turn(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
 	var role: String = str((rescue["roles"] as Dictionary).get(merc, ""))
 	var moved: bool = false
@@ -102,7 +102,7 @@ static func enemy_turn(merc: MercenaryData, state: BattleState, lines: Array[Str
 
 
 #False when the merc stays put.
-static func _wander(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func _wander(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	var goals: Dictionary = state.rescue["wander_goal"]
 	var goal: Vector3i = goals.get(merc, PathTargeter.NO_CELL) as Vector3i
 	if goal == PathTargeter.NO_CELL or goal == state.pos3(merc):
@@ -114,7 +114,7 @@ static func _wander(merc: MercenaryData, state: BattleState, lines: Array[String
 	return true
 
 
-static func _new_wander_goal(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func _new_wander_goal(merc: Battler, state: BattleState) -> Vector3i:
 	var reach: Dictionary = ReachCache.reachable_for(merc, state)
 	var own: Vector3i = state.pos3(merc)
 	var rect: Rect2i = state.rescue["cell_rect"] as Rect2i
@@ -133,7 +133,7 @@ static func _new_wander_goal(merc: MercenaryData, state: BattleState) -> Vector3
 
 
 #False when the merc stays put.
-static func _patrol(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func _patrol(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	var goals: Dictionary = state.rescue["patrol_goals"]
 	var pair: Array = goals.get(merc, []) as Array
 	if pair.is_empty():

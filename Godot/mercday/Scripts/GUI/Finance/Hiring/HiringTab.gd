@@ -9,7 +9,7 @@ class_name HiringTab extends FinancePage
 
 const CARD_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Hiring/ApplicantCard.tscn")
 const DIALOG_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Hiring/HireOfferDialog.tscn")
-const NOTICE_SCENE: PackedScene = preload("res://Scenes/GUI/Finance/Hiring/HiringNotice.tscn")
+const NOTICE_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/NoticeBanner.tscn")
 const PANEL_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/TraitFilterPanel.tscn")
 const DROPDOWN_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/OptionDropdown.tscn")
 const CONFIRM_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/ConfirmDialog.tscn")
@@ -78,7 +78,7 @@ var _sort_pick: OptionDropdown = null
 var _sort_dir: SortDirToggle = null
 var _grid: GridContainer = null
 var _empty: Label = null
-var _notice: HiringNotice = null
+var _notice: NoticeBanner = null
 var _dialog: HireOfferDialog = null
 var _confirm: ConfirmDialog = null
 var _popup: ViewerPopup = null
@@ -201,7 +201,7 @@ func _build_notice() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	layer.add_child(row)
-	_notice = NOTICE_SCENE.instantiate() as HiringNotice
+	_notice = NOTICE_SCENE.instantiate() as NoticeBanner
 	if _notice != null:
 		row.add_child(_notice)
 
@@ -513,7 +513,7 @@ func applicant_popup() -> ViewerPopup:
 	return null
 
 
-func notice() -> HiringNotice:
+func notice() -> NoticeBanner:
 	return _notice
 
 
@@ -617,9 +617,19 @@ func _on_confirmed() -> void:
 	if kind != KIND_HIRE:
 		return
 	if PromotionsManager.hire(id, amount):
+		_join_script_roster(PromotionsManager.last_hired_uid)
 		return
 	var verdict: Dictionary = PromotionsManager.can_hire(id, amount)
 	_flash(String(verdict.get("reason", "")), GuiColors.RAMP_RED, _confirm.confirm_button)
+
+
+#While the new-game script runs, each merc hired here joins the roster its windows offer.
+func _join_script_roster(uid: int) -> void:
+	if not Onboarding.active() or uid <= 0:
+		return
+	var roster: Array = (Onboarding.flag(&"roster", []) as Array).duplicate()
+	roster.append(uid)
+	Onboarding.set_flag(&"roster", roster)
 
 
 func _on_applicant_hired(a: ApplicantData, _salary: int, _delta: int) -> void:

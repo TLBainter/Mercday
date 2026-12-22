@@ -163,7 +163,10 @@ static func _case_buses(res: Dictionary, _host: Node, _heard: PlayLog) -> void:
 	TestFixtures.check(res, "UI sends to Sound Effects and Sound Effects sends to Master",
 		_send_of(ui) == EVENT_BUS and _send_of(sfx) == "Master",
 		"UI to %s, Sound Effects to %s" % [_send_of(ui), _send_of(sfx)])
+	var real_ux: Variant = GameSettings.value(&"ux")
+	GameSettings.set_value(&"ux", 1.0, false)
 	var ui_db: float = AudioServer.get_bus_volume_db(ui) if ui >= 0 else 0.0
+	GameSettings.set_value(&"ux", real_ux, false)
 	TestFixtures.check(res, "the UI bus sits 6 dB under the event bus", is_equal_approx(ui_db, -6.0),
 		"UI %.2f dB" % ui_db)
 	TestFixtures.check(res, "bus_or_master keeps a real bus and sends a missing one to Master",

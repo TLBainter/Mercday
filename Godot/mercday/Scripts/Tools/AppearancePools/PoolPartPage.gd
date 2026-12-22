@@ -213,9 +213,9 @@ func _family_cell(s: String, entry: Dictionary) -> PartCell:
 		caption = caption.replace(CLOAK_LONG, CLOAK_SHORT)
 	var origin: String = ""
 	for id: String in ids:
-		var built: String = CharacterParts.built_slot(id)
-		if built != s:
-			origin = "Built in " + built
+		var built_part: String = CharacterParts.built_slot(id)
+		if built_part != s:
+			origin = "Built in " + built_part
 			break
 	var cell := PartCell.new()
 	cell.setup(fam, s, joined, String(entry.get("pack", "")), caption, PartCell.thumbnail(thumb_id, extra), origin)

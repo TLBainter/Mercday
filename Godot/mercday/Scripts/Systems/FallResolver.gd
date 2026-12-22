@@ -4,7 +4,7 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 
 #Decision context for the break fall reaction.
-static func _fall_ctx(merc: MercenaryData, fall_distance: int, state: BattleState) -> Dictionary:
+static func _fall_ctx(merc: Battler, fall_distance: int, state: BattleState) -> Dictionary:
 	return {
 		"state": state,
 		"fall_distance": fall_distance,
@@ -17,7 +17,7 @@ static func _fall_ctx(merc: MercenaryData, fall_distance: int, state: BattleStat
 	}
 
 
-static func resolve_fall(merc: MercenaryData, fall_distance: int, state: BattleState) -> Array[String]:
+static func resolve_fall(merc: Battler, fall_distance: int, state: BattleState) -> Array[String]:
 	if fall_distance <= 0:
 		return []
 	var lines: Array[String] = []
@@ -29,6 +29,10 @@ static func resolve_fall(merc: MercenaryData, fall_distance: int, state: BattleS
 		for action: ActionData in merc.action_set.actions:
 			if not action.is_reactive or action.trigger != "merc_falls":
 				continue
+			if action is EffectAction:
+				if action.decision.passes(merc, _fall_ctx(merc, fall_distance, state)):
+					lines.append_array(EffectExecutor.react(merc, action as EffectAction, null, state, 0))
+				break
 			var fall_ep := CombatApplicator.state_ep_cost(merc, action.ep_cost, "reaction")
 			if fall_ep >= 0 and ExcessPool.available_ep(merc) >= fall_ep \
 					and action.decision.passes(merc, _fall_ctx(merc, fall_distance, state)):
@@ -54,7 +58,7 @@ static func resolve_fall(merc: MercenaryData, fall_distance: int, state: BattleS
 	return lines
 
 
-static func do_break_fall(merc: MercenaryData, fall_distance: int, state: BattleState, lines: Array[String]) -> int:
+static func do_break_fall(merc: Battler, fall_distance: int, state: BattleState, lines: Array[String]) -> int:
 	if int(merc.stats.get("fly", 0)) > 0 and not StateEffects.is_blocked(merc, "ability:fly"):
 		lines.append("  %s uses their flight to land safely!" % BattleState.colored_name(merc, state))
 		return 0
@@ -86,7 +90,7 @@ static func do_break_fall(merc: MercenaryData, fall_distance: int, state: Battle
 	return final_damage
 
 
-static func break_fall_expected(merc: MercenaryData, def: Dictionary) -> float:
+static func break_fall_expected(merc: Battler, def: Dictionary) -> float:
 	var stat_key := str((def["stat_keys"] as Array)[0])
 	var formula_key := str(def.get("formula", ""))
 	var bsc := clampf(float(merc.stats.get("base_success_chance", 0.0)), 0.0, 100.0)
@@ -115,7 +119,7 @@ static func break_fall_expected(merc: MercenaryData, def: Dictionary) -> float:
 	return (maxi(1, int(merc.stats.get(stat_key, 0))) + k_bonus) * p_eff
 
 
-static func fall_from_wall(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func fall_from_wall(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	var cd: Dictionary = state.get_climbing_data(merc)
 	var fall_h := int(cd.get("current_h", 0))

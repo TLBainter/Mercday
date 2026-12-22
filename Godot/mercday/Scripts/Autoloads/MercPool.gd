@@ -1,7 +1,8 @@
 extends Node
 
 #Mercs that left the party and may be hired again.
-#Memory only; nothing is written to disk.
+
+const SAVE_SKIP: Array[StringName] = []
 
 var _pool: Array[MercenaryData] = []
 #Mercs held by kidnappers: {"merc", "contract_type", "location", "stamp", "crew", "crew_source", "kind"}.

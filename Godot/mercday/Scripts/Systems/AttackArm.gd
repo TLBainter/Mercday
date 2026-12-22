@@ -2,10 +2,10 @@ class_name AttackArm
 
 
 #Attack arm of the turn slot loop: the swing, the on_hit perk dispatch and the after-attack reactives.
-static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: BattleState,
+static func run_attack_arm(merc: Battler, decision: Dictionary, state: BattleState,
 		enhancements: int, attack_ap_reduction: int, turn: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
-	var current_target: MercenaryData = decision["target"]
+	var current_target: Battler = decision["target"]
 	if current_target == null:
 		turn["stop"] = true
 		return lines
@@ -22,7 +22,7 @@ static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: Bat
 	var atk_cost := maxi(0, state.get_cost(merc, cost_key, AutoBattle.ATTACK_BASE_AP) - attack_ap_reduction)
 	var _is_throw_action: bool = decision["action_name"] == "AttackThrow"
 	var pre := _pay_pre_roll(merc, current_target, state, _is_throw_action, lines)
-	var _throw_tgt: MercenaryData = current_target
+	var _throw_tgt: Battler = current_target
 	if not _is_throw_action and (merc.equipped_weapon == null or not merc.equipped_weapon.is_ranged) \
 			and TraitRuntime.has(current_target, "targeted_melee"):
 		TraitRuntime.fire("targeted_melee", current_target,
@@ -32,6 +32,7 @@ static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: Bat
 	var atk := AttackSystem.execute_attack(merc, enhancements + int(pre["enh"]), int(pre["flaws"]), current_target,
 		_is_throw_action, state, _bludgeon, CalledShotSystem.value(called))
 	CombatApplicator.note_attack(merc, current_target)
+	lines.append_array(MonsterHunt.on_attacked(merc, current_target, state, atk))
 	if merc.equipped_weapon != null and merc.equipped_weapon.is_ranged and not _bludgeon \
 			and _ammo_before > 0 and merc.ammo_loaded == 0:
 		lines.append_array(WeaponReactiveSystem.fire_trigger(merc, "on_last_shot", current_target, atk, state, enhancements))
@@ -116,7 +117,7 @@ static func run_attack_arm(merc: MercenaryData, decision: Dictionary, state: Bat
 
 
 #Pre-roll perk payments in order; returns the flaws, the bonus enhancements, the makeshift perk and the overcharge flag.
-static func _pay_pre_roll(merc: MercenaryData, current_target: MercenaryData, state: BattleState,
+static func _pay_pre_roll(merc: Battler, current_target: Battler, state: BattleState,
 		is_throw: bool, lines: Array[String]) -> Dictionary:
 	#spend:ep:1:weapon_stat:thrown_extended_range:+10:until_turn_end (Spear Launcher)
 	var _sl_w: WeaponData = merc.equipped_weapon
@@ -143,7 +144,7 @@ static func _pay_pre_roll(merc: MercenaryData, current_target: MercenaryData, st
 
 
 #A landed swing: damage bonuses, the on_hit perks, the hit itself, then the crit, called shot and reload follow-ups.
-static func _resolve_attack_hit(merc: MercenaryData, current_target: MercenaryData, state: BattleState,
+static func _resolve_attack_hit(merc: Battler, current_target: Battler, state: BattleState,
 		atk: Dictionary, called: String, is_thrown: bool, enhancements: int, lines: Array[String]) -> void:
 	var _w: WeaponData = merc.equipped_weapon
 	var hp_before: int = ExcessPool.hp_total(current_target)
@@ -179,7 +180,7 @@ static func _resolve_attack_hit(merc: MercenaryData, current_target: MercenaryDa
 
 
 #weapon_passive:damage_per_enhancement:N:max:cap; the damage the enhancements on the roll add.
-static func _apply_damage_per_enhancement(merc: MercenaryData, atk: Dictionary) -> int:
+static func _apply_damage_per_enhancement(merc: Battler, atk: Dictionary) -> int:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.begins_with("weapon_passive:damage_per_enhancement:"):
 			var parts := perk.effect_dsl.split(":")
@@ -190,7 +191,7 @@ static func _apply_damage_per_enhancement(merc: MercenaryData, atk: Dictionary) 
 
 
 #weapon_passive:thrown_extended_bonus_damage:+N; the bonus a throw past its intended range adds.
-static func _apply_thrown_bonus(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _apply_thrown_bonus(merc: Battler, target: Battler, state: BattleState,
 		is_thrown: bool, weapon: WeaponData) -> int:
 	if not is_thrown or weapon == null or weapon.thrown_intended_range <= 0:
 		return 0
@@ -200,7 +201,7 @@ static func _apply_thrown_bonus(merc: MercenaryData, target: MercenaryData, stat
 
 
 #The on_hit weapon perk dispatch; true when a perk arm replaced the normal damage.
-static func _run_on_hit_dsl(merc: MercenaryData, current_target: MercenaryData, state: BattleState,
+static func _run_on_hit_dsl(merc: Battler, current_target: Battler, state: BattleState,
 		atk: Dictionary, final_damage: int, lines: Array[String]) -> bool:
 	var used_perk_effect := false
 	var total_successes: int = int(atk["core_successes"]) + int(atk["weapon_die_successes"])
@@ -268,7 +269,7 @@ static func _run_on_hit_dsl(merc: MercenaryData, current_target: MercenaryData, 
 				var weapon_range := 1
 				if merc.equipped_weapon != null:
 					weapon_range = merc.equipped_weapon.melee_range
-				for enemy: MercenaryData in state.get_enemies(merc):
+				for enemy: Battler in state.get_enemies(merc):
 					if enemy == current_target:
 						continue
 					if state.distance_to(merc, enemy) <= weapon_range:
@@ -280,7 +281,7 @@ static func _run_on_hit_dsl(merc: MercenaryData, current_target: MercenaryData, 
 
 
 #on_hit disarm: a drawn real weapon is dropped, otherwise the offhand weapon is promoted.
-static func _on_hit_disarm(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _on_hit_disarm(merc: Battler, target: Battler, state: BattleState,
 		lines: Array[String]) -> void:
 	lines.append("  %s disarms %s!" % [BattleState.colored_name(merc, state),
 		BattleState.colored_name(target, state)])
@@ -292,7 +293,7 @@ static func _on_hit_disarm(merc: MercenaryData, target: MercenaryData, state: Ba
 
 
 #on_hit strike and slow: 1 Strike damage, then Slowed until the end of the turn unless the target is immune.
-static func _on_hit_strike_slow(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _on_hit_strike_slow(merc: Battler, target: Battler, state: BattleState,
 		lines: Array[String]) -> void:
 	lines.append_array(CombatApplicator.apply_damage(merc, target, 1, "Strike", state))
 	if StateCascade.apply_state(target, ConstStates.SLOWED, null, "", "engine:perk"):
@@ -304,7 +305,7 @@ static func _on_hit_strike_slow(merc: MercenaryData, target: MercenaryData, stat
 
 
 #D6: Auto-Pistol Spray buys enhancements with bullets and 1 EP before the shot.
-static func _pay_auto_pistol_spray(merc: MercenaryData, is_throw: bool, state: BattleState,
+static func _pay_auto_pistol_spray(merc: Battler, is_throw: bool, state: BattleState,
 		lines: Array[String]) -> int:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged or is_throw:
@@ -327,7 +328,7 @@ static func _pay_auto_pistol_spray(merc: MercenaryData, is_throw: bool, state: B
 
 
 #D6: Artillery Suppress pays 2 ReP before the shell when it would catch 2 or more enemies.
-static func _pay_suppress(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _pay_suppress(merc: Battler, target: Battler, state: BattleState,
 		lines: Array[String]) -> void:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged or target == null:
@@ -346,7 +347,7 @@ static func _pay_suppress(merc: MercenaryData, target: MercenaryData, state: Bat
 
 
 #Halberd Extension: 1 EP buys one extra pace of reach for this swing only.
-static func _pay_reach_extension(merc: MercenaryData, target: MercenaryData,
+static func _pay_reach_extension(merc: Battler, target: Battler,
 		state: BattleState, lines: Array[String]) -> void:
 	if target == null or state.battlefield == null:
 		return
@@ -368,7 +369,7 @@ static func _pay_reach_extension(merc: MercenaryData, target: MercenaryData,
 
 
 #Enhancements weapon perks add to this one swing: Recurve Sky-Shot and Saber Oppress.
-static func _attack_perk_enhancements(merc: MercenaryData, target: MercenaryData,
+static func _attack_perk_enhancements(merc: Battler, target: Battler,
 		state: BattleState) -> int:
 	if target == null:
 		return 0
@@ -384,7 +385,7 @@ static func _attack_perk_enhancements(merc: MercenaryData, target: MercenaryData
 
 
 #W9: a makeshift weapon borrows one owned perk of its base weapon type for a single attack.
-static func _activate_makeshift_perk(merc: MercenaryData, state: BattleState,
+static func _activate_makeshift_perk(merc: Battler, state: BattleState,
 		lines: Array[String]) -> String:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or weapon.base_weapon == null or merc.current_rep < 1:
@@ -413,7 +414,7 @@ static func _activate_makeshift_perk(merc: MercenaryData, state: BattleState,
 
 
 #Shotgun Overcharge: the primed shell adds 4d4 to the shot it is spent on.
-static func _prime_overcharge(merc: MercenaryData) -> bool:
+static func _prime_overcharge(merc: Battler) -> bool:
 	if not bool(merc.active_states.get("shotgun_overcharged", false)):
 		return false
 	merc.active_states.erase("shotgun_overcharged")
@@ -422,7 +423,7 @@ static func _prime_overcharge(merc: MercenaryData) -> bool:
 
 
 #An overcharged shell that misfires burns the shooter and wrecks a non-magical gun.
-static func _overcharge_misfire(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func _overcharge_misfire(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	merc.active_states.erase("extra_weapon_dice")
 	var weapon: WeaponData = merc.equipped_weapon
@@ -437,7 +438,7 @@ static func _overcharge_misfire(merc: MercenaryData, state: BattleState) -> Arra
 
 
 #Shotgun Bludgeon: the gun is swung when it cannot shoot or the holder is crowded.
-static func _use_melee_override(merc: MercenaryData, target: MercenaryData, state: BattleState) -> bool:
+static func _use_melee_override(merc: Battler, target: Battler, state: BattleState) -> bool:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged or target == null:
 		return false
@@ -450,7 +451,7 @@ static func _use_melee_override(merc: MercenaryData, target: MercenaryData, stat
 
 
 #spend:rep:1:reload_free (Blowgun Quick Reload): pays 1 ReP to refill the chamber after a hit or a miss.
-static func _rep_reload_free(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func _rep_reload_free(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl != "spend:rep:1:reload_free":
 			continue
@@ -471,7 +472,7 @@ static func _rep_reload_free(merc: MercenaryData, state: BattleState, lines: Arr
 
 
 #A weak hit is worth trading for a shove when the shove buys enough position.
-static func _prefer_shove(merc: MercenaryData, target: MercenaryData, damage: int, state: BattleState) -> bool:
+static func _prefer_shove(merc: Battler, target: Battler, damage: int, state: BattleState) -> bool:
 	if state == null or state.battlefield == null or target == null:
 		return false
 	var score := ShoveOutcomeFacet.single_pace_score(merc, target, state, state.get_allies(merc))
@@ -489,7 +490,7 @@ static func _prefer_shove(merc: MercenaryData, target: MercenaryData, damage: in
 
 
 #Damage unless a choose arm replaced it, then the on_hit reactives, then the on_damage reactives gated on the damage dealt.
-static func resolve_hit(merc: MercenaryData, target: MercenaryData, atk: Dictionary, final_damage: int,
+static func resolve_hit(merc: Battler, target: Battler, atk: Dictionary, final_damage: int,
 		used_perk_effect: bool, hp_before: int, state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	if not used_perk_effect:
@@ -508,7 +509,7 @@ static func resolve_hit(merc: MercenaryData, target: MercenaryData, atk: Diction
 
 
 #Returns extra damage from on_crit weapon perks and applies their side effects.
-static func on_crit_damage_bonus(merc: MercenaryData, lines: Array[String]) -> int:
+static func on_crit_damage_bonus(merc: Battler, lines: Array[String]) -> int:
 	var bonus: int = 0
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if "on_crit:spend_ammo_5s" in perk.effect_dsl:

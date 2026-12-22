@@ -4,7 +4,7 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 
 static func execute_jump(
-		merc: MercenaryData,
+		merc: Battler,
 		jump_target_pos: Vector2i,
 		jump_target_floor: int,
 		action_name: String,
@@ -72,12 +72,14 @@ static func execute_jump(
 
 	lines.append("  %s leaps! ([color=orange]%d,%d -> %d,%d[/color])" % [
 		BattleState.colored_name(merc, state), old_pos.x, old_pos.y, jump_target_pos.x, jump_target_pos.y])
+	lines.append_array(ReactionHooks.enemy_enters_reach(merc, Vector3i(old_pos.x, old_pos.y, merc_floor), _jold_h,
+		state, enhancements))
 
 	return lines
 
 
 #True when a pending roof leap can run now, so a Move on the take-off cell buys nothing.
-static func route_ready(merc: MercenaryData, state: BattleState) -> bool:
+static func route_ready(merc: Battler, state: BattleState) -> bool:
 	if state == null or state.battlefield == null:
 		return false
 	var row: Dictionary = state.jump_route(merc)

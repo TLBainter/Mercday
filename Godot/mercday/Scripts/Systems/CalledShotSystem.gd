@@ -16,6 +16,12 @@ const OPTIONS: Dictionary = {
 }
 
 const ORIGIN := "engine:called_shot"
+const SHOCKED := "Shocked"
+#active_states key: the round in which the target's turn end closes its called shot Shocked grace.
+const SHOCK_GRACE := "called_shock_grace_round"
+#The target resists a called shot Shocked with this trial; each level it holds over the caller adds one die, to the cap.
+const SHOCK_RESIST := "Resist:Vigor:2"
+const SHOCK_LEVEL_GAP_MAX := 10
 const DROP_VALUE := 2.0
 const WOUND_VALUE := 1.0
 
@@ -40,38 +46,45 @@ static func label(key: String) -> String:
 
 
 #Whether this option can do anything to this target right now.
-static func is_valid(merc: MercenaryData, target: MercenaryData, key: String, state: BattleState) -> bool:
+static func is_valid(merc: Battler, target: Battler, key: String, state: BattleState) -> bool:
 	if not OPTIONS.has(key):
 		return false
 	if target == null or target.is_dead or target.off_field:
 		return false
 	var opt: Dictionary = OPTIONS[key]
 	var state_name := str(opt.get("state", ""))
-	if state_name != "":
-		if ConstStates.has_state(target, state_name):
-			return false
-		if state != null and CombatApplicator.known_immune(merc, target, state_name, str(opt.get("label", ""))):
-			return false
+	if state_name != "" and not state_open(merc, target, state_name, str(opt.get("label", "")), state):
+		return false
 	if bool(opt.get("flyer_only", false)) and not target.is_flying():
 		return false
 	if bool(opt.get("drop", false)):
 		return target.weapon_drawn and target.equipped_weapon != null and not target.equipped_weapon.is_virtual
 	if str(opt.get("lifepath", "")) != "":
-		return not LifepathProgression.has_event(target, str(opt["lifepath"]))
+		return target is MercenaryData \
+			and not LifepathProgression.has_event(target as MercenaryData, str(opt["lifepath"]))
 	return true
 
 
-static func call_line(merc: MercenaryData, key: String, state: BattleState) -> String:
+#Whether a called shot state can still take hold as far as the caller knows: not held, not in the shock grace, not known immune.
+static func state_open(merc: Battler, target: Battler, state_name: String, alt: String, state: BattleState) -> bool:
+	if ConstStates.has_state(target, state_name):
+		return false
+	if state_name == SHOCKED and in_shock_grace(merc, target, state):
+		return false
+	return state == null or not CombatApplicator.known_immune(merc, target, state_name, alt)
+
+
+static func call_line(merc: Battler, key: String, state: BattleState) -> String:
 	return call_line_text(merc, label(key), value(key), state)
 
 
-static func call_line_text(merc: MercenaryData, text: String, v: int, state: BattleState) -> String:
+static func call_line_text(merc: Battler, text: String, v: int, state: BattleState) -> String:
 	return "  %s calls the shot: %s (%d)!" % [BattleState.colored_name(merc, state), text, v]
 
 
 #A critical always lands; otherwise the target must mark HP past the defence, not the min 1 floor alone,
 #and one core success must be left over after the called shot cost.
-static func landed(atk: Dictionary, hp_before: int, target: MercenaryData) -> bool:
+static func landed(atk: Dictionary, hp_before: int, target: Battler) -> bool:
 	if bool(atk.get("critical", false)):
 		return true
 	if atk.has("core_successes") and int(atk["core_successes"]) < 1:
@@ -81,7 +94,7 @@ static func landed(atk: Dictionary, hp_before: int, target: MercenaryData) -> bo
 	return hp_before - ExcessPool.hp_total(target) >= 1
 
 
-static func after_hit(merc: MercenaryData, target: MercenaryData, key: String, atk: Dictionary,
+static func after_hit(merc: Battler, target: Battler, key: String, atk: Dictionary,
 		hp_before: int, state: BattleState, enhancements: int = 0) -> Array[String]:
 	var lines: Array[String] = []
 	if not OPTIONS.has(key) or target == null:
@@ -103,7 +116,7 @@ static func after_hit(merc: MercenaryData, target: MercenaryData, key: String, a
 	return lines
 
 
-static func apply_effect(merc: MercenaryData, target: MercenaryData, key: String, atk: Dictionary,
+static func apply_effect(merc: Battler, target: Battler, key: String, atk: Dictionary,
 		state: BattleState, enhancements: int = 0) -> Array[String]:
 	var lines: Array[String] = []
 	var opt: Dictionary = OPTIONS.get(key, {})
@@ -111,7 +124,13 @@ static func apply_effect(merc: MercenaryData, target: MercenaryData, key: String
 		return lines
 	var state_name := str(opt.get("state", ""))
 	if state_name != "":
+		if state_name == SHOCKED and not StateEffects.is_immune(target, SHOCKED) \
+				and _resists_shock(merc, target, state, lines):
+			_mark_shock_grace(merc, target, state)
+			return lines
 		var applied := _apply_state(merc, target, state_name, int(opt.get("rounds", 0)), state, lines)
+		if applied and state_name == SHOCKED:
+			_mark_shock_grace(merc, target, state)
 		if applied and bool(opt.get("flyer_only", false)) and state != null:
 			var h := state.get_height(target)
 			if h > 0:
@@ -131,16 +150,36 @@ static func apply_effect(merc: MercenaryData, target: MercenaryData, key: String
 			lines.append("  %s has nothing to drop." % BattleState.colored_name(target, state))
 		return lines
 	var event_name := str(opt.get("lifepath", ""))
-	if event_name != "":
+	if event_name != "" and target is MercenaryData:
 		lines.append("  %s is scarred!" % BattleState.colored_name(target, state))
-		lines.append_array(LifepathProgression.force(target, event_name))
+		lines.append_array(LifepathProgression.force(target as MercenaryData, event_name))
 	return lines
 
 
-#Applies one state outside the resist cascade; returns false when the target shrugged it off.
-static func _apply_state(merc: MercenaryData, target: MercenaryData, state_name: String, rounds: int,
+static func _apply_state(merc: Battler, target: Battler, state_name: String, rounds: int,
 		state: BattleState, lines: Array[String]) -> bool:
-	if not StateCascade.apply_state(target, state_name, merc, "", ORIGIN):
+	return apply_state_without_roll(merc, target, state_name, rounds, ORIGIN, state, lines)
+
+
+#A weapon rider state with no roll; false leaves the target untouched when it already holds the state,
+#is in the shock grace or is immune. A landed Shocked opens the same grace a Vital Organ shock does.
+static func apply_rider_state(merc: Battler, target: Battler, state_name: String, rounds: int, origin: String,
+		state: BattleState, lines: Array[String]) -> bool:
+	if ConstStates.has_state(target, state_name):
+		return false
+	if state_name == SHOCKED and in_shock_grace(merc, target, state):
+		return false
+	if not apply_state_without_roll(merc, target, state_name, rounds, origin, state, lines):
+		return false
+	if state_name == SHOCKED:
+		_mark_shock_grace(merc, target, state)
+	return true
+
+
+#Applies one state outside the resist cascade; returns false when the target shrugged it off.
+static func apply_state_without_roll(merc: Battler, target: Battler, state_name: String, rounds: int,
+		origin: String, state: BattleState, lines: Array[String]) -> bool:
+	if not StateCascade.apply_state(target, state_name, merc, "", origin):
 		lines.append("  %s is immune to %s!" % [BattleState.colored_name(target, state), state_name])
 		if state != null:
 			state.learn_state_immunity(merc, target, state_name)
@@ -150,24 +189,83 @@ static func _apply_state(merc: MercenaryData, target: MercenaryData, state_name:
 	var text := StateInfliction.narrate(target, state_name, merc, state, "afflict_text")
 	if text != "":
 		lines.append("  " + text)
-	LifepathTally.record_inflicted(merc, state_name)
+	if merc.campaign_uid() > 0:
+		LifepathTally.record_inflicted(merc as MercenaryData, state_name)
 	TraitRuntime.on_state_gained(target, state_name, state, lines)
 	return true
 
 
+#The target's Resist against the called shot Shocked; true when it passes and the shock does not take.
+static func _resists_shock(merc: Battler, target: Battler, state: BattleState, lines: Array[String]) -> bool:
+	var spec := StateInfliction.parse_resist(SHOCK_RESIST)
+	var gap := shock_level_gap(merc, target)
+	var result := StateInfliction.resist_check(target, spec, SHOCKED, 0, gap, null, merc)
+	var passed := bool(result["passed"])
+	lines.append("  %s %s %s! [Resist %s: %d]" % [BattleState.colored_name(target, state),
+		"resists" if passed else "fails to resist", SHOCKED, str(spec["stat"]).capitalize(), int(result["successes"])])
+	if EncounterLogger.is_active():
+		EncounterLogger.log_verbose("INFLICT: %s %s Resist(%s) %d/%d gap=%d -> %s source=%s" % [
+			target.merc_name, SHOCKED, str(spec["stat"]), int(result["successes"]), int(spec["trial"]), gap,
+			"RESISTED" if passed else "AFFLICTED", merc.merc_name if merc != null else "none"])
+	return passed
+
+
+#Levels the target holds over the caller, 0 to SHOCK_LEVEL_GAP_MAX.
+static func shock_level_gap(merc: Battler, target: Battler) -> int:
+	if merc == null or target == null:
+		return 0
+	var gap := int(target.stats.get("level", 0)) - int(merc.stats.get("level", 0))
+	return clampi(gap, 0, SHOCK_LEVEL_GAP_MAX)
+
+
+#Chance the target resists a called shot Shocked, on the same roll _resists_shock makes.
+static func shock_resist_chance(merc: Battler, target: Battler) -> float:
+	if target == null:
+		return 0.0
+	return StateInfliction.resist_chance(target, StateInfliction.parse_resist(SHOCK_RESIST), SHOCKED, 0,
+		shock_level_gap(merc, target), null, merc)
+
+
+#The called shot Shocked ends at the target's next turn end; the grace runs to the turn end after that.
+static func _mark_shock_grace(merc: Battler, target: Battler, state: BattleState) -> void:
+	if state == null:
+		return
+	var now := maxi(1, state.round_number)
+	var shock_ends := now if _acts_after(target, merc, state) else now + 1
+	target.active_states[SHOCK_GRACE] = shock_ends + 1
+
+
+#True while the target may not be Shocked by a called shot: before its turn end in the grace round.
+static func in_shock_grace(merc: Battler, target: Battler, state: BattleState) -> bool:
+	var grace := int(target.active_states.get(SHOCK_GRACE, 0))
+	if grace <= 0 or state == null:
+		return false
+	var now := maxi(1, state.round_number)
+	if now != grace:
+		return now < grace
+	return not _acts_after(merc, target, state)
+
+
+#True when a takes its turn after b in the round; false when either is outside the turn order.
+static func _acts_after(a: Battler, b: Battler, state: BattleState) -> bool:
+	var ia := state.turn_queue.find(a)
+	var ib := state.turn_queue.find(b)
+	return ia >= 0 and ib >= 0 and ia > ib
+
+
 #The needs_head stat; true when the stat is absent.
-static func needs_head(merc: MercenaryData) -> bool:
+static func needs_head(merc: Battler) -> bool:
 	if merc == null:
 		return false
 	return bool(merc.stats.get("needs_head", true))
 
 
 #True when the merc stands behind the target: its facing is where it last struck, else where it last moved.
-static func faces_away(target: MercenaryData, merc: MercenaryData, state: BattleState) -> bool:
+static func faces_away(target: Battler, merc: Battler, state: BattleState) -> bool:
 	if target == null or merc == null or state == null or state.battlefield == null:
 		return false
 	var facing := Vector2i.ZERO
-	var focus: MercenaryData = state.last_attacked.get(target) as MercenaryData
+	var focus: Battler = state.last_attacked.get(target) as Battler
 	if focus != null and focus != merc and BattleState._is_alive(focus) and not focus.off_field:
 		facing = state.get_position(focus) - state.get_position(target)
 	elif (state.escalation.get(target, {}) as Dictionary).has("last_move_from"):
@@ -182,7 +280,7 @@ static func faces_away(target: MercenaryData, merc: MercenaryData, state: Battle
 
 
 #The perk rows that make a called shot of their own (Atlas Vertebra, Skull Splitter).
-static func perk_ready(merc: MercenaryData, target: MercenaryData, info: Dictionary,
+static func perk_ready(merc: Battler, target: Battler, info: Dictionary,
 		state: BattleState) -> bool:
 	if merc == null or target == null or state == null or state.battlefield == null:
 		return false
@@ -201,7 +299,7 @@ static func perk_ready(merc: MercenaryData, target: MercenaryData, info: Diction
 	return parts.size() > int(info.get("effect_start", 2)) + 1
 
 
-static func perk_called_shot(merc: MercenaryData, perk: TraitData, target: MercenaryData,
+static func perk_called_shot(merc: Battler, perk: TraitData, target: Battler,
 		info: Dictionary, state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	var parts: PackedStringArray = info.get("parts", PackedStringArray())

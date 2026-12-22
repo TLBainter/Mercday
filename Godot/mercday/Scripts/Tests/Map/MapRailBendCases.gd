@@ -1,7 +1,7 @@
 class_name MapRailBendCases extends RefCounted
 #Rail bend relaxation on the baked rail_aligned, rail_junctions and rail_bends.
 #d is the MapRailTests data: "aligned", "junctions" and "rj" (the railroad source). Trunks are entries with no junction
-#or join key; spurs (the E15 join) and junction curves are not relaxed, so the chord window check skips them.
+#or join key; junction curves are not relaxed, so the chord window check skips them.
 
 const RULE_PX: float = 1.0
 const NODE_SKIP_PX: float = 45.0
@@ -12,23 +12,23 @@ const BENDS: String = MapData.BAKED_DIR + "rail_bends.json"
 
 
 static func run(res: Dictionary, d: Dictionary) -> void:
-	var tr: Array = (d["aligned"] as Array).filter(func(a: Dictionary) -> bool:
+	var rail_set: Array = (d["aligned"] as Array).filter(func(a: Dictionary) -> bool:
 		return not a.has("junction") and not a.has("join"))
-	_census(res, d, tr)
-	_ends(res, d, tr)
+	_census(res, d, rail_set)
+	_ends(res, d, rail_set)
 	_guards(res)
 	var chord: float = MapTrainConsist.LEN[&"engine"] * MapTrainConsist.KP * MapTrainConsist.BOGIE
 	TestFixtures.check(res, "RailBend.CHORD_PX is the engine bogie chord LEN * KP * BOGIE within 1e-4",
 		absf(RailBend.CHORD_PX - chord) <= 1e-4, "CHORD_PX %.4f, consist %.4f" % [RailBend.CHORD_PX, chord])
 
 
-static func _census(res: Dictionary, d: Dictionary, tr: Array) -> void:
+static func _census(res: Dictionary, d: Dictionary, rail_set: Array) -> void:
 	var nodes: Array[Vector2] = []
 	var jd: Variant = d.get("junctions")
 	for cu: Dictionary in (jd as Dictionary).get("curves", []) if jd is Dictionary else []:
 		nodes.append(Vector2(float(cu["node_pt"][0]), float(cu["node_pt"][1])))
 	var over: PackedStringArray = PackedStringArray()
-	for a: Dictionary in tr:
+	for a: Dictionary in rail_set:
 		var p: PackedVector2Array = RouteRail.flat_pts(a["pts"])
 		var c: PackedFloat32Array = RailBend.cuts(p, RailBend.CHORD_PX)
 		var worst: int = -1
@@ -43,16 +43,16 @@ static func _census(res: Dictionary, d: Dictionary, tr: Array) -> void:
 		if cut > RULE_PX:
 			over.append("%s %.2f" % [a["id"], cut])
 	TestFixtures.check(res, "no trunk chord window over 1 px beyond one chord of the ends and 45 px of a curve node",
-		not tr.is_empty() and over.is_empty(), "%d trunks, %d junction nodes, over %s" % [tr.size(), nodes.size(), str(over)])
+		not rail_set.is_empty() and over.is_empty(), "%d trunks, %d junction nodes, over %s" % [rail_set.size(), nodes.size(), str(over)])
 
 
-static func _ends(res: Dictionary, d: Dictionary, tr: Array) -> void:
+static func _ends(res: Dictionary, d: Dictionary, rail_set: Array) -> void:
 	var at: Dictionary = {}
 	for st: Dictionary in (d["rj"] as Dictionary).get("stations", []):
 		at[str(st["name"])] = Vector2(float(st["x"]), float(st["y"]))
 	var bad: PackedStringArray = PackedStringArray()
 	var top: float = 0.0
-	for a: Dictionary in tr:
+	for a: Dictionary in rail_set:
 		var p: PackedVector2Array = RouteRail.flat_pts(a["pts"])
 		var gap: Vector2 = Vector2(INF, INF)
 		if at.has(str(a["from"])) and at.has(str(a["to"])) and p.size() > 1:
@@ -61,7 +61,7 @@ static func _ends(res: Dictionary, d: Dictionary, tr: Array) -> void:
 		if not (gap.x <= END_PX and gap.y <= END_PX):
 			bad.append(str(a["id"]))
 	TestFixtures.check(res, "every trunk starts and ends within 0.5 px of its from/to station point",
-		not tr.is_empty() and bad.is_empty(), "%d trunks, max gap %.3f, bad %s" % [tr.size(), top, str(bad)])
+		not rail_set.is_empty() and bad.is_empty(), "%d trunks, max gap %.3f, bad %s" % [rail_set.size(), top, str(bad)])
 
 
 static func _guards(res: Dictionary) -> void:

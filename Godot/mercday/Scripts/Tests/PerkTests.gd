@@ -26,6 +26,7 @@ static func run() -> bool:
 	_case_passives_shotgun(res)
 	_case_passives_reload(res)
 	_case_passives_reach(res)
+	_case_pain_rider(res)
 	_case_decisions(res)
 	_case_perk_load(res)
 	_case_sheet(res)
@@ -945,6 +946,123 @@ static func _case_passives_reload(res: Dictionary) -> void:
 	TestFixtures.check(res, "Blowgun Quick Reload spends no ReP when the reserve is empty",
 		blower.ammo_loaded == 0 and blower.current_rep == 2 and empty_lines.is_empty(),
 		"loaded %d, ReP %d, %d line(s)" % [blower.ammo_loaded, blower.current_rep, empty_lines.size()])
+
+
+#A weapon whose Effect cell carries a pain rider lands Shocked in place of the pain checks.
+static func _case_pain_rider(res: Dictionary) -> void:
+	var stun: WeaponData = DataManager.weapons.get("Stun Gun")
+	var prod: WeaponData = DataManager.weapons.get("Cattle Staff")
+	if stun == null or prod == null:
+		TestFixtures.skip(res, "the pain rider weapons load", "Stun Gun or Cattle Staff missing")
+		return
+	var fired := {"ammo_name": "Bullet"}
+	var shot := _rider_duel(stun, fired)
+	TestFixtures.check(res, "a Stun Gun bullet that triggers the Pain Response shocks the target and costs no AP",
+		shot["shocked"] and shot["ap_lost"] == 0 and shot["pain_fired"], shot["why"])
+	var whip := _rider_duel(stun, {"ammo_name": ""})
+	TestFixtures.check(res, "a Stun Gun pistol-whip keeps the usual Pain Response",
+		not whip["shocked"] and whip["ap_lost"] > 0, whip["why"])
+	var thrown := _rider_duel(stun, {"ammo_name": "Bullet", "is_throw": true})
+	TestFixtures.check(res, "a thrown Stun Gun keeps the usual Pain Response",
+		not thrown["shocked"] and thrown["ap_lost"] > 0, thrown["why"])
+	var staff := _rider_duel(prod, {"ammo_name": ""})
+	TestFixtures.check(res, "a Cattle Staff hit that triggers the Pain Response shocks the target and costs no AP",
+		staff["shocked"] and staff["ap_lost"] == 0, staff["why"])
+	var shove := _rider_duel(prod, {})
+	TestFixtures.check(res, "damage from a Cattle Staff holder that is not a weapon attack keeps the usual Pain Response",
+		not shove["shocked"] and shove["ap_lost"] > 0, shove["why"])
+	var faller := _rider_holder("Faller", prod)
+	var fall_state := TestFixtures.duel(faller, TestFixtures.sheet_merc("Bystander"))
+	var fall := _rider_hit(faller, faller, fall_state, {})
+	TestFixtures.check(res, "a Cattle Staff holder hurt by its own fall keeps the usual Pain Response",
+		not fall["shocked"] and fall["ap_lost"] > 0, fall["why"])
+	var plain := _rider_duel(TestFixtures.weapon("Handgun"), fired)
+	TestFixtures.check(res, "a handgun without the rider keeps the usual Pain Response",
+		not plain["shocked"] and plain["ap_lost"] > 0, plain["why"])
+
+	var shooter := _rider_holder("Immune Shooter", stun)
+	var immune := TestFixtures.sheet_merc("Insulated")
+	immune.passive_effects.append("immune:shocked")
+	var immune_state := TestFixtures.duel(shooter, immune)
+	var shrug := _rider_hit(shooter, immune, immune_state, fired)
+	TestFixtures.check(res, "a target immune to Shocked takes the usual Pain Response and the immunity is learned",
+		not shrug["shocked"] and shrug["ap_lost"] > 0 and BattleState.knows(shooter, immune, "immune:shocked"),
+		shrug["why"])
+
+	var held_shooter := _rider_holder("Held Shooter", stun)
+	var held := TestFixtures.sheet_merc("Twitching")
+	var held_state := TestFixtures.duel(held_shooter, held)
+	StateCascade.apply_state(held, CalledShotSystem.SHOCKED, null, "", "engine:called_shot")
+	var again := _rider_hit(held_shooter, held, held_state, fired)
+	TestFixtures.check(res, "a target already Shocked takes the usual Pain Response", again["ap_lost"] > 0, again["why"])
+
+	var grace_shooter := _rider_holder("Grace Shooter", stun)
+	var graced := TestFixtures.sheet_merc("Recovering")
+	var grace_state := TestFixtures.duel(grace_shooter, graced)
+	grace_state.round_number = 2
+	graced.active_states[CalledShotSystem.SHOCK_GRACE] = 3
+	var in_grace := _rider_hit(grace_shooter, graced, grace_state, fired)
+	TestFixtures.check(res, "a target in the shock grace takes the usual Pain Response",
+		not in_grace["shocked"] and in_grace["ap_lost"] > 0, in_grace["why"])
+
+	var repeat_shooter := _rider_holder("Repeat Shooter", stun)
+	var repeat := TestFixtures.sheet_merc("Repeat")
+	var repeat_state := TestFixtures.duel(repeat_shooter, repeat)
+	repeat_state.turn_queue.assign([repeat_shooter, repeat])
+	repeat_state.round_number = 2
+	var first := _rider_hit(repeat_shooter, repeat, repeat_state, fired)
+	StateInfliction.end_of_turn(repeat, repeat_state)
+	repeat_state.round_number = 3
+	var second := _rider_hit(repeat_shooter, repeat, repeat_state, fired)
+	TestFixtures.check(res, "a second rider hit before the shock grace ends takes the usual Pain Response",
+		first["shocked"] and not second["shocked"] and second["ap_lost"] > 0, "%s / %s" % [first["why"], second["why"]])
+
+	var beast_shooter := _rider_holder("Beast Shooter", stun)
+	var beast: Monster = TestFixtures.monster("Bear", 5)
+	var beast_team: Array[Monster] = [beast]
+	var beast_state := BattleState.create([beast_shooter] as Array[MercenaryData], beast_team, null)
+	beast_state.battlefield = TestFixtures.exterior_field()
+	TestFixtures.place(beast_state, beast_shooter, Vector2i(4, 4))
+	TestFixtures.place(beast_state, beast, Vector2i(5, 4))
+	var beast_hit := _rider_hit(beast_shooter, beast, beast_state, fired)
+	TestFixtures.check(res, "a creature hit by a Stun Gun bullet is Shocked in place of its pain checks",
+		beast_hit["shocked"] and beast_hit["ap_lost"] == 0, beast_hit["why"])
+
+	var mauler := TestFixtures.armed("Shock Mauler", "Maul", "Maul|Maul Armor Break")
+	mauler.equipped_weapon.pain_rider = prod.pain_rider.duplicate()
+	var plated := TestFixtures.sheet_merc("Plated")
+	plated.equipped_armor = TestFixtures.armor({"item_name": "Heavy (test)", "armor_type": "Heavy", "armor_bonus": 3})
+	var plated_state := TestFixtures.duel(mauler, plated)
+	var broken := _rider_hit(mauler, plated, plated_state, {"ammo_name": ""})
+	TestFixtures.check(res, "Armor Break still fires when the pain rider replaces the pain checks",
+		broken["shocked"] and plated.armor_break > 0, "%s | break %d" % [broken["why"], plated.armor_break])
+
+
+static func _rider_holder(merc_name: String, weapon: WeaponData) -> MercenaryData:
+	var m := TestFixtures.sheet_merc(merc_name)
+	m.equipped_weapon = WeaponData.instance_copy(weapon)
+	m.weapon_drawn = true
+	return m
+
+
+static func _rider_duel(weapon: WeaponData, atk: Dictionary) -> Dictionary:
+	var holder := _rider_holder("Rider", weapon)
+	var target := TestFixtures.sheet_merc("Ridden")
+	return _rider_hit(holder, target, TestFixtures.duel(holder, target), atk)
+
+
+#A hit of 6 against a Pain Limit of 5; tolerance 0 makes every usual pain check cost 1 AP.
+static func _rider_hit(attacker: Battler, victim: Battler, state: BattleState, atk: Dictionary) -> Dictionary:
+	victim.stats["pain_limit"] = 5
+	victim.stats["tolerance"] = 0.0
+	victim.current_ap = 4
+	victim.excess_ap = 0
+	victim.active_states.erase("pain_fired")
+	var lines: Array[String] = []
+	CombatApplicator._check_pain_and_dying(attacker, victim, "Electric", state, 6, false, victim.merc_name, false,
+		lines, -1, atk)
+	return {"shocked": ConstStates.has_state(victim, CalledShotSystem.SHOCKED), "ap_lost": 4 - victim.current_ap,
+		"pain_fired": victim.active_states.has("pain_fired"), "why": " | ".join(lines)}
 
 
 #The passives that reach further with a Pain Response and flank from the next cell.

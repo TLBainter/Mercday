@@ -18,13 +18,18 @@ const URGENCY_EXTREME_HOURS := 12.0
 const URGENCY_HIGH_HOURS := 24.0
 const URGENCY_MEDIUM_HOURS := 48.0
 
+const SAVE_SKIP: Array[StringName] = []
+
 var id: int = 0
 var contract: ContractData = null
 var posted_minute: int = 0
 var expires_minute: int = 0
 var distance_km: int = 0
 var resolved_location: ResolvedLocation = null
-var mode_minutes: Dictionary = {}  #Reachability.MODES key -> one-way route minutes, -1 not offered; empty = fallback
+#Reachability.MODES key to one-way route minutes (for a chained mode the RouteMeasure.trip minutes with the gates closed
+#until GenPosting.settle_trip stores the chain total), -1 not offered; the Reachability.back_key of a mode holds its leg home; foot_gated and
+#foot_back_gated hold the foot legs measured with the gate bits under gate_bits; empty = fallback
+var mode_minutes: Dictionary = {}
 var completion_hours: int = 0
 var issuer: String = ""
 #person, place or org: the row's Issuer Type, else the seat kind.

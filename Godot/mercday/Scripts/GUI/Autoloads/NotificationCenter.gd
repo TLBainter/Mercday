@@ -18,6 +18,9 @@ const FILTER_ALL: String = "All"
 const SORT_URGENCY := &"urgency"
 const SORT_RECENCY := &"recency"
 
+#The rules are callables registered at startup; the open contract id is view state of the contract screen.
+const SAVE_SKIP: Array[StringName] = [&"rules", &"open_contract_id"]
+
 var items: Array[NotificationData] = []
 var rules: Dictionary = {}
 
@@ -61,6 +64,12 @@ func add_postings(day: int, count: int) -> NotificationData:
 	_drop_type(NotificationData.TYPE_NEW_POSTINGS)
 	return push(NotificationData.TYPE_NEW_POSTINGS, day, {"count": count, "day": day},
 		NotificationData.Urgency.INFORMATIONAL, "Contract")
+
+
+#One row per merc released with pay settled: the merc name and one line per item paid or cleared.
+func add_return(merc_uid: int, merc_name: String, lines: Array[String]) -> NotificationData:
+	return push(NotificationData.TYPE_RETURN_PAID, merc_uid, {"name": merc_name, "lines": lines.duplicate()},
+		NotificationData.Urgency.INFORMATIONAL, "Finance")
 
 
 #Keeps the postings row at the open postings still unviewed; at zero the row goes, read or not.

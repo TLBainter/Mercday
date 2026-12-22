@@ -16,6 +16,7 @@ static func run(host: Node) -> bool:
 	_case_day_tick(res)
 	_case_hired_merc(res)
 	_case_counter_hire(res)
+	_case_pinned_pool(res)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	SubscriptionManager.max_out()
 	CampaignClock.reset()
@@ -28,6 +29,9 @@ const AGE_LOW := 16
 const AGE_HIGH := 30
 #The placeholder name prefix; no rolled merc name may start with it.
 const PLACEHOLDER_NAME := "FirstName"
+#Two pool seeds: one rolled twice must match itself, the other must differ.
+const PIN_SEED := 41
+const PIN_OTHER_SEED := 42
 
 
 #True when the applicant carries a rolled merc and takes its name from it.
@@ -687,3 +691,34 @@ static func _case_counter_hire(res: Dictionary) -> void:
 		and int(answers[2]["id"]) == 22 and not bool(answers[2]["accepted"]),
 		"%s" % [answers])
 	SubscriptionManager.set_state(SubscriptionManager.Plan.ENTERPRISE, {})
+
+
+#The start pool after a reset under seed (below zero rolls fresh), read as names, levels, stats and asks.
+static func _pool_under(seed_value: int) -> Array:
+	var held: int = PromotionsManager.fixed_seed
+	var recent: Array[Dictionary] = NameGenerator.take_recent()
+	TestFixtures.reset_generator_rolls()
+	PromotionsManager.fixed_seed = seed_value
+	PromotionsManager.reset()
+	PromotionsManager.fill_start_pool()
+	NameGenerator.put_recent(recent)
+	PromotionsManager.fixed_seed = held
+	var out: Array = []
+	for a: ApplicantData in PromotionsManager.applicants:
+		out.append([a.name, a.level, a.stats.duplicate(), a.ask])
+	return out
+
+
+#One seed gives one start pool on every reset; another seed, or no seed, gives another.
+static func _case_pinned_pool(res: Dictionary) -> void:
+	var first: Array = _pool_under(PIN_SEED)
+	var again: Array = _pool_under(PIN_SEED)
+	var other: Array = _pool_under(PIN_OTHER_SEED)
+	var loose: Array = _pool_under(-1)
+	var loose_again: Array = _pool_under(-1)
+	TestFixtures.check(res, "pinned pool: one seed gives one pool", not first.is_empty() and first == again,
+		"%d cards, first %s, again %s" % [first.size(), str(first.slice(0, 1)), str(again.slice(0, 1))])
+	TestFixtures.check(res, "pinned pool: another seed gives another pool", first != other, str(other.slice(0, 1)))
+	TestFixtures.check(res, "pinned pool: an unpinned reset rolls fresh", loose != loose_again,
+		str(loose.slice(0, 1)))
+	PromotionsManager.reset()

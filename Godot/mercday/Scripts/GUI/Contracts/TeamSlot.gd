@@ -25,7 +25,9 @@ const PORTRAIT_SIZE: int = 56
 const TRAIT_ROWS: int = 2
 const SLOT_WIDTH: int = 120
 #How far the role caret sits from the right edge (role style margin in TeamSlot.tscn): clear of the 20 px X plus a gap.
-const ARROW_MARGIN: int = 28
+const ARROW_MARGIN: int = 26
+#The role text steps down from the scene size to ROLE_MIN_FONT until it fits beside the caret, else is cut at a whole letter.
+const ROLE_MIN_FONT: int = 8
 
 #Ring colours by state; an optional empty slot draws nothing solid and takes the dashed ring.
 const OVER_COLOR: Color = GuiColors.GREEN
@@ -99,6 +101,8 @@ var offered: Array[String] = []
 var locked_role: String = ""
 
 var _reject_left: float = 0.0
+#The role text size the scene sets, before any fit.
+var _role_font: int = 0
 var _shake_base: float = 0.0
 
 
@@ -229,9 +233,9 @@ func set_member(new_view: MercView, new_stars: float, traits: Array[Dictionary],
 	_refresh()
 	if not is_node_ready() or view == null:
 		return
-	traits_caption.visible = true
 	_fill_rows(trait_rows(), traits, false)
 	var show_shared: bool = slot > 0 and not shared.is_empty()
+	traits_caption.visible = not traits.is_empty() or show_shared
 	divider.visible = show_shared
 	var lent: Array[Dictionary] = []
 	if show_shared:
@@ -283,6 +287,7 @@ func set_role(role_name: String) -> void:
 		return
 	var options: Array[String] = role_list()
 	role_option.select(StringName(role_name if options.has(role_name) else options[0]))
+	_fit_role()
 
 
 #A required role fixes the dropdown and tags the empty body with the role; "" restores the slot 0 rule.
@@ -483,9 +488,34 @@ func _fill_roles() -> void:
 	role_option.set_options(rows)
 	var current: String = String(role_option.selected)
 	role_option.select(StringName(current if listed.has(current) else listed[0]))
+	_fit_role()
+
+
+#The width the role text takes in the header: the text, the caret, their gap and the style margins.
+func role_text_width(font_size: int) -> float:
+	var toggle: Button = role_option.toggle
+	var font: Font = toggle.get_theme_font(&"font")
+	var text: float = font.get_string_size(toggle.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var caret: float = toggle.icon.get_size().x + toggle.get_theme_constant(&"h_separation") if toggle.icon != null else 0.0
+	return text + caret + toggle.get_theme_stylebox(&"normal").get_minimum_size().x
+
+
+func _fit_role() -> void:
+	var toggle: Button = role_option.toggle
+	if _role_font == 0:
+		_role_font = toggle.get_theme_font_size(&"font_size")
+	var font_size: int = _role_font
+	var room: float = float(SLOT_WIDTH - RING_WIDTH * 2)
+	while font_size > ROLE_MIN_FONT and role_text_width(font_size) > room:
+		font_size -= 1
+	toggle.add_theme_font_size_override(&"font_size", font_size)
+	var over: bool = role_text_width(font_size) > room
+	toggle.clip_text = over
+	toggle.text_overrun_behavior = TextServer.OVERRUN_TRIM_CHAR if over else TextServer.OVERRUN_NO_TRIMMING
 
 
 func _on_role_selected(key: StringName) -> void:
+	_fit_role()
 	if locked_role == "" and role_list().has(String(key)):
 		role_changed.emit(slot, String(key))
 

@@ -90,7 +90,7 @@ func set_view(new_view: MercView) -> void:
 	heritage_field.value = view.heritage if view.heritage != "" else EMPTY_TEXT
 	age_field.value = age_text(view)
 	criminality_field.value = view.criminality if view.criminality != "" else EMPTY_TEXT
-	salary.set_salary(view.monthly_salary, GameState.bank_notes)
+	salary.set_salary(view.monthly_salary, GameState.bank_notes, view.merc.back_owed() if view.merc != null else 0)
 	_apply_locks()
 	_apply_status()
 

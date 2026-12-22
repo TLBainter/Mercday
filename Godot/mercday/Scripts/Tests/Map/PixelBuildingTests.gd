@@ -201,6 +201,8 @@ static func _baked_aabb(res: Dictionary, kits: Dictionary, ids: PackedStringArra
 			var is_dock: bool = PixelKitCivic.DOCKS.has(id.get_slice("_", 0))
 			var lv: String = id.get_slice("@", 0).get_slice("_", 2)
 			var sink: float = PixelKitCivic.deck_rise(int(lv.substr(1))) * PixelPrim.KY if lv.begins_with("l") else 0.0
+			if id == "lm_sky_city":
+				sink = PixelKitSkyCity.BURY * PixelKitSkyCity.SCALE * PixelPrim.KY
 			worst = maxf(worst, maxf(out, 0.0 if is_dock else gap))
 			if out > FRAME_UNIT or (gap > FRAME_UNIT and not is_dock) or low > LOW_TOL + sink:
 				bad.append("%s out %.2f gap %.2f low %.2f px, w %.1f d %.1f" % [id, out, gap, low, w, d])
@@ -212,9 +214,9 @@ static func _vertex_cap(res: Dictionary, meshes: Dictionary) -> void:
 	var bad: Array[String] = []
 	for id: String in meshes:
 		var n: int = _count(meshes[id] as ArrayMesh)
-		if n > (WALLED_VERTS if id.begins_with("walled_core_") else 2000) or n == 0:
+		if n > (WALLED_VERTS if id.begins_with("walled_core_") or id == "lm_sky_city" else 2000) or n == 0:
 			bad.append("%s %d verts" % [id, n])
-	_flag(res, "max verts per kit <= 2000 (walled cores 6000)", bad, meshes.size())
+	_flag(res, "max verts per kit <= 2000 (walled cores and lm_sky_city 6000)", bad, meshes.size())
 
 static func _palette_copies(res: Dictionary, meshes: Dictionary) -> void:
 	var bad: Array[String] = []

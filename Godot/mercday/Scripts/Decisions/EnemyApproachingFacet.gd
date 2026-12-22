@@ -1,6 +1,6 @@
 class_name EnemyApproachingFacet extends DecisionFacet
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	#Gate: veto Move Far unless an enemy is actively closing within ~2 turns,
 	#or the merc is already Threatened (enemy in melee threat range).
 	if ConstStates.has_state(merc, ConstStates.THREATENED):
@@ -12,7 +12,7 @@ func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
 	if enemies.is_empty():
 		return 0.0
 	var merc_pos := state.get_position(merc)
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		var enemy_pace: int = maxi(1, int(enemy.stats.get("pace", 1)))
 		var cur_dist := state.distance_to(merc, enemy)
 		if cur_dist > enemy_pace * 2:

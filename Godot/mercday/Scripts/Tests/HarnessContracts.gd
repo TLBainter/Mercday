@@ -187,6 +187,8 @@ static func run_test_contract(mercs: Array[MercenaryData]) -> void:
 	if contract == null:
 		_abort("CONTRACT", prelude)
 		return
+	if HarnessMonsterHunt.enabled():
+		HarnessMonsterHunt.aim(contract)
 	var run: ContractRun = await _run_saved(contract, team, prelude, "TEST CONTRACT")
 	_settle_roster(mercs, team, run, null)
 	BattleHarness.contract_running = false

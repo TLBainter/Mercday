@@ -6,7 +6,7 @@ const REPAIR_AP := 4
 
 
 #Quick-Reload trades the load time for the attack cost when the attack is cheaper.
-static func reload_ap_cost(merc: MercenaryData, weapon: WeaponData, state: BattleState) -> int:
+static func reload_ap_cost(merc: Battler, weapon: WeaponData, state: BattleState) -> int:
 	if weapon == null:
 		return 0
 	var cost := weapon.load_time
@@ -16,12 +16,12 @@ static func reload_ap_cost(merc: MercenaryData, weapon: WeaponData, state: Battl
 
 
 #AP of one Attack after the merc's attack AP reduction, never below 1.
-static func attack_cost(merc: MercenaryData, state: BattleState, base_ap: int) -> int:
+static func attack_cost(merc: Battler, state: BattleState, base_ap: int) -> int:
 	return maxi(1, state.get_cost(merc, "Attack", base_ap) - int(merc.active_states.get("attack_ap_reduction", 0)))
 
 
 #A snapped bowstring is worth repairing when the merc carries nothing better to fight with.
-static func decide_repair_action(merc: MercenaryData, enemies: Array[MercenaryData],
+static func decide_repair_action(merc: Battler, enemies: Array[Battler],
 		state: BattleState) -> Dictionary:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.string_snapped or not merc.weapon_drawn:
@@ -37,9 +37,9 @@ static func decide_repair_action(merc: MercenaryData, enemies: Array[MercenaryDa
 
 
 static func should_reload(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_attack_targets: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_attack_targets: Array[Battler],
 		state: BattleState) -> bool:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged:
@@ -47,13 +47,13 @@ static func should_reload(
 	if weapon.chamber <= 0:
 		if merc.ammo_loaded > 0:
 			return false
-		if not MercenaryData.has_loaded_type_reserve(merc):
+		if not Battler.has_loaded_type_reserve(merc):
 			return false
 		return not MovementDecider.is_in_danger(merc)
 	var reload_cost := reload_ap_cost(merc, weapon, state)
 	if reload_cost <= 0 or not state.can_afford(merc, reload_cost):
 		return false
-	if not MercenaryData.has_loaded_type_reserve(merc):
+	if not Battler.has_loaded_type_reserve(merc):
 		return false
 
 	var in_danger := MovementDecider.is_in_danger(merc)
@@ -85,15 +85,15 @@ static func should_reload(
 
 
 static func _any_enemy_in_range(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		weapon: WeaponData,
 		state: BattleState) -> bool:
 	if state.battlefield == null:
 		return true
 	if weapon.ranged_extended_range <= 0:
 		return true
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if state.distance_to(merc, enemy) <= weapon.ranged_extended_range:
 			return true
 	return false

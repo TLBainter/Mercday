@@ -3,16 +3,17 @@ class_name AttackSystem
 const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 static func execute_attack(
-		attacker: MercenaryData,
+		attacker: Battler,
 		extra_enhancements: int = 0,
 		extra_flaws: int = 0,
-		target: MercenaryData = null,
+		target: Battler = null,
 		is_throw: bool = false,
 		state: BattleState = null,
 		melee_override: bool = false,
 		success_penalty: int = 0) -> Dictionary:
 	var weapon := attacker.equipped_weapon
-	LevelUpSystem.note_weapon_use(attacker, weapon)
+	if attacker is MercenaryData:
+		LevelUpSystem.note_weapon_use(attacker, weapon)
 	var is_ranged := weapon != null and weapon.is_ranged and not melee_override
 	var makeshift := melee_makeshift(attacker) if melee_override else {}
 
@@ -36,12 +37,15 @@ static func execute_attack(
 		total_flaws += WeaponReactiveSystem.incoming_attack_flaws(attacker, target, state)
 
 	var kind := "thrown" if is_throw else ("ranged" if is_ranged else "melee")
-	var mods := _state_mods(attacker, target, kind)
+	var mods := state_mods(attacker, target, kind)
 	total_flaws += mods.x
 	total_enhancements += mods.y
+	var bonus := attack_bonus(attacker, target, kind)
+	total_enhancements += int(bonus["charge_dice"])
 
 	#A weapon perk raises the threshold of every attack made with the weapon it belongs to.
 	flat_threshold_bonus += WeaponArmorPerkLibrary.attack_threshold_bonus(attacker)
+	flat_threshold_bonus += MonsterKnowledge.roll_bonus(attacker, target)
 
 	var check_def := attack_check_def(weapon, is_throw, is_ranged, total_enhancements, total_flaws, flat_threshold_bonus)
 
@@ -49,7 +53,8 @@ static func execute_attack(
 	var core_successes := int(check_result["successes"])
 	var critical := bool(check_result.get("critical", false))
 
-	var dmg := _weapon_damage(attacker, weapon, is_ranged, is_throw, float(check_result["threshold"]))
+	var dmg := _weapon_damage(attacker, weapon, is_ranged, is_throw, float(check_result["threshold"]),
+		bonus["level_dice"] as Array, int(bonus["level_flat"]))
 	var dmg_formula: String = dmg["formula"]
 	var damage_type: String = dmg["type"]
 	var weapon_die_successes: int = dmg["die_successes"]
@@ -94,6 +99,8 @@ static func execute_attack(
 	if success_penalty > 0 and not critical:
 		penalty_applied = mini(success_penalty, core_successes)
 		core_successes -= penalty_applied
+	core_successes += int(bonus["success"])
+	_log_success_bonus(attacker, int(bonus["success"]))
 
 	result["damage"] = core_successes + weapon_die_successes + flat_bonus
 	if not makeshift.is_empty():
@@ -104,11 +111,103 @@ static func execute_attack(
 	result["weapon_broke"] = weapon_broke
 	result["window_lines"] = window_lines
 	result["success_penalty"] = penalty_applied
+	result["success_bonus"] = int(bonus["success"])
+	result["bonus"] = bonus
 	return result
 
 
+#A creature's own attack with the Fight weapon, whatever it holds; kind is "melee" or "ranged".
+#It spends no ammunition, never misfires and never breaks.
+static func natural_attack(attacker: Battler, enhancements: int, target: Battler, state: BattleState,
+		kind: String) -> Dictionary:
+	var weapon: WeaponData = DataManager.fight_weapon
+	var is_ranged: bool = kind == "ranged"
+	var result: Dictionary = {"core_successes": 0, "threshold": 0.0, "weapon_die_successes": 0, "flat_bonus": 0,
+		"critical": false, "no_los": false, "damage_type": damage_type_of(weapon), "stat_used": "",
+		"window_lines": [] as Array[String], "bonus": {}}
+	var los_windows: Array[Vector3i] = []
+	if not _los_gate(attacker, target, state, false, los_windows).is_empty():
+		result["no_los"] = true
+		return result
+	var mods := state_mods(attacker, target, kind)
+	var bonus := attack_bonus(attacker, target, kind)
+	var check_def := attack_check_def(weapon, false, is_ranged, enhancements + mods.y + int(bonus["charge_dice"]),
+		mods.x, MonsterKnowledge.roll_bonus(attacker, target))
+	var check_result := CheckSystem.make_check(attacker, check_def)
+	var threshold := float(check_result["threshold"])
+	var dmg := _weapon_damage(attacker, weapon, false, false, threshold, bonus["level_dice"] as Array,
+		int(bonus["level_flat"]))
+	result["core_successes"] = int(check_result["successes"]) + int(bonus["success"])
+	result["success_bonus"] = int(bonus["success"])
+	_log_success_bonus(attacker, int(bonus["success"]))
+	result["threshold"] = threshold
+	result["weapon_die_successes"] = int(dmg["die_successes"])
+	result["flat_bonus"] = int(dmg["flat_bonus"])
+	result["critical"] = bool(check_result.get("critical", false))
+	result["damage_type"] = String(dmg["type"])
+	result["stat_used"] = String(check_result.get("stat_used", ""))
+	if is_ranged:
+		result["window_lines"] = _break_windows(state, los_windows)
+	result["bonus"] = bonus
+	return result
+
+
+#What the attacker brings to every attack roll: successes added after the roll, enhanced dice on the check,
+#level dice and flat level damage rolled with the weapon dice, and whether the attack reveals a disguised attacker.
+static func attack_bonus(attacker: Battler, target: Battler, kind: String) -> Dictionary:
+	return {"success": success_bonus(attacker, kind), "charge_dice": charge_dice(attacker),
+		"level_dice": level_dice(attacker, kind), "level_flat": MonsterDice.battler_flat(attacker),
+		"revealed": reveal_on_attack(attacker, target)}
+
+
+#Successes the attacker's states add to an attack of this kind: attack:<kinds>:success:+<n>, scaled by severity.
+static func success_bonus(attacker: Battler, kind: String) -> int:
+	return StateEffects.attack_success_bonus(attacker, kind)
+
+
+#States that carry an attack success token, for the log line.
+static func success_states(attacker: Battler) -> Array[String]:
+	var out: Array[String] = []
+	for e: Dictionary in StateEffects.active_effects(attacker, "attack"):
+		var p: PackedStringArray = e["parts"]
+		if p.size() >= 4 and p[2] == "success" and not out.has(String(e["state"])):
+			out.append(String(e["state"]))
+	return out
+
+
+#Enhanced dice a charge leaves on the attacker's next attack: one per Pace the charge moved.
+static func charge_dice(attacker: Battler) -> int:
+	if not ConstStates.has_state(attacker, ConstStates.CHARGING):
+		return 0
+	return maxi(1, int(attacker.state_severity.get(ConstStates.CHARGING, 1)))
+
+
+static func _log_success_bonus(attacker: Battler, bonus: int) -> void:
+	if bonus != 0 and EncounterLogger.is_active():
+		EncounterLogger.log_line("SUCCESS BONUS: %s +%d (%s)" % [attacker.merc_name, bonus,
+			", ".join(PackedStringArray(success_states(attacker)))])
+
+
+#Die sides of the creature level dice an attack of this kind adds to its weapon dice.
+static func level_dice(attacker: Battler, _kind: String) -> Array[int]:
+	return MonsterDice.battler_dice(attacker)
+
+
+#True when the attack ends the attacker's disguise.
+static func reveal_on_attack(attacker: Battler, _target: Battler) -> bool:
+	var m := attacker as Monster
+	if m == null or not ShapeshiftSystem.is_disguised(m):
+		return false
+	var lines: Array[String] = []
+	ShapeshiftSystem.reveal(m, lines)
+	if EncounterLogger.is_active():
+		for line: String in lines:
+			EncounterLogger.log_line(line)
+	return true
+
+
 #Fills los_windows from the line of sight; returns the no_los result when the target cannot be seen, else {}.
-static func _los_gate(attacker: MercenaryData, target: MercenaryData, state: BattleState, is_throw: bool,
+static func _los_gate(attacker: Battler, target: Battler, state: BattleState, is_throw: bool,
 		los_windows: Array[Vector3i]) -> Dictionary:
 	if state == null or target == null or state.battlefield == null:
 		return {}
@@ -133,7 +232,7 @@ static func _los_gate(attacker: MercenaryData, target: MercenaryData, state: Bat
 
 
 #Attacker and target state modifiers for this attack kind as (flaws, enhancements).
-static func _state_mods(attacker: MercenaryData, target: MercenaryData, kind: String) -> Vector2i:
+static func state_mods(attacker: Battler, target: Battler, kind: String) -> Vector2i:
 	var total_flaws := 0
 	var total_enhancements := 0
 	var atk_mod := StateEffects.attack_modifier(attacker, kind)
@@ -161,9 +260,9 @@ static func _state_mods(attacker: MercenaryData, target: MercenaryData, kind: St
 	return Vector2i(total_flaws, total_enhancements)
 
 
-#The weapon's damage formula and type, and the weapon and perk dice rolled against the threshold.
-static func _weapon_damage(attacker: MercenaryData, weapon: WeaponData, is_ranged: bool, is_throw: bool,
-		threshold: float) -> Dictionary:
+#The weapon's damage formula and type, and the weapon, perk and level dice rolled against the threshold.
+static func _weapon_damage(attacker: Battler, weapon: WeaponData, is_ranged: bool, is_throw: bool,
+		threshold: float, level_dice: Array = [], level_flat: int = 0) -> Dictionary:
 	var dmg_formula := ""
 	var damage_type := "Strike"
 	var weapon_die_successes := 0
@@ -188,7 +287,7 @@ static func _weapon_damage(attacker: MercenaryData, weapon: WeaponData, is_range
 					EncounterLogger.log_verbose("TWO_HANDED: %s rolls %dd%d (+1 die)" % [
 						attacker.merc_name, num_dice, int(parsed["die_sides"])])
 			for _d: int in range(num_dice):
-				if _die_hits(int(parsed["die_sides"]), threshold):
+				if die_hits(int(parsed["die_sides"]), threshold):
 					weapon_die_successes += 1
 		#Perk dice granted before the swing are spent by this attack.
 		var extra_dice: Array = attacker.active_states.get("extra_weapon_dice", []) as Array
@@ -196,12 +295,19 @@ static func _weapon_damage(attacker: MercenaryData, weapon: WeaponData, is_range
 			attacker.active_states.erase("extra_weapon_dice")
 			var extra_hits := 0
 			for sides: int in extra_dice:
-				if sides > 0 and _die_hits(sides, threshold):
+				if sides > 0 and die_hits(sides, threshold):
 					extra_hits += 1
 			weapon_die_successes += extra_hits
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("EXTRA DICE: %s rolls %d extra dice for %d successes" % [
 					attacker.merc_name, extra_dice.size(), extra_hits])
+	if not level_dice.is_empty() or level_flat > 0:
+		var level_hits: int = MonsterDice.hits(level_dice, threshold)
+		weapon_die_successes += level_hits
+		flat_bonus += level_flat
+		if EncounterLogger.is_active():
+			EncounterLogger.log_verbose("LEVEL DICE: %s level %d rolls %s for %d successes" % [attacker.merc_name,
+				int(attacker.stats.get("level", 0)), MonsterDice.dice_text(level_dice, level_flat), level_hits])
 	return {"formula": dmg_formula, "type": damage_type, "die_successes": weapon_die_successes, "flat_bonus": flat_bonus}
 
 
@@ -217,7 +323,7 @@ static func _break_windows(state: BattleState, los_windows: Array[Vector3i]) -> 
 
 
 #One weapon die rolls a success at or under the check threshold scaled to its sides.
-static func _die_hits(sides: int, threshold: float) -> bool:
+static func die_hits(sides: int, threshold: float) -> bool:
 	return randi_range(1, sides) <= floori(threshold / 100.0 * float(sides))
 
 
@@ -242,7 +348,7 @@ static func attack_check_def(weapon: WeaponData, is_throw: bool, is_ranged: bool
 
 
 #The shot spends its round and rolls for a jam; true when it misfired and the attack ends there.
-static func _spend_ammo_and_check_misfire(attacker: MercenaryData, weapon: WeaponData,
+static func _spend_ammo_and_check_misfire(attacker: Battler, weapon: WeaponData,
 		core_successes: int, critical: bool) -> bool:
 	attacker.ammo_loaded -= 1
 	if weapon.chamber <= 0 and attacker.ammo_loaded_type != "":
@@ -306,7 +412,7 @@ static func _empty_attack_result(damage_type: String, no_ammo: bool, misfired: b
 
 
 #Shotgun Bludgeon: the flat damage a firearm deals when it is swung instead of fired.
-static func melee_makeshift(merc: MercenaryData) -> Dictionary:
+static func melee_makeshift(merc: Battler) -> Dictionary:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if not perk.effect_dsl.begins_with("weapon_passive:melee_makeshift:"):
 			continue
@@ -332,7 +438,7 @@ static func _pick_damage_type(types: Array[String]) -> String:
 
 
 #Core dice of an attack check: the stat the weapon's Heavy or Light property selects, else the larger of the two.
-static func attack_pool_size(attacker: MercenaryData, weapon: WeaponData) -> int:
+static func attack_pool_size(attacker: Battler, weapon: WeaponData) -> int:
 	var pool := 0
 	for key: String in attack_stat_keys(weapon):
 		pool = maxi(pool, int(attacker.stats.get(key, 0)))
@@ -382,7 +488,7 @@ static func parse_damage_formula(formula: String) -> Dictionary:
 
 
 #Total weapon_enhance value carried by the attacker's weapon passive perks.
-static func get_weapon_enhance_bonus(merc: MercenaryData) -> int:
+static func get_weapon_enhance_bonus(merc: Battler) -> int:
 	var total: int = 0
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.begins_with("weapon_enhance:"):
@@ -393,8 +499,8 @@ static func get_weapon_enhance_bonus(merc: MercenaryData) -> int:
 
 #Flaws the shot takes from cover and from firing beyond the weapon's designed range.
 static func compute_attack_flaws(
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		state: BattleState) -> int:
 	if state.battlefield == null:
 		return 0

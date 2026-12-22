@@ -4,7 +4,7 @@ class_name ObstacleAttack
 
 
 #Rubble holding a buried ally comes first; otherwise the first adjacent obstacle a weapon can hurt.
-static func pick_obstacle(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func pick_obstacle(merc: Battler, state: BattleState) -> Dictionary:
 	if state.battlefield == null:
 		return {}
 	var dig := CaveInSystem.dig_target(merc, state)
@@ -29,7 +29,7 @@ static func pick_obstacle(merc: MercenaryData, state: BattleState) -> Dictionary
 	return target_obs
 
 
-static func attack_obstacle_at(merc: MercenaryData, state: BattleState, target_obs: Dictionary,
+static func attack_obstacle_at(merc: Battler, state: BattleState, target_obs: Dictionary,
 		enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	if state.battlefield == null or target_obs.is_empty():
@@ -66,7 +66,7 @@ static func attack_obstacle_at(merc: MercenaryData, state: BattleState, target_o
 
 
 #The held weapon's damage types, a ranged Varies entry resolved through the loaded ammo.
-static func _weapon_types(merc: MercenaryData, weapon: WeaponData) -> Array[String]:
+static func _weapon_types(merc: Battler, weapon: WeaponData) -> Array[String]:
 	var types: Array[String] = []
 	if weapon == null:
 		return types
@@ -81,7 +81,7 @@ static func _weapon_types(merc: MercenaryData, weapon: WeaponData) -> Array[Stri
 
 
 #Every type the held weapon can deal is on the obstacle's Immune To list while bare hands would hurt it.
-static func _harmless_against(merc: MercenaryData, weapon: WeaponData, obs_data: ObstacleData) -> bool:
+static func _harmless_against(merc: Battler, weapon: WeaponData, obs_data: ObstacleData) -> bool:
 	if weapon == null or obs_data == null or weapon == DataManager.fight_weapon:
 		return false
 	var types := _weapon_types(merc, weapon)

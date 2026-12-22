@@ -226,10 +226,10 @@ func _run_rec(cur: Dictionary, ln: Dictionary, li: int, n: int) -> Dictionary:
 		"px0": [roundi(float(cur["x0"])), roundi(float(cur["z0"]))], "px1": [roundi(float(cur["x1"])),
 		roundi(float(cur["z1"]))], "ends": [_node(float(pts[0]), float(pts[1])), _node(float(pts[pts.size() - 2]),
 		float(pts[pts.size() - 1]))], "near": _near(mx, mz)}
-func _flood(seed: int, c0: Vector2i, seen: Dictionary) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array([seed])
-	seen[seed] = true
-	var t: int = _t(seed)
+func _flood(seed_value: int, c0: Vector2i, seen: Dictionary) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array([seed_value])
+	seen[seed_value] = true
+	var t: int = _t(seed_value)
 	var k: int = 0
 	while k < out.size():
 		var j: int = out[k]

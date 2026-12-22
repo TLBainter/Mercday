@@ -8,7 +8,7 @@ static func new_state(first_day: int) -> Dictionary:
 		"succeeded": 0, "failed": 0, "deaths": 0, "dead_last": 0, "wins_base": 0, "losses_base": 0,
 		"dispatched": 0, "hired": 0, "tiers": 0, "switches": 0, "evaluated": 0, "no_pool": 0, "low_p": 0, "no_team": 0,
 		"no_fare": 0, "dispatch_failed": 0, "p_max": 0.0, "gen_by_day": {}, "bank": [], "roster_open": [], "mercs": [],
-		"levels": [], "values": [], "qualities": [], "kms": [], "weeks": []}
+		"levels": [], "values": [], "adds": [], "qualities": [], "kms": [], "weeks": []}
 
 
 #Keys are instance ids: a pooled entry has id 0 until the board posts it, and posting keeps the same object.
@@ -73,10 +73,19 @@ static func add_round(c: Dictionary, change: Dictionary, day_index: int, centre:
 	c["gen_by_day"][day_index] = int((c["gen_by_day"] as Dictionary).get(day_index, 0)) + generated.size()
 	for entry: BoardEntry in generated:
 		(c["values"] as Array).append(entry.value)
+		(c["adds"] as Array).append(travel_add_of(entry, centre))
 		(c["levels"] as Array).append(centre)
 		(c["qualities"] as Array).append(entry.quality)
 		(c["kms"] as Array).append(entry.distance_km)
 		c["seen"][entry.get_instance_id()] = true
+
+
+#The travel add the generator priced into the entry's value at this level centre; 0 for an entry without a contract.
+static func travel_add_of(entry: BoardEntry, centre: float) -> int:
+	if entry.contract == null:
+		return 0
+	var expense: int = GenExpense.expense(GenPosting.travel_mode(entry, centre), entry.distance_km, entry.contract.max_mercs)
+	return GenExpense.travel_add(expense, entry.quality)
 
 
 #The 8:00 pass after the round: board diff, results, deaths, roster open, living mercs and the bank.

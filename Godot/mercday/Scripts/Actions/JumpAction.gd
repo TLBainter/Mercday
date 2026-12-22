@@ -17,15 +17,15 @@ class Jumper:
 	var jump: int
 
 
-func can_execute(merc: MercenaryData, ctx: Dictionary) -> bool:
+func can_execute(merc: Battler, ctx: Dictionary) -> bool:
 	if not super.can_execute(merc, ctx):
 		return false
-	if int(merc.stats.get("jump", 0)) <= 0:
+	if int(merc.stats.get("jump", 0)) <= 0 or merc.footprint_paces() > 1:
 		return false
 	_jump_pick = _find_best_jump_target(merc, ctx)
 	return _jump_pick != NO_JUMP
 
-func to_decision_dict(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+func to_decision_dict(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var result := super.to_decision_dict(merc, ctx)
 	var best := _jump_pick
 	result["jump_target_pos"] = Vector2i(best.x, best.y)
@@ -46,7 +46,7 @@ static func _plain_landing(cell3: Vector3i, field: BattlefieldArea, merc_size: i
 #Landing test for one candidate cell; {} when the cell is no landing.
 #"elev" is the absolute standing elevation, "why" is "same", "top", "up", "down" or "roof".
 static func _landing_at(cell3: Vector3i, field: BattlefieldArea, state: BattleState,
-		merc: MercenaryData, merc_size: int, merc_floor: int) -> Dictionary:
+		merc: Battler, merc_size: int, merc_floor: int) -> Dictionary:
 	if not field.in_bounds_xy(cell3.x, cell3.y):
 		return {}
 	if not PathCost.floor_exists(field, cell3.z):
@@ -85,7 +85,7 @@ static func _landing_at(cell3: Vector3i, field: BattlefieldArea, state: BattleSt
 
 #A landing a pace or more below the jumper costs fall damage, so it is never chosen.
 #A roof landing accepts any fall the jumper survives, so a leap down onto a lower roof is allowed.
-static func _fall_ok(merc: MercenaryData, drop: float, roof_landing: bool = false) -> bool:
+static func _fall_ok(merc: Battler, drop: float, roof_landing: bool = false) -> bool:
 	if drop < 1.0:
 		return true
 	if not roof_landing:
@@ -109,7 +109,7 @@ static func _walk_reason(from3: Vector3i, cell3: Vector3i, field: BattlefieldAre
 
 
 #The why string one candidate cell earns, or "" when the jumper may not take it.
-static func _cell_pick(cell3: Vector3i, merc: MercenaryData, state: BattleState,
+static func _cell_pick(cell3: Vector3i, merc: Battler, state: BattleState,
 		field: BattlefieldArea, j: Jumper, chebyshev: int, move_paces: int, roof_goal: bool) -> String:
 	var land := _landing_at(cell3, field, state, merc, j.size, j.on_floor)
 	if land.is_empty():
@@ -139,7 +139,7 @@ static func _cell_pick(cell3: Vector3i, merc: MercenaryData, state: BattleState,
 
 #The landing a pending roof route names, once it still stands; NO_JUMP when the route has gone stale.
 #The route already weighed the trip, so the roof guard the nearest enemy sets is not asked here.
-static func _routed_landing(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
+static func _routed_landing(merc: Battler, state: BattleState, field: BattlefieldArea,
 		j: Jumper) -> Vector3i:
 	var land: Vector3i = state.jump_route(merc)["to"] as Vector3i
 	var row := _landing_at(land, field, state, merc, j.size, j.on_floor)
@@ -161,7 +161,7 @@ static func _routed_landing(merc: MercenaryData, state: BattleState, field: Batt
 
 
 #The jumper's standing data on state's battlefield; null when it is off the field.
-static func _jumper(merc: MercenaryData, state: BattleState) -> Jumper:
+static func _jumper(merc: Battler, state: BattleState) -> Jumper:
 	var pos := state.get_position(merc)
 	if pos == Vector2i(-1, -1):
 		return null
@@ -175,7 +175,7 @@ static func _jumper(merc: MercenaryData, state: BattleState) -> Jumper:
 
 
 #The pending roof route's landing for callers outside the action; NO_JUMP for no route or a stale one.
-static func routed_landing_for(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func routed_landing_for(merc: Battler, state: BattleState) -> Vector3i:
 	if merc == null or state == null or state.battlefield == null:
 		return NO_JUMP
 	if state.jump_route(merc).is_empty():
@@ -186,7 +186,7 @@ static func routed_landing_for(merc: MercenaryData, state: BattleState) -> Vecto
 	return _routed_landing(merc, state, state.battlefield, j)
 
 
-func _find_best_jump_target(merc: MercenaryData, ctx: Dictionary) -> Vector3i:
+func _find_best_jump_target(merc: Battler, ctx: Dictionary) -> Vector3i:
 	_jump_why = ""
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
@@ -212,7 +212,7 @@ func _find_best_jump_target(merc: MercenaryData, ctx: Dictionary) -> Vector3i:
 	if enemies.is_empty():
 		return NO_JUMP
 
-	var nearest_enemy: MercenaryData = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)["merc"]
+	var nearest_enemy: Battler = MovementDecider.nearest_enemy(merc, enemies, state, -1, true)["merc"]
 	if nearest_enemy == null:
 		return NO_JUMP
 

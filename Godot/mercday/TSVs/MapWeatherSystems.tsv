@@ -1,0 +1,8 @@
+Kind	Where	Spawn Weight	Min Temp	Max Temp	Min Moisture	Max Moisture	Min Wind	Max Wind	Lift	Sea Gain	Land Loss	Peak Hour	Hour Swing	Growth	Decay	Life Min	Life Max	Radius Min	Radius Max	Speed	Merge Group	Wind Gain	Spin	Charge
+Light Rain	Any	1.0	-60	60	0.35	1	0	1	0.8	0.2	0.5	6	0.1	0.1	0.12	10	30	90	220	1.0	rain	0.3	1	0.1
+Heavy Rain	Any	0.7	-60	60	0.5	1	0	1	1.0	0.3	0.6	15	0.15	0.12	0.15	8	24	110	260	1.0	rain	0.5	1	0.3
+Thunderstorm	Any	1.2	12	60	0.5	1	0	1	0.8	0.5	0.8	15	0.6	0.2	0.25	4	14	60	160	0.9	rain	0.8	1	1
+Seastorm	Sea	0.6	6	60	0.7	1	0.35	1	0.5	0.6	1.0	18	0.15	0.15	0.2	10	40	140	320	1.1	rain	1.0	1	0.6
+Snow	Any	0.9	-60	2	0.3	1	0	1	0.9	0.2	0.5	6	0.05	0.1	0.1	10	36	100	260	0.9	snow	0.4	1	0
+Blizzard	Any	0.3	-60	1	0.3	1	0.6	1	0.7	0.2	0.6	15	0	0.15	0.2	6	20	80	200	1.2	snow	1.0	1	0.1
+Sandstorm	Land	0.8	22	60	0	0.3	0.5	1	0	0	0	14	0.3	0.2	0.35	4	16	70	200	1.4	dust	0.9	0	0.5

@@ -6,7 +6,7 @@ const CLIMB_HOLD_MAX := 2
 
 #The gates ClimbAction.can_execute tests before it starts a climb: a body to grab with, a target
 #the search still finds, and the Moves the first grab costs.
-static func climb_startable(merc: MercenaryData, state: BattleState) -> bool:
+static func climb_startable(merc: Battler, state: BattleState) -> bool:
 	if ConstStates.has_state(merc, ConstStates.CLIMBING):
 		return false
 	if int(merc.stats.get("size", 0)) <= 0 or ClimbAction.find_target(merc, state).is_empty():
@@ -16,21 +16,21 @@ static func climb_startable(merc: MercenaryData, state: BattleState) -> bool:
 
 
 #True when the pending climb route can run now, so a Move on the foot cell buys nothing.
-static func climb_route_ready(merc: MercenaryData, state: BattleState) -> bool:
+static func climb_route_ready(merc: Battler, state: BattleState) -> bool:
 	if state == null or state.climb_route(merc).is_empty():
 		return false
 	return climb_startable(merc, state)
 
 
 #True when the unit stands on the foot of the roof post it scored and can start that climb now.
-static func post_climb_ready(merc: MercenaryData, state: BattleState) -> bool:
+static func post_climb_ready(merc: Battler, state: BattleState) -> bool:
 	if state == null or not RoofPostScore.at_post(merc, state):
 		return false
 	return climb_startable(merc, state)
 
 
 static func execute_climb(
-		merc: MercenaryData,
+		merc: Battler,
 		decision: Dictionary,
 		action_name: String,
 		state: BattleState) -> Array[String]:
@@ -49,7 +49,12 @@ static func execute_climb(
 			state.get_floor(merc))
 		var link_end := base_cell
 		var init_target_h := 0
-		if link.is_empty():
+		if link.is_empty() and going_down:
+			#Off a rock top the wall stands as high as a hop onto it; off a ledge the drop is the height gap.
+			var drop := int(round(field.surface_height(state.get_position(merc)) - field.surface_height(target_pos)))
+			init_target_h = maxi(2, drop)
+			link_end = Vector3i(target_pos.x, target_pos.y, base_cell.z)
+		elif link.is_empty():
 			#A climber sunk to the bottom of a pool starts that many paces below the surface.
 			var merc_floor_h := int(round(field.surface_height(state.get_position(merc)))) - state.sunk_depth(merc)
 			#Climb height counts paces above the climber's own cell surface.
@@ -76,20 +81,24 @@ static func execute_climb(
 			init_cd["top_pos"] = Vector2i(link_end.x, link_end.y)
 			init_cd["top_floor"] = link_end.z
 			init_cd["link"] = true
-			if going_down:
-				init_cd["down"] = true
+		if going_down:
+			init_cd["down"] = true
 		state.climbing_data[merc] = init_cd
 		StateCascade.apply_state(merc, ConstStates.CLIMBING, null, "", "engine:climb")
-		if link.is_empty() or not going_down:
+		var swing_from: Vector3i = state.pos3(merc)
+		var swing_height: int = state.get_height(merc)
+		if not going_down:
 			state.set_height(merc, grab_h)
 		else:
 			#The climber swings straight onto the landing column and works down the height left.
 			state.set_pos3(merc, link_end)
-			state.set_height(merc, init_target_h - grab_h)
+			state.set_height(merc, maxi(0, init_target_h - grab_h))
 		merc.aim_active = false
-		if going_down and not link.is_empty():
+		if going_down:
 			lines.append("  %s swings over the edge and begins climbing down! (alt %d/%d)" % [
 				BattleState.colored_name(merc, state), grab_h, init_target_h])
+			lines.append_array(ReactionHooks.enemy_enters_reach(merc, swing_from, swing_height, state,
+				ReactionHooks.round_enhancements(state)))
 		else:
 			lines.append("  %s grabs the wall and begins climbing! (alt %d/%d)" % [
 				BattleState.colored_name(merc, state), grab_h, init_target_h])
@@ -137,7 +146,7 @@ static func execute_climb(
 	return lines
 
 
-static func _complete_climb(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func _complete_climb(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var cd: Dictionary = state.get_climbing_data(merc)
 	if cd.get("link", false):
 		_complete_link_climb(merc, state, cd, lines)
@@ -145,6 +154,8 @@ static func _complete_climb(merc: MercenaryData, state: BattleState, lines: Arra
 	var top_pos: Vector2i = cd.get("top_pos", state.get_position(merc)) as Vector2i
 	var pit_pos := state.get_position(merc)
 	var merc_floor := state.get_floor(merc)
+	var from: Vector3i = state.pos3(merc)
+	var from_height: int = state.get_height(merc)
 	state.clear_climbing(merc)
 	StateCascade.remove_state(merc, ConstStates.CLIMBING)
 	if state.battlefield != null:
@@ -160,6 +171,8 @@ static func _complete_climb(merc: MercenaryData, state: BattleState, lines: Arra
 	if state.battlefield != null:
 		state.set_height(merc, 0)
 	lines.append("  %s hauls themselves up!" % BattleState.colored_name(merc, state))
+	lines.append_array(ReactionHooks.enemy_enters_reach(merc, from, from_height, state,
+		ReactionHooks.round_enhancements(state)))
 	var cav_field := state.battlefield
 	if cav_field != null and cav_field.is_cavern:
 		var was_wet: bool = state.is_sunk(merc) or cav_field.is_water(pit_pos)
@@ -168,7 +181,7 @@ static func _complete_climb(merc: MercenaryData, state: BattleState, lines: Arra
 
 
 #End of a climb link: an up climber takes the top cell, a down climber is already on its landing.
-static func _complete_link_climb(merc: MercenaryData, state: BattleState, cd: Dictionary,
+static func _complete_link_climb(merc: Battler, state: BattleState, cd: Dictionary,
 		lines: Array[String]) -> void:
 	var top_pos: Vector2i = cd.get("top_pos", state.get_position(merc)) as Vector2i
 	var top_floor: int = int(cd.get("top_floor", state.get_floor(merc)))
@@ -185,16 +198,20 @@ static func _complete_link_climb(merc: MercenaryData, state: BattleState, cd: Di
 			EncounterLogger.log_verbose("CLIMB HOLD: %s top occupied (%d/%d)" % [
 				merc.merc_name, held + 1, CLIMB_HOLD_MAX])
 		return
+	var from: Vector3i = state.pos3(merc)
+	var from_height: int = state.get_height(merc)
 	end_climb(merc, state)
 	if going_down:
 		lines.append("  %s reaches the ground." % BattleState.colored_name(merc, state))
-		return
-	state.set_pos3(merc, Vector3i(top_pos.x, top_pos.y, top_floor))
-	lines.append("  %s hauls themselves up!" % BattleState.colored_name(merc, state))
+	else:
+		state.set_pos3(merc, Vector3i(top_pos.x, top_pos.y, top_floor))
+		lines.append("  %s hauls themselves up!" % BattleState.colored_name(merc, state))
+	lines.append_array(ReactionHooks.enemy_enters_reach(merc, from, from_height, state,
+		ReactionHooks.round_enhancements(state)))
 
 
 #A climber held CLIMB_HOLD_MAX turns lets go at the base, forgets its goal and post, and picks again.
-static func _abandon_climb(merc: MercenaryData, state: BattleState, lines: Array[String], held: int) -> void:
+static func _abandon_climb(merc: Battler, state: BattleState, lines: Array[String], held: int) -> void:
 	end_climb(merc, state)
 	state.move_goals.erase(merc)
 	state.move_targets.erase(merc)
@@ -206,19 +223,19 @@ static func _abandon_climb(merc: MercenaryData, state: BattleState, lines: Array
 
 
 #Takes the climber off the wall and back to its cell surface.
-static func end_climb(merc: MercenaryData, state: BattleState) -> void:
+static func end_climb(merc: Battler, state: BattleState) -> void:
 	state.clear_climbing(merc)
 	StateCascade.remove_state(merc, ConstStates.CLIMBING)
 	state.set_height(merc, 0)
 
 
-static func _refuse(merc: MercenaryData) -> void:
+static func _refuse(merc: Battler) -> void:
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("CLIMB REFUSED: %s reason=ap_short" % merc.merc_name)
 
 
 #Pool paces one height of climb costs this climber.
-static func climb_pace_cost(merc: MercenaryData) -> int:
+static func climb_pace_cost(merc: Battler) -> int:
 	var pp := maxi(1, PaceBudget.pace_per_move(merc))
 	if ConstStates.has_state(merc, ConstStates.DEPOSED):
 		return pp
@@ -230,7 +247,7 @@ static func climb_pace_cost(merc: MercenaryData) -> int:
 
 
 #Banks Moves until the pool holds `need` paces; false when the AP cannot cover them.
-static func _climb_fund(merc: MercenaryData, state: BattleState, action_name: String, need: int) -> bool:
+static func _climb_fund(merc: Battler, state: BattleState, action_name: String, need: int) -> bool:
 	if not can_fund_climb(merc, state, action_name, need):
 		return false
 	var pool := state.get_pace_pool(merc)
@@ -243,13 +260,13 @@ static func _climb_fund(merc: MercenaryData, state: BattleState, action_name: St
 
 
 #Moves to bank so a pool of `pool` paces reaches `need`.
-static func _climb_moves(merc: MercenaryData, pool: int, need: int) -> int:
+static func _climb_moves(merc: Battler, pool: int, need: int) -> int:
 	var pp := maxi(1, PaceBudget.pace_per_move(merc))
 	return int(ceil(float(need - pool) / float(pp)))
 
 
 #True when _climb_fund would succeed for `need` paces; spends nothing.
-static func can_fund_climb(merc: MercenaryData, state: BattleState, action_name: String, need: int) -> bool:
+static func can_fund_climb(merc: Battler, state: BattleState, action_name: String, need: int) -> bool:
 	var pool := state.get_pace_pool(merc)
 	if pool >= need:
 		return true

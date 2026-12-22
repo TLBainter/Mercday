@@ -1,11 +1,11 @@
 @tool
 class_name PixelKitTemples extends RefCounted
 
-#Temple kits (one per temple POI) and the landmarks lm_cave, lm_cave_snow, lm_college.
+#Temple kits (one per temple POI) and the landmarks lm_cave, lm_cave_snow, lm_college, lm_sky_city.
 #Fixed colours; style is ignored. An exact landmark is built at EXACT_SCALE.
 
-const IDS: PackedStringArray = ["lm_cave", "lm_cave_snow", "lm_college", "t_dead", "t_dragons", "t_elements",
-	"t_knowledge", "t_life", "t_monk", "t_night", "t_roserun", "t_shadows", "t_stars", "t_war"]
+const IDS: PackedStringArray = ["lm_cave", "lm_cave_snow", "lm_college", "lm_sky_city", "t_dead", "t_dragons",
+	"t_elements", "t_knowledge", "t_life", "t_monk", "t_night", "t_roserun", "t_shadows", "t_stars", "t_war"]
 const EXACT_SCALE: float = 2.0
 const STN: String = "stone_tile"
 const WIN: String = "wall_window"
@@ -50,6 +50,8 @@ static func build(id: String, _style: StringName, _rng: MapRng, _v: int) -> Pixe
 			return PixelKitCores.finish(id, 10.0 * EXACT_SCALE, 7.0 * EXACT_SCALE, scaled(o, EXACT_SCALE))
 		"lm_college":
 			return PixelKitCores.finish(id, 26.0, 22.0, lm_college())
+		"lm_sky_city":
+			return PixelKitSkyCity.build(id)
 	push_error("PixelKitTemples: unknown id " + id)
 	return null
 

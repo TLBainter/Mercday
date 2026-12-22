@@ -2,6 +2,12 @@ class_name PathTargeter
 
 const JUMP_COST_OFFSET := ReachSearch.JUMP_COST_OFFSET
 const NO_CELL := Vector3i(-1, -1, -1)
+#Cheapest reachable cells the no-ring fallback tests for sight of the target.
+const LOS_FALLBACK_CHECKS := 48
+#Cheapest in-range cells a blind shooter tests for sight of its target.
+const SIGHT_CELL_CHECKS := 160
+#Paces past the cheapest sight cell a blind shooter still ranks a visible cell.
+const SIGHT_CELL_SLACK := 2
 
 const MOVE_CLOSE_WEIGHTS: Dictionary = {
 	"path_cost":           -1.0,
@@ -53,27 +59,40 @@ static func reachable_from(
 	return search.result
 
 
-#All valid standable nodes at exactly `stop_dist` Chebyshev distance from `target_pos`, on its floor.
-#A candidate the mover cannot stand on is not an approach cell, so obstacles that are not
-#passthrough, vault-only cells and cells another merc occupies are dropped here.
+#All valid standable nodes on the target's floor where the mover's body stands exactly `stop_dist` from a body
+#of `target_paces` anchored at `target_pos`, measured between the nearest cells; for two 1-pace bodies that is
+#the Chebyshev ring. A candidate the mover cannot stand on is not an approach cell, so obstacles that are not
+#passthrough, vault-only cells, cells the mover's body does not fit and cells another body occupies are dropped.
 static func approach_candidates(
 		target_pos: Vector3i,
 		stop_dist: int,
 		field: BattlefieldArea,
 		flying: bool,
 		state: BattleState = null,
-		merc: MercenaryData = null,
+		merc: Battler = null,
 		merc_size: int = 1,
-		target: MercenaryData = null,
+		target: Battler = null,
 		mover_alt: int = 0,
-		melee: bool = false) -> Array[Vector3i]:
+		melee: bool = false,
+		target_paces: int = 1) -> Array[Vector3i]:
 	var result: Array[Vector3i] = []
 	var d := maxi(1, stop_dist)
 	var ring := 0
 	var dropped := 0
-	for x: int in range(target_pos.x - d, target_pos.x + d + 1):
-		for y: int in range(target_pos.y - d, target_pos.y + d + 1):
-			if maxi(absi(x - target_pos.x), absi(y - target_pos.y)) != d:
+	var mover_paces: int = 1 if merc == null else merc.footprint_paces()
+	var wide: bool = mover_paces > 1 or target_paces > 1
+	var reach := d
+	if wide:
+		reach += BattleFootprint.extent(mover_paces) + BattleFootprint.extent(target_paces)
+	var target2d := Vector2i(target_pos.x, target_pos.y)
+	for x: int in range(target_pos.x - reach, target_pos.x + reach + 1):
+		for y: int in range(target_pos.y - reach, target_pos.y + reach + 1):
+			var cheb := maxi(absi(x - target_pos.x), absi(y - target_pos.y))
+			if cheb < d:
+				continue
+			if not wide and cheb != d:
+				continue
+			if wide and BattleFootprint.edge_gap(Vector2i(x, y), mover_paces, target2d, target_paces) != d:
 				continue
 			var cell := Vector3i(x, y, target_pos.z)
 			if not field.in_bounds_xy(cell.x, cell.y):
@@ -89,19 +108,18 @@ static func approach_candidates(
 				continue
 			if not PathHelper.is_standable(cell, field, merc_size):
 				continue
+			if mover_paces > 1 and not PathCost.body_fits(cell, field, merc_size, mover_paces, flying):
+				continue
 			if state != null and state.is_position_occupied(cell2d, merc, cell.z):
 				continue
 			ring += 1
 			if target != null and state != null:
-				#Melee reach counts elevation the way BattleState.distance_to does.
-				if melee:
-					var ce := field.cell_base_elevation(cell2d, cell.z) + float(mover_alt)
-					var te := field.cell_base_elevation(state.get_position(target), state.get_floor(target)) \
-						+ float(state.get_height(target))
-					if int(round(absf(ce - te))) > d:
-						dropped += 1
-						continue
-				if not (LineOfSight.check_from(state, cell, mover_alt, merc_size, target)["visible"] as bool):
+				var ok := _ring_cell_ok(cell, mover_alt, d, field, state, target, merc_size, melee)
+				if not ok and flying:
+					var fly_size: int = merc_size if merc == null else merc.unit_size()
+					ok = _ring_cell_ok(cell, _fly_alt(cell, field, state, target, fly_size), d, field, state, target,
+						merc_size, melee)
+				if not ok:
 					dropped += 1
 					continue
 			result.append(cell)
@@ -111,13 +129,41 @@ static func approach_candidates(
 	return result
 
 
+#True when a mover at height h on cell has the target in sight and, for melee, in reach.
+static func _ring_cell_ok(cell: Vector3i, h: int, d: int, field: BattlefieldArea, state: BattleState,
+		target: Battler, merc_size: int, melee: bool) -> bool:
+	var cell2d := Vector2i(cell.x, cell.y)
+	#Melee reach counts elevation the way BattleState.distance_to does.
+	if melee:
+		var ce := field.cell_base_elevation(cell2d, cell.z) + float(h)
+		var tc := BattleFootprint.nearest_cell(state, target, cell2d)
+		var te := field.cell_base_elevation(tc, state.get_floor(target)) + float(state.get_height(target))
+		if int(round(absf(ce - te))) > d:
+			return false
+	return LineOfSight.check_from(state, cell, h, merc_size, target)["visible"] as bool
+
+
+#Height a flyer on cell can take level with the target, the ceiling above the cell allowing.
+static func _fly_alt(cell: Vector3i, field: BattlefieldArea, state: BattleState, target: Battler,
+		fly_size: int) -> int:
+	var cell2d := Vector2i(cell.x, cell.y)
+	var base := field.cell_base_elevation(cell2d, cell.z)
+	var tc := BattleFootprint.nearest_cell(state, target, cell2d)
+	var te := field.cell_base_elevation(tc, state.get_floor(target)) + float(state.get_height(target))
+	var h := maxi(0, int(round(te - base)))
+	var ceil_e := PathCost.slab_above(cell2d, cell.z, field)
+	if ceil_e < PathCost.NO_CEILING:
+		h = mini(h, maxi(0, int(floor(ceil_e - base)) - fly_size))
+	return h
+
+
 #True if standing at `cell` would put the merc flanked given the provided known enemy positions.
 static func is_flanked_by_known(cell: Vector3i, known: Dictionary) -> bool:
 	var has_n := false
 	var has_s := false
 	var has_e := false
 	var has_w := false
-	for enemy: MercenaryData in known.keys():
+	for enemy: Battler in known.keys():
 		var ep: Vector3i = known[enemy] as Vector3i
 		if ep.z != cell.z:
 			continue
@@ -141,7 +187,7 @@ static func flanked_cells(from: Vector3i, goal: Vector3i, field: BattlefieldArea
 	var out: Dictionary = {}
 	if is_flanked_by_known(from, known):
 		return out
-	for enemy: MercenaryData in known.keys():
+	for enemy: Battler in known.keys():
 		var ep: Vector3i = known[enemy] as Vector3i
 		for d: Vector2i in PathCost.DIRS8:
 			var c := Vector3i(ep.x + d.x, ep.y + d.y, ep.z)
@@ -156,11 +202,11 @@ static func flanked_cells(from: Vector3i, goal: Vector3i, field: BattlefieldArea
 
 #Multi-factor candidate scoring. `weights` selects which factors apply and at what magnitude.
 #`reachable` is the output of reachable_from() (node -> cumulative BFS cost).
-#`known_enemies` is a snapshot of MercenaryData -> Vector3i (last known positions).
+#`known_enemies` is a snapshot of Battler -> Vector3i (last known positions).
 static func score_candidate(
 		candidate: Vector3i,
 		from: Vector3i,
-		merc: MercenaryData,
+		merc: Battler,
 		state: BattleState,
 		reachable: Dictionary,
 		known_enemies: Dictionary,
@@ -180,7 +226,7 @@ static func score_candidate(
 
 	if weights.has("cover_at_dest") and field != null and not known_enemies.is_empty():
 		var cover_size: int = merc.unit_size()
-		for enemy: MercenaryData in known_enemies.keys():
+		for enemy: Battler in known_enemies.keys():
 			if enemy.equipped_weapon == null or not enemy.equipped_weapon.is_ranged:
 				continue
 			if state.is_covered_from_pos(enemy, candidate, cover_size):
@@ -193,7 +239,7 @@ static func score_candidate(
 
 	if weights.has("route_hazard") and not known_enemies.is_empty():
 		var hazard := 0
-		for enemy: MercenaryData in known_enemies.keys():
+		for enemy: Battler in known_enemies.keys():
 			var ep: Vector3i = known_enemies[enemy] as Vector3i
 			if ep.z != candidate.z:
 				continue
@@ -210,7 +256,7 @@ static func score_candidate(
 
 	if weights.has("enemy_distance") and not known_enemies.is_empty():
 		var nearest_dist := INF
-		for enemy: MercenaryData in known_enemies.keys():
+		for enemy: Battler in known_enemies.keys():
 			var ep: Vector3i = known_enemies[enemy] as Vector3i
 			var d := float(maxi(absi(ep.x - candidate.x), absi(ep.y - candidate.y)) + absi(ep.z - candidate.z) * 4)
 			if d < nearest_dist:
@@ -243,7 +289,7 @@ static func score_candidate(
 			and merc.equipped_weapon != null and merc.equipped_weapon.is_ranged \
 			and not known_enemies.is_empty():
 		var los_size: int = merc.unit_size()
-		for enemy: MercenaryData in known_enemies.keys():
+		for enemy: Battler in known_enemies.keys():
 			if not state.is_covered_from_pos(enemy, candidate, los_size):
 				score += float(weights["los_bonus"])
 				break
@@ -267,14 +313,14 @@ static func score_candidate(
 static func _ally_score(
 		candidate: Vector3i,
 		from: Vector3i,
-		merc: MercenaryData,
-		target: MercenaryData,
+		merc: Battler,
+		target: Battler,
 		state: BattleState,
 		weights: Dictionary) -> float:
 	var score := 0.0
 	var target_pos := state.pos3(target)
 
-	for ally: MercenaryData in state.get_allies(merc):
+	for ally: Battler in state.get_allies(merc):
 		var ally_goal: Vector3i = state.move_goals.get(ally, NO_CELL) as Vector3i
 
 		if weights.has("ally_goal_conflict") and ally_goal == candidate:
@@ -288,7 +334,7 @@ static func _ally_score(
 						and maxi(absi(candidate.x - aura_pos.x), absi(candidate.y - aura_pos.y)) <= reach:
 					score += float(weights["leader_aura"])
 
-		var ally_target: MercenaryData = state.move_targets.get(ally) as MercenaryData
+		var ally_target: Battler = state.move_targets.get(ally) as Battler
 		if ally_target == null or ally_target != target:
 			continue
 
@@ -332,13 +378,15 @@ static func _keep_reachable(cells: Array[Vector3i], reach: Dictionary) -> Array[
 	return out
 
 
-#Returns the best node to approach `target` from, or NO_CELL if none reachable.
+#Returns the best node to approach `target` from, or NO_CELL if none reachable. With edge_fallback, a mover
+#that can reach no approach cell heads for the reachable cell nearest the target's edge instead.
 static func best_approach_cell(
-		merc: MercenaryData,
-		target: MercenaryData,
+		merc: Battler,
+		target: Battler,
 		state: BattleState,
-		flank_ally: MercenaryData = null,
-		stop_dist_override: int = -1) -> Vector3i:
+		flank_ally: Battler = null,
+		stop_dist_override: int = -1,
+		edge_fallback: bool = false) -> Vector3i:
 	var field := state.battlefield
 	if field == null:
 		return state.pos3(merc)
@@ -389,8 +437,11 @@ static func best_approach_cell(
 	if stop_dist_override < 0 and not state.get_allies(merc).has(target):
 		var mw := merc.equipped_weapon
 		melee = mw != null and not mw.is_ranged
+	var target_paces: int = 1 if target == null else target.footprint_paces()
+	var body_ext: int = BattleFootprint.extent(merc.footprint_paces()) + BattleFootprint.extent(target_paces)
 	var ring_at := func(d: int) -> Array[Vector3i]:
-		return approach_candidates(target_pos, d, field, flying, state, merc, merc_size, target, altitude, melee)
+		return approach_candidates(target_pos, d, field, flying, state, merc, merc_size, target, altitude, melee,
+			target_paces)
 	var candidates: Array[Vector3i] = ring_at.call(stop_dist)
 	#No ring cell sees the target: close in one ring at a time, then take the plain ring rather than stand still.
 	if candidates.is_empty() and target != null:
@@ -401,13 +452,14 @@ static func best_approach_cell(
 		var fallback := "closer"
 		#A wider ring that sees the target comes before a plain ring that leaves the mover standing blind.
 		var see_d := maxi(1, stop_dist) + 1
-		while candidates.is_empty() and see_d <= stop_dist + 2:
+		while candidates.is_empty() and see_d <= stop_dist + 2 + body_ext:
 			candidates = ring_at.call(see_d)
 			fallback = "wider"
 			see_d += 1
 		if candidates.is_empty():
 			fallback = "plain"
-			candidates = approach_candidates(target_pos, stop_dist, field, flying, state, merc, merc_size)
+			candidates = approach_candidates(target_pos, stop_dist, field, flying, state, merc, merc_size, null, 0,
+				false, target_paces)
 		if not candidates.is_empty() and EncounterLogger.is_active():
 			EncounterLogger.log_verbose("MOVE RING FALLBACK: %s near %s %s cands=%d" % [
 				merc.merc_name, target.merc_name, fallback, candidates.size()])
@@ -421,8 +473,9 @@ static func best_approach_cell(
 			reachable = ReachCache.reachable_far_for(merc, state, candidates, ReachCache.RING_SLACK, cap)
 			reachable_candidates.append_array(_keep_reachable(candidates, reachable))
 			var wide_d := stop_dist + 1
-			while reachable_candidates.is_empty() and wide_d <= stop_dist + 3:
-				var wide := approach_candidates(target_pos, wide_d, field, flying, state, merc, merc_size)
+			while reachable_candidates.is_empty() and wide_d <= stop_dist + 3 + body_ext:
+				var wide := approach_candidates(target_pos, wide_d, field, flying, state, merc, merc_size, null, 0,
+					false, target_paces)
 				reachable = ReachCache.reachable_far_for(merc, state, wide, ReachCache.RING_SLACK, cap)
 				reachable_candidates.append_array(_keep_reachable(wide, reachable))
 				if not reachable_candidates.is_empty() and EncounterLogger.is_active():
@@ -445,6 +498,19 @@ static func best_approach_cell(
 				EncounterLogger.log_verbose("MOVE FAR FULL: %s near %s settled=%d" % [
 					merc.merc_name, target.merc_name, reachable.size()])
 			cap = -1
+
+	if edge_fallback and reachable_candidates.is_empty() and target != null and reachable.size() > 1:
+		var near := nearest_gap_cell(merc, target, state, reachable)
+		if near != NO_CELL:
+			if EncounterLogger.is_active():
+				EncounterLogger.log_verbose("MOVE EDGE FALLBACK: %s near %s toward (%d,%d) F%d reach=%d" % [
+					merc.merc_name, target.merc_name, near.x, near.y, near.z, reachable.size()])
+			#The target stays unreachable, so it is recorded as blocked and a later pick can switch to a reachable one.
+			_note_blocked(state, target)
+			var standing: Dictionary = state.movement_blocked.get(merc, {}) as Dictionary
+			standing[target] = state.round_number
+			state.movement_blocked[merc] = standing
+			return _set_goal(merc, target, near, state)
 
 	if reachable_candidates.is_empty():
 		if EncounterLogger.is_active():
@@ -482,14 +548,177 @@ static func best_approach_cell(
 	return NO_CELL
 
 
+#The walk-settled cell of reach that brings the mover's body nearest the target's body edge, cheapest walk on a
+#tie; with none nearer than the mover stands now, the cheapest one that sees a target the mover cannot see.
+#NO_CELL when neither exists. The mover's own cell, occupied cells and cells its body cannot stand on never count.
+static func nearest_gap_cell(merc: Battler, target: Battler, state: BattleState, reach: Dictionary) -> Vector3i:
+	var from := state.pos3(merc)
+	var paces := merc.footprint_paces()
+	var field := state.battlefield
+	var flying := merc.is_flying()
+	var merc_size := int(merc.stats.get("size", 1))
+	var tpos := state.get_position(target)
+	var tpaces := target.footprint_paces()
+	var tfloor := state.get_floor(target)
+	var gap_here := BattleFootprint.edge_gap(Vector2i(from.x, from.y), paces, tpos, tpaces) 		if from.z == tfloor else 1 << 30
+	var ranked: Array = []
+	var open: Array[Vector3i] = []
+	for key: Variant in reach.keys():
+		var c: Vector3i = key as Vector3i
+		var cost: int = reach[c] as int
+		if c == from or cost >= JUMP_COST_OFFSET:
+			continue
+		if state.is_position_occupied(Vector2i(c.x, c.y), merc, c.z):
+			continue
+		open.append(c)
+		if c.z != tfloor:
+			continue
+		var gap := BattleFootprint.edge_gap(Vector2i(c.x, c.y), paces, tpos, tpaces)
+		if gap < gap_here:
+			ranked.append([gap, cost, c])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool:
+		return (a[0] as int) < (b[0] as int) or ((a[0] as int) == (b[0] as int) and (a[1] as int) < (b[1] as int)))
+	for entry: Array in ranked:
+		if _goal_standable(entry[2] as Vector3i, field, flying, merc_size, paces):
+			return entry[2] as Vector3i
+	var alt := state.get_height(merc)
+	if bool(LineOfSight.check_from(state, from, alt, merc_size, target)["visible"]):
+		return NO_CELL
+	open.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return (reach[a] as int) < (reach[b] as int))
+	var checked: int = 0
+	for c: Vector3i in open:
+		if checked >= LOS_FALLBACK_CHECKS:
+			break
+		if not _goal_standable(c, field, flying, merc_size, paces):
+			continue
+		checked += 1
+		if bool(LineOfSight.check_from(state, c, alt, merc_size, target)["visible"]):
+			return c
+	return NO_CELL
+
+
+#Best walk-settled cell of reach that sees target within max_range (0 means no cap), as {"cell", "cost", "score"}.
+#Visible cells up to SIGHT_CELL_SLACK paces dearer than the cheapest one are ranked with MOVE_CLOSE_WEIGHTS.
+#Cells the target can strike after one Move, cells beside another enemy and cells an ally already heads for never
+#count, nor do the mover's own cell, occupied cells and cells its body cannot stand on. cell is NO_CELL when none.
+static func best_sight_cell(merc: Battler, target: Battler, state: BattleState, max_range: int) -> Dictionary:
+	var none := {"cell": NO_CELL, "cost": -1, "score": 0.0}
+	var field := state.battlefield
+	if field == null or target == null:
+		return none
+	var from := state.pos3(merc)
+	var reach := ReachCache.reachable_for(merc, state)
+	var flying := merc.is_flying()
+	var merc_size := int(merc.stats.get("size", 1))
+	var paces := merc.footprint_paces()
+	var alt := state.get_height(merc)
+	var threat := WeaponArmorPerkLibrary.melee_reach(target) + PaceBudget.pace_per_move(target)
+	var others: Array[Battler] = []
+	for enemy: Battler in state.get_enemies(merc):
+		if enemy != target:
+			others.append(enemy)
+	var held: Dictionary = {}
+	for ally: Battler in state.get_allies(merc):
+		if state.move_goals.has(ally):
+			held[state.move_goals[ally]] = true
+	var open: Array[Vector3i] = []
+	for key: Variant in reach.keys():
+		var c: Vector3i = key as Vector3i
+		if c == from or (reach[c] as int) >= JUMP_COST_OFFSET:
+			continue
+		if max_range > 0 and state.distance_from(c, alt, target) > max_range:
+			continue
+		if state.is_position_occupied(Vector2i(c.x, c.y), merc, c.z):
+			continue
+		open.append(c)
+	open.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+		var ca: int = reach[a] as int
+		var cb: int = reach[b] as int
+		if ca != cb:
+			return ca < cb
+		return a.x < b.x if a.x != b.x else (a.y < b.y if a.y != b.y else a.z < b.z))
+	var visible: Array[Vector3i] = []
+	var limit := -1
+	var checked: int = 0
+	for c: Vector3i in open:
+		if checked >= SIGHT_CELL_CHECKS or (limit >= 0 and (reach[c] as int) > limit):
+			break
+		if not _goal_standable(c, field, flying, merc_size, paces):
+			continue
+		checked += 1
+		if not bool(LineOfSight.check_from(state, c, alt, merc_size, target)["visible"]):
+			continue
+		if limit < 0:
+			limit = (reach[c] as int) + SIGHT_CELL_SLACK
+		if held.has(c) or state.distance_from(c, alt, target) <= threat:
+			continue
+		var crowded := false
+		for enemy: Battler in others:
+			if state.distance_from(c, alt, enemy) <= 1:
+				crowded = true
+				break
+		if not crowded:
+			visible.append(c)
+	if visible.is_empty():
+		return none
+	var known_enemies: Dictionary = merc.last_known_enemy_positions.duplicate()
+	var best: Vector3i = NO_CELL
+	var best_score := -INF
+	for c: Vector3i in visible:
+		var s := score_candidate(c, from, merc, state, reach, known_enemies, MOVE_CLOSE_WEIGHTS)
+		s += _ally_score(c, from, merc, target, state, MOVE_CLOSE_WEIGHTS)
+		if s > best_score:
+			best_score = s
+			best = c
+	return {"cell": best, "cost": int(reach[best]), "score": best_score}
+
+
+#Cheapest walk cost of reach to a cell of the stop_dist ring a ranged approach on target uses: the ring cells that
+#see target, or the plain ring when none does. -1 when no ring cell lies in reach.
+static func ring_cost(merc: Battler, target: Battler, state: BattleState, stop_dist: int = 1) -> int:
+	var field := state.battlefield
+	if field == null or target == null:
+		return -1
+	var reach := ReachCache.reachable_for(merc, state)
+	var target_pos := state.pos3(target)
+	var flying := merc.is_flying()
+	var merc_size := int(merc.stats.get("size", 1))
+	var alt := state.get_height(merc)
+	var target_paces := target.footprint_paces()
+	var ring := approach_candidates(target_pos, stop_dist, field, flying, state, merc, merc_size, target, alt, false,
+		target_paces)
+	if ring.is_empty():
+		ring = approach_candidates(target_pos, stop_dist, field, flying, state, merc, merc_size, null, 0, false,
+			target_paces)
+	var best := -1
+	for c: Vector3i in ring:
+		if not reach.has(c) or (reach[c] as int) >= JUMP_COST_OFFSET:
+			continue
+		if best < 0 or (reach[c] as int) < best:
+			best = reach[c] as int
+	return best
+
+
+#The standing checks approach_candidates applies to a ring cell, for a goal picked off the reach map.
+static func _goal_standable(c: Vector3i, field: BattlefieldArea, flying: bool, merc_size: int, paces: int) -> bool:
+	var c2 := Vector2i(c.x, c.y)
+	if field.jagged_cells.has(c2) or (not flying and field.fly_only_cells.has(c2)):
+		return false
+	if PathCost.is_landing_alias(c, field) or not field.has_walkable_surface(c2, c.z):
+		return false
+	if not PathHelper.is_standable(c, field, merc_size):
+		return false
+	return paces <= 1 or PathCost.body_fits(c, field, merc_size, paces, flying)
+
+
 #Records c as the merc's move goal toward target and returns it.
-static func _set_goal(merc: MercenaryData, target: MercenaryData, c: Vector3i, state: BattleState) -> Vector3i:
+static func _set_goal(merc: Battler, target: Battler, c: Vector3i, state: BattleState) -> Vector3i:
 	state.move_goals[merc] = c
 	state.move_targets[merc] = target
 	return c
 
 
-static func _note_blocked(state: BattleState, target: MercenaryData) -> void:
+static func _note_blocked(state: BattleState, target: Battler) -> void:
 	var tbr: int = state.team_blocked_round.get(target, -1) as int
 	if tbr == state.round_number:
 		state.team_blocked_count[target] = (state.team_blocked_count.get(target, 0) as int) + 1
@@ -500,10 +729,10 @@ static func _note_blocked(state: BattleState, target: MercenaryData) -> void:
 
 #Returns the best retreat node for a Move Far action.
 static func best_retreat_cell(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		state: BattleState,
-		move_target: MercenaryData = null) -> Vector3i:
+		move_target: Battler = null) -> Vector3i:
 	var field := state.battlefield
 	if field == null:
 		return state.pos3(merc)
@@ -546,7 +775,7 @@ static func best_retreat_cell(
 				continue
 			if not allies.is_empty():
 				var near_ally := false
-				for ally: MercenaryData in allies:
+				for ally: Battler in allies:
 					var apos := state.get_position(ally)
 					if maxi(absi(c.x - apos.x), absi(c.y - apos.y)) <= 20:
 						near_ally = true
@@ -569,7 +798,7 @@ static func best_retreat_cell(
 		var los_size := merc.unit_size()
 		var seeing: Array[Vector3i] = []
 		for c: Vector3i in reachable_candidates:
-			for enemy: MercenaryData in known_enemies.keys():
+			for enemy: Battler in known_enemies.keys():
 				if LineOfSight.check_from(state, c, 0, los_size, enemy)["visible"] as bool:
 					seeing.append(c)
 					break

@@ -63,6 +63,9 @@ const SAMPLE_EVENTS: Array[Dictionary] = [
 	{"company": 5, "offset": -3, "win": false, "label": "Contract 6 Name - Failed (rival guild)", "diff": 1.4},
 ]
 
+#The company table is read from the TSV at startup.
+const SAVE_SKIP: Array[StringName] = [&"company_defs"]
+
 var companies: Array[StockCompany] = []
 var company_defs: Array[Dictionary] = []
 
@@ -281,8 +284,8 @@ func sell_value(k: int, qty: int) -> int:
 
 
 #What a trade of qty shares moves in notes: the proceeds for a sell, the cost for a buy.
-func trade_total(k: int, sell: bool, qty: int) -> int:
-	if sell:
+func trade_total(k: int, selling: bool, qty: int) -> int:
+	if selling:
 		return sell_value(k, qty)
 	return buy_cost(k, qty)
 

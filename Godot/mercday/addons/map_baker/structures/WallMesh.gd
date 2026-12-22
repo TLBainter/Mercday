@@ -1,6 +1,6 @@
 @tool
 class_name WallMesh extends RefCounted
-#Great wall piece rows and fire rows, per chunk meshes, save and cleanup for walls and palisades.
+#Great wall piece rows, gate leaf rows and fire rows, per chunk meshes, save and cleanup for walls and palisades.
 
 const ARCH: float = 12.0
 const MERLON_OUT: float = 2.6
@@ -23,6 +23,10 @@ const MERLON_EVERY: int = 2
 const BUTT_EVERY: int = 6
 const BUTT_AT: int = 3
 const BUTT_GAP: int = 2
+#Closed gate leaves fill the arch: map_common GATE_LEAF_H holds LEAF_H x MapConst.TEXEL_KY and needs a hand edit
+#when either changes. Seg body width in kit units.
+const LEAF_H: float = ARCH
+const SEG_BODY_W: float = 4.1
 
 #Emit order per sample: seg, grates, merlons, butt, tower, brazier, door. Butt river gap (flags riv i-2..i+2).
 static func pieces(run: Dictionary) -> Array:
@@ -43,15 +47,15 @@ static func pieces(run: Dictionary) -> Array:
 		var n: Vector2 = Vector2(nrm[2 * i], nrm[2 * i + 1])
 		var g: float = gy[i]
 		var u: float = hu[i]
-		var wet: bool = (flg[i] & 1) != 0
-		rows.append(_p(id, "gw_seg", i, p, g, maxf(0.05, (u - ARCH) / SEG_H) if wet else u / SEG_H, ARCH if wet else 0.0, -1))
+		var arch: bool = (flg[i] & 5) != 0
+		rows.append(_p(id, "gw_seg", i, p, g, maxf(0.05, (u - ARCH) / SEG_H) if arch else u / SEG_H, ARCH if arch else 0.0, -1))
 		if (flg[i] & 2) != 0:
 			rows.append(_p(id, "gw_grate", i, p + n * GRATE_OFF, g, GRATE_FY, 0.0, -1))
 			rows.append(_p(id, "gw_grate", i, p - n * GRATE_OFF, g, GRATE_FY, 0.0, -1))
 		if i % MERLON_EVERY == 0:
 			rows.append(_p(id, "gw_merlon", i, p + n * MERLON_OUT, g, 1.0, u - MERLON_DROP, -1))
 			rows.append(_p(id, "gw_merlon", i, p - n * MERLON_IN, g, MERLON_IN_FY, u - MERLON_DROP, -1))
-		if i % BUTT_EVERY == BUTT_AT and not wet and not WallPath.riv_near(flg, i, BUTT_GAP):
+		if i % BUTT_EVERY == BUTT_AT and not arch and not WallPath.riv_near(flg, i, BUTT_GAP):
 			rows.append(_p(id, "gw_butt", i, p + n * BUTT_OUT, g, BUTT_FY * u / BUTT_H, 0.0, -1))
 		while k < tw.size() and tw[k] < i: k += 1
 		if k < tw.size() and tw[k] == i:
@@ -60,6 +64,34 @@ static func pieces(run: Dictionary) -> Array:
 			rows.append(_p(id, "gw_brazier", i, p, g, 1.0, BRAZIER_LIFT * ht / TOWER_H, k))
 			if doors and (out_side == "n" or out_side == "s"):
 				rows.append(_p(id, "gw_door", i, p + Vector2(0.0, DOOR_S if out_side == "n" else -DOOR_N), g, 1.0, 0.0, k))
+	return rows
+
+#Two closed leaf rows for a wall_gates row: they fill the arch opening between the unlifted samples first - 1 and last + 1
+#along the map axis nearest the wall direction, standing on the ground of the centre sample.
+static func leaves(run: Dictionary, gate: Dictionary) -> Array:
+	var id: String = String(run.get("id", ""))
+	var pts: PackedFloat32Array = PackedFloat32Array(run.get("pts", []))
+	var gy: PackedFloat32Array = PackedFloat32Array(run.get("gy", []))
+	var n: int = pts.size() >> 1
+	var c: int = int(gate["centre"])
+	var i0: int = clampi(int(gate["first"]) - 1, 0, n - 1)
+	var i1: int = clampi(int(gate["last"]) + 1, 0, n - 1)
+	var a: Vector2 = Vector2(pts[2 * i0], pts[2 * i0 + 1])
+	var b: Vector2 = Vector2(pts[2 * i1], pts[2 * i1 + 1])
+	var along_x: bool = absf(b.x - a.x) >= absf(b.y - a.y)
+	var axis: Vector2 = Vector2(signf(b.x - a.x), 0.0) if along_x else Vector2(0.0, signf(b.y - a.y))
+	var open: float = maxf(0.0, (b - a).dot(axis) - SEG_BODY_W * PixelPrim.K)
+	var mid: Vector2 = (a + b) * 0.5
+	var kit: String = "pal_gate_x" if along_x else "pal_gate_z"
+	var fy: float = LEAF_H / PixelKitWalls.parts(kit)[0].h
+	var foot: Vector2 = PixelKitWalls.footprint(kit)
+	var fx: float = open * 0.5 / ((foot.x if along_x else foot.y) * PixelPrim.K)
+	var rows: Array = []
+	for side: int in [-1, 1]:
+		var r: Dictionary = _p(id, kit if side < 0 else kit + "R", c, mid + axis * (open * 0.25 * float(side)), gy[c], fy,
+			0.0, -1)
+		r["fx"] = fx
+		rows.append(r)
 	return rows
 
 static func fire_rows(run: Dictionary, wall_index: int, pieces_of_run: Array) -> Array:
@@ -80,22 +112,28 @@ static func build_chunks(rows: Array, bit: int = 0) -> Dictionary:
 		(groups.get_or_add(MapSpace.chunk_at(float(r["x"]), float(r["z"])), []) as Array).append(r)
 	var out: Dictionary = {}
 	for c: Vector2i in groups:
-		var b: PixelMeshBuilder = PixelKitWalls.new_builder()
-		var mesh: ArrayMesh = ArrayMesh.new()
-		for r: Dictionary in groups[c]:
-			PixelKitWalls.ensure_room(b, mesh)
-			var kit: String = String(r["kit"])
-			if kit.begins_with("lintel_"):
-				var tint: Color = r.get("tint", Color.WHITE)
-				PixelKitWalls.emit_box(b, r["centre"], r["size"], String(r.get("tex", "bark_g")), tint)
-				continue
-			var at: Vector3 = MapSpace.img_to_world(Vector2(float(r["x"]), float(r["z"])), float(r["y"]))
-			PixelKitWalls.emit(b, kit, at, float(r["fy"]), float(r.get("lift", 0.0)), float(r.get("tilt", 0.0)),
-				float(r.get("pitch", 0.0)), float(r.get("fx", 1.0)))
-		PixelKitWalls.flush(b, mesh)
+		var mesh: ArrayMesh = mesh_of(groups[c], bit)
 		if mesh.get_surface_count() > 0:
-			out[c] = mesh if bit == 0 else tag_w(mesh, bit)
+			out[c] = mesh
 	return out
+
+#One mesh of all rows, whatever chunk they lie in; bit as in build_chunks.
+static func mesh_of(rows: Array, bit: int = 0) -> ArrayMesh:
+	var b: PixelMeshBuilder = PixelKitWalls.new_builder()
+	var mesh: ArrayMesh = ArrayMesh.new()
+	for r: Dictionary in rows:
+		PixelKitWalls.ensure_room(b, mesh)
+		var kit: String = String(r["kit"])
+		if kit.begins_with("lintel_"):
+			var tint: Color = r.get("tint", Color.WHITE)
+			PixelKitWalls.emit_box(b, r["centre"], r["size"], String(r.get("tex", "bark_g")), tint,
+				float(r.get("y", INF)))
+			continue
+		var at: Vector3 = MapSpace.img_to_world(Vector2(float(r["x"]), float(r["z"])), float(r["y"]))
+		PixelKitWalls.emit(b, kit, at, float(r["fy"]), float(r.get("lift", 0.0)), float(r.get("tilt", 0.0)),
+			float(r.get("pitch", 0.0)), float(r.get("fx", 1.0)))
+	PixelKitWalls.flush(b, mesh)
+	return mesh if bit == 0 or mesh.get_surface_count() == 0 else tag_w(mesh, bit)
 
 #The mesh again with bit ored into every CUSTOM0 w byte (BakeWalls.STRUCT_BIT).
 static func tag_w(mesh: ArrayMesh, bit: int) -> ArrayMesh:

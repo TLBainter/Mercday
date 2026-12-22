@@ -9,6 +9,10 @@ const LEADER_PREFIX := "Bandit Leader "
 const LE_FORMULA := "min(8, 1 + floor(npc.level / 5))"
 #Curse rows carry no requirement and no payload, so an eLE pool of them draws the same way every run.
 const CURSE_POOL: Array[String] = ["Curse of Aging", "Curse of Bards", "Curse of Certainty"]
+#Sample foot trips from home for the city night share: the first settlements past the minimum walk, leaving at 8:00.
+const SHARE_TRIPS: int = 6
+const SHARE_MIN_MINUTES: int = 2 * 1440
+const SHARE_DEPART: int = 8 * 60
 
 
 static func run() -> bool:
@@ -20,6 +24,8 @@ static func run() -> bool:
 	_case_wilderness(res)
 	_case_chance(res)
 	_case_escalation(res)
+	_case_halt_place(res)
+	_case_city_share(res)
 	_case_one_per_contract(res)
 	_case_forced_pick(res)
 	_case_contract_type(res)
@@ -246,6 +252,69 @@ static func _case_escalation(res: Dictionary) -> void:
 	TestFixtures.check(res, "a Breather is never ambushed", breather == null,
 		"event %s" % ContractFixtures.event_name(breather))
 	_reset_statics()
+
+
+#A night stored in a town reads the town through here(): both wilderness rows drop out, so the rest makes no roll and
+#leaves the streak. The same run on open ground rolls on its wilderness site.
+static func _case_halt_place(res: Dictionary) -> void:
+	_reset_statics()
+	var team: Array[MercenaryData] = [_merc("Scout", 40.0)]
+	var contract_run: ContractRun = ContractFixtures.run_at(team, "Aerdis")
+	contract_run.halt_place = ContractFixtures.location("Cathistii")
+	EventTrigger.missed_respites = 2
+	EventTrigger.forced_d100 = 100
+	var in_town: EventData = EventTrigger.pick(RestSystem.KIND_RESPITE, contract_run)
+	TestFixtures.check(res, "a town night makes no roll and leaves the streak",
+		contract_run.halt_place != null and in_town == null and EventTrigger.last_line == ""
+		and EventTrigger.missed_respites == 2 and EventTrigger.forced_d100 == 100,
+		"event %s, line '%s', streak %d" % [ContractFixtures.event_name(in_town), EventTrigger.last_line,
+			EventTrigger.missed_respites])
+	contract_run.halt_place = null
+	EventTrigger.forced_d100 = 100
+	var open_ground: EventData = EventTrigger.pick(RestSystem.KIND_RESPITE, contract_run)
+	TestFixtures.check(res, "an open ground night rolls on the site and counts the miss",
+		open_ground == null and EventTrigger.last_line.begins_with("AMBUSH ROLL: d100 100 ")
+		and EventTrigger.missed_respites == 3,
+		"event %s, line '%s', streak %d" % [ContractFixtures.event_name(open_ground), EventTrigger.last_line,
+			EventTrigger.missed_respites])
+	_reset_statics()
+
+
+#Every night of the leg out over sample foot trips from home on the baked map; prints the share that rests in a city.
+static func _case_city_share(res: Dictionary) -> void:
+	var d: Variant = MapTestFixtures.json(MapData.BAKED_DIR + MapSettlements.JSON_FILE)
+	var rows: Array = ((d as Dictionary).get("settlements", []) if d is Dictionary else []) as Array
+	var home: Vector2 = MapPartyLinks.home_img()
+	var trips: int = 0
+	var nights: int = 0
+	var city: int = 0
+	var shaped: bool = true
+	var stepped: bool = true
+	for r: Dictionary in rows:
+		if trips >= SHARE_TRIPS:
+			break
+		var target: Vector2 = Vector2(float(r["x"]), float(r["z"]))
+		var measured: Dictionary = RouteMeasure.measure(home, target, "foot")
+		if not bool(measured["ok"]) or int(measured["minutes"]) <= SHARE_MIN_MINUTES:
+			continue
+		var trip_in: Dictionary = {"depart": SHARE_DEPART, "start_img": home, "target_img": target,
+			"travel_mode": "foot", "return_mode": "foot", "placed": true, "foot_exempt": false, "out_legs": [],
+			"back_legs": [], "travel_min": int(measured["minutes"]), "back_min": -1}
+		trips += 1
+		var last_night: int = -1
+		for h: Dictionary in HaltPlan.trip_halts(trip_in, 0):
+			nights += 1
+			if not (h.has("night") and h.has("town") and h.has("w")):
+				shaped = false
+			if last_night >= 0 and int(h.get("night", 0)) - last_night != HaltPlan.DAY_MIN:
+				stepped = false
+			last_night = int(h.get("night", 0))
+			if String(h.get("town", "")) != "":
+				city += 1
+	var share: float = 100.0 * float(city) / float(maxi(nights, 1))
+	TestFixtures.check(res, "city nights: sample foot trips rest some nights in a city and some on open ground",
+		trips == SHARE_TRIPS and nights > 0 and city > 0 and city < nights and shaped and stepped,
+		"trips %d nights %d city %d share %.1f%%" % [trips, nights, city, share])
 
 
 static func _case_one_per_contract(res: Dictionary) -> void:

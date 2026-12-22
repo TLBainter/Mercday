@@ -3,10 +3,10 @@ extends Node
 #Campaign-lifetime knowledge: which merc uid has seen which token on which other uid,
 #plus the directional relationship value each merc holds toward each other merc.
 #Every stored relation also carries the campaign day it opened and the day it last moved.
-#Memory only; nothing is written to disk.
 
 const RELATION_MIN := 0
 const RELATION_MAX := 10
+const SAVE_SKIP: Array[StringName] = []
 
 var _next_uid: int = 0
 var _known: Dictionary = {}

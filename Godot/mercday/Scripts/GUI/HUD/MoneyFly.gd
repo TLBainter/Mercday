@@ -81,8 +81,8 @@ func _ready() -> void:
 
 
 #Returns [gems, bundles, stacks, bills, coins]; tiers open on the whole amount, then split greedily from the top.
-static func split(amount: int) -> PackedInt32Array:
-	var total: int = absi(amount)
+static func split(money: int) -> PackedInt32Array:
+	var total: int = absi(money)
 	var rest: int = total
 	var out := PackedInt32Array()
 	out.resize(TIER_COUNT)
@@ -122,12 +122,12 @@ static func capped(counts: PackedInt32Array) -> PackedInt32Array:
 	return out
 
 
-static func sprite_count(amount: int) -> int:
-	return _sum(capped(split(amount)))
+static func sprite_count(cash: int) -> int:
+	return _sum(capped(split(cash)))
 
 
-static func fly_duration(count: int) -> float:
-	var share: float = sqrt(float(maxi(count - 1, 0)) / float(MAX_SPRITES - 1))
+static func fly_duration(sprites: int) -> float:
+	var share: float = sqrt(float(maxi(sprites - 1, 0)) / float(MAX_SPRITES - 1))
 	return clampf(FLY_MIN + (FLY_MAX - FLY_MIN) * share, FLY_MIN, minf(FLY_MAX, DURATION))
 
 

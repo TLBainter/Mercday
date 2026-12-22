@@ -1,0 +1,64 @@
+[gd_resource type="Resource" script_class="EventScript" load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventNode.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventScript.gd" id="2"]
+
+[sub_resource type="Resource" id="n1"]
+script = ExtResource("1")
+id = &"ob_01"
+label = &"start"
+
+[sub_resource type="Resource" id="n2"]
+script = ExtResource("1")
+id = &"ob_02"
+
+[sub_resource type="Resource" id="n3"]
+script = ExtResource("1")
+id = &"ob_53x"
+
+[sub_resource type="Resource" id="n4"]
+script = ExtResource("1")
+id = &"ob_51"
+
+[sub_resource type="Resource" id="n5"]
+script = ExtResource("1")
+id = &"ob_04"
+label = &"ask"
+branches = {
+"No": &"no",
+"Yes": &"yes"
+}
+
+[sub_resource type="Resource" id="n6"]
+script = ExtResource("1")
+id = &"ob_09"
+label = &"yes"
+go = &"join"
+
+[sub_resource type="Resource" id="n7"]
+script = ExtResource("1")
+id = &"ob_04n"
+label = &"no"
+
+[sub_resource type="Resource" id="n8"]
+script = ExtResource("1")
+id = &"ob_05"
+label = &"join"
+
+[sub_resource type="Resource" id="n9"]
+script = ExtResource("1")
+id = &"ob_62"
+
+[sub_resource type="Resource" id="n10"]
+script = ExtResource("1")
+id = &"ob_03"
+once = true
+
+[sub_resource type="Resource" id="n11"]
+script = ExtResource("1")
+id = &"ob_67"
+label = &"end"
+
+[resource]
+script = ExtResource("2")
+nodes = Array[ExtResource("1")]([SubResource("n1"), SubResource("n2"), SubResource("n3"), SubResource("n4"), SubResource("n5"), SubResource("n6"), SubResource("n7"), SubResource("n8"), SubResource("n9"), SubResource("n10"), SubResource("n11")])

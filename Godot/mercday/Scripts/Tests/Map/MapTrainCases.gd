@@ -7,7 +7,7 @@ static func run_all(res: Dictionary, host: Node) -> void:
 	var kpm: float = MapVehicleConst.km_per_min("train"); var lkm: float = MapConst.km(MapTrainConsist.length_px())
 	var halt: MapVehicleTimetable = _line(PackedFloat32Array([0.0, lkm * 0.5 + 570.0 * kpm, lkm + 670.0 * kpm]), kpm)
 	var long: MapVehicleTimetable = _line(PackedFloat32Array([0.0, lkm + 1000.0 * kpm]), kpm)
-	_night_halt(res, halt, long, lkm + 570.0 * kpm); _merc_rail_leg(res)
+	_night_halt(res, halt, long, lkm + 570.0 * kpm); _merc_rail_leg(res); _sound(res, host)
 	_sim_ease(res, host, long); _stand_fold_and_return(res, long, kpm, lkm)
 	if not ["vehicle_routes", "rail_aligned", "rail_junctions", "route_network", "vehicle_zones", "station_list",
 			"settle_layout"].all(func(k: String) -> bool: return MapTestFixtures.require_baked(res, k)):
@@ -19,8 +19,10 @@ static func run_all(res: Dictionary, host: Node) -> void:
 	var rows: Array = range(t.count()).filter(func(i: int) -> bool: return str(t.row(i).get("kind", "")) == "train")
 	TestFixtures.check(res, "baked timetable has 2 train rows", rows.size() == 2 and net != null, "%d" % rows.size())
 	if rows.size() == 2 and net != null:
-		_baked_cars_and_dwells(res, t, rows, grid, lkm); _train_curve_ends(res, net, grid, ends); _zones_not_shared(res, t, rows)
-		_station_holds(res, t, rows, lkm); _engine_steps_and_chords(res, t, rows, grid, ends); _junction_curves(res, t, rows, net)
+		_baked_cars_and_dwells(res, t, rows, grid, lkm); _train_curve_ends(res, net, grid, ends)
+		_zones_not_shared(res, t, rows)
+		_station_holds(res, t, rows, lkm); _engine_steps_and_chords(res, t, rows, grid, ends)
+		_junction_curves(res, t, rows, net)
 #Straight train row along +x from map px 0 over stops (km), or out to top / 2 and back when fold; minute 0 is DEPART_CLOCK.
 static func _line(stops: PackedFloat32Array, kpm: float, fold: bool = false) -> MapVehicleTimetable:
 	var seg: PackedFloat32Array = VehicleTimetable.shuttle(stops, kpm, MapVehicleConst.DWELL_TRAIN_MIN)
@@ -43,7 +45,8 @@ static func rail_grid(ends: Array[Vector2]) -> Dictionary:
 	var aligned: Array = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "rail_aligned.json"))
 	var grid: Dictionary = {}
 	for line: Dictionary in aligned:
-		var p: PackedVector2Array = Transform2D(0.0, MapSpace.img_to_map(Vector2.ZERO)) * RouteRail.flat_pts(line.get("pts", []))
+		var p: PackedVector2Array = Transform2D(0.0, MapSpace.img_to_map(Vector2.ZERO)) * RouteRail.flat_pts(
+			line.get("pts", []))
 		ends.append_array([p[0], p[p.size() - 1]] if not p.is_empty() and not line.has("junction") else [])
 		for k: int in range(1, p.size()):
 			var key: Vector2i = Vector2i(((p[k - 1] + p[k]) * 0.5 / CELL).floor())
@@ -51,12 +54,14 @@ static func rail_grid(ends: Array[Vector2]) -> Dictionary:
 	return grid
 static func _baked_cars_and_dwells(res: Dictionary, t: MapVehicleTimetable, rows: Array, grid: Dictionary, lkm: float) -> void:
 	var o: Vector2 = MapSpace.map_to_img(Vector2.ZERO)
-	var worst: float = 0.0; var n: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])  #flips, dwells off a station, dwells, spikes
+	var worst: float = 0.0
+	var n: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])  #flips, dwells off a station, dwells, spikes
 	var sl: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "station_list.json"))
 	for i: int in rows:
 		var r: Dictionary = t.row(i); var off: int = int(r.get("offset_min", 0))
 		for m: int in range(off, off + t.cycle_of(i), 5):
-			for c: Vector3 in t.pose_at(i, m).get("cars", PackedVector3Array()): worst = maxf(worst, _dist(grid, Vector2(c.x, c.y) - o))
+			for c: Vector3 in t.pose_at(i, m).get("cars", PackedVector3Array()):
+				worst = maxf(worst, _dist(grid, Vector2(c.x, c.y) - o))
 		var st: Array = stands(r, sl.get("stops", []), lkm)
 		var seg: Array = r.get("seg", [])
 		for q: int in range(0, seg.size() - 3, 4):
@@ -65,7 +70,8 @@ static func _baked_cars_and_dwells(res: Dictionary, t: MapVehicleTimetable, rows
 			var e: int = dwell_end(seg, q, t1)
 			var h: float = float(t.pose_at(i, e)["heading"])
 			var turn: float = absf(angle_difference(h, float(t.pose_at(i, t1 + 1)["heading"]))) if e == t1 else 0.0
-			n[0] += int(not (t.pose_at(i, t0)["img"] as Vector2).is_equal_approx(t.pose_at(i, e)["img"]) or absf(angle_difference(
+			n[0] += int(not (t.pose_at(i, t0)["img"] as Vector2).is_equal_approx(t.pose_at(i, e)["img"])
+				or absf(angle_difference(
 				float(t.pose_at(i, t0)["heading"]), h)) > 1e-4 or turn > 0.5)
 			if absf(float(seg[q + 1]) - float(seg[q]) - DW) > 0.01: continue
 			n[1] += int(not st.any(func(s: float) -> bool: return absf(float(seg[q + 2]) - s) <= MapConst.km(1.0)))
@@ -101,10 +107,14 @@ static func _night_halt(res: Dictionary, halt: MapVehicleTimetable, long: MapVeh
 			bad.x += int(absf(c.y - o.y) > 1.0 or c.x < o.x - 1.0)
 		if m >= 1320 and m < 1800:
 			bad.y += int(not (halt.pose_at(0, m)["img"] as Vector2).is_equal_approx(h["img"]))
-			var p: Dictionary = long.pose_at(0, m); var mv: bool = p["moving"]; var lo: bool = float(p["km"]) < long._cums[0][1] - TOL
-			bad.z += int(mv != lo or (m == 1320 and not mv) or (not mv and not (p["img"] as Vector2).is_equal_approx(night["img"])))
+			var p: Dictionary = long.pose_at(0, m)
+			var mv: bool = p["moving"]
+			var lo: bool = float(p["km"]) < long._cums[0][1] - TOL
+			bad.z += int(mv != lo or (m == 1320 and not mv)
+				or (not mv and not (p["img"] as Vector2).is_equal_approx(night["img"])))
 	TestFixtures.check(res, "21:30 arrival stands at the station 22:00-06:00 and resumes from that pose; cars on the line",
-		bad.x + bad.y == 0 and absf(k - at_km) <= MapConst.km(1.0), "off %d moved %d km %.3f want %.3f" % [bad.x, bad.y, k, at_km])
+		bad.x + bad.y == 0 and absf(k - at_km) <= MapConst.km(1.0),
+		"off %d moved %d km %.3f want %.3f" % [bad.x, bad.y, k, at_km])
 	TestFixtures.check(res, "22:00 between stations: runs on to the next station, then stands to 06:00", bad.z == 0
 		and absf(float(night["km"]) - long._cums[0][1]) <= TOL, "off %d stand km %.3f" % [bad.z, night["km"]])
 #Merc trip: a 30 min road leg to station a, then a 600 min rail leg on an L curve to the station at (100, 102).
@@ -140,14 +150,20 @@ static func _sim_ease(res: Dictionary, host: Node, long: MapVehicleTimetable) ->
 		s.refresh(a, true)
 		clock.ticked.emit(a, b)
 		return s.is_processing()
-	var got: Array[bool] = [tick.call(sim, 700, 760), tick.call(sim, 1080, 1920)]
-	sim._process(MapVehicleSim.EASE_DAWN_S * 2.0)
+	var settle: Callable = func() -> void:
+		sim._pass_frame = -1
+		sim._process(MapVehicleSim.EASE_MAX_S * 2.0)
+	var got: Array[bool] = [tick.call(sim, 700, 760), tick.call(sim, 1080, 1200)]
+	settle.call()
+	for a: int in range(1200, 1920, 120):
+		clock.ticked.emit(a, a + 120)
+		settle.call()
 	got.append((sim.poses()[0]["img"] as Vector2).is_equal_approx(long.pose_at(0, 1920)["img"]) and not sim.is_processing())
-	got.append_array([tick.call(sim, 1200, 1920), tick.call(snap, 10, 40) and not tick.call(snap, 40, 130)])
-	TestFixtures.check(res, "departure eases; the after-hours jump 18:00 to 08:00 eases and lands on the target pose",
+	got.append_array([tick.call(sim, 1200, 1320), tick.call(snap, 10, 40) and not tick.call(snap, 40, 190)])
+	TestFixtures.check(res, "departure eases; seven 120 minute ticks from 18:00 to 08:00 ease and land on the target pose",
 		got[0] and got[1] and got[2], "depart, ease, land %s" % [got.slice(0, 3)])
-	TestFixtures.check(res, "ticked(1200, 1920) eases from 20:00; ticked(40, 130), a tick above 60, still snaps",
-		got[3] and got[4], "dawn, snap %s" % [got.slice(3)])
+	TestFixtures.check(res, "ticked(1200, 1320) eases from 20:00; ticked(40, 190), a tick above 120, still snaps",
+		got[3] and got[4], "night ease, snap %s" % [got.slice(3)])
 	for s: MapVehicleSim in [sim, snap]: s.unbind_clock()
 	for n: Node in [snap, sim, clock]: MapTestFixtures.drop(n)
 static func _train_curve_ends(res: Dictionary, net: RouteNetwork, grid: Dictionary, ends: Array[Vector2]) -> void:
@@ -176,7 +192,8 @@ static func _jumps(s: PackedFloat32Array) -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for q: int in range(4, s.size() - 7, 4):
 		if s[q + 1] <= s[q] and s[q + 2] != s[q + 3]: out.append(Vector4(q, s[q + 2], s[q + 3], float(s[q - 2] == s[q - 1]
-			and s[q + 6] == s[q + 7] and absf(s[q - 3] - s[q - 4] - DW * 0.5) <= 0.01 and absf(s[q + 5] - s[q + 4] - DW * 0.5) <= 0.01)))
+			and s[q + 6] == s[q + 7] and absf(s[q - 3] - s[q - 4] - DW * 0.5) <= 0.01
+			and absf(s[q + 5] - s[q + 4] - DW * 0.5) <= 0.01)))
 	return out
 #Path km of each fold vertex of row i, where the path comes back on itself.
 static func folds(t: MapVehicleTimetable, i: int) -> Array[float]:
@@ -192,9 +209,11 @@ static func engine_chord() -> float:
 static func _station_holds(res: Dictionary, t: MapVehicleTimetable, rows: Array, lkm: float) -> void:
 	var lay: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "settle_layout.json"))
 	var sl: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "station_list.json"))
-	var kits: Array = (sl.get("stations", []) as Array).filter(func(s: Dictionary) -> bool: return s.get("source", "") == "label")
+	var kits: Array = (sl.get("stations", []) as Array).filter(func(s: Dictionary) -> bool:
+		return s.get("source", "") == "label")
 	for s: Dictionary in [{"buildings": lay.get("stations", [])}] + (lay.get("sites", []) as Array):
-		for b: Dictionary in (s.get("buildings", []) as Array).filter(func(e: Dictionary) -> bool: return e.get("gen") == "station"):
+		for b: Dictionary in (s.get("buildings", []) as Array).filter(func(e: Dictionary) -> bool:
+				return e.get("gen") == "station"):
 			kits.append({"x": float(b["x"]), "z": float(b["z"]) - float(b["d"]) / 2.0})
 	var bad: Vector4i = Vector4i.ZERO  #passes failed, passes, terminus holds off the kit, terminus holds
 	var cop: Vector4i = Vector4i(-1, -1, -1, 0)  #jumps of L, fold vertices, cycle_min, straddles
@@ -206,7 +225,8 @@ static func _station_holds(res: Dictionary, t: MapVehicleTimetable, rows: Array,
 		var hs: Array[Vector3] = []  #front km, minutes and start minute of each hold (after tf on the back run)
 		for q: int in VehicleTimetable.holds(seg):
 			hs.append(Vector3(seg[q * 4 + 2], seg[q * 4 + 1] - seg[q * 4], seg[q * 4]))
-		var tf: float = hs.reduce(func(a: float, h: Vector3) -> float: return minf(a, h.z if absf(h.x - hi) <= TOL else INF), INF)
+		var tf: float = hs.reduce(func(a: float, h: Vector3) -> float:
+			return minf(a, h.z if absf(h.x - hi) <= TOL else INF), INF)
 		var fk: Array[float] = folds(t, i)
 		var kk: Array[float] = []
 		for rec: Dictionary in kits:
@@ -243,7 +263,8 @@ static func _station_holds(res: Dictionary, t: MapVehicleTimetable, rows: Array,
 					or (mine and fk.any(func(v: float) -> bool: return absf(kn - v) <= lkm))):
 				continue
 			var c: int = MapTrainConsist.stops_km(t.row(i), [rec], own).size()
-			var mh: Array = hs.filter(func(h: Vector3) -> bool: return h.y >= DW - 0.01 and kn >= h.x - lkm - 0.5 and kn <= h.x + 0.5)
+			var mh: Array = hs.filter(func(h: Vector3) -> bool:
+				return h.y >= DW - 0.01 and kn >= h.x - lkm - 0.5 and kn <= h.x + 0.5)
 			var hb: int = mh.reduce(func(a: int, h: Vector3) -> int: return (a | int(h.z <= tf or absf(h.x - lkm) <= TOL)
 				| (int(h.z >= tf) << 1)), 0)
 			own_bad += Vector2i(int((c != base) if not mine else (hb != 3 or (c == base and kn > MapTrainConsist.EPS
@@ -295,7 +316,8 @@ static func _engine_steps_and_chords(res: Dictionary, t: MapVehicleTimetable, ro
 			if bool(prev["moving"]) and bool(p["moving"]) and st.length() >= 0.1:
 				var dk: float = float(p["km"]) - float(prev["km"])
 				t._at(i, float(prev["km"]) - (lkm if dk < 0.0 else 0.0) + signf(dk) * MapConst.km(1.0))
-				var ds: Array = Array(cs).map(func(v: Vector3) -> float: return MapSpace.map_to_img(t._pt).distance_to(Vector2(v.x, v.y)))
+				var ds: Array = Array(cs).map(func(v: Vector3) -> float:
+					return MapSpace.map_to_img(t._pt).distance_to(Vector2(v.x, v.y)))
 				var lag: bool = cos(angle_difference(cs[0].z, st.angle())) <= 0.0 or ds.min() < ds[0]
 				first = "%s minute %d" % [t.row(i)["livery"], m - 1] if lag and trail.x == 0 else first
 				trail += Vector2i(int(lag), 1)
@@ -335,7 +357,8 @@ static func _junction_curves(res: Dictionary, t: MapVehicleTimetable, rows: Arra
 			for s: String in want.get(lv, {}).keys().filter(func(w: String) -> bool: return w in str(c["node"])):
 				g[s] = int(g.get(s, 0)) + _rides(p, c)
 				g["near"] = p.reduce(func(a: float, v: Vector2) -> float: return minf(a, v.distance_to(c["at"])), g["near"])
-		var lp: float = _len(t._paths[i]) / _len(BakeVehicleRoutes.train_walk(net, BakeVehicleRoutes.TRAINS[int(lv != "copper")]))
+		var lp: float = _len(t._paths[i]) / _len(BakeVehicleRoutes.train_walk(net,
+			BakeVehicleRoutes.TRAINS[int(lv != "copper")]))
 		bad += int(not want.has(lv) or not want[lv].keys().all(func(w: String) -> bool: return g.get(w, 0) == want[lv][w])
 			or g["near"] <= 2.0 or absf(lp - 1.0) > 0.02)
 		print("NOTE %s junction passes and nearest vertex to those nodes %s length %.4f of the unspliced walk" % [lv, g, lp])
@@ -345,7 +368,8 @@ static func _junction_curves(res: Dictionary, t: MapVehicleTimetable, rows: Arra
 	var a: Array = Array(_merc_leg(net, n[0], n[1]))
 	var on: Array = MapRailJunctions.parse(MapRailJunctions.load()).filter(func(e: Dictionary) -> bool: return (e["a"] + e["b"]
 		in ["E01E03", "E03E01"] and _rides(a, e) > 0 and a.all(func(v: Vector2) -> bool: return v.distance_to(e["at"]) > 2.0)))
-	var b: Vector2i = Vector2i(_merc_leg(net, n[2], n[3]).size(), int((Array(net.route(n[2], n[3], RouteEdge.MODE_TRAIN).edge_ids)
+	var b: Vector2i = Vector2i(_merc_leg(net, n[2], n[3]).size(),
+		int((Array(net.route(n[2], n[3], RouteEdge.MODE_TRAIN).edge_ids)
 		if mini(n[2], n[3]) >= 0 else []).reduce(func(s: int, e: int) -> int: return s + net.edge(e).curve.point_count, 2)))
 	TestFixtures.check(res, "merc rail leg rides the Majii E01/E03 curve clear of the node;"
 		+ " Fenwyn to Lavanta keeps its plain edge points",
@@ -355,7 +379,8 @@ static func _junction_curves(res: Dictionary, t: MapVehicleTimetable, rows: Arra
 		for y: int in (range(x + 1, net.nodes.size()) if str(net.node(x).settlement_key).begins_with("stn_") else []):
 			var lg: PackedVector2Array = _merc_leg(net, x, y if str(net.node(y).settlement_key).begins_with("stn_") else -1)
 			if range(8, lg.size() - 8).any(func(k: int) -> bool: return absf((lg[k] - lg[k - 8]).angle_to(lg[k + 8]
-					- lg[k])) > deg_to_rad(100.0)): turns.append("%s/%s" % [net.node(x).settlement_key, net.node(y).settlement_key])
+					- lg[k])) > deg_to_rad(100.0)):
+				turns.append("%s/%s" % [net.node(x).settlement_key, net.node(y).settlement_key])
 	print("NOTE %d merc rail legs turn over 100 deg at a reversal pair: %s" % [turns.size(), turns])
 static func _rides(p: Array, c: Dictionary) -> int:
 	var cp: Array = Array(c["pts"])
@@ -412,7 +437,107 @@ static func _stand_fold_and_return(res: Dictionary, long: MapVehicleTimetable, k
 		bad == 0 and bool(long.pose_at(0, mz)["moving"]) and long.zone_ahead(0, mz, zones) == 0, "%d bad samples" % bad)
 	var r0: float = float(MapVehicleConst.NIGHT_HALT_FROM - off) * kpm
 	seg = PackedFloat32Array()
-	VehicleTimetable._run(seg, Vector2.ZERO, r0 + 200.0 * kpm, kpm, true, PackedFloat32Array([r0 - 20.0 * kpm, r0 + 20.0 * kpm]))
+	VehicleTimetable._run(seg, Vector2.ZERO, r0 + 200.0 * kpm, kpm, true,
+		PackedFloat32Array([r0 - 20.0 * kpm, r0 + 20.0 * kpm]))
 	var at: float = seg[VehicleTimetable.holds(seg)[0] * 4 + 2] if not VehicleTimetable.holds(seg).is_empty() else -1.0
 	TestFixtures.check(res, "a 22:00 reach inside a no-stop span runs to the span end, then halts",
 		absf(at - r0 - 20.0 * kpm) <= TOL, "halt at %.3f km, span end %.3f" % [at, r0 + 20.0 * kpm])
+static func _sound_train(img: Vector2, moving: bool, id: int = 7) -> Dictionary:
+	return {"img": img, "moving": moving, "kind": &"train", "id": id, "entry_id": -1}
+#One train sound step: offer, then the step's tweens land.
+static func _sound_step(ts: MapTrainSound, poses: Array, rect: Rect2, running: bool, cursor: Vector2) -> void:
+	var dt: float = 1.0 / MapTrainSoundTuning.shared().step_hz
+	ts.offer(poses, rect, 1.0, running, dt, cursor); ts.advance(dt)
+#Train loop on the Vehicle bus: hearing, sine steps bounded by the rise and fall shares, horn level, cutoff rate, silence.
+static func _sound(res: Dictionary, host: Node) -> void:
+	_sound_tuning(res)
+	var tn: MapTrainSoundTuning = MapTrainSoundTuning.shared()
+	var rect: Rect2 = Rect2(0.0, 0.0, 400.0, 200.0); var c: Vector2 = rect.get_center()
+	var centre: Dictionary = MapTrainSound.hearing(c, rect, 1.0, c)
+	var no_hover: Dictionary = MapTrainSound.hearing(c, rect, 1.0)
+	TestFixtures.check(res, "a train is full only centred under the cursor at full zoom, Low Gain without the cursor",
+		is_equal_approx(float(centre["gain"]), 1.0) and is_equal_approx(float(no_hover["gain"]), tn.low_gain)
+			and is_zero_approx(float(MapTrainSound.hearing(c, rect, 0.9, c)["gain"])), "%s %s" % [centre, no_hover])
+	var ts: MapTrainSound = MapTrainSound.new(); host.add_child(ts); ts.rng.seed = 41
+	var dt: float = 1.0 / MapTrainSoundTuning.shared().step_hz; var steps: int = int(ceil(tn.fade_in_sec / dt)) + 2
+	var worst_in: float = 0.0; var prev: float = 0.0
+	for i: int in steps:
+		_sound_step(ts, [_sound_train(c, true)], rect, true, c)
+		worst_in = maxf(worst_in, absf(ts.level() - prev))
+		prev = ts.level()
+	var full_lin: float = ts.player().volume_linear
+	TestFixtures.check(res, "a hovered train rises by at most one Fade In Sec share per step to full gain under 0.65",
+		ts.player().playing and is_equal_approx(ts.level(), 1.0) and worst_in <= 1.0 / (4.0 * tn.fade_in_sec) + 0.0001
+			and is_equal_approx(full_lin, db_to_linear(tn.gain_db)) and full_lin < 0.65
+			and ts.player().bus == MapAudioBuses.VEHICLE, "level %.2f worst %.3f vol %.3f" % [ts.level(), worst_in, full_lin])
+	var worst_out: float = 0.0; prev = ts.level()
+	for i: int in steps:
+		_sound_step(ts, [_sound_train(c, true)], rect, true, MapTrainSound.NO_CURSOR)
+		worst_out = maxf(worst_out, absf(ts.level() - prev)); prev = ts.level()
+	TestFixtures.check(res, "hover out falls by at most one Fade Out Sec share per step to Low Gain",
+		is_equal_approx(ts.level(), tn.low_gain) and worst_out <= dt / tn.fade_out_sec + 0.0001
+			and worst_out > dt / tn.fade_in_sec, "level %.2f worst %.3f" % [ts.level(), worst_out])
+	for i: int in steps:
+		_sound_step(ts, [_sound_train(c, false)], rect, true, c)
+	var stopped: bool = not ts.player().playing and is_zero_approx(ts.level())
+	ts.offer([_sound_train(c, true)], rect, 1.0, true, dt, c)
+	var horn_start: float = ts.horn_player().volume_linear; var horn_on: bool = ts.horn_player().playing
+	ts.advance(tn.horn_rise_sec)
+	var horn: float = ts.horn_player().volume_linear
+	TestFixtures.check(res, "pulling away sounds a horn that rises from silence to Horn Db under the loop floor",
+		stopped and horn_on and is_zero_approx(horn_start)
+			and is_equal_approx(horn, tn.horn_floor * db_to_linear(tn.horn_db)),
+		"stopped %s horn %s start %.3f at %.3f" % [stopped, horn_on, horn_start, horn])
+	var loud: Array[String] = []
+	for d: float in [0.3, 0.5, 0.75, 1.0]:
+		for lv: float in [0.0, 0.25, 0.5, 1.0]:
+			if linear_to_db(MapTrainSound.horn_volume(d, lv)) > linear_to_db(d * db_to_linear(tn.gain_db)) + 6.0:
+				loud.append("%.2f/%.2f" % [d, lv])
+	TestFixtures.check(res, "the horn is never louder than the loop level at departure plus 6 dB", loud.is_empty(), str(loud))
+	ts.horn_player().stop()
+	for i: int in steps:
+		_sound_step(ts, [_sound_train(c, true)], rect, false, c)
+	var paused: bool = not ts.player().playing
+	for i: int in steps:
+		_sound_step(ts, [{"img": c, "moving": true, "kind": &"coach", "id": 3, "entry_id": -1}], rect, true, c)
+	TestFixtures.check(res, "a paused train or a coach is silent", paused and not ts.player().playing, "paused %s" % paused)
+	ts.queue_free()
+	var low: MapTrainSound = MapTrainSound.new(); host.add_child(low)
+	_sound_step(low, [_sound_train(c, false, 9)], rect, true, MapTrainSound.NO_CURSOR)
+	_sound_step(low, [_sound_train(c, true, 9)], rect, true, MapTrainSound.NO_CURSOR)
+	TestFixtures.check(res, "a departure under Horn Min Depart gain sounds no horn", not low.horn_player().playing,
+		str(low.horn_player().playing))
+	var far: Vector2 = Vector2(rect.position.x + rect.size.x * 0.9, c.y); var worst_oct: float = 0.0
+	var was: float = MapAudioBuses.cutoff(MapAudioBuses.VEHICLE)
+	var blend: Tween = low._blend; var seen: Dictionary = low._seen; var moving: Dictionary = low._was_moving
+	for i: int in steps:
+		_sound_step(low, [_sound_train(far, true, 9)], rect, true, far)
+		var now: float = MapAudioBuses.cutoff(MapAudioBuses.VEHICLE)
+		worst_oct = maxf(worst_oct, absf(log(now / was) / log(2.0))); was = now
+	TestFixtures.check(res, "the Vehicle cutoff moves at most Cutoff Octaves Per Sec per second",
+		worst_oct <= tn.cutoff_octaves_per_sec * dt + 0.001 and was < MapAudioBuses.OPEN_HZ - 1.0,
+		"worst %.3f oct, cutoff %.0f Hz" % [worst_oct, was])
+	TestFixtures.check(res, "train steps reuse one blend tween and the same seen sets",
+		blend != null and low._blend == blend and is_same(low._seen, seen)
+			and is_same(low._was_moving, moving), "blend %s" % [low._blend == blend])
+	low.horn_player().stop(); low.queue_free()
+	var edge: Vector2 = c + Vector2(rect.size.x * 0.5 * tn.near, 0.0)
+	var k: float = float(MapTrainSound.hearing(edge, rect, 1.0)["k"])
+	TestFixtures.check(res, "a train at Near takes Far Depth of the low-pass, Far Hz at full depth",
+		is_equal_approx(k, tn.far_depth) and (tn.far_depth < 1.0 or absf(MapTrainSound.cutoff_of(k) - tn.far_hz) <= 1.0),
+		"k %.3f depth %.2f cutoff %.0f Hz" % [k, tn.far_depth, MapTrainSound.cutoff_of(k)])
+#The train sound tuning sheet loads clean with every key; bad rows report errors and values clamp.
+static func _sound_tuning(res: Dictionary) -> void:
+	var rows: Array[Dictionary] = TsvReader.load_header_rows(MapTrainSoundTuning.TSV_PATH)
+	var keys: Array = rows.map(func(d: Dictionary) -> String: return str(d.get("Key", "")).strip_edges())
+	var t: MapTrainSoundTuning = MapTrainSoundTuning.from_rows(rows)
+	var absent: Array = MapTrainSoundTuning.DEFAULTS.keys().filter(func(k: String) -> bool: return not keys.has(k))
+	var same: Array = MapTrainSoundTuning.DEFAULTS.keys().filter(func(k: String) -> bool:
+		return not is_equal_approx(float(t.params[k]), float(MapTrainSoundTuning.DEFAULTS[k])))
+	TestFixtures.check(res, "the train sound tuning sheet loads clean, names every key and matches the defaults",
+		t.errors.is_empty() and absent.is_empty() and same.is_empty(), "%s missing %s differ %s" % [t.errors, absent, same])
+	var bad: MapTrainSoundTuning = MapTrainSoundTuning.from_rows([{"Key": "Low Gain", "Value": "3"},
+		{"Key": "Bogus", "Value": "1"}, {"Key": "Fade In Sec", "Value": "x"}, {"Key": "Wrap Fade Sec", "Value": "2"}])
+	TestFixtures.check(res, "bad train sound tuning rows report errors, values clamp and the wrap lead adds one step",
+		bad.errors.size() == 2 and bad.low_gain == 1.0 and bad.fade_in_sec == 4.0 and is_equal_approx(bad.wrap_lead(4.0), 2.25),
+		"%s gain %s fade %s lead %s" % [bad.errors, bad.low_gain, bad.fade_in_sec, bad.wrap_lead(4.0)])

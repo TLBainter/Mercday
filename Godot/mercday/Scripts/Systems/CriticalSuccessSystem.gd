@@ -6,7 +6,7 @@ const CORE_STAT_KEYS: Array[String] = ["dexterity", "cognition", "vigor", "wile"
 static var banking: bool = false
 
 
-static func is_critical_success(result: Dictionary, merc: MercenaryData) -> bool:
+static func is_critical_success(result: Dictionary, merc: Battler) -> bool:
 	if int(result.get("failures", 1)) > 0:
 		return false
 	var luck := float(merc.stats.get("luck", 0.0))
@@ -84,7 +84,10 @@ static func _formula_uses(formula: String, required: String) -> bool:
 
 
 #Rolls one reward for a critical success and either banks it or applies it now.
-static func on_critical(merc: MercenaryData, result: Dictionary, check_def: Dictionary) -> String:
+static func on_critical(combatant: Battler, result: Dictionary, check_def: Dictionary) -> String:
+	var merc: MercenaryData = combatant as MercenaryData
+	if merc == null:
+		return ""
 	var entry: Dictionary = _pick(build_option_pool(result, merc, check_def)).duplicate()
 	#The weapon rides along on the entry so a banked used_weapon reward still knows what was swung.
 	entry["weapon"] = check_def.get("weapon", null)

@@ -1353,7 +1353,7 @@ static func _check_route_no_stat(res: Dictionary, house: BattlefieldArea, start:
 #A walk whose first step is the climb records the foot, yields one action slot and then blocks.
 static func _check_route_arm(res: Dictionary, house: BattlefieldArea, foot: Vector3i,
 	ledge_top: Vector3i) -> void:
-	var no_mercs: Array[MercenaryData] = []
+	var no_mercs: Array[Battler] = []
 	MovementExecutor.clear_caches()
 	var footer: MercenaryData = _climber("Route Footer")
 	footer.current_ap = 12
@@ -1406,7 +1406,7 @@ static func _check_route_arm(res: Dictionary, house: BattlefieldArea, foot: Vect
 #A walk off a roof top records the down climb at its foot instead of stepping over the edge.
 static func _check_route_walk_off(res: Dictionary, two: BattlefieldArea, ledge: Vector3i,
 	land: Vector3i) -> void:
-	var no_mercs: Array[MercenaryData] = []
+	var no_mercs: Array[Battler] = []
 	MovementExecutor.clear_caches()
 	var dropper: MercenaryData = _climber("Route Dropper")
 	dropper.current_hp = 4
@@ -1473,7 +1473,7 @@ static func _case_roof_jumps(res: Dictionary) -> void:
 		and not over.is_empty() and over[over.size() - 1] == land and leapt.z == take.z,
 		"edge %d key(s), %d cell(s), leapt %s" % [edge.size(), over.size(), str(leapt)])
 
-	var no_mercs: Array[MercenaryData] = []
+	var no_mercs: Array[Battler] = []
 	MovementExecutor.clear_caches()
 	var lines: Array[String] = MovementExecutor.execute_move(jumper, "Move Close", foe, st,
 		null, 0, -1, false, no_mercs, land)
@@ -1550,7 +1550,7 @@ static func _post_map() -> BattlefieldArea:
 
 
 #This unit alone against the three enemies in the open, on the post map.
-static func _post_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[MercenaryData],
+static func _post_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[Battler],
 		at: Vector3i) -> BattleState:
 	var st: BattleState = TestFixtures.bare_state(map, [unit], foes)
 	st.set_pos3(unit, at)
@@ -1584,7 +1584,7 @@ static func _check_post_hold(res: Dictionary, st: BattleState, merc: MercenaryDa
 
 static func _case_post_score(res: Dictionary) -> void:
 	var map: BattlefieldArea = _post_map()
-	var foes: Array[MercenaryData] = []
+	var foes: Array[Battler] = []
 	for i: int in range(3):
 		foes.append(_climber("Post Foe %d" % i))
 	var shooter: MercenaryData = _post_shooter("Post Shooter")
@@ -2869,7 +2869,7 @@ static func _flee_down_dec(link: Dictionary) -> Dictionary:
 
 static func _check_flee_recorded_climb(res: Dictionary, two: BattlefieldArea, ledge: Vector3i,
 		link: Dictionary) -> void:
-	var no_mercs: Array[MercenaryData] = []
+	var no_mercs: Array[Battler] = []
 	var runner: MercenaryData = _flee_climber("Flee Dropper")
 	var foe: MercenaryData = _climber("Flee Dropper Foe")
 	var st: BattleState = TestFixtures.seat_pair(two, runner, ledge, foe, FLEE_FOE)
@@ -3198,7 +3198,7 @@ static func _budget_map(mode: String) -> BattlefieldArea:
 
 
 #The one enemy of the budget map stands north of every wall line it carries.
-static func _budget_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[MercenaryData],
+static func _budget_state(map: BattlefieldArea, unit: MercenaryData, foes: Array[Battler],
 		at: Vector3i) -> BattleState:
 	var st: BattleState = TestFixtures.bare_state(map, [unit], foes)
 	st.set_pos3(unit, at)
@@ -3208,7 +3208,7 @@ static func _budget_state(map: BattlefieldArea, unit: MercenaryData, foes: Array
 
 #The rounds of walking this unit needs for its first shot, read from where it stands.
 static func _budget_walk(unit: MercenaryData, st: BattleState,
-		foes: Array[MercenaryData]) -> int:
+		foes: Array[Battler]) -> int:
 	return RoofPostScore._walk_round(unit, st, st.pos3(unit), foes, 1,
 		PaceBudget.pace_per_move(unit))
 
@@ -3229,7 +3229,7 @@ static func _case_post_budget(res: Dictionary) -> void:
 
 static func _check_budget_open(res: Dictionary, walker: MercenaryData, per_move: int) -> void:
 	var open_map: BattlefieldArea = _budget_map("open")
-	var walk_foes: Array[MercenaryData] = [_climber("Budget Foe")]
+	var walk_foes: Array[Battler] = [_climber("Budget Foe")]
 	var open_st: BattleState = _budget_state(open_map, walker, walk_foes, BUDGET_START)
 	var open_row: Dictionary = RoofPostScore.best(walker, open_st)
 	var open_walk: int = _budget_walk(walker, open_st, walk_foes)
@@ -3250,7 +3250,7 @@ static func _check_budget_open(res: Dictionary, walker: MercenaryData, per_move:
 static func _check_budget_blind(res: Dictionary) -> void:
 	var blind_map: BattlefieldArea = _budget_map("blind")
 	var perched: MercenaryData = _post_shooter("Budget Climber")
-	var blind_foes: Array[MercenaryData] = [_climber("Blind Foe")]
+	var blind_foes: Array[Battler] = [_climber("Blind Foe")]
 	var blind_st: BattleState = _budget_state(blind_map, perched, blind_foes, BUDGET_START)
 	RoofPostScore.reset_counter()
 	var blind_row: Dictionary = RoofPostScore.best(perched, blind_st)
@@ -3287,7 +3287,7 @@ static func _check_budget_sealed(res: Dictionary) -> void:
 	var sealed_map: BattlefieldArea = _budget_map("sealed")
 	var slow: MercenaryData = _post_shooter("Budget Perch")
 	slow.stats["pace"] = 1
-	var slow_foes: Array[MercenaryData] = [_climber("Sealed Foe")]
+	var slow_foes: Array[Battler] = [_climber("Sealed Foe")]
 	var slow_st: BattleState = _budget_state(sealed_map, slow, slow_foes, BUDGET_FOOT)
 	var slow_row: Dictionary = RoofPostScore.best(slow, slow_st)
 	var slow_walk: int = _budget_walk(slow, slow_st, slow_foes)
@@ -3309,7 +3309,7 @@ static func _check_budget_sealed(res: Dictionary) -> void:
 static func _check_budget_even(res: Dictionary, per_move: int) -> void:
 	var even_map: BattlefieldArea = _budget_map("open")
 	var even: MercenaryData = _post_shooter("Budget Even")
-	var even_foes: Array[MercenaryData] = [_climber("Even Foe")]
+	var even_foes: Array[Battler] = [_climber("Even Foe")]
 	var even_st: BattleState = _budget_state(even_map, even, even_foes, BUDGET_EVEN)
 	var even_row: Dictionary = RoofPostScore.best(even, even_st)
 	var even_walk: int = _budget_walk(even, even_st, even_foes)
@@ -3327,7 +3327,7 @@ static func _check_budget_even(res: Dictionary, per_move: int) -> void:
 
 #One Move Close order against the foe; the lines it printed.
 static func _move_close(unit: MercenaryData, foe: MercenaryData, st: BattleState) -> Array[String]:
-	var no_mercs: Array[MercenaryData] = []
+	var no_mercs: Array[Battler] = []
 	return MovementExecutor.execute_move(unit, "Move Close", foe, st, null, 0, -1, false, no_mercs)
 
 
@@ -3408,7 +3408,7 @@ static func _case_probe_state(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
 	var open_map: BattlefieldArea = _budget_map("open")
 	var walker: MercenaryData = _post_shooter("Probe Walker")
-	var foes: Array[MercenaryData] = [_climber("Probe Foe")]
+	var foes: Array[Battler] = [_climber("Probe Foe")]
 	var st: BattleState = _budget_state(open_map, walker, foes, BUDGET_START)
 	var first: int = _budget_walk(walker, st, foes)
 	TestFixtures.check(res, "roof_probe a walk probe leaves no goal, target or blocked mark behind",
@@ -3431,7 +3431,7 @@ static func _case_probe_state(res: Dictionary) -> void:
 	MovementExecutor.clear_caches()
 	var sealed_map: BattlefieldArea = _budget_map("sealed")
 	var stuck: MercenaryData = _post_shooter("Probe Stuck")
-	var sealed_foes: Array[MercenaryData] = [_climber("Sealed Foe")]
+	var sealed_foes: Array[Battler] = [_climber("Sealed Foe")]
 	var sealed_st: BattleState = _budget_state(sealed_map, stuck, sealed_foes, BUDGET_START)
 	_budget_walk(stuck, sealed_st, sealed_foes)
 	TestFixtures.check(res, "roof_probe a probe that finds no cell leaves the team counters clean",

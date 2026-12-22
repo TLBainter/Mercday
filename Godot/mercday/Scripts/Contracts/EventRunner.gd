@@ -44,8 +44,8 @@ static func outcome(event: EventData) -> Dictionary:
 
 
 #Fills out as an event skipped because no merc is alive, logs it and returns out.
-static func skip_no_team(out: Dictionary, run: ContractRun, event: EventData) -> Dictionary:
+static func skip_no_team(out: Dictionary, contract_run: ContractRun, event: EventData) -> Dictionary:
 	var no_team: Array[String] = ["no living mercs"]
 	out["notes"] = no_team
-	run.emit("EVENT SKIPPED: %s (no living mercs)" % event.event_name)
+	contract_run.emit("EVENT SKIPPED: %s (no living mercs)" % event.event_name)
 	return out

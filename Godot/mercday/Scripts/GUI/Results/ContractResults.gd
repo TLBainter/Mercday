@@ -69,7 +69,6 @@ func _ready() -> void:
 	var spaced: FontVariation = BOLD.duplicate() as FontVariation
 	spaced.spacing_glyph = TITLE_SPACING
 	title_label.add_theme_font_override("font", spaced)
-	title_label.text = ResultsTimeline.TITLE_TEXT
 	panel.draw.connect(_on_panel_draw)
 	note_layer.draw.connect(_on_notes_draw)
 	continue_button.pressed.connect(press_continue)
@@ -232,6 +231,7 @@ func _apply() -> void:
 	var t: float = _clock
 	var accent: Color = ResultsTimeline.accent_color(_result, t)
 	title_label.add_theme_color_override("font_color", accent)
+	title_label.text = ResultsTimeline.title_text(_result, t)
 	notes_box.apply_time(t)
 	for row: ResultRow in _rows:
 		row.apply_time(t)
@@ -365,6 +365,11 @@ func continue_style() -> Color:
 
 func continue_ready() -> bool:
 	return not continue_button.disabled
+
+
+#The ready state an event step waits on before it points at Continue.
+func event_ready() -> bool:
+	return continue_ready()
 
 
 func panel_size() -> Vector2:

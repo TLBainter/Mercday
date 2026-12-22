@@ -424,6 +424,11 @@ Merc	Lifepath	Perk	Undergrad Studies	This merc completed a course of study and k
 Merc	Lifepath	Drawback	Grief Stricken	This merc lost their closest companion on a contract and has not recovered.	stat:base_success_chance:-3	Common	TRUE			
 Merc	Lifepath	Drawback	Unrequited Heart	This merc gave their heart to someone who did not take it, and the ache stayed.	stat:base_success_chance:-2	Common	TRUE			
 NPC	Lifepath	Perk	Leadership	This leader rallies nearby allies who can see or hear them.	aura:emboldened:5:sight_or_hearing	Uncommon	FALSE			
+Monster	Creature	Perk	Monstrous - Blindsight	This creature senses others without sight out to 2 Paces per level, so darkness does not hide them.		Rare	FALSE			
+Monster	Creature	Perk	Elemental Strike	This creature's Crush, Tail Whip, Brute Force, Pulverize and Dive Bomb deal its Elemental type in place of Strike.		Rare	FALSE			
+Monster	Creature	Perk	Gaze	Those who face this creature and meet its gaze suffer a state.		Rare	FALSE			
+Monster	Creature	Perk	Death Burst	When this creature dies it bursts, dealing its Elemental type to everyone within 3 Paces.	on:self_death:always:burst	Rare	FALSE			
+Monster	Creature	Perk	Spore Burst	When this creature dies it bursts in a cloud of spores, dealing Toxic damage to everyone within 3 Paces.	on:self_death:always:burst:Toxic	Rare	FALSE			
 							FALSE			
 							FALSE			
 							FALSE			

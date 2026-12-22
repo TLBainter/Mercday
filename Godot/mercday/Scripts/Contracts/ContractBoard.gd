@@ -5,6 +5,10 @@ extends RefCounted
 #It never touches money; the travel debit and the reward credit belong to the caller.
 #Every number it posts with lives in ContractConfig, read through ContractLibrary.config() at each use.
 
+const SAVE_SKIP: Array[StringName] = []
+#Level centre of a direct post when the caller passes none: GenLevel.centre of an empty roster, the foot tier.
+const DEFAULT_LEVEL_CENTRE: float = 1.0
+
 var entries: Array[BoardEntry] = []
 var next_id: int = 1
 #Generated contracts waiting for roster room; the daily round fills it and provisions from it.
@@ -55,10 +59,11 @@ func _post_drawn(room: int, now: int, rows: Array[String]) -> Array[BoardEntry]:
 		if contract != null and not ContractGenerator.level_ok(contract, contract.contract_level):
 			gated = contract.contract_level
 			contract = null
-		if contract == null:
+		var posted: BoardEntry = post(contract, now) if contract != null else null
+		if posted == null:
 			rows.remove_at(pick)
 			continue
-		added.append(post(contract, now))
+		added.append(posted)
 		room -= 1
 	if room > 0 and gated > 0:
 		ContractGenerator.note_no_row(gated)
@@ -95,11 +100,11 @@ static func merc_min_for(contract: ContractData) -> int:
 	return maxi(low, mini(1 + contract.required_roles.size(), ContractDataValidator.MERC_CAP))
 
 
-#One posting; its expiry and distance are rolled once here.
-func post(contract: ContractData, now: int) -> BoardEntry:
+#One posting; its expiry and distance are rolled once here. level_centre picks the travel mode of the deadline.
+#Null when the resolved point has no route in any mode.
+func post(contract: ContractData, now: int, level_centre: float = DEFAULT_LEVEL_CENTRE) -> BoardEntry:
 	var item := BoardEntry.new()
 	item.id = next_id
-	next_id += 1
 	item.contract = contract
 	var cfg: ContractConfig = ContractLibrary.config()
 	item.posted_minute = now
@@ -113,8 +118,8 @@ func post(contract: ContractData, now: int) -> BoardEntry:
 		var side := RandomNumberGenerator.new()
 		side.seed = hash([now, item.id, hours])
 		var point: ResolvedLocation = LocationPoint.resolve(contract.location_a, side, "")
-		var home_px: Vector2 = LocationPoint.home().img_px
-		if point != null and str(RouteMeasure.measure(home_px, point.img_px, "caravan")["reason"]) != "no_network":
+		if point != null and str(RouteMeasure.measure(LocationPoint.trip_start(point.img_px, "caravan"), point.img_px,
+				"caravan")["reason"]) != "no_network":
 			item.resolved_location = point
 			item.distance_km = clampi(GenPosting.measured_km(point), cfg.board_distance_min_km, cfg.board_distance_max_km)
 			item.mode_minutes = GenPosting.mode_minutes_of(point)
@@ -122,13 +127,23 @@ func post(contract: ContractData, now: int) -> BoardEntry:
 	item.issuer_id = seat_for_row(contract, item.id)
 	item.issuer = issuer_text(contract, item.issuer_id)
 	item.issuer_type = issuer_word(contract, item.issuer_id)
-	item.deadline_minute = _direct_post_deadline(item)
 	item.merc_min = merc_min_for(contract)
 	item.image = ""
+	return post_entry(item, level_centre)
+
+
+#Puts a built direct post on the board as a Draft with the next id and its deadline. A non-local entry with no
+#offered mode is not posted: null, nothing appended, next_id kept.
+func post_entry(item: BoardEntry, level_centre: float) -> BoardEntry:
+	if not GenPosting.has_route(item):
+		return null
+	item.id = next_id
+	next_id += 1
+	item.deadline_minute = direct_post_deadline(item, level_centre)
 	item.status = BoardEntry.STATUS_DRAFT
 	item.closed_minute = -1
-	if contract != null:
-		contract.status = BoardEntry.STATUS_DRAFT
+	if item.contract != null:
+		item.contract.status = BoardEntry.STATUS_DRAFT
 	entries.append(item)
 	return item
 
@@ -235,16 +250,18 @@ func post_pooled(item: BoardEntry, now: int) -> BoardEntry:
 	return item
 
 
-#Sends a team: the run is built by ContractRun.make with the travel mode, the team's mishaps are rolled, then the
-#scheduler departs.
+#Sends a team: the run is built by ContractRun.make with the travel modes, the team's mishaps are rolled, then the
+#scheduler departs. back_minutes -1 makes the leg home as long as the leg out; return_mode "" returns by the mode out.
 func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int,
 		line_fn: Callable, leader_uid: int = -1, mode: String = "foot",
-		roles: Dictionary = {}, shown_odds: int = -1, odds_model: OddsModel = null) -> ContractScheduler:
+		roles: Dictionary = {}, shown_odds: int = -1, odds_model: OddsModel = null,
+		back_minutes: int = -1, return_mode: String = "") -> ContractScheduler:
 	var target: BoardEntry = entry(id)
 	if target == null or not target.is_open() or team.is_empty():
 		return null
 	var run := ContractRun.make(target.contract, team, line_fn, leader_uid)
 	run.travel_mode = mode if mode != "" else "foot"
+	run.return_mode = return_mode if return_mode != "" else run.travel_mode
 	run.roles = roles.duplicate()
 	run.deadline_minute = target.deadline_minute
 	run.completion_minutes = Reachability.completion_minutes(target)
@@ -256,7 +273,7 @@ func activate(id: int, team: Array[MercenaryData], travel_minutes: int, now: int
 	target.closed_minute = -1
 	if target.contract != null:
 		run.emit(MishapRoller.roll_for_team(target.contract, team))
-	target.scheduler = ContractScheduler.create(run, travel_minutes, now)
+	target.scheduler = ContractScheduler.create(run, travel_minutes, now, back_minutes)
 	return target.scheduler
 
 
@@ -284,10 +301,11 @@ func settle(entry_done: BoardEntry, now: int) -> String:
 	return entry_done.verdict
 
 
-#Deadline of a direct post: leave on foot by the expiry, then complete; GenPosting sets generated deadlines.
-func _direct_post_deadline(item: BoardEntry) -> int:
-	return Reachability.arrival_minute(item.expires_minute,
-		Reachability.entry_minutes(item, Reachability.FOOT)) + Reachability.completion_minutes(item)
+#Deadline of a direct post: leave in GenPosting.travel_mode by the expiry, then complete; a mode with no route adds
+#no travel. GenPosting sets generated deadlines.
+static func direct_post_deadline(item: BoardEntry, level_centre: float) -> int:
+	var travel: int = maxi(0, Reachability.entry_minutes(item, GenPosting.travel_mode(item, level_centre)))
+	return Reachability.arrival_minute(item.expires_minute, travel) + Reachability.completion_minutes(item)
 
 
 #Event hours (a check primary counts its Checks.tsv Time, an event style primary its row Time) plus the gaps;

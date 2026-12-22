@@ -178,7 +178,8 @@ static func _structures_layer(res: Dictionary, d: Dictionary) -> void:
 		for s: int in mesh.get_surface_count():
 			var c0: PackedByteArray = mesh.surface_get_arrays(s)[Mesh.ARRAY_CUSTOM0]
 			for v: int in c0.size() >> 2:
-				if c0[4 * v + 1] != 0 or c0[4 * v + 2] != 0 or not ns.has(int(c0[4 * v])):
+				var gate_leaf: bool = c0[4 * v + 1] == MapGroupState.Kind.GATE and c0[4 * v + 2] > 0
+				if not gate_leaf and (c0[4 * v + 1] != 0 or c0[4 * v + 2] != 0) or not ns.has(int(c0[4 * v])):
 					bad.append("chunk %s vertex %d tag %d,%d,%d" % [key, v, c0[4 * v], c0[4 * v + 1], c0[4 * v + 2]])
 					break
 	TestFixtures.check(res, "structures layer: surfaces and draws within caps, sums match, tags clean, mesh rows add up",
@@ -192,7 +193,7 @@ static func _poi_owners(res: Dictionary, d: Dictionary) -> void:
 	for e: Dictionary in _pois(d):
 		by[String(e["id"])] = e
 	var bad: Array[String] = []
-	for owner: int in range(109, 123):
+	for owner: int in range(109, 124):
 		var r: Dictionary = ms.record(MapSettlements.index_from_pick(owner))
 		var rc: Array = r.get("rect", [0, 0, -1, -1])
 		var painted: bool = false
@@ -205,8 +206,8 @@ static func _poi_owners(res: Dictionary, d: Dictionary) -> void:
 		elif not painted or e.is_empty() or int(e["x"]) != int(r["x"]) or int(e["z"]) != int(r["z"]):
 			bad.append("owner %d %s unpainted or moved" % [owner, r["id"]])
 	TestFixtures.check(res,
-		"owners 109..122 are temple or landmark rows, painted in settle_hit, at their fort_layout position",
-		bad.is_empty() and ms.count() >= 122, "rows %d; %s" % [ms.count(), TestFixtures.detail(bad, 14, "owners")])
+		"owners 109..123 are temple or landmark rows, painted in settle_hit, at their fort_layout position",
+		bad.is_empty() and ms.count() >= 123, "rows %d; %s" % [ms.count(), TestFixtures.detail(bad, 15, "owners")])
 static func _poi_placements(res: Dictionary, d: Dictionary) -> void:
 	var ps: MapPlacementSet = (d["ctx"] as MapBakeContext).get_value("place_fort") as MapPlacementSet
 	var ms: MapSettlements = MapSettlements.load_default()
@@ -227,8 +228,8 @@ static func _poi_placements(res: Dictionary, d: Dictionary) -> void:
 				bad.append("%s outside its rect or wet" % e["id"])
 		if not found:
 			bad.append("%s has no fort placement" % e["id"])
-	TestFixtures.check(res, "each of 14 POI kit placements lies in its rect on dry ground",
-		pois.size() == 14 and bad.is_empty(),
+	TestFixtures.check(res, "each of 15 POI kit placements lies in its rect on dry ground",
+		pois.size() == 15 and bad.is_empty(),
 		"%d POIs; %s" % [pois.size(), TestFixtures.detail(bad, pois.size(), "POIs")])
 static func _source_hygiene(res: Dictionary) -> void:
 	var bad: Array[String] = []

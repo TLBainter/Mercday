@@ -2,10 +2,16 @@ class_name FleeSettlement
 
 
 #Party mercs that fled: returners are marked, abandoners take Coward's Way Out and leave for the MercPool.
-static func settle(run: ContractRun, state: BattleState, roster: Array[MercenaryData]) -> Array[String]:
+#got_away names the kill targets that escaped, each reported as a failed kill.
+static func settle(run: ContractRun, state: BattleState, roster: Array[MercenaryData],
+		got_away: Array[String] = []) -> Array[String]:
 	var out: Array[String] = []
+	for target: String in got_away:
+		out.append("KILL FAILED: %s fled the field alive" % target)
 	var fled: Array[MercenaryData] = []
-	fled.assign(state.escaped)
+	for b: Battler in state.escaped:
+		if b is MercenaryData:
+			fled.append(b)
 	for merc: MercenaryData in fled:
 		if merc == null or not roster.has(merc):
 			continue

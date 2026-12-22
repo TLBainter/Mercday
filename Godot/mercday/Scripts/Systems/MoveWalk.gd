@@ -8,7 +8,7 @@ const _SCAN_ALLY := 2
 
 
 #AP the shut doors within `paces` of path[idx] and before the goal need for their Interact.
-static func _door_reserve_ahead(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
+static func _door_reserve_ahead(merc: Battler, state: BattleState, field: BattlefieldArea,
 		path: Array[Vector3i], idx: int, goal: Vector3i, paces: int) -> int:
 	if field == null:
 		return 0
@@ -52,15 +52,15 @@ static func can_end_on(cell: Vector3i, field: BattlefieldArea, merc_size: int, f
 	return flying and PathCost.is_flyover_cell(cell, field)
 
 
-#First merc on pos in the scanned pool: a dead body or a live Deposed merc among all placed mercs
+#First merc on pos other than merc in the scanned pool: a dead body or a live Deposed merc among all placed mercs
 #(_SCAN_DEAD, _SCAN_DEPOSED), or a live standing ally of merc (_SCAN_ALLY).
-static func _occupant_at(pos: Vector3i, state: BattleState, mode: int, merc: MercenaryData = null) -> MercenaryData:
+static func _occupant_at(pos: Vector3i, state: BattleState, mode: int, merc: Battler = null) -> Battler:
 	var pool: Array
 	if mode == _SCAN_ALLY:
 		pool = state.get_allies(merc)
 	else:
 		pool = state.positions.keys()
-	for m: MercenaryData in pool:
+	for m: Battler in pool:
 		var hit: bool
 		if mode == _SCAN_DEAD:
 			hit = m.is_dead
@@ -68,17 +68,17 @@ static func _occupant_at(pos: Vector3i, state: BattleState, mode: int, merc: Mer
 			hit = BattleState._is_alive(m) and ConstStates.has_state(m, ConstStates.DEPOSED)
 		else:
 			hit = BattleState._is_alive(m) and not ConstStates.has_state(m, ConstStates.DEPOSED)
-		if hit and state.pos3(m) == pos:
+		if hit and m != merc and state.pos3(m) == pos:
 			return m
 	return null
 
 
-static func _get_standing_ally_at(pos: Vector3i, merc: MercenaryData, state: BattleState) -> MercenaryData:
+static func _get_standing_ally_at(pos: Vector3i, merc: Battler, state: BattleState) -> Battler:
 	return _occupant_at(pos, state, _SCAN_ALLY, merc)
 
 
 #Extra pace for passing over a body or a prone merc at least the mover's size.
-static func _surcharge(dead_body: MercenaryData, deposed_merc: MercenaryData, merc_size: int) -> int:
+static func _surcharge(dead_body: Battler, deposed_merc: Battler, merc_size: int) -> int:
 	var extra := 0
 	if dead_body != null and int(dead_body.stats.get("size", 1)) >= merc_size:
 		extra += 1
@@ -87,7 +87,7 @@ static func _surcharge(dead_body: MercenaryData, deposed_merc: MercenaryData, me
 	return extra
 
 
-static func _log_ledge_drop(merc: MercenaryData, drop_taken: Dictionary, old_z: int, new_pos: Vector3i) -> void:
+static func _log_ledge_drop(merc: Battler, drop_taken: Dictionary, old_z: int, new_pos: Vector3i) -> void:
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("LEDGE DROP: %s %s F%d->F%d (%d,%d) paces=%d" % [
 			merc.merc_name, str(drop_taken["kind"]), old_z, new_pos.z, new_pos.x, new_pos.y,
@@ -97,7 +97,7 @@ static func _log_ledge_drop(merc: MercenaryData, drop_taken: Dictionary, old_z: 
 #Opens a shut door standing on the path so the walk can carry on through it. The Interact
 #costs its own AP and its narration rides with the cell the mover opened it from.
 static func _open_door_in_stride(
-		merc: MercenaryData,
+		merc: Battler,
 		state: BattleState,
 		field: BattlefieldArea,
 		cell: Vector3i,
@@ -149,7 +149,7 @@ static func _replan_move(ctx: MovementExecutor.WalkContext, reason: String, from
 	var rp_alt := start_alt
 	for rk: int in range(1, rp_path.size()):
 		var c := int(_step_price(ctx.state, ctx.field, rp_path, rk, rp_alt, ctx.ally_passable, ctx.fall_tolerance,
-			ctx.flying, ctx.can_climb, ctx.merc_size)["cost"])
+			ctx.flying, ctx.can_climb, ctx.merc_size, ctx.merc)["cost"])
 		if c < 0:
 			break
 		rp_need += c
@@ -187,6 +187,7 @@ static func _replan_move(ctx: MovementExecutor.WalkContext, reason: String, from
 	var pushed := _trim_to(end_idx, ctx.traversed, ctx.cost_at, ctx.harm_at, ctx.body_at, ctx.path_harms,
 		ctx.body_traverse_lines, rejected)
 	rp_budget += pushed
+	_keep_spot_lines(ctx, rp_walk)
 	if not rp_drop.is_empty() and rp_end != rp_drop_cell:
 		rp_drop = {}
 	res["ran"] = true
@@ -203,17 +204,17 @@ static func _replan_move(ctx: MovementExecutor.WalkContext, reason: String, from
 
 
 #Price of the step onto path[i] plus what it passes over: {"cost", "door", "body", "deposed"}.
-#The planner's door surcharge stands in for the Interact the walk pays in AP once funded.
+#The planner's door surcharge stands in for the Interact the walk pays in AP once funded; mover is never its own body.
 static func _step_price(state: BattleState, field: BattlefieldArea, path: Array[Vector3i], i: int,
 		alt: int, ally_passable: Dictionary, fall_tolerance: float, flying: bool, can_climb: bool,
-		merc_size: int) -> Dictionary:
+		merc_size: int, mover: Battler = null) -> Dictionary:
 	var from_cell: Vector3i = path[i - 1]
 	var cell: Vector3i = path[i]
 	var door := PathCost.is_shut_door(field, cell)
 	var cost := PathCost.cell_pace_cost(from_cell, cell, field, ally_passable, fall_tolerance,
 		flying, can_climb, merc_size, alt)
-	var dead_body := _occupant_at(from_cell, state, _SCAN_DEAD)
-	var deposed_merc := _occupant_at(from_cell, state, _SCAN_DEPOSED)
+	var dead_body := _occupant_at(from_cell, state, _SCAN_DEAD, mover)
+	var deposed_merc := _occupant_at(from_cell, state, _SCAN_DEPOSED, mover)
 	if cost >= 0:
 		if door:
 			cost -= MoverRouting.door_pace_penalty
@@ -240,7 +241,7 @@ static func _dry_walk_end(ctx: MovementExecutor.WalkContext, path: Array[Vector3
 		if not PathJump.roof_jump_step(from_cell, cell, ctx.field, ctx.flying, ctx.merc_size).is_empty():
 			break
 		var price := _step_price(ctx.state, ctx.field, path, i, alt, ctx.ally_passable, ctx.fall_tolerance,
-			ctx.flying, ctx.can_climb, ctx.merc_size)
+			ctx.flying, ctx.can_climb, ctx.merc_size, ctx.merc)
 		var cost := int(price["cost"])
 		var door: bool = price["door"]
 		if cost < 0:
@@ -305,6 +306,9 @@ static func _walk(ctx: MovementExecutor.WalkContext, path: Array[Vector3i], path
 	var _climb_route: Dictionary = {}
 	#Roof leap the walk halted at the take-off of, with that cell; the Jump action takes it.
 	var _jump_route: Dictionary = {}
+	#Narration of the hunted monster spotting the mover; the walk ends on that cell.
+	var _spot_lines: Array[String] = []
+	var _spotted := false
 	var _is_free := func(c: Vector3i) -> bool:
 		return not ctx.state.is_position_occupied(Vector2i(c.x, c.y), ctx.merc, c.z)
 	for i: int in range(path_start_idx + 1, path.size()):
@@ -322,11 +326,11 @@ static func _walk(ctx: MovementExecutor.WalkContext, path: Array[Vector3i], path
 			_jump_route = jump_here
 			break
 		var price := _step_price(ctx.state, ctx.field, path, i, cur_alt, ctx.ally_passable, ctx.fall_tolerance,
-			ctx.flying, ctx.can_climb, ctx.merc_size)
+			ctx.flying, ctx.can_climb, ctx.merc_size, ctx.merc)
 		var cost := int(price["cost"])
 		var door: bool = price["door"]
-		var dead_body: MercenaryData = price["body"]
-		var deposed_merc: MercenaryData = price["deposed"]
+		var dead_body: Battler = price["body"]
+		var deposed_merc: Battler = price["deposed"]
 		if cost < 0:
 			break
 		if cell != ctx.goal and not start_flanked and PathTargeter.is_flanked_by_known(cell, ctx.known_enemies):
@@ -390,12 +394,23 @@ static func _walk(ctx: MovementExecutor.WalkContext, path: Array[Vector3i], path
 			if sank:
 				_sank = true
 				break
+		if MonsterHunt.is_unspotted(ctx.state):
+			var hunt_lines: Array[String] = []
+			var spotted: bool = HuntNotice.check_cell(ctx.merc, cell, cur_alt, ctx.state, hunt_lines,
+				ctx.get_instance_id())
+			for hl: String in hunt_lines:
+				ctx.body_traverse_lines.append(hl)
+				ctx.body_at.append(ctx.traversed.size() - 1)
+			if spotted:
+				_spot_lines = hunt_lines
+				_spotted = true
+				break
 		if from_cell.z != cell.z and floor_change_cell == PathTargeter.NO_CELL:
 			floor_change_cell = cell
 		var path_obs: Dictionary = ctx.field.get_obs(Vector2i(cell.x, cell.y), cell.z)
 		if not path_obs.is_empty():
 			var d: ObstacleData = path_obs.get("data") as ObstacleData
-			if d != null and d.passthrough and d.pt_enter_harm > 0:
+			if d != null and d.passthrough and d.pt_enter_harm > 0 and not MoverRouting.passes_through(ctx.merc):
 				ctx.path_harms.append({"damage": d.pt_enter_harm, "type": d.pt_harm_type, "name": d.obstacle_name})
 				ctx.harm_at.append(ctx.traversed.size() - 1)
 		if from_cell.z != cell.z:
@@ -421,7 +436,17 @@ static func _walk(ctx: MovementExecutor.WalkContext, path: Array[Vector3i], path
 		"sank": _sank,
 		"climb_route": _climb_route,
 		"jump_route": _jump_route,
+		"spotted": _spotted,
+		"spot_lines": _spot_lines,
 	}
+
+
+#Puts back the spotting narration a push-back trim dropped; the spot already changed the battle.
+static func _keep_spot_lines(ctx: MovementExecutor.WalkContext, walk: Dictionary) -> void:
+	for sl: String in walk.get("spot_lines", [] as Array[String]) as Array[String]:
+		if not ctx.body_traverse_lines.has(sl):
+			ctx.body_traverse_lines.append(sl)
+			ctx.body_at.append(ctx.traversed.size() - 1)
 
 
 #Push-back trim, the one re-plan and the pool bookkeeping that close a walk.
@@ -487,6 +512,7 @@ static func _finish_walk(ctx: MovementExecutor.WalkContext, walk: Dictionary) ->
 	var _pushed := _trim_to(_kept, ctx.traversed, ctx.cost_at, ctx.harm_at, ctx.body_at, ctx.path_harms,
 		ctx.body_traverse_lines, _rejected)
 	budget += _pushed
+	_keep_spot_lines(ctx, walk)
 	if not ctx.drop_taken.is_empty() and ctx.new_pos != drop_cell:
 		ctx.drop_taken = {}
 	#Altitude the mover holds on the cell the walk left it on.
@@ -523,6 +549,9 @@ static func _finish_walk(ctx: MovementExecutor.WalkContext, walk: Dictionary) ->
 		_rp_reason = ""
 	#A walk halted on a roof leap take-off cell ends here; the Jump action takes the leap next.
 	if not (walk.get("jump_route", {}) as Dictionary).is_empty():
+		_rp_reason = ""
+	#A mover the hunted monster spotted stops and re-decides with the pace left.
+	if walk.get("spotted", false):
 		_rp_reason = ""
 	if _rp_reason != "" and (budget <= 0 or ctx.new_pos == ctx.goal):
 		_rp_reason = ""
@@ -624,6 +653,13 @@ static func _move_walk(ctx: MovementExecutor.WalkContext) -> bool:
 	var mplan: Dictionary = ctx.state.move_plan.get(ctx.merc, {}) as Dictionary
 	var pool_start := ctx.state.get_pace_pool(ctx.merc)
 	ctx.pool_start = pool_start
+	#A mover whose paces are capped at 0 never leaves its cell by its own Move and buys no Move.
+	if PaceBudget.pace_per_move(ctx.merc) <= 0:
+		MovePathSelect._turn_path_cache.erase(ctx.merc)
+		if EncounterLogger.is_active():
+			EncounterLogger.log_verbose("MOVE REFUSED: %s goal=(%d,%d) reason=no_pace pool=%d" % [
+				ctx.merc.merc_name, ctx.goal.x, ctx.goal.y, pool_start])
+		return false
 	#Move purchases this walk may still make, and the AP it holds back for them.
 	var buy: Dictionary = {
 		"action_name": ctx.action_name,

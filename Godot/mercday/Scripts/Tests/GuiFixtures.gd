@@ -140,7 +140,7 @@ static func same_set(left: Array[int], right: Array[int]) -> bool:
 #Opens the scene on a fresh game, then checks each tab key leaves the window report clean in the band.
 #A valid prepare runs on the fresh game before the scene opens.
 static func check_tabs_fit(res: Dictionary, host: Node, scene: PackedScene, label_fmt: String,
-		keys_of: Callable, open_tab: Callable, prepare: Callable = Callable()) -> void:
+		key_reader: Callable, open_tab: Callable, prepare: Callable = Callable()) -> void:
 	fresh_game()
 	if prepare.is_valid():
 		prepare.call()
@@ -149,7 +149,7 @@ static func check_tabs_fit(res: Dictionary, host: Node, scene: PackedScene, labe
 	await host.get_tree().process_frame
 	screen.position = Vector2.ZERO
 	screen.size = GuiAcceptTests.BAND_SIZE
-	for key: Variant in keys_of.call(screen):
+	for key: Variant in key_reader.call(screen):
 		open_tab.call(screen, key)
 		await TestFixtures.frames(host, 2)
 		var bad: PackedStringArray = GuiAcceptTests.window_report(screen)
@@ -197,7 +197,7 @@ static func fresh_promo(ent: Dictionary = {}) -> void:
 	if not ent.is_empty():
 		SubscriptionManager.set_entitlements(ent)
 	LegalManager.reset()
-	#The start permit sits at Kahfald (11), outside the nine campaign places; picks still use location 0
+	#The start permit sits at Kathaya (4), outside the nine campaign places; picks still use location 0
 	LegalManager.permits[0] = {"ops": true, "tele": false}
 	LegalManager.permits[GuiPromoTests.SECOND_PERMIT] = {"ops": true, "tele": true}
 	LegalManager.permits_changed.emit()
@@ -384,3 +384,26 @@ static func fled_settle(party: Array[MercenaryData], foe: MercenaryData, runner:
 	var roster: Array[MercenaryData] = []
 	roster.assign(party)
 	return {"run": cr, "out": FleeSettlement.settle(cr, st, roster)}
+
+
+#Every contract row a launched game draws: the full row library without the harness stock rows.
+static func shipped_rows() -> Array[String]:
+	var held: Array[String] = ContractLibrary.pinned_names.duplicate()
+	ContractLibrary.pinned_names.clear()
+	var out: Array[String] = []
+	for name: String in ContractLibrary.row_names():
+		if not HarnessEntry.STOCK_CONTRACTS.has(name):
+			out.append(name)
+	ContractLibrary.pinned_names.assign(held)
+	return out
+
+
+#The row names of the shipped contract sheet, read from the loaded rows outside the harness-only sheet, sorted.
+static func sheet_rows() -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in DataManager.contract_rows:
+		var name: String = ContractResourceBuilder.row_name(row)
+		if not row.has("_old") and name != "" and not out.has(name):
+			out.append(name)
+	out.sort()
+	return out

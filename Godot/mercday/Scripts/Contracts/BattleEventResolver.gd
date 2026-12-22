@@ -4,7 +4,7 @@ class_name BattleEventResolver
 
 #The batch harness reads the last encounter; nothing in the game loop touches these.
 static var last_state: BattleState = null
-static var last_enemies: Array[MercenaryData] = []
+static var last_enemies: Array[Battler] = []
 
 
 static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -> Dictionary:
@@ -17,8 +17,9 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 	var roster: Array[MercenaryData] = []
 	roster.assign(team_a)
 	var built: Dictionary = _build_enemies(event, run, team_a, opts, out)
+	await FrameSlicer.checkpoint()
 	var rescue: Dictionary = built["rescue"]
-	var enemies: Array[MercenaryData] = []
+	var enemies: Array[Battler] = []
 	enemies.assign(built["enemies"])
 	if enemies.is_empty():
 		var no_enemy: Array[String] = ["no enemies"]
@@ -30,14 +31,19 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 			or (run.contract.style == "timeline" and event.event_type == "Primary")):
 		run.target_record = _target_record(event, enemies)
 	run.emit("ENEMY TEAM: %d x %s" % [enemies.size(), event.enemy])
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		run.emit("ENEMY: %s" % ContractLog.merc_line(enemy))
+		var note: String = ContractLog.monster_note(enemy)
+		if note != "":
+			run.emit("ENEMY NOTE: %s" % note)
 	var size_a: int = team_a.size() + (1 if not rescue.is_empty() else 0)
-	var field: BattlefieldArea = ContractTerrain.field_for(event, run.location, size_a,
-		enemies.size(), run.contract, 1 if not rescue.is_empty() else 0)
+	var field: BattlefieldArea = ContractTerrain.field_for(event, run.here(), size_a,
+		enemies.size(), run.contract, 1 if not rescue.is_empty() else 0, GenerationContext.footprint_of(enemies),
+		GenerationContext.monster_size_of(enemies))
 	run.emit("TERRAIN: %s" % ContractTerrain.last_draw)
 	run.emit("MAP: %s %dx%d %s" % [field.area_name, field.width, field.length,
 		"interior" if field.is_interior_map else "exterior"])
+	await FrameSlicer.checkpoint()
 	var leader: MercenaryData = run.leader()
 	for merc: MercenaryData in team_a:
 		run.emit(OverallSuccess.describe(merc, OverallSuccess.for_merc(run.contract, team_a, merc, event, leader)))
@@ -46,10 +52,12 @@ static func resolve(event: EventData, run: ContractRun, opts: Dictionary = {}) -
 	side_a.assign(team_a)
 	if not rescue.is_empty():
 		side_a.append(rescue["captive"])
-	var side_b: Array[MercenaryData] = []
+	var side_b: Array[Battler] = []
 	side_b.assign(enemies)
 	var state: BattleState = BattleState.create(side_a, side_b, field)
 	last_state = state
+	await FrameSlicer.checkpoint()
+	state.hour = int((CampaignClock.now() % CampaignClock.MINUTES_PER_DAY) / float(CampaignClock.MINUTES_PER_HOUR))
 	state.flee_enabled = bool(opts.get("flee", true))
 	if not rescue.is_empty():
 		state.flee_enabled = false
@@ -76,7 +84,7 @@ static func _build_enemies(event: EventData, run: ContractRun, team_a: Array[Mer
 		rescue = RescueContractBuilder.prison_setup(run, run.contract, event)
 		if rescue.is_empty():
 			run.emit("PRISON BREAK: no prisoner built; plain battle")
-	var enemies: Array[MercenaryData] = []
+	var enemies: Array[Battler] = []
 	if opts.has("enemies"):
 		enemies.assign(opts["enemies"])
 	elif not rescue.is_empty():
@@ -88,7 +96,7 @@ static func _build_enemies(event: EventData, run: ContractRun, team_a: Array[Mer
 			run.emit(String(r["line"]))
 			extra = int(r["extra"])
 		out["bad_luck_extra"] = extra
-		enemies = EnemyTeamBuilder.build(event, run, extra)
+		enemies.assign(EnemyTeamBuilder.build(event, run, extra))
 	return {"rescue": rescue, "enemies": enemies}
 
 
@@ -109,7 +117,7 @@ static func _apply_opts(state: BattleState, opts: Dictionary) -> void:
 
 #What the finished battle leaves behind: the log path, the tallies and every post battle system in turn.
 static func _settle(run: ContractRun, state: BattleState, roster: Array[MercenaryData],
-		event: EventData, enemies: Array[MercenaryData], rescue: Dictionary, result: Dictionary, half_xp: bool,
+		event: EventData, enemies: Array[Battler], rescue: Dictionary, result: Dictionary, half_xp: bool,
 		out: Dictionary) -> void:
 	var log_file: String = EncounterLogger.current_log_path()
 	if log_file != "":
@@ -121,10 +129,17 @@ static func _settle(run: ContractRun, state: BattleState, roster: Array[Mercenar
 	var loyal_list := BetrayalSystem.loyal(roster, state)
 	out["enemies"] = run.merc_names(foe_list)
 	out["enemy_count"] = foe_list.size()
-	var defeated: int = defeated_foes(foe_list, state, run)
+	var kill_goal: bool = is_kill_goal(event)
+	var defeated: int = defeated_foes(foe_list, state, run, kill_goal)
 	out["enemies_defeated"] = defeated
-	var abandoned: Array[MercenaryData] = []
-	for foe: MercenaryData in foe_list:
+	var got_away: Array[String] = []
+	if kill_goal:
+		for foe: Battler in foe_list:
+			if state.escaped.has(foe):
+				got_away.append(foe.merc_name)
+	out["kill_escaped"] = got_away
+	var abandoned: Array[Battler] = []
+	for foe: Battler in foe_list:
 		if state.escaped.has(foe) and foe.flee_abandons:
 			abandoned.append(foe)
 	out["foes_abandoned"] = abandoned
@@ -143,7 +158,7 @@ static func _settle(run: ContractRun, state: BattleState, roster: Array[Mercenar
 		run.emit("CASUALTY: %s" % merc.merc_name)
 	out["casualties"] = run.merc_names(moved)
 	run.emit_all(BetrayalSystem.settle(run, state))
-	run.emit_all(FleeSettlement.settle(run, state, loyal_list))
+	run.emit_all(FleeSettlement.settle(run, state, loyal_list, got_away))
 	run.emit_all(CaveInSystem.settle(run, state, roster))
 	run.emit_all(KidnapSystem.settle(run, state, roster, event.enemy))
 	for name: String in stabilize(run):
@@ -154,23 +169,31 @@ static func _settle(run: ContractRun, state: BattleState, roster: Array[Mercenar
 		int(out["winner"]), int(out["rounds"]), defeated, foe_list.size()])
 
 
-#Foes dead, down or off the field; an escaped foe counts and is named in the log.
-static func defeated_foes(foe_list: Array[MercenaryData], state: BattleState, run: ContractRun) -> int:
+#True when the event is won only by killing its foes: Slay the Monster, the hunt's target battle.
+static func is_kill_goal(event: EventData) -> bool:
+	return event != null and event.event_name == EnemyTeamBuilder.MONSTER_EVENT
+
+
+#Foes dead, down or off the field. An escaped foe counts unless the event is a kill goal; either way it is logged.
+static func defeated_foes(foe_list: Array, state: BattleState, run: ContractRun, kill_goal: bool = false) -> int:
 	var defeated: int = 0
-	for enemy: MercenaryData in foe_list:
+	for enemy: Battler in foe_list:
+		if state.escaped.has(enemy):
+			if kill_goal:
+				run.emit("ESCAPED: %s got away, the kill failed" % enemy.merc_name)
+				continue
+			run.emit("ESCAPED: %s counts as defeated" % enemy.merc_name)
 		if enemy.is_dead or enemy.current_hp <= 0 or enemy.off_field:
 			defeated += 1
-		if state.escaped.has(enemy):
-			run.emit("ESCAPED: %s counts as defeated" % enemy.merc_name)
 	return defeated
 
 
 #What the lifepath Target Creature subjects read: every tag the assigned event's enemies carry.
-static func _target_record(event: EventData, enemies: Array[MercenaryData]) -> Dictionary:
+static func _target_record(event: EventData, enemies: Array[Battler]) -> Dictionary:
 	var tags: Array[String] = []
 	var speed: int = 0
 	var max_hp: int = 0
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if enemy == null:
 			continue
 		for raw: String in enemy.creature_types:

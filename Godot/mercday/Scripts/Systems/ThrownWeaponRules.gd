@@ -4,19 +4,19 @@ extends RefCounted
 #Thrown weapon ranges, accuracy, landing prediction and the rules that allow or refuse a throw.
 
 
-static func _pace_per_move(merc: MercenaryData) -> int:
+static func _pace_per_move(merc: Battler) -> int:
 	var pace := maxi(1, int(merc.stats.get("pace", 1)))
 	if ConstStates.has_state(merc, ConstStates.DEPOSED):
 		pace = mini(pace, 1)
 	return pace
 
 
-static func compute_thrown_accuracy(merc: MercenaryData) -> float:
+static func compute_thrown_accuracy(merc: Battler) -> float:
 	#thrown_accuracy stat = max(melee_acc, ranged_acc) + merc_size*10 + any stat bonus
 	return float(merc.stats.get("thrown_accuracy", 0.0))
 
 
-static func compute_thrown_range(merc: MercenaryData, weapon: WeaponData) -> int:
+static func compute_thrown_range(merc: Battler, weapon: WeaponData) -> int:
 	#thrown_range stat is baseline with object_weight=0: vigor*20 + any stat bonus
 	#for weighted objects, adjust from that baseline back to (vigor-weight)*10 + bonus
 	var vigor: int = int(merc.stats.get("vigor", 0))
@@ -31,7 +31,7 @@ static func compute_thrown_range(merc: MercenaryData, weapon: WeaponData) -> int
 
 
 #A weapon with the Thrown property throws on its own Intended/Extended; anything else is an object.
-static func thrown_ranges(merc: MercenaryData, weapon: WeaponData) -> Dictionary:
+static func thrown_ranges(merc: Battler, weapon: WeaponData) -> Dictionary:
 	if weapon == null:
 		return {"intended": 0, "extended": 0, "mode": "object", "bonus": 0}
 	var bonus: int = int(merc.active_states.get("thrown_extended_range_bonus", 0))
@@ -45,14 +45,14 @@ static func thrown_ranges(merc: MercenaryData, weapon: WeaponData) -> Dictionary
 			"mode": "object", "bonus": 0}
 
 
-static func thrown_extended_bonus_damage(merc: MercenaryData) -> int:
+static func thrown_extended_bonus_damage(merc: Battler) -> int:
 	for perk: TraitData in WeaponArmorPerkLibrary.get_weapon_passive_perks(merc):
 		if perk.effect_dsl.begins_with("weapon_passive:thrown_extended_bonus_damage:"):
 			return int(perk.effect_dsl.get_slice(":", 2).lstrip("+"))
 	return 0
 
 
-static func _throw_kill(merc: MercenaryData, weapon: WeaponData, target: MercenaryData,
+static func _throw_kill(merc: Battler, weapon: WeaponData, target: Battler,
 		state: BattleState) -> Dictionary:
 	var avg := WeaponEvaluator.parse_formula_for_avg(weapon.damage_formula_1)
 	var ranges := thrown_ranges(merc, weapon)
@@ -79,7 +79,7 @@ static func _throw_blocks(obs: Dictionary) -> bool:
 
 
 #A miss carries the weapon past the target along the throw line until a cell blocks entry.
-static func predict_landing(merc: MercenaryData, weapon: WeaponData, target: MercenaryData,
+static func predict_landing(merc: Battler, weapon: WeaponData, target: Battler,
 		hit: bool, state: BattleState) -> Dictionary:
 	var t2 := state.get_position(target)
 	var floor_num := state.get_floor(target)
@@ -127,7 +127,7 @@ static func predict_landing(merc: MercenaryData, weapon: WeaponData, target: Mer
 
 
 #The thrown weapon becomes a ground pickup and may damage whatever stopped it.
-static func land_thrown_weapon(merc: MercenaryData, weapon: WeaponData, target: MercenaryData,
+static func land_thrown_weapon(merc: Battler, weapon: WeaponData, target: Battler,
 		hit: bool, damage: int, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if weapon == null or target == null or state == null:
@@ -164,7 +164,7 @@ static func land_thrown_weapon(merc: MercenaryData, weapon: WeaponData, target: 
 
 
 #An object throw is a last resort: nothing else can attack this turn and the weapon has no Thrown range.
-static func object_throw_allowed(merc: MercenaryData, weapon: WeaponData, target: MercenaryData,
+static func object_throw_allowed(merc: Battler, weapon: WeaponData, target: Battler,
 		state: BattleState) -> bool:
 	if weapon == null or target == null or state == null or state.battlefield == null:
 		return false
@@ -186,7 +186,7 @@ static func object_throw_allowed(merc: MercenaryData, weapon: WeaponData, target
 
 
 #Throwing gives the weapon away: it needs a backup, a likely kill or a safe recovery.
-static func should_throw(merc: MercenaryData, weapon: WeaponData, target: MercenaryData,
+static func should_throw(merc: Battler, weapon: WeaponData, target: Battler,
 		enemies: Array, state: BattleState, do_log: bool = false) -> Dictionary:
 	var mode := "object" if weapon == null or weapon.range_thrown == "" else "property"
 	var result := {"throw": false, "reason": "out_of_range", "mode": mode}
@@ -215,7 +215,7 @@ static func should_throw(merc: MercenaryData, weapon: WeaponData, target: Mercen
 	var recoverable: bool = recover_paces <= paces_per_turn * 2 \
 			and int(land["floor"]) == state.get_floor(merc)
 	var threat := false
-	for e: MercenaryData in enemies:
+	for e: Battler in enemies:
 		if e == target or not BattleState._is_alive(e):
 			continue
 		var ep := state.get_position(e)
@@ -243,7 +243,7 @@ static func should_throw(merc: MercenaryData, weapon: WeaponData, target: Mercen
 	return result
 
 
-static func _log_throw_refusal(merc: MercenaryData, weapon: WeaponData, result: Dictionary,
+static func _log_throw_refusal(merc: Battler, weapon: WeaponData, result: Dictionary,
 		do_log: bool) -> void:
 	if not do_log or not EncounterLogger.is_active():
 		return
@@ -253,7 +253,7 @@ static func _log_throw_refusal(merc: MercenaryData, weapon: WeaponData, result: 
 
 
 #How much a thrown weapon is worth giving up: a spare, a nearby drop or a breakable source keeps the score up.
-static func _throw_replacement_factor(merc: MercenaryData, weapon: WeaponData, state: BattleState) -> float:
+static func _throw_replacement_factor(merc: Battler, weapon: WeaponData, state: BattleState) -> float:
 	var fight := DataManager.fight_weapon
 	for w: WeaponData in merc.inventory_weapons():
 		if w != weapon and w != fight:

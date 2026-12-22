@@ -9,7 +9,7 @@ const HIDE_SCAN := 80
 
 
 static func cell_free(field: BattlefieldArea, state: BattleState, cell: Vector3i,
-		exclude: MercenaryData) -> bool:
+		exclude: Battler) -> bool:
 	if field == null:
 		return false
 	var flat := Vector2i(cell.x, cell.y)
@@ -23,7 +23,7 @@ static func cell_free(field: BattlefieldArea, state: BattleState, cell: Vector3i
 
 
 static func free_cells(field: BattlefieldArea, state: BattleState, rect: Rect2i, f: int,
-		exclude: MercenaryData) -> Array[Vector3i]:
+		exclude: Battler) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	for x: int in range(rect.position.x, rect.position.x + rect.size.x):
 		for y: int in range(rect.position.y, rect.position.y + rect.size.y):
@@ -34,7 +34,7 @@ static func free_cells(field: BattlefieldArea, state: BattleState, rect: Rect2i,
 
 
 #Free cell beside the gate, outside the cell itself, nearest the merc.
-static func approach_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func approach_cell(merc: Battler, state: BattleState) -> Vector3i:
 	var target: Vector3i = RescueSystem.free_target_cell(state)
 	if target == PathTargeter.NO_CELL:
 		return PathTargeter.NO_CELL
@@ -55,10 +55,10 @@ static func spread(a: Vector3i, b: Vector3i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y)) + absi(a.z - b.z) * FLOOR_PENALTY
 
 
-static func cell_seers(state: BattleState, cell: Vector3i, merc: MercenaryData) -> Dictionary:
+static func cell_seers(state: BattleState, cell: Vector3i, merc: Battler) -> Dictionary:
 	var out: Dictionary = {}
 	var p_size: int = merc.unit_size()
-	for enemy: MercenaryData in RescueSystem.enemy_team(state):
+	for enemy: Battler in RescueSystem.enemy_team(state):
 		if not BattleState._is_alive(enemy):
 			continue
 		if bool(LineOfSight.check_cell(state, enemy, cell, p_size).get("visible", false)):
@@ -67,7 +67,7 @@ static func cell_seers(state: BattleState, cell: Vector3i, merc: MercenaryData) 
 
 
 #Free neighbour of the target nearest the merc, skipping the avoid rect; NO_CELL when the ring is shut.
-static func adjacent_free_cell(state: BattleState, target: Vector3i, merc: MercenaryData,
+static func adjacent_free_cell(state: BattleState, target: Vector3i, merc: Battler,
 		avoid: Rect2i = Rect2i()) -> Vector3i:
 	var own: Vector3i = state.pos3(merc)
 	var best: Vector3i = PathTargeter.NO_CELL
@@ -87,7 +87,7 @@ static func adjacent_free_cell(state: BattleState, target: Vector3i, merc: Merce
 
 static func enemy_near(cell: Vector3i, state: BattleState, r: int) -> int:
 	var n: int = 0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
+	for e: Battler in RescueSystem.enemy_team(state):
 		if BattleState._is_alive(e) and RescueGrid.near(state.pos3(e), cell, r):
 			n += 1
 	return n
@@ -102,17 +102,17 @@ static func gate_steps(state: BattleState, cell: Vector3i) -> int:
 	return int((state.rescue["gate_dist"] as Dictionary).get(cell, -1))
 
 
-static func adjacent_enemies(merc: MercenaryData, state: BattleState) -> int:
+static func adjacent_enemies(merc: Battler, state: BattleState) -> int:
 	var own: Vector3i = state.pos3(merc)
 	var n: int = 0
-	for e: MercenaryData in RescueSystem.enemy_team(state):
+	for e: Battler in RescueSystem.enemy_team(state):
 		if BattleState._is_alive(e) and RescueGrid.is_adjacent(state.pos3(e), own):
 			n += 1
 	return n
 
 
 #True when no living enemy stands within ROUTE_RADIUS of the merc or of any cell on its walk to the goal.
-static func route_safe(merc: MercenaryData, state: BattleState, goal: Vector3i) -> bool:
+static func route_safe(merc: Battler, state: BattleState, goal: Vector3i) -> bool:
 	if merc == null or goal == PathTargeter.NO_CELL:
 		return false
 	var own: Vector3i = state.pos3(merc)
@@ -130,18 +130,18 @@ static func route_safe(merc: MercenaryData, state: BattleState, goal: Vector3i) 
 
 
 #True when a living enemy stands beside the cell or sees it from within SHELTER_SIGHT.
-static func threatened(state: BattleState, merc: MercenaryData, cell: Vector3i) -> bool:
+static func threatened(state: BattleState, merc: Battler, cell: Vector3i) -> bool:
 	if enemy_near(cell, state, 1) > 0:
 		return true
 	for key: Variant in RescueGrid.cell_seers(state, cell, merc).keys():
-		var e: MercenaryData = key as MercenaryData
+		var e: Battler = key as Battler
 		if e != null and RescueGrid.spread(state.pos3(e), cell) <= SHELTER_SIGHT:
 			return true
 	return false
 
 
 #Nearest walkable free cell no enemy threatens; NO_CELL when the scan finds none.
-static func hide_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func hide_cell(merc: Battler, state: BattleState) -> Vector3i:
 	var reach: Dictionary = ReachCache.reachable_for(merc, state)
 	#Packed as (cost, floor, x, y) so the plain sort ranks by walk cost and settles ties the same every run.
 	var order: Array[Vector4i] = []
@@ -165,7 +165,7 @@ static func hide_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
 
 
 #Free cell inside the prison cell when the walk there is safe; NO_CELL otherwise or when already inside.
-static func cell_refuge(merc: MercenaryData, state: BattleState, safe_cell: bool = false) -> Vector3i:
+static func cell_refuge(merc: Battler, state: BattleState, safe_cell: bool = false) -> Vector3i:
 	var rescue: Dictionary = state.rescue
 	var rect: Rect2i = rescue["cell_rect"] as Rect2i
 	var f: int = int(rescue["cell_floor"])

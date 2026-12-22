@@ -61,15 +61,13 @@ static func rate_text(mode: int) -> String:
 	return _step_text(ClockRunner.STEPS[mode])
 
 
-#The rate from ClockRunner.AFTER_HOURS_STEPS, or the jump to the start of the day; "" when it matches the day rate.
+#The rate from ClockRunner.AFTER_HOURS_STEPS; "" when it matches the day rate.
 static func after_hours_text(mode: int) -> String:
 	if mode < 0 or mode >= ClockRunner.STEPS.size() or ClockRunner.STEPS[mode] <= 0:
 		return ""
 	var step: int = ClockRunner.AFTER_HOURS_STEPS[mode]
 	if step == ClockRunner.STEPS[mode]:
 		return ""
-	if step <= 0:
-		return "after hours jumps to %s" % TrynnCalendar.time_text(ClockRunner.DAY_START)
 	return "after hours %s" % _step_text(step)
 
 

@@ -5,12 +5,27 @@ class_name ContractLog
 const LOG_DIR := "user://encounter_logs"
 
 
-static func merc_line(merc: MercenaryData) -> String:
-	if merc == null:
+#A merc reads name, level and tradition; a monster reads name, level, kind, its creature types and any sheet traits.
+static func merc_line(fighter: Battler) -> String:
+	if fighter == null:
 		return "?"
-	var level: int = int(merc.stats.get("level", 0))
-	var tradition: String = merc.tradition.tradition_name if merc.tradition != null else "NPC"
-	return "%s L%d %s" % [merc.merc_name, level, tradition]
+	var level: int = int(fighter.stats.get("level", 0))
+	if fighter is Monster:
+		var monster: Monster = fighter as Monster
+		var line: String = "%s L%d monster %s [%s]" % [monster.merc_name, level, monster.kind,
+			", ".join(PackedStringArray(monster.creature_types))]
+		if not monster.trait_names.is_empty():
+			line += " traits: " + ", ".join(PackedStringArray(monster.trait_names))
+		return line
+	var merc: MercenaryData = fighter as MercenaryData
+	var tradition: String = merc.tradition.tradition_name if merc != null and merc.tradition != null else "NPC"
+	return "%s L%d %s" % [fighter.merc_name, level, tradition]
+
+
+#A monster's sheet description; "" for a merc or a monster without one.
+static func monster_note(fighter: Battler) -> String:
+	var monster: Monster = fighter as Monster
+	return monster.description if monster != null else ""
 
 
 static func header(run: ContractRun) -> void:
@@ -99,8 +114,9 @@ static func _join_or_none(parts: Array) -> String:
 	return ", ".join(parts) if not parts.is_empty() else "none"
 
 
+#Writes the run's log lines only while EncounterLogger.text_log is on; returns the path, or "" when nothing is written.
 static func write(run: ContractRun) -> String:
-	if run == null:
+	if run == null or not EncounterLogger.text_log:
 		return ""
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(LOG_DIR)):
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(LOG_DIR))

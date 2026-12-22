@@ -563,7 +563,7 @@ static func _case_end_to_end(res: Dictionary) -> void:
 	if st == null:
 		TestFixtures.check(res, "e2e_battle_ran", false, "no battle state, notes %s" % str(out.get("notes", [])))
 		return
-	var crew: Array[MercenaryData] = BattleEventResolver.last_enemies
+	var crew: Array[Battler] = BattleEventResolver.last_enemies
 	TestFixtures.check(res, "e2e_betrayers", _only(cr.betrayers, m0), ", ".join(cr.merc_names(cr.betrayers)))
 	TestFixtures.check(res, "e2e_defected", _only(st.defected, m0) and (st.teams[1] as Array).has(m0),
 		"defected %d" % st.defected.size())

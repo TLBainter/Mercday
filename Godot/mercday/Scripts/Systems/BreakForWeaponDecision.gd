@@ -1,7 +1,7 @@
 class_name BreakForWeaponDecision
 
 
-static func _weapon_damage_label(wp: WeaponData, merc: MercenaryData) -> String:
+static func _weapon_damage_label(wp: WeaponData, merc: Battler) -> String:
 	if wp == null:
 		return "none"
 	var stat: String
@@ -15,8 +15,8 @@ static func _weapon_damage_label(wp: WeaponData, merc: MercenaryData) -> String:
 
 
 static func decide_break_for_weapon(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		state: BattleState,
 		attack_base_cost: int,
 		move_base_cost: int = 1) -> Dictionary:
@@ -109,7 +109,7 @@ static func decide_break_for_weapon(
 
 
 #Droppable obstacles beside the mover it can afford to strike this turn.
-static func _bfw_adjacent_obstacles(merc: MercenaryData, state: BattleState, merc_pos: Vector2i,
+static func _bfw_adjacent_obstacles(merc: Battler, state: BattleState, merc_pos: Vector2i,
 		merc_floor: int, attack_base_cost: int) -> Array[Dictionary]:
 	var viable_obs: Array[Dictionary] = []
 	for dx: int in [-1, 0, 1]:
@@ -132,7 +132,7 @@ static func _bfw_adjacent_obstacles(merc: MercenaryData, state: BattleState, mer
 
 
 #Best makeshift drop of an obstacle as {"score", "name"}; melee_only scores it as a swung weapon at range 1.
-static func _best_drop(d: ObstacleData, merc: MercenaryData, enemies: Array[MercenaryData],
+static func _best_drop(d: ObstacleData, merc: Battler, enemies: Array[Battler],
 		state: BattleState, melee_only: bool, do_log: bool) -> Dictionary:
 	var best_score := -9999.0
 	var best_name := ""
@@ -160,7 +160,7 @@ static func _best_drop(d: ObstacleData, merc: MercenaryData, enemies: Array[Merc
 
 
 #True when one obstacle beside the mover drops a weapon worth the rounds it takes to break.
-static func _bfw_adjacent_choice(merc: MercenaryData, enemies: Array[MercenaryData],
+static func _bfw_adjacent_choice(merc: Battler, enemies: Array[Battler],
 		state: BattleState, viable_obs: Array[Dictionary], on_hand_score: float, hit_rate: Dictionary) -> bool:
 	for obs: Dictionary in viable_obs:
 		var d: ObstacleData = obs.get("data") as ObstacleData
@@ -218,7 +218,7 @@ static func _bfw_nearby_templates(state: BattleState, merc_pos: Vector2i, merc_f
 
 
 #Obstacle worth walking to for its drop, with the score and detour that won it.
-static func _bfw_best_approach(merc: MercenaryData, enemies: Array[MercenaryData], state: BattleState,
+static func _bfw_best_approach(merc: Battler, enemies: Array[Battler], state: BattleState,
 		template_info: Dictionary, on_hand_score: float, pace: int, merc_acc: float,
 		merc_dmg_avg: float, nearest_enemy_dist: int, nearest_enemy_pos: Vector2i) -> Dictionary:
 	var best_move_pos := Vector2i(-1, -1)

@@ -2,9 +2,10 @@ class_name StateText
 
 
 #The States.tsv Remove Text for a merc outside an encounter, with a plain fallback when the cell is blank.
-static func remove_line(merc: MercenaryData, state_name: String) -> String:
+static func remove_line(merc: Battler, state_name: String) -> String:
 	var short_name: String = merc.merc_name.get_slice(" ", 0)
-	var text := narrate_text(state_name, "remove_text", short_name, "", BeauSystem.beau_name(merc, {}))
+	var text := narrate_text(state_name, "remove_text", short_name, "",
+		BeauSystem.beau_name(merc as MercenaryData, {}) if merc.campaign_uid() > 0 else "")
 	if text == "":
 		text = "%s is no longer %s." % [short_name, state_name]
 	return text

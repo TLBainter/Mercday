@@ -6,6 +6,8 @@ class_name OddsEstimator
 #It never advances the clock, never makes a check and never leaves a stat changed.
 
 const BETA := 2.0
+#Meta key on a monster proxy; its value is the kind's level dice shift.
+const MONSTER_MARK: StringName = &"odds_monster_shift"
 const MIN_ODDS := 1
 const MAX_ODDS := 99
 const P_FLOOR := 0.05
@@ -27,14 +29,12 @@ const SAVED_FIELDS: Array[String] = ["stats", "stat_bonuses", "stat_flat_bonuses
 
 
 #Per-merc and per-event numbers for one contract and one roster; the campaign mercs are never touched.
-#The model's rng is seeded from the one global draw a prepare makes, or from seed_key when non-zero, and carries
-#every draw below it.
+#The model's rng is seeded from contract_seed, or from seed_key when non-zero, and carries every draw below it, so
+#every prepare of one posting on one roster rolls the same field.
 static func prepare(contract: ContractData, mercs: Array[MercenaryData], seed_key: int = 0) -> OddsModel:
 	var model := OddsModel.new()
 	model.rng = RandomNumberGenerator.new()
-	model.rng.seed = randi()
-	if seed_key != 0:
-		model.rng.seed = seed_key
+	model.rng.seed = seed_key if seed_key != 0 else contract_seed(contract)
 	model.contract = contract
 	if contract == null:
 		return model
@@ -42,6 +42,15 @@ static func prepare(contract: ContractData, mercs: Array[MercenaryData], seed_ke
 	fill(model, contract, mercs)
 	Rng.pop()
 	return model
+
+
+#The same number for one posting in every session and after a reload: it reads only what the posting was rolled with.
+static func contract_seed(contract: ContractData) -> int:
+	if contract == null:
+		return 0
+	return hash([contract.contract_type, contract.contract_name, contract.contract_level, contract.difficulty,
+		contract.assigned_primary_event, contract.rolled_mishaps, contract.location_a, contract.location_b,
+		contract.target_name, contract.requestor_name, contract.reward_notes])
 
 
 static func fill(model: OddsModel, contract: ContractData, mercs: Array[MercenaryData]) -> void:
@@ -73,6 +82,10 @@ static func fill(model: OddsModel, contract: ContractData, mercs: Array[Mercenar
 		model.events.append(_timeline_entry(model, live, parts, contract))
 	else:
 		model.events.append(_event_entry(model, live, parts, contract.assigned_primary_event, true))
+	for name: String in respite_triggers(contract):
+		var sprung: Dictionary = _event_entry(model, live, parts, name, false)
+		sprung["trigger"] = true
+		model.events.append(sprung)
 	_undo_mods(live, mods)
 	_restore_generation_memory(memory)
 
@@ -216,9 +229,12 @@ static func chance(model: OddsModel, team_uids: Array[int], leader_uid: int = -1
 	var primary: float = 0.0
 	var survived: float = 1.0
 	var pool: Array[Dictionary] = []
+	var sprung: Array[Dictionary] = []
 	for entry: Dictionary in model.events:
 		if bool(entry.get("pool", false)):
 			pool.append(entry)
+		elif bool(entry.get("trigger", false)):
+			sprung.append(entry)
 		elif bool(entry["primary"]):
 			primary = _chance(model, entry, team_uids, size, leader, roles)
 		else:
@@ -230,7 +246,48 @@ static func chance(model: OddsModel, team_uids: Array[int], leader_uid: int = -1
 		for entry: Dictionary in pool:
 			survive += _survive(model, entry, team_uids, size, leader, roles)
 		survived *= (1.0 - c) + c * survive / float(pool.size())
+	#The respite after the primary: a fired roll springs one trigger event drawn evenly that the crew must come through.
+	if not sprung.is_empty():
+		var t: float = trigger_chance(_mean_luck(model, team_uids)) / 100.0
+		var through: float = 0.0
+		for entry: Dictionary in sprung:
+			through += _come_through(model, entry, team_uids, size)
+		survived *= (1.0 - t) + t * through / float(sprung.size())
 	return clampf(primary * survived * band_factor(model, team_uids), 0.0, 1.0)
+
+
+#The Trigger events a respite on this contract can spring: a run away from home at a wilderness place only.
+static func respite_triggers(contract: ContractData) -> Array[String]:
+	var out: Array[String] = []
+	if contract == null or contract.local:
+		return out
+	var run := ContractRun.new()
+	run.contract = contract
+	run.location = DataManager.locations.get(contract.location_a, null) as LocationData
+	for row: Dictionary in DataManager.event_rows:
+		var name: String = String(row.get("Event Name", ""))
+		if name == "" or String(row.get("Trigger", "")).strip_edges() == "":
+			continue
+		var event: EventData = ContractLibrary.event(name)
+		if event != null and EventTrigger.matches(event, RestSystem.KIND_RESPITE, run) \
+				and EventTrigger.type_allowed(event, run):
+			out.append(name)
+	return out
+
+
+#EventTrigger.chance for a crew of this mean Luck under the current quiet-respite streak.
+static func trigger_chance(mean_luck: float) -> float:
+	var config: ContractConfig = ContractLibrary.config()
+	var pct: float = config.ambush_base_chance - mean_luck * config.ambush_luck_weight
+	pct += float(EventTrigger.missed_respites) * config.ambush_escalation
+	return clampf(pct, config.ambush_chance_floor, 100.0)
+
+
+#A sprung battle is fought out; any other trigger takes one merc, which ends a run of one.
+static func _come_through(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int) -> float:
+	if String(entry["kind"]) == OddsModel.KIND_BATTLE:
+		return _battle_chance(model, entry, team_uids, size, -1, false)
+	return 1.0 if team_uids.size() > 1 else 0.0
 
 
 #A mishap the crew comes through: a battle is fought out, a flagged one must pass, any other costs nothing.
@@ -295,12 +352,22 @@ static func band_factor(model: OddsModel, team_uids: Array[int]) -> float:
 	return maxf(BAND_FLOOR, pow(average / model.band_lo, BAND_EXPONENT))
 
 
+#Mean level dice bonus of a monster proxy's hit at hit chance hit; 0 with the level dice off or no monster marker.
+static func monster_dice_bonus(merc: MercenaryData, hit: float) -> float:
+	if not MonsterDice.enabled or merc == null or not merc.has_meta(MONSTER_MARK):
+		return 0.0
+	return MonsterDice.expected(int(merc.stats.get("level", 0)), hit * 100.0, int(merc.get_meta(MONSTER_MARK)))
+
+
 #What one merc brings to a battle: expected damage per swing times what it takes to put them down, level as a light touch.
 static func battle_power(merc: MercenaryData) -> float:
 	if merc == null or merc.is_dead:
 		return 0.0
 	var weapon: WeaponData = _best_weapon(merc)
-	var offense: float = PerkValuation.hit_chance(merc, null, weapon) * PerkValuation.raw_damage(merc, weapon)
+	var hit: float = PerkValuation.hit_chance(merc, null, weapon)
+	var offense: float = hit * PerkValuation.raw_damage(merc, weapon)
+	if merc.has_meta(MONSTER_MARK):
+		offense += hit * monster_dice_bonus(merc, hit)
 	var durability: float = float(merc.stats.get("maximum_hit_points", 1.0)) + PerkValuation.expected_defense(merc)
 	var level: float = float(ExperienceSystem.current_level(merc))
 	return maxf(POWER_MIN, offense * durability) * (1.0 + LEVEL_WEIGHT * level)
@@ -672,8 +739,8 @@ static func _timeline_entry(model: OddsModel, copies: Array[MercenaryData], part
 	return entry
 
 
-#Each step priced as an independent draw under its own Event Config (a mishap step succeeds unless it occurs and fails),
-#then the paths walked; cached per team.
+#Each event step priced as an independent draw under its own Event Config (a mishap step succeeds unless it occurs
+#and fails), each check step priced on its path by _walk; cached per team.
 static func _timeline_chance(model: OddsModel, entry: Dictionary, team_uids: Array[int], size: int,
 		leader: int, roles: Dictionary = {}) -> float:
 	var sorted: Array[int] = team_uids.duplicate()
@@ -687,41 +754,52 @@ static func _timeline_chance(model: OddsModel, entry: Dictionary, team_uids: Arr
 		return float(cache[key])
 	var probs: Array[float] = []
 	var steps: Array = entry["steps"] as Array
-	var timeline: Array = entry["timeline"] as Array
-	var bonus: Array[int] = []
-	bonus.resize(steps.size())
-	bonus.fill(0)
 	for i: int in range(steps.size()):
 		var sub: Dictionary = steps[i]
-		model.step_config = String(sub.get("cfg", ""))
-		var p: float
 		if String(sub["kind"]) == OddsModel.KIND_CHECK:
-			var means: Dictionary = {}
-			p = _check_chance(model, sub, team_uids, size, leader, forced_by_step[i], bonus[i], means)
-			_spread_reward(steps, bonus, i, (timeline[i] as TimelineGrammar.Step).reward,
-				clampi(roundi(clampf(p, 0.0, 1.0) * float(means.get("mean", 0.0))), 0, TimelineRunner.REWARD_CAP))
-		else:
-			p = _chance(model, sub, team_uids, size, leader, roles)
-			if int(sub.get("chance", 0)) > 0 and String(sub["kind"]) != OddsModel.KIND_MISSING:
-				var occurs: float = float(sub["chance"]) / 100.0
-				p = (1.0 - occurs) + occurs * clampf(p, 0.0, 1.0)
+			probs.append(-1.0)
+			continue
+		model.step_config = String(sub.get("cfg", ""))
+		var p: float = _chance(model, sub, team_uids, size, leader, roles)
+		if int(sub.get("chance", 0)) > 0 and String(sub["kind"]) != OddsModel.KIND_MISSING:
+			var occurs: float = float(sub["chance"]) / 100.0
+			p = (1.0 - occurs) + occurs * clampf(p, 0.0, 1.0)
 		model.step_config = ""
 		probs.append(clampf(p, 0.0, 1.0))
-	var result: float = clampf(_walk(entry["timeline"] as Array, probs, 0, {}), 0.0, 1.0)
+	var ctx: Dictionary = {"model": model, "subs": steps, "team": team_uids, "size": size, "leader": leader,
+		"forced": forced_by_step}
+	var result: float = clampf(_walk(entry["timeline"] as Array, probs, 0, {}, ctx), 0.0, 1.0)
 	cache[key] = result
 	return result
 
 
-#Adds gain to the later check steps a reward feeds: the first one for next, every one for forward.
-static func _spread_reward(steps: Array, bonus: Array[int], from: int, scope: String, gain: int) -> void:
-	if scope == "" or gain <= 0:
-		return
-	for k: int in range(from + 1, steps.size()):
-		if String((steps[k] as Dictionary)["kind"]) != OddsModel.KIND_CHECK:
-			continue
-		bonus[k] += gain
-		if scope == "next":
-			return
+#A check step's chance with the dice its path carries; out["gain"] gets the dice its success adds: one roll's mean
+#successes over the pass chance (mean / p, an approximation of the successes given a pass), capped as TimelineRunner
+#caps a reward. Gains stay fractional, so a carry between two whole dice counts prices the check between them.
+#Memoised in ctx by step and carry.
+static func _path_check(ctx: Dictionary, index: int, carried: float, out: Dictionary) -> float:
+	var memo: Dictionary = ctx.get_or_add("memo", {})
+	var key: String = "%d|%.4f" % [index, carried]
+	if not memo.has(key):
+		var low: int = floori(carried)
+		var frac: float = carried - low
+		var lo: PackedFloat64Array = _bonus_check(ctx, index, low)
+		var hi: PackedFloat64Array = _bonus_check(ctx, index, low + 1) if frac > 0.0 else lo
+		var p: float = lerpf(lo[0], hi[0], frac)
+		var mean: float = lerpf(lo[1], hi[1], frac)
+		memo[key] = PackedFloat64Array([p, clampf(mean / p, 0.0, TimelineRunner.REWARD_CAP) if p > 0.0 else 0.0])
+	var hit: PackedFloat64Array = memo[key]
+	out["gain"] = hit[1]
+	return hit[0]
+
+
+#A check step's chance and mean successes with a whole number of carried dice.
+static func _bonus_check(ctx: Dictionary, index: int, bonus: int) -> PackedFloat64Array:
+	var means: Dictionary = {}
+	var forced: Array[int] = ctx["forced"]
+	var p: float = clampf(_check_chance(ctx["model"] as OddsModel, (ctx["subs"] as Array)[index] as Dictionary,
+		ctx["team"] as Array[int], int(ctx["size"]), int(ctx["leader"]), forced[index], bonus, means), 0.0, 1.0)
+	return PackedFloat64Array([p, float(means.get("mean", 0.0))])
 
 
 #A role step's forced roller: the role's first holder on the team; else the leader; else -1 (best suited).
@@ -735,23 +813,38 @@ static func _role_roller(role: String, team_uids: Array[int], leader: int, roles
 
 
 #The chance the last step ends in success, summed over every success and failure path the grammar lets run.
-static func _walk(steps: Array, probs: Array[float], index: int, ended: Dictionary) -> float:
+#A negative prob marks a check step priced on its path with the carried dice: the next check that runs spends
+#carry_next, and a passed rewarding check adds its dice on the success branch only, as TimelineRunner does.
+static func _walk(steps: Array, probs: Array[float], index: int, ended: Dictionary, ctx: Dictionary = {},
+		carry_next: float = 0.0, carry_forward: float = 0.0) -> float:
 	if index >= steps.size():
 		var last: TimelineGrammar.Step = steps[TimelineGrammar.last_index(steps)]
 		return 1.0 if String(ended.get(last.id, "")) == "success" else 0.0
 	if not TimelineGrammar.runs(steps, index, ended):
-		return _walk(steps, probs, index + 1, ended)
-	var id: String = (steps[index] as TimelineGrammar.Step).id
+		return _walk(steps, probs, index + 1, ended, ctx, carry_next, carry_forward)
+	var step: TimelineGrammar.Step = steps[index]
 	var p: float = probs[index]
+	var won_next: float = carry_next
+	var won_forward: float = carry_forward
+	var lost_next: float = carry_next
+	if p < 0.0:
+		var out: Dictionary = {}
+		p = _path_check(ctx, index, carry_next + carry_forward, out)
+		won_next = 0.0
+		lost_next = 0.0
+		if step.reward == "next":
+			won_next = float(out["gain"])
+		elif step.reward != "":
+			won_forward += float(out["gain"])
 	var total: float = 0.0
 	if p > 0.0:
 		var won: Dictionary = ended.duplicate()
-		won[id] = "success"
-		total += p * _walk(steps, probs, index + 1, won)
+		won[step.id] = "success"
+		total += p * _walk(steps, probs, index + 1, won, ctx, won_next, won_forward)
 	if p < 1.0:
 		var lost: Dictionary = ended.duplicate()
-		lost[id] = "failure"
-		total += (1.0 - p) * _walk(steps, probs, index + 1, lost)
+		lost[step.id] = "failure"
+		total += (1.0 - p) * _walk(steps, probs, index + 1, lost, ctx, lost_next, carry_forward)
 	return total
 
 
@@ -783,10 +876,13 @@ static func _enemy_power(model: OddsModel, party: Array[MercenaryData], event: E
 
 
 #One enemy's power is the mean over opponents generated on an rng seeded from the key, so every session agrees.
+#Slay the Monster levels follow the party, so its key also holds the party level total and size.
 static func enemy_unit_for(model: OddsModel, party: Array[MercenaryData], event: EventData) -> float:
 	var contract: ContractData = model.contract
 	var key: String = "%s|%s|%d|%.2f" % [event.event_name, model.event_config(), contract.contract_level,
 		contract.difficulty]
+	if event.event_name == EnemyTeamBuilder.MONSTER_EVENT:
+		key += "|%d|%d" % [_level_total(party), party.size()]
 	if _unit_cache.has(key):
 		return float(_unit_cache[key])
 	var rng := RandomNumberGenerator.new()
@@ -817,18 +913,55 @@ static func enemy_unit_samples(model: OddsModel, party: Array[MercenaryData], ev
 		if out.size() >= ENEMY_SAMPLES:
 			break
 		var req: OpponentRequest = EnemyTeamBuilder.request_for(event, party, model.contract, model.contract.difficulty,
-			model.event_config(), 0)
+			model.event_config(), 0, DataManager.locations.get(model.contract.location_a, null) as LocationData)
 		req.tag = "Odds"
 		Rng.push(rng)
 		var count: int = OpponentFormula.eval_count(req.count_formula, OpponentGenerator.context(req), req.tag)
 		Rng.pop()
 		req.count = maxi(1, count)
-		var opponents: Array[MercenaryData] = OpponentGenerator.generate(req, rng)
+		var opponents: Array[MercenaryData] = _proxies(req, rng)
 		if opponents.is_empty():
 			break
 		out.append_array(opponents)
 	_restore_generation_memory(saved)
 	return out
+
+
+#Merc proxies for the request. When a Monsters.tsv kind matches and the stars set the level, each proxy takes the
+#level and the Defend Reduction its monster would have and carries the monster marker with the kind's level dice
+#shift, so the odds price the hunted group and its level dice as the battle builds it.
+#Pain checks need no change: battle_power has no pain term.
+static func _proxies(req: OpponentRequest, rng: RandomNumberGenerator) -> Array[MercenaryData]:
+	Rng.push(rng)
+	var def: MonsterDef = OpponentGenerator.pick_monster_def(req)
+	Rng.pop()
+	if def == null or not OpponentGenerator.uses_star_levels(req):
+		return OpponentGenerator.generate(req, rng)
+	var out: Array[MercenaryData] = []
+	var levels: Array[int] = OpponentGenerator.star_levels(req, def, req.count)
+	req.count = 1
+	for level: int in levels:
+		req.fixed_level = level
+		for proxy: MercenaryData in OpponentGenerator.generate(req, rng):
+			_defend_as_monster(proxy, req.difficulty)
+			proxy.set_meta(MONSTER_MARK, def.level_dice_shift)
+			out.append(proxy)
+	return out
+
+
+#Shifts a proxy's Defend Reduction from the merc rule to the monster rule at the stars; the monster rule at 5 stars
+#equals the merc rule, so the shift is the gap between the two star counts. Dodge dice above the star cap come off.
+static func _defend_as_monster(proxy: MercenaryData, difficulty: float) -> void:
+	var size: float = float(proxy.max_stats.get("size", 0))
+	var cap: int = MonsterStats.defend_reduction(size, difficulty)
+	var shift: int = cap - MonsterStats.defend_reduction(size, 5.0)
+	if shift != 0:
+		StatCalculator.add_flat(proxy, "defend_reduction", float(shift))
+		StatCalculator.refresh(proxy)
+	var excess: int = int(proxy.stats.get("dodge_reduction", 0)) - cap
+	if excess > 0:
+		StatCalculator.add_flat(proxy, "dodge_reduction", -float(excess))
+		StatCalculator.refresh(proxy)
 
 
 #Rolled fields start from empty name and rolling penalty memory, so the campaign's history never moves the odds.
@@ -841,6 +974,14 @@ static func _clear_generation_memory() -> Dictionary:
 static func _restore_generation_memory(saved: Dictionary) -> void:
 	NameGenerator.put_recent(saved["names"])
 	RollingPenalties.restore(saved["rolls"])
+
+
+static func _level_total(party: Array[MercenaryData]) -> int:
+	var total: int = 0
+	for merc: MercenaryData in party:
+		if merc != null:
+			total += int(merc.stats.get("level", 0))
+	return total
 
 
 static func clear_unit_cache() -> void:

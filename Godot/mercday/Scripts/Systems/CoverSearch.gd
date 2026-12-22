@@ -27,7 +27,7 @@ static func cover_score(cell: Vector3i, p_size: int, ranged: Array, state: Battl
 
 
 #COVER_FULL when enemy cannot see a unit of p_size on cell, COVER_PARTIAL when it sees one in partial cover.
-static func _los_cover_kind(state: BattleState, cell: Vector3i, p_size: int, enemy: MercenaryData) -> int:
+static func _los_cover_kind(state: BattleState, cell: Vector3i, p_size: int, enemy: Battler) -> int:
 	var los := LineOfSight.check_from(state, cell, 0, p_size, enemy)
 	if not (los["visible"] as bool):
 		return COVER_FULL
@@ -42,7 +42,7 @@ static func _cover_score_bounded(cell: Vector3i, p_size: int, ranged: Array, sta
 	var full := 0
 	var partial := 0
 	var rem: int = ranged.size()
-	for e: MercenaryData in ranged:
+	for e: Battler in ranged:
 		#Reaching best_full needs every remaining enemy to block fully, which leaves partial as it is.
 		if full + rem < best_full:
 			return {}
@@ -59,16 +59,29 @@ static func _cover_score_bounded(cell: Vector3i, p_size: int, ranged: Array, sta
 	return {"full": full, "partial": partial}
 
 
-static func ranged_enemies(enemies: Array) -> Array[MercenaryData]:
-	var result: Array[MercenaryData] = []
-	for e: MercenaryData in enemies:
-		if e.equipped_weapon != null and e.equipped_weapon.is_ranged:
+static func ranged_enemies(enemies: Array) -> Array[Battler]:
+	var result: Array[Battler] = []
+	for e: Battler in enemies:
+		if (e.equipped_weapon != null and e.equipped_weapon.is_ranged) or has_ranged_sight_action(e):
 			result.append(e)
 	return result
 
 
+#True when the battler holds a non-reactive effect row aimed by sight beyond adjacent cells, so cover can block it.
+static func has_ranged_sight_action(b: Battler) -> bool:
+	if b.action_set == null:
+		return false
+	for action: ActionData in b.action_set.actions:
+		if not (action is EffectAction) or action.is_reactive:
+			continue
+		var spec: Dictionary = (action as EffectAction).target_spec
+		if bool(spec.get("seen", false)) and TargetSpec.attack_kind(spec) == "ranged" and int(spec.get("range", -1)) > 1:
+			return true
+	return false
+
+
 #Best reachable cell that breaks more ranged sight lines than the current one; NO_CELL when none does.
-static func find_cover_cell(merc: MercenaryData, enemies: Array, state: BattleState) -> Vector3i:
+static func find_cover_cell(merc: Battler, enemies: Array, state: BattleState) -> Vector3i:
 	if state.battlefield == null:
 		return PathTargeter.NO_CELL
 	var ranged := ranged_enemies(enemies)
@@ -113,9 +126,9 @@ static func find_cover_cell(merc: MercenaryData, enemies: Array, state: BattleSt
 
 
 #True when the merc is exposed to a ranged enemy, can pay for Seek Cover and a better cell exists.
-static func _scan_gate(merc: MercenaryData, state: BattleState, ranged: Array) -> bool:
+static func _scan_gate(merc: Battler, state: BattleState, ranged: Array) -> bool:
 	var exposed := false
-	for e: MercenaryData in ranged:
+	for e: Battler in ranged:
 		if not state.is_covered_from(merc, e, ConstStates.COVERED_FULL):
 			exposed = true
 			break
@@ -130,9 +143,9 @@ static func _scan_gate(merc: MercenaryData, state: BattleState, ranged: Array) -
 
 
 #Threat weight per ranged enemy: nearer weighs more, and so does one that hit or aimed at this merc.
-static func _threat_weights(merc: MercenaryData, ranged: Array, state: BattleState) -> Dictionary:
+static func _threat_weights(merc: Battler, ranged: Array, state: BattleState) -> Dictionary:
 	var weights: Dictionary = {}
-	for e: MercenaryData in ranged:
+	for e: Battler in ranged:
 		var d := float(maxi(1, state.distance_2d(merc, e)))
 		var w: float = clampf(8.0 / d, 0.2, 3.0)
 		if (state.damage_dealt_last_round.get(e, {}) as Dictionary).get(merc, 0) > 0:
@@ -144,12 +157,12 @@ static func _threat_weights(merc: MercenaryData, ranged: Array, state: BattleSta
 
 
 #How far the scan may look, from AP, pace, hp ratio and Terrified; 0 when seek_cover is unaffordable.
-static func _search_range(merc: MercenaryData, ctx: Dictionary, pace: int, hp_ratio: float, ap_available: int,
+static func _search_range(merc: Battler, ctx: Dictionary, pace: int, hp_ratio: float, ap_available: int,
 		ap_after_move: int, ap_after_two_moves: int) -> int:
 	var state: BattleState = ctx.get("state")
 	var is_injured: bool = hp_ratio < 0.5
 	var is_recently_targeted: bool = false
-	for e: MercenaryData in ctx.get("enemies", []):
+	for e: Battler in ctx.get("enemies", []):
 		if state.last_attacked.get(e) == merc:
 			is_recently_targeted = true
 			break
@@ -179,7 +192,7 @@ static func _search_range(merc: MercenaryData, ctx: Dictionary, pace: int, hp_ra
 
 #Cover scan for the Seek Cover decision: caches one score per merc, round, floor, cell and LOS version,
 #and emits the COVER SCAN log line.
-static func cover_scan_score(merc: MercenaryData, ctx: Dictionary) -> float:
+static func cover_scan_score(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
 		return 0.0
@@ -241,7 +254,7 @@ static func _moved_bonus(score: float, has_moved: bool) -> float:
 
 #Scores every cell within search_range and one Move of pace on the merc's floor into scan_candidates.
 #Returns the best score.
-static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, reach: Dictionary,
+static func _scan_cells(merc: Battler, state: BattleState, pos: Vector2i, reach: Dictionary,
 		ranged_foes: Array, enemy_weights: Dictionary, total_threat: float, pace: int, search_range: int,
 		ap_available: int, ap_after_move: int, is_retreating: bool, scan_candidates: Array) -> float:
 	var merc_size: int = merc.unit_size()
@@ -251,7 +264,7 @@ static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, 
 	var move_dir := Vector2.ZERO
 	if not is_retreating:
 		var nearest_dist_sq := INF
-		for e: MercenaryData in ranged_foes:
+		for e: Battler in ranged_foes:
 			var epos := state.get_position(e)
 			var diff := Vector2(float(epos.x - pos.x), float(epos.y - pos.y))
 			var dsq := diff.length_squared()
@@ -281,7 +294,7 @@ static func _scan_cells(merc: MercenaryData, state: BattleState, pos: Vector2i, 
 
 		var full_w := 0.0
 		var part_w := 0.0
-		for e: MercenaryData in ranged_foes:
+		for e: Battler in ranged_foes:
 			var kind := _los_cover_kind(state, cell, merc_size, e)
 			var ew: float = float(enemy_weights.get(e, 0.0))
 			if kind == COVER_FULL:

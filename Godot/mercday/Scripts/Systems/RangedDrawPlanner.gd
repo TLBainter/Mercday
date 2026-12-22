@@ -16,14 +16,14 @@ static func none_plan() -> Dictionary:
 		"ap": 0, "turns": 0, "draw_ap": 0, "attack_ap": 0, "shoots": false}
 
 
-static func _now_plan(cell: Vector3i, target: MercenaryData, attack_ap: int) -> Dictionary:
+static func _now_plan(cell: Vector3i, target: Battler, attack_ap: int) -> Dictionary:
 	return {"mode": "now", "cell": cell, "target": target, "paces": 0, "moves": 0,
 		"ap": attack_ap, "turns": 1, "draw_ap": 0, "attack_ap": attack_ap, "shoots": true}
 
 
 #A plan for taking a ranged weapon into hand: shoot now, walk to a firing cell, or wait a turn.
 static func plan(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon: WeaponData,
 		enemies: Array,
 		state: BattleState,
@@ -51,7 +51,7 @@ static func plan(
 	return result
 
 
-static func _key(merc: MercenaryData, weapon: WeaponData, state: BattleState, from_cell: Vector3i) -> String:
+static func _key(merc: Battler, weapon: WeaponData, state: BattleState, from_cell: Vector3i) -> String:
 	var p := state.pos3(merc)
 	return "%d|%d|%d|%d,%d,%d|%d,%d,%d" % [
 		merc.get_instance_id(), weapon.get_instance_id(), state.round_number,
@@ -59,7 +59,7 @@ static func _key(merc: MercenaryData, weapon: WeaponData, state: BattleState, fr
 
 
 static func _compute(
-		merc: MercenaryData,
+		merc: Battler,
 		weapon: WeaponData,
 		enemies: Array,
 		state: BattleState,
@@ -72,7 +72,7 @@ static func _compute(
 	var start := state.pos3(merc) if from_cell == NO_CELL else from_cell
 	var attack_ap := state.get_cost(merc, "Attack", attack_base_cost)
 	if state.battlefield == null:
-		return _now_plan(start, enemies[0] as MercenaryData, attack_ap)
+		return _now_plan(start, enemies[0] as Battler, attack_ap)
 	var flying := merc.is_flying()
 	var height := state.get_height(merc) if flying else 0
 	var size := merc.unit_size()
@@ -99,7 +99,7 @@ static func _compute(
 	var best_cell := NO_CELL
 	var best_cost := 0
 	var best_gap := 999999
-	var best_enemy: MercenaryData = null
+	var best_enemy: Battler = null
 	for cell: Vector3i in cells:
 		var c := maxi(int(reach[cell]), base_cost)
 		if best_enemy != null and c > best_cost:
@@ -119,7 +119,7 @@ static func _compute(
 
 
 #Free reachable cells within horizon paces, cheapest first, capped at MAX_CELLS.
-static func _candidate_cells(merc: MercenaryData, state: BattleState, reach: Dictionary, base_cost: int,
+static func _candidate_cells(merc: Battler, state: BattleState, reach: Dictionary, base_cost: int,
 		horizon: int) -> Array[Vector3i]:
 	var cells: Array[Vector3i] = []
 	for cell: Vector3i in reach:
@@ -140,8 +140,8 @@ static func _candidate_cells(merc: MercenaryData, state: BattleState, reach: Dic
 
 
 #Plan mode, moves and AP for walking to best_cell, drawing, and shooting when the AP of this turn allows it.
-static func _mode_for(merc: MercenaryData, weapon: WeaponData, state: BattleState, tp: Dictionary, ppm: int,
-		best_cell: Vector3i, best_cost: int, best_enemy: MercenaryData, attack_ap: int) -> Dictionary:
+static func _mode_for(merc: Battler, weapon: WeaponData, state: BattleState, tp: Dictionary, ppm: int,
+		best_cell: Vector3i, best_cost: int, best_enemy: Battler, attack_ap: int) -> Dictionary:
 	var t1 := int(tp["paces"])
 	var pool := state.get_pace_pool(merc)
 	var moves := 0
@@ -184,8 +184,8 @@ static func _visible_enemy_from(
 		height: int,
 		size: int,
 		weapon: WeaponData,
-		enemies: Array) -> MercenaryData:
-	for enemy: MercenaryData in enemies:
+		enemies: Array) -> Battler:
+	for enemy: Battler in enemies:
 		if enemy == null or enemy.is_dead or enemy.current_hp <= 0 or enemy.off_field:
 			continue
 		var d := state.distance_from(cell, height, enemy)
@@ -197,7 +197,7 @@ static func _visible_enemy_from(
 	return null
 
 
-static func _log_plan(merc: MercenaryData, weapon: WeaponData, result: Dictionary) -> void:
+static func _log_plan(merc: Battler, weapon: WeaponData, result: Dictionary) -> void:
 	if not EncounterLogger.is_active():
 		return
 	var mode := str(result.get("mode", "none"))
@@ -206,7 +206,7 @@ static func _log_plan(merc: MercenaryData, weapon: WeaponData, result: Dictionar
 		return
 	_logged[key] = mode
 	var cell: Vector3i = result.get("cell", NO_CELL)
-	var target: MercenaryData = result.get("target")
+	var target: Battler = result.get("target")
 	EncounterLogger.log_verbose("DRAW PLAN: %s %s mode=%s cell=(%d,%d,F%d) cost=%d moves=%d ap=%d turns=%d target=%s" % [
 		merc.merc_name, weapon.item_name, mode, cell.x, cell.y, cell.z,
 		int(result.get("paces", 0)), int(result.get("moves", 0)), int(result.get("ap", 0)),

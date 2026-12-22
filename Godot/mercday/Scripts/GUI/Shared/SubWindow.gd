@@ -119,6 +119,10 @@ func current() -> Node:
 	return _content
 
 
+func panel_rect() -> Rect2:
+	return frame.get_global_rect()
+
+
 #Sizes the canvas to the open content and follows its minimum height while it stays open; the next
 #open or close lets the window go back to frame_h or the band.
 func fit_to_content() -> void:

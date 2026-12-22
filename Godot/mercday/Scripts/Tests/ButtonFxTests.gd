@@ -59,6 +59,15 @@ const SCENES: Dictionary = {
 }
 
 
+#A button that counts how often its draw pass reads the icon tint.
+class TintProbe extends BevelButton:
+	var reads: int = 0
+
+	func icon_tint() -> Color:
+		reads += 1
+		return super()
+
+
 static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	_case_catalog(res)
@@ -73,6 +82,7 @@ static func run(host: Node) -> bool:
 	await _case_modulate_channel(res, host)
 	await _case_drop(res, host)
 	await _case_active(res, host)
+	await _case_icon_tint(res, host)
 	await _case_raise(res, host)
 	await _case_hit(res, host)
 	await _case_sync(res, host)
@@ -436,6 +446,34 @@ static func _case_active(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "a disabled button that is not solid plays no hover", not faded._fx.busy(),
 		"busy %s" % faded._fx.busy())
 	faded.queue_free()
+
+
+static func _case_icon_tint(res: Dictionary, host: Node) -> void:
+	var button: BevelButton = await _button(host, &"blue")
+	button.icon = Icons.tex("trash")
+	var live: Color = button.icon_tint()
+	button.disabled = true
+	var faded: Color = button.icon_tint()
+	button.disabled_solid = true
+	var solid: Color = button.icon_tint()
+	TestFixtures.check(res, "a disabled icon fades like its label and a solid disabled button keeps its colour",
+		live == Color.WHITE and faded.is_equal_approx(Color(1.0, 1.0, 1.0, BevelButton.DISABLED_TEXT_ALPHA))
+		and solid == Color.WHITE, "live %s disabled %s solid %s" % [live, faded, solid])
+	var built_in: Color = button.get_theme_color(BevelButton.ICON_KEY)
+	TestFixtures.check(res, "the built-in icon of a disabled button is blank so only the face icon fades",
+		built_in.a == 0.0, "built-in %s" % built_in)
+	button.queue_free()
+	var probe: TintProbe = TintProbe.new()
+	probe.icon = Icons.tex("trash")
+	host.add_child(probe)
+	await TestFixtures.frames(host, 2)
+	var asked: int = probe.reads
+	probe.icon = null
+	probe.reads = 0
+	await TestFixtures.frames(host, 2)
+	TestFixtures.check(res, "the draw pass reads the icon tint for a button with an icon and for none without one",
+		asked > 0 and probe.reads == 0, "with icon %d without %d" % [asked, probe.reads])
+	probe.queue_free()
 
 
 static func _case_raise(res: Dictionary, host: Node) -> void:

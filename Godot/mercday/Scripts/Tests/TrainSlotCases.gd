@@ -46,8 +46,8 @@ static func _station_nations(res: Dictionary, rows: Array[Dictionary]) -> void:
 		var short: String = MapNations.short_name_of(RouteMeasure.train_nation(row["px"]))
 		if not TrainSlots.NATIONS.has(short):
 			bad.append("%s %s" % [row["name"], short])
-	LocationPointCases.check(res, "every station (16) arrives in one of the six train nations",
-			rows.size() == 16 and bad.is_empty(), "rows %d outside %s" % [rows.size(), str(bad)])
+	LocationPointCases.check(res, "every station (15) arrives in one of the six train nations",
+			rows.size() == 15 and bad.is_empty(), "rows %d outside %s" % [rows.size(), str(bad)])
 
 
 #The slot rule and gate on a board of Sierra, a same-nation and an other-nation station; _dispatch_gate reuses its board and blocker.

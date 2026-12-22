@@ -31,6 +31,9 @@ static func run() -> bool:
 	_case_force_rules(res)
 	_case_slack_left(res)
 	_case_pooled_life(res)
+	_case_closed_postings(res)
+	_case_closed_picks(res)
+	_case_split_posting(res)
 	GenStepTests.add_cases(res)
 	GenTuneTests.run(res)
 	clear_issuers()
@@ -71,6 +74,80 @@ static func _case_local_lifetime(res: Dictionary) -> void:
 		and lives.size() == 30 and lives[0] >= floor_m, "missing %s lives %s" % [str(missing), str(lives)])
 	TestFixtures.check(res, "gen local: some slack under 24 hours and some at 48 hours or more",
 		slacks.size() == 30 and slacks[0] < 24 * hour and slacks[-1] >= 48 * hour, "slacks %s" % str(slacks))
+
+
+#500 postings over one fixed seed, drawn through the row, place, location and point steps of GenPosting.generate_one
+#(every place permitted): no location A is the walled nation's row and no resolved point lies inside it.
+static func _case_closed_postings(res: Dictionary) -> void:
+	var closed: String = MapNations.short_name_of(MapCyfrolaefTable.NATION)
+	var ctx: Dictionary = ContractFixtures.round_ctx(40, true)
+	var places: Array[Dictionary] = ctx["places"]
+	var shares: Dictionary = GenPosting.shares_of(ContractBoard.new(), float(ctx["diff_centre"]))
+	var rng: RandomNumberGenerator = _seeded(61)
+	var made: int = 0
+	var named: Array[String] = []
+	var inside: Array[String] = []
+	for i: int in 500:
+		var row: ContractData = GenPick.row(ctx, shares, rng, [], {}, places)
+		var side := RandomNumberGenerator.new()
+		side.seed = rng.state
+		var issuer_name: String = GenIssuer.choose_name(row.issuer, rng) if row != null else ""
+		var shown: String = str(GenLocation.pick(row, places, shares["near"], shares["far"], side, issuer_name)["place"])
+		var contract: ContractData = ContractGenerator.generate_row(row, 5, 2.5, shown, rng, issuer_name, side)
+		if contract == null:
+			continue
+		made += 1
+		if contract.location_a == closed:
+			named.append("%d %s" % [i, contract.location_a])
+		var point: ResolvedLocation = GenPosting._point_for(contract, side, ctx)
+		if point != null and MapData.nation_at_img(point.img_px) == MapCyfrolaefTable.NATION:
+			inside.append("%d %s" % [i, contract.location_a])
+	TestFixtures.check(res, "gen closed: 500 postings name no location in the walled nation (%d made)" % made,
+		made > 0 and named.is_empty(), ", ".join(PackedStringArray(named.slice(0, 8))))
+	TestFixtures.check(res, "gen closed: 500 postings resolve no point inside the walled nation",
+		made > 0 and inside.is_empty(), ", ".join(PackedStringArray(inside.slice(0, 8))))
+
+
+#Draws over a list holding only the walled nation's row never return it; candidates never offer it.
+static func _case_closed_picks(res: Dictionary) -> void:
+	var closed: String = MapNations.short_name_of(MapCyfrolaefTable.NATION)
+	var only: Array[String] = [closed]
+	var rng: RandomNumberGenerator = _seeded(62)
+	var hits: Array[String] = []
+	for i: int in 100:
+		var drawn: Array[LocationData] = [ContractGenerator.pick_location_a(rng)]
+		drawn.append(ContractGenerator.pick_location_among(only, rng))
+		for loc: LocationData in drawn:
+			if loc == null or loc.location_name == closed or GenLocation.is_closed_place(loc.location_name):
+				hits.append("%d %s" % [i, loc.location_name if loc != null else "null"])
+	TestFixtures.check(res, "gen closed: 100 draws of A and of A among the walled row alone never return it",
+		hits.is_empty(), ", ".join(PackedStringArray(hits.slice(0, 8))))
+	var places: Array[Dictionary] = ContractFixtures.round_ctx(1, false)["places"]
+	var listed := ContractData.new()
+	listed.possible_locations = only
+	var offered: Array[String] = []
+	for row: ContractData in [ContractData.new(), listed]:
+		for cand: Dictionary in GenLocation.candidates(row, places):
+			if str(cand["name"]) == closed or str(cand["shown"]) == closed:
+				offered.append("%s/%s" % [cand["name"], cand["shown"]])
+	TestFixtures.check(res, "gen closed: candidates of a blank row and of a row listing the walled row omit it",
+		offered.is_empty(), ", ".join(PackedStringArray(offered)))
+	var shut: Array[String] = []
+	for key: String in DataManager.locations.keys():
+		if LocationPoint.shut_out_fixed(key):
+			shut.append(key)
+	var shut_row := ContractData.new()
+	shut_row.possible_locations = shut
+	var leaked: Array[String] = []
+	for i: int in 100:
+		var loc: LocationData = ContractGenerator.pick_location_among(shut, rng)
+		if loc != null and LocationPoint.shut_out_fixed(loc.location_name):
+			leaked.append("%d %s" % [i, loc.location_name])
+	for cand: Dictionary in GenLocation.candidates(shut_row, places):
+		if LocationPoint.shut_out_fixed(str(cand["name"])) or LocationPoint.shut_out_fixed(str(cand["shown"])):
+			leaked.append("cand %s/%s" % [cand["name"], cand["shown"]])
+	TestFixtures.check(res, "gen closed: draws and candidates over %d names fixed in the walled nation never return one"
+		% shut.size(), not shut.is_empty() and leaked.is_empty(), ", ".join(PackedStringArray(leaked.slice(0, 8))))
 
 
 static func _seeded(seed_value: int) -> RandomNumberGenerator:
@@ -788,3 +865,49 @@ static func _case_market_issuer(res: Dictionary) -> void:
 	TestFixtures.check(res, "market_issuer_company", ok, "entries 13 (seat 3) / 12 / 999 (unlisted) credit %s"
 			% str(picks))
 	GameState.board = saved
+
+
+#Three seeds of four postings each, built by generate_one on one board and by draft, route and finish on another.
+static func _case_split_posting(res: Dictionary) -> void:
+	seed_issuers()
+	var now: int = ROUND_NOW
+	var ctx: Dictionary = ContractFixtures.round_ctx(40, true)
+	var people: Array[int] = IssuerOpinion.ids_in_group("people")
+	var same: int = 0
+	var made: int = 0
+	var why: String = ""
+	for seed_value: int in [31, 32, 33]:
+		var whole_rng: RandomNumberGenerator = _seeded(seed_value)
+		var split_rng: RandomNumberGenerator = _seeded(seed_value)
+		var whole_board := ContractBoard.new()
+		var split_board := ContractBoard.new()
+		for i: int in 4:
+			var issuer: int = people[i % people.size()]
+			var whole: BoardEntry = GenPosting.generate_one(ctx, whole_board, now, whole_rng, issuer)
+			var whole_reason: String = GenPosting.null_reason
+			var split: BoardEntry = null
+			var drawn: Dictionary = GenPosting.draft(ctx, split_board, now, split_rng, issuer)
+			if not drawn.is_empty():
+				GenPosting.route(drawn["entry"])
+				split = GenPosting.finish(drawn, now)
+			if whole != null:
+				whole_board.pool.add(whole, now)
+				made += 1
+			if split != null:
+				split_board.pool.add(split, now)
+			var equal: bool = posting_sign(whole) == posting_sign(split) and GenPosting.null_reason == whole_reason \
+				and whole_rng.state == split_rng.state
+			same += 1 if equal else 0
+			if not equal and why.is_empty():
+				why = " first miss seed %d posting %d" % [seed_value, i]
+	TestFixtures.check(res, "posting: draft, route and finish give the entry generate_one gives, and the rng state after "
+		+ "is equal", same == 12 and made > 0, "%d of 12, %d made%s" % [same, made, why])
+
+
+#The fields a posting is compared by; empty for null.
+static func posting_sign(entry: BoardEntry) -> Array:
+	if entry == null:
+		return []
+	return [entry.id, entry.contract.contract_name, entry.contract.location_a, entry.issuer_id, entry.distance_km,
+		entry.mode_minutes, entry.deadline_minute, entry.value, entry.quality, entry.match_pct, entry.completion_hours,
+		entry.merc_min, entry.resolved_location.img_px if entry.resolved_location != null else Vector2(-1.0, -1.0)]

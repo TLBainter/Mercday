@@ -16,6 +16,7 @@ static func run(host: Node, days: int, seed_value: int) -> bool:
 	ContractLibrary.pinned_names = [] as Array[String]
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	GameState.start_new_game()
+	GuildHallSetup.begin(null)
 	GameState.seed_round(seed_value)
 	var first_day: int = TrynnCalendar.day_index(CampaignClock.now())
 	var c: Dictionary = SimCounters.new_state(first_day)

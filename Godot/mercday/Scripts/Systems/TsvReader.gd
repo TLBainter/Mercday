@@ -27,6 +27,25 @@ static func load_header_rows(path: String) -> Array[Dictionary]:
 	return header_rows(load_tsv(path), path.get_file())
 
 
+#The first row's cells as written; empty when the table is.
+static func header(rows: Array[PackedStringArray]) -> Array[String]:
+	var out: Array[String] = []
+	if rows.is_empty():
+		return out
+	for c: int in range(rows[0].size()):
+		out.append(row_get(rows[0], c))
+	return out
+
+
+#The columns the header lacks, in the order given.
+static func missing_columns(cells: Array[String], columns: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for column: String in columns:
+		if not cells.has(column):
+			out.append(column)
+	return out
+
+
 #Header-keyed rows; a repeated header keeps its first column. Without keep a blank first cell skips the row,
 #with keep a row stays when keep returns true for its dictionary.
 static func header_rows(rows: Array[PackedStringArray], source: String,
@@ -34,21 +53,21 @@ static func header_rows(rows: Array[PackedStringArray], source: String,
 	var out: Array[Dictionary] = []
 	if rows.size() < 2:
 		return out
-	var header: Array[String] = []
-	for c: int in range(rows[0].size()):
-		var key: String = row_get(rows[0], c)
-		if key != "" and header.has(key):
+	var keys: Array[String] = []
+	for cell: String in header(rows):
+		var key: String = cell
+		if key != "" and keys.has(key):
 			push_warning("TsvReader: %s duplicate column %s" % [source, key])
 			key = ""
-		header.append(key)
+		keys.append(key)
 	for i: int in range(1, rows.size()):
 		var row: PackedStringArray = rows[i]
 		if not keep.is_valid() and row_get(row, 0) == "":
 			continue
 		var d: Dictionary = {}
-		for c: int in range(header.size()):
-			if header[c] != "":
-				d[header[c]] = row_get(row, c)
+		for c: int in range(keys.size()):
+			if keys[c] != "":
+				d[keys[c]] = row_get(row, c)
 		if keep.is_valid() and not keep.call(d):
 			continue
 		d["_row"] = i + 1

@@ -20,7 +20,7 @@ static func clear_aid_cache() -> void:
 
 
 #Share of a turn this one state costs the merc each round, 0..1.
-static func per_round_hindrance(merc: MercenaryData, state_name: String, ctx: Dictionary) -> float:
+static func per_round_hindrance(merc: Battler, state_name: String, ctx: Dictionary) -> float:
 	if not ConstStates.DATA.has(state_name):
 		return 0.0
 	var stacks := maxi(1, ConstStates.get_count(merc, state_name))
@@ -36,7 +36,7 @@ static func per_round_hindrance(merc: MercenaryData, state_name: String, ctx: Di
 	return clampf(total, 0.0, 1.0)
 
 
-static func _token_weight(merc: MercenaryData, parts: PackedStringArray, ctx: Dictionary) -> float:
+static func _token_weight(merc: Battler, parts: PackedStringArray, ctx: Dictionary) -> float:
 	match parts[0]:
 		"skip_turn":
 			return 1.0
@@ -115,13 +115,13 @@ static func _check_weight(parts: PackedStringArray) -> float:
 	return -0.005 * StateTokens.num(parts, 2)
 
 
-static func _attack_weight(merc: MercenaryData, parts: PackedStringArray) -> float:
+static func _attack_weight(merc: Battler, parts: PackedStringArray) -> float:
 	if parts.size() < 4 or parts[2] != "flaw" or not _holds_kind(merc, parts[1]):
 		return 0.0
 	return 0.25 * StateTokens.num(parts, 3)
 
 
-static func _attack_vs_weight(merc: MercenaryData, parts: PackedStringArray, ctx: Dictionary) -> float:
+static func _attack_vs_weight(merc: Battler, parts: PackedStringArray, ctx: Dictionary) -> float:
 	if parts.size() < 4:
 		return 0.0
 	var base := 0.0
@@ -135,7 +135,7 @@ static func _attack_vs_weight(merc: MercenaryData, parts: PackedStringArray, ctx
 
 
 #Melee exposure counts more with an enemy in reach; ranged exposure counts nothing without a shooter.
-static func _vs_scale(merc: MercenaryData, spec: String, ctx: Dictionary) -> float:
+static func _vs_scale(merc: Battler, spec: String, ctx: Dictionary) -> float:
 	var kinds := PackedStringArray(["melee", "ranged"]) if spec == "all" else spec.split(",")
 	if kinds.is_empty():
 		return 1.0
@@ -151,7 +151,7 @@ static func _vs_scale(merc: MercenaryData, spec: String, ctx: Dictionary) -> flo
 	return scale
 
 
-static func _holds_kind(merc: MercenaryData, spec: String) -> bool:
+static func _holds_kind(merc: Battler, spec: String) -> bool:
 	if spec == "all":
 		return true
 	var w: WeaponData = merc.equipped_weapon
@@ -169,10 +169,10 @@ static func _holds_kind(merc: MercenaryData, spec: String) -> bool:
 	return false
 
 
-static func _enemy_list(merc: MercenaryData, ctx: Dictionary) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
+static func _enemy_list(merc: Battler, ctx: Dictionary) -> Array[Battler]:
+	var out: Array[Battler] = []
 	if ctx.has("enemies"):
-		for e: MercenaryData in ctx["enemies"]:
+		for e: Battler in ctx["enemies"]:
 			out.append(e)
 		return out
 	var state: BattleState = ctx.get("state")
@@ -181,26 +181,26 @@ static func _enemy_list(merc: MercenaryData, ctx: Dictionary) -> Array[Mercenary
 	return out
 
 
-static func _adjacent_enemies(merc: MercenaryData, ctx: Dictionary) -> int:
+static func _adjacent_enemies(merc: Battler, ctx: Dictionary) -> int:
 	var state: BattleState = ctx.get("state")
 	var count := 0
 	if state == null:
 		return count
-	for e: MercenaryData in _enemy_list(merc, ctx):
+	for e: Battler in _enemy_list(merc, ctx):
 		if state.distance_to(merc, e) <= 1:
 			count += 1
 	return count
 
 
-static func _has_ranged_enemy(merc: MercenaryData, ctx: Dictionary) -> bool:
-	for e: MercenaryData in _enemy_list(merc, ctx):
+static func _has_ranged_enemy(merc: Battler, ctx: Dictionary) -> bool:
+	for e: Battler in _enemy_list(merc, ctx):
 		if e.equipped_weapon != null and e.equipped_weapon.is_ranged:
 			return true
 	return false
 
 
 #Rounds the state is still expected to run, capped at the planning horizon.
-static func rounds_left(merc: MercenaryData, state_name: String, state: BattleState) -> int:
+static func rounds_left(merc: Battler, state_name: String, state: BattleState) -> int:
 	var timer := state.get_state_timer(merc, state_name)
 	var expires := int(timer.get("expires", 0))
 	if timer.is_empty() or expires <= 0:
@@ -209,7 +209,7 @@ static func rounds_left(merc: MercenaryData, state_name: String, state: BattleSt
 
 
 #Chance the state shakes itself off at the end of a turn; 0 when it carries no End Turn resist.
-static func end_turn_chance(merc: MercenaryData, state_name: String, state: BattleState) -> float:
+static func end_turn_chance(merc: Battler, state_name: String, state: BattleState) -> float:
 	var timer := state.get_state_timer(merc, state_name)
 	var spec := StateInfliction.parse_resist(str(timer.get("remove", "")))
 	if spec.is_empty() or str(spec["attempt"]) != StateInfliction.ATTEMPT_END_TURN:
@@ -217,7 +217,7 @@ static func end_turn_chance(merc: MercenaryData, state_name: String, state: Batt
 	return StateInfliction.resist_chance(merc, spec, state_name)
 
 
-static func hindrance(merc: MercenaryData, state_name: String, state: BattleState, ctx: Dictionary) -> float:
+static func hindrance(merc: Battler, state_name: String, state: BattleState, ctx: Dictionary) -> float:
 	var per_round := per_round_hindrance(merc, state_name, ctx)
 	var p := end_turn_chance(merc, state_name, state)
 	var left := rounds_left(merc, state_name, state)
@@ -231,7 +231,7 @@ static func hindrance(merc: MercenaryData, state_name: String, state: BattleStat
 
 #Chance this relief attempt ends the state; the actor is the helper when aiding.
 #A state the cavern holds up ends by leaving the cell, never by an action.
-static func removal_chance(actor: MercenaryData, target: MercenaryData, state_name: String,
+static func removal_chance(actor: Battler, target: Battler, state_name: String,
 		state: BattleState) -> float:
 	if CavernRules.is_cavern_sourced(target, state_name):
 		return 0.0
@@ -258,7 +258,7 @@ static func removal_chance(actor: MercenaryData, target: MercenaryData, state_na
 
 
 #Value of the best other use of the AP the relief would spend; a quarter when that use still fits after it.
-static func alternative(merc: MercenaryData, ctx: Dictionary, relief_cost: int) -> float:
+static func alternative(merc: Battler, ctx: Dictionary, relief_cost: int) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null:
 		return 0.05
@@ -267,7 +267,7 @@ static func alternative(merc: MercenaryData, ctx: Dictionary, relief_cost: int) 
 	if not valid.is_empty() and not StateEffects.is_blocked(merc, "action:attack") \
 			and state.can_afford(merc, attack_cost):
 		var best := 0.0
-		for t: MercenaryData in valid:
+		for t: Battler in valid:
 			best = maxf(best, WeaponEvaluator.estimate_kill_likelihood(merc, t))
 		var base := 0.35 + 0.35 * best
 		if merc.current_ap + merc.excess_ap - relief_cost >= attack_cost:
@@ -282,7 +282,7 @@ static func alternative(merc: MercenaryData, ctx: Dictionary, relief_cost: int) 
 
 
 #How the removal sets the merc up over the next rounds, -0.3..0.3.
-static func setup(merc: MercenaryData, state_name: String, ctx: Dictionary) -> float:
+static func setup(merc: Battler, state_name: String, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	var value := 0.0
 	if state_name == ConstStates.DEPOSED:
@@ -328,7 +328,7 @@ static func _has_exposure_token(state_name: String) -> bool:
 
 
 #Verdict on the merc removing its own state with get_up, break_free or end_burning.
-static func self_relief(merc: MercenaryData, action_key: String, ctx: Dictionary) -> Dictionary:
+static func self_relief(merc: Battler, action_key: String, ctx: Dictionary) -> Dictionary:
 	var state: BattleState = ctx.get("state")
 	if state == null or not RELIEF_ACTIONS.has(action_key):
 		return {}
@@ -360,13 +360,13 @@ static func self_relief(merc: MercenaryData, action_key: String, ctx: Dictionary
 
 
 #Best ally whose Interact-removable state is worth this merc spending its own AP on.
-static func best_aid(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+static func best_aid(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var verdict := _best_aid_verdict(merc, ctx)
 	log_relief(merc, verdict, "aid_ally")
 	return verdict
 
 
-static func _best_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+static func _best_aid_verdict(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var cached: Dictionary = _aid_cache.get(merc, {})
 	if is_same(cached.get("ctx"), ctx):
 		var hit: Dictionary = cached["verdict"]
@@ -376,7 +376,7 @@ static func _best_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionar
 	return fresh
 
 
-static func _scan_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+static func _scan_aid_verdict(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var state: BattleState = ctx.get("state")
 	if state == null:
 		return {}
@@ -390,7 +390,7 @@ static func _scan_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionar
 	var reach_limit := 2 * PaceBudget.pace_per_move(merc)
 	var my_floor := state.get_floor(merc)
 	var best: Dictionary = {}
-	for ally: MercenaryData in allies:
+	for ally: Battler in allies:
 		if ally == null or ally == merc or ally.is_dead or ally.off_field:
 			continue
 		if state.get_floor(ally) != my_floor:
@@ -426,12 +426,12 @@ static func _scan_aid_verdict(merc: MercenaryData, ctx: Dictionary) -> Dictionar
 
 
 #The decision dict that carries out the aid: Interact when adjacent, otherwise walk to the ally.
-static func aid_decision(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+static func aid_decision(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var verdict := _best_aid_verdict(merc, ctx)
 	if verdict.is_empty():
 		return {"type": "none"}
 	var state: BattleState = ctx["state"]
-	var ally: MercenaryData = verdict["ally"]
+	var ally: Battler = verdict["ally"]
 	if bool(verdict["adjacent"]):
 		return {"type": "special", "action_name": "aid_ally", "target": ally,
 			"state_name": str(verdict["state"])}
@@ -445,12 +445,12 @@ static func aid_decision(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
 		"moves_allowed": 1, "reserve_ap": state.get_cost(merc, "Interact", INTERACT_AP)}
 
 
-static func log_relief(merc: MercenaryData, verdict: Dictionary, kind: String) -> void:
+static func log_relief(merc: Battler, verdict: Dictionary, kind: String) -> void:
 	if verdict.is_empty() or not EncounterLogger.is_active():
 		return
 	var ally_text := ""
 	if verdict.has("ally"):
-		var ally: MercenaryData = verdict["ally"]
+		var ally: Battler = verdict["ally"]
 		ally_text = " ally=%s dist=%d" % [ally.merc_name, int(verdict.get("dist", 0))]
 	EncounterLogger.log_verbose(
 		"STATE RELIEF: %s %s %s%s hind=%.2f chance=%.2f setup=%.2f alt=%.2f score=%.2f -> %s" % [

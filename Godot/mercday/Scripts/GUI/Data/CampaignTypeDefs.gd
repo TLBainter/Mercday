@@ -45,7 +45,7 @@ const TYPES: Array[Dictionary] = [
 		"one_loc": false, "refund": true, "upgrade_id": "promomethods", "upgrade_tier": 1},
 	{"key": &"radio", "name": "Radio", "stars": 4, "per_day": 80, "gate": "adRadio",
 		"guild_only": false, "picks": "", "icon": "radio",
-		"desc": "80 notes / day", "effect": 12.0, "no_loc": [0, 4, 7], "one_loc": false,
+		"desc": "80 notes / day", "effect": 12.0, "no_loc": [5, 6, 7], "one_loc": false,
 		"refund": true, "upgrade_id": "promomethods", "upgrade_tier": 2},
 	{"key": &"sponsor", "name": "Sponsorship", "stars": 5, "per_day": 250, "gate": "adSponsor",
 		"guild_only": false, "picks": PICK_COMPANY_OR_EVENT, "icon": "sponsorship",
@@ -53,10 +53,11 @@ const TYPES: Array[Dictionary] = [
 		"refund": true, "upgrade_id": "promomethods", "upgrade_tier": 3},
 ]
 
-#The places a campaign can reach are the first nine of ClientRegistry.LOCATIONS.
-const LOCATION_COUNT: int = 9
-#Countries a permit covers past the nine campaign places, in LegalManager.LOCATIONS id order.
-const PERMIT_ONLY_PLACES: Array[String] = ["Kathaya", "Suorr", "Kahfald", "Cipex"]
+#The places a campaign can reach are the first eight of ClientRegistry.LOCATIONS.
+const LOCATION_COUNT: int = 8
+#Every country, in TSVs/Locations.tsv order; a country's index is its LegalManager.LOCATIONS id.
+const PERMIT_PLACES: Array[String] = ["Aerdis", "Aldurstein", "Miliim", "Zukei", "Kathaya", "Copari",
+	"Suorr", "Rossade", "Buern", "Vaernebo"]
 
 #The duration units, shortest first. min_cap is the smallest maxPromoDays that unlocks the unit,
 #so the Long Promos cap table [5, 10, 17, 25, 30, INFINITE_CAP] carries the tier gates.
@@ -76,11 +77,8 @@ static func locations() -> Array[String]:
 	return ClientRegistry.LOCATIONS.slice(0, LOCATION_COUNT)
 
 
-#The places a permit can be bought for: the nine campaign places, then the permit only countries.
 static func permit_places() -> Array[String]:
-	var out: Array[String] = locations()
-	out.append_array(PERMIT_ONLY_PLACES)
-	return out
+	return PERMIT_PLACES.duplicate()
 
 
 static func find(key: StringName) -> Dictionary:

@@ -63,6 +63,8 @@ func _ready() -> void:
 	super()
 	tab_strip.keys = TAB_KEYS
 	tab_strip.build()
+	EventTargets.tag(tab_strip.button(LOANS_KEY), &"loans_tab")
+	EventTargets.tag(tab_strip.button(HIRING_KEY), &"hiring_tab")
 	_tab = TAB_KEYS[clampi(int(start_tab), 0, TAB_KEYS.size() - 1)]
 	_pages[OVERVIEW_KEY] = overview_page
 	NotificationCenter.changed.connect(refresh_dots)

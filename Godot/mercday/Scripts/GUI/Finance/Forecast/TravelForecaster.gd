@@ -33,10 +33,10 @@ func driver_scale(rows: Array[TransactionData], _today: int) -> float:
 		if row.reason == GameState.REASON_TRAVEL and row.distance_km > 0:
 			trip_km += row.distance_km
 			trips += 1
-	var offered: float = average_offer_km()
-	if trips == 0 or offered <= 0.0:
+	var offer_km: float = average_offer_km()
+	if trips == 0 or offer_km <= 0.0:
 		return 1.0
-	return offered / (trip_km / trips)
+	return offer_km / (trip_km / trips)
 
 
 func fallback(_today: int) -> Dictionary:

@@ -407,7 +407,53 @@ static func _case_one_roll(res: Dictionary) -> void:
 	var dup_warnings: Array[String] = _odds_warnings_of([["Cavern", 10], ["Cavern", 20]])
 	TestFixtures.check(res, "odds_validator_duplicate", dup_warnings.size() == 1
 		and dup_warnings[0].find("duplicate area Cavern") >= 0, str(dup_warnings))
+	_case_odds_tag(res, rossade)
 	randomize()
+
+
+#An Environments tag in Terrain Odds draws among the tagged rows by tag weight (Desert: Desert Plain 100, Cavern 5);
+#an Area Name wins over a tag of the same name, and a name that is neither a row nor a tag still warns.
+static func _case_odds_tag(res: Dictionary, loc: LocationData) -> void:
+	seed(4242)
+	var counts: Dictionary = _split_counts(loc, _split_probe([["Desert", 50], ["Forest", 50]]))
+	var desert: Dictionary = {}
+	var forest: Dictionary = {}
+	var bad_hows: Array[String] = []
+	for how: String in counts["_hows"]:
+		var tag_at: int = how.find(" 50 via Desert: ")
+		if tag_at >= 0:
+			var name: String = how.substr("TEST Split odds (".length(), tag_at - "TEST Split odds (".length())
+			desert[name] = int(desert.get(name, 0)) + 1
+			if how != "TEST Split odds (%s 50 via Desert: Desert Plain 100, Cavern 5)" % name:
+				bad_hows.append(how)
+		elif how.ends_with(" 50)") and how.find(" via ") < 0:
+			var row: String = how.trim_prefix("TEST Split odds (").trim_suffix(" 50)")
+			forest[row] = int(forest.get(row, 0)) + 1
+		else:
+			bad_hows.append(how)
+	var desert_hits: int = 0
+	for hits: int in desert.values():
+		desert_hits += hits
+	var forest_hits: int = 0
+	for hits: int in forest.values():
+		forest_hits += hits
+	var plain_hits: int = int(desert.get("Desert Plain", 0))
+	var cavern_hits: int = int(desert.get("Cavern", 0))
+	TestFixtures.check(res, "odds_tag_draw", desert_hits >= 160 and desert_hits <= 240
+		and desert_hits + forest_hits == 400, "desert-tagged %d forest %d of 400" % [desert_hits, forest_hits])
+	TestFixtures.check(res, "odds_tag_weighted", plain_hits * 2 > desert_hits and cavern_hits >= 1 and cavern_hits <= 30
+		and plain_hits + cavern_hits == desert_hits, "desert draws %s" % str(desert))
+	var forest_rows_ok: bool = not forest.is_empty()
+	for row: String in forest:
+		if row != "Forest" and row != "Haunted Forest":
+			forest_rows_ok = false
+	TestFixtures.check(res, "odds_tag_row_wins", forest_rows_ok, "forest draws %s" % str(forest))
+	TestFixtures.check(res, "odds_tag_how", bad_hows.is_empty(), "%d bad: %s" % [bad_hows.size(),
+		str(bad_hows.slice(0, 3))])
+	var tag_warnings: Array[String] = _odds_warnings_of([["Desert", 50], ["Forest", 50]])
+	var sky_warnings: Array[String] = _odds_warnings_of([["Sky", 10]])
+	TestFixtures.check(res, "odds_tag_validator", tag_warnings.is_empty() and sky_warnings.size() == 1
+		and sky_warnings[0].find("unknown area Sky") >= 0, "tag %s sky %s" % [str(tag_warnings), str(sky_warnings)])
 
 
 static func _case_field_for(res: Dictionary) -> void:

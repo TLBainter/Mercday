@@ -7,6 +7,9 @@ const KIND_KIDNAPPED := "kidnapped"
 const KIND_FLED := "fled"
 const KIND_PRISONER := "prisoner"
 const PRISON_EVENT := "Prison Break"
+const RETURN_OCCASION := "rescued"
+
+const SAVE_SKIP: Array[StringName] = []
 
 #uid to record for callers that cannot reach the ContractRun before ContractManager builds it.
 static var pending_records: Dictionary = {}
@@ -56,7 +59,7 @@ static func battle_setup(run: ContractRun, event: EventData = null) -> Dictionar
 		return {}
 	var row: EventData = event if event != null else ContractLibrary.event(RescueSystem.EVENT_NAME)
 	var kind: String = String(record.get("kind", KIND_FLED))
-	var enemies: Array[MercenaryData] = captors(row, run, record, kind)
+	var enemies: Array[Battler] = captors(row, run, record, kind)
 	if enemies.is_empty():
 		return {}
 	captive.off_field = false
@@ -76,7 +79,7 @@ static func prison_setup(run: ContractRun, contract: ContractData, event: EventD
 	if made.is_empty():
 		return {}
 	var captive: MercenaryData = made[0]
-	var enemies: Array[MercenaryData] = EnemyTeamBuilder.build(event, run, 0)
+	var enemies: Array[Battler] = EnemyTeamBuilder.build(event, run, 0)
 	if enemies.is_empty():
 		return {}
 	captive.off_field = false
@@ -104,21 +107,22 @@ static func find_record(run: ContractRun, uid: int) -> Dictionary:
 
 #Kept captors fill the front of the team and fresh bandits make up the event's counter.
 static func captors(event: EventData, run: ContractRun, record: Dictionary,
-		kind: String) -> Array[MercenaryData]:
+		kind: String) -> Array[Battler]:
 	var crew: Array[MercenaryData] = []
 	for member: Variant in record.get("crew", []):
 		if member is MercenaryData and not (member as MercenaryData).is_dead:
 			crew.append(member)
-	var built: Array[MercenaryData] = []
+	var built: Array[Battler] = []
 	if event != null:
 		built = EnemyTeamBuilder.build(event, run, 0)
 	if kind != KIND_KIDNAPPED or crew.is_empty():
 		return built
 	for member: MercenaryData in crew:
 		heal(member)
+	var out: Array[Battler] = []
 	if built.size() <= crew.size():
-		return crew
-	var out: Array[MercenaryData] = []
+		out.assign(crew)
+		return out
 	out.assign(crew)
 	for i: int in range(crew.size(), built.size()):
 		out.append(built[i])
@@ -158,20 +162,22 @@ static func complete(run: ContractRun, ro: Dictionary, kind: String = "") -> voi
 			run.emit("PRISONER HELD: %s remains imprisoned." % captive.merc_name)
 		return
 	if bool(ro.get("success", false)):
-		release(captive.merc_uid)
+		var paid: Array[String] = release(captive.merc_uid)
 		if not run.rescued.has(captive):
 			run.rescued.append(captive)
 		run.emit("RESCUED: %s rejoins the company." % captive.merc_name)
+		run.emit_all(paid)
 		return
 	if not bool(ro.get("captive_alive", true)):
-		release(captive.merc_uid)
+		release(captive.merc_uid, false)
 		run.emit("LOST: %s died in the dungeon." % captive.merc_name)
 		return
 	run.emit("RESCUE FAILED: %s remains captive." % captive.merc_name)
 
 
-#Off the missing lists either way; a harness record is in neither and that is no error.
-static func release(uid: int) -> void:
+#Off the missing lists either way; a harness record is in neither and that is no error. A living merc is paid
+#what was withheld and the pay lines are returned; one who died has it cleared unpaid.
+static func release(uid: int, alive: bool = true) -> Array[String]:
 	pending_records.erase(uid)
 	var back: MercenaryData = null
 	if MercPool.captive_record(uid).is_empty():
@@ -179,3 +185,8 @@ static func release(uid: int) -> void:
 	else:
 		back = MercPool.take_captive(uid)
 	RestSystem.idle_restart(back, CampaignClock.now())
+	var owed: MercenaryData = back if back != null else GameState.merc_by_uid(uid)
+	if not alive:
+		ReturnPay.clear(owed)
+		return [] as Array[String]
+	return ReturnPay.settle(owed, RETURN_OCCASION)

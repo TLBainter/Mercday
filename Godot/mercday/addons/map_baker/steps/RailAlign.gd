@@ -98,14 +98,14 @@ func run(ctx: MapBakeContext) -> bool:
 	return not ctx.failed
 
 
-#"" when the source holds 16 stations and 15 lines whose ends name stations and form a tree, else the failure text.
+#"" when the source holds 15 stations and 14 lines whose ends name stations and form a tree, else the failure text.
 static func check_graph(src: Dictionary) -> String:
 	var stations: Array = src.get("stations", [])
 	var lines: Array = src.get("lines", [])
-	if stations.size() != 16:
-		return "stations %d of 16" % stations.size()
-	if lines.size() != 15:
-		return "lines %d of 15" % lines.size()
+	if stations.size() != 15:
+		return "stations %d of 15" % stations.size()
+	if lines.size() != 14:
+		return "lines %d of 14" % lines.size()
 	var key: Callable = func(d: Dictionary) -> String: return str(d.get("id", d.get("name", "")))
 	var ids: PackedStringArray = PackedStringArray(stations.map(key))
 	for line: Dictionary in lines:

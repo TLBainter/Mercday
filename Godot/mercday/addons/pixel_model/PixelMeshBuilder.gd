@@ -31,6 +31,11 @@ var _nrm: PackedVector3Array = PackedVector3Array()
 var _vc: Vector3 = Vector3.ZERO
 var _vtint: Color = Color.WHITE
 var _lit: bool = false
+#World y of the ground point under the piece being emitted; INF writes COLOR.a 0, so the piece only drops.
+#Otherwise COLOR.a is the height above it over MapConst.PROP_H_MAX.
+var h_ground: float = INF
+#Largest prop height seen by any builder or chunk merge since the last reset; above PROP_H_MAX clamps.
+static var h_peak: float = 0.0
 
 
 func begin(a: PixelAtlas) -> void:
@@ -104,9 +109,10 @@ func emit_quad(P: Array[Vector3], face: int, rect: Rect2i, tint: Color, wq: floa
 	for k: int in 4:
 		half.encode_half(k * 2, float([rect.position.x, rect.position.y, rect.size.x, rect.size.y][k]))
 	for i: int in 4:
-		_pos.append(_rotp(P[i]))
+		var p: Vector3 = _rotp(P[i])
+		_pos.append(p)
 		_uv.append(uvs[i])
-		_col.append(_vtint if vehicle else tint)
+		_col.append(_vtint if vehicle else with_h(tint, p.y - h_ground))
 		_vtag.append_array(PackedByteArray([_kind & 0xff, _index & 0xff, (face & 7) | (8 if _lit else 0)]))
 		_rect.append_array(half)
 	if vehicle:
@@ -151,6 +157,17 @@ func commit() -> ArrayMesh:
 		arrays[Mesh.ARRAY_NORMAL] = _nrm
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, FORMAT)
 	return mesh
+
+
+#c with alpha h / PROP_H_MAX clamped to 0..1; a non-finite h writes 0.
+static func with_h(c: Color, h: float) -> Color:
+	var out: Color = c
+	if not is_finite(h):
+		out.a = 0.0
+		return out
+	h_peak = maxf(h_peak, h)
+	out.a = clampf(h / MapConst.PROP_H_MAX, 0.0, 1.0)
+	return out
 
 
 func vertex_count() -> int:

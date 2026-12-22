@@ -140,7 +140,8 @@ static func month_expenses(mercs: Array[MercenaryData]) -> int:
 	return total
 
 
-#One month's wages: the caller moves the bank by "total"; a captive's wage is recorded, never paid.
+#One month's wages: the caller moves the bank by "total"; a captive's wage is owed under the stamp and paid
+#by ReturnPay when the merc comes back.
 static func monthly_debit(mercs: Array[MercenaryData], stamp: String) -> Dictionary:
 	var prefix: String = "" if stamp == "" else stamp + " "
 	var total: int = 0
@@ -150,7 +151,7 @@ static func monthly_debit(mercs: Array[MercenaryData], stamp: String) -> Diction
 		if is_off_payroll(merc):
 			continue
 		if is_captive(merc):
-			merc.backpay += merc.monthly_salary
+			ReturnPay.owe(merc, stamp, ReturnPay.KIND_BACKPAY, merc.monthly_salary)
 			backpay += merc.monthly_salary
 			lines.append("%sBACKPAY: %s %d notes (captive)" % [prefix, merc.merc_name, merc.monthly_salary])
 			continue

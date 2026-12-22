@@ -24,6 +24,8 @@ const POPUP_DROP: float = 36.0
 const POPUP_WIDTH: float = 200.0
 const EMPTY_UNREAD: String = "No unread notifications."
 const EMPTY_READ: String = "No read notifications."
+#Only a contract result row stands for the onboarding results target.
+const RESULT_TYPES: Array[StringName] = [NotificationData.TYPE_CONTRACT_COMPLETED, NotificationData.TYPE_CONTRACT_FAILED]
 
 @export var unread_tab_path: NodePath = ^"Pad/Col/TabRow/UnreadTab"
 @export var read_tab_path: NodePath = ^"Pad/Col/TabRow/ReadTab"
@@ -268,6 +270,8 @@ func _rebuild_list() -> void:
 		_items.add_child(card)
 		card.apply(row)
 		card.item_pressed.connect(_on_card_pressed)
+		if RESULT_TYPES.has(row.type):
+			EventTargets.tag(card, &"notif_contract")
 		_cards.append(card)
 	_empty.text = empty_text()
 	_empty.visible = empty_visible()

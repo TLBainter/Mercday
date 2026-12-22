@@ -11,7 +11,7 @@ const RESULT_CAUGHT := "caught"
 const RESULT_ESCAPED := "escaped"
 
 #Test override for the other side of the chase; reset() clears it.
-static var forced_target: Array[MercenaryData] = []
+static var forced_target: Array[Battler] = []
 
 
 static func run(contract_run: ContractRun, event: EventData, contract: ContractData) -> Dictionary:
@@ -27,11 +27,11 @@ static func run(contract_run: ContractRun, event: EventData, contract: ContractD
 	if mercs.is_empty():
 		contract_run.emit("CHASE: no mercs standing")
 		return out
-	var targets: Array[MercenaryData] = []
+	var targets: Array[Battler] = []
 	if not forced_target.is_empty():
 		targets.assign(forced_target)
 	else:
-		targets.assign(OpponentGenerator.generate(ContractTarget.request(
+		targets.assign(OpponentGenerator.generate_battlers(ContractTarget.request(
 			contract.target if contract != null else "", mercs, contract)))
 	if targets.is_empty():
 		contract_run.emit("CHASE: no target generated")
@@ -50,7 +50,7 @@ static func run(contract_run: ContractRun, event: EventData, contract: ContractD
 	contract_run.emit("CHASE START: %s mode %s, %s chasing, start gap %.1f" % [event.event_name, mode, chasing, gap])
 	contract_run.emit("CHASE SIDES: mercs %d at %.2f, target %d at %.2f (bonus %.2f)" % [mercs.size(), merc_speed,
 		targets.size(), target_speed, bonus])
-	for t: MercenaryData in targets:
+	for t: Battler in targets:
 		contract_run.emit("CHASE TARGET: %s" % ContractLog.merc_line(t))
 	for i: int in range(gaps.size()):
 		contract_run.emit("CHASE ROUND %d: gap %.1f" % [i + 1, gaps[i]])
@@ -97,9 +97,9 @@ static func side_speed(members: Array) -> float:
 	var total: float = 0.0
 	var counted: int = 0
 	for member: Variant in members:
-		if not (member is MercenaryData):
+		if not (member is Battler):
 			continue
-		var merc: MercenaryData = member as MercenaryData
+		var merc: Battler = member as Battler
 		if merc.is_dead:
 			continue
 		total += float(merc.stats.get("speed", 0)) + float(merc.stats.get("pace", 1))
@@ -111,7 +111,7 @@ static func side_speed(members: Array) -> float:
 
 #The drawn area's Min Size, else DEFAULT_GAP.
 static func start_gap(contract_run: ContractRun, contract: ContractData) -> float:
-	var loc: LocationData = contract_run.location if contract_run != null else null
+	var loc: LocationData = contract_run.here() if contract_run != null else null
 	var drawn: Dictionary = ContractTerrain.draw(loc, contract)
 	var area: Dictionary = drawn.get("area", {})
 	var gap: float = float(area.get("min_size", DEFAULT_GAP))

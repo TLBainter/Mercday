@@ -3,6 +3,8 @@ class_name MishapTally extends RefCounted
 #The campaign's global mishap chance: a low base that climbs with the team and with every clean contract
 #and that Luck buys down; a fired mishap zeroes it.
 
+const SAVE_SKIP: Array[StringName] = [&"last_line"]
+
 static var accrued: float = 0.0
 static var clean_streak: int = 0
 static var last_line: String = ""

@@ -5,7 +5,7 @@ class_name RouteRamp extends MapBakeStep
 #the road bed apron and a map-wide despike; all written as the route_level overlay.
 
 const STAGE := 5
-const HELPER_REV := 3
+const HELPER_REV := 4
 const RAMP_PX: Array[int] = [3, 5, 7, 9]
 const PASSES: int = 4
 const RW: int = MapConst.BLOCKS_X

@@ -35,6 +35,8 @@ const INCOME_REASON: String = "Not enough monthly income."
 #Tier numerals for the upgrade lines of the plan and tier dialogs.
 const ROMAN: Array[String] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
 
+const SAVE_SKIP: Array[StringName] = []
+
 var _plan: int = Plan.ENTERPRISE
 var _tiers: Dictionary = {}
 var _overrides: Dictionary = {}

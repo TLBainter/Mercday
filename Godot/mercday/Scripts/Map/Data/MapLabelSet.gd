@@ -31,6 +31,23 @@ func of_tier(t: int) -> PackedInt32Array:
 	return out
 
 
+#A set with its own copy of every array, so appending to it leaves this set as it is.
+func copy() -> MapLabelSet:
+	var out: MapLabelSet = MapLabelSet.new()
+	out.keys = keys.duplicate()
+	out.texts = texts.duplicate()
+	out.leads = leads.duplicate()
+	out.tiers = tiers.duplicate()
+	out.pos = pos.duplicate()
+	out.groups = groups.duplicate()
+	out.nations = nations.duplicate()
+	out.regions = regions.duplicate()
+	out.types = types.duplicate()
+	out.categories = categories.duplicate()
+	out.bodies = bodies.duplicate()
+	return out
+
+
 #Index of the record with this key, -1 when absent.
 func index_of_key(k: String) -> int:
 	return keys.find(k)

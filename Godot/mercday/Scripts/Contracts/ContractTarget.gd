@@ -81,7 +81,24 @@ static func request(spec_cell: String, party: Array[MercenaryData], contract: Co
 		req.count = int(spec.get("count", 1))
 	else:
 		req.count = maxi(1, party.size() + int(spec.get("party_plus", 0)))
+	if str(spec.get("source", "")) == SOURCE_MONSTER:
+		apply_monster(req, spec)
 	return req
+
+
+#A monster target asks for one monster of the cell's type, or of the named pick; the merc source stays as the
+#fallback when Monsters.tsv has no matching kind.
+static func apply_monster(req: OpponentRequest, spec: Dictionary) -> void:
+	aim_monster(req, spec)
+	req.count = 1
+
+
+#Points the request at the monster spec's type and named pick; a pick of all names no kind. The count stays.
+static func aim_monster(req: OpponentRequest, spec: Dictionary) -> void:
+	req.wants_monster = true
+	req.monster_type = str(spec.get("type", "")).strip_edges()
+	var pick: String = str(spec.get("pick", "")).strip_edges()
+	req.monster_name = "" if pick == "" or pick.to_lower() == PICK_ALL else pick
 
 
 static func compose(spec: Dictionary) -> String:

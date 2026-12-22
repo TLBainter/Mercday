@@ -19,7 +19,13 @@ const WORLD_BANNED: Array[String] = [
 	"shader_parameter/nation_field", "shader_parameter/map_",
 ]
 const GLOBALS: Array[StringName] = [&"map_cell_index", &"map_palette", &"map_nation_field", &"map_light_map"]
-const LAYER_GLOBALS: Array[StringName] = [&"map_show_relief", &"map_show_color", &"map_block_level"]
+const LAYER_GLOBALS: Array[StringName] = [&"map_show_relief", &"map_show_color", &"map_block_level", &"map_curve_k"]
+const WATER_GLOBALS: Dictionary = {&"map_wind_dir": "vec2", &"map_water_quality": "int", &"map_light_quality": "int",
+	&"map_shore_dist": "sampler2D", &"map_water_flow": "sampler2D", &"map_water_cover": "float",
+	&"map_water_phase": "float", &"map_water_drift": "vec2", &"map_water_frame": "int", &"map_water_tide": "float"}
+const GONE_GLOBALS: Array[StringName] = [&"map_quality", &"map_glow_level", &"map_water_drift2", &"map_water_glint",
+	&"map_particles"]
+const WATER_SHADER: String = "res://Scripts/Map/Shaders/map_water.gdshader"
 const TERRAIN_SHADER: String = "res://Scripts/Map/Shaders/map_terrain.gdshader"
 const WORLD_SCRIPT: String = "res://Scripts/Map/View/MapWorld.gd"
 const HUD_SCENE: String = "res://Scenes/GUI/HUD/GameHUD.tscn"
@@ -33,10 +39,12 @@ const PLUGIN_BANNED: Array[String] = [
 const WAIT_FRAMES: int = 300
 const TOOL_SCRIPTS: Array[String] = [
 	"MapView", "MapCamera", "MapLayer", "MapRenderGate", "MapConst", "MapEase", "MapGroupState", "MapSpace",
-	"MapUniforms", "MapChunkIndex", "MapData", "MapNations", "MapPalette", "MapWorldBind", "MapWorld", "MapRng",
-	"MapPlacementSet", "MapInstanceChunk", "MapLabelSet", "MapRegion",
+	"MapUniforms", "MapCurve", "MapChunkIndex", "MapData", "MapNations", "MapPalette", "MapWorldBind",
+	"MapWorld", "MapRng", "MapPlacementSet", "MapInstanceChunk", "MapLabelSet", "MapRegion",
 	"MapSettlements", "MapLabels", "MapLabelStyle", "LabelTooltip", "MapTrainConsist",
 	"RouteNetwork", "RouteNode", "RouteEdge", "RouteGraph", "RoutePath", "RouteHeap", "MapVehicleConst", "MapVehicleZones",
+	"MapLightsTable", "MapTerrainPatch", "MapNoFly", "FlightProfile",
+	"MapAirLandings", "MapDocks",
 ]
 const MAP_DIR: String = "res://Scripts/Map"
 const TERRAIN_PATH: String = "Container/Viewport/World/Terrain"
@@ -54,6 +62,7 @@ static func run(host: Node) -> bool:
 	_case_camera_defaults(res)
 	_case_world_scene(res)
 	_case_layer_toggles(res)
+	_case_water_globals(res)
 	_case_view_instance(res)
 	_case_plugin(res)
 	if MapTestFixtures.require_baked(res, "terrain/index.tres"):
@@ -201,7 +210,7 @@ static func _case_world_scene(res: Dictionary) -> void:
 	TestFixtures.check(res, "World.tscn has no NodePath with ../", up.is_empty(), str(up))
 
 
-#N2: MapView instances World.tscn with no overrides and no editable children.
+#MapView instances World.tscn with no overrides and no editable children.
 static func _case_view_instance(res: Dictionary) -> void:
 	var text: String = _text(SCENES[0])
 	var ext_line: String = ""
@@ -260,6 +269,28 @@ static func _gd_files(dir: String) -> Array[String]:
 	return out
 
 
+#Wind heading, water and light tiers, shore distance, river flow, water cover, water clock state and LOW frame are
+#project globals, MapUniforms names and shader declarations; the GONE_GLOBALS are declared and read nowhere.
+static func _case_water_globals(res: Dictionary) -> void:
+	var project: String = _text("res://project.godot")
+	var shaders: String = _text("res://Scripts/Map/Shaders/map_common.gdshaderinc") + _text(WATER_SHADER) \
+		+ _text(TERRAIN_SHADER)
+	var missing: Array[String] = []
+	for g: StringName in WATER_GLOBALS:
+		var type: String = WATER_GLOBALS[g]
+		if not project.contains("\n%s={\n\"type\": \"%s\"" % [g, type]):
+			missing.append("project.godot %s %s" % [type, g])
+		if not MapUniforms.NAMES.has(g):
+			missing.append("MapUniforms %s" % g)
+		if not RegEx.create_from_string("global uniform %s %s\\b" % [type, g]).search(shaders):
+			missing.append("shader %s %s" % [type, g])
+	for g: StringName in GONE_GLOBALS:
+		if (project.contains("\n%s={" % g) or MapUniforms.NAMES.has(g)
+				or RegEx.create_from_string("\\b%s\\b" % g).search(shaders) != null):
+			missing.append("still declared %s" % g)
+	TestFixtures.check(res, "water globals declared", missing.is_empty(), str(missing))
+
+
 static func _case_layer_toggles(res: Dictionary) -> void:
 	var project: String = _text("res://project.godot")
 	var shader: String = _text("res://Scripts/Map/Shaders/map_common.gdshaderinc")
@@ -277,13 +308,16 @@ static func _case_layer_toggles(res: Dictionary) -> void:
 	for p: Dictionary in (load(WORLD_SCRIPT) as Script).get_script_property_list():
 		props.append(String(p["name"]))
 	var bad: Array[String] = []
+	for prop: String in ["curvature_on", "curvature"]:
+		if not props.has(prop):
+			bad.append("export " + prop)
 	for prop: String in MapWorld.LAYER_NODES:
 		if not props.has(prop):
 			bad.append("export " + prop)
 		for node_name: String in MapWorld.LAYER_NODES[prop]:
 			if not world.contains("[node name=\"%s\"" % node_name):
 				bad.append("node " + node_name)
-	TestFixtures.check(res, "layer toggles map to exports and World.tscn nodes", bad.is_empty(), str(bad))
+	TestFixtures.check(res, "layer and curvature toggles map to exports and World.tscn nodes", bad.is_empty(), str(bad))
 	TestFixtures.check(res, "World.tscn saves no hidden node", not world.contains("visible = false"), "")
 
 
@@ -323,8 +357,10 @@ static func _case_gate_table(res: Dictionary) -> void:
 
 static func _case_camera_defaults(res: Dictionary) -> void:
 	var cam: MapCamera = MapCamera.new()
-	var pose: bool = cam.start_target == Vector2(MapConst.PLAY_RECT.get_center()) and cam.start_zoom == MapConst.ZOOM_DEFAULT
-	TestFixtures.check(res, "camera start exports default", pose, "%s %s" % [cam.start_target, cam.start_zoom])
+	var pose: bool = cam.start_target == Vector2(MapConst.PLAY_RECT.get_center()) and cam.start_zoom == MapConst.ZOOM_DEFAULT \
+		and MapConst.PLAY_RECT.has_point(Vector2i(cam.start_target)) and cam.target() == cam.start_target
+	TestFixtures.check(res, "camera start exports default inside PLAY_RECT", pose,
+		"%s %s %s %s" % [cam.start_target, cam.start_zoom, cam.target(), MapConst.PLAY_RECT])
 	cam.free()
 
 
@@ -362,7 +398,7 @@ static func _first_chunk(layer: MapLayer) -> MeshInstance3D:
 	return null
 
 
-#N4 and N5: the game view owns its 3D world and holds exactly one WorldEnvironment.
+#The game view owns its 3D world and holds exactly one WorldEnvironment.
 static func _case_view_world(res: Dictionary, host: Node) -> void:
 	var view: MapView = MapTestFixtures.make_view(host)
 	var vp: SubViewport = view.get_node_or_null("Container/Viewport") as SubViewport
@@ -388,7 +424,7 @@ static func _chunk_names(layer: MapLayer) -> Array[String]:
 	return out
 
 
-#N3 and N7: every chunk loads unowned and never packs; a re-parent keeps them; reload refills the layer.
+#Every chunk loads unowned and never packs; a re-parent keeps them; reload refills the layer.
 static func _case_world_chunks(res: Dictionary, host: Node) -> void:
 	var idx: MapChunkIndex = MapData.chunk_index()
 	var want: int = idx.coords.size() if idx != null else -1

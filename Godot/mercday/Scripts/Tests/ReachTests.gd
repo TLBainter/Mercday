@@ -24,6 +24,10 @@ static func run() -> bool:
 	_case_expiry(res)
 	_case_auto_reject(res)
 	_case_plan_travel(res)
+	_case_back_legs(res)
+	_case_return_minute(res)
+	_case_gate_keys(res)
+	_case_home_minutes(res)
 	GenPlaceTests.add_cases(res)
 	GenAccessCases.add_cases(res)
 	CampaignClock.reset()
@@ -348,5 +352,167 @@ static func _case_plan_travel(res: Dictionary) -> void:
 		"got %s then %s fare %d" % [_key(red, "venture"), _key(red, "ret"), foot_fare])
 
 
+#A foot leg home of its own length: the scheduler arrives on the out minutes and queues the back minutes.
+static func _case_back_legs(res: Dictionary) -> void:
+	CampaignClock.reset()
+	var start: int = Reachability.departure_minute(DAY + 6 * HOUR)
+	CampaignClock.advance_to(start)
+	var team: Array[MercenaryData] = TestFixtures.generated_team(2, 4)
+	GuildRoster.set_roster(team)
+	var contract: ContractData = ContractGenerator.generate("Military")
+	contract.local = false
+	var contract_run: ContractRun = TestFixtures.run_for(team, contract)
+	var scheduler: ContractScheduler = ContractScheduler.create(contract_run, 600, start, 400)
+	TestFixtures.check(res, "out 600 and back 400 arrive at start + 600",
+		scheduler.next_minute == start + 600 and scheduler.travel_minutes == 600
+		and scheduler.travel_out_minutes == 600 and scheduler.travel_back_minutes == 400,
+		"next %d out %d back %d" % [scheduler.next_minute - start, scheduler.travel_out_minutes,
+			scheduler.travel_back_minutes])
+	CampaignClock.advance_to(start + 600)
+	scheduler._head_home()
+	TestFixtures.check(res, "heading home queues the 400 minute back leg",
+		scheduler.phase == ContractScheduler.Phase.TRAVEL_BACK and scheduler.phase_minutes == 400
+		and scheduler.next_minute == start + 1000, "phase %d minutes %d next %d"
+		% [scheduler.phase, scheduler.phase_minutes, scheduler.next_minute - start])
+	for merc: MercenaryData in team:
+		merc.on_contract = false
+	var symmetric: ContractScheduler = ContractScheduler.create(
+		TestFixtures.run_for(team, contract), 600, start)
+	TestFixtures.check(res, "a symmetric mode keeps the back leg equal to the out leg",
+		symmetric.travel_out_minutes == 600 and symmetric.travel_back_minutes == 600,
+		"out %d back %d" % [symmetric.travel_out_minutes, symmetric.travel_back_minutes])
+	for merc: MercenaryData in team:
+		merc.on_contract = false
+	var entry: BoardEntry = _entry(40, 0)
+	entry.mode_minutes = {"foot": 600, "caravan": 300}
+	TestFixtures.check(res, "the back minutes fall back to the out minutes without a stored leg home",
+		Reachability.entry_back_minutes(entry, "foot") == 600 and Reachability.entry_back_minutes(entry, "caravan") == 300
+		and Reachability.entry_back_minutes(_entry(30, 0), "foot") == DAY,
+		"foot %d caravan %d km %d" % [Reachability.entry_back_minutes(entry, "foot"),
+			Reachability.entry_back_minutes(entry, "caravan"), Reachability.entry_back_minutes(_entry(30, 0), "foot")])
+	entry.mode_minutes[Reachability.FOOT_BACK] = 400
+	TestFixtures.check(res, "a stored foot leg home is read for foot only",
+		Reachability.entry_back_minutes(entry, "foot") == 400 and Reachability.entry_back_minutes(entry, "caravan") == 300
+		and Reachability.entry_minutes(entry, "foot") == 600,
+		"back %d caravan %d out %d" % [Reachability.entry_back_minutes(entry, "foot"),
+			Reachability.entry_back_minutes(entry, "caravan"), Reachability.entry_minutes(entry, "foot")])
+	var now: int = 8 * HOUR
+	var tight: BoardEntry = _entry(40, Reachability.arrival_minute(now, 600) + 480)
+	tight.mode_minutes = {"foot": 600, Reachability.FOOT_BACK: 400}
+	TestFixtures.check(res, "reach and the leave-by minute count the out leg and the work, not the leg home",
+		Reachability.can_reach(tight, "foot", now) and Reachability.last_reach_minute(tight, "foot", now) == now,
+		"last %d" % Reachability.last_reach_minute(tight, "foot", now))
+	CampaignClock.reset()
+
+
+#The return minute adds the exact legs and work once departure stamps them, else the dispatch hours.
+static func _case_return_minute(res: Dictionary) -> void:
+	var run: ActiveRun = ActiveRun.new()
+	run.depart_minute = 1000
+	run.hours = 25.0
+	var by_hours: int = run.return_minute()
+	run.out_minutes = 600
+	run.work_minutes = 480
+	run.back_minutes = 400
+	TestFixtures.check(res, "return minute reads the hours until the legs are known, then the legs and work",
+		by_hours == 1000 + 25 * HOUR and run.return_minute() == 1000 + 1480,
+		"hours %d legs %d" % [by_hours, run.return_minute()])
+
+
 static func _key(plan: Dictionary, side: String) -> String:
 	return str((plan.get(side, {}) as Dictionary).get("key", ""))
+
+
+#The gated foot keys a posting stamps and the foot key each read takes under the gates open now.
+static func _case_gate_keys(res: Dictionary) -> void:
+	var prev: Callable = MapWallGates.reader()
+	var closed: Dictionary = {Reachability.FOOT: 100, Reachability.FOOT_BACK: 120}
+	var copied: Dictionary = GenPosting.gated_minutes(Vector2.ZERO, Vector2.ONE, 0, closed)
+	TestFixtures.check(res, "with every gate closed the gated foot keys copy the closed ones",
+		copied == {Reachability.GATE_BITS: 0, Reachability.FOOT_GATED: 100, Reachability.FOOT_BACK_GATED: 120},
+		str(copied))
+	var entry: BoardEntry = _entry(500, 0)
+	entry.mode_minutes = {Reachability.FOOT: 500, Reachability.FOOT_BACK: 600, Reachability.FOOT_GATED: 300,
+		Reachability.FOOT_BACK_GATED: 350, Reachability.GATE_BITS: 3}
+	var plain: BoardEntry = _entry(500, 0)
+	plain.mode_minutes = {Reachability.FOOT: 500, Reachability.FOOT_BACK: 600, Reachability.FOOT_GATED: 300,
+		Reachability.FOOT_BACK_GATED: 350}
+	MapWallGates.set_reader(func(_id: String) -> bool: return true)
+	var equal: Vector4i = _foot_reads(entry)
+	var bare: Vector4i = _foot_reads(plain)
+	MapWallGates.set_reader(func(id: String) -> bool: return id == "wall_gate_buern")
+	var unequal: Vector4i = _foot_reads(entry)
+	MapWallGates.set_reader(prev)
+	var gates: bool = MapWallGates.count() == 2
+	var label: String = "a foot read takes the gated minutes only when the stamped gate bits equal the open gates"
+	if gates:
+		TestFixtures.check(res, label, equal == Vector4i(300, 350, 300, 350) and unequal == Vector4i(500, 600, 500, 600),
+			"equal %s unequal %s" % [str(equal), str(unequal)])
+	else:
+		TestFixtures.skip(res, label, "the gate table does not hold two gates")
+	TestFixtures.check(res, "an entry without gate bits reads the closed foot minutes", bare == Vector4i(500, 600, 500, 600),
+		str(bare))
+	if not MapData.has_bake() or MapData.routes() == null or not gates:
+		TestFixtures.skip(res, "mode_minutes_of stamps the gated foot keys", "no bake, network or wall gates")
+		return
+	var point: ResolvedLocation = ResolvedLocation.new()
+	point.img_px = Vector2(1247, 1317)
+	var home: Vector2 = LocationPoint.trip_start(point.img_px, Reachability.FOOT)
+	MapWallGates.set_reader(Callable())
+	var shut: Dictionary = GenPosting.mode_minutes_of(point)
+	MapWallGates.set_reader(func(_id: String) -> bool: return true)
+	var open: Dictionary = GenPosting.mode_minutes_of(point)
+	MapWallGates.set_reader(prev)
+	var want: Dictionary = RouteMeasure.measure(home, point.img_px, Reachability.FOOT, false, 3)
+	var keys: bool = true
+	for d: Dictionary in [shut, open]:
+		for key: String in [Reachability.FOOT, Reachability.FOOT_BACK, Reachability.FOOT_GATED,
+				Reachability.FOOT_BACK_GATED, Reachability.GATE_BITS]:
+			keys = keys and d.has(key)
+	TestFixtures.check(res, "mode_minutes_of stamps foot and its leg home with every gate closed beside the gated keys",
+		keys and int(shut[Reachability.GATE_BITS]) == 0 and int(open[Reachability.GATE_BITS]) == 3
+		and shut[Reachability.FOOT_GATED] == shut[Reachability.FOOT]
+		and shut[Reachability.FOOT_BACK_GATED] == shut[Reachability.FOOT_BACK]
+		and open[Reachability.FOOT] == shut[Reachability.FOOT]
+		and int(open[Reachability.FOOT_GATED]) == int(want["minutes"]),
+		"closed %s open %s" % [str(shut), str(open)])
+
+
+#The posting prices the foot leg home of the sample entry to the foot trip start of its target, and the map draws the
+#foot leg home of a train trip out to that entry over the same minutes, with every gate closed.
+static func _case_home_minutes(res: Dictionary) -> void:
+	var label: String = "posting minutes home equal the minutes of the drawn leg home for the sample entry"
+	if not MapData.has_bake() or MapData.routes() == null:
+		TestFixtures.skip(res, label, "no bake or network")
+		return
+	var prev: Callable = MapWallGates.reader()
+	MapWallGates.set_reader(Callable())
+	var point: ResolvedLocation = ResolvedLocation.new()
+	point.img_px = Vector2(1247, 1317)
+	var posted: Dictionary = GenPosting.mode_minutes_of(point)
+	var board: ContractBoard = ContractBoard.new()
+	var entry: BoardEntry = _entry(500, 0)
+	entry.id = 5
+	entry.resolved_location = point
+	board.entries.append(entry)
+	var run: ActiveRun = ActiveRun.new()
+	run.entry_id = entry.id
+	run.travel_mode = "train"
+	run.return_mode = Reachability.FOOT
+	var link: Dictionary = MapPartyLinks.new().sync([run], board)[0]
+	var job: Dictionary = MapMercVehicles.trip_job(link, 2)
+	while MapMercVehicles.trip_step(job):
+		pass
+	MapWallGates.set_reader(prev)
+	var back: Dictionary = job["paths"][1]
+	var drawn: int = int(back.get("minutes", -1)) if bool(back.get("ok", false)) else -1
+	var priced: int = int(posted.get(Reachability.FOOT_BACK, -2))
+	TestFixtures.check(res, label, link.get("home_img") != link.get("start_img") and drawn == priced,
+		"start %s home %s drawn %d priced %d" % [link.get("start_img"), link.get("home_img"), drawn, priced])
+
+
+#entry_minutes, entry_back_minutes, foot_route_minutes and foot_route_back_minutes of the foot mode.
+static func _foot_reads(entry: BoardEntry) -> Vector4i:
+	return Vector4i(Reachability.entry_minutes(entry, Reachability.FOOT),
+		Reachability.entry_back_minutes(entry, Reachability.FOOT), Reachability.foot_route_minutes(entry),
+		Reachability.foot_route_back_minutes(entry))

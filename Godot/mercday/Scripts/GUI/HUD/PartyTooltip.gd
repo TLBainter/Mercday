@@ -38,11 +38,11 @@ static func anchor_for(p: Vector2) -> Rect2:
 static func describe(run: ActiveRun) -> Dictionary:
 	var entry: BoardEntry = GameState.board.entry(run.entry_id) if GameState.board != null else null
 	var view: ContractView = GameState.contract_view(run.entry_id)
-	var place: String = view.location if view != null and view.location != "" else GenConstants.GUILD_HOME
-	var out: Dictionary = {"verb": "Stopped at", "place": place, "eta": ""}
+	var place_name: String = view.location if view != null and view.location != "" else GuildHallState.place_name()
+	var out: Dictionary = {"verb": "Stopped at", "place": place_name, "eta": ""}
 	var left: int = -1
 	if entry == null or entry.scheduler == null:
-		out["place"] = GenConstants.GUILD_HOME
+		out["place"] = GuildHallState.place_name()
 		left = run.depart_minute - CampaignClock.now() if run.depart_minute >= 0 else -1
 		out["eta"] = eta_text(left, false)
 		return out
@@ -53,7 +53,7 @@ static func describe(run: ActiveRun) -> Dictionary:
 	if phase == ContractScheduler.Phase.NIGHT and MOVING.has(leg):
 		left += entry.scheduler.resume_minutes
 	if leg == ContractScheduler.Phase.TRAVEL_BACK:
-		out["place"] = GenConstants.GUILD_HOME
+		out["place"] = GuildHallState.place_name()
 	if MOVING.has(leg):
 		out["verb"] = "En route to"
 	elif phase == ContractScheduler.Phase.NIGHT:

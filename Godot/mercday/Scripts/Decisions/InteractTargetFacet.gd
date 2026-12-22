@@ -6,7 +6,7 @@ const INTERACT_AP := 2
 #The cell the merc would interact with this turn, or PathTargeter.NO_CELL.
 #Priority: the door the traversal stopped in front of, then the rescue gate, then
 #any adjacent closed door that lies on the route the mover is already following.
-static func find_target(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func find_target(merc: Battler, state: BattleState) -> Vector3i:
 	var field := state.battlefield
 	if field == null:
 		return PathTargeter.NO_CELL
@@ -36,7 +36,7 @@ static func _adjacent(a: Vector3i, b: Vector3i) -> bool:
 	return a.z == b.z and maxi(absi(a.x - b.x), absi(a.y - b.y)) <= 1
 
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state")
 	if state == null or state.battlefield == null:
 		return 0.0

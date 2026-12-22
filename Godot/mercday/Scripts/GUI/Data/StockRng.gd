@@ -6,7 +6,7 @@ class_name StockRng extends RefCounted
 var _state: int = 0
 
 
-func _init(seed_value: int) -> void:
+func _init(seed_value: int = 0) -> void:
 	_state = seed_value & 0xFFFFFFFF
 
 

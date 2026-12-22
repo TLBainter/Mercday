@@ -10,22 +10,24 @@ static var forced_rolls: Array[int] = []
 static var ambient_knowledges: Array[String] = []
 #Parsed formulas keyed by the formula and the variable names it was parsed against.
 static var _expr_cache: Dictionary = {}
+static var _identifier_regex: RegEx = null
+const _FORMULA_CONSTANTS: Array[String] = ["true", "false", "null", "PI", "TAU", "INF", "NAN"]
 
 
 #Shared make_check/_prepare prologue: stat choice, bonuses and the final threshold.
-static func _resolve_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary:
+static func _resolve_check(merc: Battler, def: Dictionary) -> Dictionary:
 	var stat_keys: Array[String] = []
-	for s in check_def.get("stat_keys", []):
+	for s in def.get("stat_keys", []):
 		stat_keys.append(str(s))
 	var circ_names: Array[String] = []
-	for c in check_def.get("circumstances", []):
+	for c in def.get("circumstances", []):
 		circ_names.append(str(c))
 
-	var success_chance := _evaluate_formula(str(check_def.get("formula", "0")), merc)
-	var flat_bonus: float = float(check_def.get("flat_threshold_bonus", 0.0))
+	var success_chance := _evaluate_formula(str(def.get("formula", "0")), merc)
+	var flat_bonus: float = float(def.get("flat_threshold_bonus", 0.0))
 
 	var k_names: Array = []
-	k_names.append_array(check_def.get("knowledges", []))
+	k_names.append_array(def.get("knowledges", []))
 	k_names.append_array(ambient_knowledges)
 	var k := _first_owned(k_names, merc.knowledges, false)
 	var k_bonus := 0 if k == null else 1
@@ -33,16 +35,16 @@ static func _resolve_check(merc: MercenaryData, check_def: Dictionary) -> Dictio
 	if k_name != "":
 		k_bonus += int(merc.trained_bonus.get("knowledge:" + k_name, 0))
 
-	var t := _first_owned(check_def.get("tools", []), merc.tools, true)
+	var t := _first_owned(def.get("tools", []), merc.tools, true)
 	var t_bonus := 0 if t == null else 1
 	var t_name := "" if t == null else t.utility_name
 	if t_name != "":
 		t_bonus += int(merc.trained_bonus.get("tool:" + t_name, 0))
 
-	var enhancements := k_bonus + t_bonus + int(check_def.get("enhancements", 0))
-	var flaws := int(check_def.get("flaws", 0))
+	var enhancements := k_bonus + t_bonus + int(def.get("enhancements", 0))
+	var flaws := int(def.get("flaws", 0))
 	#Extra dice the caller adds to the chosen stat, such as the Armor Bonus on a Defend.
-	var dice_bonus := int(check_def.get("dice_bonus", 0))
+	var dice_bonus := int(def.get("dice_bonus", 0))
 
 	var chosen_stat := _choose_stat(merc, success_chance, stat_keys, circ_names, dice_bonus)
 	var mod := StateEffects.check_modifier(merc, chosen_stat)
@@ -78,11 +80,11 @@ static func _first_owned(wanted: Array, owned: Array[UtilityTraitData], by_prefi
 
 
 #Reroll chance stat as a percent, 0 to 100.
-static func _reroll_percent(merc: MercenaryData) -> float:
+static func _reroll_percent(merc: Battler) -> float:
 	return clampf(float(merc.stats.get(BattleConfig.REROLL_STAT, 0.0)), 0.0, 100.0)
 
 
-static func _base_success(merc: MercenaryData) -> float:
+static func _base_success(merc: Battler) -> float:
 	return clampf(float(merc.stats.get(BattleConfig.BASE_SUCCESS_CHANCE_STAT, 0.0)), 0.0, 100.0)
 
 
@@ -101,8 +103,8 @@ static func _dice_pool(stat_value: int, enhancements: int, flaws: int) -> Dictio
 	return {"normal": normal, "hard": hard}
 
 
-static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary:
-	var prep := _resolve_check(merc, check_def)
+static func make_check(merc: Battler, def: Dictionary) -> Dictionary:
+	var prep := _resolve_check(merc, def)
 	_record_use(merc, "knowledge", str(prep["k_name"]))
 	_record_use(merc, "tool", str(prep["t_name"]))
 	_record_use(merc, "circumstance", str(prep["circ_name"]))
@@ -115,7 +117,8 @@ static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary
 		if EncounterLogger.is_active():
 			EncounterLogger.log_verbose("CHECK AUTO-FAIL: %s %s states=%s" % [
 				merc.merc_name, chosen_stat, mod_states])
-		LifepathTally.record_check(merc, chosen_stat, 0, false)
+		if merc.campaign_uid() > 0:
+			LifepathTally.record_check(merc as MercenaryData, chosen_stat, 0, false)
 		LifepathTally.record_target_check(merc, chosen_stat, false)
 		return _result(prep, 0, 1, [], [], 0)
 	if EncounterLogger.is_active() and mod_states != "":
@@ -154,13 +157,14 @@ static func make_check(merc: MercenaryData, check_def: Dictionary) -> Dictionary
 		else:
 			failures += 1
 
-	LifepathTally.record_check(merc, chosen_stat, successes, successes > 0)
+	if merc.campaign_uid() > 0:
+		LifepathTally.record_check(merc as MercenaryData, chosen_stat, successes, successes > 0)
+		if rerolls > 0 and successes > 0:
+			LifepathTally.record_check(merc as MercenaryData, "reroll", successes, true, false)
 	LifepathTally.record_target_check(merc, chosen_stat, successes > 0)
-	if rerolls > 0 and successes > 0:
-		LifepathTally.record_check(merc, "reroll", successes, true, false)
 	var result := _result(prep, successes, failures, roll1, roll2, rerolls)
 	if CriticalSuccessSystem.is_critical_success(result, merc):
-		var reward := CriticalSuccessSystem.on_critical(merc, result, check_def)
+		var reward := CriticalSuccessSystem.on_critical(merc, result, def)
 		result["critical"] = true
 		result["crit_reward"] = reward
 		if EncounterLogger.is_active():
@@ -187,7 +191,7 @@ static func _result(prep: Dictionary, successes: int, failures: int, roll1: Arra
 
 
 #Counts one real use of a Knowledge, Tool or Circumstance; the estimators never call it.
-static func _record_use(merc: MercenaryData, prefix: String, name: String) -> void:
+static func _record_use(merc: Battler, prefix: String, name: String) -> void:
 	if name == "":
 		return
 	var key: String = prefix + ":" + name
@@ -196,8 +200,8 @@ static func _record_use(merc: MercenaryData, prefix: String, name: String) -> vo
 
 #Chance make_check would land at least `trial` successes, worked out without rolling or logging.
 #A trial above the dice count can only be met by a critical success, so that is what it returns.
-static func expected_success_chance(merc: MercenaryData, check_def: Dictionary, trial: int) -> float:
-	var prep := _prepare(merc, check_def)
+static func expected_success_chance(merc: Battler, def: Dictionary, trial: int) -> float:
+	var prep := _prepare(merc, def)
 	if bool(prep["auto_fail"]):
 		return 0.0
 	var dice := int(prep["dice"])
@@ -207,8 +211,8 @@ static func expected_success_chance(merc: MercenaryData, check_def: Dictionary, 
 
 
 #Unclamped threshold sum a check would use, 0.0 when a state auto-fails it; CheckMath.half_def halves it for retries.
-static func threshold_for(merc: MercenaryData, check_def: Dictionary) -> float:
-	var prep := _resolve_check(merc, check_def)
+static func threshold_for(merc: Battler, def: Dictionary) -> float:
+	var prep := _resolve_check(merc, def)
 	if bool(prep["auto_fail"]):
 		return 0.0
 	return float(prep["raw"])
@@ -224,10 +228,10 @@ static func result_wins(mine: Dictionary, theirs: Dictionary) -> bool:
 
 
 #Both sides roll (b its own def when given): a lone critical wins, otherwise more successes; equal is a tie.
-static func opposed_check(a: MercenaryData, b: MercenaryData, check_def: Dictionary,
+static func opposed_check(a: Battler, b: Battler, def: Dictionary,
 		check_def_b: Dictionary = {}) -> Dictionary:
-	var ra: Dictionary = make_check(a, check_def)
-	var rb: Dictionary = make_check(b, check_def if check_def_b.is_empty() else check_def_b)
+	var ra: Dictionary = make_check(a, def)
+	var rb: Dictionary = make_check(b, def if check_def_b.is_empty() else check_def_b)
 	var sa: int = int(ra["successes"])
 	var sb: int = int(rb["successes"])
 	var ca: bool = bool(ra["critical"])
@@ -238,8 +242,8 @@ static func opposed_check(a: MercenaryData, b: MercenaryData, check_def: Diction
 
 
 #Mean successes make_check would land: every die of the pool times its own chance, reroll folded in.
-static func expected_successes(merc: MercenaryData, check_def: Dictionary) -> float:
-	var prep: Dictionary = _prepare(merc, check_def)
+static func expected_successes(merc: Battler, def: Dictionary) -> float:
+	var prep: Dictionary = _prepare(merc, def)
 	if bool(prep["auto_fail"]):
 		return 0.0
 	var p: float = float(prep["p"])
@@ -248,7 +252,7 @@ static func expected_successes(merc: MercenaryData, check_def: Dictionary) -> fl
 
 
 #Chance a lands strictly more successes than b when both roll their own def; criticals are ignored.
-static func opposed_win_chance(a: MercenaryData, def_a: Dictionary, b: MercenaryData,
+static func opposed_win_chance(a: Battler, def_a: Dictionary, b: Battler,
 		def_b: Dictionary) -> float:
 	var pa: Dictionary = _prepare(a, def_a)
 	if bool(pa["auto_fail"]):
@@ -269,8 +273,8 @@ static func opposed_win_chance(a: MercenaryData, def_a: Dictionary, b: Mercenary
 
 #Chance every die of a check lands in the critical window, threshold - luck up to threshold.
 #Test entry point; production crit estimates reach _crit_chance_of through expected_success_chance.
-static func crit_chance(merc: MercenaryData, check_def: Dictionary) -> float:
-	var prep := _prepare(merc, check_def)
+static func crit_chance(merc: Battler, def: Dictionary) -> float:
+	var prep := _prepare(merc, def)
 	if bool(prep["auto_fail"]):
 		return 0.0
 	return _crit_chance_of(prep)
@@ -293,8 +297,8 @@ static func _crit_chance_of(prep: Dictionary) -> float:
 
 
 #Threshold, normal and hard dice counts, reroll chance and luck a check would use, without rolling.
-static func _prepare(merc: MercenaryData, check_def: Dictionary) -> Dictionary:
-	var prep := _resolve_check(merc, check_def)
+static func _prepare(merc: Battler, def: Dictionary) -> Dictionary:
+	var prep := _resolve_check(merc, def)
 	if bool(prep["auto_fail"]):
 		return {"auto_fail": true, "threshold": 0.0, "dice": 1, "normal": 1, "hard": 0, "p": 0.0,
 			"reroll": 0.0, "luck": 0.0}
@@ -381,8 +385,8 @@ static func binomial_distribution(n: int, p: float) -> Array[float]:
 
 
 #The success-count distribution a check would roll, the threshold it uses and its critical chance.
-static func success_distribution(merc: MercenaryData, check_def: Dictionary) -> Dictionary:
-	var prep := _prepare(merc, check_def)
+static func success_distribution(merc: Battler, def: Dictionary) -> Dictionary:
+	var prep := _prepare(merc, def)
 	if bool(prep["auto_fail"]):
 		return {"dice": 0, "threshold": 0.0, "crit": 0.0, "pmf": [1.0] as Array[float]}
 	return {"dice": int(prep["dice"]), "threshold": float(prep["threshold"]),
@@ -399,7 +403,23 @@ static func states_text(states: Array) -> String:
 	return ",".join(seen)
 
 
-static func _evaluate_formula(formula: String, merc: MercenaryData) -> float:
+#True when a check formula parses and reads only stat names, rand_factor and Expression constants.
+#The name check is skipped while Stats.tsv is not loaded.
+static func formula_is_readable(formula: String) -> bool:
+	var names: Array[String] = []
+	names.assign(StatCalculator.var_names())
+	names.append("rand_factor")
+	if not DataManager.stat_definitions.is_empty():
+		if _identifier_regex == null:
+			_identifier_regex = RegEx.create_from_string("(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_]|\\s*\\()")
+		for found: RegExMatch in _identifier_regex.search_all(formula):
+			var word: String = found.get_string()
+			if not names.has(word) and not _FORMULA_CONSTANTS.has(word):
+				return false
+	return Expression.new().parse(formula, names) == OK
+
+
+static func _evaluate_formula(formula: String, merc: Battler) -> float:
 	var names: Array[String] = []
 	for key in merc.stats:
 		names.append(str(key))
@@ -429,7 +449,7 @@ static func _evaluate_formula(formula: String, merc: MercenaryData) -> float:
 
 
 static func _choose_stat(
-	merc: MercenaryData,
+	merc: Battler,
 	success_chance: float,
 	stat_keys: Array[String],
 	circumstance_display_names: Array[String],
@@ -460,7 +480,7 @@ static func _choose_stat(
 
 
 static func _circumstance_bonus_for_stat(
-	merc: MercenaryData,
+	merc: Battler,
 	stat_key: String,
 	circumstance_display_names: Array[String]
 ) -> float:
@@ -472,7 +492,7 @@ static func _circumstance_bonus_for_stat(
 
 #The flagged Circumstance whose bonus this stat would use; "" when none of them names it.
 static func _circumstance_name_for_stat(
-	merc: MercenaryData,
+	merc: Battler,
 	stat_key: String,
 	circumstance_display_names: Array[String]
 ) -> String:

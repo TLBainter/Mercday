@@ -108,8 +108,8 @@ static func _site_oracle(res: Dictionary, ctx: MapBakeContext, orc: Dictionary) 
 		for i: int in 8:
 			got.append(r.next_u32())
 		var f: int = MapRng.hstr(sid)
-		var seed: int = (f + int(MapRng.jround(float(p["grow"]) * SettlementGenerator.MULT))) & 0xFFFFFFFF
-		var pins: bool = f == int(p["fnv1a"]) and seed == int(p["seed"])
+		var seed_value: int = (f + int(MapRng.jround(float(p["grow"]) * SettlementGenerator.MULT))) & 0xFFFFFFFF
+		var pins: bool = f == int(p["fnv1a"]) and seed_value == int(p["seed"])
 		TestFixtures.check(res, "rng pin " + sid, pins and got == p["first8"].map(func(v: Variant) -> int: return int(v)))
 
 static func _grid_cells_and_rects(res: Dictionary, g: SettlementGrid) -> void:
@@ -363,15 +363,15 @@ static func _layout_oracle(res: Dictionary, lay: Variant, orc: Dictionary) -> vo
 static func _placement_tags(res: Dictionary, lay: Variant) -> void:
 	if not _need(res, "settlement placements and tags", ["place_settlement"], lay):
 		return
-	var set: MapPlacementSet = load(BAKED + "place_settlement.res")
-	var ok: bool = set.count() > 0
-	for i: int in set.count():
-		ok = ok and ((set.tag[i * 4 + 1] == SETTLE) == (set.tag[i * 4 + 2] > 0))
+	var place_set: MapPlacementSet = load(BAKED + "place_settlement.res")
+	var ok: bool = place_set.count() > 0
+	for i: int in place_set.count():
+		ok = ok and ((place_set.tag[i * 4 + 1] == SETTLE) == (place_set.tag[i * 4 + 2] > 0))
 	var site0: Dictionary = (lay["sites"] as Array)[0]; var hit: int = 0
 	for b: Dictionary in (site0["buildings"] as Array).slice(0, 3):
-		for i: int in set.count():
-			var p: Vector3 = set.pos(i)
-			if absf(p.x - float(b["x"])) <= 0.5 and absf(p.z - float(b["z"])) <= 0.5 and set.tag[i * 4 + 2] == int(site0["owner"]):
+		for i: int in place_set.count():
+			var p: Vector3 = place_set.pos(i)
+			if absf(p.x - float(b["x"])) <= 0.5 and absf(p.z - float(b["z"])) <= 0.5 and place_set.tag[i * 4 + 2] == int(site0["owner"]):
 				hit += 1
 				break
 	TestFixtures.check(res, "tag y is SETTLEMENT exactly when z is an owner; site 0 buildings placed with its owner",
@@ -533,7 +533,7 @@ static func _temple_landmark_station_rows(res: Dictionary, lay: Variant) -> void
 	TestFixtures.check(res, "settlements.json rows per temple, landmark and station after the sites, owners contiguous", ok,
 		"%d rows, %d sites, %d extra" % [rows.size(), ns, want.size()])
 	var hit: PackedByteArray = _bimg("settle_hit").get_data()
-	var set: MapPlacementSet = load(BAKED + "place_settlement.res")
+	var place_set: MapPlacementSet = load(BAKED + "place_settlement.res")
 	var n: int = 0
 	var good: int = 0
 	for r: Dictionary in rows.slice(ns).filter(func(q: Dictionary) -> bool: return q["kind"] == "station"):
@@ -541,9 +541,9 @@ static func _temple_landmark_station_rows(res: Dictionary, lay: Variant) -> void
 		var z: int = (int(r["z"]) - 1) >> 1
 		var own: int = int(r["owner"])
 		var tagged: bool = false
-		for i: int in set.count():
-			var p: Vector3 = set.pos(i)
-			tagged = tagged or (absf(p.x - float(r["x"])) <= 0.5 and absf(p.z - float(r["z"])) <= 0.5 and set.tag[i * 4 + 2] == own)
+		for i: int in place_set.count():
+			var p: Vector3 = place_set.pos(i)
+			tagged = tagged or (absf(p.x - float(r["x"])) <= 0.5 and absf(p.z - float(r["z"])) <= 0.5 and place_set.tag[i * 4 + 2] == own)
 		n += 1
 		if hit[z * RW + x] == own and hit[maxi(0, z - 8) * RW + x] == own and tagged:
 			good += 1
@@ -573,14 +573,14 @@ static func _merge_tag_and_slots(res: Dictionary) -> void:
 	var mg: PackedByteArray = MapData.merge_levels(PackedByteArray([3, 5, 7, 9]), PackedByteArray([0, 6, 0, 2]))
 	TestFixtures.check(res, "merge_levels takes over - 1 where set", mg == PackedByteArray([3, 5, 7, 1])
 		and MapData.merge_levels(PackedByteArray([3, 5]), PackedByteArray([1])) == PackedByteArray([3, 5]))
-	var set: MapPlacementSet = MapPlacementSet.new()
-	set.add(&"tiny", Vector3(100, 0, 100), 0.0, 1.0, Vector4i(3, SETTLE, 15, 0))
-	set.add(&"tiny", Vector3(140, 0, 90), 0.0, 1.0, Vector4i(3, SETTLE, 15, 0))
-	set.sort_by_chunk()
+	var place_set: MapPlacementSet = MapPlacementSet.new()
+	place_set.add(&"tiny", Vector3(100, 0, 100), 0.0, 1.0, Vector4i(3, SETTLE, 15, 0))
+	place_set.add(&"tiny", Vector3(140, 0, 90), 0.0, 1.0, Vector4i(3, SETTLE, 15, 0))
+	place_set.sort_by_chunk()
 	var kits: Dictionary = {"tiny": _kit()}
-	var a: Array = BakeChunkMerge.merge(set, Vector2i.ZERO, kits, null).surface_get_arrays(0)
-	var b: Array = BakeChunkMerge.merge(set, Vector2i.ZERO, kits, null, false, MapConst.PROPS_CHUNK_VERTS).surface_get_arrays(0)
-	var t: Array = BakeChunkMerge.merge(set, Vector2i.ZERO, kits, null, true).surface_get_arrays(0)
+	var a: Array = BakeChunkMerge.merge(place_set, Vector2i.ZERO, kits, null).surface_get_arrays(0)
+	var b: Array = BakeChunkMerge.merge(place_set, Vector2i.ZERO, kits, null, false, MapConst.PROPS_CHUNK_VERTS).surface_get_arrays(0)
+	var t: Array = BakeChunkMerge.merge(place_set, Vector2i.ZERO, kits, null, true).surface_get_arrays(0)
 	var ca: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
 	var ct: PackedByteArray = t[Mesh.ARRAY_CUSTOM0]
 	var tag_ok: bool = ct.size() >= 4 and ct.size() == ca.size()
@@ -652,12 +652,54 @@ static func _temple_landmark_forts(res: Dictionary) -> void:
 	for id: String in want:
 		if not got.has(id) or PixelKitBuilder.build(StringName(id.get_slice("#", 0)), &"buern", 0.4, 0) == null:
 			lost.append(id)
-	TestFixtures.check(res, "every temple and landmark kit builds and is placed in place_fort", ran and want.size() == 14
+	TestFixtures.check(res, "every temple and landmark kit builds and is placed in place_fort", ran and want.size() == 15
 		and lost.is_empty(), "%d kits, missing %s" % [want.size(), ", ".join(lost)])
 	var bad_y: PackedStringArray = _fort_level_errors(fl, sf, ps)
 	TestFixtures.check(res, "an exact landmark sits at its structure_footprints level",
 		bad_y.is_empty(), "wrong y: %s" % ", ".join(bad_y))
 	print("NOTE baked t_* and lm_* kits | %d of %d on disk" % [on_disk, want.size()])
+	_sky_city_at_yrspholahs(res, fl)
+#The lm_sky_city landmark is an exact landmark whose footprint centre lies in the Yrspholahs region.
+static func _sky_city_at_yrspholahs(res: Dictionary, fl: Dictionary) -> void:
+	var reg: MapRegion = MapRegion.load_default()
+	if reg == null:
+		TestFixtures.skip(res, "the sky city stands in Yrspholahs", "no region_id.res or regions.json")
+		return
+	var found: Array[String] = []
+	for e: Variant in fl.get("elements", []):
+		var el: Dictionary = e
+		if String(el.get("kit", "")) == "lm_sky_city" and String(el.get("kind", "")) == "landmark":
+			var c: Vector2 = Vector2(float(el["x"]), float(el["z"]) - float(el["d"]) / 2.0)
+			found.append("%s nf %s at %s" % [reg.name_of(reg.id_at(c)), el.get("nf"), c])
+	var m: PixelModel = PixelKitBuilder.build(&"lm_sky_city", &"buern", 0.4, 0)
+	TestFixtures.check(res, "the sky city stands in Yrspholahs as an exact landmark with a built kit",
+		found.size() == 1 and found[0].begins_with("Yrspholahs nf true") and m != null and m.parts.size() > 100,
+		"%s; kit parts %d" % [found, m.parts.size() if m != null else 0])
+	_sky_city_ambience(res, fl)
+#The sky city record is a landmark, so ambience at the crater centre takes the region land class, not a settlement.
+static func _sky_city_ambience(res: Dictionary, fl: Dictionary) -> void:
+	var ms: MapSettlements = MapSettlements.load_default()
+	var kind: String = ""
+	for i: int in (ms.count() if ms != null else 0):
+		if String(ms.record(i).get("id", "")) == "lm_3":
+			kind = String(ms.record(i).get("kind", ""))
+	var at: Vector2 = Vector2(-1.0, -1.0)
+	for e: Variant in fl.get("elements", []):
+		var el: Dictionary = e
+		if String(el.get("kit", "")) == "lm_sky_city":
+			at = Vector2(float(el["x"]), float(el["z"]) - float(el["d"]) / 2.0)
+	if at.x < 0.0:
+		TestFixtures.skip(res, "the sky city plays region ambience", "no lm_sky_city element")
+		return
+	var amb: MapAmbienceClassifier = MapAmbienceClassifier.load_default()
+	var got: Dictionary = amb.classify(at)
+	var land: Dictionary = amb.classify(at, false)
+	TestFixtures.check(res, "the sky city record is a landmark and its crater plays the region land class",
+		kind == "landmark" and amb.settlement_at(at) < 0 and String(got["class"]) == String(land["class"])
+		and not MapAmbienceClassifier.SETTLE_KIND.values().has(String(got["class"]))
+		and not (got["places"] as PackedStringArray).has("lm_3"),
+		"kind %s settle %d class %s land %s places %s" % [kind, amb.settlement_at(at), got["class"], land["class"],
+		got["places"]])
 #Each exact (nf) landmark must sit at its structure_footprints level, not the level of its front cell.
 static func _fort_level_errors(fl: Dictionary, sf: Dictionary, ps: MapPlacementSet) -> PackedStringArray:
 	var lvl: Dictionary = {}
@@ -682,10 +724,10 @@ static func _fort_level_errors(fl: Dictionary, sf: Dictionary, ps: MapPlacementS
 		bad.append("no exact landmark")
 	return bad
 static func _merged_nation(img: Image, p: Vector3, nat: int, copy_tag: bool) -> PackedByteArray:
-	var set: MapPlacementSet = MapPlacementSet.new()
-	set.add(&"tiny", p, 0.0, 1.0, Vector4i(nat, SETTLE, 7, 0))
-	set.sort_by_chunk()
-	var mesh: ArrayMesh = BakeChunkMerge.merge(set, Vector2i.ZERO, {"tiny": _kit()}, img, copy_tag)
+	var place_set: MapPlacementSet = MapPlacementSet.new()
+	place_set.add(&"tiny", p, 0.0, 1.0, Vector4i(nat, SETTLE, 7, 0))
+	place_set.sort_by_chunk()
+	var mesh: ArrayMesh = BakeChunkMerge.merge(place_set, Vector2i.ZERO, {"tiny": _kit()}, img, copy_tag)
 	var out: PackedByteArray = PackedByteArray()
 	if mesh == null or mesh.get_surface_count() == 0: return out
 	var c0: PackedByteArray = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]

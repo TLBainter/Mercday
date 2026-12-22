@@ -14,6 +14,8 @@ const SCOPE_CONTINUOUS := "continuous"
 const SCOPE_BOND       := "bond"
 
 const MAX_DEPTH := 4
+#Sphere diameter in Paces of a death burst.
+const BURST_DIAMETER: float = 3.0
 
 #Seeded picks index this order; StatCalculator.CORE_STATS keeps its alphabetical order for its own picks.
 const CORE_STATS: Array[String] = ["vigor", "dexterity", "cognition", "wile"]
@@ -32,22 +34,22 @@ const RESOURCE_FIELDS: Dictionary = {
 const EXCESS_POOLS: Dictionary = {"excess_hp": "hp", "excess_ep": "ep", "excess_mp": "mp"}
 
 static var _clauses: Dictionary = {}    #trait_name -> Array[Dictionary]; never cleared, cells are static
-static var _index: Dictionary = {}      #MercenaryData -> {n, on, while}
-static var _reverts: Dictionary = {}    #MercenaryData -> Array of revert records
-static var _while_on: Dictionary = {}   #MercenaryData -> {clause_id: bool}
-static var _enc_started: Dictionary = {} #MercenaryData -> true once encounter_start has fired
+static var _index: Dictionary = {}      #Battler -> {n, on, while}
+static var _reverts: Dictionary = {}    #Battler -> Array of revert records
+static var _while_on: Dictionary = {}   #Battler -> {clause_id: bool}
+static var _enc_started: Dictionary = {} #Battler -> true once encounter_start has fired
 static var _depth: int = 0
 
 
 #True when the merc holds at least one on: clause for that trigger; the guard every hook site uses.
-static func has(merc: MercenaryData, trigger: String) -> bool:
+static func has(merc: Battler, trigger: String) -> bool:
 	if merc == null:
 		return false
 	var on: Dictionary = _index_for(merc)["on"]
 	return on.has(trigger)
 
 
-static func fire(trigger: String, merc: MercenaryData, ctx: Dictionary) -> void:
+static func fire(trigger: String, merc: Battler, ctx: Dictionary) -> void:
 	if merc == null:
 		return
 	var on: Dictionary = _index_for(merc)["on"]
@@ -73,7 +75,7 @@ static func fire(trigger: String, merc: MercenaryData, ctx: Dictionary) -> void:
 
 
 #Re-evaluates every while: clause; a clause that flips off is reverted, one that flips on is re-applied.
-static func refresh_continuous(merc: MercenaryData, state: BattleState) -> void:
+static func refresh_continuous(merc: Battler, state: BattleState) -> void:
 	if merc == null:
 		return
 	var clauses: Array = _index_for(merc)["while"]
@@ -110,14 +112,14 @@ static func begin_encounter(state: BattleState) -> void:
 	if state == null:
 		return
 	for team: Array in state.teams:
-		for merc: MercenaryData in team:
+		for merc: Battler in team:
 			_enc_started.erase(merc)
 			if not (_index_for(merc)["while"] as Array).is_empty():
 				refresh_continuous(merc, state)
 
 
 #Fires encounter_start once per merc per encounter, after start_of_turn has written the turn's AP.
-static func on_turn_start(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func on_turn_start(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	if merc == null or _enc_started.has(merc):
 		return
 	_enc_started[merc] = true
@@ -129,7 +131,7 @@ static func end_encounter(state: BattleState) -> void:
 	if state == null:
 		return
 	for team: Array in state.teams:
-		for merc: MercenaryData in team:
+		for merc: Battler in team:
 			revert_scope(merc, SCOPE_TURN)
 			revert_scope(merc, SCOPE_ROUND)
 			revert_scope(merc, SCOPE_CONTINUOUS)
@@ -143,18 +145,18 @@ static func on_round_start(state: BattleState, lines: Array[String] = []) -> voi
 	if state == null:
 		return
 	for team: Array in state.teams:
-		for merc: MercenaryData in team:
+		for merc: Battler in team:
 			if not _reverts.is_empty():
 				revert_scope(merc, SCOPE_ROUND)
 			refresh_continuous(merc, state)
 	#Fired after every revert and refresh, so a clause reads the round's settled stats.
 	for team2: Array in state.teams:
-		for merc2: MercenaryData in team2:
+		for merc2: Battler in team2:
 			if BattleState._is_alive(merc2) and has(merc2, "round_start"):
 				fire("round_start", merc2, {"state": state, "lines": lines})
 
 
-static func on_turn_end(merc: MercenaryData, state: BattleState) -> void:
+static func on_turn_end(merc: Battler, state: BattleState) -> void:
 	if merc == null:
 		return
 	if not _reverts.is_empty():
@@ -162,20 +164,28 @@ static func on_turn_end(merc: MercenaryData, state: BattleState) -> void:
 	refresh_continuous(merc, state)
 
 
-#The killer's kill clauses and the ally_death broadcast for one confirmed death.
-static func on_death(dead: MercenaryData, killer: MercenaryData, state: BattleState,
+#The killer's kill clauses, the dead creature's own self_death clauses and the ally_death broadcast for one death.
+static func on_death(dead: Battler, killer: Battler, state: BattleState,
 		lines: Array[String]) -> void:
 	if dead == null or state == null:
 		return
+	on_self_death(dead, state, lines)
 	if killer != null and killer != dead and has(killer, "kill"):
 		fire("kill", killer, {"state": state, "target": dead, "lines": lines})
-	for ally: MercenaryData in state.get_allies(dead):
+	for ally: Battler in state.get_allies(dead):
 		if has(ally, "ally_death"):
 			fire("ally_death", ally, {"state": state, "target": dead, "lines": lines})
 
 
+#The dead creature's own self_death clauses; fires at the moment of death, never on entering Dying.
+static func on_self_death(dead: Battler, state: BattleState, lines: Array[String]) -> void:
+	if dead == null or state == null or not has(dead, "self_death"):
+		return
+	fire("self_death", dead, {"state": state, "lines": lines})
+
+
 #A state that was just applied: the holder's clauses first, then every living ally's.
-static func on_state_gained(merc: MercenaryData, state_name: String, state: BattleState,
+static func on_state_gained(merc: Battler, state_name: String, state: BattleState,
 		lines: Array[String]) -> void:
 	if merc == null or state == null:
 		return
@@ -183,7 +193,7 @@ static func on_state_gained(merc: MercenaryData, state_name: String, state: Batt
 	if has(merc, "state_gained:" + key):
 		fire("state_gained:" + key, merc, {"state": state, "lines": lines})
 	var ally_key: String = "ally_state_gained:" + key
-	for ally: MercenaryData in state.get_allies(merc):
+	for ally: Battler in state.get_allies(merc):
 		if has(ally, ally_key):
 			fire(ally_key, ally, {"state": state, "target": merc, "lines": lines})
 
@@ -193,7 +203,7 @@ static func on_state_gained(merc: MercenaryData, state_name: String, state: Batt
 static func begin_contract(run: ContractRun) -> void:
 	if run == null:
 		return
-	for merc: MercenaryData in run.team:
+	for merc: Battler in run.team:
 		if has(merc, "contract_start"):
 			fire("contract_start", merc, {"run": run})
 
@@ -202,13 +212,13 @@ static func begin_contract(run: ContractRun) -> void:
 static func on_combat_complete(run: ContractRun, event_name: String) -> void:
 	if run == null:
 		return
-	for merc: MercenaryData in run.living_team():
+	for merc: Battler in run.living_team():
 		if has(merc, "contract_complete_combat"):
 			fire("contract_complete_combat", merc, {"run": run, "event": event_name})
 
 
 #lines catches the clause output of a rest taken with no contract in play; a run emits its own.
-static func fire_rest(trigger: String, kind: String, merc: MercenaryData, run: ContractRun,
+static func fire_rest(trigger: String, kind: String, merc: Battler, run: ContractRun,
 		lines: Array[String] = []) -> void:
 	if merc == null or not has(merc, trigger):
 		return
@@ -221,14 +231,14 @@ static func fire_rest(trigger: String, kind: String, merc: MercenaryData, run: C
 static func revert_contract(run: ContractRun) -> void:
 	if run == null or _reverts.is_empty():
 		return
-	for merc: MercenaryData in run.team:
+	for merc: Battler in run.team:
 		revert_scope(merc, SCOPE_CONTRACT)
 
 
 static func end_contract(run: ContractRun) -> void:
 	if run == null:
 		return
-	for merc: MercenaryData in run.team:
+	for merc: Battler in run.team:
 		if has(merc, "contract_complete"):
 			fire("contract_complete", merc, {"run": run})
 	var verdict_trigger: String = ""
@@ -238,14 +248,14 @@ static func end_contract(run: ContractRun) -> void:
 		verdict_trigger = "contract_failed"
 	if verdict_trigger == "":
 		return
-	for merc: MercenaryData in run.team:
+	for merc: Battler in run.team:
 		if has(merc, verdict_trigger):
 			fire(verdict_trigger, merc, {"run": run})
 
 
 #Parsing
 
-static func _index_for(merc: MercenaryData) -> Dictionary:
+static func _index_for(merc: Battler) -> Dictionary:
 	var n: int = _trait_sig(merc)
 	var cached: Variant = _index.get(merc)
 	if cached != null and int((cached as Dictionary)["n"]) == n:
@@ -253,18 +263,33 @@ static func _index_for(merc: MercenaryData) -> Dictionary:
 	var idx: Dictionary = {"n": n, "on": {}, "while": []}
 	_index_traits(merc.perks, idx)
 	_index_traits(merc.drawbacks, idx)
+	if merc is Monster:
+		_index_traits(_sheet_traits(merc as Monster), idx)
 	_index[merc] = idx
 	return idx
 
 
 #Identity of the held trait set, so swapping one trait for another still invalidates the index.
-static func _trait_sig(merc: MercenaryData) -> int:
+static func _trait_sig(merc: Battler) -> int:
 	var sig: int = 0
 	for td: TraitData in merc.perks:
 		sig = sig * 31 + (td.get_instance_id() if td != null else 0)
 	for td2: TraitData in merc.drawbacks:
 		sig = sig * 31 + (td2.get_instance_id() if td2 != null else 0)
+	if merc is Monster:
+		for trait_name: String in (merc as Monster).trait_names:
+			sig = sig * 31 + trait_name.hash()
 	return sig
+
+
+#The Traits.tsv rows a creature's sheet Traits cell names; unknown names are skipped.
+static func _sheet_traits(m: Monster) -> Array[TraitData]:
+	var out: Array[TraitData] = []
+	for trait_name: String in m.trait_names:
+		var td: TraitData = DataManager.traits.get(trait_name) as TraitData
+		if td != null:
+			out.append(td)
+	return out
 
 
 static func _index_traits(list: Array[TraitData], idx: Dictionary) -> void:
@@ -356,7 +381,7 @@ static func _default_scope(trigger: String) -> String:
 
 #Conditions
 
-static func _condition_passes(cond: String, merc: MercenaryData, ctx: Dictionary) -> bool:
+static func _condition_passes(cond: String, merc: Battler, ctx: Dictionary) -> bool:
 	if cond == "always":
 		return true
 	#A compound condition: every "+"-joined part must pass.
@@ -383,10 +408,10 @@ static func _condition_passes(cond: String, merc: MercenaryData, ctx: Dictionary
 		"all_enemies_surprised":
 			if state == null:
 				return false
-			var enemies: Array[MercenaryData] = state.get_enemies(merc)
+			var enemies: Array[Battler] = state.get_enemies(merc)
 			if enemies.is_empty():
 				return false
-			for e: MercenaryData in enemies:
+			for e: Battler in enemies:
 				if not ConstStates.has_state(e, ConstStates.SURPRISED):
 					return false
 			return true
@@ -394,7 +419,7 @@ static func _condition_passes(cond: String, merc: MercenaryData, ctx: Dictionary
 			if state == null:
 				return false
 			var speed: float = float(merc.stats.get("speed", 0.0))
-			for e2: MercenaryData in state.get_enemies(merc):
+			for e2: Battler in state.get_enemies(merc):
 				if float(e2.stats.get("speed", 0.0)) > speed:
 					return true
 			return false
@@ -412,19 +437,28 @@ static func _condition_passes(cond: String, merc: MercenaryData, ctx: Dictionary
 		"has_trait":
 			return _has_trait(merc, arg)
 		"buddy_present":
-			return _bond_present(merc, merc.buddy_uid, ctx)
+			return _bond_present(merc, _bond_uid(merc, "buddy"), ctx)
 		"buddy_absent":
-			return not _bond_present(merc, merc.buddy_uid, ctx)
+			return not _bond_present(merc, _bond_uid(merc, "buddy"), ctx)
 		"beau_present":
-			return _bond_present(merc, merc.beau_uid, ctx)
+			return _bond_present(merc, _bond_uid(merc, "beau"), ctx)
 		"beau_absent":
-			return merc.beau_uid > 0 and not _bond_present(merc, merc.beau_uid, ctx)
+			var beau_uid: int = _bond_uid(merc, "beau")
+			return beau_uid > 0 and not _bond_present(merc, beau_uid, ctx)
 	_warn_once("cond:" + head, "unimplemented condition '%s'" % cond)
 	return false
 
 
+#The uid a merc's buddy or beau bond names; 0 for any combatant outside the guild.
+static func _bond_uid(merc: Battler, bond: String) -> int:
+	if merc == null or merc.campaign_uid() <= 0:
+		return 0
+	var m: MercenaryData = merc as MercenaryData
+	return m.beau_uid if bond == "beau" else m.buddy_uid
+
+
 #True when the merc this bond names is on the contract, or on the field when no run is in play.
-static func _bond_present(merc: MercenaryData, uid: int, ctx: Dictionary) -> bool:
+static func _bond_present(merc: Battler, uid: int, ctx: Dictionary) -> bool:
 	if merc == null or uid <= 0:
 		return false
 	var run: ContractRun = ctx.get("run", null)
@@ -436,7 +470,7 @@ static func _bond_present(merc: MercenaryData, uid: int, ctx: Dictionary) -> boo
 	return GuildRoster.by_uid(state.get_allies(merc), uid) != null
 
 
-static func _wielding(merc: MercenaryData, tag: String) -> bool:
+static func _wielding(merc: Battler, tag: String) -> bool:
 	var w: WeaponData = merc.equipped_weapon
 	if w == null:
 		return false
@@ -453,7 +487,7 @@ static func _wielding(merc: MercenaryData, tag: String) -> bool:
 	return false
 
 
-static func _has_trait(merc: MercenaryData, name: String) -> bool:
+static func _has_trait(merc: Battler, name: String) -> bool:
 	for td: TraitData in merc.perks:
 		if td != null and td.trait_name == name:
 			return true
@@ -491,7 +525,7 @@ static func _contract_core(ctx: Dictionary) -> String:
 
 #Effects
 
-static func _run_effect(effect: String, owner: MercenaryData, target: MercenaryData,
+static func _run_effect(effect: String, owner: Battler, target: Battler,
 		ctx: Dictionary, scope: String, cid: String, mult: int,
 		td: TraitData, to_remove: Array) -> void:
 	if effect == "" or mult <= 0:
@@ -505,7 +539,7 @@ static func _run_effect(effect: String, owner: MercenaryData, target: MercenaryD
 			return
 		match head:
 			"to":
-				for t: MercenaryData in TraitEffects.resolve_targets(arg, owner, ctx):
+				for t: Battler in TraitEffects.resolve_targets(arg, owner, ctx):
 					_run_effect(rest, owner, t, ctx, scope, cid, mult, td, to_remove)
 			"chance":
 				if randi_range(1, 100) <= int(arg.trim_suffix("%")):
@@ -524,29 +558,70 @@ static func _run_effect(effect: String, owner: MercenaryData, target: MercenaryD
 					next_scope = SCOPE_ENCOUNTER
 				_run_effect(rest, owner, target, ctx, next_scope, cid, mult, td, to_remove)
 		return
+	if head == "burst":
+		_emit(ctx, death_burst(owner, ctx.get("state", null), effect.substr(head.length() + 1)))
+		return
 	TraitEffects.apply_leaf(effect, owner, target, ctx, scope, cid, mult, td, to_remove)
+
+
+#burst[:<Element>][:allies_hit:no]: damage equal to the level in a sphere around the dying creature's cell.
+#With no element named the first bare entry of the creature's Elemental series is used; none gives no burst.
+static func death_burst(owner: Battler, state: BattleState, args: String) -> Array[String]:
+	var lines: Array[String] = []
+	if owner == null or state == null:
+		return lines
+	var parts: PackedStringArray = args.split(":", false)
+	var allies_hit: bool = not (parts.size() >= 2 and parts[parts.size() - 2] == "allies_hit"
+		and parts[parts.size() - 1] == "no")
+	var element: String = parts[0] if not parts.is_empty() and parts[0] != "allies_hit" else burst_element(owner)
+	if element == "":
+		_warn_once("burst:" + owner.merc_name, "%s: burst has no element" % owner.merc_name)
+		return lines
+	var amount: int = maxi(1, int(owner.stats.get("level", 1)))
+	lines.append("  %s bursts in a %s blast!" % [BattleState.colored_name(owner, state), element])
+	for b: Battler in burst_members(owner, state, allies_hit):
+		if BattleState._is_alive(b):
+			lines.append_array(CombatApplicator.apply_damage(owner, b, amount, element, state))
+	return lines
+
+
+#Every living creature in the burst sphere around the owner's cell; the owner is never a member.
+static func burst_members(owner: Battler, state: BattleState, allies_hit: bool) -> Array[Battler]:
+	var spec: Dictionary = {"area": {"shape": "sphere", "diameter": BURST_DIAMETER}, "allies_hit": allies_hit,
+		"area_from": "self"}
+	var members: Array[Battler] = TargetSpec.area_members(owner, spec, state, TargetSpec.body_point(state, owner))
+	members.erase(owner)
+	return members
+
+
+#The first bare damage type of a creature's Elemental series, or "" when it holds none.
+static func burst_element(owner: Battler) -> String:
+	for entry: String in EffectExecutor.series_of(owner, "elemental"):
+		if not entry.contains(":"):
+			return entry.strip_edges()
+	return ""
 
 
 #Reverts
 
-static func _record(owner: MercenaryData, rec: Dictionary) -> void:
+static func _record(owner: Battler, rec: Dictionary) -> void:
 	var recs: Array = _reverts.get(owner, [])
 	recs.append(rec)
 	_reverts[owner] = recs
 
 
-static func revert_scope(merc: MercenaryData, scope: String) -> void:
+static func revert_scope(merc: Battler, scope: String) -> void:
 	if merc == null:
 		return
 	_revert_where(merc, "scope", scope)
 
 
-static func _revert_cid(merc: MercenaryData, cid: String) -> void:
+static func _revert_cid(merc: Battler, cid: String) -> void:
 	_revert_where(merc, "cid", cid)
 
 
 #Undoes this merc's revert records whose key holds value, newest first.
-static func _revert_where(merc: MercenaryData, key: String, value: String) -> void:
+static func _revert_where(merc: Battler, key: String, value: String) -> void:
 	var recs: Array = _reverts.get(merc, [])
 	if recs.is_empty():
 		return
@@ -561,7 +636,7 @@ static func _revert_where(merc: MercenaryData, key: String, value: String) -> vo
 
 
 static func _undo(rec: Dictionary) -> void:
-	var m: MercenaryData = rec["m"]
+	var m: Battler = rec["m"]
 	if m == null:
 		return
 	if str(rec["kind"]) == "circ":
@@ -572,7 +647,7 @@ static func _undo(rec: Dictionary) -> void:
 	TraitEffects.stat_delta(m, str(rec["key"]), str(rec["kind"]), -float(rec["delta"]))
 
 
-static func _remove_trait(merc: MercenaryData, td: TraitData) -> void:
+static func _remove_trait(merc: Battler, td: TraitData) -> void:
 	if merc.perks.has(td):
 		merc.perks.erase(td)
 	elif merc.drawbacks.has(td):

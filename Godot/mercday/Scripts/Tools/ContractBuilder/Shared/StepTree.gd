@@ -43,10 +43,10 @@ func rebuild_now() -> void:
 	var scroll: ScrollContainer = get_parent() as ScrollContainer
 	var held: int = scroll.scroll_vertical if scroll != null else 0
 	_records = TimelineLayout.build(_steps)
-	for node: StepNode in _pool:
-		var parent: Node = node.get_parent()
+	for step_node: StepNode in _pool:
+		var parent: Node = step_node.get_parent()
 		if parent != null:
-			parent.remove_child(node)
+			parent.remove_child(step_node)
 	var live: Dictionary = {}
 	for item: Variant in _steps:
 		if _collapsed.has(item):
@@ -56,15 +56,15 @@ func rebuild_now() -> void:
 	var lead: float = 0.0
 	for record: Dictionary in _records:
 		var i: int = int(record["index"])
-		var node: StepNode = _node_for(i)
+		var step_node: StepNode = _node_for(i)
 		var parent_index: int = int(record["parent"])
 		if parent_index < 0:
-			add_child(node)
+			add_child(step_node)
 		else:
-			_pool[parent_index].children_box(String(record["outcome"])).add_child(node)
+			_pool[parent_index].children_box(String(record["outcome"])).add_child(step_node)
 		var view: Dictionary = _views[i] if i < _views.size() else {}
-		node.show_step(view, record, i == _selected, _collapsed.has(_steps[i]), at_cap)
-		lead = maxf(lead, node.lead_need())
+		step_node.show_step(view, record, i == _selected, _collapsed.has(_steps[i]), at_cap)
+		lead = maxf(lead, step_node.lead_need())
 	for record: Dictionary in _records:
 		_pool[int(record["index"])].set_lead(lead)
 	if scroll != null:

@@ -1,21 +1,62 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/ModalDialog.tscn" id="1"]
 [ext_resource type="Script" path="res://Scripts/GUI/Shared/SettingsDialog.gd" id="2"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/OptionDropdown.tscn" id="3"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/TabStrip.gd" id="3"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/NoticeBanner.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/TextEntryDialog.tscn" id="6"]
 
 [node name="SettingsDialog" instance=ExtResource("1")]
 script = ExtResource("2")
-quality_path = NodePath("Box/Pad/Rows/QualityMenu")
-glow_path = NodePath("Box/Pad/Rows/GlowMenu")
-box_width = 420.0
-title = "Settings"
+strip_path = NodePath("Box/Pad/Rows/Strip")
+pages_path = NodePath("Box/Pad/Rows/Pages")
+banner_path = NodePath("Box/Pad/Rows/Banner")
+restore_path = NodePath("Box/Pad/Rows/Buttons/Restore")
+place_path = NodePath("Box/Pad/Rows/Head/TitleRow/PlacePad/Place")
+entry_path = NodePath("Entry")
+box_width = 920.0
+title = "Customize MercDay"
 confirm_text = "Done"
 
-[node name="QualityMenu" parent="Box/Pad/Rows" instance=ExtResource("3")]
+[node name="PlacePad" type="MarginContainer" parent="Box/Pad/Rows/Head/TitleRow"]
 layout_mode = 2
-label = "Map quality"
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 44
 
-[node name="GlowMenu" parent="Box/Pad/Rows" instance=ExtResource("3")]
+[node name="Place" type="Label" parent="Box/Pad/Rows/Head/TitleRow/PlacePad"]
 layout_mode = 2
-label = "Map glow"
+size_flags_vertical = 8
+theme_type_variation = &"CaptionLabel"
+horizontal_alignment = 2
+
+[node name="Strip" type="HBoxContainer" parent="Box/Pad/Rows"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+script = ExtResource("3")
+
+[node name="Pages" type="MarginContainer" parent="Box/Pad/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Banner" parent="Box/Pad/Rows" instance=ExtResource("4")]
+layout_mode = 2
+hold_seconds = 2.4
+
+[node name="Restore" parent="Box/Pad/Rows/Buttons" index="0" instance=ExtResource("5")]
+layout_mode = 2
+text = "Restore defaults"
+
+[node name="Note" type="Label" parent="Box/Pad/Rows/Buttons" index="1"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"CaptionLabel"
+text = "Changes apply right away and are saved to your profile."
+horizontal_alignment = 1
+
+[node name="Entry" parent="." instance=ExtResource("6")]
+visible = false
+layout_mode = 1

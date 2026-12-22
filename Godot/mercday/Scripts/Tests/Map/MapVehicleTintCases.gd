@@ -6,6 +6,8 @@ const V_RANGE := Vector2(0.43, 0.60)
 const EPS := 0.003
 const MAX_HUE_DEG := 10.0
 const COACH_COUNT := 20
+const MERC_TRAIN_HUE_GAP := 25.0
+const MERC_TRAIN_VALUE_GAP := 0.1
 const PINS: Array = [
 	["#4fd35a", "#347f3a"], ["#2fe0cf", "#37867f"], ["#f2b51d", "#91793c"], ["#9b4dff", "#663f99"],
 	["#ff2fd6", "#993f87"], ["#ff3b30", "#99443f"], ["#ff8a1f", "#996a3f"], ["#6e7480", "#404f6e"],
@@ -63,12 +65,31 @@ static func _livery_colors(res: Dictionary) -> void:
 		["copper", [MapVehicleConst.COPPER, iron]],
 		["slate", [MapVehicleConst.SLATE, MapVehicleConst.GOLD]],
 		["", [iron, MapVehicleConst.GOLD]],
+		["merc_train", [MapVehicleConst.MERC_TRAIN_BODY, MapVehicleConst.MERC_TRAIN_TRIM]],
 	]
 	var bad: PackedStringArray = []
 	for row: Array in rows:
 		if MapVehicleConst.livery_colors(String(row[0])) != row[1]:
 			bad.append("'%s'" % String(row[0]))
 	TestFixtures.check(res, "livery_colors body and trim", bad.is_empty(), "mismatch: %s" % ", ".join(bad))
+	var copper: Color = Color("#b8683a")
+	var slate: Color = Color("#5c6672")
+	TestFixtures.check(res, "copper and slate keep their colours",
+		MapVehicleConst.COPPER == copper and MapVehicleConst.SLATE == slate, "copper %s slate %s" % [
+		MapVehicleConst.COPPER.to_html(false), MapVehicleConst.SLATE.to_html(false)])
+	var picks: Dictionary = {}
+	for kind: StringName in [&"train", &"coach", &"foot", &"airship"]:
+		picks[kind] = MapVehicleConst.merc_livery(kind)
+	TestFixtures.check(res, "merc_livery gives merc_train for a train and merc for coach, foot and airship",
+		picks == {&"train": "merc_train", &"coach": "merc", &"foot": "merc", &"airship": "merc"}, str(picks))
+	var body: Color = MapVehicleConst.MERC_TRAIN_BODY
+	var gaps: Vector2 = Vector2(_hue_gap(body, MapVehicleConst.COPPER), _hue_gap(body, MapVehicleConst.SLATE))
+	var dv: float = absf(body.v - iron.v)
+	print("NOTE merc train body #%s trim #%s hue gap copper %.1f deg slate %.1f deg value gap to iron %.3f" % [
+		body.to_html(false), MapVehicleConst.MERC_TRAIN_TRIM.to_html(false), gaps.x, gaps.y, dv])
+	TestFixtures.check(res, "merc train body sits 25 deg from copper and slate and apart from iron",
+		gaps.x >= MERC_TRAIN_HUE_GAP and gaps.y >= MERC_TRAIN_HUE_GAP and dv >= MERC_TRAIN_VALUE_GAP,
+		"hue gaps %.1f %.1f value gap %.3f" % [gaps.x, gaps.y, dv])
 
 static func _baked_nation_coaches(res: Dictionary) -> void:
 	if not MapTestFixtures.require_baked(res, "vehicle_routes"):

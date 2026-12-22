@@ -10,6 +10,7 @@ const APRON_FLAT: int = 2
 const APRON_GRADE: int = 2
 const APRON_REACH: int = 6
 const APRON_MAX_RAISE: int = 2
+const CAP_PASSES: int = 4
 const SPIKE_STEP: int = 1
 const SPIKE_MIN_NB: int = 6
 const SPIKE_PASSES: int = 4
@@ -97,9 +98,11 @@ static func _seeds(levels: PackedByteArray, lines: Array, block: PackedByteArray
 
 #Cells changed. 8-way BFS to APRON_REACH from the seeds fills dist (chebyshev steps) and each cell's seed level;
 #free cells take that level within APRON_FLAT, then +-1 per APRON_GRADE cells; raise <= APRON_MAX_RAISE, none by wet.
+#Raised cells are then capped one terrace above every neighbour the apron did not raise (see _cap).
 static func apron(levels: PackedByteArray, seeds: PackedInt32Array, block: PackedByteArray, settle: PackedByteArray,
 		river: PackedByteArray, dist: PackedByteArray, rw: int, rh: int) -> int:
 	var tl: PackedByteArray = levels.duplicate()
+	var raised: Dictionary = {}
 	var changed: int = 0
 	for j: int in _flood(seeds, tl, dist, rw, rh):
 		var d: int = dist[j]
@@ -111,10 +114,39 @@ static func apron(levels: PackedByteArray, seeds: PackedInt32Array, block: Packe
 		if v > l and _near_wet(levels, river, j, rw, rh):
 			v = l
 		v = maxi(v, mini(l, MapConst.LEVEL_SHORE + 1))
+		if v > l:
+			raised[j] = l
 		if v != l:
 			levels[j] = v
 			changed += 1
-	return changed
+	return changed - _cap(levels, raised, rw, rh)
+
+#Cells put back to their own level. raised maps each raised cell to its level before the apron. A raised cell ends at most
+#one terrace above each 8-neighbour not above its own level before the apron (near wet, blocked, held, unreached or
+#unraised), never below its own level; repeated to a fixpoint within CAP_PASSES passes.
+static func _cap(levels: PackedByteArray, raised: Dictionary, rw: int, rh: int) -> int:
+	for pass_i: int in CAP_PASSES:
+		var moved: bool = false
+		for j: int in raised:
+			var x: int = j % rw
+			var z: int = floori(float(j) / float(rw))
+			var lo: int = FAR
+			for dz: int in range(-1, 2):
+				for dx: int in range(-1, 2):
+					var nb: int = j + dz * rw + dx
+					if (dx != 0 or dz != 0) and x + dx >= 0 and z + dz >= 0 and x + dx < rw and z + dz < rh \
+							and levels[nb] <= int(raised.get(nb, levels[nb])):
+						lo = mini(lo, levels[nb])
+			var top: int = maxi(lo + 1 if lo > MapConst.LEVEL_SHORE else lo, int(raised[j]))
+			if levels[j] > top:
+				levels[j] = top
+				moved = true
+		if not moved:
+			break
+	var back: int = 0
+	for j: int in raised:
+		back += 1 if levels[j] == int(raised[j]) else 0
+	return back
 
 #Reached cells in BFS order: seeds still FAR in dist get 0, then 8-way to APRON_REACH; a cell copies tl of its claimer.
 static func _flood(seeds: PackedInt32Array, tl: PackedByteArray, dist: PackedByteArray, rw: int, rh: int) -> PackedInt32Array:

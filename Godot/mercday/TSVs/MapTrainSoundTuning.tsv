@@ -1,0 +1,21 @@
+Key	Value
+Fade In Sec	4
+Fade Out Sec	2.5
+Core	0.15
+Low Gain	0.12
+Zoom Gate	0.97
+Zoom Ramp	0.03
+Hover Frac	0.04
+Hover Spread	4
+Near	1.3
+Far Hz	900
+Far Depth	1
+Cutoff Octaves Per Sec	2
+Gain Db	-4
+Horn Db	-14
+Horn Min Depart	0.3
+Horn Floor	0.3
+Horn Rise Sec	0.15
+Horn Gap Sec	20
+Wrap Fade Sec	3
+Step Hz	4

@@ -1,8 +1,8 @@
 class_name ContractSummary extends PanelContainer
 
 #The posting recap at the top of the Dispatch Window: what it is, how hard, what it pays and how
-#many mercs it takes. The meta line under the name carries the type, the distance and the
-#deadline.
+#many mercs it takes. The meta line under the name carries the type and the distance; the
+#deadline sits on its own line below it.
 
 const DEADLINE_LINE: String = "Deadline %s"
 
@@ -10,9 +10,8 @@ const DEADLINE_LINE: String = "Deadline %s"
 @onready var level_badge: LevelBadge = $Pad/Rows/Level
 @onready var type_label: Label = $Pad/Rows/Text/Meta/Type
 @onready var km_label: Label = $Pad/Rows/Text/Meta/Km
-@onready var deadline_label: Label = $Pad/Rows/Text/Meta/Deadline
+@onready var deadline_label: Label = $Pad/Rows/Text/Deadline
 @onready var dot_one: ColorRect = $Pad/Rows/Text/Meta/Dot1
-@onready var dot_two: ColorRect = $Pad/Rows/Text/Meta/Dot2
 @onready var stars: Stars = $Pad/Rows/Line/Stars
 @onready var reward_label: Label = $Pad/Rows/Line/Reward
 @onready var merc_count: MercCount = $Pad/Rows/Line/Count
@@ -32,10 +31,6 @@ func set_contract(new_view: ContractView) -> void:
 
 func meta_parts() -> Array[String]:
 	return [type_label.text, km_label.text, deadline_label.text]
-
-
-func meta_dots() -> Array[ColorRect]:
-	return [dot_one, dot_two]
 
 
 func _refresh() -> void:

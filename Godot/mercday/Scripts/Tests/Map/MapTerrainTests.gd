@@ -1,6 +1,6 @@
 class_name MapTerrainTests extends RefCounted
 
-#Baked terrain output: chunk index integrity, AABBs, vertex caps, CUSTOM0 decode and nation border skirts.
+#Baked terrain output: chunk index integrity, AABBs, vertex caps, CUSTOM0 decode, nation border skirts and lift groups.
 #Run: godot --headless --path . -- --map-terrain-tests. Reads Baked/ only; skips when the bake is absent.
 
 const SAMPLE_STEP: int = 9
@@ -17,12 +17,13 @@ static func run(_host: Node) -> bool:
 		_case_aabb(res, idx)
 		_case_caps(res, idx)
 		var level: Image = MapData.block_level()
-		var nation: Image = MapData.block_nation()
-		TestFixtures.check(res, "baked block_level and block_nation load", level != null and nation != null,
+		var nation: Image = MapData.block_lift()
+		TestFixtures.check(res, "baked block_level and block_lift load", level != null and nation != null,
 			"level %s nation %s" % [level != null, nation != null])
 		if level != null and nation != null:
 			_case_custom0(res, idx, level, nation)
 			_case_skirt(res, level, nation)
+	MapLiftGroupCases.run_all(res)
 	return TestFixtures.summarize(res, "MAP TERRAIN")
 
 
@@ -128,7 +129,7 @@ static func _case_custom0(res: Dictionary, idx: MapChunkIndex, level: Image, nat
 				bad_height.append("%s v%d" % [file, base])
 	TestFixtures.check(res, "CUSTOM0 y and z zero, face code 0 to 4, sway bits clear", bad_tag.is_empty(),
 		TestFixtures.detail(bad_tag, tops + sides, "quads"))
-	TestFixtures.check(res, "top quad nation byte decodes to the block nation", tops > 0 and bad_nation.is_empty(),
+	TestFixtures.check(res, "top quad nation byte decodes to the block lift group", tops > 0 and bad_nation.is_empty(),
 		TestFixtures.detail(bad_nation, tops, "top quads"))
 	TestFixtures.check(res, "top quad height decodes to the block level", bad_height.is_empty(),
 		TestFixtures.detail(bad_height, tops, "top quads"))

@@ -1,7 +1,7 @@
 class_name EffectiveHitChanceFacet extends DecisionFacet
 
 #Threatened costs the shot one core die; the share of the pool left is the share of the hits left.
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var targets: Array = ctx.get("valid_targets", [])
 	if targets.is_empty():
 		return 0.0

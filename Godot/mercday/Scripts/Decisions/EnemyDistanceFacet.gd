@@ -3,7 +3,7 @@ class_name EnemyDistanceFacet extends DecisionFacet
 const MAX_DIST := 1.0
 @export var close_is_high: bool = true
 
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var enemies: Array = ctx.get("enemies", [])
 	var state = ctx.get("state")
 	if enemies.is_empty() or state == null:

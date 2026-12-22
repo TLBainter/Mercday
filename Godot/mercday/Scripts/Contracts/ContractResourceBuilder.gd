@@ -179,6 +179,7 @@ static func build_contract(row: Dictionary, events: Array[EventData]) -> Contrac
 	data.roles = parsed["roles"]
 	data.required_roles = parsed["required"]
 	data.target = String(row.get("Target", "")).strip_edges()
+	MonsterKnowledge.add_target_boosts(data)
 	data.completion = String(row.get("Completion", "")).strip_edges()
 	data.event_config = String(row.get("Event Config", "")).strip_edges()
 	data.time_minutes = _int_cell(row, "Time")

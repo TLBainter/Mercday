@@ -36,6 +36,8 @@ const EVENT_GUARD: int = 256
 const OFFER_KEYS: Array[String] = ["lender", "amount", "rate", "term", "first_due", "team", "odds",
 	"outcome", "approved", "offer_amount", "offer_rate", "offer_term", "offer_first_due"]
 
+const SAVE_SKIP: Array[StringName] = []
+
 var offers: Array[Dictionary] = []
 var requests: Array[Dictionary] = []
 var loans: Array[LoanData] = []
@@ -142,15 +144,23 @@ func budget() -> Dictionary:
 	return {"income": income, "other_expenses": other_expenses, "subscription": subscription}
 
 
+#While the new-game script runs and names its own lenders, only those are listed.
 func lenders() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for row: Dictionary in LENDER_ROWS:
+	for row: Dictionary in _lender_source():
 		out.append(row.duplicate(true))
 	return out
 
 
+func _lender_source() -> Array:
+	var rows: Variant = Onboarding.flag(&"lenders")
+	if Onboarding.active() and rows is Array and not (rows as Array).is_empty():
+		return rows as Array
+	return LENDER_ROWS
+
+
 func lender_row(lender: String) -> Dictionary:
-	for row: Dictionary in LENDER_ROWS:
+	for row: Dictionary in _lender_source():
 		if String(row["name"]) == lender:
 			return row.duplicate(true)
 	return {}
@@ -181,6 +191,20 @@ func request_calc(lender: String, draft: Dictionary, team: Array[int]) -> Dictio
 	if row.is_empty():
 		return {}
 	return LoanLogic.request(row, draft, GameState.bank_notes, _team_fit(team))
+
+
+#The fair draft of one lender with a fixed amount in place of the fair one; 0 keeps the fair amount.
+func opening_draft(lender: String, amount: int) -> Dictionary:
+	var draft: Dictionary = fair_draft(lender)
+	if not draft.is_empty() and amount > 0:
+		draft["amount"] = amount
+	return draft
+
+
+#The request the loan window opens on for one lender and amount, with no slider moved.
+func fair_request(lender: String, amount: int, team: Array[int], per: int) -> Dictionary:
+	var calc: Dictionary = request_calc(lender, opening_draft(lender, amount), team)
+	return LoanLogic.request_from_calc(lender, calc, team, per)
 
 
 #The loan match of one merc as stars, 0.5 to 5.0.
@@ -224,15 +248,19 @@ func request_loan(req: Dictionary) -> bool:
 	if fee > 0:
 		GameState.spend(fee, GameState.REASON_ODD_JOB, "Odd Job - Loan Request (%s)" % lender)
 	var now: int = CampaignClock.now()
-	var arrival: int = now + int(row["away_hours"]) * CampaignClock.MINUTES_PER_HOUR
+	var instant: bool = Onboarding.flag(&"instant_loan", false) == true
+	var arrival: int = now if instant else now + int(row["away_hours"]) * CampaignClock.MINUTES_PER_HOUR
 	for uid: int in uids:
 		GameState.set_away(uid, GuiTypes.MercStatus.LOAN, arrival)
-	requests.append({"id": _take_id(), "lender": lender, "amount": int(req.get("amount", 0)),
+	var id: int = _take_id()
+	requests.append({"id": id, "lender": lender, "amount": int(req.get("amount", 0)),
 		"rate": float(req.get("rate", 0.0)), "term": int(req.get("term", 0)),
 		"first_due": int(req.get("first_due", LoanLogic.FIRST_DUE_FAIR)), "team": uids,
 		"odds": int(req.get("odds", 0)), "per": per, "sent_minute": now,
 		"arrival_minute": arrival})
 	requests_changed.emit()
+	if instant:
+		_land_request(id, now, true)
 	return true
 
 
@@ -288,8 +316,8 @@ func _minute_events(now: int) -> void:
 
 
 #The envoys are back with the lender's answer. The three rolls come from one generator seeded by
-#the request, so the same request always ends the same way.
-func _land_request(id: int, arrival: int) -> void:
+#the request, so the same request always ends the same way. A certain request is granted exactly as asked.
+func _land_request(id: int, arrival: int, certain: bool = false) -> void:
 	var index: int = -1
 	for i: int in range(requests.size()):
 		if int(requests[i]["id"]) == id:
@@ -301,7 +329,11 @@ func _land_request(id: int, arrival: int) -> void:
 	requests.remove_at(index)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = id * REQUEST_SEED_MULT + int(req["sent_minute"])
-	var result: Dictionary = LoanLogic.resolve(req, rng.randf(), rng.randf(), rng.randf())
+	var result: Dictionary
+	if certain:
+		result = LoanLogic.resolve(req.merged({"odds": 100, "team": []}, true), 0.0, 0.0, 0.0)
+	else:
+		result = LoanLogic.resolve(req, rng.randf(), rng.randf(), rng.randf())
 	offers.append(_make_offer(id, req.merged(result),
 		arrival + OFFER_HOURS * CampaignClock.MINUTES_PER_HOUR))
 	for raw: Variant in req["team"] as Array:

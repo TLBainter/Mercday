@@ -10,42 +10,44 @@ signal fines_changed
 signal captures_changed
 signal odd_jobs_changed
 signal odd_job_resolved(target: Dictionary, success: bool)
+#One line per item a released merc was paid or cleared of; emitted only when something was owed.
+signal return_paid(merc_uid: int, merc_name: String, lines: Array[String])
+
+const PERMIT_OPS := &"ops"
+const PERMIT_TELE := &"tele"
+const PERMIT_GATE := &"gate"
+#The permits a row without its own kinds list sells.
+const PERMIT_KINDS: Array[StringName] = [PERMIT_OPS, PERMIT_TELE]
+const GATE_COST: int = 3400
+#A wall gate permit needs this Operations Permits tier and an active Operations Permit on its row.
+const GATE_TIER: int = 3
 
 #scope is the permit tier a location needs: 1 most nations, 2 restricted, 3 another domain.
 #The place name is not held here: CampaignTypeDefs.permit_places() is the one source of the names.
+#A row with kinds sells only those permits.
 const LOCATIONS: Array[Dictionary] = [
 	{"id": 0, "nation": "Nation 1", "scope": 1, "ops_cost": 400,
-		"tele_cost": 300, "avg_difficulty": 1.5, "relationship": 2},
-	{"id": 1, "nation": "Nation 1", "scope": 1, "ops_cost": 400,
 		"tele_cost": 250, "avg_difficulty": 2.0, "relationship": 1},
-	{"id": 2, "nation": "Nation 2", "scope": 1, "ops_cost": 650,
+	{"id": 1, "nation": "Nation 2", "scope": 1, "ops_cost": 650,
 		"tele_cost": 400, "avg_difficulty": 2.5, "relationship": 3},
+	{"id": 2, "nation": "Nation 5, Restricted", "scope": 2, "kinds": [PERMIT_OPS, PERMIT_TELE, PERMIT_GATE],
+		"ops_cost": 2000, "tele_cost": 1200, "avg_difficulty": 4.0, "relationship": 1},
 	{"id": 3, "nation": "Nation 2", "scope": 1, "ops_cost": 900,
 		"tele_cost": 550, "avg_difficulty": 3.0, "relationship": -1},
-	{"id": 4, "nation": "Nation 3", "scope": 1, "ops_cost": 1200,
-		"tele_cost": 700, "avg_difficulty": 3.0, "relationship": 0},
+	{"id": 4, "nation": "Domain 3, Nation 8", "scope": 3,
+		"ops_cost": 4200, "tele_cost": 2400, "avg_difficulty": 5.0, "relationship": 0},
 	{"id": 5, "nation": "Nation 4, Restricted", "scope": 2,
 		"ops_cost": 1500, "tele_cost": 900, "avg_difficulty": 3.5, "relationship": -3},
-	{"id": 6, "nation": "Nation 5, Restricted", "scope": 2,
-		"ops_cost": 2000, "tele_cost": 1200, "avg_difficulty": 4.0, "relationship": 1},
-	{"id": 7, "nation": "Domain 2, Nation 6", "scope": 3,
-		"ops_cost": 2600, "tele_cost": 1600, "avg_difficulty": 4.5, "relationship": 0},
-	{"id": 8, "nation": "Domain 2, Nation 7", "scope": 3,
-		"ops_cost": 3400, "tele_cost": 2000, "avg_difficulty": 5.0, "relationship": -1},
-	#The costs of ids 9 to 12 are untuned.
-	{"id": 9, "nation": "Domain 3, Nation 8", "scope": 3,
-		"ops_cost": 4200, "tele_cost": 2400, "avg_difficulty": 5.0, "relationship": 0},
-	{"id": 10, "nation": "Domain 3, Nation 9", "scope": 3,
+	{"id": 6, "nation": "Domain 3, Nation 9", "scope": 3,
 		"ops_cost": 5000, "tele_cost": 2800, "avg_difficulty": 5.0, "relationship": 0},
-	{"id": 11, "nation": "Domain 3, Nation 10", "scope": 3,
-		"ops_cost": 5800, "tele_cost": 3200, "avg_difficulty": 5.0, "relationship": 0},
-	{"id": 12, "nation": "Domain 3, Nation 11", "scope": 3,
-		"ops_cost": 6600, "tele_cost": 3600, "avg_difficulty": 5.0, "relationship": 0},
+	{"id": 7, "nation": "Nation 3", "scope": 1, "ops_cost": 1200,
+		"tele_cost": 700, "avg_difficulty": 3.0, "relationship": 0},
+	{"id": 8, "nation": "Nation 1", "scope": 1, "kinds": [PERMIT_OPS, PERMIT_TELE, PERMIT_GATE],
+		"ops_cost": 400, "tele_cost": 300, "avg_difficulty": 1.5, "relationship": 2},
+	{"id": 9, "nation": "Domain 2, Nation 6", "scope": 3,
+		"ops_cost": 2600, "tele_cost": 1600, "avg_difficulty": 4.5, "relationship": 0},
 ]
 const LOCATION_RULES: Array[String] = ["Rule 1", "Rule 2", "Rule 3"]
-const PERMIT_OPS := &"ops"
-const PERMIT_TELE := &"tele"
-const PERMIT_KINDS: Array[StringName] = [PERMIT_OPS, PERMIT_TELE]
 const TARGET_FINE := &"fine"
 const TARGET_CAPTURE := &"capture"
 const JOB_RENEGOTIATE := &"renegotiate"
@@ -55,10 +57,11 @@ const JOB_BREAKOUT := &"breakout"
 const STATE_NONE: int = 0
 const STATE_ACTIVE: int = 1
 const STATE_INACTIVE: int = 2
-#The guild sits at the GUILD_HOME location, so its operating permit can never fall out of reach.
+#The permit location of the guild hall, so its operating permit can never fall out of reach.
 var home_location: int = -1
 #The separator every ledger label of this manager uses.
 const LABEL_JOIN: String = " - "
+const RETURN_OCCASION: String = "released"
 const REDUCED_NOTE: String = "Reduced by who you know."
 #The whoKnows percentages by owned tier, 0 to 8; a tier past either end reads the nearest entry.
 const WHO_KNOWS_MONEY_PCT: Array[int] = [0, 5, 5, 20, 20, 25, 25, 25, 25]
@@ -80,6 +83,9 @@ const START_PERMITS: Array[Dictionary] = [
 	{"loc": -1, "ops": true, "tele": false},
 ]
 
+#The location and gate tables are built at startup; the two flags guard re-entry.
+const SAVE_SKIP: Array[StringName] = [&"_locations", &"_gate_places", &"_resetting", &"_restoring"]
+
 var permits: Dictionary = {}
 var fines: Array[FineData] = []
 var captured: Array[CaptureData] = []
@@ -93,6 +99,8 @@ var _rng := RandomNumberGenerator.new()
 var _resetting: bool = false
 var _restoring: bool = false
 var _away_uids: Dictionary = {}
+#wall gate id -> the country whose card sells its permit, read from the baked gate table
+var _gate_places: Dictionary = {}
 
 
 func _ready() -> void:
@@ -100,7 +108,13 @@ func _ready() -> void:
 	GameState.game_started.connect(reset)
 	GameState.roster_changed.connect(_restore_holds)
 	GameState.day_changed.connect(_on_day_changed)
+	GuildHallState.changed_hooks.append(_on_hall_changed)
+	return_paid.connect(NotificationCenter.add_return)
 	reset()
+	_gate_places = _read_gate_places()
+	MapWallGates.set_reader(gate_open)
+	permits_changed.connect(MapWallGates.refresh)
+	SubscriptionManager.changed.connect(MapWallGates.refresh)
 
 
 #Grants the starting permit and drops every fine, capture and odd job.
@@ -108,14 +122,16 @@ func reset() -> void:
 	if _locations.is_empty():
 		_build_locations()
 	_resetting = true
-	home_location = loc_id_of(GenConstants.GUILD_HOME)
+	home_location = home_location_id()
 	_clear_away_rows()
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = MANAGER_SEED
 	permits.clear()
 	for row: Dictionary in START_PERMITS:
-		var loc: int = int(row["loc"])
-		permits[home_location if loc < 0 else loc] = {"ops": bool(row["ops"]), "tele": bool(row["tele"])}
+		var loc: int = home_location if int(row["loc"]) < 0 else int(row["loc"])
+		var held: Dictionary = {String(PERMIT_TELE): bool(row["tele"])}
+		held[String(operating_kind(loc))] = bool(row["ops"])
+		permits[loc] = held
 	fines.clear()
 	next_fine_id = 1
 	captured.clear()
@@ -129,6 +145,29 @@ func reset() -> void:
 	odd_jobs_changed.emit()
 
 
+#The permit location of the hall nation; -1 when it has none.
+func home_location_id() -> int:
+	return loc_id_of(GuildHallState.nation_name())
+
+
+#The starting operating permit follows the hall to its new permit location; no other permit moves.
+func _on_hall_changed() -> void:
+	var moved_to: int = home_location_id()
+	if moved_to == home_location:
+		return
+	var old_kind: String = String(operating_kind(home_location))
+	var old: Dictionary = permits.get(home_location, {}) as Dictionary
+	if bool(old.get(old_kind, false)):
+		old[old_kind] = false
+		if not old.values().has(true):
+			permits.erase(home_location)
+	home_location = moved_to
+	if home_location >= 0:
+		var held: Dictionary = permits.get_or_add(home_location, {}) as Dictionary
+		held[String(operating_kind(home_location))] = true
+	permits_changed.emit()
+
+
 func _build_locations() -> void:
 	_locations.clear()
 	var names: Array[String] = CampaignTypeDefs.permit_places()
@@ -138,11 +177,12 @@ func _build_locations() -> void:
 		made.name = names[made.id] if made.id < names.size() else ""
 		made.nation = str(row["nation"])
 		made.scope = int(row["scope"])
-		made.ops_cost = int(row["ops_cost"])
-		made.tele_cost = int(row["tele_cost"])
+		made.ops_cost = int(row.get("ops_cost", 0))
+		made.tele_cost = int(row.get("tele_cost", 0))
 		made.avg_difficulty = float(row["avg_difficulty"])
 		made.relationship = int(row["relationship"])
 		made.rules.assign(LOCATION_RULES)
+		made.kinds.assign(row.get("kinds", PERMIT_KINDS))
 		_locations.append(made)
 
 
@@ -171,7 +211,28 @@ func permit_cost(loc_id: int, kind: StringName) -> int:
 	var place: LegalLocationData = location(loc_id)
 	if place == null:
 		return 0
+	if kind == PERMIT_GATE:
+		return GATE_COST
 	return place.tele_cost if kind == PERMIT_TELE else place.ops_cost
+
+
+#The permit a location's postings and campaigns need: the Operations Permit on every row.
+func operating_kind(_loc_id: int) -> StringName:
+	return PERMIT_OPS
+
+
+func kinds_at(loc_id: int) -> Array[StringName]:
+	var place: LegalLocationData = location(loc_id)
+	return place.kinds.duplicate() if place != null else ([] as Array[StringName])
+
+
+func permit_title(loc_id: int, kind: StringName) -> String:
+	if kind == PERMIT_TELE:
+		return "Teleportation Permit"
+	if kind == PERMIT_GATE:
+		var place: LegalLocationData = location(loc_id)
+		return (place.name + " Wall Gate Permit") if place != null else "Wall Gate Permit"
+	return "Operations Permit"
 
 
 #The permit tier the plan grants for this kind of permit.
@@ -180,18 +241,48 @@ func permit_tier(kind: StringName) -> int:
 	return int(SubscriptionManager.entitlements().get(key, 0))
 
 
+#The tier a permit of this kind needs at a location of this scope.
+func required_tier(kind: StringName, scope: int) -> int:
+	return maxi(scope, GATE_TIER) if kind == PERMIT_GATE else scope
+
+
+#True while the row's wall gate permit is held and active.
+func gate_held(loc_id: int) -> bool:
+	return permit_state(loc_id, PERMIT_GATE) == STATE_ACTIVE
+
+
+#The open state of a wall gate: the gate permit of the country named for it in the gate table.
+func gate_open(gate_id: String) -> bool:
+	var loc_id: int = loc_id_of(String(_gate_places.get(gate_id, "")))
+	return loc_id >= 0 and gate_held(loc_id)
+
+
+static func _read_gate_places() -> Dictionary:
+	var out: Dictionary = {}
+	var data: Variant = MapData.read_json(MapData.BAKED_DIR + MapWallGates.FILE)
+	var rows: Variant = (data as Dictionary).get("gates", []) if data is Dictionary else []
+	if not (rows is Array):
+		return out
+	for row: Variant in rows as Array:
+		if row is Dictionary:
+			out[String((row as Dictionary).get("id", ""))] = String((row as Dictionary).get("nation", ""))
+	return out
+
+
 #Whether the permit may be bought right now, and the line the button prints when it may not. A
 #bank that cannot cover the price closes the request without a line and reports the shortfall.
 func can_request(loc_id: int, kind: StringName) -> Dictionary:
 	var place: LegalLocationData = location(loc_id)
-	if place == null or not PERMIT_KINDS.has(kind):
+	if place == null or not place.kinds.has(kind):
 		return {"ok": false, "reason": "No such permit."}
 	if has_permit(loc_id, kind):
 		return {"ok": false, "reason": "You already hold this permit."}
-	if permit_tier(kind) < place.scope:
+	if permit_tier(kind) < required_tier(kind, place.scope):
 		return {"ok": false, "reason": "Your plan does not reach this location."}
 	if kind == PERMIT_TELE and not has_permit(loc_id, PERMIT_OPS):
 		return {"ok": false, "reason": "An operating permit comes first."}
+	if kind == PERMIT_GATE and permit_state(loc_id, PERMIT_OPS) != STATE_ACTIVE:
+		return {"ok": false, "reason": "Needs an active Operations Permit here."}
 	var cost: int = permit_cost(loc_id, kind)
 	if not GameState.can_afford(cost):
 		return {"ok": false, "reason": "", "short": cost - GameState.bank_notes}
@@ -201,11 +292,10 @@ func can_request(loc_id: int, kind: StringName) -> Dictionary:
 func request_permit(loc_id: int, kind: StringName) -> bool:
 	if not bool(can_request(loc_id, kind)["ok"]):
 		return false
-	var tail: String = "Teleportation Permit" if kind == PERMIT_TELE else "Operations Permit"
 	if not GameState.spend(permit_cost(loc_id, kind), GameState.REASON_PERMIT,
-			_ledger_label(loc_id, tail)):
+			_ledger_label(loc_id, permit_title(loc_id, kind))):
 		return false
-	var held: Dictionary = permits.get(loc_id, {"ops": false, "tele": false}) as Dictionary
+	var held: Dictionary = permits.get(loc_id, {}) as Dictionary
 	held[String(kind)] = true
 	permits[loc_id] = held
 	permits_changed.emit()
@@ -383,14 +473,17 @@ func pay_bail(id: int) -> bool:
 	return true
 
 
-#Hands the merc back when MercPool is holding one. Nothing else tracks a released merc yet, so
-#for a capture MercPool never took, dropping the row is the whole of the release.
+#Hands the merc back when MercPool is holding one and pays what was withheld while held. For a
+#capture MercPool never took, the roster merc is the one handed back.
 func _release(c: CaptureData) -> void:
 	var back: MercenaryData = MercPool.take_captive(c.merc_uid)
 	_free_merc(c.merc_uid)
 	if back == null:
 		back = GameState.merc_by_uid(c.merc_uid)
 	RestSystem.idle_restart(back, CampaignClock.now())
+	var paid: Array[String] = ReturnPay.settle(back, RETURN_OCCASION)
+	if not paid.is_empty():
+		return_paid.emit(c.merc_uid, back.merc_name, paid)
 	captured.erase(c)
 	captures_changed.emit()
 
@@ -645,12 +738,14 @@ func _clear_away_rows() -> void:
 func permit_state(loc_id: int, kind: StringName) -> int:
 	if not has_permit(loc_id, kind):
 		return STATE_NONE
-	if loc_id == home_location and kind == PERMIT_OPS:
+	if loc_id == home_location and kind == operating_kind(loc_id):
 		return STATE_ACTIVE
 	var place: LegalLocationData = location(loc_id)
 	if place == null:
 		return STATE_ACTIVE
-	return STATE_ACTIVE if permit_tier(kind) >= place.scope else STATE_INACTIVE
+	if kind == PERMIT_GATE and permit_state(loc_id, PERMIT_OPS) != STATE_ACTIVE:
+		return STATE_INACTIVE
+	return STATE_ACTIVE if permit_tier(kind) >= required_tier(kind, place.scope) else STATE_INACTIVE
 
 
 #The permit location id of a country name, or -1 for any other name.
@@ -658,8 +753,9 @@ func loc_id_of(place: String) -> int:
 	return CampaignTypeDefs.permit_places().find(place)
 
 
+#True when the country's operating permit (see operating_kind) is active.
 func ops_held_at(place: String) -> bool:
-	return _held_at(place, PERMIT_OPS)
+	return _held_at(place, operating_kind(loc_id_of(place)))
 
 
 func tele_held_at(place: String) -> bool:

@@ -2,7 +2,8 @@ class_name GridMenuButton extends BevelButton
 
 #A 160x160 dashboard tile: an icon over a label strip. Named GridMenuButton because MenuButton
 #is a built-in Godot class. locked greys the tile out and
-#swaps its click for locked_pressed; dot adds a NotificationDot above or below the lock badge.
+#swaps its click for locked_pressed; dimmed greys it and refuses the press; dot adds a NotificationDot above or below
+#the lock badge.
 
 signal opened(scene: PackedScene)
 signal locked_pressed
@@ -24,6 +25,7 @@ const DOT_GAP: float = 4.0
 		label = value
 		_refresh()
 @export var window_scene: PackedScene = null
+@export var key: StringName = &""
 @export var description: String = "":
 	set(value):
 		description = value
@@ -35,6 +37,10 @@ const DOT_GAP: float = 4.0
 @export var locked_tooltip: String = "":
 	set(value):
 		locked_tooltip = value
+		_refresh()
+@export var dimmed: bool = false:
+	set(value):
+		dimmed = value
 		_refresh()
 @export var dot: bool = false:
 	set(value):
@@ -73,6 +79,10 @@ func _ready() -> void:
 
 
 func _on_pressed() -> void:
+	if dimmed:
+		UiSfx.reject_press(self)
+		DisabledFx.reject(self)
+		return
 	if locked:
 		locked_pressed.emit()
 		return
@@ -90,11 +100,12 @@ func _refresh() -> void:
 	if not is_node_ready():
 		return
 	text_label.text = label
-	tooltip_text = locked_tooltip if locked else description
-	icon_rect.tint = GRAY_TINT if locked else Color.WHITE
+	tooltip_text = locked_tooltip if locked else ""
+	var grey: bool = locked or dimmed
+	icon_rect.tint = GRAY_TINT if grey else Color.WHITE
 	text_label.add_theme_color_override("font_color",
-		GuiColors.LOCKED_TEXT if locked else (HOVER_COLOR if _hovered else NORMAL_COLOR))
-	if locked:
+		GuiColors.LOCKED_TEXT if grey else (HOVER_COLOR if _hovered else NORMAL_COLOR))
+	if grey:
 		set_colors(GuiColors.LOCKED_BG, GuiColors.LOCKED_HI, GuiColors.LOCKED_LO, GuiColors.LOCKED_TEXT)
 	else:
 		apply_palette(kind)
@@ -108,7 +119,7 @@ func set_icon(tex: Texture2D) -> void:
 
 func hover(on: bool) -> void:
 	_hovered = on
-	if not locked:
+	if not locked and not dimmed:
 		text_label.add_theme_color_override("font_color", HOVER_COLOR if on else NORMAL_COLOR)
 
 

@@ -2,7 +2,7 @@ extends Node
 
 #The MercDave assistant state: which hints the player read, the scope the overlay last reported, the
 #unread badge, a marker per unread hint on screen and the open card. A hint is read once its card opens. Read
-#state lives in memory only, so hints return each launch; nothing is written to user://.
+#state is saved with the campaign and forgotten when a new game starts.
 
 signal changed
 #New text on the card: a hint opened from a closed card, a different hint, or Tell Me More.
@@ -11,12 +11,27 @@ signal spoke
 const LAYER_GROUP: StringName = &"mercdave_layer"
 const SYS_FACE: int = 2
 
+#The event flag is set by the event flow and the card is closed after a load; neither is saved.
+const SAVE_SKIP: Array[StringName] = [&"hints_suppressed", &"card_open", &"current", &"showing_more", &"_card_scope",
+	&"step", &"step_total", &"_next"]
+
 var scope_key: StringName = &""
 var unread: Array[StringName] = []
 var marks: Array[StringName] = []
 var current: StringName = &""
 var showing_more: bool = false
 var card_open: bool = false
+#True while an event plays: hints neither scan nor show, and setting it closes the hint card.
+var hints_suppressed: bool = false:
+	set(value):
+		if value == hints_suppressed:
+			return
+		hints_suppressed = value
+		if value:
+			_shut()
+		changed.emit()
+		if not value:
+			request_scan()
 #The shown hint's 0-based place in its chain and the chain length; -1 and 0 when it opened already read.
 var step: int = -1
 var step_total: int = 0
@@ -29,6 +44,7 @@ var _next: int = -1
 
 func _ready() -> void:
 	HintBook.ensure_loaded()
+	GameState.game_started.connect(_forget_hints)
 
 
 func is_read(id: StringName) -> bool:
@@ -41,6 +57,8 @@ func is_available(id: StringName) -> bool:
 
 #Asks the overlay layer for one scan on the next idle frame; repeat requests in a frame merge.
 func request_scan() -> void:
+	if hints_suppressed:
+		return
 	get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED | SceneTree.GROUP_CALL_UNIQUE, LAYER_GROUP, &"scan")
 
 
@@ -67,6 +85,8 @@ func set_scope(key: StringName, present_ids: Array[StringName], visible_ids: Arr
 
 #Opens the card on id and marks it read; the counter counts this read: 1 of N at open, Next Hint steps on and wraps.
 func show_hint(id: StringName, chained: bool = false) -> void:
+	if hints_suppressed:
+		return
 	var at: int = marks.find(id)
 	if id != HintBook.SYS_NONE and not is_read(id):
 		if chained:
@@ -126,6 +146,8 @@ func tell_more() -> void:
 
 #The tab press: closes an open card, else opens the first marker or the no-hints card.
 func toggle() -> void:
+	if hints_suppressed:
+		return
 	if card_open:
 		close()
 	else:
@@ -147,10 +169,23 @@ func face_level() -> int:
 
 #Test suites only: forgets read hints and the card.
 func reset_for_tests() -> void:
+	hints_suppressed = false
+	_forget_hints()
+
+
+#A new game shows every hint again; the event flag stays as the event flow set it.
+func _forget_hints() -> void:
 	_read.clear()
 	scope_key = &""
 	unread.clear()
 	marks.clear()
+	_shut()
+	changed.emit()
+
+
+#Restores the saved read state and scope; the card comes back closed.
+func load_state(d: Dictionary, ctx: SaveContext) -> void:
+	SaveWalk.restore_fields(self, d, ctx)
 	_shut()
 	changed.emit()
 

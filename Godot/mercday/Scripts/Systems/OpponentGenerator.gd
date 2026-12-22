@@ -1,6 +1,6 @@
 class_name OpponentGenerator
 
-#Builds opponents from an OpponentRequest: Mercs, one NPCs.tsv template, or a comma crew cell.
+#Builds opponents from an OpponentRequest: Mercs, one NPCs.tsv template, a comma crew cell, or one monster kind.
 
 const LEVEL_CAP: int = 40
 
@@ -18,7 +18,8 @@ static func context(req: OpponentRequest) -> Dictionary:
 
 
 #A fixed level skips every formula and clamp; otherwise the request, template and config formulas, then the clamps.
-static func roll_level(req: OpponentRequest, template_formula: String = "") -> int:
+#Only merc-built opponents stop at LEVEL_CAP; monsters pass capped = false and have no ceiling.
+static func roll_level(req: OpponentRequest, template_formula: String = "", capped: bool = true) -> int:
 	if req.fixed_level >= 0:
 		return req.fixed_level
 	var formula: String = req.level_formula
@@ -27,13 +28,25 @@ static func roll_level(req: OpponentRequest, template_formula: String = "") -> i
 	if formula.strip_edges() == "":
 		var config: ContractConfig = ContractLibrary.config()
 		formula = config.opponent_level_formula if config != null else ""
-	var level: int = OpponentFormula.eval_level(formula, req.resolved_ctx)
+	return _clamp_to_request(req, OpponentFormula.eval_level(formula, req.resolved_ctx), capped)
+
+
+static func _clamp_to_request(req: OpponentRequest, level: int, capped: bool = true) -> int:
 	if req.level_min >= 0:
 		level = maxi(level, req.level_min)
 	if req.level_max >= 0:
 		level = mini(level, req.level_max)
-	level = mini(level, LEVEL_CAP)
-	return level
+	return mini(level, LEVEL_CAP) if capped else level
+
+
+#The context and the count; a count already read before the monster pick stays as it is.
+static func resolve_count(req: OpponentRequest) -> void:
+	req.resolved_ctx = context(req)
+	if req.count_resolved:
+		return
+	req.resolved_count = req.count
+	if req.count < 0:
+		req.resolved_count = OpponentFormula.eval_count(req.count_formula, req.resolved_ctx, req.tag)
 
 
 #A passed rng carries every draw of the generation; null draws the global stream.
@@ -48,10 +61,7 @@ static func _generate(req: OpponentRequest) -> Array[MercenaryData]:
 	var out: Array[MercenaryData] = []
 	if req == null:
 		return out
-	req.resolved_ctx = context(req)
-	req.resolved_count = req.count
-	if req.count < 0:
-		req.resolved_count = OpponentFormula.eval_count(req.count_formula, req.resolved_ctx, req.tag)
+	resolve_count(req)
 	req.rolled_levels.clear()
 	if req.resolved_count <= 0:
 		return out
@@ -68,6 +78,168 @@ static func _generate(req: OpponentRequest) -> Array[MercenaryData]:
 			out.append(NPCGenerator.generate(template, req.resolved_ctx, roll_level(req, template.level_formula)))
 	for merc: MercenaryData in out:
 		req.rolled_levels.append(int(merc.stats.get("level", 0)))
+	return out
+
+
+#Monsters of one kind: the request count and context apply. A fixed level or level formula goes through
+#roll_level; otherwise the group levels come from the party and the difficulty stars. The request level clamps
+#apply, then the def's own level clamps.
+static func generate_monsters(req: OpponentRequest, def: MonsterDef,
+		rng: RandomNumberGenerator = null) -> Array[Monster]:
+	var out: Array[Monster] = []
+	if req == null or def == null:
+		return out
+	Rng.push(rng)
+	resolve_count(req)
+	req.rolled_levels.clear()
+	var count: int = maxi(0, req.resolved_count)
+	var stars: Array[int] = []
+	if uses_star_levels(req) and count > 0:
+		stars = star_levels(req, def, count)
+	for i: int in range(count):
+		var level: int = roll_level(req, "", false) if stars.is_empty() else stars[i]
+		var monster: Monster = MonsterGenerator.generate(def, level, req.difficulty)
+		ShapeshiftSystem.roll_start(monster)
+		req.rolled_levels.append(int(monster.stats.get("level", 0)))
+		out.append(monster)
+	Rng.pop()
+	return out
+
+
+#True when sheet monsters for the request take their levels from the difficulty stars: no fixed level, no formula.
+static func uses_star_levels(req: OpponentRequest) -> bool:
+	return req.fixed_level < 0 and req.level_formula.strip_edges() == ""
+
+
+#Levels of count monsters of the kind facing the request party at its difficulty stars, clamped to the request band
+#and then to the kind's Level Min and Max.
+static func star_levels(req: OpponentRequest, def: MonsterDef, count: int) -> Array[int]:
+	var out: Array[int] = []
+	for level: int in MonsterLevel.levels_for(def, req.party, req.difficulty, count):
+		out.append(def.clamp_level(_clamp_to_request(req, level, false)))
+	return out
+
+
+#True when the request asks for monsters by kind, creature type or the monster flag.
+static func wants_monsters(req: OpponentRequest) -> bool:
+	return req != null and (req.wants_monster or req.monster_name.strip_edges() != ""
+		or req.monster_type.strip_edges() != "")
+
+
+#Monsters.tsv defs the request can draw: the named kind, else the creature type, else every kind. A def whose
+#level clamps miss the request band [level_min, level_max], whose type is excluded or whose Habitat names none of
+#the request's habitat names drops out; the named kind skips the type exclude and Habitat tests.
+static func monster_defs(req: OpponentRequest) -> Array[MonsterDef]:
+	var out: Array[MonsterDef] = []
+	if not wants_monsters(req):
+		return out
+	var pool: Array[MonsterDef] = []
+	var type_name: String = req.monster_type.strip_edges()
+	if req.monster_name.strip_edges() != "":
+		var named: MonsterDef = MonsterSheet.def_named(req.monster_name)
+		if named != null and (type_name == "" or type_name.to_lower() == ContractTarget.PICK_ALL
+				or named.has_type(type_name)):
+			pool.append(named)
+	elif type_name == "" or type_name.to_lower() == ContractTarget.PICK_ALL:
+		pool = MonsterSheet.defs()
+	else:
+		pool = MonsterSheet.defs_of_type(type_name)
+	var named_kind: bool = req.monster_name.strip_edges() != ""
+	for def: MonsterDef in pool:
+		if not _band_overlaps(def, req.level_min, req.level_max):
+			continue
+		if not named_kind and (_excluded(def, req.exclude_types) or not habitat_matches(def, req.habitat_names)):
+			continue
+		out.append(def)
+	return out
+
+
+static func _excluded(def: MonsterDef, types: Array[String]) -> bool:
+	for type_name: String in types:
+		if def.has_type(type_name):
+			return true
+	return false
+
+
+#A blank Habitat, or an empty name list, matches; otherwise one Habitat entry must equal a name in any case.
+static func habitat_matches(def: MonsterDef, names: Array[String]) -> bool:
+	if def.habitat.is_empty() or names.is_empty():
+		return true
+	for entry: String in def.habitat:
+		for name: String in names:
+			if entry.strip_edges().to_lower() == name.strip_edges().to_lower():
+				return true
+	return false
+
+
+#The level the pick tests kinds at: the fixed level, else the top member level of the group at the stars clamped
+#into the request band; -1 when a level formula sets the level, which skips the test.
+static func pick_level(req: OpponentRequest) -> int:
+	if req.fixed_level >= 0:
+		return req.fixed_level
+	if not uses_star_levels(req):
+		return -1
+	var size: int = req.resolved_count if req.count_resolved else req.count
+	return _clamp_to_request(req, MonsterLevel.group_top_level(req.party, req.difficulty, maxi(1, size)), false)
+
+
+#monster_defs narrowed to the kinds whose band holds pick_level; with none, the kinds nearest to it from either side.
+#The named kind skips the level test.
+static func pick_pool(req: OpponentRequest) -> Array[MonsterDef]:
+	var pool: Array[MonsterDef] = monster_defs(req)
+	var level: int = pick_level(req)
+	if pool.is_empty() or level < 0 or req.monster_name.strip_edges() != "":
+		return pool
+	var out: Array[MonsterDef] = []
+	var best: int = -1
+	for def: MonsterDef in pool:
+		var gap: int = level_gap(def, level)
+		if best < 0 or gap < best:
+			best = gap
+			out.clear()
+		if gap == best:
+			out.append(def)
+	return out
+
+
+#Levels between level and the def's band; 0 inside it.
+static func level_gap(def: MonsterDef, level: int) -> int:
+	if def.level_min >= 0 and level < def.level_min:
+		return def.level_min - level
+	if def.level_max >= 0 and level > def.level_max:
+		return level - def.level_max
+	return 0
+
+
+static func _band_overlaps(def: MonsterDef, low: int, high: int) -> bool:
+	if low >= 0 and def.level_max >= 0 and def.level_max < low:
+		return false
+	return not (high >= 0 and def.level_min >= 0 and def.level_min > high)
+
+
+#One def drawn evenly from pick_pool on the current stream; null when none matches.
+static func pick_monster_def(req: OpponentRequest) -> MonsterDef:
+	var pool: Array[MonsterDef] = pick_pool(req)
+	if pool.is_empty():
+		return null
+	return pool[Rng.rand_range_i(0, pool.size() - 1)]
+
+
+#Monsters when the request wants them and a def matches; otherwise the merc source builds the team. A monster
+#request reads its count once, before the pick.
+static func generate_battlers(req: OpponentRequest, rng: RandomNumberGenerator = null) -> Array[Battler]:
+	var out: Array[Battler] = []
+	Rng.push(rng)
+	if wants_monsters(req):
+		resolve_count(req)
+		req.count_resolved = true
+	var def: MonsterDef = pick_monster_def(req)
+	if def != null:
+		out.assign(generate_monsters(req, def))
+	else:
+		out.assign(_generate(req))
+	req.count_resolved = false
+	Rng.pop()
 	return out
 
 

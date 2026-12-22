@@ -1,13 +1,13 @@
 class_name CanSeeTargetFacet extends DecisionFacet
 
 #1.0 when the mover cannot see its target now but a cell within pace can.
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state") as BattleState
 	if state == null or state.battlefield == null:
 		return 0.0
-	var target: MercenaryData = ctx.get("current_target") as MercenaryData
+	var target: Battler = ctx.get("current_target") as Battler
 	if target == null:
-		for e: MercenaryData in ctx.get("valid_targets", []):
+		for e: Battler in ctx.get("valid_targets", []):
 			target = e
 			break
 	if target == null:

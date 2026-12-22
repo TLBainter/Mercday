@@ -1,0 +1,115 @@
+Class	Nation	Place	Night	Climate	File	Volume dB	Category	Priority	Creature	Stack
+sea			Any	Warm	SFX_Seaside-Open-Ocean-Loop.ogg	0	Water	4	0	0
+sea			Any	Cold	SFX_Seaside-Ice-Ocean-Loop.ogg	0	Water	4	0	0
+coast			No	Warm	SFX_Seaside-Loop.ogg	0	Water	5	0	0
+coast			No	Warm	SFX_Seaside-Loop_02.ogg	0	Water	5	0	0
+coast			Yes	Warm	SFX_Seaside-Night-Loop.ogg	0	Water	5	0	0
+coast	Cyfrolaef		Any		SFX_Seaside-Cyfrolaef-Loop.ogg	0	Water	5	0	0
+coast		gulf_of_buern	No		SFX_Seaside-Southern-Day_Loop.ogg	0	Water	5	0	0
+coast		bay_of_intaer	No		SFX_Seaside-Southern-Day_Loop.ogg	0	Water	5	0	0
+coast		gaetis_bight	No		SFX_Seaside-Southern-Day_Loop.ogg	0	Water	5	0	0
+coast		robi_cove	No		SFX_Seaside-Southern-Day_Loop.ogg	0	Water	5	0	0
+		gledd_sea	Any	Cold	SFX_Seaside-Ice-Ocean-Loop.ogg	0	Water	5	0	0
+		rossian_channel	Any	Warm	SFX_Rossian-Channel-Loop.ogg	0	Water	5	0	0
+		fjord_diviir	Any	Warm	SFX_Cliffside-Waves-Loop.ogg	0	Water	6	0	0
+		baraka_fjord	Any	Warm	SFX_Cliffside-Waves-Loop.ogg	0	Water	6	0	0
+river			Any	Warm	SFX_River-Normal-Loop.ogg	0	Water	5	0	0
+river			Any	Warm	SFX_River-Normal-Loop_02.ogg	0	Water	5	0	0
+river			Yes	Warm	SFX_River-Night-Loop.ogg	0	Water	5	0	0
+river_forest			Any	Warm	SFX_River-Forest-Loop_01.ogg	0	Water	5	0	0
+river_mountain			Any	Warm	SFX_River-Mountain-Loop.ogg	0	Water	5	0	0
+river_mouth			Any	Warm	SFX_River-Mouth-Loop.ogg	0	Water	5	0	0
+		aisling_rapids	Any		SFX_River-Fast-Loop.ogg	0	Water	6	0	0
+		aisling_falls	Any		SFX_Aisling-Falls-Loop.ogg	0	Water	7	0	0
+		aisling_falls	Any		SFX_Mountains-Waterfall.ogg	0	Point of Interest	7	0	0
+lake			Any	Warm	SFX_Lake-Loop.ogg	0	Water	4	0	0
+lakeside			Any	Warm	SFX_Lakeside-Loop.ogg	0	Water	5	0	0
+forest			No	Warm	SFX_Forest-Normal_Birds-Loop.ogg	0	Land	4	1	0
+forest			Yes	Warm	SFX_Forest-Night-Normal_Creatures.ogg	0	Land	4	1	0
+forest			Any	Cold	SFX_Forest-Snowy_Trees-Loop.ogg	0	Land	4	0	0
+forest	Zukei		No	Warm	SFX_Forest-Rainforest_Creatures.ogg	0	Land	4	1	0
+forest	Zukei		Yes	Warm	SFX_Zukei-ForestNight.ogg	0	Land	4	1	0
+forest	Zukei		Yes	Warm	SFX_Zukei-ForestNight2.ogg	0	Land	4	1	0
+forest	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	4	0	0
+forest	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	4	0	0
+forest	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	4	0	0
+		bair_taiga	Any	Cold	SFX_Forest-Snowy_Trees-Loop.ogg	0	Land	5	0	0
+		forlog_pines	Any	Cold	SFX_Forest-Snowy_Trees-Loop.ogg	0	Land	5	0	0
+		lugnaf_boreal	Any	Cold	SFX_Forest-Snowy_Trees-Loop.ogg	0	Land	5	0	0
+snow			Any		SFX_Snowy-Plain-Loop.ogg	0	Land	3	0	0
+snow	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	3	0	0
+snow	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	3	0	0
+snow	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	3	0	0
+mountain			Any	Cold	SFX_Mountains-Snow-Loop.ogg	0	Land	4	0	0
+mountain			No	Warm	SFX_Mountains-StoneDay.ogg	0	Land	4	0	0
+mountain			Yes	Warm	SFX_Mountains-StoneNight.ogg	0	Land	4	0	0
+mountain	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	4	0	0
+mountain	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	4	0	0
+mountain	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	4	0	0
+prairie			No	Warm	SFX_Prairie-Loop.ogg	0	Land	3	0	0
+prairie			Yes	Warm	SFX_Prairie-Loop2.ogg	0	Land	3	1	0
+prairie	Copari		Yes	Warm	SFX_PrairieNight.ogg	0	Land	3	1	0
+prairie	Zukei		Yes	Warm	SFX_Zukei-MeadowNight.ogg	0	Land	3	1	0
+prairie	Zukei		Yes	Warm	SFX_Zukei-MeadowNight2.ogg	0	Land	3	1	0
+prairie			Yes	Warm	SFX_Prairie-Loop3.ogg	0	Land	3	1	0
+prairie	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	3	0	0
+prairie	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	3	0	0
+prairie	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	3	0	0
+desert			No	Warm	SFX_Desert-Wind.ogg	0	Land	3	0	0
+desert			Yes	Warm	SFX_Desert-Night.ogg	0	Land	3	0	0
+desert	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	3	0	0
+desert	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	3	0	0
+desert	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	3	0	0
+marsh			No	Warm	SFX_Marsh-Day.ogg	0	Land	3	0	0
+marsh			No	Warm	SFX_Marsh-Day2.ogg	0	Land	3	0	0
+marsh			Any	Cold	SFX_Marsh-DayNorth.ogg	0	Land	3	0	0
+marsh			Yes	Warm	SFX_Marsh-Night.ogg	0	Land	3	1	0
+marsh			Yes	Warm	SFX_Marsh-Night2.ogg	0	Land	3	1	0
+marsh			Yes	Warm	SFX_Marsh-Night3.ogg	0	Land	3	1	0
+marsh			No	Warm	SFX_Marsh_Creature-Overlay.ogg	-6	Land	3	1	1
+marsh			No	Warm	SFX_Marsh_Creature-Overlay2.ogg	-6	Land	3	1	1
+marsh			No	Warm	SFX_Marsh_Creature-Overlay3.ogg	-6	Land	3	1	1
+		yrspholahs	Any		SFX_Cyfrolaef-Crater-Loop.ogg	0	Land	6	0	0
+		effarswyd	Any		SFX_Cyfrolaef-Crater-Loop.ogg	0	Land	6	0	0
+		poi_snout_of_revansa	Any		SFX_Snout-of-Revansa.ogg	0	Point of Interest	7	0	0
+		poi_snout_of_revansa	Any		SFX_Snout-of-Revansa2.ogg	0	Point of Interest	7	0	0
+		poi_shadetrail	No		SFX_ShadetrailDay.ogg	0	Point of Interest	7	0	0
+		poi_shadetrail	Yes		SFX_ShadetrailNight.ogg	0	Point of Interest	7	0	0
+city			Any		SFX_Buern_Rossade_Vaernebo-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Buern		Any		SFX_Buern_Rossade_Vaernebo-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Rossade		Any		SFX_Buern_Rossade_Vaernebo-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Vaernebo		Any		SFX_Buern_Rossade_Vaernebo-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Copari		Any		SFX_Coparian-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Miliim		Any		SFX_Miliim-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Suorr		Any		SFX_Suorran-City-Loop.ogg	0	Point of Interest	8	0	0
+city	Zukei		Any		SFX_Zukei-City-Loop.ogg	0	Point of Interest	8	0	0
+city			Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city			Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Buern		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Buern		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Rossade		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Rossade		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Vaernebo		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Vaernebo		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Copari		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Copari		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Miliim		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Miliim		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Suorr		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Suorr		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Zukei		Any	Cold	SFX_City_Snowed-In.ogg	0	Point of Interest	8	0	0
+city	Zukei		Any	Cold	SFX_City_Snowed-In2.ogg	0	Point of Interest	8	0	0
+city	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Point of Interest	8	0	0
+city	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Point of Interest	8	0	0
+city	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Point of Interest	8	0	0
+		set_capria	Any		SFX_Suorran-City_Capria-Loop.ogg	0	Point of Interest	8	0	0
+temple			Any		SFX_Temple-Ambience.ogg	0	Point of Interest	8	0	0
+station			Any		SFX_Train-Station.ogg	0	Point of Interest	8	0	0
+station			Any		SFX_Train-Station2.ogg	0	Point of Interest	8	0	0
+station			Any	Cold	SFX_Train-Station_Snowed-In.ogg	0	Point of Interest	8	0	0
+default			No	Warm	SFX_Prairie-Loop.ogg	0	Land	2	0	0
+default			Yes	Warm	SFX_Prairie-Loop2.ogg	0	Land	2	1	0
+default			Yes	Warm	SFX_Prairie-Loop3.ogg	0	Land	2	1	0
+default	Cyfrolaef		Any		SFX_Cyfrolaef-Ambience-Loop.ogg	0	Land	2	0	0
+default	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop.ogg	0	Land	2	0	0
+default	Cyfrolaef		Yes		SFX_Cyfrolaef-Ambience-Night-Loop2.ogg	0	Land	2	0	0

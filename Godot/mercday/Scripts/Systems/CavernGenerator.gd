@@ -6,6 +6,14 @@ const TUNNEL_MARGIN := 2
 const CHAMBER_TRIES := 200
 const MIN_CHAMBER := 3
 const MAX_CHAMBER := 12
+#Against a monster the lair grows to LAIR_CELLS_PER_SIZE cells per Size of the largest team B monster, short side
+#at least LAIR_SHORT_PER_FOOTPRINT footprints of the widest. Each side stays CHAMBER_MARGIN off the map border and
+#the lair stays CHAMBER_MARGIN clear of the party chamber.
+const LAIR_SHORT_PER_FOOTPRINT := 2
+const LAIR_CELLS_PER_SIZE := 5
+const LAIR_ROOM := 2
+#Least ceiling height of the tunnels from the party entrance to the lair.
+const ROUTE_HEIGHT := 3
 #Chamber count rolled per cavern; failed placements may leave fewer, down to the two-chamber fallback.
 const CHAMBERS_LO := 3
 const CHAMBERS_HI := 6
@@ -17,7 +25,7 @@ const ENTRANCE_DRY_RANGE := 3
 
 #Tunnel width 1/2/3 and tunnel height 1/2/3.
 const WIDTH_WEIGHTS: Array[int] = [40, 40, 20]
-const HEIGHT_WEIGHTS: Array[int] = [25, 45, 30]
+const HEIGHT_WEIGHTS: Array[int] = [0, 30, 70]
 #Entrance count 1/2/3.
 const ENTRANCE_WEIGHTS: Array[int] = [50, 35, 15]
 #Pool depth 1..15 in tenths of a percent.
@@ -112,9 +120,12 @@ static func validate(field: BattlefieldArea) -> Array[String]:
 		out.append("chambers=%d outside 2..%d" % [chambers.size(), CHAMBERS_HI])
 	for i: int in range(chambers.size()):
 		var rect: Rect2i = chambers[i]["rect"] as Rect2i
-		if rect.size.x < MIN_CHAMBER or rect.size.x > MAX_CHAMBER \
-				or rect.size.y < MIN_CHAMBER or rect.size.y > MAX_CHAMBER:
-			out.append("chamber %d size %dx%d outside %d..%d" % [i, rect.size.x, rect.size.y, MIN_CHAMBER, MAX_CHAMBER])
+		var lair: bool = chambers[i].has("lair_anchor")
+		var top_x: int = field.width - 2 * CHAMBER_MARGIN if lair else MAX_CHAMBER
+		var top_y: int = field.length - 2 * CHAMBER_MARGIN if lair else MAX_CHAMBER
+		if rect.size.x < MIN_CHAMBER or rect.size.x > top_x or rect.size.y < MIN_CHAMBER or rect.size.y > top_y:
+			out.append("chamber %d size %dx%d outside %d..%dx%d" % [
+				i, rect.size.x, rect.size.y, MIN_CHAMBER, top_x, top_y])
 	var ent_count: int = _entrance_count(field)
 	if ent_count < 1 or ent_count > 3:
 		out.append("entrances=%d outside 1..3" % ent_count)
@@ -332,13 +343,24 @@ static func _build(field: BattlefieldArea, area_data: Dictionary, ctx: Generatio
 	var chambers: Array[Dictionary] = _place_chambers(field, open, cell_chamber)
 	_carve_tunnels(field, open, cell_chamber, tunnel_h, chambers)
 	var entrances: Array[Dictionary] = _carve_entrances(field, open, cell_chamber, tunnel_h, chambers)
+	var paces: int = maxi(1, ctx.max_footprint_b)
+	var lair: int = _pick_lair(field, open, cell_chamber, chambers, entrances, paces,
+		lair_need(paces, ctx.team_size_b), ctx.max_size_b)
+	var hops: Array[int] = []
+	if not entrances.is_empty():
+		hops = _tunnel_path(field, chambers.size(), int(entrances[0]["chamber"]), lair)
+	_raise_route(field, tunnel_h, entrances, hops)
+	var route: Dictionary = _widen_route(field, open, cell_chamber, tunnel_h, chambers, entrances, lair, hops, paces)
+	if ctx.max_size_b > 0:
+		_carve_sight_lane(field, open, cell_chamber, tunnel_h, chambers, entrances, lair)
 	var dead_ends: Array[Dictionary] = _carve_dead_ends(field, open, cell_chamber, tunnel_h)
-	_assign_levels(field, open, chambers, entrances, dead_ends)
+	var flat: Dictionary = route if float(BattleFootprint.extent(paces)) * SLOPE > 1.0 + EPS else {}
+	_assign_levels(field, open, chambers, entrances, dead_ends, flat)
 	_build_ceilings(field, open, cell_chamber, tunnel_h, chambers)
-	_flood_chambers(field, open, chambers, entrances)
+	_flood_chambers(field, open, chambers, entrances, lair)
 	_build_rock_shell(field, open)
-	_place_spawns(field, open, chambers, entrances, ctx)
-	CavernScatter.place(field)
+	_place_spawns(field, open, chambers, entrances, lair, ctx.team_size_a)
+	CavernScatter.place(field, paces)
 	field._rebuild_cover_obstacles()
 	field._rebuild_droppable_obs_map()
 
@@ -434,7 +456,7 @@ static func _carve_tunnels(field: BattlefieldArea, open: Dictionary, cell_chambe
 		for p: int in range(points.size() - 1):
 			_carve(field, open, cell_chamber, tunnel_h, cells, points[p], points[p + 1], w, h, TUNNEL_MARGIN)
 		field.cavern_tunnels.append({"cells": cells, "width": w, "height": h,
-			"from": a, "to": b, "kind": str(e["kind"])})
+			"from": a, "to": b, "kind": str(e["kind"]), "points": points})
 		field.generation_log.append("[CAVERN] tunnel %s %d->%d width=%d height=%d length=%d" % [
 			str(e["kind"]), a + 1, b + 1, w, h, cells.size()])
 
@@ -516,15 +538,15 @@ static func _carve(field: BattlefieldArea, open: Dictionary, cell_chamber: Dicti
 			step = Vector2i(signi(ddx), 0)
 		else:
 			step = Vector2i(0, signi(ddy))
-		_stamp(field, open, cell_chamber, tunnel_h, cells, pos, Vector2i(-step.y, step.x), w, h, margin)
+		_stamp(field, open, cell_chamber, tunnel_h, cells, pos, w, h, margin)
 		pos += step
-	_stamp(field, open, cell_chamber, tunnel_h, cells, pos, Vector2i(-step.y, step.x), w, h, margin)
+	_stamp(field, open, cell_chamber, tunnel_h, cells, pos, w, h, margin)
 
 
-#Lays the tunnel width across the step direction at center.
+#Opens a w x w square at center, laid out as a w-pace footprint is, so every step of a tunnel holds a w-pace body.
 static func _stamp(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, tunnel_h: Dictionary,
-		cells: Array[Vector2i], center: Vector2i, perp: Vector2i, w: int, h: int, margin: int) -> void:
-	for cell: Vector2i in _band_cells(field, center, perp, w, margin):
+		cells: Array[Vector2i], center: Vector2i, w: int, h: int, margin: int) -> void:
+	for cell: Vector2i in _square_cells(field, center, w, margin):
 		_open_cell(field, open, cell)
 		if cell_chamber.has(cell):
 			continue
@@ -542,12 +564,25 @@ static func _band_cells(field: BattlefieldArea, center: Vector2i, perp: Vector2i
 	return out
 
 
+#Offsets of a w-cell span around its anchor, matching BattleFootprint: an even span leans to the high side.
 static func _band_offsets(w: int) -> Array[int]:
-	var out: Array[int] = [0]
-	if w == 2:
-		out = [0, 1]
-	elif w >= 3:
-		out = [-1, 0, 1]
+	var out: Array[int] = []
+	for o: int in range(-((maxi(1, w) - 1) >> 1), (maxi(1, w) >> 1) + 1):
+		out.append(o)
+	return out
+
+
+#Cells of a w x w square around center; the square shifts inward to stay margin cells off the border.
+static func _square_cells(field: BattlefieldArea, center: Vector2i, w: int, margin: int) -> Array[Vector2i]:
+	var offs: Array[int] = _band_offsets(w)
+	var lo: int = -offs[0]
+	var hi: int = offs[offs.size() - 1]
+	var cx: int = clampi(center.x, margin + lo, maxi(margin + lo, field.width - 1 - margin - hi))
+	var cy: int = clampi(center.y, margin + lo, maxi(margin + lo, field.length - 1 - margin - hi))
+	var out: Array[Vector2i] = []
+	for dy: int in offs:
+		for dx: int in offs:
+			out.append(Vector2i(clampi(cx + dx, 0, field.width - 1), clampi(cy + dy, 0, field.length - 1)))
 	return out
 
 
@@ -569,18 +604,20 @@ static func _carve_entrances(field: BattlefieldArea, open: Dictionary, cell_cham
 		var w: int = WeightedTable.pick_index(WIDTH_WEIGHTS) + 1
 		var h: int = WeightedTable.pick_index(HEIGHT_WEIGHTS) + 1
 		var cells: Array[Vector2i] = []
-		_carve(field, open, cell_chamber, tunnel_h, cells, _edge_cell(chambers[ci], border), border, w, h, 0)
+		var start: Vector2i = _edge_cell(chambers[ci], border)
+		_carve(field, open, cell_chamber, tunnel_h, cells, start, border, w, h, 0)
 		var along := Vector2i(1, 0) if side < 2 else Vector2i(0, 1)
-		_stamp(field, open, cell_chamber, tunnel_h, cells, border, along, w, h, 0)
 		var mouth: Array[Vector2i] = []
 		for cell: Vector2i in _band_cells(field, border, along, w, 0):
 			if not mouth.has(cell):
 				mouth.append(cell)
 		for cell: Vector2i in mouth:
 			field.entrance_cells.append(cell)
+		var points: Array[Vector2i] = [start, border]
 		field.cavern_tunnels.append({"cells": cells, "width": w, "height": h,
-			"from": ci, "to": -1, "kind": "entrance"})
-		entrances.append({"cells": mouth, "chamber": ci, "level": randi_range(2, 5)})
+			"from": ci, "to": -1, "kind": "entrance", "points": points, "along": along})
+		entrances.append({"cells": mouth, "chamber": ci, "level": randi_range(2, 5),
+			"tunnel": field.cavern_tunnels.size() - 1})
 		field.generation_log.append("[CAVERN] entrance %d side=%d chamber=%d mouth=%d width=%d height=%d" % [
 			i + 1, side, ci + 1, mouth.size(), w, h])
 	return entrances
@@ -613,6 +650,304 @@ static func _border_cell(field: BattlefieldArea, side: int) -> Vector2i:
 	if side == 2:
 		return Vector2i(0, randi_range(3, field.length - 4))
 	return Vector2i(field.width - 1, randi_range(3, field.length - 4))
+
+
+#Least cell count of the lair chamber: LAIR_ROOM bodies of paces, and never under the team plus two.
+static func lair_need(paces: int, team_b: int) -> int:
+	return maxi(team_b + 2, LAIR_ROOM * BattleFootprint.offsets(paces).size())
+
+
+#Team B's chamber: the farthest from the party entrance with need cells and room for a body of paces. When none
+#has both, the farthest grows to a square paces + 2 across, wider until it holds need cells or reaches the map
+#bound. Against a monster of size above 0 the lair then stretches by _stretch_lair. The body anchor is kept on the
+#chamber as lair_anchor.
+static func _pick_lair(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary,
+		chambers: Array[Dictionary], entrances: Array[Dictionary], paces: int, need: int, size: int = 0) -> int:
+	var starts: Array[Vector2i] = []
+	if not entrances.is_empty():
+		starts = entrances[0]["cells"] as Array[Vector2i]
+	else:
+		starts.append(_chamber_center(chambers[0]))
+	var dist: Dictionary = _bfs_dist(open, starts)
+	var scores: Array[float] = []
+	for ch: Dictionary in chambers:
+		scores.append(_set_distance(dist, ch["cells"] as Dictionary))
+	var order: Array[int] = _order_by(scores, false)
+	var lair: int = -1
+	for i: int in order:
+		if (chambers[i]["cells"] as Dictionary).size() < need:
+			continue
+		var anchor: Vector2i = _body_anchor(chambers[i], paces)
+		if anchor.x >= 0:
+			chambers[i]["lair_anchor"] = anchor
+			lair = i
+			break
+	if lair < 0:
+		lair = order[0]
+		var top: int = mini(field.width, field.length) - 2 * CHAMBER_MARGIN
+		var side: int = mini(top, maxi(paces + 2, int(ceil(sqrt(float(need))))))
+		_grow_rect(field, open, cell_chamber, chambers[lair], lair, side, side)
+		while (chambers[lair]["cells"] as Dictionary).size() < need and side < top:
+			side += 1
+			_grow_rect(field, open, cell_chamber, chambers[lair], lair, side, side)
+		var grown: Vector2i = _body_anchor(chambers[lair], paces)
+		chambers[lair]["lair_anchor"] = grown if grown.x >= 0 else _chamber_center(chambers[lair])
+		field.generation_log.append("[CAVERN] lair chamber %d grown to %dx%d for a %d-pace body" % [
+			lair + 1, side, side, paces])
+	if size > 0:
+		_stretch_lair(field, open, cell_chamber, chambers, entrances, lair, paces, size)
+		var fit: Vector2i = _body_anchor(chambers[lair], paces)
+		if fit.x >= 0:
+			chambers[lair]["lair_anchor"] = fit
+	return lair
+
+
+#The chamber cell nearest its centre where a body of paces lies wholly on chamber cells; (-1,-1) when none does.
+static func _body_anchor(ch: Dictionary, paces: int) -> Vector2i:
+	var cells: Dictionary = ch["cells"] as Dictionary
+	var c: Vector2i = _chamber_center(ch)
+	var best := Vector2i(-1, -1)
+	var best_d: int = 1 << 30
+	for cell: Vector2i in cells.keys():
+		var d: int = maxi(absi(cell.x - c.x), absi(cell.y - c.y))
+		if d >= best_d:
+			continue
+		var fits: bool = true
+		for o: Vector2i in BattleFootprint.offsets(paces):
+			if not cells.has(cell + o):
+				fits = false
+				break
+		if fits:
+			best = cell
+			best_d = d
+	return best
+
+
+#Opens a w x l rect over the chamber, covering its rect on each axis where the rect is the smaller.
+static func _grow_rect(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, ch: Dictionary,
+		idx: int, w: int, l: int) -> void:
+	var rect: Rect2i = ch["rect"] as Rect2i
+	_open_rect(field, open, cell_chamber, ch, idx, Rect2i(_grow_start(rect.position.x, rect.size.x, w, field.width),
+		_grow_start(rect.position.y, rect.size.y, l, field.length), w, l))
+
+
+#Opens every cell of area into the chamber, skipping cells of other chambers, and merges area into its rect.
+static func _open_rect(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, ch: Dictionary,
+		idx: int, area: Rect2i) -> void:
+	var cells: Dictionary = ch["cells"] as Dictionary
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			var cell := Vector2i(x, y)
+			if cell_chamber.has(cell) and int(cell_chamber[cell]) != idx:
+				continue
+			_open_cell(field, open, cell)
+			cells[cell] = true
+			cell_chamber[cell] = idx
+	ch["rect"] = (ch["rect"] as Rect2i).merge(area)
+
+
+#Start of the grown span on one axis: centred on the rect, covering it when side is the wider and inside it when
+#side is the narrower, and kept CHAMBER_MARGIN off the border.
+static func _grow_start(pos: int, size: int, side: int, dim: int) -> int:
+	var span: int = maxi(size, side)
+	var start: int = pos - ((side - size) >> 1) if size < side else pos + ((size - side) >> 1)
+	start = clampi(start, pos + size - span, pos + span - side)
+	return clampi(start, CHAMBER_MARGIN, maxi(CHAMBER_MARGIN, dim - CHAMBER_MARGIN - side))
+
+
+#Grows the lair against a monster of size and paces: each side to LAIR_SHORT_PER_FOOTPRINT x paces, then the
+#shorter side one pace at a time until the lair holds LAIR_CELLS_PER_SIZE x size cells. A side stops at the map
+#bound (capped) or before the lair comes within CHAMBER_MARGIN of the party chamber (stopped).
+static func _stretch_lair(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary,
+		chambers: Array[Dictionary], entrances: Array[Dictionary], lair: int, paces: int, size: int) -> void:
+	if size <= 0:
+		return
+	var short: int = LAIR_SHORT_PER_FOOTPRINT * paces
+	var want: int = LAIR_CELLS_PER_SIZE * size
+	var guard: Array[Rect2i] = []
+	if not entrances.is_empty() and int(entrances[0]["chamber"]) != lair:
+		guard.append(chambers[int(entrances[0]["chamber"])]["rect"] as Rect2i)
+	var ch: Dictionary = chambers[lair]
+	var held: Dictionary = {}
+	for axis: int in [0, 1]:
+		while (ch["rect"] as Rect2i).size[axis] < short:
+			var why: String = _widen_lair(field, open, cell_chamber, ch, lair, axis, guard)
+			if why != "":
+				held[axis] = why
+				break
+	while (ch["cells"] as Dictionary).size() < want:
+		var rect: Rect2i = ch["rect"] as Rect2i
+		var axes: Array = [0, 1] if rect.size.x <= rect.size.y else [1, 0]
+		var axis: int = -1
+		for a: int in axes:
+			if not held.has(a):
+				axis = a
+				break
+		if axis < 0:
+			break
+		var why: String = _widen_lair(field, open, cell_chamber, ch, lair, axis, guard)
+		if why != "":
+			held[axis] = why
+	var got: Rect2i = ch["rect"] as Rect2i
+	var cells: int = (ch["cells"] as Dictionary).size()
+	var note: String = "met"
+	if cells < want or mini(got.size.x, got.size.y) < short:
+		var whys: Array[String] = []
+		for why: String in held.values():
+			if not whys.has(why):
+				whys.append(why)
+		whys.sort()
+		note = ", ".join(whys)
+	field.generation_log.append("[CAVERN] lair %dx%d, %d cells for Size %d (wanted %d cells, short %d; %s)" % [
+		got.size.x, got.size.y, cells, size, want, short, note])
+
+
+#Widens the chamber rect by one pace on axis, at the far end or the near end, alternating to stay centred. Returns
+#"" when it grew, "capped" when the map bound held it, "stopped" when the party chamber guard held it.
+static func _widen_lair(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, ch: Dictionary,
+		idx: int, axis: int, guard: Array[Rect2i]) -> String:
+	var rect: Rect2i = ch["rect"] as Rect2i
+	var dim: int = field.width if axis == 0 else field.length
+	var step := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+	var ends: Array = [true, false] if rect.size[axis] % 2 == 0 else [false, true]
+	var why: String = "capped"
+	for far: bool in ends:
+		var area := Rect2i(rect.position - (Vector2i.ZERO if far else step), rect.size + step)
+		if area.position[axis] < CHAMBER_MARGIN or area.end[axis] > dim - CHAMBER_MARGIN:
+			continue
+		if not guard.is_empty() and area.grow(CHAMBER_MARGIN).intersects(guard[0]):
+			why = "stopped"
+			continue
+		_open_rect(field, open, cell_chamber, ch, idx, area)
+		return ""
+	return why
+
+
+#Lifts the party entrance tunnel and the chamber links in hops to at least ROUTE_HEIGHT and marks them as the route.
+static func _raise_route(field: BattlefieldArea, tunnel_h: Dictionary, entrances: Array[Dictionary],
+		hops: Array[int]) -> void:
+	if entrances.is_empty():
+		return
+	var lifted: Array[int] = [int(entrances[0]["tunnel"])]
+	lifted.append_array(hops)
+	for ti: int in lifted:
+		var t: Dictionary = field.cavern_tunnels[ti]
+		t["route"] = true
+		if int(t["height"]) >= ROUTE_HEIGHT:
+			continue
+		t["height"] = ROUTE_HEIGHT
+		for cell: Vector2i in (t["cells"] as Array[Vector2i]):
+			tunnel_h[cell] = maxi(int(tunnel_h.get(cell, 0)), ROUTE_HEIGHT)
+
+
+#Widens every tunnel in hops, from the party entrance to the lair, to paces, joins the tunnel ends inside each
+#chamber on the way with a paces-wide passage, and opens the party mouth to paces. Returns the route's cells; {} for
+#a 1-pace body.
+static func _widen_route(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, tunnel_h: Dictionary,
+		chambers: Array[Dictionary], entrances: Array[Dictionary], lair: int, hops: Array[int],
+		paces: int) -> Dictionary:
+	var route: Dictionary = {}
+	if paces <= 1 or entrances.is_empty():
+		return route
+	var at: int = int(entrances[0]["chamber"])
+	var ent: Dictionary = field.cavern_tunnels[int(entrances[0]["tunnel"])]
+	_widen_tunnel(field, open, cell_chamber, tunnel_h, ent, paces, 0)
+	_widen_mouth(field, entrances[0], ent, paces)
+	if hops.is_empty() and at != lair:
+		field.generation_log.append("[CAVERN] no tunnel joins chamber %d to lair chamber %d; a %d-pace passage is cut" % [
+			at + 1, lair + 1, paces])
+	var on_route: Array[Dictionary] = [ent]
+	var visited: Array[int] = [at]
+	var inside: Vector2i = (ent["points"] as Array[Vector2i])[0]
+	var last: Dictionary = ent
+	for ti: int in hops:
+		var t: Dictionary = field.cavern_tunnels[ti]
+		_widen_tunnel(field, open, cell_chamber, tunnel_h, t, paces, TUNNEL_MARGIN)
+		var pts: Array[Vector2i] = t["points"] as Array[Vector2i]
+		var forward: bool = int(t["from"]) == at
+		_join(field, open, cell_chamber, tunnel_h, last, inside, pts[0] if forward else pts[pts.size() - 1], paces)
+		inside = pts[pts.size() - 1] if forward else pts[0]
+		at = int(t["to"]) if forward else int(t["from"])
+		visited.append(at)
+		on_route.append(t)
+		last = t
+	_join(field, open, cell_chamber, tunnel_h, last, inside, chambers[lair]["lair_anchor"] as Vector2i, paces)
+	for t: Dictionary in on_route:
+		for cell: Vector2i in (t["cells"] as Array[Vector2i]):
+			route[cell] = true
+	for i: int in visited:
+		for cell: Vector2i in (chambers[i]["cells"] as Dictionary).keys():
+			route[cell] = true
+	field.generation_log.append("[CAVERN] route to lair chamber %d widened to %d paces over %d tunnel(s)" % [
+		lair + 1, paces, on_route.size()])
+	return route
+
+
+static func _widen_tunnel(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, tunnel_h: Dictionary,
+		t: Dictionary, paces: int, margin: int) -> void:
+	if int(t["width"]) >= paces:
+		return
+	var pts: Array[Vector2i] = t["points"] as Array[Vector2i]
+	for p: int in range(pts.size() - 1):
+		_carve(field, open, cell_chamber, tunnel_h, t["cells"] as Array[Vector2i], pts[p], pts[p + 1], paces,
+			int(t["height"]), margin)
+	t["width"] = paces
+
+
+#Mouth cells become every opened border cell of the paces-wide square at the tunnel's border end.
+static func _widen_mouth(field: BattlefieldArea, entrance: Dictionary, ent: Dictionary, paces: int) -> void:
+	var border: Vector2i = (ent["points"] as Array[Vector2i])[1]
+	var along: Vector2i = ent["along"] as Vector2i
+	var mouth: Array[Vector2i] = entrance["cells"] as Array[Vector2i]
+	for cell: Vector2i in _square_cells(field, border, paces, 0):
+		var on_line: bool = cell.y == border.y if along.x != 0 else cell.x == border.x
+		if not on_line or mouth.has(cell) or field.rock_cells.has(cell):
+			continue
+		mouth.append(cell)
+		field.entrance_cells.append(cell)
+
+
+#A paces-wide passage from a to b; its new cells join tunnel t.
+static func _join(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary, tunnel_h: Dictionary,
+		t: Dictionary, a: Vector2i, b: Vector2i, paces: int) -> void:
+	_carve(field, open, cell_chamber, tunnel_h, t["cells"] as Array[Vector2i], a, b, paces, int(t["height"]),
+		TUNNEL_MARGIN)
+
+
+#Indices of the chamber-to-chamber tunnels on the fewest-hop way from chamber from_i to chamber to_i.
+static func _tunnel_path(field: BattlefieldArea, count: int, from_i: int, to_i: int) -> Array[int]:
+	var links: Array = []
+	for _i: int in range(count):
+		links.append([])
+	for ti: int in range(field.cavern_tunnels.size()):
+		var t: Dictionary = field.cavern_tunnels[ti]
+		var a: int = int(t.get("from", -1))
+		var b: int = int(t.get("to", -1))
+		if a < 0 or b < 0:
+			continue
+		(links[a] as Array).append(Vector2i(b, ti))
+		(links[b] as Array).append(Vector2i(a, ti))
+	var via: Dictionary = {from_i: -1}
+	var queue: Array[int] = [from_i]
+	var qi: int = 0
+	while qi < queue.size() and not via.has(to_i):
+		var curr: int = queue[qi]
+		qi += 1
+		for link: Vector2i in (links[curr] as Array):
+			if via.has(link.x):
+				continue
+			via[link.x] = link.y
+			queue.append(link.x)
+	var path: Array[int] = []
+	if not via.has(to_i):
+		return path
+	var at: int = to_i
+	while at != from_i:
+		var ti: int = int(via[at])
+		path.push_front(ti)
+		var t: Dictionary = field.cavern_tunnels[ti]
+		at = int(t["from"]) if int(t["to"]) == at else int(t["to"])
+	return path
 
 
 static func _carve_dead_ends(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary,
@@ -674,8 +1009,9 @@ static func _random_open_cell(open: Dictionary) -> Vector2i:
 
 
 #Entrance and chamber levels first, then one height per open cell from the anchor distances.
+#Cells in level_cells all take the party entrance level, so a body too wide for one slope across it still fits there.
 static func _assign_levels(field: BattlefieldArea, open: Dictionary, chambers: Array[Dictionary],
-		entrances: Array[Dictionary], dead_ends: Array[Dictionary]) -> void:
+		entrances: Array[Dictionary], dead_ends: Array[Dictionary], level_cells: Dictionary = {}) -> void:
 	if entrances.is_empty():
 		return
 	var top: float = 0.0
@@ -683,6 +1019,10 @@ static func _assign_levels(field: BattlefieldArea, open: Dictionary, chambers: A
 		top = maxf(top, float(int(e["level"])))
 	var anchors: Array[Dictionary] = []
 	anchors.append({"dist": _bfs_dist(open, entrances[0]["cells"] as Array[Vector2i]), "level": float(int(entrances[0]["level"]))})
+	if not level_cells.is_empty():
+		var flat_cells: Array[Vector2i] = []
+		flat_cells.assign(level_cells.keys())
+		anchors.append({"dist": _bfs_dist(open, flat_cells), "level": float(int(entrances[0]["level"]))})
 	for i: int in range(1, entrances.size()):
 		var cells: Array[Vector2i] = entrances[i]["cells"] as Array[Vector2i]
 		var span: Vector2 = _feasible(anchors, cells, top)
@@ -835,8 +1175,9 @@ static func _peak_anchor(cells: Dictionary, size: int) -> Vector2i:
 	return keys[randi_range(0, keys.size() - 1)] as Vector2i
 
 
+#Pools fill some chambers; the party chamber and the lair stay dry.
 static func _flood_chambers(field: BattlefieldArea, open: Dictionary, chambers: Array[Dictionary],
-		entrances: Array[Dictionary]) -> void:
+		entrances: Array[Dictionary], lair: int) -> void:
 	if chambers.size() < 2:
 		return
 	var dry_near: Dictionary = {}
@@ -850,7 +1191,7 @@ static func _flood_chambers(field: BattlefieldArea, open: Dictionary, chambers: 
 	for i: int in range(chambers.size()):
 		if i == party or pools >= max_pools:
 			continue
-		if randi_range(1, 100) > 25:
+		if randi_range(1, 100) > 25 or i == lair:
 			continue
 		var pool: Array[Vector2i] = _grow_pool(field, open, chambers[i], dry_near)
 		if pool.is_empty():
@@ -911,9 +1252,10 @@ static func _grow_pool(field: BattlefieldArea, open: Dictionary, ch: Dictionary,
 	return pool
 
 
-#True when water at `level` covers cell and stays: the cell lies at that level and no open neighbour lies under it.
+#True when water at `level` covers cell and stays: the cell lies at that level off the sight lane and no open neighbour
+#lies under it.
 static func _holds_water(field: BattlefieldArea, open: Dictionary, cell: Vector2i, level: float) -> bool:
-	if absf(field.get_terrain_height(cell) - level) > EPS:
+	if absf(field.get_terrain_height(cell) - level) > EPS or _in_sight_lane(field, cell):
 		return false
 	for d: Vector2i in PathCost.DIRS8:
 		var nb: Vector2i = cell + d
@@ -946,32 +1288,23 @@ static func _build_rock_shell(field: BattlefieldArea, open: Dictionary) -> void:
 	field.generation_log.append("[CAVERN] rock shell: %d wall(s), %d solid cell(s)" % [walls, field.jagged_cells.size()])
 
 
+#Team A at the party entrance; team B over the dry cells of the lair, centred on its body anchor.
 static func _place_spawns(field: BattlefieldArea, open: Dictionary, chambers: Array[Dictionary],
-		entrances: Array[Dictionary], ctx: GenerationContext) -> void:
+		entrances: Array[Dictionary], lair: int, team_a: int) -> void:
 	field.spawn_radius = 3.0
 	if entrances.is_empty():
 		return
 	var mouth: Array[Vector2i] = entrances[0]["cells"] as Array[Vector2i]
 	var mid: Vector2i = mouth[mouth.size() >> 1]
 	field.spawn_center_a = _inward_cell(field, open, mid)
-	field.spawn_zone_a = _spawn_zone_a(field, open, mouth, maxi(ctx.team_size_a, 4) + 2)
-	var dist: Dictionary = _bfs_dist(open, mouth)
-	var scores: Array[float] = []
-	for i: int in range(chambers.size()):
-		scores.append(_set_distance(dist, chambers[i]["cells"] as Dictionary))
-	var order: Array[int] = _order_by(scores, false)
-	var need: int = ctx.team_size_b + 2
-	var chosen: int = order[0]
-	for i: int in order:
-		if _dry_cells(field, chambers[i]).size() >= need:
-			chosen = i
-			break
+	field.spawn_zone_a = _spawn_zone_a(field, open, mouth, maxi(team_a, 4) + 2)
+	var chosen: int = lair
 	var dry: Array[Vector2i] = _dry_cells(field, chambers[chosen])
 	var zone: Dictionary = {}
 	for cell: Vector2i in dry:
 		zone[cell] = true
 	field.spawn_zone_b = zone
-	field.spawn_center_b = _chamber_center(chambers[chosen])
+	field.spawn_center_b = chambers[chosen].get("lair_anchor", _chamber_center(chambers[chosen])) as Vector2i
 	if not zone.has(field.spawn_center_b) and not dry.is_empty():
 		field.spawn_center_b = _nearest(dry, field.spawn_center_b)
 	field.generation_log.append("[CAVERN] spawns: A=(%d,%d) zone=%d  B=(%d,%d) chamber %d zone=%d" % [
@@ -1031,3 +1364,83 @@ static func _order_by(scores: Array[float], ascending: bool) -> Array[int]:
 		return scores[a] < scores[b] if ascending else scores[a] > scores[b])
 	return order
 
+
+#Cuts a straight 1-pace lane over the party route to the lair while no straight stretch of the shortest routes spans
+#ApproachSight.SIGHT_RUN paces, or the widest pair of route cells TUNNEL_MARGIN off the border on a small map. A lane
+#can open a shorter route, so the route is measured again after each cut, up to ApproachSight.SIGHT_PASSES cuts. The
+#stretch that holds the run is marked so pools and scatter leave it open. The route starts where the party spawns,
+#beside the middle mouth cell.
+static func _carve_sight_lane(field: BattlefieldArea, open: Dictionary, cell_chamber: Dictionary,
+		tunnel_h: Dictionary, chambers: Array[Dictionary], entrances: Array[Dictionary], lair: int) -> void:
+	if entrances.is_empty():
+		return
+	var anchor: Vector2i = chambers[lair].get("lair_anchor", _chamber_center(chambers[lair])) as Vector2i
+	var mouth_cells: Array[Vector2i] = entrances[0]["cells"] as Array[Vector2i]
+	var mid: Vector2i = mouth_cells[mouth_cells.size() >> 1]
+	var mouth: Array[Vector2i] = [mid]
+	for d: Vector2i in PathCost.DIRS8:
+		var nb: Vector2i = mid + d
+		if open.has(nb) and nb.x > 0 and nb.y > 0 and nb.x < field.width - 1 and nb.y < field.length - 1:
+			mouth = [nb]
+			break
+	var none: Array[Vector2i] = []
+	var cuts: int = 0
+	while true:
+		var path: Array[Vector2i] = ApproachSight.route_path(open, mouth, anchor)
+		if path.is_empty():
+			field.generation_log.append("[CAVERN] approach sight run: no route")
+			return
+		var route: Array[Vector2i] = ApproachSight.route_cells(open, mouth, anchor)
+		var held: Vector2i = ApproachSight.run_pair(open, route)
+		var run: int = 0 if held == ApproachSight.NO_PAIR else ApproachSight.paces(route[held.x], route[held.y])
+		var inner: Array[Vector2i] = []
+		var inside := Rect2i(TUNNEL_MARGIN, TUNNEL_MARGIN, field.width - 2 * TUNNEL_MARGIN,
+				field.length - 2 * TUNNEL_MARGIN)
+		for cell: Vector2i in path:
+			if inside.has_point(cell):
+				inner.append(cell)
+		var far: Vector2i = ApproachSight.farthest_pair(inner)
+		var widest: int = 0 if far == ApproachSight.NO_PAIR else ApproachSight.paces(inner[far.x], inner[far.y])
+		if run >= mini(ApproachSight.SIGHT_RUN, widest) or cuts >= ApproachSight.SIGHT_PASSES:
+			if held != ApproachSight.NO_PAIR:
+				_add_sight_tunnel(field, none, route[held.x], route[held.y])
+			if cuts == 0:
+				field.generation_log.append("[CAVERN] approach sight run %d paces, kept" % run)
+			else:
+				field.generation_log.append("[CAVERN] approach sight run %d paces after %d lane(s)" % [run, cuts])
+			return
+		if inner.size() < 2:
+			field.generation_log.append("[CAVERN] approach sight run %d paces, no room for a lane" % run)
+			return
+		var pair: Vector2i = ApproachSight.best_stretch(open, inner)
+		if pair == ApproachSight.NO_PAIR:
+			pair = ApproachSight.farthest_pair(inner)
+		var a: Vector2i = inner[pair.x]
+		var b: Vector2i = inner[pair.y]
+		var cells: Array[Vector2i] = []
+		for cell: Vector2i in ApproachSight.line_cells(a, b):
+			_stamp(field, open, cell_chamber, tunnel_h, cells, cell, 1, ROUTE_HEIGHT, TUNNEL_MARGIN)
+		_add_sight_tunnel(field, cells, a, b)
+		cuts += 1
+		field.generation_log.append("[CAVERN] approach sight lane (%d,%d)->(%d,%d) %d paces, was %d" % [
+			a.x, a.y, b.x, b.y, ApproachSight.paces(a, b), run])
+
+
+#A sight tunnel over the line a->b: cells holds the cells it carved (none for a marked stretch), lane every cell of
+#the line, so pools and scatter leave the line open.
+static func _add_sight_tunnel(field: BattlefieldArea, cells: Array[Vector2i], a: Vector2i, b: Vector2i) -> void:
+	var lane: Array[Vector2i] = []
+	for cell: Vector2i in ApproachSight.line_cells(a, b):
+		if not lane.has(cell):
+			lane.append(cell)
+	var points: Array[Vector2i] = [a, b]
+	field.cavern_tunnels.append({"cells": cells, "width": 1, "height": ROUTE_HEIGHT, "from": -1, "to": -1,
+		"kind": "sight", "route": true, "points": points, "lane": lane})
+
+
+#True when cell lies on a sight lane, chamber cells included.
+static func _in_sight_lane(field: BattlefieldArea, cell: Vector2i) -> bool:
+	for t: Dictionary in field.cavern_tunnels:
+		if str(t.get("kind", "")) == "sight" and (t.get("lane", []) as Array).has(cell):
+			return true
+	return false

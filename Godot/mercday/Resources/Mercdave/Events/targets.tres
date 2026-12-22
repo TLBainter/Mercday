@@ -1,0 +1,230 @@
+[gd_resource type="Resource" script_class="EventTargetSet" format=3]
+
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventTargetSet.gd" id="1_set"]
+[ext_resource type="Script" path="res://Scripts/Resources/Dialogue/EventTargetRow.gd" id="2_row"]
+
+[sub_resource type="Resource" id="Resource_menu_open"]
+script = ExtResource("2_row")
+id = &"menu_open"
+find = Array[StringName]([&"hud_menu_toggle"])
+until = &"menu_open"
+
+[sub_resource type="Resource" id="Resource_menu_close"]
+script = ExtResource("2_row")
+id = &"menu_close"
+find = Array[StringName]([&"hud_menu_toggle"])
+until = &"menu_close"
+
+[sub_resource type="Resource" id="Resource_finance"]
+script = ExtResource("2_row")
+id = &"finance"
+find = Array[StringName]([&"menu_finance", &"hud_menu_toggle"])
+allow = Array[StringName]([&"menu_finance"])
+until = &"finance"
+
+[sub_resource type="Resource" id="Resource_contracts"]
+script = ExtResource("2_row")
+id = &"contracts"
+find = Array[StringName]([&"menu_contracts", &"hud_menu_toggle"])
+allow = Array[StringName]([&"menu_contracts"])
+until = &"contracts"
+
+[sub_resource type="Resource" id="Resource_loans_tab"]
+script = ExtResource("2_row")
+id = &"loans_tab"
+find = Array[StringName]([&"loans_tab"])
+until = &"loans_tab"
+
+[sub_resource type="Resource" id="Resource_request_loan"]
+script = ExtResource("2_row")
+id = &"request_loan"
+find = Array[StringName]([&"request_loan"])
+until = &"request_loan"
+
+[sub_resource type="Resource" id="Resource_send_loan"]
+script = ExtResource("2_row")
+id = &"send_loan"
+find = Array[StringName]([&"send_loan_confirm", &"send_loan"])
+allow = Array[StringName]([&"send_loan", &"send_loan_confirm", &"scene_LoanRequestConfirm"])
+until = &"send_loan"
+
+[sub_resource type="Resource" id="Resource_pending_tab"]
+script = ExtResource("2_row")
+id = &"pending_tab"
+find = Array[StringName]([&"loanview_pending"])
+until = &"pending_tab"
+
+[sub_resource type="Resource" id="Resource_review_offer"]
+script = ExtResource("2_row")
+id = &"review_offer"
+find = Array[StringName]([&"review_offer"])
+until = &"review_offer"
+
+[sub_resource type="Resource" id="Resource_accept_offer"]
+script = ExtResource("2_row")
+id = &"accept_offer"
+find = Array[StringName]([&"accept_offer"])
+until = &"accept_offer"
+
+[sub_resource type="Resource" id="Resource_close_finance"]
+script = ExtResource("2_row")
+id = &"close_finance"
+find = Array[StringName]([&"popup_close"])
+until = &"close_finance"
+
+[sub_resource type="Resource" id="Resource_hiring_tab"]
+script = ExtResource("2_row")
+id = &"hiring_tab"
+find = Array[StringName]([&"hiring_tab"])
+until = &"hiring_tab"
+
+[sub_resource type="Resource" id="Resource_hire_offer"]
+script = ExtResource("2_row")
+id = &"hire_offer"
+find = Array[StringName]([&"hire_offer"])
+many = true
+allow = Array[StringName]([&"hire_offer"])
+until = &"hire_offer"
+
+[sub_resource type="Resource" id="Resource_hire_send"]
+script = ExtResource("2_row")
+id = &"hire_send"
+find = Array[StringName]([&"hire_send"])
+allow = Array[StringName]([&"hire_send"])
+until = &"hire_send"
+
+[sub_resource type="Resource" id="Resource_hire_confirm"]
+script = ExtResource("2_row")
+id = &"hire_confirm"
+find = Array[StringName]([&"dlg_go"])
+until = &"hire_confirm"
+
+[sub_resource type="Resource" id="Resource_pick_contract"]
+script = ExtResource("2_row")
+id = &"pick_contract"
+find = Array[StringName]([&"scene_ContractListItem"])
+many = true
+until = &"pick_contract"
+
+[sub_resource type="Resource" id="Resource_pick_contract2"]
+script = ExtResource("2_row")
+id = &"pick_contract2"
+find = Array[StringName]([&"contract_available"])
+allow = Array[StringName]([&"scene_ContractListItem"])
+until = &"pick_contract2"
+
+[sub_resource type="Resource" id="Resource_contract_accept"]
+script = ExtResource("2_row")
+id = &"contract_accept"
+find = Array[StringName]([&"contract_accept"])
+allow = Array[StringName]([&"scene_ContractListItem"])
+until = &"contract_accept"
+
+[sub_resource type="Resource" id="Resource_assign_merc"]
+script = ExtResource("2_row")
+id = &"assign_merc"
+find = Array[StringName]([&"roster_merc"])
+many = true
+until = &"assign_merc"
+
+[sub_resource type="Resource" id="Resource_travel_venture"]
+script = ExtResource("2_row")
+id = &"travel_venture"
+find = Array[StringName]([&"travel_venture"])
+allow = Array[StringName]([&"travel_venture"])
+until = &"travel_venture"
+
+[sub_resource type="Resource" id="Resource_travel_return"]
+script = ExtResource("2_row")
+id = &"travel_return"
+find = Array[StringName]([&"travel_ret"])
+allow = Array[StringName]([&"travel_ret"])
+until = &"travel_return"
+
+[sub_resource type="Resource" id="Resource_dispatch_btn"]
+script = ExtResource("2_row")
+id = &"dispatch_btn"
+find = Array[StringName]([&"dispatch_btn"])
+until = &"dispatch_btn"
+
+[sub_resource type="Resource" id="Resource_dispatch_go"]
+script = ExtResource("2_row")
+id = &"dispatch_go"
+find = Array[StringName]([&"dispatch_go"])
+until = &"dispatch_go"
+
+[sub_resource type="Resource" id="Resource_dispatch_ok"]
+script = ExtResource("2_row")
+id = &"dispatch_ok"
+find = Array[StringName]([&"dispatch_ok"])
+until = &"dispatch_ok"
+
+[sub_resource type="Resource" id="Resource_close_contracts"]
+script = ExtResource("2_row")
+id = &"close_contracts"
+find = Array[StringName]([&"popup_close"])
+until = &"close_contracts"
+
+[sub_resource type="Resource" id="Resource_bell"]
+script = ExtResource("2_row")
+id = &"bell"
+find = Array[StringName]([&"hud_bell"])
+until = &"bell"
+
+[sub_resource type="Resource" id="Resource_notif_result"]
+script = ExtResource("2_row")
+id = &"notif_result"
+find = Array[StringName]([&"notif_contract", &"scene_NotificationPanel"])
+allow = Array[StringName]([&"notif_contract"])
+until = &"notif_result"
+
+[sub_resource type="Resource" id="Resource_results_done"]
+script = ExtResource("2_row")
+id = &"results_done"
+find = Array[StringName]([&"results_continue"])
+until = &"results_done"
+
+[sub_resource type="Resource" id="Resource_mercdave_tab"]
+script = ExtResource("2_row")
+id = &"mercdave_tab"
+find = Array[StringName]([&"hud_mercdave"])
+until = &"mercdave_tab"
+
+[sub_resource type="Resource" id="Resource_speed_slow"]
+script = ExtResource("2_row")
+id = &"speed_slow"
+find = Array[StringName]([&"time_slow"])
+until = &"speed_slow"
+speed = 0
+
+[sub_resource type="Resource" id="Resource_speed_pause"]
+script = ExtResource("2_row")
+id = &"speed_pause"
+find = Array[StringName]([&"time_pause"])
+until = &"speed_pause"
+speed = 1
+
+[sub_resource type="Resource" id="Resource_speed_play"]
+script = ExtResource("2_row")
+id = &"speed_play"
+find = Array[StringName]([&"time_play"])
+until = &"speed_play"
+speed = 2
+
+[sub_resource type="Resource" id="Resource_speed_fast"]
+script = ExtResource("2_row")
+id = &"speed_fast"
+find = Array[StringName]([&"time_fast"])
+until = &"speed_fast"
+speed = 3
+
+[sub_resource type="Resource" id="Resource_speed_faster"]
+script = ExtResource("2_row")
+id = &"speed_faster"
+find = Array[StringName]([&"time_faster"])
+until = &"speed_faster"
+speed = 4
+
+[resource]
+script = ExtResource("1_set")
+rows = Array[ExtResource("2_row")]([SubResource("Resource_menu_open"), SubResource("Resource_menu_close"), SubResource("Resource_finance"), SubResource("Resource_contracts"), SubResource("Resource_loans_tab"), SubResource("Resource_request_loan"), SubResource("Resource_send_loan"), SubResource("Resource_pending_tab"), SubResource("Resource_review_offer"), SubResource("Resource_accept_offer"), SubResource("Resource_close_finance"), SubResource("Resource_hiring_tab"), SubResource("Resource_hire_offer"), SubResource("Resource_hire_send"), SubResource("Resource_hire_confirm"), SubResource("Resource_pick_contract"), SubResource("Resource_pick_contract2"), SubResource("Resource_contract_accept"), SubResource("Resource_assign_merc"), SubResource("Resource_travel_venture"), SubResource("Resource_travel_return"), SubResource("Resource_dispatch_btn"), SubResource("Resource_dispatch_go"), SubResource("Resource_dispatch_ok"), SubResource("Resource_close_contracts"), SubResource("Resource_bell"), SubResource("Resource_notif_result"), SubResource("Resource_results_done"), SubResource("Resource_mercdave_tab"), SubResource("Resource_speed_slow"), SubResource("Resource_speed_pause"), SubResource("Resource_speed_play"), SubResource("Resource_speed_fast"), SubResource("Resource_speed_faster")])

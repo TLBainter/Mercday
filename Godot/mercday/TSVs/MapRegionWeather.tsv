@@ -1,0 +1,92 @@
+Region	Nation	Season	Time	Clear	Partly Cloudy	Overcast	Light Rain	Heavy Rain	Thunderstorm	Fog	Dark Fog	Windy	Smog	Snow	Blizzard	Sandstorm	Seastorm	Ambient Chance	Storm Rate	Storm Kinds	Temperature	Moisture	Wind	Storm Feed	Storm Drag	Storm Kill	Storm Speed	Storm Split	Storm Charge
+		Any	Any	27	32	22	8	0	0	4	0	3	1	0	0	0	0	0.12	0.3	Light Rain, Heavy Rain, Thunderstorm, Snow, Blizzard	0	0.5	1	1	1	1	1	1	1
+		Spring	Any	27	32	22	8	0	0	4	0	3	1	0	0	0	0		0.32										
+		Summer	Any	33	36	14	6	0	0	2	0	3	1	0	0	0	0		0.38										
+		Autumn	Any	22	29	26	10	0	0	7	0	1	1	0	0	0	0		0.3										
+		Winter	Any	21	30	26	6	0	0	6	0	2	1	6	0	0	0		0.26				1.15						
+sea, gulf, bight, strait, channel, bank, rocks, isles		Any	Any															0.1	0.03	Light Rain, Heavy Rain, Thunderstorm, Seastorm, Snow, Blizzard		1	1.3	1.4	0.7	0.5	1.15	1	0.9
+bay, cove, fjord, coast, peninsula, waterway		Any	Any															0.11	0.38	Light Rain, Heavy Rain, Thunderstorm, Seastorm, Snow, Blizzard		0.85	1.15	1.2	0.9	0.8	1.05	1	1
+sea, gulf, bight, strait, channel, bank, rocks, isles, bay, cove, fjord, coast, peninsula, waterway		Spring	Any	26	28	24	10	0	0	4	0	4	0	0	0	0	0												
+sea, gulf, bight, strait, channel, bank, rocks, isles, bay, cove, fjord, coast, peninsula, waterway		Summer	Any	36	30	16	6	0	0	4	0	3	0	0	0	0	0												
+sea, gulf, bight, strait, channel, bank, rocks, isles, bay, cove, fjord, coast, peninsula, waterway		Autumn	Any	22	24	28	12	0	0	5	0	4	0	0	0	0	0												
+sea, gulf, bight, strait, channel, bank, rocks, isles, bay, cove, fjord, coast, peninsula, waterway		Winter	Any	18	22	32	12	0	0	4	0	6	0	0	0	0	0												
+sea, gulf, bight, strait, channel, bank, rocks, isles		Winter	Any																0.04										
+lake		Any	Any															0.1	0.3	Light Rain, Heavy Rain, Thunderstorm, Seastorm, Snow, Blizzard		0.8		1.2	0.9	0.8	1	1	1
+river		Any	Any																			0.65		1	1	1	1	1	1
+forest, wood, thicket, pines		Any	Any															0.1	0.32			0.7		0.9	1.1	1	0.85	1	1
+hills		Any	Any																			0.55	1.1	1.1	1	1	0.9	1.3	1.1
+other		Any	Any																			0.55							
+forest, wood, thicket, pines, river, hills, lake, other		Spring	Any	27	32	22	8	0	0	4	0	3	1	0	0	0	0												
+forest, wood, thicket, pines, river, hills, lake, other		Summer	Any	33	36	14	6	0	0	2	0	3	1	0	0	0	0												
+forest, wood, thicket, pines, river, hills, lake, other		Autumn	Any	22	29	26	10	0	0	7	0	1	1	0	0	0	0												
+forest, wood, thicket, pines, river, hills, lake, other		Winter	Any	21	30	26	6	0	0	6	0	2	1	6	0	0	0												
+taiga, boreal forest		Any	Any															0.1	0.3	Light Rain, Snow, Blizzard, Heavy Rain	-4	0.6		0.9	1.1	1	0.85	1	0.7
+taiga, boreal forest		Spring	Any	30	28	24	4	0	0	4	0	4	0	6	0	0	0												
+taiga, boreal forest		Summer	Any	32	30	18	9	0	0	3	0	2	0	0	0	0	0												
+taiga, boreal forest		Autumn	Any	18	22	36	8	0	0	7	0	3	0	6	0	0	0												
+taiga, boreal forest		Winter	Any	30	24	28	0	0	0	3	0	2	0	12	0	0	0		0.34										
+mountains, mountain, ridge, pass		Any	Any															0.13	0.34		-2	0.6	1.3	1.3	1.2	1.2	0.7	2	1.2
+mountains, mountain, ridge, pass		Spring	Any	22	24	28	8	0	0	6	0	4	0	6	0	0	0												
+mountains, mountain, ridge, pass		Summer	Any	30	30	16	8	0	0	5	0	4	0	0	0	0	0												
+mountains, mountain, ridge, pass		Autumn	Any	26	24	26	6	0	0	7	0	4	0	6	0	0	0												
+mountains, mountain, ridge, pass		Winter	Any	20	20	30	0	0	0	6	0	6	0	14	0	0	0		0.38				1.45						
+canyon		Any	Any	55	22	8	4	0	0	2	0	6	0	0	0	0	0	0.12	0.25	Light Rain, Heavy Rain, Thunderstorm, Snow, Blizzard, Sandstorm		0.35	1.45	0.8	1.3	1.3	1.1	1	1.2
+plains, prairie, flats, mounds		Any	Any															0.13	0.32				1.2	1.1	0.9	0.9	1.15	0.8	1
+plains, prairie, flats, mounds		Spring	Any	33	28	18	10	0	0	2	0	2	1	0	0	0	0												
+plains, prairie, flats, mounds		Summer	Any	45	28	8	5	0	0	1	0	4	1	0	0	0	0		0.46					1.4					1.4
+plains, prairie, flats, mounds		Autumn	Any	43	26	14	6	0	0	3	0	4	1	0	0	0	0												
+plains, prairie, flats, mounds		Winter	Any	33	22	26	0	0	0	3	0	5	1	8	0	0	0						1.35						
+savanna, grassland		Any	Any															0.12	0.3	Light Rain, Heavy Rain, Thunderstorm, Snow, Blizzard, Sandstorm	5	0.45	1.15	1	1.1	1.1	1.1	0.8	1.2
+savanna, grassland		Spring	Any	48	28	10	6	0	0	0	0	3	0	0	0	0	0												
+savanna, grassland		Summer	Any	16	34	26	10	0	0	1	0	3	0	0	0	0	0		0.62			0.85		1.3					
+savanna, grassland		Autumn	Any	48	28	10	6	0	0	0	0	3	0	0	0	0	0												
+savanna, grassland		Winter	Any	73	18	3	0	0	0	1	0	3	0	0	0	0	0		0.12			0.2							
+desert, sands		Any	Any	76	14	3	1	0	0	0	0	3	0	0	0	0	0	0.08	0.4	Sandstorm, Thunderstorm	10	0.08	1.4	0.5	1.6	2	1.2	0.5	1.3
+desert, sands		Summer	Any	73	14	3	1	0	0	0	0	3	0	0	0	0	0		0.5										
+wasteland		Any	Any	50	20	8	4	0	0	2	4	6	2	0	0	0	0	0.1	0.3	Sandstorm, Thunderstorm	5	0.18	1.3	0.7	1.3	1.5	1.1	0.8	1.1
+tundra		Any	Any															0.1	0.28	Light Rain, Snow, Blizzard	-6	0.35	1.3	0.8	1.2	1.2	1.2	0.8	0.5
+tundra		Spring	Any	24	22	32	0	0	0	5	0	4	0	10	0	0	0												
+tundra		Summer	Any	18	22	36	10	0	0	10	0	4	0	0	0	0	0				-1								
+tundra		Autumn	Any	14	18	40	4	0	0	7	0	4	0	10	0	0	0				-9								
+tundra		Winter	Any	26	20	28	0	0	0	2	0	7	0	10	0	0	0		0.34				1.5						
+icefield		Any	Any	30	22	26	0	0	0	2	0	4	0	10	0	0	0	0.1	0.3	Light Rain, Snow, Blizzard	-12	0.4	1.5	0.7	1.3	1.3	1.25	0.8	0.4
+icefield		Winter	Any	28	18	26	0	0	0	0	0	6	0	12	0	0	0												
+crash site, impact scar		Any	Any	10	0	28	6	0	0	4	20	4	12	0	0	0	0	0.14	0.4	Heavy Rain, Thunderstorm		0.55		1.2	0.9	0.9	1	1	1.3
+	Vaernebo	Any	Any																			0.6	1.1						
+	Miliim	Any	Any																		-1	0.4							
+	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+forest, wood, thicket, pines, river, hills, lake, other, plains, prairie, flats, mounds, savanna, grassland, desert, sands, canyon, wasteland, mountains, mountain, ridge, pass, taiga, boreal forest, tundra, icefield, crash site, impact scar	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+sea, gulf, bight, strait, channel, bank, rocks, isles, bay, cove, fjord, coast, peninsula, waterway	Cyfrolaef	Any	Any	4	10	34	12	0	0	6	18	5	6	0	0	0	0	0.25	0.06	Light Rain	12	0.6							
+pretan_sands	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+ultimsicao	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+ridge_mpevan	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+divine_reach	Cyfrolaef	Any	Any	2	6	29	8	0	0	4	24	2	12	0	0	0	0	0.5	0.3	Heavy Rain, Thunderstorm	12	0.6							
+	Buern	Any	Any																		1	0.55							
+	Aerdis	Any	Any																			0.6							
+	Kathaya	Any	Any																		2	0.4							
+	Suorr	Any	Any																			0.5							
+	Aldurstein	Any	Any																		-1	0.5	1.1						
+	Copari	Any	Any																			0.55							
+	Zukei	Any	Any																			0.6							
+	Rossade	Any	Any																		-1	0.55	1.1						
+halen_ocean		Any	Any																0.55				1.4						
+halen_ocean		Autumn	Any	18	22	30	13	0	0	3	0	5	0	0	0	0	0		0.62										
+gledd_sea		Any	Any	18	22	32	4	0	0	6	0	6	0	8	0	0	0		0.45	Light Rain, Heavy Rain, Thunderstorm, Seastorm, Snow, Blizzard	-4		1.4						
+gledd_sea		Winter	Any	14	20	32	0	0	0	4	0	8	0	14	0	0	0		0.55				1.6						
+marric_sea		Summer	Any	32	28	18	10	0	0	3	0	3	0	0	0	0	0		0.3		2								
+abmar_desert		Summer	Any	70	14	2	0	0	0	0	0	5	0	0	0	0	0		0.55		12	0.06	1.5						
+pretan_sands		Any	Any																		8	0.1	1.45						
+ultimsicao		Any	Any	40	14	14	3	0	0	4	6	8	4	0	0	0	0					0.15							
+belameir_icefield		Any	Any	24	18	24	0	0	0	4	0	8	0	12	0	0	0				-15		1.6						
+molbroto_tundra		Winter	Any	22	18	28	0	0	0	2	0	8	0	12	0	0	0				-8		1.55						
+bair_taiga		Winter	Any																		-6								
+lugnaf_boreal		Winter	Any																		-6								
+spine_of_aldur		Any	Any																		-5		1.5						
+batalkan		Any	Any																		-5		1.5						
+toppuran_spires		Any	Any																		-5		1.5						
+rozhis_shieldwall		Any	Any																		-5		1.5						
+mt_zakiya		Any	Any																		-5		1.5						
+ridge_mpevan		Any	Any	8	4	28	4	0	0	6	18	6	4	4	0	0	0			Heavy Rain, Thunderstorm, Snow	-2								
+divine_reach		Any	Any	8	4	28	4	0	0	6	18	6	4	4	0	0	0			Heavy Rain, Thunderstorm, Snow	-2								
+the_glassar		Any	Any	42	26	10	4	0	0	6	0	8	0	2	0	0	0					0.45							
+leandras_breach		Any	Any																				1.55						

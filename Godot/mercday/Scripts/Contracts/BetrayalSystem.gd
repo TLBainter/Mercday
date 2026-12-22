@@ -2,6 +2,8 @@ class_name BetrayalSystem
 
 #Before an NPC battle a qualifying merc may switch sides; after the first betrayal a campaign gate roll comes first.
 
+const SAVE_SKIP: Array[StringName] = [&"forced_rolls"]
+
 #Test hook: each entry is popped as the next d100 before any random roll.
 static var forced_rolls: Array[int] = []
 #Campaign tallies for this process: betrayals so far and the gate percent that lets a roll happen at all.
@@ -117,11 +119,11 @@ static func _say(run: ContractRun, state: BattleState, line: String) -> void:
 	state.pre_battle_lines.append(line)
 
 
-static func foes(enemies: Array[MercenaryData], state: BattleState) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
+static func foes(enemies: Array, state: BattleState) -> Array[Battler]:
+	var out: Array[Battler] = []
 	out.assign(enemies)
-	for merc: MercenaryData in state.defected:
-		if not out.has(merc):
+	for merc: Battler in state.defected:
+		if merc is MercenaryData and not out.has(merc):
 			out.append(merc)
 	return out
 
@@ -137,8 +139,8 @@ static func loyal(roster: Array[MercenaryData], state: BattleState) -> Array[Mer
 #A dead traitor is still in the roster, so it counts as a casualty of the party.
 static func dead_of(state: BattleState, roster: Array[MercenaryData]) -> Array[MercenaryData]:
 	var out: Array[MercenaryData] = []
-	for merc: MercenaryData in state.casualties:
-		if roster.has(merc):
+	for merc: Battler in state.casualties:
+		if merc is MercenaryData and roster.has(merc):
 			out.append(merc)
 	return out
 
@@ -148,7 +150,9 @@ static func dead_of(state: BattleState, roster: Array[MercenaryData]) -> Array[M
 static func settle(run: ContractRun, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	var switched: Array[MercenaryData] = []
-	switched.assign(state.defected)
+	for b: Battler in state.defected:
+		if b is MercenaryData:
+			switched.append(b)
 	for merc: MercenaryData in switched:
 		if merc == null or merc.is_dead or state.casualties.has(merc) or not run.team.has(merc):
 			continue

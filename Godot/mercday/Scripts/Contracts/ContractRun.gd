@@ -2,6 +2,12 @@ class_name ContractRun extends RefCounted
 
 #Mutable state of one contract playthrough: the team, its dead, per-event outcomes and the narration log.
 
+const SAVE_SKIP: Array[StringName] = [&"line_fn"]
+#Types.tsv vehicle class of each travel mode key that rides a vehicle; foot and teleport belong to none.
+const VEHICLE_CLASSES: Dictionary = {"caravan": "Land", "horse": "Land", "train": "Land", "airship": "Air"}
+#The dispatch role whose holder drives the vehicle of a leg.
+const DRIVER_ROLE: String = "Driver"
+
 var contract: ContractData = null
 var team: Array[MercenaryData] = []
 var line_fn: Callable = Callable()
@@ -20,6 +26,8 @@ var modifier_record: Dictionary = {}
 var penalties_by_merc: Dictionary = {}
 var encounter_logs: Array[String] = []
 var location: LocationData = null
+#Locations row of the town the night now settling is spent in; null on open ground and outside a night.
+var halt_place: LocationData = null
 var log_lines: Array[String] = []
 #Facts about the assigned primary event's enemies: tags, count, speed, max_hp, failed.
 var target_record: Dictionary = {}
@@ -40,11 +48,15 @@ var rescue_record: Dictionary = {}
 var event_marks: Array[String] = []
 #MercenaryData to Array[String]: marks that belong to one merc.
 var merc_marks: Dictionary = {}
+#Uids of the mercs who lost HP in an event since GameState last read them; one entry per merc per event.
+var hurt_uids: PackedInt32Array = PackedInt32Array()
 #The dispatch Leader slot's merc uid; -1 = no leader.
 var leader_uid: int = -1
 #The dispatch travel mode key (GuiTypes); a vehicle chase reads its speed.
 var travel_mode: String = "foot"
-#Dispatch roles, merc_uid to role label; not persisted.
+#The dispatch travel mode key (GuiTypes) of the leg home.
+var return_mode: String = "foot"
+#Dispatch roles, merc_uid to role label.
 var roles: Dictionary = {}
 #The running timeline step's normalized Event Config cell; "" outside a timeline event step.
 var step_config: String = ""
@@ -69,11 +81,21 @@ static func make(source: ContractData, party: Array[MercenaryData], narrate: Cal
 	var fresh := ContractRun.new()
 	fresh.contract = source
 	fresh.team.assign(party)
-	fresh.line_fn = narrate
+	fresh.narrate_to(narrate)
 	fresh.leader_uid = leader_id
 	if source != null and source.location_a != "":
 		fresh.location = DataManager.locations.get(source.location_a, null) as LocationData
 	return fresh
+
+
+#Where the party is for rules that read place: the halt town while a night in one settles, else the contract site.
+func here() -> LocationData:
+	return halt_place if halt_place != null else location
+
+
+#Where emitted lines go besides log_lines; set at make and again on a restored run.
+func narrate_to(narrate: Callable) -> void:
+	line_fn = narrate
 
 
 func living_team() -> Array[MercenaryData]:
@@ -115,6 +137,39 @@ func holders(role: String) -> Array[MercenaryData]:
 	for merc: MercenaryData in living_team():
 		if String(roles.get(merc.merc_uid, "")) == role:
 			out.append(merc)
+	return out
+
+
+#Types.tsv vehicle classes of the leg out and the leg home, each once; a walked or teleported leg adds none.
+func vehicle_classes() -> PackedStringArray:
+	var out := PackedStringArray()
+	for mode: String in [travel_mode, return_mode]:
+		var vehicle: String = String(VEHICLE_CLASSES.get(mode, ""))
+		if vehicle != "" and not out.has(vehicle):
+			out.append(vehicle)
+	return out
+
+
+#The Types.tsv DRIVER word on the row of a VEHICLE class (Air Pilot, Land Driver, Water Captain); "" for none.
+static func driver_word(vehicle: String) -> String:
+	var vehicles: Array = DataManager.type_columns.get("VEHICLE", []) as Array
+	var drivers: Array = DataManager.type_columns.get("DRIVER", []) as Array
+	var at: int = vehicles.find(vehicle)
+	if vehicles.size() != drivers.size() or at < 0:
+		return ""
+	return String(drivers[at])
+
+
+#The Travel Type words this merc holds on the run: the vehicle class of each leg, and for the living Driver the
+#driver word of each of those classes.
+func travel_types(merc: MercenaryData) -> PackedStringArray:
+	var out: PackedStringArray = vehicle_classes()
+	if merc == null or not holders(DRIVER_ROLE).has(merc):
+		return out
+	for vehicle: String in vehicle_classes():
+		var word: String = driver_word(vehicle)
+		if word != "" and not out.has(word):
+			out.append(word)
 	return out
 
 
@@ -211,9 +266,9 @@ func expire_states(mercs: Array[MercenaryData]) -> void:
 		emit_all(StateCampaign.expire_campaign_states(merc, CampaignClock.now()))
 
 
-func merc_names(mercs: Array[MercenaryData]) -> Array[String]:
+func merc_names(mercs: Array) -> Array[String]:
 	var out: Array[String] = []
-	for merc: MercenaryData in mercs:
+	for merc: Battler in mercs:
 		if merc != null:
 			out.append(merc.merc_name)
 	return out

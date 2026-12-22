@@ -7,7 +7,7 @@ const _MOVE_KINDS := ["move", "jump", "climb", "move_to_pickup", "move_to_obstac
 
 
 #Runs the director turn that takes_turn promised; false when the normal loop should run instead.
-static func run_director(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func run_director(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> bool:
 	if RescueTactics.gate_run_due(merc, state):
 		gate_run(merc, state, lines, enhancements, turn)
@@ -29,7 +29,7 @@ static func run_director(merc: MercenaryData, state: BattleState, lines: Array[S
 
 
 #The picker walks to the cell and works the lock until it opens or the attempts run dry.
-static func gate_run(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func gate_run(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> void:
 	var rescue: Dictionary = state.rescue
 	rescue["gate_runs"] = int(rescue["gate_runs"]) + 1
@@ -53,11 +53,11 @@ static func gate_run(merc: MercenaryData, state: BattleState, lines: Array[Strin
 			break
 
 
-static func escort_turn(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func escort_turn(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> void:
 	var rescue: Dictionary = state.rescue
 	rescue["escort_turns"] = int(rescue["escort_turns"]) + 1
-	var lead: MercenaryData = RescueSystem.picker(state)
+	var lead: Battler = RescueSystem.picker(state)
 	if lead == null:
 		return
 	var goal: Vector3i = RescueGrid.adjacent_free_cell(state, state.pos3(lead), merc)
@@ -65,7 +65,7 @@ static func escort_turn(merc: MercenaryData, state: BattleState, lines: Array[St
 
 
 #Walks out and leaves the moment the exit cell is under foot.
-static func withdraw_turn(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func withdraw_turn(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> void:
 	var rescue: Dictionary = state.rescue
 	rescue["withdraw_turns"] = int(rescue["withdraw_turns"]) + 1
@@ -82,9 +82,9 @@ static func withdraw_turn(merc: MercenaryData, state: BattleState, lines: Array[
 		leave(merc, state, lines)
 
 
-static func hold_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func hold_turn(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	if merc == captive:
 		rescue["shelter_turns"] = int(rescue["shelter_turns"]) + 1
 		lines.append("  %s keeps out of sight." % BattleState.colored_name(merc, state))
@@ -94,7 +94,7 @@ static func hold_turn(merc: MercenaryData, state: BattleState, lines: Array[Stri
 
 
 #The captive walks to the cover its posture picked: an unseen cell, the prison cell or an ally's side.
-static func hide_turn(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func hide_turn(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> void:
 	var rescue: Dictionary = state.rescue
 	rescue["hide_turns"] = int(rescue["hide_turns"]) + 1
@@ -104,7 +104,7 @@ static func hide_turn(merc: MercenaryData, state: BattleState, lines: Array[Stri
 
 
 #Director walk with the real mover: it opens doors in stride and draws advantage attacks.
-static func travel(merc: MercenaryData, state: BattleState, goal: Vector3i, lines: Array[String],
+static func travel(merc: Battler, state: BattleState, goal: Vector3i, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> bool:
 	if goal == PathTargeter.NO_CELL or state.pos3(merc) == goal:
 		return false
@@ -125,10 +125,10 @@ static func travel(merc: MercenaryData, state: BattleState, goal: Vector3i, line
 		if not BattleState._is_alive(merc) or state.pos3(merc) == goal:
 			break
 		lines.append_array(BattleStateUpdater.update_auto_states(merc, state))
-		var foes: Array[MercenaryData] = state.get_enemies(merc)
+		var foes: Array[Battler] = state.get_enemies(merc)
 		if foes.is_empty():
 			break
-		var nearest: MercenaryData = MovementDecider.closest_enemy(merc, foes, state)
+		var nearest: Battler = MovementDecider.closest_enemy(merc, foes, state)
 		if RescueTactics.withdraw_enabled and not withdrew and not merc.advantage_immune \
 				and FleeGoal.in_danger(merc, state) \
 				and state.can_afford(merc, state.get_cost(merc, "withdraw", 2)):
@@ -153,7 +153,7 @@ static func travel(merc: MercenaryData, state: BattleState, goal: Vector3i, line
 
 
 #A director-led merc works the shut door its walk stopped at: opens it, turns its key or picks it.
-static func _open_pending(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func _open_pending(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	var cell: Vector3i = state.pending_interact.get(merc, PathTargeter.NO_CELL) as Vector3i
 	if cell == PathTargeter.NO_CELL or state.battlefield == null:
 		return false
@@ -171,10 +171,10 @@ static func _open_pending(merc: MercenaryData, state: BattleState, lines: Array[
 	return true
 
 
-static func leave(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func leave(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var rescue: Dictionary = state.rescue
 	state.remove_from_field(merc, "exit", lines)
-	if merc != (rescue["captive"] as MercenaryData):
+	if merc != (rescue["captive"] as Battler):
 		rescue["party_exits"] = int(rescue["party_exits"]) + 1
 		return
 	rescue["captive_exited"] = true
@@ -184,7 +184,7 @@ static func leave(merc: MercenaryData, state: BattleState, lines: Array[String])
 
 
 #Bends a fall-back merc's chosen action toward the exit; other decisions pass straight through.
-static func redirect(merc: MercenaryData, decision: Dictionary, state: BattleState, turn: Dictionary,
+static func redirect(merc: Battler, decision: Dictionary, state: BattleState, turn: Dictionary,
 		lines: Array[String]) -> Dictionary:
 	var exit_cell: Vector3i = state.rescue["exit_cell"] as Vector3i
 	if exit_cell == PathTargeter.NO_CELL:
@@ -202,7 +202,7 @@ static func redirect(merc: MercenaryData, decision: Dictionary, state: BattleSta
 	if not _exposed(merc, state):
 		var step: Dictionary = _exit_move(merc, state, turn, exit_cell)
 		return step if not step.is_empty() else decision
-	var foes: Array[MercenaryData] = state.get_enemies(merc)
+	var foes: Array[Battler] = state.get_enemies(merc)
 	if not foes.is_empty() and not merc.advantage_immune \
 			and state.can_afford(merc, state.get_cost(merc, "withdraw", 2)):
 		return {"type": "special", "action_name": "withdraw",
@@ -215,7 +215,7 @@ static func redirect(merc: MercenaryData, decision: Dictionary, state: BattleSta
 
 
 #One Move Far aimed at the exit, or empty when this merc cannot usefully take one now.
-static func _exit_move(merc: MercenaryData, state: BattleState, turn: Dictionary,
+static func _exit_move(merc: Battler, state: BattleState, turn: Dictionary,
 		exit_cell: Vector3i) -> Dictionary:
 	if bool(turn.get("movement_blocked", false)) or _exposed(merc, state):
 		return {}
@@ -231,7 +231,7 @@ static func _exit_move(merc: MercenaryData, state: BattleState, turn: Dictionary
 		goal = RescueGrid.adjacent_free_cell(state, exit_cell, merc)
 		if goal == PathTargeter.NO_CELL:
 			return {}
-	var foes: Array[MercenaryData] = state.get_enemies(merc)
+	var foes: Array[Battler] = state.get_enemies(merc)
 	if foes.is_empty():
 		return {}
 	return {"type": "move", "action_name": "Move Far",
@@ -240,23 +240,23 @@ static func _exit_move(merc: MercenaryData, state: BattleState, turn: Dictionary
 
 
 #Stepping away draws an Advantage Attack unless this turn's Withdraw already covers the merc.
-static func _exposed(merc: MercenaryData, state: BattleState) -> bool:
+static func _exposed(merc: Battler, state: BattleState) -> bool:
 	return not merc.advantage_immune and FleeGoal.in_danger(merc, state)
 
 
 #A fall-back merc that may not leave yet stops beside the exit cell so the captive can still use it.
-static func _leaves_on_arrival(merc: MercenaryData, state: BattleState) -> bool:
+static func _leaves_on_arrival(merc: Battler, state: BattleState) -> bool:
 	var rescue: Dictionary = state.rescue
-	if merc == (rescue["captive"] as MercenaryData):
+	if merc == (rescue["captive"] as Battler):
 		return true
 	return RescueTactics.phase(state) == RescueTactics.PHASE_DONE or bool(rescue["abandoned"])
 
 
 #A hidden rescuer's turn: creep to the gate, pick it, then walk the captive out. False hands the turn to the fight loop.
-static func sneak_turn(merc: MercenaryData, state: BattleState, lines: Array[String]) -> bool:
+static func sneak_turn(merc: Battler, state: BattleState, lines: Array[String]) -> bool:
 	var rescue: Dictionary = state.rescue
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
-	var lead: MercenaryData = RescueSystem.picker(state)
+	var captive: Battler = rescue["captive"] as Battler
+	var lead: Battler = RescueSystem.picker(state)
 	var freed: bool = bool(rescue["freed"])
 	var exit_cell: Vector3i = rescue["exit_cell"] as Vector3i
 	var goal: Vector3i = PathTargeter.NO_CELL
@@ -284,14 +284,14 @@ static func sneak_turn(merc: MercenaryData, state: BattleState, lines: Array[Str
 	for key: Variant in seen.keys():
 		if bool(rescue["alarm"]):
 			break
-		RescueStealth.contest(merc, key as MercenaryData, int(walk["unseen"]), state, lines)
+		RescueStealth.contest(merc, key as Battler, int(walk["unseen"]), state, lines)
 	if merc == lead and not bool(rescue["freed"]) and not bool(rescue["aborted"]):
 		RescueSystem.try_free(merc, state, lines)
 	return true
 
 
 #The freed captive runs to the chest for a weapon and the ammo it needs.
-static func chest_run(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func chest_run(merc: Battler, state: BattleState, lines: Array[String],
 		enhancements: int, turn: Dictionary) -> void:
 	var rescue: Dictionary = state.rescue
 	if bool(rescue["chest_given_up"]):
@@ -321,7 +321,7 @@ static func chest_run(merc: MercenaryData, state: BattleState, lines: Array[Stri
 
 
 #A neighbouring lock jammed past saving, which this merc has no real chance of opening.
-static func _jammed_beside(merc: MercenaryData, state: BattleState) -> bool:
+static func _jammed_beside(merc: Battler, state: BattleState) -> bool:
 	var field: BattlefieldArea = state.battlefield
 	if field == null:
 		return false

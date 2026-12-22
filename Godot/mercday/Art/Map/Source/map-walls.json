@@ -1,5 +1,5 @@
 {
- "_doc": "Palisade walls (image px polylines, same frame as map-height.png). Rendered by map-core.js prepEls -> stakes (ME.PALISADE kits pal_1-5) every PALISADE.step px; constant top height (world y = lowest ground on the line + PALISADE.top), so the wall gets shorter as the ground rises; min PALISADE.minH units. Gaps where it crosses water, trails and streets. Style \"stone\" = great wall (ME.GREATWALL): out = enemy side n/s/e/w, doors (default true) on the inner face of towers, extendA (stops at the sea) / extendB px past the ends. Palisade gates are automatic: on every bridge the wall crosses (deck level) and at short trail crossings. noLift = wall never rises with a hovered nation; nation = owning nation (info).",
+ "_doc": "Palisade walls (image px polylines, same frame as map-height.png). Rendered by map-core.js prepEls -> stakes (ME.PALISADE kits pal_1-5) every PALISADE.step px; constant top height (world y = lowest ground on the line + PALISADE.top), so the wall gets shorter as the ground rises; min PALISADE.minH units. Gaps where it crosses water, trails and streets. Style \"stone\" = great wall (ME.GREATWALL): out = enemy side n/s/e/w, doors (default true) on the inner face of towers, extendA (stops at the sea) / extendB px past the ends. Palisade gates are automatic: on every bridge the wall crosses (deck level) and at short trail crossings. noLift = wall never rises with a hovered nation; nation = owning nation (info). gates (stone, optional) = list of {id (prefix wall_gate_), pt (image px), span (sample count, 3, centred on the sample nearest pt), nation (the nation that sells its permit)}: open arches through the wall.",
  "walls": [
   {
    "id": "buern_west",
@@ -127,9 +127,12 @@
    "id": "gw_buern",
    "style": "stone",
    "out": "n",
-   "note": "Buern - Cyfrolaef great wall: no gate; towers open on the Buern (south) side; culverts where the rivers pass. A end runs west to the shore, B end into the mountains.",
+   "note": "Buern - Cyfrolaef great wall: one gate west of the first culverts; towers open on the Buern (south) side; culverts where the rivers pass. A end runs west to the shore, B end into the mountains.",
    "extendA": 320,
    "extendB": 30,
+   "gates": [
+    {"id": "wall_gate_buern", "pt": [1644.7, 1821.4], "span": 3, "nation": "Buern"}
+   ],
    "pts": [
     [
      1445,
@@ -201,6 +204,9 @@
    "doors": false,
    "note": "Marrigwani / Miliim great wall (north edge of Cyfrolaef): west end runs on to the shore, east end stops at the corner tower east of Muhlmound; tower doors face Miliim (north, not built).",
    "extendA": 200,
+   "gates": [
+    {"id": "wall_gate_miliim", "pt": [1310.2, 1466.3], "span": 3, "nation": "Miliim"}
+   ],
    "pts": [
     [
      1062,

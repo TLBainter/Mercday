@@ -1,0 +1,39 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/SettingRow.gd" id="1"]
+
+[node name="SettingRow" type="HBoxContainer"]
+custom_minimum_size = Vector2(0, 32)
+theme_override_constants/separation = 6
+script = ExtResource("1")
+indent_path = NodePath("Indent")
+caret_path = NodePath("Caret")
+name_path = NodePath("Name")
+caption_path = NodePath("Caption")
+slot_path = NodePath("Slot")
+
+[node name="Indent" type="Control" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Caret" type="Button" parent="."]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+flat = true
+icon_alignment = 1
+
+[node name="Name" type="Label" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CaptionLabel"
+
+[node name="Caption" type="Label" parent="."]
+visible = false
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+
+[node name="Slot" type="HBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 4

@@ -22,15 +22,15 @@ static func build(view: MercView) -> MercDragGhost:
 	ghost.modulate = Color(1.0, 1.0, 1.0, GHOST_ALPHA)
 	ghost.custom_minimum_size = Vector2(GHOST_SIZE, GHOST_SIZE)
 	ghost.z_index = GHOST_Z
-	var portrait := PORTRAIT_SCENE.instantiate() as MercPortrait
-	portrait.full_body = true
-	portrait.pixel_size = GHOST_SIZE
-	portrait.show_badge = false
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ghost.add_child(portrait)
-	portrait.set_merc(view)
-	portrait.position = -Vector2(GHOST_SIZE, GHOST_SIZE) * 0.5
-	ghost._portrait = portrait
+	var portrait_node := PORTRAIT_SCENE.instantiate() as MercPortrait
+	portrait_node.full_body = true
+	portrait_node.pixel_size = GHOST_SIZE
+	portrait_node.show_badge = false
+	portrait_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.add_child(portrait_node)
+	portrait_node.set_merc(view)
+	portrait_node.position = -Vector2(GHOST_SIZE, GHOST_SIZE) * 0.5
+	ghost._portrait = portrait_node
 	return ghost
 
 

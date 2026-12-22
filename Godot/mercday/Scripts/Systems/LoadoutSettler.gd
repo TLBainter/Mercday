@@ -1,7 +1,7 @@
 class_name LoadoutSettler
 
 
-static func _drop_candidate(merc: MercenaryData, c: Dictionary) -> void:
+static func _drop_candidate(merc: Battler, c: Dictionary) -> void:
 	var slot: String = str(c["slot"])
 	if slot == "equipped":
 		merc.equipped_weapon = null
@@ -38,7 +38,7 @@ static func _drop_candidate(merc: MercenaryData, c: Dictionary) -> void:
 
 
 #Drops what costs more burden than it is worth until the merc is back under its Weight Limit.
-static func settle(merc: MercenaryData) -> Array[String]:
+static func settle(merc: Battler) -> Array[String]:
 	var lines: Array[String] = []
 	if merc == null or merc.is_dead or not merc.stats.has("weight_limit"):
 		return lines

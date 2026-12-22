@@ -77,14 +77,16 @@ static func remove_changed_hook(hook: Callable) -> void:
 
 
 static func top() -> Control:
-	_prune()
+	if _prune():
+		_notify()
 	if _frames.is_empty():
 		return null
 	return _frames[_frames.size() - 1]
 
 
 static func depth() -> int:
-	_prune()
+	if _prune():
+		_notify()
 	return _frames.size()
 
 
@@ -92,8 +94,9 @@ static func clear() -> void:
 	_frames.clear()
 
 
-#Drops entries that were freed, left the tree or were hidden behind the stack's back.
-static func _prune() -> void:
+#Drops entries that were freed, left the tree or were hidden behind the stack's back; true when one was dropped.
+static func _prune() -> bool:
+	var before: int = _frames.size()
 	for i: int in range(_frames.size() - 1, -1, -1):
 		#The raw element is checked first: typing a freed instance is itself a runtime error.
 		if not is_instance_valid(_frames[i]):
@@ -102,6 +105,7 @@ static func _prune() -> void:
 		var frame: Control = _frames[i]
 		if not frame.is_inside_tree() or not frame.visible:
 			_frames.remove_at(i)
+	return _frames.size() != before
 
 
 #True only when this frame is the top of the stack and the event is its own Esc; the caller then

@@ -2,6 +2,10 @@ class_name GenStepTests
 #Generation step checks for room, record, likelihood, issuer, type, match, level and difficulty; run from GenTests.
 
 const TRIALS: int = 1000
+#Pops of every route pass and parked search advance in the sliced round checks.
+const SLICE_POPS: int = 250
+#Chain decay of the likely postings in those checks, with the chance held at 1, so each round draws a few postings.
+const SLICE_DECAY: float = 0.8
 
 
 static func add_cases(res: Dictionary) -> void:
@@ -19,6 +23,9 @@ static func add_cases(res: Dictionary) -> void:
 	_case_row_clamp(res)
 	_case_event_branch(res)
 	_case_room(res)
+	_case_steer(res)
+	_case_sliced_round(res)
+	_case_sliced_floor(res)
 
 
 static func _merc(level: int, knowledge: String = "", tool: String = "", tradition: String = "") -> MercenaryData:
@@ -252,6 +259,52 @@ static func _case_issuer_location(res: Dictionary) -> void:
 		made > 0 and bad.is_empty(), ", ".join(PackedStringArray(bad)))
 
 
+#A ctx difficulty sets the posting at that difficulty inside the row's range, and a ctx keep that says no drops the
+#built contract as KEPT_OUT.
+static func _case_steer(res: Dictionary) -> void:
+	GenTests.seed_issuers()
+	var ctx: Dictionary = ContractFixtures.round_ctx(40, true)
+	var type_name: String = ContractLibrary.contract_type_names()[0]
+	var row: ContractData = (ctx["rows_by_type"][type_name] as Array[ContractData])[0].duplicate()
+	row.issuer_type = "place"
+	var only: Array[ContractData] = [row]
+	ctx["rows_by_type"] = {type_name: only}
+	ctx["level"] = 5
+	ctx["difficulty"] = GenConstants.DIFF_MIN
+	var seat: int = IssuerOpinion.ids_in_group(ContractBoard.group_of_word("place"))[0]
+	var off: Array[String] = []
+	var reasons: Dictionary = {}
+	var made: int = 0
+	var seen: Array[ContractData] = []
+	for seed_value: int in range(1, 21):
+		var entry: BoardEntry = GenPosting.generate_one(ctx, ContractBoard.new(), 0, TestFixtures.rng(seed_value), seat,
+			[], {}, true)
+		if entry == null:
+			reasons[GenPosting.null_reason] = int(reasons.get(GenPosting.null_reason, 0)) + 1
+			continue
+		made += 1
+		var low: ContractData = entry.contract.duplicate() as ContractData
+		low.difficulty = GenConstants.DIFF_MIN
+		ContractGenerator.clamp_to_row(low)
+		if not is_equal_approx(entry.contract.difficulty, low.difficulty):
+			off.append("seed %d %s d%.1f" % [seed_value, entry.contract.contract_name, entry.contract.difficulty])
+	TestFixtures.check(res, "gen step: a ctx difficulty posts at it inside the row's range (%d of 20 made)" % made,
+		made > 0 and off.is_empty(), "%s; nulls %s" % [", ".join(PackedStringArray(off)), str(reasons)])
+	ctx["keep"] = func(contract: ContractData) -> bool:
+		seen.append(contract)
+		return false
+	var posted: int = 0
+	var dropped: int = 0
+	for seed_value: int in range(1, 21):
+		if GenPosting.generate_one(ctx, ContractBoard.new(), 0, TestFixtures.rng(seed_value), seat, [], {}, true) != null:
+			posted += 1
+		elif GenPosting.null_reason == GenPosting.KEPT_OUT:
+			dropped += 1
+	TestFixtures.check(res, "gen step: a keep that says no drops every built contract",
+		posted == 0 and dropped > 0 and dropped == seen.size(), "%d posted, %d dropped, %d asked" % [posted, dropped,
+			seen.size()])
+
+
 static func _case_issuer(res: Dictionary) -> void:
 	GenTests.seed_issuers()
 	var now: int = TrynnCalendar.month_start_minute(TrynnCalendar.START_YEAR, 1)
@@ -362,17 +415,17 @@ static func _case_difficulty(res: Dictionary) -> void:
 	var rng: RandomNumberGenerator = TestFixtures.rng(53)
 	var below: bool = true
 	var above: bool = true
-	var snapped: bool = true
+	var is_snapped: bool = true
 	for i: int in range(TRIALS):
 		var low: float = GenDifficulty.roll(2.0, 3.0, rng)
 		var high: float = GenDifficulty.roll(2.0, 1.0, rng)
 		below = below and low <= 2.0 and low >= GenConstants.DIFF_MIN
 		above = above and high >= 2.0 and high <= GenConstants.DIFF_MAX
-		snapped = snapped and is_equal_approx(fmod(low, GenConstants.DIFF_SNAP), 0.0) \
+		is_snapped = is_snapped and is_equal_approx(fmod(low, GenConstants.DIFF_SNAP), 0.0) \
 			and is_equal_approx(fmod(high, GenConstants.DIFF_SNAP), 0.0)
 	TestFixtures.check(res, "gen step: difficulty roll side", below and above,
 		"mean above centre stays at or below: %s; mean below stays at or above: %s" % [below, above])
-	TestFixtures.check(res, "gen step: difficulty roll snap", snapped, "every roll on the 0.5 grid: %s" % snapped)
+	TestFixtures.check(res, "gen step: difficulty roll snap", is_snapped, "every roll on the 0.5 grid: %s" % is_snapped)
 	var authored := ContractData.new()
 	authored.difficulty = 4.5
 	var kept: float = GenDifficulty.for_row(authored, 2.0, 1.0, rng)
@@ -438,3 +491,134 @@ static func _case_room(res: Dictionary) -> void:
 	var floor_room: int = GenRoom.room(board, 2)
 	TestFixtures.check(res, "gen step: room never below zero", room == 2 and floor_room == 0,
 		"cap 5 room %d (want 2), cap 2 room %d (want 0)" % [room, floor_room])
+
+
+#A round stepped with sliced on, every route pass and advance cut at SLICE_POPS pops, from a cold route state.
+static func _sliced_round(ctx: Dictionary, board: ContractBoard, now: int, rng: RandomNumberGenerator) -> Array:
+	RouteMeasure.reset()
+	var steps := DailyContractRound.Steps.new()
+	steps.sliced = true
+	steps.pops = SLICE_POPS
+	steps.start(ctx, board, now, rng)
+	var parked: int = 0
+	while steps.step():
+		parked += 1 if RouteMeasure.parked() else 0
+	return [steps.out, parked]
+
+
+static func _run_round(ctx: Dictionary, board: ContractBoard, now: int, rng: RandomNumberGenerator) -> Dictionary:
+	RouteMeasure.reset()
+	return DailyContractRound.run_with(ctx, board, now, rng)
+
+
+static func _board_signs(board: ContractBoard) -> Array:
+	var out: Array = []
+	for entry: BoardEntry in board.pool.entries:
+		out.append(GenTests.posting_sign(entry))
+	for entry: BoardEntry in board.available():
+		out.append(GenTests.posting_sign(entry))
+	return out
+
+
+#Three seeds of the round: the sliced board, counts and rng state equal those of run_with; then one sliced round on the
+#frame budget prints its longest draw, route and posting steps.
+static func _case_sliced_round(res: Dictionary) -> void:
+	GenTests.seed_issuers()
+	GenTune.apply_spec("LIKELY_MIN:1,LIKELY_MAX:1,CHAIN_DECAY:%s" % str(SLICE_DECAY))
+	var now: int = GenTests.ROUND_NOW
+	var ctx: Dictionary = ContractFixtures.round_ctx(5, true)
+	var same: int = 0
+	var parked: int = 0
+	var posted: int = 0
+	var why: String = ""
+	for seed_value: int in [41, 42, 43]:
+		var sliced_rng: RandomNumberGenerator = GenTests._seeded(seed_value)
+		var sliced_board := ContractBoard.new()
+		var got: Array = _sliced_round(ctx, sliced_board, now, sliced_rng)
+		var whole_rng: RandomNumberGenerator = GenTests._seeded(seed_value)
+		var whole_board := ContractBoard.new()
+		var want: Dictionary = _run_round(ctx, whole_board, now, whole_rng)
+		parked += int(got[1])
+		posted += int(want["generated"])
+		var equal: bool = got[0] == want and _board_signs(sliced_board) == _board_signs(whole_board) \
+			and sliced_rng.state == whole_rng.state
+		same += 1 if equal else 0
+		if not equal and why.is_empty():
+			why = " first miss seed %d: %s against %s" % [seed_value, str(got[0]), str(want)]
+	var times: String = _step_times(ctx, now)
+	TestFixtures.check(res, "daily round: a sliced round posts the board run_with posts", same == 3 and parked > 0
+		and posted > 0, "%d of 3, %d parked steps, %d generated%s; %s" % [same, parked, posted, why, times])
+	_case_board_change(res, ctx, now)
+	GenTune.reset()
+	RouteMeasure.reset()
+
+
+#A posting turned down on the board between the draw step and the posting step of a sliced round leaves the held
+#posting as drawn: route and finish read no board, so the next posting equals the one of the same round left alone.
+static func _case_board_change(res: Dictionary, ctx: Dictionary, now: int) -> void:
+	var signs: Array = []
+	var turned: bool = false
+	for change: bool in [false, true]:
+		RouteMeasure.reset()
+		var board := ContractBoard.new()
+		var side_rng: RandomNumberGenerator = GenTests._seeded(9)
+		var listed: BoardEntry = board.post_pooled(GenPosting.generate_one(ctx, board, now, side_rng,
+			GenIssuer.pick([], now, side_rng)), now)
+		var steps := DailyContractRound.Steps.new()
+		steps.sliced = true
+		steps.pops = SLICE_POPS
+		steps.start(ctx, board, now, GenTests._seeded(41))
+		while steps._draft.is_empty() and steps.step():
+			pass
+		var before: int = board.pool.entries.size()
+		if change and listed != null:
+			turned = board.reject(listed.id) and board.entry(listed.id) == null
+		while not steps._draft.is_empty():
+			steps.step()
+		var posted: Array = []
+		for entry: BoardEntry in board.pool.entries.slice(before):
+			posted.append(GenTests.posting_sign(entry))
+		signs.append(posted)
+	TestFixtures.check(res, "daily round: a board change between draw and posting leaves the held posting as drawn",
+		turned and not (signs[0] as Array).is_empty() and signs[0] == signs[1],
+		"turned down %s, left alone %s, changed %s" % [str(turned), str(signs[0]), str(signs[1])])
+
+
+#Longest step, and longest advance of a parked walk, of one sliced round on the frame budget, as text.
+static func _step_times(ctx: Dictionary, now: int) -> String:
+	RouteMeasure.reset()
+	var steps := DailyContractRound.Steps.new()
+	steps.sliced = true
+	steps.start(ctx, ContractBoard.new(), now, GenTests._seeded(41))
+	var longest: int = 0
+	var advance: int = 0
+	var busy: bool = true
+	while busy:
+		var advancing: bool = not steps._draft.is_empty() and RouteMeasure.parked()
+		var t0: int = Time.get_ticks_usec()
+		busy = steps.step()
+		var spent: int = Time.get_ticks_usec() - t0
+		longest = maxi(longest, spent)
+		if advancing:
+			advance = maxi(advance, spent)
+	return "longest step %d usec, longest advance step %d usec" % [longest, advance]
+
+
+#The floor posting of a sliced round with one free merc and no likely postings equals the run_with one.
+static func _case_sliced_floor(res: Dictionary) -> void:
+	GenTests.seed_issuers()
+	GenTune.apply_spec("LIKELY_MIN:0,LIKELY_MAX:0")
+	var now: int = GenTests.ROUND_NOW
+	var ctx: Dictionary = ContractFixtures.round_ctx(5, true)
+	GenTests._one_merc(ctx)
+	var sliced_rng: RandomNumberGenerator = GenTests._seeded(7)
+	var sliced_board := ContractBoard.new()
+	var got: Array = _sliced_round(ctx, sliced_board, now, sliced_rng)
+	var whole_rng: RandomNumberGenerator = GenTests._seeded(7)
+	var whole_board := ContractBoard.new()
+	var want: Dictionary = _run_round(ctx, whole_board, now, whole_rng)
+	GenTune.reset()
+	RouteMeasure.reset()
+	TestFixtures.check(res, "daily round: the fallback posting of a sliced round equals the synchronous one",
+		int(want["fallback"]) == 1 and got[0] == want and _board_signs(sliced_board) == _board_signs(whole_board)
+		and sliced_rng.state == whole_rng.state, "sliced %s whole %s, %d parked steps" % [str(got[0]), str(want), got[1]])

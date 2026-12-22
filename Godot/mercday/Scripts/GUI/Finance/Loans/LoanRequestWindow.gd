@@ -93,7 +93,7 @@ func _on_present() -> void:
 	_quiet = false
 	var first: String = first_free_lender()
 	_lender = first
-	_draft = FinanceManager.fair_draft(first) if first != "" else {}
+	_draft = FinanceManager.opening_draft(first, fixed_amount()) if first != "" else {}
 	_refresh()
 
 
@@ -129,7 +129,7 @@ func pick_lender(lender: String) -> void:
 	if lender == "" or FinanceManager.lender_busy(lender):
 		return
 	_lender = lender
-	_draft = FinanceManager.fair_draft(lender)
+	_draft = FinanceManager.opening_draft(lender, fixed_amount())
 	_refresh()
 
 
@@ -145,6 +145,11 @@ func value_text(key: String) -> String:
 
 func value_color(key: String) -> Color:
 	return _colors.get(key, GuiColors.CREAM) as Color
+
+
+#The amount the new-game script sets for every request; 0 leaves the amount slider free.
+func fixed_amount() -> int:
+	return int(Onboarding.flag(&"loan_amount", 0))
 
 
 func set_amount(notes: int) -> void:
@@ -269,12 +274,7 @@ func snapshot() -> Dictionary:
 func send_request() -> bool:
 	if not can_send():
 		return false
-	var snap: Dictionary = snapshot()
-	var req: Dictionary = {"lender": _lender, "amount": int(snap["amount"]),
-		"rate": float(snap["rate"]), "term": int(snap["term"]),
-		"first_due": int(snap["first_due"]), "team": team(), "odds": int(snap["odds"]),
-		"per": pay_per()}
-	if not FinanceManager.request_loan(req):
+	if not FinanceManager.request_loan(LoanLogic.request_from_calc(_lender, _calc, team(), pay_per())):
 		return false
 	close()
 	return true
@@ -432,6 +432,8 @@ func _refresh() -> void:
 	if _lender == "":
 		_calc = {}
 	else:
+		if fixed_amount() > 0:
+			_draft["amount"] = fixed_amount()
 		_calc = FinanceManager.request_calc(_lender, _draft, team())
 	for i: int in _cards.size():
 		var row: Dictionary = _rows[i].duplicate()
@@ -463,6 +465,8 @@ func _write_sliders() -> void:
 		t = 1.0 - (float(amount) - short) / maxf(1.0, float(amt_max) - short)
 	_write_slider(KEY_AMOUNT, float(LoanLogic.AMOUNT_MIN), float(amt_max), float(LoanLogic.OFFER_STEP),
 		float(_calc["fair_amount"]), float(amount), t, TransactionData.grouped(amount), amount)
+	if fixed_amount() > 0:
+		slider(KEY_AMOUNT).disabled = true
 	var monthly: int = int(_calc["monthly"])
 	var income: int = int(FinanceManager.budget()["income"])
 	t = 1.0

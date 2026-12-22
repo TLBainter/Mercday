@@ -2,8 +2,6 @@ class_name GenerationSteps
 
 #Generation steps shared by MercGenerator and NPCGenerator.
 
-const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
-
 
 #Blanks every field the pipeline fills, so no value survives from a previous roll.
 static func reset_generated_fields(merc: MercenaryData) -> void:
@@ -20,6 +18,7 @@ static func reset_generated_fields(merc: MercenaryData) -> void:
 	merc.passive_effects = []
 	merc.min_stats = {}
 	merc.cost_modifiers = {}
+	merc.dispatch_min_odds = 0
 	merc.items = []
 
 
@@ -504,7 +503,7 @@ static func finish_character(merc: MercenaryData, npc: bool) -> void:
 	LevelUpSystem.catch_up(merc)
 	if not npc:
 		merc.salary_ask = SalarySystem.asking_salary(merc, [] as Array[MercenaryData])
-	merc.action_set = _DEFAULT_ACTIONS
+	merc.action_set = ActionSheet.default_set()
 	RollingPenalties.update_rolling_penalties(merc, npc)
 	merc.appearance_seed = Rng.rand_range_i(1, CharacterAppearance.SEED_MAX)
 	var pool: ResolvedPool = AppearanceRules.resolve(merc)

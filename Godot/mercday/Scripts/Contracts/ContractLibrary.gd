@@ -5,6 +5,8 @@ class_name ContractLibrary
 
 const _CONFIG := preload("res://Scripts/Contracts/Resources/ContractConfig.tres")
 
+const SAVE_SKIP: Array[StringName] = [&"pinned_names"]
+
 #Test harness only: when not empty, only these row names count as contract rows.
 static var pinned_names: Array[String] = []
 
@@ -178,10 +180,10 @@ static func event_names() -> Array[String]:
 
 static func events_for(contract_type_name: String, event_type: String) -> Array[EventData]:
 	var out: Array[EventData] = []
-	var contract: ContractData = contract_type(contract_type_name)
-	if contract == null:
+	var row: ContractData = contract_type(contract_type_name)
+	if row == null:
 		return out
-	var pool: Array[String] = contract.mishap_pool if event_type == "Mishap" else contract.primary_event_pool
+	var pool: Array[String] = row.mishap_pool if event_type == "Mishap" else row.primary_event_pool
 	for name: String in pool:
 		var data: EventData = event(name)
 		if data == null:

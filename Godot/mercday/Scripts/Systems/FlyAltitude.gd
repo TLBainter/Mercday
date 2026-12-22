@@ -31,8 +31,8 @@ static func _replay_altitude(traversed: Array[Vector3i], field: BattlefieldArea,
 
 
 #Smallest altitude change within budget that opens line of sight to target; -1 when none does.
-static func _los_altitude(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
-		pos: Vector3i, cur_h: int, budget: int, target: MercenaryData) -> int:
+static func _los_altitude(merc: Battler, state: BattleState, field: BattlefieldArea,
+		pos: Vector3i, cur_h: int, budget: int, target: Battler) -> int:
 	if field == null or target == null or budget <= 0:
 		return -1
 	var fly_size := merc.unit_size()
@@ -51,8 +51,34 @@ static func _los_altitude(merc: MercenaryData, state: BattleState, field: Battle
 	return -1
 
 
+#Height a melee flyer on pos needs to strike a target above its reach, the ceiling allowing; -1 when none is needed.
+static func reach_goal(merc: Battler, state: BattleState, field: BattlefieldArea, pos: Vector3i,
+		cur_h: int, target: Battler) -> int:
+	if field == null or target == null or target.is_dead or not MoveBlocks._melee_only(merc) \
+			or state.get_allies(merc).has(target):
+		return -1
+	var pos2d := Vector2i(pos.x, pos.y)
+	var base := field.cell_base_elevation(pos2d, pos.z)
+	var tc := BattleFootprint.nearest_cell(state, target, pos2d)
+	var level := int(round(field.cell_base_elevation(tc, state.get_floor(target)) + float(state.get_height(target)) - base))
+	var reach := WeaponArmorPerkLibrary.melee_reach(merc)
+	if level - cur_h <= reach:
+		return -1
+	var want := mini(PathTargeter._fly_alt(pos, field, state, target, merc.unit_size()), maxi(0, level - reach))
+	return want if want > cur_h else -1
+
+
+#Height a melee flyer climbs toward a target above its reach with budget paces; -1 when it does not climb.
+static func _reach_altitude(merc: Battler, state: BattleState, field: BattlefieldArea, pos: Vector3i,
+		cur_h: int, budget: int, target: Battler) -> int:
+	var want := reach_goal(merc, state, field, pos, cur_h, target)
+	if want < 0 or budget <= 0:
+		return -1
+	return mini(want, cur_h + budget)
+
+
 #A flyer stepping down a pace or more chose the descent; it is narrated without a fall.
-static func _descent_line(merc: MercenaryData, paces: int, state: BattleState) -> String:
+static func _descent_line(merc: Battler, paces: int, state: BattleState) -> String:
 	return "  %s descends %d Pace%s." % [BattleState.colored_name(merc, state), paces, "s" if paces != 1 else ""]
 
 
@@ -81,6 +107,19 @@ static func settle_after_move(ctx: MovementExecutor.WalkContext, new_pos: Vector
 			if EncounterLogger.is_active():
 				EncounterLogger.log_verbose("ALTITUDE: %s h%d -> h%d reason=fly_over" % [
 					ctx.merc.merc_name, oabs, ctx.state.absolute_height(ctx.merc)])
+
+	#Leftover pace lifts a melee flyer toward a target above its reach; a retreat does not rise toward the enemy it flees.
+	if ctx.flying and ctx.field != null and ctx.pace_left > 0 and ctx.action_name != "Move Far":
+		var rh := ctx.state.get_height(ctx.merc)
+		var risen := _reach_altitude(ctx.merc, ctx.state, ctx.field, new_pos, rh, ctx.pace_left, ctx.move_target)
+		if risen >= 0:
+			var rabs := ctx.state.absolute_height(ctx.merc)
+			ctx.state.set_height(ctx.merc, risen)
+			ctx.state.set_pace_pool(ctx.merc, maxi(0, ctx.state.get_pace_pool(ctx.merc) - (risen - rh)))
+			ctx.pace_left = maxi(0, ctx.pace_left - (risen - rh))
+			if EncounterLogger.is_active():
+				EncounterLogger.log_verbose("ALTITUDE: %s h%d -> h%d reason=reach" % [
+					ctx.merc.merc_name, rabs, ctx.state.absolute_height(ctx.merc)])
 
 	#Leftover pace buys the smallest altitude change that opens line of sight.
 	if ctx.flying and ctx.field != null:

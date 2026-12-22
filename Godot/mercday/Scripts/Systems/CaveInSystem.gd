@@ -17,6 +17,7 @@ const CRUSH_SPEC: Dictionary = {"type": "resist", "stat": "dexterity", "trial": 
 const RUBBLE_NAME := "Cave-In Rubble"
 const MARK := "Cave-In"
 const OFF_MAP := Vector2i(-1, -1)
+const DIG_KEY := "dig_out"
 const CELL_DRAWS := 500
 const SAFE_STEPS := 12
 
@@ -117,9 +118,9 @@ static func trigger(state: BattleState) -> Array[String]:
 		_point_footprint(field, tunnel_index, chamber_index, footprint)
 	_filter_footprint(field, footprint)
 	var body: Array[String] = []
-	var crushed: Array[MercenaryData] = _crush_all(state, footprint, body)
+	var crushed: Array[Battler] = _crush_all(state, footprint, body)
 	var cells: int = _spawn_rubble(state, footprint)
-	for merc: MercenaryData in crushed:
+	for merc: Battler in crushed:
 		var cell: Vector2i = state.get_position(merc)
 		if not field.get_obs(cell, 0).is_empty():
 			_bury(merc, state, cell, body)
@@ -257,6 +258,80 @@ static func is_submerged(field: BattlefieldArea, cell: Vector2i) -> bool:
 	return field.is_water(cell) and cube_count(field, cell) < field.water_depth(cell)
 
 
+#Hit points left in a rubble cell: the chunk being broken plus every chunk above it; 0 for anything else.
+static func cell_hp(obs: Dictionary) -> int:
+	if not bool(obs.get("rubble", false)):
+		return 0
+	var cubes: Array = obs.get("cubes", []) as Array
+	var total: int = maxi(0, int(obs.get("current_hp", 0)))
+	for i: int in range(1, cubes.size()):
+		total += int(cubes[i])
+	return total
+
+
+#Rubble cells, in walking order, on the cheapest ground floor route from `from` to `to` when a rubble cell costs a
+#step plus its hit points; [] when an open route needs no rubble or no route exists even through rubble.
+static func breach_cells(field: BattlefieldArea, from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if field == null or not field.in_bounds_xy(from.x, from.y) or not field.in_bounds_xy(to.x, to.y):
+		return out
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, field.width, field.length)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	var rubble: Dictionary = {}
+	for y: int in range(field.length):
+		for x: int in range(field.width):
+			var cell := Vector2i(x, y)
+			var obs: Dictionary = field.get_obs(cell, 0)
+			if bool(obs.get("rubble", false)):
+				rubble[cell] = 1.0 + float(cell_hp(obs))
+				grid.set_point_solid(cell, cell != from and cell != to)
+			elif cell != from and cell != to and _blocks_breach(field, cell):
+				grid.set_point_solid(cell, true)
+	if rubble.is_empty() or not grid.get_id_path(from, to).is_empty():
+		return out
+	for cell: Vector2i in rubble:
+		grid.set_point_solid(cell, false)
+		grid.set_point_weight_scale(cell, float(rubble[cell]))
+	for cell: Vector2i in grid.get_id_path(from, to):
+		if rubble.has(cell):
+			out.append(cell)
+	return out
+
+
+static func _blocks_breach(field: BattlefieldArea, cell: Vector2i) -> bool:
+	if field.rock_cells.has(cell):
+		return true
+	return int(PathCost.static_entry(field, Vector3i(cell.x, cell.y, 0), 1)[PathCost.SE_KIND]) == PathCost.KIND_WALL
+
+
+#The rubble beside the battler that opens the cheapest route to its nearest standing enemy when no open route
+#reaches it; {} when an open route exists, the route starts away from the battler, or it stands off the ground floor.
+static func breach_target(state: BattleState, merc: Battler) -> Dictionary:
+	if state == null or state.battlefield == null or state.get_floor(merc) != 0:
+		return {}
+	var pos: Vector2i = state.get_position(merc)
+	var goal: Vector2i = OFF_MAP
+	var best: int = -1
+	for enemy: Battler in state.get_enemies(merc):
+		if not BattleState._is_alive(enemy) or enemy.off_field:
+			continue
+		var at: Vector2i = state.get_position(enemy)
+		var d: int = maxi(absi(at.x - pos.x), absi(at.y - pos.y))
+		if best < 0 or d < best:
+			best = d
+			goal = at
+	if goal == OFF_MAP:
+		return {}
+	var cells: Array[Vector2i] = breach_cells(state.battlefield, pos, goal)
+	if cells.is_empty() or maxi(absi(cells[0].x - pos.x), absi(cells[0].y - pos.y)) != 1:
+		return {}
+	return state.battlefield.get_obs(cells[0], 0)
+
+
 static func _spawn_rubble(state: BattleState, footprint: Dictionary) -> int:
 	var field := state.battlefield
 	var data := _rubble_data()
@@ -278,7 +353,7 @@ static func _spawn_rubble(state: BattleState, footprint: Dictionary) -> int:
 			field.terrain_heights[cell] = field.get_terrain_height(cell) + float(n)
 			field.ground_heights[cell] = field.ground_height(cell) + float(n)
 			field.water_cells[cell] = depth - n
-			for merc: MercenaryData in state.positions.keys():
+			for merc: Battler in state.positions.keys():
 				if state.get_position(merc) == cell and state.is_sunk(merc):
 					state.set_sunk(merc, depth - n)
 		else:
@@ -315,16 +390,16 @@ static func _rubble_data() -> ObstacleData:
 
 #Runs before the rubble lands: positions, water flags and sunk depths are still the original ones.
 static func _crush_all(state: BattleState, footprint: Dictionary,
-		lines: Array[String]) -> Array[MercenaryData]:
+		lines: Array[String]) -> Array[Battler]:
 	var field := state.battlefield
-	var out: Array[MercenaryData] = []
-	var standing: Array[MercenaryData] = []
+	var out: Array[Battler] = []
+	var standing: Array[Battler] = []
 	standing.assign(state.positions.keys())
-	for merc: MercenaryData in standing:
+	for merc: Battler in standing:
 		if not BattleState._is_alive(merc):
 			continue
-		var cell: Vector2i = state.get_position(merc)
-		if not footprint.has(cell):
+		var cell: Vector2i = _hit_cell(state, merc, footprint)
+		if cell == OFF_MAP:
 			continue
 		var takes_obstacle: bool = not is_submerged(field, cell)
 		if field.is_water(cell) and takes_obstacle:
@@ -334,7 +409,15 @@ static func _crush_all(state: BattleState, footprint: Dictionary,
 	return out
 
 
-static func _crush_attempt(merc: MercenaryData, state: BattleState, footprint: Dictionary,
+#The battler's first body cell under the rubble, anchor first; OFF_MAP when none is.
+static func _hit_cell(state: BattleState, merc: Battler, footprint: Dictionary) -> Vector2i:
+	for c: Vector2i in BattleFootprint.cells(state, merc):
+		if footprint.has(c):
+			return c
+	return OFF_MAP
+
+
+static func _crush_attempt(merc: Battler, state: BattleState, footprint: Dictionary,
 		lines: Array[String]) -> bool:
 	var can_try: bool = ExcessPool.available_ep(merc) >= CRUSH_EP \
 		and not ConstStates.has_state(merc, ConstStates.DYING) \
@@ -350,13 +433,13 @@ static func _crush_attempt(merc: MercenaryData, state: BattleState, footprint: D
 	return _resolve_crush(merc, state, footprint, passed, lines)
 
 
-static func _resolve_crush(merc: MercenaryData, state: BattleState, footprint: Dictionary,
+static func _resolve_crush(merc: Battler, state: BattleState, footprint: Dictionary,
 		passed: bool, lines: Array[String]) -> bool:
 	var field := state.battlefield
 	var from: Vector2i = state.get_position(merc)
 	if passed:
 		var sunk: bool = state.is_sunk(merc)
-		var dest := _nearest_safe_cell(state, from, footprint, sunk)
+		var dest := _nearest_safe_cell(state, merc, from, footprint, sunk)
 		if dest != OFF_MAP:
 			state.set_position(merc, dest)
 			if sunk:
@@ -379,7 +462,7 @@ static func _resolve_crush(merc: MercenaryData, state: BattleState, footprint: D
 	return true
 
 
-static func _bury(merc: MercenaryData, state: BattleState, cell: Vector2i,
+static func _bury(merc: Battler, state: BattleState, cell: Vector2i,
 		lines: Array[String]) -> void:
 	if not BattleState._is_alive(merc):
 		return
@@ -391,30 +474,29 @@ static func _bury(merc: MercenaryData, state: BattleState, cell: Vector2i,
 	lines.append("BURIED: %s" % BattleState.colored_name(merc, state))
 
 
-static func _hold(merc: MercenaryData, state_name: String) -> void:
+static func _hold(merc: Battler, state_name: String) -> void:
 	if CavernRules.apply(merc, state_name, CavernRules.RUBBLE_SOURCE):
 		return
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("STATE REFUSED: %s %s" % [merc.merc_name, state_name])
 
 
-static func _free(merc: MercenaryData, state: BattleState) -> void:
+static func _free(merc: Battler, state: BattleState) -> void:
 	CavernRules.release(merc, ConstStates.GRAPPLED, CavernRules.RUBBLE_SOURCE, state, "rubble cleared")
 	CavernRules.release(merc, ConstStates.INHIBITED, CavernRules.RUBBLE_SOURCE, state, "rubble cleared")
 	CavernRules.release(merc, ConstStates.SUFFOCATING, CavernRules.RUBBLE_SOURCE, state, "rubble cleared")
 
 
-#Nearest cell outside the whole footprint; the walk may cross footprint cells to get there.
-#A sunk merc walks the pool floor, so only water cells count and the floor sets the slope.
-static func _nearest_safe_cell(state: BattleState, from: Vector2i, footprint: Dictionary,
+#Nearest anchor where the dodger's whole body stands outside the footprint and off every other body; the walk
+#may cross footprint cells to get there. A sunk merc walks the pool floor, so only water cells count and the
+#floor sets the slope.
+static func _nearest_safe_cell(state: BattleState, merc: Battler, from: Vector2i, footprint: Dictionary,
 		water_only: bool = false) -> Vector2i:
 	var field := state.battlefield
 	if field == null:
 		return OFF_MAP
-	var occupied: Dictionary = {}
-	for merc: MercenaryData in state.positions.keys():
-		if BattleState._is_alive(merc):
-			occupied[state.get_position(merc)] = true
+	var floor_num: int = state.get_floor(merc)
+	var paces: int = merc.footprint_paces()
 	var seen: Dictionary = {from: true}
 	var frontier: Array[Vector2i] = [from]
 	var steps: int = 0
@@ -442,10 +524,26 @@ static func _nearest_safe_cell(state: BattleState, from: Vector2i, footprint: Di
 				next.append(nb)
 		next.shuffle()
 		for nb: Vector2i in next:
-			if not footprint.has(nb) and not occupied.has(nb):
+			if state.is_position_occupied(nb, merc, floor_num):
+				continue
+			if _body_clear(field, nb, paces, footprint, water_only):
 				return nb
 		frontier = next
 	return OFF_MAP
+
+
+#True when every cell of a body anchored at `anchor` is in bounds, under the ceiling, off rock, obstacles and the
+#footprint, and in water for a sunk body.
+static func _body_clear(field: BattlefieldArea, anchor: Vector2i, paces: int, footprint: Dictionary,
+		water_only: bool) -> bool:
+	for c: Vector2i in BattleFootprint.cells_at(anchor, paces):
+		if footprint.has(c) or not field.in_bounds_xy(c.x, c.y):
+			return false
+		if field.rock_cells.has(c) or not field.cavern_ceiling.has(c) or field.is_obstacle(c, 0):
+			return false
+		if water_only and not field.is_water(c):
+			return false
+	return true
 
 
 #True when the cell lost its last cube; the caller then removes the obstacle.
@@ -474,11 +572,11 @@ static func on_cell_cleared(obs_cell: Dictionary, cell: Vector2i, state: BattleS
 		field.los_version += 1
 		field.bump_path_version()
 		MovementExecutor.clear_caches()
-	var freed: Array[MercenaryData] = []
-	for merc: MercenaryData in state.cave_in_buried.keys():
+	var freed: Array[Battler] = []
+	for merc: Battler in state.cave_in_buried.keys():
 		if state.cave_in_buried[merc] == cell:
 			freed.append(merc)
-	for merc: MercenaryData in freed:
+	for merc: Battler in freed:
 		_free(merc, state)
 		state.cave_in_buried.erase(merc)
 		lines.append("FREED: %s" % BattleState.colored_name(merc, state))
@@ -487,13 +585,14 @@ static func on_cell_cleared(obs_cell: Dictionary, cell: Vector2i, state: BattleS
 
 
 #A buried merc spends its whole turn hacking at the cube on its own cell.
-static func buried_turn(merc: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func buried_turn(merc: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	if state == null:
 		return lines
 	var cell: Vector2i = state.cave_in_buried.get(merc, OFF_MAP)
 	var field := state.battlefield
 	var obs: Dictionary = field.get_obs(cell, 0) if field != null else {}
+	state.record_action(merc, DIG_KEY)
 	if obs.is_empty() or not bool(obs.get("rubble", false)):
 		on_cell_cleared({}, cell, state, lines)
 		return lines
@@ -503,7 +602,7 @@ static func buried_turn(merc: MercenaryData, state: BattleState, enhancements: i
 
 
 #Rubble beside the merc that holds a buried ally; {} when there is none.
-static func dig_target(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func dig_target(merc: Battler, state: BattleState) -> Dictionary:
 	if state == null or state.battlefield == null:
 		return {}
 	var field := state.battlefield
@@ -513,7 +612,7 @@ static func dig_target(merc: MercenaryData, state: BattleState) -> Dictionary:
 		if not bool(obs.get("rubble", false)):
 			continue
 		var cell := BattlefieldArea.cell_of(obs.get("pos", OFF_MAP))
-		for buried: MercenaryData in state.cave_in_buried.keys():
+		for buried: Battler in state.cave_in_buried.keys():
 			if state.cave_in_buried[buried] != cell or not BattleState._is_alive(buried):
 				continue
 			if int(state._merc_team_index.get(buried, -2)) == team:
@@ -525,8 +624,8 @@ static func _mark_party(state: BattleState, lines: Array[String]) -> void:
 	var field := state.battlefield
 	if field == null or state.teams.is_empty():
 		return
-	var party: Array[MercenaryData] = []
-	for merc: MercenaryData in (state.teams[0] as Array):
+	var party: Array[Battler] = []
+	for merc: Battler in (state.teams[0] as Array):
 		if BattleState._is_alive(merc):
 			party.append(merc)
 	if party.is_empty():
@@ -534,7 +633,7 @@ static func _mark_party(state: BattleState, lines: Array[String]) -> void:
 	var reach: Dictionary = CavernGenerator.reachable_from(field, field.entrance_cells)
 	#A flood from an open cell is the whole component, so mercs inside it reuse it.
 	var comps: Array[Dictionary] = []
-	for merc: MercenaryData in party:
+	for merc: Battler in party:
 		if str(state.cave_in_marked.get(merc, "")) == "crushed":
 			continue
 		var cell: Vector2i = state.get_position(merc)
@@ -553,7 +652,7 @@ static func _mark_party(state: BattleState, lines: Array[String]) -> void:
 			if CavernGenerator._walkable_step(cell, cell, field):
 				comps.append(comp)
 		var outside: int = 0
-		for other: MercenaryData in party:
+		for other: Battler in party:
 			if other != merc and not comp.has(state.get_position(other)):
 				outside += 1
 		if outside * 2 > party.size():

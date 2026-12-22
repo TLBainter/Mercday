@@ -1,5 +1,6 @@
 class_name MapDayNightTests extends RefCounted
-#Day and night curve, write guard, ease, fire clock token and anim frame step; file and view cases are in MapDayNightCases.
+#Day and night curve, write guard, ease, tick walk, fire clock token and anim frame step; file and view cases are in
+#MapDayNightCases.
 #Run: godot --headless --path . -- --map-daynight-tests
 
 const D0: int = TrynnCalendar.START_MINUTE - 480
@@ -33,8 +34,9 @@ static func run(host: Node) -> bool:
 	_anim_frame_step(res, host)
 	_night_ease(res, host)
 	_daylight_curve(res, host)
+	_tick_walk(res, host)
 	await MapDayNightCases.run_all(res, host)
-	MapShotCases.run(res)
+	MapShotCases.run(res, host)
 	MapUniforms.set_gate(null)
 	MapUniforms.set_night(0.0)
 	MapUniforms.set_daylight(Vector3.ONE)
@@ -95,8 +97,10 @@ static func _write_guard(res: Dictionary, host: Node) -> void:
 	day.refresh(D0 + 1200, true)
 	TestFixtures.check(res, "first write is 0.5", near(day.last_written(), 0.5), "written %.4f" % day.last_written())
 	var n0: int = spy.dirty
-	day.refresh(D0 + 1201, true)
-	TestFixtures.check(res, "sub-step change not written", near(day.last_written(), 0.5), "written %.4f" % day.last_written())
+	day.refresh(D0 + 1201)
+	day._process(0.01)
+	var sub: bool = day.shown() > 0.5 and day.shown() - 0.5 < MapConst.NIGHT_DIRTY_STEP and near(day.last_written(), 0.5)
+	TestFixtures.check(res, "sub-step change not written", sub, "shown %.5f written %.4f" % [day.shown(), day.last_written()])
 	TestFixtures.check(res, "sub-step change adds no dirty", spy.dirty == n0, "dirty %d to %d" % [n0, spy.dirty])
 	day.refresh(D0 + 1202, true)
 	TestFixtures.check(res, "step change written", near(day.last_written(), MapDayNight.night_at(1202)),
@@ -246,3 +250,30 @@ static func _daylight_curve(res: Dictionary, host: Node) -> void:
 	MapTestFixtures.drop(day)
 	MapUniforms.set_night(0.0)
 	MapUniforms.set_daylight(Vector3.ONE)
+
+
+#A 120 minute clock tick across the dusk ramp walks the night value over TICK_S at 60 frames per second.
+static func _tick_walk(res: Dictionary, host: Node) -> void:
+	var day: MapDayNight = MapTestFixtures.node(host, MapDayNight.new()) as MapDayNight
+	day.refresh(D0 + 1140, true)
+	day.refresh(D0 + 1260)
+	var prev: float = day.shown()
+	var monotonic: bool = true
+	var worst: float = 0.0
+	var frames: int = 0
+	while day.is_processing() and frames < 120:
+		day._process(1.0 / 60.0)
+		frames += 1
+		monotonic = monotonic and day.shown() >= prev
+		worst = maxf(worst, day.shown() - prev)
+		prev = day.shown()
+	var limit: float = 1.5 * 120.0 / 60.0 / float(MapConst.NIGHT_RAMP_MIN) + 1e-4
+	TestFixtures.check(res, "a long tick walks the night up each frame", monotonic and worst <= limit,
+		"worst %.4f limit %.4f frames %d" % [worst, limit, frames])
+	TestFixtures.check(res, "the walk ends on the tick minute and stops",
+		day.last_written() == 1.0 and not day.is_processing() and is_equal_approx(day.shown_minute(), float(D0 + 1260)),
+		"written %.4f minute %.2f" % [day.last_written(), day.shown_minute()])
+	day.refresh(D0 + 1260 + 600)
+	TestFixtures.check(res, "a jump past INTERP_MAX_MIN eases instead of walking", day._easing or not day.is_processing(), "")
+	MapTestFixtures.drop(day)
+	MapUniforms.set_night(0.0)

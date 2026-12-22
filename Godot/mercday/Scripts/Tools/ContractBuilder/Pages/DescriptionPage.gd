@@ -69,7 +69,8 @@ func is_complete() -> bool:
 	return false
 
 
-func load_draft(draft: ContractDraft) -> void:
+func load_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	_loading = true
@@ -88,7 +89,8 @@ func load_draft(draft: ContractDraft) -> void:
 	_loading = false
 
 
-func store_draft(draft: ContractDraft) -> void:
+func store_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	var kept: Array[String] = []

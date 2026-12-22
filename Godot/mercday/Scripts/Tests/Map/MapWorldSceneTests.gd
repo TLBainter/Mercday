@@ -11,7 +11,24 @@ const WATER_SHADER: String = "res://Scripts/Map/Shaders/map_water.gdshader"
 const WATER_JSON: String = "res://Art/Map/Source/map-water-palette.json"
 const CELL_PATH: String = "res://Resources/Map/Baked/cell_color.res"
 const WATER_NEEDLES: Array[String] = ["global uniform sampler2D map_cell_index", "global uniform sampler2D map_palette",
-	"MODEL_MATRIX", "MAP_PAD", "MAP_IMG_SIZE", "texelFetch", "water_color"]
+	"MODEL_MATRIX", "MAP_PAD", "MAP_IMG_SIZE", "texelFetch", "water_color",
+	"global uniform sampler2D map_shore_dist : filter_nearest;", "global uniform float map_water_cover;",
+	"s = shore_at(img, grad);", "float phase_in = s + phase + WAVE_WARP * wobble",
+	"float phase_out = s - phase * WAVE_BACK_SPEED", "map_water_phase", "water_fine > 0.5",
+	"if (map_water_quality >= 1) {", "if (lit > 0.0 && map_light_quality >= 2) {", "if (map_water_quality >= 4) {",
+	"mix(1.0, WATER_COVER_SHRINK, map_water_cover)", "1.0 - smoothstep(WATER_FP_FULL * budget, WATER_FP_FAR * budget, fp)",
+	"fp <= WATER_FP_OFF", "float water_noise(vec2 p, int octaves)", "col *= 1.0 + face * tint * near;",
+	"pow(1.0 - clamp(dot(NORMAL, eye), 0.0, 1.0), 4.0)", "mix(col, sky_horizon_srgb(), f * WATER_FRESNEL_MAX * lit)",
+	"reflect(-eye, nrm), v_sun", "col = mix(col, WATER_FOAM_COLOR, foam);",
+	"col = mix(col, vec3(1.0), water_fleck(at, drift, phase, spec) * day * lit);",
+	"float day = map_daylight.g * (1.0 - map_night);"]
+const SHORE_PATH: String = "res://Resources/Map/Baked/shore_dist.res"
+#Synthetic shore grid: one seed in a 40 x 3 strip.
+const SHORE_STRIP: Vector2i = Vector2i(40, 3)
+const SHORE_SEED: Vector2i = Vector2i(1, 1)
+const SHORE_ROW_STEP: int = 37
+#Palette index below which a cell is land.
+const LAND_BELOW: int = 126
 const WATER_CLASSES: Array[int] = [0, 1, 2, 5]
 const WATER_POINTS: Array[Vector2] = [Vector2(2048, 980), Vector2(-799.5, -499.5), Vector2(4895.5, 2459.5),
 	Vector2(-801, 0), Vector2(5000, 0), Vector2(0, 3000)]
@@ -24,6 +41,8 @@ static func run(host: Node) -> bool:
 	await _case_instance(res, host, baked)
 	_case_step_outputs(res)
 	_case_water_plane(res)
+	await MapWaterCases.run(res, host)
+	MapFlowCases.run(res)
 	if baked:
 		_case_bake_keeps_scenes(res)
 	return TestFixtures.summarize(res, "MAP WORLD")
@@ -80,7 +99,7 @@ static func _case_step_outputs(res: Dictionary) -> void:
 	TestFixtures.check(res, "no import or world scene step", dead.is_empty(), str(dead))
 
 
-#N6: a full headless bake leaves the hand-owned scenes byte for byte.
+#A full headless bake leaves the hand-owned scenes byte for byte.
 static func _case_bake_keeps_scenes(res: Dictionary) -> void:
 	var world_md5: String = FileAccess.get_md5(MapData.WORLD_SCENE)
 	var view_md5: String = FileAccess.get_md5(VIEW_SCENE)
@@ -100,8 +119,13 @@ static func _case_water_plane(res: Dictionary) -> void:
 		if not src.contains(needle):
 			missing.append(needle)
 	TestFixtures.check(res, "water shader samples the cell palette", not src.is_empty() and missing.is_empty(), str(missing))
-	var anim: bool = src.contains("TIME") or src.contains("map_anim_frame")
-	TestFixtures.check(res, "water shader has no animation", not anim, "")
+	var inc: String = FileAccess.get_file_as_string("res://Scripts/Map/Shaders/map_common.gdshaderinc")
+	var clocked: bool = not src.contains("TIME") and not src.contains("map_anim_frame") and src.contains("map_water_frame")
+	TestFixtures.check(res, "water shader animates by the water clock uniforms only",
+		clocked and inc.contains("global uniform float map_water_phase;"), "")
+	var reach: bool = src.contains("const int SHORE_DIST_MAX = %d;" % BakeShoreDist.SHORE_DIST_MAX)
+	TestFixtures.check(res, "water shader shore reach matches BakeShoreDist", reach, "")
+	_shore_strip(res)
 	_water_tones(res)
 	var cell: Image = ResourceLoader.load(CELL_PATH) as Image if ResourceLoader.exists(CELL_PATH) else null
 	if cell == null:
@@ -109,6 +133,7 @@ static func _case_water_plane(res: Dictionary) -> void:
 		return
 	_water_bed(res, cell)
 	_water_uv(res, cell.get_data())
+	_shore_baked(res, cell.get_data())
 
 
 static func _water_tones(res: Dictionary) -> void:
@@ -176,3 +201,62 @@ static func _water_uv(res: Dictionary, cd: PackedByteArray) -> void:
 	var ok: bool = cells == WATER_CELLS and outside == want_out and wet >= 1
 	var why: String = "%s outside %s wet %d" % [str(cells), str(outside), wet]
 	TestFixtures.check(res, "water uv math maps world points to cells", ok, why)
+
+
+#Cells straight out from one seed read their distance up to SHORE_DIST_MAX and open sea past it.
+static func _shore_strip(res: Dictionary) -> void:
+	var seeds: PackedByteArray = PackedByteArray()
+	seeds.resize(SHORE_STRIP.x * SHORE_STRIP.y)
+	seeds[SHORE_SEED.y * SHORE_STRIP.x + SHORE_SEED.x] = 1
+	var d: PackedByteArray = BakeShoreDist.build(seeds, SHORE_STRIP.x, SHORE_STRIP.y)
+	var row: int = SHORE_SEED.y * SHORE_STRIP.x + SHORE_SEED.x
+	var bad: Array[String] = []
+	for k: int in BakeShoreDist.SHORE_DIST_MAX + 1:
+		if d[row + k] != k:
+			bad.append("%d reads %d" % [k, d[row + k]])
+	var far: int = d[row + BakeShoreDist.SHORE_DIST_MAX + 2]
+	TestFixtures.check(res, "shore distance counts cells out from a seed", bad.is_empty(), ", ".join(bad))
+	TestFixtures.check(res, "shore distance past the reach reads open sea", far == BakeShoreDist.OPEN_SEA, "%d" % far)
+
+
+#A water cell touching land reads 0 or 1 in the baked shore_dist; a water cell SHORE_DIST_MAX + 2 cells further out
+#with no land within SHORE_DIST_MAX + 1 cells reads open sea.
+static func _shore_baked(res: Dictionary, cd: PackedByteArray) -> void:
+	var img: Image = ResourceLoader.load(SHORE_PATH) as Image if ResourceLoader.exists(SHORE_PATH) else null
+	if img == null:
+		print("SKIP shore distance bake | shore_dist.res not baked")
+		return
+	var sized: bool = img.get_width() == MapConst.BLOCKS_X and img.get_height() == MapConst.BLOCKS_Y
+	TestFixtures.check(res, "shore_dist is one texel per map cell", sized, "%dx%d" % [img.get_width(), img.get_height()])
+	if not sized:
+		return
+	var sd: PackedByteArray = img.get_data()
+	var out: int = BakeShoreDist.SHORE_DIST_MAX + 2
+	var coast: Vector2i = Vector2i(-1, -1)
+	var sea: Vector2i = Vector2i(-1, -1)
+	for y: int in range(SHORE_ROW_STEP, MapConst.BLOCKS_Y, SHORE_ROW_STEP):
+		for x: int in range(1, MapConst.BLOCKS_X - out - 1):
+			var c: Vector2i = Vector2i(x, y)
+			var far: Vector2i = Vector2i(x + out, y)
+			if (cd[y * MapConst.BLOCKS_X + x] >= 128 and cd[y * MapConst.BLOCKS_X + x - 1] < LAND_BELOW
+					and not land_within(cd, far, out - 1)):
+				coast = c
+				sea = far
+				break
+		if coast.x >= 0:
+			break
+	var near_v: int = sd[coast.y * MapConst.BLOCKS_X + coast.x] if coast.x >= 0 else -1
+	TestFixtures.check(res, "shore distance of a coast cell is 0 or 1", near_v == 0 or near_v == 1,
+		"%s reads %d" % [coast, near_v])
+	var far_v: int = sd[sea.y * MapConst.BLOCKS_X + sea.x] if sea.x >= 0 else -1
+	TestFixtures.check(res, "shore distance %d cells out to sea reads open sea" % out, far_v == BakeShoreDist.OPEN_SEA,
+		"%s reads %d" % [sea, far_v])
+
+
+#True when a land cell lies within r cells (square reach) of c; read straight from the land data, off-map cells skipped.
+static func land_within(cd: PackedByteArray, c: Vector2i, r: int) -> bool:
+	for y: int in range(maxi(c.y - r, 0), mini(c.y + r, MapConst.BLOCKS_Y - 1) + 1):
+		for x: int in range(maxi(c.x - r, 0), mini(c.x + r, MapConst.BLOCKS_X - 1) + 1):
+			if cd[y * MapConst.BLOCKS_X + x] < LAND_BELOW:
+				return true
+	return false

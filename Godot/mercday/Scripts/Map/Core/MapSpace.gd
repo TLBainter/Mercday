@@ -7,6 +7,8 @@ class_name MapSpace extends RefCounted
 #Kept above the 16-bit position quantum of a chunk (0.0024) and under the 0.0001 wet_top wall cut in BakeTerrainSides.
 const WATER_TOP_LIFT: float = 0.00009
 
+static var _ground_y_lut: PackedFloat32Array = PackedFloat32Array()
+
 static func img_to_map(p: Vector2) -> Vector2:
 	return p - Vector2(MapConst.PAD_L, MapConst.PAD_T)
 
@@ -68,6 +70,18 @@ static func height_to_y(h: float) -> float:
 	return h * MapConst.HEIGHT_SCALE
 
 
+#World y of the visible top per level code: the ground, or the water surface over a lower bed.
+static func ground_y_lut() -> PackedFloat32Array:
+	if _ground_y_lut.is_empty():
+		var water: float = height_to_y(MapConst.WATER_H)
+		var lut := PackedFloat32Array()
+		lut.resize(256)
+		for c in 256:
+			lut[c] = maxf(level_to_y(c), water)
+		_ground_y_lut = lut
+	return _ground_y_lut
+
+
 static func world_to_img(w: Vector3) -> Vector2:
 	return map_to_img(Vector2(w.x, w.z) / MapConst.WORLD_PER_PX)
 
@@ -101,16 +115,24 @@ static func map_to_latlon(p: Vector2) -> Vector2:
 #Chunks overlapping the image px rect r, clipped to the chunk grid.
 static func chunks_in_rect(r: Rect2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var span: Rect2i = chunk_span(r)
+	for cy: int in range(span.position.y, span.end.y):
+		for cx: int in range(span.position.x, span.end.x):
+			out.append(Vector2i(cx, cy))
+	return out
+
+
+#The chunk coords chunks_in_rect lists for r as one rect; an empty Rect2i when it lists none.
+static func chunk_span(r: Rect2) -> Rect2i:
 	var lo: Vector2i = Vector2i(floori(r.position.x / MapConst.CHUNK_PX), floori(r.position.y / MapConst.CHUNK_PX))
 	var hi: Vector2i = Vector2i(floori(r.end.x / MapConst.CHUNK_PX), floori(r.end.y / MapConst.CHUNK_PX))
 	lo = lo.clamp(Vector2i.ZERO, Vector2i(MapConst.CHUNKS_X - 1, MapConst.CHUNKS_Y - 1))
 	hi = hi.clamp(Vector2i.ZERO, Vector2i(MapConst.CHUNKS_X - 1, MapConst.CHUNKS_Y - 1))
 	if r.end.x < 0.0 or r.end.y < 0.0 or r.position.x >= MapConst.IMG_W or r.position.y >= MapConst.IMG_H:
-		return out
-	for cy: int in range(lo.y, hi.y + 1):
-		for cx: int in range(lo.x, hi.x + 1):
-			out.append(Vector2i(cx, cy))
-	return out
+		return Rect2i()
+	if hi.x < lo.x or hi.y < lo.y:
+		return Rect2i()
+	return Rect2i(lo, hi - lo + Vector2i.ONE)
 
 
 #Chunk holding image px (x, z), clamped to the chunk grid.

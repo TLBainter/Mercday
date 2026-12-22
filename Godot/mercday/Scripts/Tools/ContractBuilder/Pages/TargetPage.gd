@@ -92,7 +92,8 @@ func is_complete() -> bool:
 
 
 #A cell parse rejects presses no radio, so store_draft writes it back until a source is picked.
-func load_draft(draft: ContractDraft) -> void:
+func load_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	_loading = true
@@ -105,7 +106,7 @@ func load_draft(draft: ContractDraft) -> void:
 	unknown_cell = "" if known else draft.target
 	_fill(npc_dropdown, {}, ContractBuilderData.npc_titles(), str(spec["name"]))
 	_fill(type_dropdown, {}, creatures, "" if random else kind)
-	_fill_pick(str(spec["pick"]))
+	_fill_pick(String(type_dropdown.selected), str(spec["pick"]))
 	_fill(tradition_dropdown, {"key": BLANK_KEY, "label": ANY_LABEL}, ContractBuilderData.tradition_names(),
 		str(spec["tradition"]))
 	_fill(skew_dropdown, {"key": BLANK_KEY, "label": NONE_LABEL}, ContractTarget.SKEW_STATS, str(spec["skew"]))
@@ -139,7 +140,8 @@ func load_draft(draft: ContractDraft) -> void:
 	_loading = false
 
 
-func store_draft(draft: ContractDraft) -> void:
+func store_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	if body == null:
 		return
 	if unknown_cell != "" and not _source_pressed():
@@ -168,7 +170,7 @@ func _build_npc_panel() -> void:
 func _build_monster_panel() -> void:
 	monster_panel = _panel(_rows, "MonsterPanel")
 	type_dropdown = _dropdown(_row(monster_panel, "Type"))
-	type_dropdown.option_selected.connect(_on_option_selected)
+	type_dropdown.option_selected.connect(_on_type_selected)
 	pick_dropdown = _dropdown(_row(monster_panel, "Monster"))
 	pick_dropdown.option_selected.connect(_on_option_selected)
 
@@ -235,14 +237,24 @@ func _fill(dropdown: ToolOptionDropdown, head: Dictionary, names: Array[String],
 		dropdown.selected = &""
 
 
-#Monsters.tsv does not exist yet, so the only picks are all and the one a loaded cell names.
-func _fill_pick(pick: String) -> void:
+#All, then every Monsters.tsv kind of the type in sheet order. A named pick matches a kind in any letter case and
+#selects the sheet spelling; a kind of another type falls back to all; a pick the sheet lacks stays as a missing row.
+func _fill_pick(type_name: String, pick: String) -> void:
 	var opts: Array[Dictionary] = [{"key": ALL_KEY, "label": ALL_LABEL}]
-	var named: bool = pick != "" and pick != ContractTarget.PICK_ALL
-	if named:
-		opts.append({"key": StringName(pick), "label": pick})
+	var kinds: Array[String] = []
+	for def: MonsterDef in MonsterSheet.defs_of_type(type_name):
+		kinds.append(def.kind)
+		opts.append({"key": StringName(def.kind), "label": def.kind})
+	var selected: StringName = ALL_KEY
+	if pick != "" and pick.to_lower() != ContractTarget.PICK_ALL:
+		var hit: MonsterDef = MonsterSheet.def_named(pick)
+		if hit == null:
+			opts.append({"key": StringName(pick), "label": MISSING_TEXT % pick})
+			selected = StringName(pick)
+		elif kinds.has(hit.kind):
+			selected = StringName(hit.kind)
 	pick_dropdown.options = opts
-	pick_dropdown.selected = StringName(pick) if named else ALL_KEY
+	pick_dropdown.selected = selected
 	pick_dropdown.disabled = opts.size() == 1
 
 
@@ -331,6 +343,12 @@ func _on_count_mode_toggled(on_now: bool) -> void:
 func _on_option_selected(_key: StringName) -> void:
 	if not _loading:
 		notify_changed()
+
+
+func _on_type_selected(key: StringName) -> void:
+	if not _loading:
+		_fill_pick(String(key), String(pick_dropdown.selected))
+	_on_option_selected(key)
 
 
 func _on_edit_left(edit: LineEdit) -> void:

@@ -125,6 +125,32 @@ static func candidates(loc: LocationData) -> Array[Dictionary]:
 	return out
 
 
+#Drawable Area rows whose Environments column gives the tag a weight above 0, in sheet order.
+static func tagged(tag: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var key: String = tag.strip_edges().to_lower()
+	if key == "":
+		return out
+	for area: Dictionary in DataManager.areas_pool:
+		var weight: int = maxi(0, int((area.get("environments", {}) as Dictionary).get(key, 0)))
+		if weight > 0 and drawable(area):
+			out.append({"area": area, "weight": weight})
+	return out
+
+
+#One weighted pick over [{"area", "weight"}]; the last row when the roll runs past the sum.
+static func _pick(list: Array[Dictionary]) -> Dictionary:
+	var total: int = 0
+	for entry: Dictionary in list:
+		total += int(entry["weight"])
+	var roll: int = randi_range(1, total)
+	for entry: Dictionary in list:
+		roll -= int(entry["weight"])
+		if roll <= 0:
+			return entry["area"] as Dictionary
+	return list[list.size() - 1]["area"] as Dictionary
+
+
 static func has_terrain(loc: LocationData) -> bool:
 	return not candidates(loc).is_empty()
 
@@ -177,6 +203,7 @@ static func parse_odds(cell: String) -> Array[Dictionary]:
 
 
 #One roll 1..100 over the Terrain Odds ranges in cell order; a roll on no drawable range goes to the location draw.
+#An entry naming an Environments tag instead of an Area row draws among the tagged rows by their tag weight.
 static func draw(loc: LocationData, contract: ContractData) -> Dictionary:
 	if contract != null:
 		var ranges: Array[Dictionary] = []
@@ -187,38 +214,41 @@ static func draw(loc: LocationData, contract: ContractData) -> Dictionary:
 				continue
 			var lo: int = edge + 1
 			edge = mini(edge + mini(percent, 100), 100)
-			var forced: Dictionary = DataManager.get_area_by_name(String(entry.get("area", "")))
-			if not forced.is_empty() and odds_allowed(forced):
-				ranges.append({"lo": lo, "hi": edge, "area": forced, "percent": percent})
+			var name: String = String(entry.get("area", ""))
+			var forced: Dictionary = DataManager.get_area_by_name(name)
+			if not forced.is_empty():
+				if odds_allowed(forced):
+					ranges.append({"lo": lo, "hi": edge, "areas": [{"area": forced, "weight": 1}], "percent": percent})
+				continue
+			var tags: Array[Dictionary] = tagged(name)
+			if not tags.is_empty():
+				ranges.append({"lo": lo, "hi": edge, "areas": tags, "percent": percent, "tag": name})
 		if not ranges.is_empty():
 			var odds_roll: int = randi_range(1, 100)
 			for span: Dictionary in ranges:
 				if odds_roll >= int(span["lo"]) and odds_roll <= int(span["hi"]):
-					var area: Dictionary = span["area"] as Dictionary
-					return {"area": area, "how": "%s odds (%s %d)" % [contract.contract_type,
-						String(area.get("name", "")), int(span["percent"])]}
+					var pool: Array[Dictionary] = []
+					pool.assign(span["areas"])
+					var area: Dictionary = (pool[0]["area"] as Dictionary) if pool.size() == 1 else _pick(pool)
+					var label: String = "%s %d" % [String(area.get("name", "")), int(span["percent"])]
+					if span.has("tag"):
+						label += " via %s: %s" % [String(span["tag"]), weights_text(pool)]
+					return {"area": area, "how": "%s odds (%s)" % [contract.contract_type, label]}
 	var list: Array[Dictionary] = candidates(loc)
 	if list.is_empty():
 		return {}
-	var total: int = 0
-	for entry: Dictionary in list:
-		total += int(entry["weight"])
-	var roll: int = randi_range(1, total)
-	var picked: Dictionary = list[list.size() - 1]["area"] as Dictionary
-	for entry: Dictionary in list:
-		roll -= int(entry["weight"])
-		if roll <= 0:
-			picked = entry["area"] as Dictionary
-			break
-	return {"area": picked, "how": "%s (%s)" % [env_text(loc), weights_text(list)]}
+	return {"area": _pick(list), "how": "%s (%s)" % [env_text(loc), weights_text(list)]}
 
 
 static func field_for(event: EventData, location: LocationData, size_a: int, size_b: int,
-		contract: ContractData = null, min_cell_blocks: int = 0) -> BattlefieldArea:
+		contract: ContractData = null, min_cell_blocks: int = 0, max_footprint_b: int = 1,
+		max_size_b: int = 0) -> BattlefieldArea:
 	var ctx := GenerationContext.new()
 	ctx.team_size_a = size_a
 	ctx.team_size_b = size_b
 	ctx.min_cell_blocks = min_cell_blocks
+	ctx.max_footprint_b = max_footprint_b
+	ctx.max_size_b = max_size_b
 	if contract != null:
 		ctx.difficulty = contract.difficulty
 	var rule: String = event.map_rule if event != null else ""

@@ -1,20 +1,20 @@
 class_name WeaponFitnessFacet extends DecisionFacet
 
 #invert = false: high score when the weapon is a poor fit; invert = true: high score when it is a good fit.
-#AttackMelee.tres uses it with invert = true.
+#The Attack Melee row of TSVs/Actions.tsv uses it with invert = true (WeaponFitness:inv).
 #Applies invert inside evaluate, where the flip is not 1.0 - raw.
-func score(merc: MercenaryData, ctx: Dictionary) -> float:
+func score(merc: Battler, ctx: Dictionary) -> float:
 	return evaluate(merc, ctx)
 
 
-func evaluate(merc: MercenaryData, _ctx: Dictionary) -> float:
+func evaluate(merc: Battler, _ctx: Dictionary) -> float:
 	var weapon := merc.equipped_weapon
 	if weapon == null:
 		return 0.5
 
 	#A ranged weapon with no ammo and no reload option is worthless at range; treat as poor fit.
 	if weapon.is_ranged and merc.ammo_loaded == 0:
-		if not MercenaryData.has_reserve_ammo(merc):
+		if not Battler.has_reserve_ammo(merc):
 			return 1.0
 
 	var dex: float = maxf(0.0, float(merc.stats.get("dexterity", 0)))

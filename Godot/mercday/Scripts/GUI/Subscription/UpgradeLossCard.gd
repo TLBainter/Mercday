@@ -122,7 +122,7 @@ func ring_color() -> Color:
 
 #The face of the icon tile, the maxed shade once every tier is owned.
 func well_color() -> Color:
-	return CustomizeBlock.BG_MAX if _tier >= _max else CustomizeBlock.BG
+	return TreeNodeTile.BG_MAX if _tier >= _max else TreeNodeTile.BG
 
 
 func _build_well() -> PanelContainer:
@@ -146,8 +146,8 @@ func _build_body() -> VBoxContainer:
 	body.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var top: HBoxContainer = GuiStyle.hbox(NAME_GAP)
 	top.name = "Top"
-	_title = GuiStyle.label(UpgradeDefs.name_of(upgrade_id), CustomizeBlock.NAME_FONT,
-		CustomizeBlock.NAME_SIZE, CustomizeBlock.NAME_COLOR)
+	_title = GuiStyle.label(UpgradeDefs.name_of(upgrade_id), TreeNodeTile.NAME_FONT,
+		TreeNodeTile.NAME_SIZE, TreeNodeTile.NAME_COLOR)
 	_title.name = "Name"
 	top.add_child(_title)
 	_kind = GuiStyle.label(TreeLayout.cat_label(UpgradeDefs.category_of(upgrade_id)), KIND_FONT,
@@ -177,13 +177,13 @@ func _wrapped(text: String, color: Color) -> Label:
 func _build_tiers() -> HBoxContainer:
 	var row: HBoxContainer = GuiStyle.hbox(TIER_GAP)
 	row.name = "Tiers"
-	_chunks = GuiStyle.hbox(int(CustomizeBlock.PIP_GAP))
+	_chunks = GuiStyle.hbox(int(TreeNodeTile.PIP_GAP))
 	_chunks.name = "Pips"
 	_chunks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i: int in range(_max):
 		var pip: ColorRect = ColorRect.new()
-		pip.custom_minimum_size = Vector2(CustomizeBlock.PIP_W, CustomizeBlock.PIP_H)
-		pip.color = CustomizeBlock.chunk_color(i, _tier, _max)
+		pip.custom_minimum_size = Vector2(TreeNodeTile.PIP_W, TreeNodeTile.PIP_H)
+		pip.color = TreeNodeTile.chunk_color(i, _tier, _max)
 		_chunks.add_child(pip)
 	row.add_child(_chunks)
 	_roman = GuiStyle.label(SubscriptionManager.roman(_tier), TIER_FONT, SMALL_SIZE, _tint)
@@ -193,9 +193,9 @@ func _build_tiers() -> HBoxContainer:
 
 
 func _build_fee() -> NotesLabel:
-	_cost = GuiStyle.notes(_fee, FEE_SIZE, CustomizeBlock.FEE_COLOR)
+	_cost = GuiStyle.notes(_fee, FEE_SIZE, TreeNodeTile.COST_COLOR)
 	_cost.name = "Fee"
-	_cost.suffix = CustomizeBlock.SUFFIX
+	_cost.suffix = SubscriptionTreeConfig.SUFFIX
 	_cost.suffix_size = SMALL_SIZE
 	_cost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return _cost

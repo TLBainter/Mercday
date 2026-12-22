@@ -1,6 +1,6 @@
 class_name ActionBar extends PanelContainer
 
-#The dispatch window's bottom bar: the odds block on the left, the three small actions beside it and
+#The dispatch window's bottom bar: the three small actions on the left, then the odds block beside
 #the Dispatch tile on the right. The window owns the rules; the bar only reports the presses.
 #Optimize, Clear, Cancel and Dispatch are the shared BevelButton scene; Clear keeps its own grey
 #through set_colors since it has no dedicated kind; a disabled button dims through BevelButton

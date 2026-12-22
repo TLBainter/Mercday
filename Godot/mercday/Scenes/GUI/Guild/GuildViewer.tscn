@@ -1,0 +1,29 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/TabbedViewer.tscn" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/TabbedViewer.gd" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/UpgradeTree/UpgradeTreePage.tscn" id="3"]
+[ext_resource type="Script" path="res://Scripts/GUI/Tree/GuildTreeConfig.gd" id="4"]
+[ext_resource type="StyleBox" path="res://Resources/GUI/Theme/Styles/subs_tree_frame.tres" id="5_frame"]
+
+[node name="GuildViewer" instance=ExtResource("1")]
+script = ExtResource("2")
+tab_strip_path = NodePath("Margin/Rows/TabRowPad/TabRow")
+page_panel_path = NodePath("Margin/Rows/PagePanel")
+default_tab = &"guild"
+
+[node name="TabRow" parent="Margin/Rows/TabRowPad" index="0"]
+keys = Array[StringName]([&"guild"])
+labels = Array[String](["Guild Hall"])
+tips = Array[String](["Guild Hall"])
+icon_ids = Array[String](["g_main"])
+
+[node name="TreePage" parent="Margin/Rows/PagePanel/PagePad/Pages" index="0" instance=ExtResource("3")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Config" type="Node" parent="Margin/Rows/PagePanel/PagePad/Pages/TreePage"]
+script = ExtResource("4")
+frame_style = ExtResource("5_frame")

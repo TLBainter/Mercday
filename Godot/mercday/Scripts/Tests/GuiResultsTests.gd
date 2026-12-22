@@ -38,6 +38,7 @@ static func run(host: Node) -> bool:
 	await _case_panel_fates(res, host)
 	await _case_panel_verdict(res, host)
 	await _case_panel_money(res, host)
+	await _case_panel_zero(res, host)
 	await _case_panel_failure(res, host)
 	await _case_panel_bonus(res, host)
 	await _case_panel_fly(res, host)
@@ -47,6 +48,7 @@ static func run(host: Node) -> bool:
 	await _case_panel_real_view(res, host)
 	await _case_panel_plan_trip(res, host)
 	await _case_panel_time_hold(res, host)
+	await _case_event_ready(res, host)
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	return TestFixtures.summarize(res, "GUI RESULTS")
 
@@ -249,6 +251,13 @@ static func _case_verdict_curve(res: Dictionary) -> void:
 			and ResultsTimeline.accent_color(win, 1.9) == ResultsTimeline.SUCCESS
 			and ResultsTimeline.accent_color(lose, 1.9) == ResultsTimeline.FAILURE,
 			"orange until 1.9")
+	TestFixtures.check(res, "the heading text turns at the dock on a failure only",
+			ResultsTimeline.TITLE_FAILED_TEXT == "Contract Failed"
+			and ResultsTimeline.title_text(lose, 1.89) == ResultsTimeline.TITLE_TEXT
+			and ResultsTimeline.title_text(lose, 1.9) == ResultsTimeline.TITLE_FAILED_TEXT
+			and ResultsTimeline.title_text(win, 1.9) == ResultsTimeline.TITLE_TEXT
+			and ResultsTimeline.title_text(null, 1.9) == ResultsTimeline.TITLE_TEXT,
+			"%s then %s" % [ResultsTimeline.title_text(lose, 1.89), ResultsTimeline.title_text(lose, 1.9)])
 	var dock: float = 0.3
 	TestFixtures.check(res, "the verdict slams in from two and a half times",
 			TestFixtures.near(ResultsTimeline.verdict_scale(1.0, dock), ResultsTimeline.VERDICT_BIG, EPS),
@@ -432,10 +441,14 @@ static func _case_pay(res: Dictionary) -> void:
 	var lose: ContractResultData = _made(true, 4, BONUS_PCT)
 	var member: ResultMemberData = win.members[0]
 	var paid: float = ResultsTimeline.PAY_START + ResultsTimeline.PAY_SPAN
-	TestFixtures.check(res, "the pay reads plus zero until it is told",
-			ResultsTimeline.pay_text(member, 0, 1.24, false) == "+0"
+	TestFixtures.check(res, "the pay reads a bare zero until it is told",
+			ResultsTimeline.pay_text(member, 0, 1.24, false) == "0"
 			and ResultsTimeline.pay_color(member, 1.24, false) == GuiColors.SKY,
-			"plus zero in sky blue")
+			"zero in sky blue")
+	TestFixtures.check(res, "a share of nothing reads a bare zero once told",
+			ResultsTimeline.pay_text(_flat(), 0, paid, false) == "0"
+			and ResultsTimeline.pay_color(_flat(), paid, false) == GuiColors.SKY,
+			"zero in sky blue")
 	TestFixtures.check(res, "the pay counts to the share",
 			ResultsTimeline.pay_value(member, 0, ResultsTimeline.PAY_START) == 0
 			and ResultsTimeline.pay_value(member, 0, paid) == member.pay,
@@ -526,7 +539,7 @@ static func _case_panel_pending(res: Dictionary, host: Node) -> void:
 			bad.append("status %s" % row.status_text())
 		if row.xp_text() != ResultsTimeline.PENDING_TEXT:
 			bad.append("xp %s" % row.xp_text())
-		if row.pay_text() != "+0":
+		if row.pay_text() != "0":
 			bad.append("pay %s" % row.pay_text())
 		if row.ring_color() != ResultsTimeline.RING_IDLE:
 			bad.append("ring %s" % str(row.ring_color()))
@@ -702,9 +715,11 @@ static func _case_panel_money(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the panel counts the reward out",
 			panel.notes().reward_text() == "%d" % win.reward,
 			"%s of %d" % [panel.notes().reward_text(), win.reward])
+	TestFixtures.check(res, "the expenses read a bare zero before they count",
+			panel.notes().expense_text() == "0", panel.notes().expense_text())
 	panel.set_time(ResultsTimeline.EXPENSE_END)
 	TestFixtures.check(res, "the panel counts the expenses out with a minus",
-			panel.notes().expense_text() == "-%d" % win.expenses,
+			win.expenses > 0 and panel.notes().expense_text() == "-%d" % win.expenses,
 			"%s of %d" % [panel.notes().expense_text(), win.expenses])
 	panel.set_time(ResultsTimeline.NET_END)
 	TestFixtures.check(res, "the panel counts the notes earned out",
@@ -736,6 +751,29 @@ static func _case_panel_money(res: Dictionary, host: Node) -> void:
 	panel.queue_free()
 
 
+#A tally that owes nothing and pays no bonus prints bare zeros, never a signed zero.
+static func _case_panel_zero(res: Dictionary, host: Node) -> void:
+	var bare: ContractResultData = _made(false, 2, 0)
+	bare.expenses = 0
+	var panel: ContractResults = await _open(host, bare)
+	panel.set_time(ResultsTimeline.BONUS_END)
+	TestFixtures.check(res, "a tally that owes nothing reads a bare zero",
+			panel.notes().expense_text() == "0", panel.notes().expense_text())
+	TestFixtures.check(res, "a tally with no bonus reads a bare zero",
+			panel.notes().bonus_text() == "0", panel.notes().bonus_text())
+	TestFixtures.check(res, "the minus sign goes only in front of an amount",
+			NotesEarned.minus_text(0) == "0" and NotesEarned.minus_text(12) == "-12",
+			"%s, %s" % [NotesEarned.minus_text(0), NotesEarned.minus_text(12)])
+	var bad: Array[String] = []
+	for i: int in panel.rows().size():
+		if panel.row_of(i).pay_text() != "0":
+			bad.append("row %d reads %s" % [i, panel.row_of(i).pay_text()])
+	TestFixtures.check(res, "rows paid nothing read a bare zero",
+			panel.rows().size() == 2 and bad.is_empty(),
+			TestFixtures.detail(bad, panel.rows().size(), "rows"))
+	panel.queue_free()
+
+
 #The failure panel, its labels and the Continue style.
 static func _case_panel_failure(res: Dictionary, host: Node) -> void:
 	var ids: Array[int] = GameState.unclaimed_ids()
@@ -759,6 +797,11 @@ static func _case_panel_failure(res: Dictionary, host: Node) -> void:
 			"%s %s" % [panel.notes().net_label_text(), panel.notes().net_text()])
 	TestFixtures.check(res, "the failure accent turns red at the dock",
 			panel.title_color() == ResultsTimeline.FAILURE, "red title")
+	TestFixtures.check(res, "the failure heading reads Contract Failed once docked",
+			panel.title_label.text == ResultsTimeline.TITLE_FAILED_TEXT, panel.title_label.text)
+	panel.set_time(0.0)
+	TestFixtures.check(res, "the failure heading is neutral on a rewind",
+			panel.title_label.text == ResultsTimeline.TITLE_TEXT, panel.title_label.text)
 	panel.skip_to_end()
 	TestFixtures.check(res, "the failure Continue is the shared BevelButton scene in blue",
 			panel.continue_button is BevelButton and panel.continue_button.kind == &"blue"
@@ -771,6 +814,8 @@ static func _case_panel_failure(res: Dictionary, host: Node) -> void:
 			panel2.continue_button is BevelButton
 			and panel2.continue_style().is_equal_approx(GuiColors.GREEN),
 			str(panel2.continue_style()))
+	TestFixtures.check(res, "the success heading stays Contract Complete",
+			panel2.title_label.text == ResultsTimeline.TITLE_TEXT, panel2.title_label.text)
 	panel2.queue_free()
 
 
@@ -1035,3 +1080,17 @@ static func _case_panel_plan_trip(res: Dictionary, host: Node) -> void:
 	panel.queue_free()
 	await host.get_tree().process_frame
 	GuiFrameStack.clear()
+
+
+#The ready state a script step waits on: false while the panel counts, true once Continue is live.
+static func _case_event_ready(res: Dictionary, host: Node) -> void:
+	Onboarding.begin(false)
+	var panel: ContractResults = await _open(host, _made(false, PREVIEW_CREW, 0))
+	TestFixtures.check(res, "the results panel is not ready while it counts", not panel.event_ready(),
+		"ready at %.2f" % panel.time())
+	panel.skip_to_end()
+	TestFixtures.check(res, "the results panel is ready once Continue is live",
+		panel.event_ready() and panel.continue_ready(), "%.2f" % panel.time())
+	panel.queue_free()
+	await host.get_tree().process_frame
+	Onboarding.end()

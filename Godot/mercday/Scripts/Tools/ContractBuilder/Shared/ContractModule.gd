@@ -51,8 +51,8 @@ static func band_color(level: float) -> Color:
 	return BAND_COLORS[2]
 
 
-static func type_color(kind: String) -> Color:
-	return TYPE_COLORS.get(kind, GREY) as Color
+static func type_color(kind_name: String) -> Color:
+	return TYPE_COLORS.get(kind_name, GREY) as Color
 
 
 func _init() -> void:
@@ -124,17 +124,17 @@ func _place_grid() -> void:
 
 
 func _apply() -> void:
-	var kind: String = String(summary.get("type", ""))
+	var kind_name: String = String(summary.get("type", ""))
 	var level: float = float(summary.get("level", -1.0))
 	var difficulty: float = float(summary.get("difficulty", -1.0))
 	var issuer: String = String(summary.get("issuer_type", "")).capitalize()
-	strip_color = type_color(kind)
+	strip_color = type_color(kind_name)
 	name_label.text = summary_name()
 	stars.value = maxf(difficulty, 0.0)
 	issuer_label.text = issuer
-	type_label.text = kind
+	type_label.text = kind_name
 	tooltip_text = TIP_TEXT % [summary_name(), _number(level), _number(float(summary.get("level_max", -1.0))),
-		_number(difficulty), _number(float(summary.get("diff_max", -1.0))), issuer, kind]
+		_number(difficulty), _number(float(summary.get("diff_max", -1.0))), issuer, kind_name]
 	_show_level(level)
 
 

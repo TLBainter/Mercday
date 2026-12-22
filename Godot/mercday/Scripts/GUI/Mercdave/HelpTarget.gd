@@ -9,15 +9,27 @@ const GROUP: StringName = &"help_targets"
 @export var target: NodePath = ^".."
 #Set on a panel that is its own hint scope while it is open (NotificationPanel); target is the panel.
 @export var opens_scope: bool = false
+#The id an event script points at this control with; a target with an id also joins the event_targets group.
+@export var event_id: StringName = &""
 
 var _control: Control = null
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	if event_id != &"":
+		add_to_group(EventTargets.GROUP)
 	if hint == null:
 		push_warning("HelpTarget %s has no hint" % get_path())
+	_bind(true)
+
+
+#A target built by its owner's _ready resolves on the deferred second try.
+func _bind(first: bool) -> void:
 	_control = get_node_or_null(target) as Control
+	if _control == null and first:
+		_bind.call_deferred(false)
+		return
 	if _control == null:
 		push_warning("HelpTarget %s: target %s is not a Control" % [get_path(), target])
 		return

@@ -47,7 +47,6 @@ static func run(_host: Node) -> bool:
 		MapRailCases.rail_chunk_index(res, d)
 		MapRailCases.stations_match_source(res, d)
 		MapRailCases.pieces_cover_lines(res, d)
-		MapRailCases.spurs_join_trunks(res, d)
 		MapRailCases.truss_seam_nations(res, d)
 		MapRailCases.junction_curves(res, d)
 		MapRailBendCases.run(res, d)

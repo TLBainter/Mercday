@@ -15,6 +15,7 @@ func _init() -> void:
 	super()
 	custom_minimum_size = Vector2(56.0, 56.0)
 	toggle_mode = true
+	focus_mode = Control.FOCUS_NONE
 	disabled_solid = true
 	var glyph: IconRect = IconRect.new()
 	glyph.name = "Icon"
@@ -37,7 +38,14 @@ func _ready() -> void:
 		toggled.connect(toggle.set_menu_visible)
 	GuiFrameStack.add_changed_hook(_sync_enabled)
 	tree_exiting.connect(GuiFrameStack.remove_changed_hook.bind(_sync_enabled))
+	mouse_entered.connect(_sync_enabled)
 	_sync_enabled()
+
+
+func _gui_input(event: InputEvent) -> void:
+	var press: InputEventMouseButton = event as InputEventMouseButton
+	if press != null and press.pressed:
+		_sync_enabled()
 
 
 func _on_menu(menu_visible: bool) -> void:

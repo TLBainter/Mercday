@@ -1,8 +1,10 @@
 @tool
 class_name GroundInstancer extends RefCounted
 
-#Ground cover of one chunk as MultiMesh parts: one part per clump kit by mid ascending, sea ice last.
-#16 floats per instance: the 3 rows of the 3x4 transform, then custom data (base rgb or ice white, nation byte).
+#Ground cover of one chunk as MultiMesh parts: one part per clump kind by mid ascending, sea ice last.
+#16 floats per instance: the 3 rows of the 3x4 transform, then custom data (base rgb or ice white, tag). The ground tag
+#is nation byte + 256 * GroundKitTable.slot, the kind part drawing its kits["g/<kind>"] template; the ice tag is the
+#nation byte alone.
 
 const ICE_KEY: String = "ice"
 
@@ -11,7 +13,7 @@ static func build(pset: MapPlacementSet, c: Vector2i, kits: Dictionary, nation: 
 	var r: Vector2i = pset.range_of(c)
 	var groups: Dictionary = {}
 	for i: int in range(r.x, r.y):
-		var key: String = part_key(pset.model_of(i))
+		var key: String = kit_key(pset.model_of(i))
 		if not kits.has(key):
 			push_error("GroundInstancer: no kit %s for model %s" % [key, pset.model_of(i)])
 			return null
@@ -21,37 +23,61 @@ static func build(pset: MapPlacementSet, c: Vector2i, kits: Dictionary, nation: 
 		list.append(i)
 	var keys: Array = groups.keys()
 	keys.sort_custom(func(a: String, b: String) -> bool: return rank(a) < rank(b))
-	var chunk: MapInstanceChunk = MapInstanceChunk.new()
+	var parts: Array = []
 	for key: String in keys:
-		var kit: Mesh = kits[key]
-		var res: Array = _fill_ice(pset, groups[key], nation) if key == ICE_KEY \
-			else _fill_ground(pset, groups[key], nation, kit.get_aabb())
-		var buf: PackedFloat32Array = res[0]
-		var box: AABB = res[1]
-		var n: int = int(res[2])
+		var pk: String = part_key(key)
+		if parts.is_empty() or parts[-1][0] != pk:
+			parts.append([pk, []])
+		var ks: Array = parts[-1][1]
+		ks.append(key)
+	var chunk: MapInstanceChunk = MapInstanceChunk.new()
+	for part: Array in parts:
+		var pk: String = part[0]
+		if not kits.has(pk):
+			push_error("GroundInstancer: no template %s" % pk)
+			return null
+		var buf: PackedFloat32Array = PackedFloat32Array()
+		var box: AABB = AABB()
+		var n: int = 0
+		var verts: int = 0
+		for key: String in part[1]:
+			var kit: Mesh = kits[key]
+			var res: Array = _fill_ice(pset, groups[key], nation) if key == ICE_KEY \
+				else _fill_ground(pset, groups[key], nation, kit.get_aabb(), _slot(key))
+			if int(res[2]) == 0:
+				continue
+			buf.append_array(res[0])
+			box = res[1] if n == 0 else box.merge(res[1])
+			n += int(res[2])
+			verts += int(res[2]) * kit.surface_get_array_len(0)
 		if n == 0:
 			continue
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = false
 		mm.use_custom_data = true
-		mm.mesh = kit
+		mm.mesh = kits[pk]
 		mm.instance_count = n
 		mm.buffer = buf
 		mm.custom_aabb = box
 		chunk.aabb = box if chunk.parts.is_empty() else chunk.aabb.merge(box)
-		chunk.models.append(key)
+		chunk.models.append(pk)
 		chunk.parts.append(mm)
 		chunk.instance_counts.append(n)
-		chunk.part_verts.append(n * kit.surface_get_array_len(0))
+		chunk.part_verts.append(verts)
 	return chunk
 
 
 #"g/<kind>/<v>/<m>" -> "g/<kind>/<v>"; "ice/<ty>" -> "ice".
-static func part_key(model: String) -> String:
+static func kit_key(model: String) -> String:
 	if model.begins_with("ice/"):
 		return ICE_KEY
 	return model.substr(0, model.rfind("/"))
+
+
+#Kit key -> part key: "g/<kind>/<v>" -> "g/<kind>"; "ice" stays.
+static func part_key(key: String) -> String:
+	return key if key == ICE_KEY else key.substr(0, key.rfind("/"))
 
 
 #Ground parts sort by mid = (GKI[kind] * 12 + v) * 2; ice after every mid.
@@ -61,8 +87,12 @@ static func rank(key: String) -> int:
 	return (int(BakeGroundCover.GKI.get(key.get_slice("/", 1), 0)) * 12 + key.get_slice("/", 2).to_int()) * 2
 
 
-#Returns [buffer, part AABB, instance count].
-static func _fill_ground(pset: MapPlacementSet, list: Array, nation: Image, kit_box: AABB) -> Array:
+static func _slot(key: String) -> int:
+	return GroundKitTable.slot(key.get_slice("/", 1), key.get_slice("/", 2).to_int())
+
+
+#Returns [buffer, kit AABB over the instances, instance count].
+static func _fill_ground(pset: MapPlacementSet, list: Array, nation: Image, kit_box: AABB, slot: int) -> Array:
 	var buf: PackedFloat32Array = PackedFloat32Array()
 	var lo: Vector3 = Vector3.INF
 	var hi: Vector3 = -Vector3.INF
@@ -72,7 +102,7 @@ static func _fill_ground(pset: MapPlacementSet, list: Array, nation: Image, kit_
 		var o: Vector3 = MapSpace.img_to_world(Vector2(p.x, p.z), p.y)
 		var base: Color = _base(pset, i)
 		buf.append_array(_row(Basis.from_scale(Vector3(sx, 1.0, 1.0)), o,
-			Color(base.r, base.g, base.b, float(_nb(nation, int(p.x), int(p.z))))))
+			Color(base.r, base.g, base.b, float(_nb(nation, int(p.x), int(p.z)) + 256 * slot))))
 		lo = lo.min(o)
 		hi = hi.max(o)
 	var ex: float = maxf(absf(kit_box.position.x), absf(kit_box.end.x))

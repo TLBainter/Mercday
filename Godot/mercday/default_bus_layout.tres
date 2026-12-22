@@ -1,4 +1,24 @@
-[gd_resource type="AudioBusLayout" format=3]
+[gd_resource type="AudioBusLayout" format=3 uid="uid://cov65xlgkjoi8"]
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_1"]
+resource_name = "LowPassFilter"
+cutoff_hz = 20000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_2"]
+resource_name = "LowPassFilter"
+cutoff_hz = 20000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_3"]
+resource_name = "LowPassFilter"
+cutoff_hz = 20000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_4"]
+resource_name = "LowPassFilter"
+cutoff_hz = 20000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_5"]
+resource_name = "LowPassFilter"
+cutoff_hz = 20000.0
 
 [resource]
 bus/1/name = &"Sound Effects"
@@ -19,3 +39,97 @@ bus/3/mute = false
 bus/3/bypass_fx = false
 bus/3/volume_db = 0.0
 bus/3/send = &"Master"
+bus/4/name = &"Ambience"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Sound Effects"
+bus/5/name = &"Vehicle"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = 0.0
+bus/5/send = &"Ambience"
+bus/5/effect/0/effect = SubResource("AudioEffectLowPassFilter_1")
+bus/5/effect/0/enabled = false
+bus/6/name = &"Point of Interest"
+bus/6/solo = false
+bus/6/mute = false
+bus/6/bypass_fx = false
+bus/6/volume_db = 0.0
+bus/6/send = &"Ambience"
+bus/6/effect/0/effect = SubResource("AudioEffectLowPassFilter_2")
+bus/6/effect/0/enabled = false
+bus/7/name = &"Land"
+bus/7/solo = false
+bus/7/mute = false
+bus/7/bypass_fx = false
+bus/7/volume_db = 0.0
+bus/7/send = &"Ambience"
+bus/7/effect/0/effect = SubResource("AudioEffectLowPassFilter_3")
+bus/7/effect/0/enabled = false
+bus/8/name = &"Water"
+bus/8/solo = false
+bus/8/mute = false
+bus/8/bypass_fx = false
+bus/8/volume_db = 0.0
+bus/8/send = &"Ambience"
+bus/8/effect/0/effect = SubResource("AudioEffectLowPassFilter_4")
+bus/8/effect/0/enabled = false
+bus/9/name = &"Weather"
+bus/9/solo = false
+bus/9/mute = false
+bus/9/bypass_fx = false
+bus/9/volume_db = 0.0
+bus/9/send = &"Ambience"
+bus/9/effect/0/effect = SubResource("AudioEffectLowPassFilter_5")
+bus/9/effect/0/enabled = false
+bus/10/name = &"Voice"
+bus/10/solo = false
+bus/10/mute = false
+bus/10/bypass_fx = false
+bus/10/volume_db = 0.0
+bus/10/send = &"Ambience"
+bus/11/name = &"Background"
+bus/11/solo = false
+bus/11/mute = false
+bus/11/bypass_fx = false
+bus/11/volume_db = 0.0
+bus/11/send = &"Music"
+bus/12/name = &"Sting"
+bus/12/solo = false
+bus/12/mute = false
+bus/12/bypass_fx = false
+bus/12/volume_db = 0.0
+bus/12/send = &"Music"
+bus/13/name = &"UI Buttons"
+bus/13/solo = false
+bus/13/mute = false
+bus/13/bypass_fx = false
+bus/13/volume_db = 0.0
+bus/13/send = &"UI"
+bus/14/name = &"UI Cues"
+bus/14/solo = false
+bus/14/mute = false
+bus/14/bypass_fx = false
+bus/14/volume_db = 0.0
+bus/14/send = &"UI"
+bus/15/name = &"UI Money"
+bus/15/solo = false
+bus/15/mute = false
+bus/15/bypass_fx = false
+bus/15/volume_db = 0.0
+bus/15/send = &"UI"
+bus/16/name = &"UI Notifications"
+bus/16/solo = false
+bus/16/mute = false
+bus/16/bypass_fx = false
+bus/16/volume_db = 0.0
+bus/16/send = &"UI"
+bus/17/name = &"Guild"
+bus/17/solo = false
+bus/17/mute = false
+bus/17/bypass_fx = false
+bus/17/volume_db = 0.0
+bus/17/send = &"Ambience"

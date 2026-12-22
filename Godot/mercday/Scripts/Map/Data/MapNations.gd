@@ -14,7 +14,9 @@ const COLOR_BY_SHORT: Dictionary = {
 	"Copari": Color("#9b4dff"), "Zukei": Color("#ff2fd6"), "Kathaya": Color("#ff3b30"),
 	"Miliim": Color("#ff8a1f"), "Suorr": Color("#a7adb8"),
 }
-const LABEL_OVERRIDES: Dictionary = {"Suorr": Color("#6e7480"), "Cyfrolaef": Color("#3a1458")}
+const LABEL_OVERRIDES: Dictionary = {"Suorr": Color("#6e7480"), "Cyfrolaef": Color("#b48ae8")}
+#Hover rim colours that differ from the nation colour: a near-black rim would paint the lifted cliff faces black.
+const RIM_OVERRIDES: Dictionary = {"Cyfrolaef": Color("#6c48d8")}
 const WHITE_OUTLINE: PackedStringArray = ["Kathaya", "Aldurstein", "Copari", "Zukei", "Suorr", "Cyfrolaef"]
 const GLOW_YELLOW := Color("#ffd95a")
 const GLOW_WHITE := Color("#fff6e6")
@@ -32,6 +34,42 @@ const TINT_V_MUL := 0.6
 static var _names: Dictionary = {}
 static var _glow_tex: ImageTexture = null
 static var _rim_tex: ImageTexture = null
+static var _rects: Dictionary = {}
+
+
+#Bounding rect in image px of the blocks that carry nation id; islet blocks never match. Rect2() for no blocks.
+static func rect_of(id: int) -> Rect2:
+	if _rects.is_empty():
+		_rects = _scan_rects()
+	return _rects.get(id, Rect2())
+
+
+static func _scan_rects() -> Dictionary:
+	var out: Dictionary = {}
+	var img: Image = MapData.block_nation()
+	if img == null:
+		return out
+	var w: int = img.get_width()
+	var data: PackedByteArray = img.get_data()
+	var lo: Dictionary = {}
+	var hi: Dictionary = {}
+	for y: int in img.get_height():
+		var row: PackedByteArray = data.slice(y * w, (y + 1) * w)
+		for id: int in range(1, COUNT + 1):
+			var x0: int = row.find(id)
+			if x0 < 0:
+				continue
+			var x1: int = row.rfind(id)
+			var a: Vector2i = lo.get(id, Vector2i(x0, y))
+			var b: Vector2i = hi.get(id, Vector2i(x1, y))
+			lo[id] = Vector2i(mini(a.x, x0), mini(a.y, y))
+			hi[id] = Vector2i(maxi(b.x, x1), maxi(b.y, y))
+	var px: float = float(MapConst.BLOCK_PX)
+	for id: int in lo:
+		var a: Vector2i = lo[id]
+		var size: Vector2i = hi[id] - a + Vector2i.ONE
+		out[id] = Rect2(Vector2(a) * px, Vector2(size) * px)
+	return out
 
 
 static func name_of(id: int) -> String:
@@ -45,7 +83,8 @@ static func short_name_of(id: int) -> String:
 
 
 static func rim_color(id: int) -> Color:
-	return COLOR_BY_SHORT.get(short_name_of(id), RIM_DEFAULT)
+	var short: String = short_name_of(id)
+	return RIM_OVERRIDES.get(short, COLOR_BY_SHORT.get(short, RIM_DEFAULT))
 
 
 static func label_color(id: int) -> Color:

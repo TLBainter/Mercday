@@ -149,8 +149,9 @@ static func print_report(records: Array[Dictionary], skipped: int) -> void:
 	_print_kinds(records)
 	_print_shapes(records)
 	_print_removals(records)
-	print("\nENCOUNTER LOGS: %s (%s)" % [
-		EncounterLogger.LOG_DIR, ProjectSettings.globalize_path(EncounterLogger.LOG_DIR)])
+	if not EncounterLogger.suppressed and EncounterLogger.text_log:
+		print("\nENCOUNTER LOGS: %s (%s)" % [
+			EncounterLogger.log_dir, ProjectSettings.globalize_path(EncounterLogger.log_dir)])
 
 
 #Rnd% and Tie% share the rounds played; War% and Out/bout read only the contested War bouts.

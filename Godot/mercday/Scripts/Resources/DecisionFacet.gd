@@ -6,11 +6,11 @@ class_name DecisionFacet extends Resource
 @export var invert: bool = false
 
 
-func evaluate(_merc: MercenaryData, _ctx: Dictionary) -> float:
+func evaluate(_merc: Battler, _ctx: Dictionary) -> float:
 	return 0.0
 
 
-func score(merc: MercenaryData, ctx: Dictionary) -> float:
+func score(merc: Battler, ctx: Dictionary) -> float:
 	var s := evaluate(merc, ctx)
 	return 1.0 - s if invert else s
 

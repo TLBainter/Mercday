@@ -96,7 +96,7 @@ static func _measure(outcome: Dictionary, deployed: Array[MercenaryData], party:
 		switched = BattleEventResolver.last_state.defected.size()
 	#A non-battle route never enters resolve, so the statics would still hold the previous crew.
 	if int(outcome.get("enemy_count", 0)) == BattleEventResolver.last_enemies.size() + switched:
-		enemies = BattleEventResolver.last_enemies
+		enemies.assign(BattleEventResolver.last_enemies.filter(func(b: Battler) -> bool: return b is MercenaryData))
 		state = BattleEventResolver.last_state
 	var leader: MercenaryData = _leader(enemies)
 	var others: Array[MercenaryData] = []
@@ -311,8 +311,9 @@ static func _print_aura(records: Array[Dictionary]) -> void:
 		TestFixtures.pct(_leader_death_rate(records)), TestFixtures.pct(grunt_rate), grunt_deaths, grunts])
 	print("Crew was the leader alone: %d event(s)" % alone)
 	print("No grant fired with a crew of 2 or more: %d event(s)" % silent)
-	print("\nENCOUNTER LOGS: %s (%s)" % [
-		EncounterLogger.LOG_DIR, ProjectSettings.globalize_path(EncounterLogger.LOG_DIR)])
+	if not EncounterLogger.suppressed and EncounterLogger.text_log:
+		print("\nENCOUNTER LOGS: %s (%s)" % [
+			EncounterLogger.log_dir, ProjectSettings.globalize_path(EncounterLogger.log_dir)])
 
 
 static func _row(cells: Array) -> String:

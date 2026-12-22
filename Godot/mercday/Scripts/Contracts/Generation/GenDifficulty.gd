@@ -14,8 +14,8 @@ static func roll(diff_centre: float, roster_mean: float, rng: RandomNumberGenera
 		drawn = GenLevel.triangular(GenConstants.DIFF_MIN, diff_centre, diff_centre, rng)
 	else:
 		drawn = GenLevel.triangular(diff_centre, diff_centre, GenConstants.DIFF_MAX, rng)
-	var snapped: float = roundf(drawn / GenConstants.DIFF_SNAP) * GenConstants.DIFF_SNAP
-	return clampf(snapped, GenConstants.DIFF_MIN, GenConstants.DIFF_MAX)
+	var stepped: float = roundf(drawn / GenConstants.DIFF_SNAP) * GenConstants.DIFF_SNAP
+	return clampf(stepped, GenConstants.DIFF_MIN, GenConstants.DIFF_MAX)
 
 
 #The authored row difficulty when the row sets one, else a roll.

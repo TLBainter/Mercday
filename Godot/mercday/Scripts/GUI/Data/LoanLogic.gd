@@ -188,6 +188,15 @@ static func request(lender: Dictionary, draft: Dictionary, money: int,
 		"fair_idx": fair_idx}
 
 
+#The request one worked-out draft sends to the lender; an empty draft sends nothing.
+static func request_from_calc(lender: String, calc: Dictionary, team: Array[int], per: int) -> Dictionary:
+	if calc.is_empty():
+		return {}
+	return {"lender": lender, "amount": int(calc["amount"]), "rate": float(calc["rate"]),
+		"term": int(calc["months"]), "first_due": int(calc["first_due"]), "team": team,
+		"odds": int(calc["odds"]), "per": per}
+
+
 #Asking to pay a month early is worth 5 odds; every month later than the second costs twice what
 #the one before it did.
 static func first_due_odds(first_due: int) -> float:

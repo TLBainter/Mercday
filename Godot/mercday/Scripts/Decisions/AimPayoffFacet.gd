@@ -3,7 +3,7 @@ class_name AimPayoffFacet extends DecisionFacet
 #Passes only when aiming would flip a failed attack into a passing one.
 #Blocks aim when: unaimed attack already passes (wasted AP), or aimed attack still fails.
 #Fails when Aim plus the follow-up Attack are unaffordable this turn (ExAP counts).
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged:
 		return 0.0

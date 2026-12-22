@@ -100,8 +100,9 @@ static func begin_contract(run: ContractRun) -> void:
 static func on_turn_end(merc: MercenaryData, state: BattleState) -> void:
 	if state == null or not _tracked(merc) or merc.is_dead:
 		return
-	for ally: MercenaryData in state.get_allies(merc):
-		if not _tracked(ally):
+	for other: Battler in state.get_allies(merc):
+		var ally: MercenaryData = other as MercenaryData
+		if ally == null or not _tracked(ally):
 			continue
 		var k := _key(merc.merc_uid, ally.merc_uid)
 		_turns[k] = int(_turns.get(k, 0)) + 1

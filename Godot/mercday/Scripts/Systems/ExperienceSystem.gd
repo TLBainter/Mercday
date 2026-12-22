@@ -81,7 +81,7 @@ static func _write_level(merc: MercenaryData, level: int) -> void:
 
 
 #`dealt` is attacker -> {target -> total damage} for the whole encounter; half pays each merc half its total.
-static func award_encounter(team_a: Array[MercenaryData], enemies: Array[MercenaryData],
+static func award_encounter(team_a: Array[MercenaryData], enemies: Array,
 		dealt: Dictionary, event_name: String, half: bool = false) -> Array[String]:
 	var lines: Array[String] = []
 	var levels: Dictionary = {}
@@ -91,10 +91,10 @@ static func award_encounter(team_a: Array[MercenaryData], enemies: Array[Mercena
 		levels[merc] = current_level(merc)
 	var totals: Dictionary = {}
 	var details: Dictionary = {}
-	for enemy: MercenaryData in enemies:
+	for enemy: Battler in enemies:
 		if enemy == null or not (enemy.is_dead or enemy.current_hp <= 0 or enemy.off_field):
 			continue
-		var e_level: int = current_level(enemy)
+		var e_level: int = int(enemy.stats.get("level", 0))
 		for merc: MercenaryData in team_a:
 			if merc == null or merc.merc_uid <= 0 or merc.is_dead:
 				continue

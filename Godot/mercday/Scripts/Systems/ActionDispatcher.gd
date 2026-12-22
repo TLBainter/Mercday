@@ -1,7 +1,5 @@
 class_name ActionDispatcher
 
-const _DEFAULT_ACTIONS := preload("res://Scripts/Actions/Resources/DefaultActionSet.tres")
-
 const INJECTION_POINTS: Dictionary = {
 	40: "pre_move",
 	60: "pre_aim",
@@ -11,12 +9,16 @@ const TIER_SNAP_GATES: Dictionary = {
 	60: {"has_valid_target": true},
 }
 
+const HOLDBACK_ROWS: Array[String] = ["hold_watch", "screen", "hold_back"]
+#Walk cells a retreat cell needs beside it to count as leading on.
+const RETREAT_EXITS: int = 2
+
 #Action effects that keep their preference while 2 or more enemies stand adjacent.
 const AOE_EFFECTS: Array[String] = ["attack_all_adjacent_max_1", "direct_1_all", "attack_up_to_3"]
 
 
 #The grappler holds the target with a drawn whip: Whip Choke perk, Size 5 or less, still within reach.
-static func is_whip_grappler(grappler: MercenaryData, target: MercenaryData, state: BattleState) -> bool:
+static func is_whip_grappler(grappler: Battler, target: Battler, state: BattleState) -> bool:
 	if grappler == null or target == null:
 		return false
 	if not BattleState._is_alive(grappler) or not BattleState._is_alive(target):
@@ -36,12 +38,12 @@ static func is_whip_grappler(grappler: MercenaryData, target: MercenaryData, sta
 
 
 #Whip Choke: one AP left at the end of the turn buys 1 Direct damage to one whip-grappled enemy.
-static func do_whip_choke_ap_spend(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func do_whip_choke_ap_spend(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if not state.can_afford(merc, 1) or StateEffects.is_blocked(merc, "spend:ap"):
 		return lines
-	var whip_target: MercenaryData = null
-	for enemy: MercenaryData in state.get_enemies(merc):
+	var whip_target: Battler = null
+	for enemy: Battler in state.get_enemies(merc):
 		if is_whip_grappler(merc, enemy, state):
 			whip_target = enemy
 			break
@@ -57,18 +59,13 @@ static func do_whip_choke_ap_spend(merc: MercenaryData, state: BattleState) -> A
 
 
 #Lowest AP cost any action could still charge this merc; 0 when nothing in reach costs AP.
-static func cheapest_action_cost(merc: MercenaryData, state: BattleState) -> int:
+static func cheapest_action_cost(merc: Battler, state: BattleState) -> int:
 	var cheapest := 0
 	if merc.action_set != null:
 		for action: ActionData in merc.action_set.actions:
 			if not action.enabled or action.is_reactive:
 				continue
-			var base_cost := action.ap_cost
-			match action.ap_cost_mode:
-				"attack_base":
-					base_cost = AutoBattle.ATTACK_BASE_AP
-				"move_base":
-					base_cost = AutoBattle.MOVE_BASE_AP
+			var base_cost := action.base_ap()
 			if base_cost <= 0:
 				continue
 			var cost := state.move_cost(merc, action.action_name, base_cost) if action.ap_cost_mode == "move_base" \
@@ -91,7 +88,7 @@ static func cheapest_action_cost(merc: MercenaryData, state: BattleState) -> int
 
 #Every action row of the held weapon is scored; the best feasible one comes back with its score.
 #can_attack false means no plain attack is open this turn, so one wile target is enough.
-static func choose_perk_action(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func choose_perk_action(merc: Battler, target: Battler, state: BattleState,
 		can_attack: bool = true) -> Dictionary:
 	var best: Dictionary = {}
 	var best_is_aoe := false
@@ -128,7 +125,7 @@ static func choose_perk_action(merc: MercenaryData, target: MercenaryData, state
 
 
 #Action perks a holstered weapon can still start: the ones that draw as part of the action.
-static func _holstered_draw_actions(merc: MercenaryData) -> Array[TraitData]:
+static func _holstered_draw_actions(merc: Battler) -> Array[TraitData]:
 	var result: Array[TraitData] = []
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null or merc.weapon_drawn or weapon.is_virtual or weapon.weapon_type == "":
@@ -142,7 +139,7 @@ static func _holstered_draw_actions(merc: MercenaryData) -> Array[TraitData]:
 
 
 #What a wile action needs past its AP: the once-per-combat mark, ammo, a payable draw and targets.
-static func _wile_action_ready(merc: MercenaryData, perk: TraitData, spec: Dictionary,
+static func _wile_action_ready(merc: Battler, perk: TraitData, spec: Dictionary,
 		ap_cost: int, state: BattleState, min_targets: int) -> bool:
 	if int(spec["radius"]) <= 0 or int(spec["trial"]) <= 0 or str(spec["duration"]) == "":
 		return false
@@ -164,21 +161,17 @@ static func _wile_action_ready(merc: MercenaryData, perk: TraitData, spec: Dicti
 
 
 static func build_decision_snapshot(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
 		valid_targets: Array,
 		state: BattleState,
 		ctx: Dictionary) -> Dictionary:
 	var weapon := merc.equipped_weapon
 	var weapon_drawn := weapon != null and merc.weapon_drawn
-	var ranged_enemy := false
-	for e: MercenaryData in enemies:
-		if e.equipped_weapon != null and e.equipped_weapon.is_ranged:
-			ranged_enemy = true
-			break
+	var ranged_enemy := not CoverSearch.ranged_enemies(enemies).is_empty()
 	var enemy_adjacent := false
 	if state.battlefield != null:
-		for e: MercenaryData in enemies:
+		for e: Battler in enemies:
 			if BattleState._is_alive(e) and state.distance_to(merc, e) <= 1:
 				enemy_adjacent = true
 				break
@@ -193,7 +186,18 @@ static func build_decision_snapshot(
 		"movement_blocked": ctx.get("movement_blocked", false),
 		"hp_below_half": merc.current_hp <= max_hp * 0.5,
 		"seeking_mode": ctx.get("seeking_mode", false),
+		"holds_grapple": holds_grapple(merc, enemies),
+		"airborne": merc.is_flying(),
+		"has_form_alt": false,
 	}
+
+
+#True when a living enemy is Grappled with the merc as its source.
+static func holds_grapple(merc: Battler, enemies: Array[Battler]) -> bool:
+	for e: Battler in enemies:
+		if BattleState._is_alive(e) and ConstStates.get_source(e, ConstStates.GRAPPLED) == merc:
+			return true
+	return false
 
 
 static func snap_passes(snap: Dictionary, requirements: Dictionary) -> bool:
@@ -204,8 +208,8 @@ static func snap_passes(snap: Dictionary, requirements: Dictionary) -> bool:
 
 
 #The reload injection for an empty chamber, or a loaded one when chamber_empty is false; {} when the merc should not reload.
-static func _reload_injection(merc: MercenaryData, enemies: Array[MercenaryData],
-		valid_targets: Array[MercenaryData], state: BattleState, note: String, chamber_empty: bool = true) -> Dictionary:
+static func _reload_injection(merc: Battler, enemies: Array[Battler],
+		valid_targets: Array[Battler], state: BattleState, note: String, chamber_empty: bool = true) -> Dictionary:
 	var ammo_gate: bool = merc.ammo_loaded == 0 if chamber_empty else merc.ammo_loaded > 0
 	if not ammo_gate or not ReloadDecision.should_reload(merc, enemies, valid_targets, state):
 		return {}
@@ -215,9 +219,9 @@ static func _reload_injection(merc: MercenaryData, enemies: Array[MercenaryData]
 
 
 static func _run_pre_move_injection(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_targets: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_targets: Array[Battler],
 		state: BattleState,
 		movement_blocked: bool,
 		weapon_action_taken: bool,
@@ -239,7 +243,8 @@ static func _run_pre_move_injection(
 					pu["action_name"], merc.merc_name,
 					str(pu.get("weapon_pos", pu.get("weapon_entry", {}).get("weapon", "")))])
 			return pu
-	if not movement_blocked and not desperate and state.battlefield != null and valid_targets.is_empty():
+	if not movement_blocked and not desperate and state.battlefield != null and valid_targets.is_empty() \
+			and PickupDecision.wields_pickups(merc):
 		var bfw := BreakForWeaponDecision.decide_break_for_weapon(
 				merc, enemies, state, AutoBattle.ATTACK_BASE_AP, AutoBattle.MOVE_BASE_AP)
 		if bfw["type"] != "none":
@@ -248,16 +253,16 @@ static func _run_pre_move_injection(
 
 
 static func _run_pre_aim_injection(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_targets: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_targets: Array[Battler],
 		state: BattleState) -> Dictionary:
 	var inj := _reload_injection(merc, enemies, valid_targets, state, "pre-attack tactical", false)
 	return {"type": "none"} if inj.is_empty() else inj
 
 
 #Each refused draw raises urgency; the bonus lifts Draw over its threshold and ahead of movement.
-static func _draw_urgency_bonus(merc: MercenaryData) -> float:
+static func _draw_urgency_bonus(merc: Battler) -> float:
 	var urgency := WeaponActionExecutor.get_draw_urgency(merc)
 	if urgency <= 0:
 		return 0.0
@@ -269,14 +274,14 @@ static func _draw_urgency_bonus(merc: MercenaryData) -> float:
 
 
 #True when the merc has stopped making progress, stands alone, or has gone five turns with no target.
-static func is_desperate(merc: MercenaryData, state: BattleState) -> bool:
+static func is_desperate(merc: Battler, state: BattleState) -> bool:
 	return (state.no_progress_rounds.get(merc, 0) as int) >= 2 \
 			or state.get_allies(merc).is_empty() \
 			or (state.no_target_turns.get(merc, 0) as int) >= 5
 
 
 #Logs the first turn a merc turns desperate and clears the marker once it recovers.
-static func _log_escalation(merc: MercenaryData, state: BattleState, desperate: bool) -> void:
+static func _log_escalation(merc: Battler, state: BattleState, desperate: bool) -> void:
 	if desperate and EncounterLogger.is_active():
 		if not merc.active_states.get("_esc_logged", false):
 			merc.active_states["_esc_logged"] = true
@@ -294,7 +299,7 @@ static func _log_escalation(merc: MercenaryData, state: BattleState, desperate: 
 
 
 #A desperate merc skips seek_cover unless its drawn ranged weapon has no usable shot.
-static func _seek_cover_suppressed(merc: MercenaryData) -> bool:
+static func _seek_cover_suppressed(merc: Battler) -> bool:
 	var eq := merc.equipped_weapon
 	var weapon_ok := not (merc.weapon_drawn and WeaponEvaluator.drawn_ranged_useless(merc, eq, true))
 	if weapon_ok and EncounterLogger.is_active():
@@ -303,7 +308,7 @@ static func _seek_cover_suppressed(merc: MercenaryData) -> bool:
 
 
 #Scores one action with its draw bonus; the verbose path also logs the score and every facet.
-static func _action_passes(action: ActionData, merc: MercenaryData, ctx: Dictionary, bonus: float) -> bool:
+static func _action_passes(action: ActionData, merc: Battler, ctx: Dictionary, bonus: float) -> bool:
 	var score: float
 	var passed: bool
 	if EncounterLogger.is_active():
@@ -324,12 +329,34 @@ static func _action_passes(action: ActionData, merc: MercenaryData, ctx: Diction
 	return passed and score >= action.decision.threshold
 
 
+#The move or pass a hold-back row picks from its scored cell; empty when the row has no cell to offer.
+static func _holdback_decision(merc: Battler, action: ActionData, ctx: Dictionary) -> Dictionary:
+	var state: BattleState = ctx["state"]
+	var pick: Dictionary
+	match action.action_name:
+		"hold_watch":
+			pick = HoldbackScore.best_watch(merc, state)
+		"screen":
+			pick = HoldbackScore.best_screen(merc, state)
+		_:
+			pick = HoldbackScore.best_holdback(merc, state)
+	if not pick.has("cell"):
+		return {}
+	var cell: Vector3i = pick["cell"]
+	if cell == state.pos3(merc):
+		return {"type": "pass", "action_name": action.action_name, "target": null}
+	var attack_ap: int = state.get_cost(merc, "Attack", AutoBattle.ATTACK_BASE_AP)
+	var plan: Dictionary = PaceBudget.turn_paces(merc, state, attack_ap)
+	return {"type": "move", "action_name": "Move Close", "goal_cell": cell, "watch": true, "target": null,
+		"flank_ally": null, "moves_allowed": maxi(1, int(plan["moves"])), "reserve_ap": attack_ap}
+
+
 static func choose_from_action_set(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_targets: Array[MercenaryData],
-		allies: Array[MercenaryData],
-		current_target: MercenaryData,
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_targets: Array[Battler],
+		allies: Array[Battler],
+		current_target: Battler,
 		state: BattleState,
 		movement_blocked: bool,
 		weapon_action_taken: bool = false,
@@ -337,7 +364,9 @@ static func choose_from_action_set(
 		seeking_failed: bool = false,
 		blocked_targets: Dictionary = {}) -> Dictionary:
 	if merc.action_set == null:
-		merc.action_set = _DEFAULT_ACTIONS
+		merc.action_set = ActionSheet.default_set()
+	if merc is Monster:
+		DiveLanding.take_off(merc, state)
 
 	var ctx := {
 		"enemies": enemies, "allies": allies, "valid_targets": valid_targets,
@@ -370,6 +399,10 @@ static func choose_from_action_set(
 	_log_escalation(merc, state, _is_desperate)
 	if _is_desperate and movement_blocked:
 		var _obs_result := ObstacleDecision.decide_obstacle_or_flank(merc, enemies, valid_targets, state, movement_blocked)
+		if _obs_result.get("type", "") == "attack" and merc is Monster:
+			var row_pick := creature_attack(merc, _obs_result.get("target") as Battler, ctx)
+			if not row_pick.is_empty():
+				_obs_result = row_pick
 		if EncounterLogger.is_active():
 			var _obs_type: String = _obs_result.get("type", "pass")
 			if _obs_type != "pass":
@@ -399,7 +432,10 @@ static func choose_from_action_set(
 	var injected: Dictionary = {}
 	var tier_blocked: Dictionary = {}
 
+	var creature_skip: int = -1
 	for action: ActionData in sorted_actions:
+		if action.priority == creature_skip:
+			continue
 		if action.is_reactive:
 			continue
 		if not action.snap_require.is_empty() and not snap_passes(snap, action.snap_require):
@@ -417,6 +453,8 @@ static func choose_from_action_set(
 			continue
 
 		if _is_desperate and action.action_name == "seek_cover" and _seek_cover_suppressed(merc):
+			continue
+		if action.action_name == SwallowSystem.ENGINE_NAME and SwallowSystem.target_in_reach(merc, state) == null:
 			continue
 
 		for inj_priority: int in INJECTION_POINTS:
@@ -442,6 +480,18 @@ static func choose_from_action_set(
 					if str(aid.get("type", "none")) == "none":
 						continue
 					return aid
+				if HOLDBACK_ROWS.has(action.action_name):
+					var hold := _holdback_decision(merc, action, ctx)
+					if hold.is_empty():
+						continue
+					return hold
+				if merc is Monster and _creature_row(merc, action, state):
+					var pick := _creature_pick(merc, action, sorted_actions, ctx)
+					if pick.is_empty():
+						creature_skip = action.priority
+						continue
+					ctx["current_target"] = pick["target"]
+					return (pick["action"] as ActionData).to_decision_dict(merc, ctx)
 				return action.to_decision_dict(merc, ctx)
 
 	var fallback := _fallback_spend_ap(merc, enemies, valid_targets, state, movement_blocked)
@@ -451,10 +501,60 @@ static func choose_from_action_set(
 
 
 #No action passed and the merc cannot attack: retreat from the nearest enemy when hurt, close in when not.
+#A Monster's passing effect and multi rows of one priority, scored by CreatureChoice; a lone row that adds nothing is
+#skipped, and a lone row in reach is not traded for an advance.
+static func _creature_pick(merc: Battler, first: ActionData, rows: Array, ctx: Dictionary) -> Dictionary:
+	var passing: Array = [first]
+	for a: ActionData in rows:
+		if a == first or a.priority != first.priority or a.is_reactive:
+			continue
+		if not _creature_row(merc, a, ctx.get("state") as BattleState):
+			continue
+		if a.can_execute(merc, ctx) and _action_passes(a, merc, ctx, 0.0):
+			passing.append(a)
+	var lone: bool = passing.size() == 1
+	if lone and CreatureValue.wasted(merc, first, ctx):
+		if EncounterLogger.is_active():
+			EncounterLogger.log_verbose("DECISION [%s] SKIP %s: adds nothing" % [merc.merc_name, first.action_name])
+		return {}
+	var pick: Dictionary = CreatureChoice.pick(merc, passing, ctx, ctx.get("state") as BattleState, not lone)
+	if lone and not pick.is_empty() and pick["target"] == null:
+		pick["target"] = ctx.get("current_target")
+	return pick
+
+
+#Decision of the best creature row able to strike the target where the creature stands, or {} when none can.
+static func creature_attack(merc: Battler, target: Battler, ctx: Dictionary) -> Dictionary:
+	var state: BattleState = ctx.get("state") as BattleState
+	if merc.action_set == null or target == null or state == null:
+		return {}
+	var rows: Array = []
+	for a: ActionData in merc.action_set.actions:
+		if a.is_reactive or not _creature_row(merc, a, state) or not a.can_execute(merc, ctx):
+			continue
+		if a is MultiAction or CreatureValue.can_hit(merc, a, target, state):
+			rows.append(a)
+	if rows.is_empty():
+		return {}
+	ctx["current_target"] = target
+	var pick: Dictionary = CreatureChoice.pick(merc, rows, ctx, state)
+	if pick.is_empty():
+		return {}
+	ctx["current_target"] = pick["target"] if pick["target"] != null else target
+	return (pick["action"] as ActionData).to_decision_dict(merc, ctx)
+
+
+#A row CreatureChoice scores: an effect or multi row, or Swallow while a target in reach can be swallowed.
+static func _creature_row(merc: Battler, a: ActionData, state: BattleState) -> bool:
+	if a is EffectAction or a is MultiAction:
+		return true
+	return a.action_name == SwallowSystem.ENGINE_NAME and SwallowSystem.target_in_reach(merc, state) != null
+
+
 static func _fallback_spend_ap(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_targets: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_targets: Array[Battler],
 		state: BattleState,
 		movement_blocked: bool) -> Dictionary:
 	if not valid_targets.is_empty() or enemies.is_empty():
@@ -476,11 +576,117 @@ static func _fallback_spend_ap(
 	var nearest := MovementDecider.closest_enemy(merc, enemies, state)
 	if nearest == null:
 		return {"type": "none"}
+	#A hurt merc with no retreat that gains distance and leads on closes in instead of banking its AP; a creature holds.
+	#The merc plans that walk as a plain approach, so it never heads for a blind shooter's sight cell.
+	var plan_name := action_name
+	var retreat: Vector3i = PathTargeter.NO_CELL
+	if action_name == "Move Far" and not ConstStates.has_state(merc, ConstStates.TERRIFIED):
+		retreat = _retreat_cell(merc, nearest, enemies, state)
+		if retreat == PathTargeter.NO_CELL:
+			if merc is Monster:
+				if EncounterLogger.is_active():
+					EncounterLogger.log_verbose("AP FALLBACK: %s holds, no retreat leads on" % merc.merc_name)
+				return {"type": "none"}
+			action_name = "Move Close"
+			plan_name = ""
+			if not state.can_afford(merc, state.move_cost(merc, action_name, AutoBattle.MOVE_BASE_AP)):
+				return {"type": "none"}
+	var plan: Dictionary = MovementDecider.plan_moves(merc, enemies, state, plan_name, nearest)
+	var goal: Vector3i = plan["goal_cell"]
+	if merc is Monster and retreat != PathTargeter.NO_CELL:
+		goal = retreat
+	if action_name == "Move Close" and goal == PathTargeter.NO_CELL:
+		var pick := _approach_pick(merc, enemies, state, nearest)
+		if pick.is_empty():
+			if EncounterLogger.is_active():
+				EncounterLogger.log_verbose("AP FALLBACK: %s holds, no walk brings it nearer an enemy" % merc.merc_name)
+			return {"type": "none"}
+		nearest = pick["target"]
+		goal = pick["goal"]
 	if EncounterLogger.is_active():
 		var max_hp: float = maxf(1.0, float(merc.stats.get("maximum_hit_points", 1)))
 		EncounterLogger.log_verbose("AP FALLBACK: %s cannot attack, %s %s (hp=%.0f%% ap=%d)" % [
 			merc.merc_name, action_name, nearest.merc_name,
 			100.0 * float(maxi(0, merc.current_hp)) / max_hp, state.spendable_ap(merc)])
-	var plan: Dictionary = MovementDecider.plan_moves(merc, enemies, state)
-	return {"type": "move", "action_name": action_name, "target": nearest, "flank_ally": null,
+	var out := {"type": "move", "action_name": action_name, "target": nearest, "flank_ally": null,
 		"moves_allowed": int(plan["moves_allowed"]), "reserve_ap": int(plan["reserve_ap"])}
+	if goal != PathTargeter.NO_CELL:
+		out["goal_cell"] = goal
+	return out
+
+
+#The enemy a fallback Move Close heads for, nearest first: one whose approach cell puts it in melee reach (any approach
+#cell for a shooter), else the first approach cell that is not the mover's own, else a cell nearer the nearest enemy.
+#{} when no walk gets nearer. A NO_CELL goal leaves the walk to settle its own goal.
+static func _approach_pick(merc: Battler, enemies: Array[Battler], state: BattleState, nearest: Battler) -> Dictionary:
+	var here := state.pos3(merc)
+	var ordered: Array[Battler] = []
+	for e: Battler in enemies:
+		if e != nearest and not e.is_dead:
+			ordered.append(e)
+	ordered.sort_custom(func(a: Battler, b: Battler) -> bool:
+		return state.distance_to(merc, a) < state.distance_to(merc, b))
+	ordered.push_front(nearest)
+	var melee := MoveBlocks._melee_only(merc)
+	var reach := WeaponArmorPerkLibrary.melee_reach(merc)
+	var nearer: Dictionary = {}
+	for enemy: Battler in ordered:
+		var goal := MoveGoal.compute_move_position(merc, enemy, "Move Close", state, null, -1, enemies)
+		var blocked: Dictionary = state.movement_blocked.get(merc, {}) as Dictionary
+		if goal == PathTargeter.NO_CELL or int(blocked.get(enemy, -1)) == state.round_number:
+			continue
+		var pick := {"target": enemy, "goal": PathTargeter.NO_CELL if enemy == nearest else goal}
+		if goal == here:
+			#A flyer already in place may still rise to see its target or to bring it into reach.
+			if enemy == nearest and merc.is_flying() and (not bool(LineOfSight.check_from(
+					state, here, state.get_height(merc), merc.unit_size(), enemy)["visible"])
+					or FlyAltitude.reach_goal(merc, state, state.battlefield, here, state.get_height(merc), enemy) >= 0):
+				return pick
+			continue
+		if not melee or state.distance_from(goal, 0, enemy) <= reach:
+			return pick
+		if nearer.is_empty():
+			nearer = {"target": enemy, "goal": goal}
+	if not nearer.is_empty():
+		PathTargeter._set_goal(merc, nearer["target"] as Battler, nearer["goal"] as Vector3i, state)
+		return nearer
+	var gap := PathTargeter.nearest_gap_cell(merc, nearest, state, ReachCache.reachable_for(merc, state))
+	if gap == PathTargeter.NO_CELL:
+		return {}
+	return {"target": nearest, "goal": PathTargeter._set_goal(merc, nearest, gap, state)}
+
+
+#The retreat cell when it is reachable, farther from the nearest enemy than the current cell and not a nook; else NO_CELL.
+static func _retreat_cell(merc: Battler, nearest: Battler, enemies: Array[Battler],
+		state: BattleState) -> Vector3i:
+	var had_goal: bool = state.move_goals.has(merc)
+	var prior_goal: Variant = state.move_goals.get(merc)
+	var cell: Vector3i = PathTargeter.best_retreat_cell(merc, enemies, state, nearest)
+	if had_goal:
+		state.move_goals[merc] = prior_goal
+	else:
+		state.move_goals.erase(merc)
+	var reach: Dictionary = ReachCache.reachable_for(merc, state)
+	if cell == PathTargeter.NO_CELL or not reach.has(cell):
+		return PathTargeter.NO_CELL
+	var from: Vector2i = state.get_position(merc)
+	var foe: Vector2i = state.get_position(nearest)
+	var gap_here: int = maxi(absi(from.x - foe.x), absi(from.y - foe.y))
+	var gap_there: int = maxi(absi(cell.x - foe.x), absi(cell.y - foe.y))
+	if gap_there <= gap_here or not _has_way_on(cell, reach):
+		return PathTargeter.NO_CELL
+	return cell
+
+
+#True when the reach flood holds RETREAT_EXITS walk cells beside cell, so a mover there is not shut in a nook.
+static func _has_way_on(cell: Vector3i, reach: Dictionary) -> bool:
+	var exits: int = 0
+	for key: Variant in reach.keys():
+		if not (key is Vector3i) or key == cell or int(reach[key]) >= PathTargeter.JUMP_COST_OFFSET:
+			continue
+		var k: Vector3i = key
+		if absi(k.x - cell.x) <= 1 and absi(k.y - cell.y) <= 1 and absi(k.z - cell.z) <= 1:
+			exits += 1
+			if exits >= RETREAT_EXITS:
+				return true
+	return false

@@ -1,6 +1,7 @@
 @tool
 class_name MapRenderGate extends Node
 #Owns the map SubViewport update mode: once when dirty, always while a token is held and unlocked, else disabled.
+#Follower viewports drawn into the map take the same mode on every write, so they draw exactly when the map does.
 
 signal frame_rendered
 
@@ -16,6 +17,7 @@ var _once_frame: int = 0
 var _undrawn: bool = false
 var _expected: int = SubViewport.UPDATE_DISABLED
 var _apply_queued: bool = false
+var _followers: Array[SubViewport] = []
 
 
 func _enter_tree() -> void:
@@ -88,6 +90,18 @@ func release(token: StringName) -> void:
 	if _tokens.is_empty():
 		_dirty = true
 	_apply()
+
+
+func follow(vp: SubViewport) -> void:
+	if _followers.has(vp):
+		return
+	_followers.append(vp)
+	mark_dirty()
+
+
+func unfollow(vp: SubViewport) -> void:
+	_followers.erase(vp)
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func is_held(token: StringName) -> bool:
@@ -167,11 +181,13 @@ func _apply_mode() -> void:
 	var want: int = _desired()
 	if want == SubViewport.UPDATE_ONCE:
 		_dirty = false
+		#A mark while a ONCE is armed keeps the first arm's frame counts, so marks every frame still finish it.
+		if not _once_pending:
+			_once_drawn = Engine.get_frames_drawn()
+			_once_frame = Engine.get_process_frames()
 		_once_pending = true
 		_undrawn = false
-		_once_drawn = Engine.get_frames_drawn()
-		_once_frame = Engine.get_process_frames()
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_write_mode(SubViewport.UPDATE_ONCE)
 		#UPDATE_ONCE falls back to UPDATE_DISABLED after its frame draws.
 		_expected = SubViewport.UPDATE_DISABLED
 		return
@@ -180,5 +196,16 @@ func _apply_mode() -> void:
 		#An armed ONCE has not drawn yet; it stands, under the lock too.
 		return
 	_undrawn = false
-	if _viewport.render_target_update_mode != want:
-		_viewport.render_target_update_mode = want as SubViewport.UpdateMode
+	_write_mode(want)
+
+
+#UPDATE_ONCE is written every time, since the property keeps reading ONCE after its frame draws.
+func _write_mode(mode: int) -> void:
+	_write_one(_viewport, mode)
+	for vp: SubViewport in _followers:
+		_write_one(vp, mode)
+
+
+static func _write_one(vp: SubViewport, mode: int) -> void:
+	if mode == SubViewport.UPDATE_ONCE or vp.render_target_update_mode != mode:
+		vp.render_target_update_mode = mode as SubViewport.UpdateMode

@@ -6,6 +6,10 @@ extends RefCounted
 const PERK_GROUP_PREFIX: String = "grant:random:perk_group:"
 const IMMUNITY_VERBS: Array = ["immune", "protected", "susceptible"]
 
+#True once validate_monster_pools ran; monster_pool_report holds the warnings that run pushed.
+static var monster_pools_checked: bool = false
+static var monster_pool_report: Array[String] = []
+
 
 static func is_damage_target(token: String) -> bool:
 	for dt: String in ConstDamageTypes.DAMAGE_TYPES.keys():
@@ -31,6 +35,25 @@ static func validate_effect_tokens(traits: Dictionary) -> void:
 			var token: String = part.strip_edges()
 			check_effect_token(token, "Traits.tsv " + trait_name)
 			check_perk_group_token(token, "Traits.tsv " + trait_name, trait_data)
+
+
+static func validate_monster_pools(defs: Array[MonsterDef]) -> void:
+	monster_pool_report = monster_pool_warnings(defs)
+	monster_pools_checked = true
+	for text: String in monster_pool_report:
+		push_warning(text)
+
+
+#One warning per action row a monster def can never pay for at its lowest or its highest level.
+static func monster_pool_warnings(defs: Array[MonsterDef]) -> Array[String]:
+	var out: Array[String] = []
+	for def: MonsterDef in defs:
+		var low: int = def.clamp_level(MonsterRowParser.LEVEL_MIN)
+		var high: int = def.clamp_level(ContractDataValidator.LEVEL_CAP)
+		for level: int in ([low] if low == high else [low, high]):
+			for row: String in Monster.unaffordable(def, level):
+				out.append("Monsters.tsv %s: %s costs more EP or MP than level %d can hold" % [def.kind, row, level])
+	return out
 
 
 static func _target_known(target: String) -> bool:

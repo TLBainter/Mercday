@@ -4,23 +4,23 @@ class_name DecisionData extends Resource
 @export var threshold: float = 0.5
 
 #True when no required facet vetoes and the score meets the threshold.
-func passes(merc: MercenaryData, ctx: Dictionary) -> bool:
+func passes(merc: Battler, ctx: Dictionary) -> bool:
 	var run := _run(merc, ctx, null)
 	return bool(run["passed"]) and float(run["score"]) >= threshold
 
 
-func evaluate_verbose(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+func evaluate_verbose(merc: Battler, ctx: Dictionary) -> Dictionary:
 	var details: Array[Dictionary] = []
 	return _run(merc, ctx, details)
 
 
 #Score and the required-facet verdict without the per-facet details.
-func run_plain(merc: MercenaryData, ctx: Dictionary) -> Dictionary:
+func run_plain(merc: Battler, ctx: Dictionary) -> Dictionary:
 	return _run(merc, ctx, null)
 
 
 #Weighted sum with a required-facet veto and an early prune; details stays null for the plain path.
-func _run(merc: MercenaryData, ctx: Dictionary, details: Variant) -> Dictionary:
+func _run(merc: Battler, ctx: Dictionary, details: Variant) -> Dictionary:
 	if facets.is_empty():
 		return {"passed": true, "score": 1.0, "facets": details}
 	for f: DecisionFacet in facets:

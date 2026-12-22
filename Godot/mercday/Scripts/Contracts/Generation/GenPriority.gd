@@ -19,7 +19,7 @@ static func niche(campaign: Dictionary) -> float:
 
 
 #Story first; campaign entries by match_pct, ties to the smaller niche; urgency; quality; older pooled_minute; stable.
-static func sort(entries: Array[BoardEntry], now: int, slack_fn: Callable, niche_fn: Callable) -> Array[BoardEntry]:
+static func sort(entries: Array[BoardEntry], _now: int, slack_fn: Callable, niche_fn: Callable) -> Array[BoardEntry]:
 	var keyed: Array[Dictionary] = []
 	for i: int in entries.size():
 		var entry: BoardEntry = entries[i]

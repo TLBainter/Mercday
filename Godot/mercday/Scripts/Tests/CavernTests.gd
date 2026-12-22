@@ -24,11 +24,14 @@ static func run() -> bool:
 	_case_climb_out(res)
 	_case_crawl_state(res)
 	_case_crawl_immune(res)
+	_case_crawl_flyer(res)
+	_case_prone_step(res)
 	_case_breath(res)
 	_case_sheet(res)
 	_case_drop_variant(res)
 	_case_stalactite(res, fields)
 	_case_los(res)
+	_case_dip_los(res)
 	_case_pool_los(res)
 	_case_spawns(res, fields)
 	_case_routing(res)
@@ -373,24 +376,66 @@ static func _case_crawl_immune(res: Dictionary) -> void:
 		and not ConstStates.has_state(stone, ConstStates.DEPOSED),
 		"applied %s deposed %s" % [str(forced), str(ConstStates.has_state(stone, ConstStates.DEPOSED))])
 	var lines: Array[String] = []
+	var low_upright := true
 	for x: int in range(1, 6):
 		st.positions[stone] = Vector2i(x + 1, 1)
 		CavernRules.on_enter_cell(stone, Vector2i(x, 1), Vector2i(x + 1, 1), st, lines)
-		if x != 2:
-			continue
-		TestFixtures.check(res, "immune merc crawls Deposed", stone.crawling
-			and ConstStates.has_state(stone, ConstStates.DEPOSED),
-			"crawling %s deposed %s" % [str(stone.crawling),
-			str(ConstStates.has_state(stone, ConstStates.DEPOSED))])
-		var again := StateCascade.apply_state(stone, ConstStates.DEPOSED)
-		TestFixtures.check(res, "forced knockdown refused while crawling", not again
-			and ConstStates.has_state(stone, ConstStates.DEPOSED),
-			"applied %s deposed %s" % [str(again),
-			str(ConstStates.has_state(stone, ConstStates.DEPOSED))])
-	TestFixtures.check(res, "immune crawler stands", not stone.crawling
-		and not ConstStates.has_state(stone, ConstStates.DEPOSED),
-		"crawling %s deposed %s" % [str(stone.crawling),
-		str(ConstStates.has_state(stone, ConstStates.DEPOSED))])
+		if stone.crawling or ConstStates.has_state(stone, ConstStates.DEPOSED):
+			low_upright = false
+	TestFixtures.check(res, "immune merc stays upright under a low roof", low_upright
+		and not lines.any(func(l: String) -> bool: return l.contains("drops prone")),
+		"upright %s lines %s" % [str(low_upright), str(lines)])
+	TestFixtures.check(res, "immune merc still pays the low passage", _step(f, Vector2i(2, 1), Vector2i(3, 1), 2)
+		> _step(f, Vector2i(1, 1), Vector2i(2, 1), 2),
+		"low %d open %d" % [_step(f, Vector2i(2, 1), Vector2i(3, 1), 2), _step(f, Vector2i(1, 1), Vector2i(2, 1), 2)])
+
+
+#A flyer keeps its wings under a low roof; a walker of the same size in the same passage still crawls.
+static func _case_crawl_flyer(res: Dictionary) -> void:
+	var f := _corridor()
+	var bat := TestFixtures.flat_merc("Bat", {"size": 2, "swim": 0.0, "vigor": 3, "fly": 4})
+	var ox := _merc("Ox", 2)
+	var crew: Array[MercenaryData] = [bat, ox]
+	var st := TestFixtures.field_state(f, crew)
+	TestFixtures.place(st, bat, Vector2i(1, 1))
+	TestFixtures.place(st, ox, Vector2i(1, 1))
+	var bat_lines: Array[String] = []
+	var ox_lines: Array[String] = []
+	var bat_upright := true
+	for x: int in range(1, 4):
+		st.positions[bat] = Vector2i(x + 1, 1)
+		CavernRules.on_enter_cell(bat, Vector2i(x, 1), Vector2i(x + 1, 1), st, bat_lines)
+		if bat.crawling or ConstStates.has_state(bat, ConstStates.DEPOSED):
+			bat_upright = false
+		st.positions[ox] = Vector2i(x + 1, 1)
+		CavernRules.on_enter_cell(ox, Vector2i(x, 1), Vector2i(x + 1, 1), st, ox_lines)
+	TestFixtures.check(res, "flyer does not crawl under a low roof", bat.is_flying() and bat_upright,
+		"flying %s upright %s lines %s" % [str(bat.is_flying()), str(bat_upright), str(bat_lines)])
+	TestFixtures.check(res, "walker crawls beside the flyer", ox.crawling
+		and ConstStates.has_state(ox, ConstStates.DEPOSED),
+		"crawling %s deposed %s" % [str(ox.crawling), str(ConstStates.has_state(ox, ConstStates.DEPOSED))])
+
+
+#A crawling mover never steps over itself; another prone body on the start cell is the one named.
+static func _case_prone_step(res: Dictionary) -> void:
+	var f := _corridor()
+	var mover := _merc("Ox", 1)
+	var other := _merc("Fallen", 1)
+	var crew: Array[MercenaryData] = [mover, other]
+	var st := TestFixtures.field_state(f, crew)
+	TestFixtures.place(st, mover, Vector2i(3, 1))
+	TestFixtures.place(st, other, Vector2i(6, 1))
+	CavernRules.start_crawl(mover, st, [] as Array[String])
+	var path: Array[Vector3i] = [Vector3i(3, 1, 0), Vector3i(4, 1, 0)]
+	var own: Dictionary = MoveWalk._step_price(st, f, path, 1, 0, {}, 1.0, false, false, 1, mover)
+	TestFixtures.check(res, "crawler does not step over itself", own["deposed"] == null,
+		"deposed %s" % str(own["deposed"]))
+	StateCascade.apply_state(other, ConstStates.DEPOSED)
+	st.positions[other] = Vector2i(3, 1)
+	var shared: Dictionary = MoveWalk._step_price(st, f, path, 1, 0, {}, 1.0, false, false, 1, mover)
+	var named: Battler = shared["deposed"]
+	TestFixtures.check(res, "prone body named is the other merc", named == other,
+		"deposed %s" % ("null" if named == null else named.merc_name))
 
 
 static func _case_breath(res: Dictionary) -> void:
@@ -538,7 +583,7 @@ static func _case_los(res: Dictionary) -> void:
 	var mark := _merc("Mark", 1)
 	var crew: Array[MercenaryData] = [eyes, mark]
 	var st := TestFixtures.field_state(f, crew)
-	TestFixtures.place(st, eyes, Vector2i(1, 1))
+	TestFixtures.place(st, eyes, Vector2i(2, 1))
 	TestFixtures.place(st, mark, Vector2i(7, 1))
 	var flat := LineOfSight.check(st, eyes, mark)
 	st.heights[eyes] = 2
@@ -549,6 +594,25 @@ static func _case_los(res: Dictionary) -> void:
 		"visible %s" % str(high["visible"]))
 	TestFixtures.check(res, "roof named as blocker", str(high["blocker"]).begins_with("ceiling"),
 		"blocker %s" % str(high["blocker"]))
+
+
+#A tall viewer beside a roof dip one pace up still sees a mark down the room under its chest and feet.
+static func _case_dip_los(res: Dictionary) -> void:
+	var f := TestFixtures.cavern_room(9, 3, 4.0)
+	f.cavern_ceiling[Vector2i(2, 1)] = 1.0
+	var mark := _merc("Mark", 1)
+	var crew: Array[MercenaryData] = [mark]
+	var st := TestFixtures.field_state(f, crew)
+	TestFixtures.place(st, mark, Vector2i(6, 1))
+	var tall := LineOfSight.check_from(st, Vector3i(1, 1, 0), 0, 3, mark)
+	TestFixtures.check(res, "roof dip beside a tall viewer hides nothing", bool(tall["visible"]),
+		"visible %s blocker %s" % [str(tall["visible"]), str(tall["blocker"])])
+	f.rock_cells[Vector2i(2, 1)] = true
+	f.los_version += 1
+	var walled := LineOfSight.check_from(st, Vector3i(1, 1, 0), 0, 3, mark)
+	TestFixtures.check(res, "rock beside a tall viewer still blocks", not bool(walled["visible"])
+		and str(walled["blocker"]).begins_with("rock"),
+		"visible %s blocker %s" % [str(walled["visible"]), str(walled["blocker"])])
 
 
 static func _case_pool_los(res: Dictionary) -> void:

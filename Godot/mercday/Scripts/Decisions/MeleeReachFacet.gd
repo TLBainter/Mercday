@@ -1,7 +1,7 @@
 class_name MeleeReachFacet extends DecisionFacet
 
 #A throwable weapon counts an enemy at throw range as valid, so the swing still needs real reach.
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var state: BattleState = ctx.get("state") as BattleState
 	if state == null or state.battlefield == null:
 		return 1.0

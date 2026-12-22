@@ -69,7 +69,7 @@ static func run_auto_city(host: Node, mercs: Array[MercenaryData], count: int, t
 		var battle_ms: int = 0
 		if not BattleHarness.city_spawn_only:
 			var log_path: String = EncounterLogger.current_log_path()
-			var stem: String = log_path.get_basename()
+			var stem: String = EncounterLogger.map_stem()
 			log_kb = _file_kb(log_path)
 			html_kb = _file_kb(stem + "_3d.html") + _file_kb(stem + "_end.html")
 			level_kb = _file_kb(stem + "_level.txt")

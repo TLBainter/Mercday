@@ -19,7 +19,7 @@ static func result_of(obs: Dictionary) -> String:
 
 
 #Runs the obstacle's own interaction result. Returns false when it has none.
-static func interact(merc: MercenaryData, obs: Dictionary, state: BattleState, lines: Array[String]) -> bool:
+static func interact(merc: Battler, obs: Dictionary, state: BattleState, lines: Array[String]) -> bool:
 	var oname := obstacle_name(obs)
 	var result := result_of(obs)
 	if result == RESULT_LOOT:
@@ -44,7 +44,7 @@ static func interact(merc: MercenaryData, obs: Dictionary, state: BattleState, l
 
 
 #Hands the merc one entry out of a loot container.
-static func _loot(merc: MercenaryData, obs: Dictionary, state: BattleState, lines: Array[String]) -> bool:
+static func _loot(merc: Battler, obs: Dictionary, state: BattleState, lines: Array[String]) -> bool:
 	var index := ChestLoot.pick_index(merc, obs)
 	if index < 0:
 		_log_empty(merc, obs, state, lines)
@@ -57,13 +57,13 @@ static func _loot(merc: MercenaryData, obs: Dictionary, state: BattleState, line
 	return true
 
 
-static func _log_empty(merc: MercenaryData, obs: Dictionary, state: BattleState, lines: Array[String]) -> void:
+static func _log_empty(merc: Battler, obs: Dictionary, state: BattleState, lines: Array[String]) -> void:
 	lines.append("  %s finds the %s empty." % [BattleState.colored_name(merc, state), obstacle_name(obs)])
 
 
 #Charges the Interact AP, runs the obstacle's interaction and logs it. `suffix` marks
 #an Interact taken inside another action.
-static func perform(merc: MercenaryData, obs: Dictionary, cell: Vector3i, state: BattleState,
+static func perform(merc: Battler, obs: Dictionary, cell: Vector3i, state: BattleState,
 		lines: Array[String], suffix: String = "") -> bool:
 	if obs.is_empty():
 		return false

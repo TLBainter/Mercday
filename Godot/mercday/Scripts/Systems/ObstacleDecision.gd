@@ -2,9 +2,9 @@ class_name ObstacleDecision
 
 
 static func decide_obstacle_or_flank(
-		merc: MercenaryData,
-		enemies: Array[MercenaryData],
-		valid_attack_targets: Array[MercenaryData],
+		merc: Battler,
+		enemies: Array[Battler],
+		valid_attack_targets: Array[Battler],
 		state: BattleState,
 		movement_blocked: bool = false) -> Dictionary:
 	var attack_obs_result := {"type": "special", "action_name": "attack_obstacle", "target": null}
@@ -14,7 +14,7 @@ static func decide_obstacle_or_flank(
 		var melee_reach := 1
 		if wp != null and not wp.is_ranged and not wp.is_throwable:
 			melee_reach = WeaponEvaluator.melee_reach_for(merc, wp)
-		for vt: MercenaryData in valid_attack_targets:
+		for vt: Battler in valid_attack_targets:
 			if state.distance_to(merc, vt) <= melee_reach:
 				return {"type": "attack", "action_name": "Attack",
 						"target": TargetSelector.pick_target(merc, valid_attack_targets, state)}
@@ -32,7 +32,7 @@ static func decide_obstacle_or_flank(
 
 	var rounds_to_destroy := _obstacle_rounds_to_destroy(merc, blocking_obs)
 
-	var nearest_enemy: MercenaryData = MovementDecider.nearest_enemy(merc, enemies, state)["merc"] as MercenaryData
+	var nearest_enemy: Battler = MovementDecider.nearest_enemy(merc, enemies, state)["merc"] as Battler
 	var flank_cell := Vector2i(-1, -1)
 	if nearest_enemy != null:
 		flank_cell = MovementDecider.find_flanking_cell(merc, nearest_enemy, state)
@@ -62,7 +62,7 @@ static func decide_obstacle_or_flank(
 
 
 #The first obstacle beside the mover that blocks it; interact is true for a shut door it opens at cell.
-static func _blocking_obstacle(merc: MercenaryData, state: BattleState, merc_pos: Vector2i,
+static func _blocking_obstacle(merc: Battler, state: BattleState, merc_pos: Vector2i,
 		merc_floor: int) -> Dictionary:
 	var blocking_obs: Dictionary = {}
 	for d8: Vector2i in PathCost.DIRS8:
@@ -88,7 +88,7 @@ static func _blocking_obstacle(merc: MercenaryData, state: BattleState, merc_pos
 
 
 #Rounds the mover needs to break the obstacle in front of it with the weapon in hand.
-static func _obstacle_rounds_to_destroy(merc: MercenaryData, blocking_obs: Dictionary) -> int:
+static func _obstacle_rounds_to_destroy(merc: Battler, blocking_obs: Dictionary) -> int:
 	var obs_data: ObstacleData = blocking_obs.get("data") as ObstacleData
 	var obs_hp: int
 	if obs_data != null and obs_data.health > 1:

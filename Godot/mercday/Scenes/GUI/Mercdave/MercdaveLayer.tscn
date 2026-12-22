@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/MercdaveLayer.gd" id="1"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Mercdave/HintCard.tscn" id="3"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HintMarker.gd" id="5"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HintFocus.gd" id="6"]
 [ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HintShield.gd" id="7"]
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/DialogueRunner.gd" id="8"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/ScreenShake.gd" id="9"]
 
 [node name="MercdaveLayer" type="Control"]
 z_index = 195
@@ -56,3 +58,9 @@ script = ExtResource("5")
 [node name="Card" parent="." instance=ExtResource("3")]
 visible = false
 layout_mode = 0
+
+[node name="Runner" type="Node" parent="."]
+script = ExtResource("8")
+
+[node name="Shake" type="Node" parent="."]
+script = ExtResource("9")

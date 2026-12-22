@@ -13,9 +13,10 @@ content_margin_right = 0.0
 content_margin_bottom = 0.0
 bg_color = Color(0.039216, 0.058824, 0.109804, 0.750000)
 
-[node name="DispatchRosterItem" type="Button"]
+[node name="DispatchRosterItem" type="Button" groups=["event_targets"]]
 custom_minimum_size = Vector2(210, 56)
 script = ExtResource("1")
+metadata/event_id = &"roster_merc"
 
 [node name="Row" type="HBoxContainer" parent="."]
 mouse_filter = 2
@@ -93,6 +94,7 @@ mouse_filter = 2
 theme_override_fonts/font = ExtResource("5")
 theme_override_font_sizes/font_size = 11
 clip_text = true
+text_overrun_behavior = 3
 text = "Merc"
 
 [node name="Tradition" type="Label" parent="Row/Text"]
@@ -100,12 +102,14 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"ListSecondaryLabel"
 clip_text = true
+text_overrun_behavior = 3
 
 [node name="Stars" type="Control" parent="Row/Text"]
 layout_mode = 2
 script = ExtResource("4")
 star_px = 1
 ramp = &"match"
+empty_color = Color(0.168627, 0.309804, 0.541176, 1)
 
 [node name="Level" parent="Row" instance=ExtResource("3")]
 layout_mode = 2

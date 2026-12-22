@@ -36,7 +36,8 @@ func _build() -> void:
 	scroll.add_child(_fields)
 
 
-func load_draft(draft: ContractDraft) -> void:
+func load_draft(builder_draft: BuilderDraft) -> void:
+	var draft: ContractDraft = builder_draft as ContractDraft
 	_fields.text = review_text(draft)
 
 

@@ -23,7 +23,7 @@ static func reset_counter() -> void:
 
 
 #The post this unit wants this turn: {} for none, else {link, foot, top, score, post_round, walk_round}.
-static func best(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func best(merc: Battler, state: BattleState) -> Dictionary:
 	if merc == null or state == null or state.battlefield == null:
 		return {}
 	if state.roof_posts.has(merc):
@@ -36,7 +36,7 @@ static func best(merc: MercenaryData, state: BattleState) -> Dictionary:
 
 
 #The cell a Move Close walks to for the post; NO_CELL when none is wanted or the unit is on the foot.
-static func goal_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func goal_cell(merc: Battler, state: BattleState) -> Vector3i:
 	var row: Dictionary = best(merc, state)
 	if row.is_empty():
 		return PathTargeter.NO_CELL
@@ -47,20 +47,20 @@ static func goal_cell(merc: MercenaryData, state: BattleState) -> Vector3i:
 
 
 #True when the unit stands on the foot of the post it scored, so the Climb takes the slot.
-static func at_post(merc: MercenaryData, state: BattleState) -> bool:
+static func at_post(merc: Battler, state: BattleState) -> bool:
 	var row: Dictionary = best(merc, state)
 	return not row.is_empty() and state.pos3(merc) == (row["foot"] as Vector3i)
 
 
 #The link top of the scored post, or (-1,-1,-1) when this unit wants none.
-static func post_top(merc: MercenaryData, state: BattleState) -> Vector3i:
+static func post_top(merc: Battler, state: BattleState) -> Vector3i:
 	var row: Dictionary = best(merc, state)
 	if row.is_empty():
 		return Vector3i(-1, -1, -1)
 	return row["top"] as Vector3i
 
 
-static func _compute(merc: MercenaryData, state: BattleState) -> Dictionary:
+static func _compute(merc: Battler, state: BattleState) -> Dictionary:
 	var field: BattlefieldArea = state.battlefield
 	if field.roof_cells.is_empty() or field.climb_links.is_empty():
 		return {}
@@ -71,11 +71,11 @@ static func _compute(merc: MercenaryData, state: BattleState) -> Dictionary:
 	var here: Vector3i = state.pos3(merc)
 	if here.x < 0 or field.is_roof_footing(Vector2i(here.x, here.y), here.z):
 		return {}
-	var foes: Array[MercenaryData] = _living_enemies(merc, state)
+	var foes: Array[Battler] = _living_enemies(merc, state)
 	if foes.is_empty():
 		return {}
 	#A shot from where it stands beats any climb, so no post is scored at all.
-	for foe: MercenaryData in foes:
+	for foe: Battler in foes:
 		if bool(LineOfSight.check(state, merc, foe).get("visible", true)):
 			return {}
 	var merc_size: int = merc.unit_size()
@@ -107,11 +107,11 @@ static func _compute(merc: MercenaryData, state: BattleState) -> Dictionary:
 
 
 #The candidate the sight scoring picks: {} for none, else {row, score, seen, round}.
-static func _score_candidates(merc: MercenaryData, state: BattleState, rows: Array,
-		foes: Array[MercenaryData], merc_size: int, per_move: int, walk_round: int) -> Dictionary:
+static func _score_candidates(merc: Battler, state: BattleState, rows: Array,
+		foes: Array[Battler], merc_size: int, per_move: int, walk_round: int) -> Dictionary:
 	var field: BattlefieldArea = state.battlefield
 	var mean_e: float = 0.0
-	for foe: MercenaryData in foes:
+	for foe: Battler in foes:
 		mean_e += field.cell_base_elevation(state.get_position(foe), state.get_floor(foe))
 	mean_e /= float(foes.size())
 	var best_row: Array = []
@@ -155,7 +155,7 @@ static func _score_candidates(merc: MercenaryData, state: BattleState, rows: Arr
 
 
 #best_approach_cell records goals, far_full and the team blocked counters; a probe puts back what it found.
-static func _probe_approach(merc: MercenaryData, near: MercenaryData, state: BattleState) -> Vector3i:
+static func _probe_approach(merc: Battler, near: Battler, state: BattleState) -> Vector3i:
 	var tables: Array = [[state.move_goals, merc], [state.move_targets, merc], [state.far_full, merc],
 		[state.team_blocked_round, near], [state.team_blocked_count, near]]
 	var keep: Dictionary = {}
@@ -177,12 +177,12 @@ static func _probe_approach(merc: MercenaryData, near: MercenaryData, state: Bat
 
 #Rounds of walking before this unit's first shot: 0 when no approach cell is left to walk to, and
 #one round past the post budget when the route it would take never opens a line.
-static func _walk_round(merc: MercenaryData, state: BattleState, here: Vector3i,
-		foes: Array[MercenaryData], merc_size: int, per_move: int) -> int:
+static func _walk_round(merc: Battler, state: BattleState, here: Vector3i,
+		foes: Array[Battler], merc_size: int, per_move: int) -> int:
 	var slow: int = int(ceil(float(MAX_MOVES) / float(MOVES_PER_ROUND))) + 1
-	var near: MercenaryData = null
+	var near: Battler = null
 	var near_d: int = 1 << 30
-	for foe: MercenaryData in foes:
+	for foe: Battler in foes:
 		var p: Vector2i = state.get_position(foe)
 		var d: int = maxi(abs(here.x - p.x), abs(here.y - p.y))
 		if d < near_d:
@@ -214,7 +214,7 @@ static func _walk_round(merc: MercenaryData, state: BattleState, here: Vector3i,
 
 #Roof climbs whose foot the flood reaches and whose top the unit can be standing on within the
 #budget in Moves: [total paces, foot, top, link] rows, cheapest first, then by y and x.
-static func _candidates(merc: MercenaryData, state: BattleState, field: BattlefieldArea,
+static func _candidates(merc: Battler, state: BattleState, field: BattlefieldArea,
 		merc_size: int, per_move: int, budget_moves: int) -> Array:
 	var budget: int = budget_moves * per_move
 	var pace_c: int = maxi(1, ClimbExecutor.climb_pace_cost(merc))
@@ -245,7 +245,7 @@ static func _candidates(merc: MercenaryData, state: BattleState, field: Battlefi
 
 #The unit's own flood while the budget fits inside its bound, else a wider one of its own: the
 #cached flood is never grown here because its other readers walk every key it holds.
-static func _reach_within(merc: MercenaryData, state: BattleState, budget: int) -> Dictionary:
+static func _reach_within(merc: Battler, state: BattleState, budget: int) -> Dictionary:
 	if budget <= ReachCache.reach_budget(merc, state):
 		return ReachCache.reachable_for(merc, state)
 	MoverRouting.set_mover_doors(merc, state)
@@ -270,9 +270,9 @@ static func _cheaper(a: Array, b: Array) -> bool:
 
 #Living enemies in sight from cell at the standing height of merc_size; stop_at_first ends on the first.
 static func _count_seen(state: BattleState, cell: Vector3i, merc_size: int,
-		foes: Array[MercenaryData], stop_at_first: bool) -> int:
+		foes: Array[Battler], stop_at_first: bool) -> int:
 	var seen: int = 0
-	for foe: MercenaryData in foes:
+	for foe: Battler in foes:
 		if bool(LineOfSight.check_from(state, cell, 0, merc_size, foe).get("visible", true)):
 			seen += 1
 			if stop_at_first:
@@ -282,21 +282,21 @@ static func _count_seen(state: BattleState, cell: Vector3i, merc_size: int,
 
 #Living enemies with a clean or grazing sight line from cell, at the standing height of merc_size.
 static func _seen_from(state: BattleState, cell: Vector3i, merc_size: int,
-		foes: Array[MercenaryData]) -> int:
+		foes: Array[Battler]) -> int:
 	origins_scored += 1
 	return _count_seen(state, cell, merc_size, foes, false)
 
 
 #True when one living enemy is in sight from a cell the walking route crosses.
 static func _sees_any(state: BattleState, cell: Vector3i, merc_size: int,
-		foes: Array[MercenaryData]) -> bool:
+		foes: Array[Battler]) -> bool:
 	walk_cells_scored += 1
 	return _count_seen(state, cell, merc_size, foes, true) > 0
 
 
-static func _living_enemies(merc: MercenaryData, state: BattleState) -> Array[MercenaryData]:
-	var out: Array[MercenaryData] = []
-	for foe: MercenaryData in state.get_enemies(merc):
+static func _living_enemies(merc: Battler, state: BattleState) -> Array[Battler]:
+	var out: Array[Battler] = []
+	for foe: Battler in state.get_enemies(merc):
 		if not BattleState._is_alive(foe):
 			continue
 		if state.get_position(foe) == Vector2i(-1, -1):

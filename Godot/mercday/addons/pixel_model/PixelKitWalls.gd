@@ -48,15 +48,18 @@ static func emit(b: PixelMeshBuilder, id: String, at: Vector3, fy: float, lift: 
 	var zg: bool = id == "pal_gate_z" or id == "pal_gate_zR"
 	var sx: float = 1.0 if zg else fx
 	var sz: float = fx if zg else 1.0
-	return _put(b, src, foot.x * sx, foot.y * sz, Vector2(sx, sz), at, fy, lift, tilt, pitch)
+	return _put(b, src, foot.x * sx, foot.y * sz, Vector2(sx, sz), at, fy, lift, tilt, pitch, at.y)
 
 
-#A single box centred on centre (world), size in world units; used for palisade lintels.
-static func emit_box(b: PixelMeshBuilder, centre: Vector3, size: Vector3, tex: String, tint: Color) -> int:
+#A single box centred on centre (world), size in world units; used for palisade lintels. ground is the world y the
+#box leans from; INF keeps it upright.
+static func emit_box(b: PixelMeshBuilder, centre: Vector3, size: Vector3, tex: String, tint: Color,
+		ground: float = INF) -> int:
 	var w: float = size.x / PixelPrim.K
 	var d: float = size.z / PixelPrim.K
 	var p: PixelPart = _b(w / 2.0, d / 2.0, 0.0, w, d, size.y / PixelPrim.KY, tex, "#" + tint.to_html(false))
-	return _put(b, [p], w, d, Vector2.ONE, Vector3(centre.x, centre.y - size.y / 2.0, centre.z), 1.0, 0.0, 0.0, 0.0)
+	return _put(b, [p], w, d, Vector2.ONE, Vector3(centre.x, centre.y - size.y / 2.0, centre.z), 1.0, 0.0, 0.0, 0.0,
+		ground)
 
 
 static func new_builder() -> PixelMeshBuilder:
@@ -78,7 +81,8 @@ static func ensure_room(b: PixelMeshBuilder, out: ArrayMesh) -> void:
 
 
 static func _put(b: PixelMeshBuilder, src: Array, w: float, d: float, s: Vector2, at: Vector3, fy: float, lift: float,
-		tilt: float, pitch: float) -> int:
+		tilt: float, pitch: float, ground: float) -> int:
+	b.h_ground = ground
 	var ox: float = at.x / PixelPrim.K
 	var oz: float = at.z / PixelPrim.K
 	var oy: float = at.y / PixelPrim.KY + lift
@@ -101,6 +105,7 @@ static func _put(b: PixelMeshBuilder, src: Array, w: float, d: float, s: Vector2
 		q.tex = p.tex
 		b.prim_of(q.kind).emit(q, w, b)
 	b.set_rot(0.0, 0.0, Vector3.ZERO)
+	b.h_ground = INF
 	return b.vertex_count() - n0
 
 

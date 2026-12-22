@@ -5,6 +5,8 @@ class_name ContractResultData extends RefCounted
 
 const ROLE_LEADER: String = "Leader"
 
+const SAVE_SKIP: Array[StringName] = []
+
 var entry_id: int = 0
 var name: String = ""
 var difficulty: float = 0.0

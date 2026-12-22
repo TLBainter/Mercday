@@ -53,11 +53,11 @@ func set_minutes(m: int) -> void:
 	if m <= 0:
 		_show(1, DEFAULT_UNIT)
 		return
-	var unit: int = _unit_for(m)
-	if unit < 0:
+	var unit_code: int = _unit_for(m)
+	if unit_code < 0:
 		_show(COUNT_MAX, 0)
 		return
-	_show(floori(float(m) / float(FACTORS[unit])), unit)
+	_show(floori(float(m) / float(FACTORS[unit_code])), unit_code)
 
 
 #Whether set_minutes shows m exactly.

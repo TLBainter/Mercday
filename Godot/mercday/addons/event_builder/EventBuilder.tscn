@@ -1,0 +1,80 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://addons/event_builder/EventBuilder.gd" id="1"]
+[ext_resource type="Script" path="res://addons/event_builder/EventGraphView.gd" id="2"]
+[ext_resource type="Script" path="res://addons/event_builder/EventNodeForm.gd" id="3"]
+
+[node name="EventBuilder" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+script_list_path = NodePath("Columns/Left/Scripts")
+name_edit_path = NodePath("Columns/Left/NewName")
+new_row_path = NodePath("Columns/Left/NewRow")
+bar_path = NodePath("Columns/Middle/Bar")
+graph_path = NodePath("Columns/Middle/Graph")
+findings_path = NodePath("Columns/Middle/Findings")
+form_path = NodePath("Columns/Right/Form")
+status_path = NodePath("Columns/Middle/Status")
+
+[node name="Columns" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Left" type="VBoxContainer" parent="Columns"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+
+[node name="Scripts" type="ItemList" parent="Columns/Left"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="NewName" type="LineEdit" parent="Columns/Left"]
+layout_mode = 2
+placeholder_text = "new_script_name"
+
+[node name="NewRow" type="HBoxContainer" parent="Columns/Left"]
+layout_mode = 2
+alignment = 2
+
+[node name="Middle" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Bar" type="HBoxContainer" parent="Columns/Middle"]
+layout_mode = 2
+alignment = 2
+
+[node name="Graph" type="GraphEdit" parent="Columns/Middle"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("2")
+
+[node name="Findings" type="ItemList" parent="Columns/Middle"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Columns/Middle"]
+layout_mode = 2
+
+[node name="Right" type="ScrollContainer" parent="Columns"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Form" type="VBoxContainer" parent="Columns/Right"]
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("3")

@@ -179,13 +179,13 @@ static func _case_missing(res: Dictionary) -> void:
 
 #Queues a one-merc run under FAKE_ENTRY, dispatched three hours before now and departing an hour after.
 static func _queue_fake(merc: MercenaryData, now: int) -> void:
-	var run := ActiveRun.new()
+	var active_run := ActiveRun.new()
 	var member := TeamMember.new()
 	member.merc_uid = merc.merc_uid
-	run.team.append(member)
-	run.dispatched_minute = now - 3 * HOUR
-	run.depart_minute = now + HOUR
-	GameState.queued[FAKE_ENTRY] = run
+	active_run.team.append(member)
+	active_run.dispatched_minute = now - 3 * HOUR
+	active_run.depart_minute = now + HOUR
+	GameState.queued[FAKE_ENTRY] = active_run
 
 
 static func _case_preparing(res: Dictionary) -> void:
@@ -225,15 +225,15 @@ static func _case_contract(res: Dictionary) -> void:
 	var now: int = CampaignClock.now()
 	var entry := BoardEntry.new()
 	entry.id = FAKE_ENTRY
-	var run := ActiveRun.new()
-	run.hours = 10.0
-	run.dispatched_minute = now - 4 * HOUR
-	run.depart_minute = now - 2 * HOUR
-	GameState.active_contracts[FAKE_ENTRY] = run
+	var active_run := ActiveRun.new()
+	active_run.hours = 10.0
+	active_run.dispatched_minute = now - 4 * HOUR
+	active_run.depart_minute = now - 2 * HOUR
+	GameState.active_contracts[FAKE_ENTRY] = active_run
 	var departed: float = GameState._contract_fraction(entry, now)
-	run.depart_minute = -1
+	active_run.depart_minute = -1
 	var undeparted: float = GameState._contract_fraction(entry, now)
-	run.hours = 0.0
+	active_run.hours = 0.0
 	var unknown: float = GameState._contract_fraction(entry, now)
 	GameState.active_contracts.erase(FAKE_ENTRY)
 	TestFixtures.check(res, "a contract runs its stored hours from departure, else from dispatch",
@@ -332,13 +332,13 @@ static func _case_dispatched(res: Dictionary) -> void:
 		CampaignClock.advance_to(ContractScheduler.next_wake_minute(now))
 	var open: Array[BoardEntry] = GameState.board.available()
 	var merc: MercenaryData = GameState.mercs[0]
-	var run := ActiveRun.new()
-	run.travel_mode = "foot"
-	run.hours = 24.0
+	var active_run := ActiveRun.new()
+	active_run.travel_mode = "foot"
+	active_run.hours = 24.0
 	var member := TeamMember.new()
 	member.merc_uid = merc.merc_uid
-	run.team.append(member)
-	var sent: bool = not open.is_empty() and GameState.dispatch(open[0].id, run)
+	active_run.team.append(member)
+	var sent: bool = not open.is_empty() and GameState.dispatch(open[0].id, active_run)
 	var state: Dictionary = GameState.merc_status(merc)
 	var fraction: float = float(state["fraction"])
 	TestFixtures.check(res, "a dispatched merc is On a Contract with a 0..1 fraction from the real run",

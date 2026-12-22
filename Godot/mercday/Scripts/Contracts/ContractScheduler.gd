@@ -16,10 +16,15 @@ const NIGHT_END_HOUR := 6
 #A camp with less than this left before 6:00 is too short to roll or rest; the party only waits.
 const SHORT_NIGHT_MINUTES := 120
 
+const SAVE_SKIP: Array[StringName] = []
+
 var run: ContractRun = null
 var phase: int = Phase.TRAVEL_OUT
 var next_minute: int = 0
 var travel_minutes: int = CampaignClock.TRAVEL_MINUTES
+#Minutes of the leg to the site and of the leg home, each measured on its own; travel_minutes is the out leg.
+var travel_out_minutes: int = CampaignClock.TRAVEL_MINUTES
+var travel_back_minutes: int = CampaignClock.TRAVEL_MINUTES
 var resume_phase: int = Phase.EVENT
 var resume_minutes: int = 0
 var mishap_index: int = 0
@@ -35,14 +40,31 @@ var phase_minutes: int = 0
 #Minutes the current camp runs, 22:00 to 6:00; kept apart so phase_minutes survives the night.
 var night_minutes: int = 0
 
+#The minute the party turned for home; -1 until then.
+var back_start_minute: int = -1
+
+#Packable inputs of both legs of the map trip (HaltPlan.trip_halts); empty for a run without one. Its start_img is the
+#point the trip left from and the leg home ends at.
+var trip_in: Dictionary = {}
+#Per night of the leg out and of the leg home: {night (its 22:00 minute), town (settlement id, "" open ground), w}.
+#Each list is built at the first night of its leg, before that night settles.
+var out_halts: Array[Dictionary] = []
+var back_halts: Array[Dictionary] = []
+#Bits of the lists built: 1 the leg out, 2 the leg home.
+var halts_built: int = 0
+#Settlement id of the town the night now settling is spent in; "" otherwise.
+var halt_town: String = ""
+
 
 #The party leaves now: the boosts, penalties and log header land at once and travel is the first step.
-#A Local run has no travel, so its first event is due at once.
-static func create(contract_run: ContractRun, minutes: int, now: int) -> ContractScheduler:
+#A Local run has no travel, so its first event is due at once. back_minutes -1 takes the out minutes.
+static func create(contract_run: ContractRun, minutes: int, now: int, back_minutes: int = -1) -> ContractScheduler:
 	var scheduler := ContractScheduler.new()
 	scheduler.run = contract_run
 	var local: bool = ContractManager.is_local(contract_run)
 	scheduler.travel_minutes = 0 if local else maxi(0, minutes)
+	scheduler.travel_out_minutes = scheduler.travel_minutes
+	scheduler.travel_back_minutes = scheduler.travel_minutes if local or back_minutes < 0 else back_minutes
 	ContractManager.depart(contract_run)
 	scheduler.phase = Phase.EVENT if local else Phase.TRAVEL_OUT
 	scheduler.phase_minutes = scheduler.travel_minutes
@@ -161,7 +183,7 @@ func _closing_step() -> void:
 
 func _home_step() -> void:
 	if not ContractManager.is_local(run):
-		run.emit(CampaignClock.line("travel back", travel_minutes))
+		run.emit(CampaignClock.line("travel back", travel_back_minutes))
 	ContractManager.arrive_home(run)
 	phase = Phase.DONE
 	next_minute = CampaignClock.now()
@@ -183,14 +205,19 @@ func _suspend() -> void:
 
 
 #Camp breaks: a camp long enough takes the night's respite roll and rest, then the phase picks up again.
+#A night spent in a town takes no respite roll.
 func _wake_step() -> void:
+	await _build_halts()
+	_halt_at(CampaignClock.now() - night_minutes)
 	run.emit(CampaignClock.line("night", night_minutes))
 	if night_rests:
 		await ContractManager.settle_rest(run, RestSystem.KIND_RESPITE, RestSystem.RESPITE_MINUTES,
-			not ContractManager.is_local(run))
+			not ContractManager.is_local(run) and halt_town == "")
 		if run.living_team().is_empty():
+			_halt_clear()
 			_died()
 			return
+	_halt_clear()
 	phase = resume_phase
 	next_minute = CampaignClock.now() + resume_minutes
 
@@ -199,7 +226,62 @@ func _head_home() -> void:
 	if ContractManager.is_local(run):
 		_home_step()
 		return
-	_queue(Phase.TRAVEL_BACK, travel_minutes)
+	back_start_minute = CampaignClock.now()
+	back_halts = []
+	halts_built &= ~2
+	_queue(Phase.TRAVEL_BACK, travel_back_minutes)
+
+
+#Builds the halt list of the travel leg the camp suspended, spread over frames by FrameSlicer, unless it is built; a
+#list a run already holds counts as built.
+func _build_halts() -> void:
+	var side: int = 0 if resume_phase == Phase.TRAVEL_OUT else 1 if resume_phase == Phase.TRAVEL_BACK else -1
+	if side < 0 or (halts_built & (1 << side)) != 0:
+		return
+	if not (back_halts if side == 1 else out_halts).is_empty() or trip_in.is_empty():
+		halts_built |= 1 << side
+		return
+	var list: Array[Dictionary] = await HaltPlan.trip_halts_sliced(trip_in, side, back_start_minute)
+	if side == 0:
+		out_halts = list
+	else:
+		back_halts = list
+	halts_built |= 1 << side
+
+
+#Sets halt_town and the run's halt place from the halt list of the leg the camp begun at minute camp suspended; a night
+#of any other phase, or one the list does not hold, is open ground.
+func _halt_at(camp: int) -> void:
+	halt_town = ""
+	var list: Array[Dictionary] = []
+	if resume_phase == Phase.TRAVEL_OUT:
+		list = out_halts
+	elif resume_phase == Phase.TRAVEL_BACK:
+		list = back_halts
+	var night: int = camp - posmod(camp - NIGHT_START_HOUR * CampaignClock.MINUTES_PER_HOUR, CampaignClock.MINUTES_PER_DAY)
+	for h: Dictionary in list:
+		if int(h.get("night", -1)) == night:
+			halt_town = String(h.get("town", ""))
+			break
+	if run != null:
+		run.halt_place = place_of(halt_town)
+
+
+func _halt_clear() -> void:
+	halt_town = ""
+	if run != null:
+		run.halt_place = null
+
+
+#Locations row of the settlement with id town, by its name; null for "" or a town no row names.
+static func place_of(town: String) -> LocationData:
+	if town == "":
+		return null
+	var ms: MapSettlements = MapSettlements.load_default()
+	var i: int = ms.index_of_id(town) if ms != null else -1
+	if i < 0:
+		return null
+	return DataManager.locations.get(ms.name_of(i), null) as LocationData
 
 
 #Nobody left standing: the survivors never march back, so the return settles on the spot.

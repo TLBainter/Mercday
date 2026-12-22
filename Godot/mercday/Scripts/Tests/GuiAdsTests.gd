@@ -84,7 +84,7 @@ static func lay_board() -> void:
 	for merc: MercenaryData in TestFixtures.add_mercs(2):
 		crew.append(merc.merc_uid)
 	GameState.bank_notes = BANK * 10
-	#The start permit sits at Kahfald (11); the board's ads still go out to location 0.
+	#The start permit sits at Kathaya (4), outside the nine campaign places; the board's ads still go out to location 0.
 	if not LegalManager.permits.has(0):
 		LegalManager.permits[0] = {"ops": true, "tele": false}
 	_launch({"type": &"flyers", "days": 5})
@@ -981,13 +981,14 @@ static func _case_guild_target(res: Dictionary, viewer: PromotionsViewer) -> voi
 		not guild.has_target() and guild.target_indices().is_empty()
 		and builder.draft().advertise_targets.is_empty()
 		and builder.reason_text() == "Choose who to advertise to.", builder.reason_text())
+	LegalManager.permits[LegalManager.loc_id_of("Buern")] = {"ops": true, "tele": false}
 	builder.pick_type(&"radio")
 	TestFixtures.check(res, "Radio marks the towns no mast reaches",
-		guild.tile_for(GuildTargeting.LOC_KEY, 0).is_blocked()
-		and guild.tile_for(GuildTargeting.LOC_KEY, 0).disabled_reason
+		guild.tile_for(GuildTargeting.LOC_KEY, 6).is_blocked()
+		and guild.tile_for(GuildTargeting.LOC_KEY, 6).disabled_reason
 		== GuildTargeting.NO_RADIO
 		and not guild.tile_for(GuildTargeting.LOC_KEY, 2).is_blocked(),
-		guild.tile_for(GuildTargeting.LOC_KEY, 0).disabled_reason)
+		guild.tile_for(GuildTargeting.LOC_KEY, 6).disabled_reason)
 	builder.pick_type(&"flyers")
 	TestFixtures.check(res, "a town with no Operations Permit is marked as well",
 		guild.tile_for(GuildTargeting.LOC_KEY, 1).is_blocked()
@@ -1070,12 +1071,12 @@ static func _case_reasons(res: Dictionary, viewer: PromotionsViewer) -> void:
 		_why(short_run) == "A promo runs at least 1 day."
 		and _why(long_run) == "Promos run up to 30 days.", _why(long_run))
 	var radio: CampaignData = GuiPromoTests._campaign(&"radio", CampaignData.MODE_PROMO, 5)
-	radio.locations.assign([0])
+	radio.locations.assign([6])
 	var far: CampaignData = GuiPromoTests._campaign(&"flyers", CampaignData.MODE_PROMO, 5)
 	far.locations.assign([1])
 	TestFixtures.check(res, "a town with no mast and a town with no permit both refuse",
 		_why(radio) == "Radio cannot reach Buern."
-		and _why(far) == "No Operations Permit in Aerdis.", _why(far))
+		and _why(far) == "No Operations Permit in Aldurstein.", _why(far))
 	var sponsor: CampaignData = GuiPromoTests._campaign(&"sponsor", CampaignData.MODE_PROMO, 5)
 	TestFixtures.check(res, "a sponsorship asks for its sponsor first",
 		_why(sponsor) == "Choose who to sponsor.", _why(sponsor))

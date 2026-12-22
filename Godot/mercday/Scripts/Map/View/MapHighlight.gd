@@ -14,6 +14,8 @@ const TOKEN: StringName = &"highlight"
 var gate: MapRenderGate = null
 var lift: MapLift = null
 var settlements: MapSettlements = null
+#Hover ease in ms per group kind; a kind without an entry eases over MapConst.LIFT_MS.
+var ease_ms: Dictionary = {}
 var _hl: MapEase = MapEase.new()
 var _dim: MapEase = MapEase.new()
 var _hover: Vector2i = Vector2i.ZERO
@@ -71,9 +73,9 @@ func _apply(next: Vector2i, on_map: bool) -> void:
 		return
 	var moved: bool = next != _hover
 	if _hover.y != 0:
-		_hl.target(_key(_hover), 0.0, MapConst.LIFT_MS, MapEase.EaseCurve.SMOOTH)
+		_hl.target(_key(_hover), 0.0, hover_ms(_hover.x), MapEase.EaseCurve.SMOOTH)
 	if next.y != 0:
-		_hl.target(_key(next), 1.0, MapConst.LIFT_MS, MapEase.EaseCurve.SMOOTH)
+		_hl.target(_key(next), 1.0, hover_ms(next.x), MapEase.EaseCurve.SMOOTH)
 	var focus: int = _focus_nation(next)
 	if next.y == 0 or next.x == MapGroupState.Kind.NATION or focus != 0:
 		for n: int in range(1, MapNations.COUNT + 1):
@@ -97,6 +99,10 @@ func _focus_nation(g: Vector2i) -> int:
 			settlements = MapSettlements.load_default()
 		return settlements.nation_of(MapSettlements.index_from_pick(g.y))
 	return 0
+
+
+func hover_ms(kind: int) -> int:
+	return int(ease_ms.get(kind, MapConst.LIFT_MS))
 
 
 static func _key(g: Vector2i) -> int:

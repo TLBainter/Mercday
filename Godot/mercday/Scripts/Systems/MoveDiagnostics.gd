@@ -6,7 +6,7 @@ static func goal_adjust_reason(
 		raw: Vector3i,
 		field: BattlefieldArea,
 		state: BattleState,
-		merc: MercenaryData) -> String:
+		merc: Battler) -> String:
 	if state.is_position_occupied(Vector2i(raw.x, raw.y), merc, raw.z):
 		return "occupied"
 	if not PathHelper.is_standable(raw, field, int(merc.stats.get("size", 1))):

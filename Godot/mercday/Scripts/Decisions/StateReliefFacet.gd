@@ -4,7 +4,7 @@ class_name StateReliefFacet extends DecisionFacet
 
 
 #0.5 is the break-even: the relief scores at least as well as the best other use of the AP.
-func evaluate(merc: MercenaryData, ctx: Dictionary) -> float:
+func evaluate(merc: Battler, ctx: Dictionary) -> float:
 	var verdict: Dictionary
 	if action_key == "aid_ally":
 		verdict = StateReliefEvaluator.best_aid(merc, ctx)

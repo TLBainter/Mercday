@@ -50,6 +50,18 @@ static func detail(bad: Array[String], total: int, unit: String, cap: int = 5) -
 	return "%d of %d %s: %s" % [bad.size(), total, unit, "; ".join(head)]
 
 
+#Count of contract_log_ files under the contract log folder; 0 when the folder is absent.
+static func contract_log_files() -> int:
+	var abs_dir: String = ProjectSettings.globalize_path(ContractLog.LOG_DIR)
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return 0
+	var count: int = 0
+	for name: String in DirAccess.get_files_at(abs_dir):
+		if name.begins_with("contract_log_"):
+			count += 1
+	return count
+
+
 #Waits count process frames of the tree host is in.
 static func frames(host: Node, count: int = 2) -> void:
 	for _i: int in count:
@@ -67,9 +79,9 @@ static func reset_campaign() -> void:
 
 #Opens a loan on FinanceManager's books the way an accepted offer does, without the payout or the
 #offer; bill_day -1 takes the day the start date picks. first_due is held to what an offer can carry.
-static func add_loan(lender: String, principal: int, rate: float, months: int, bill_day: int = -1,
+static func add_loan(lender: String, principal: int, loan_rate: float, months: int, bill_day: int = -1,
 		first_due: int = LoanLogic.FIRST_DUE_FAIR) -> LoanData:
-	var loan: LoanData = FinanceManager._make_loan(FinanceManager._next_loan_id, lender, principal, rate,
+	var loan: LoanData = FinanceManager._make_loan(FinanceManager._next_loan_id, lender, principal, loan_rate,
 		months, clampi(first_due, LoanLogic.FIRST_DUE_MIN, LoanLogic.FIRST_DUE_MAX), CampaignClock.now(), bill_day)
 	FinanceManager._next_loan_id += 1
 	FinanceManager.loans.append(loan)
@@ -372,12 +384,12 @@ static func put(f: BattlefieldArea, cell: Vector3i, obs: Dictionary) -> Dictiona
 	return attach(f, obs, false)
 
 
-#Appends one obstacle dict at its own pos and floor and maps it; bump also stales sight and path caches.
-static func attach(f: BattlefieldArea, obs: Dictionary, bump: bool = true) -> Dictionary:
+#Appends one obstacle dict at its own pos and floor and maps it; bumped also stales sight and path caches.
+static func attach(f: BattlefieldArea, obs: Dictionary, bumped: bool = true) -> Dictionary:
 	var pos: Variant = obs["pos"]
 	f.obstacles.append(obs)
 	f._obs_map[f.obs_key(Vector2i(pos.x, pos.y), int(obs.get("floor", 0)))] = obs
-	if bump:
+	if bumped:
 		f.los_version += 1
 		f.bump_path_version()
 	return obs
@@ -401,11 +413,23 @@ static func flood(f: BattlefieldArea, cells: Array, depth: int) -> void:
 	f.bump_path_version()
 
 
-#Puts a merc on the ground floor at pos.
-static func place(state: BattleState, merc: MercenaryData, pos: Vector2i) -> void:
-	state.positions[merc] = pos
-	state.heights[merc] = 0
-	state.floors[merc] = 0
+#Puts a battler on the ground floor at pos.
+static func place(state: BattleState, b: Battler, pos: Vector2i) -> void:
+	state.positions[b] = pos
+	state.heights[b] = 0
+	state.floors[b] = 0
+
+
+#Every monster weight set the sheet allows: four weights 0-4 totalling at most the weight cap.
+static func monster_weight_sets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c: int in range(5):
+		for d: int in range(5):
+			for v: int in range(5):
+				for w: int in range(5):
+					if c + d + v + w <= MonsterRowParser.WEIGHT_TOTAL_MAX:
+						out.append({"cognition": c, "dexterity": d, "vigor": v, "wile": w})
+	return out
 
 
 #A bare weapon of this type, named after it.
@@ -745,7 +769,7 @@ static func _fixed_combat_stats(s: Dictionary) -> Dictionary:
 
 
 #Recomputes the stats from the sheet with no pain limit and stores them as the baseline.
-static func recalc(m: MercenaryData) -> void:
+static func recalc(m: Battler) -> void:
 	m.stats = StatCalculator.calculate_all(m)
 	m.stats["pain_limit"] = 0
 	m.stats_baseline = StatCalculator.calculate_all(m)
@@ -816,15 +840,20 @@ static func crowd(a: MercenaryData, foes: Array[MercenaryData], cells: Array, dr
 	return state
 
 
+#8 in every max stat at size 1, with these overrides on top.
+static func _stat_maxes(overrides: Dictionary) -> Dictionary:
+	var maxes: Dictionary = {"max_vigor": 8, "max_dexterity": 8, "max_cognition": 8, "max_wile": 8, "size": 1}
+	maxes.merge(overrides, true)
+	return maxes
+
+
 #A level 5 merc with 8 in every max stat and these overrides on top, at full hit points.
 static func _stat_merc(merc_name: String, luck: float, overrides: Dictionary, with_uid: bool) -> MercenaryData:
 	var m := MercenaryData.new()
 	m.merc_name = merc_name
 	if with_uid:
 		m.merc_uid = CampaignKnowledge.next_uid()
-	var maxes: Dictionary = {"max_vigor": 8, "max_dexterity": 8, "max_cognition": 8, "max_wile": 8, "size": 1}
-	maxes.merge(overrides, true)
-	m.max_stats = maxes
+	m.max_stats = _stat_maxes(overrides)
 	m.luck_roll = luck
 	m.stats = {"level": 5}
 	recalc(m)
@@ -870,6 +899,21 @@ static func set_level(merc: MercenaryData, level: int) -> void:
 	StatCalculator.refresh(merc)
 
 
+#A Beast creature with 8 in every max stat and these overrides on top, stats from Stats.tsv, at full pools.
+static func monster(monster_name: String, level: int = 5, overrides: Dictionary = {}) -> Monster:
+	var m := Monster.new()
+	m.merc_name = monster_name
+	m.creature_types.append("Beast")
+	m.max_stats = _stat_maxes(overrides)
+	m.luck_roll = 5.0
+	m.stats = {"level": float(level)}
+	recalc(m)
+	StatCalculator.refresh(m)
+	m.current_hp = int(m.stats.get("maximum_hit_points", 1))
+	m.current_ep = int(m.stats.get("maximum_endurance_points", 0))
+	return m
+
+
 #Generated mercs set to this level; catch_up also resolves their level-up picks.
 static func generated_team(size: int, level: int, catch_up: bool = false) -> Array[MercenaryData]:
 	var team: Array[MercenaryData] = []
@@ -883,10 +927,10 @@ static func generated_team(size: int, level: int, catch_up: bool = false) -> Arr
 
 
 #One generated merc at this level; the forced level the generator had before is put back.
-static func merc_at_level(level: int, index: int = 0) -> MercenaryData:
+static func merc_at_level(level: int, level_index: int = 0) -> MercenaryData:
 	var previous_level: int = MercGenerator.forced_level
 	MercGenerator.forced_level = level
-	var merc: MercenaryData = MercGenerator.generate(index)
+	var merc: MercenaryData = MercGenerator.generate(level_index)
 	MercGenerator.forced_level = previous_level
 	return merc
 

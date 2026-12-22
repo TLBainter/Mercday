@@ -282,17 +282,17 @@ static func _case_effect(res: Dictionary) -> void:
 
 #The places each type can reach.
 static func _case_fit_locations(res: Dictionary) -> void:
-	TestFixtures.check(res, "the nine campaign locations are named, not numbered",
-		CampaignTypeDefs.locations().size() == 9
-		and CampaignTypeDefs.location_name(0) == "Buern"
-		and CampaignTypeDefs.location_name(4) == "Rossade"
-		and CampaignTypeDefs.location_name(8) == "Cyfrolaef"
-		and CampaignTypeDefs.location_name(9) == "", "%s" % [CampaignTypeDefs.locations()])
-	var wide: Array[int] = [0, 1, 4, 7, 8]
-	TestFixtures.check(res, "Radio cannot reach three of the nine locations",
-		CampaignTypeDefs.fit_locations(&"radio", wide) == [1, 8]
-		and not CampaignTypeDefs.location_allowed(&"radio", 0)
-		and not CampaignTypeDefs.location_allowed(&"radio", 4)
+	TestFixtures.check(res, "the eight campaign locations are named, not numbered",
+		CampaignTypeDefs.locations().size() == 8
+		and CampaignTypeDefs.location_name(0) == "Aerdis"
+		and CampaignTypeDefs.location_name(5) == "Rossade"
+		and CampaignTypeDefs.location_name(7) == "Vaernebo"
+		and CampaignTypeDefs.location_name(8) == "", "%s" % [CampaignTypeDefs.locations()])
+	var wide: Array[int] = [0, 1, 4, 5, 7]
+	TestFixtures.check(res, "Radio cannot reach three of the eight locations",
+		CampaignTypeDefs.fit_locations(&"radio", wide) == [0, 1, 4]
+		and not CampaignTypeDefs.location_allowed(&"radio", 5)
+		and not CampaignTypeDefs.location_allowed(&"radio", 6)
 		and not CampaignTypeDefs.location_allowed(&"radio", 7)
 		and CampaignTypeDefs.location_allowed(&"radio", 1),
 		"%s" % [CampaignTypeDefs.fit_locations(&"radio", wide)])
@@ -305,7 +305,7 @@ static func _case_fit_locations(res: Dictionary) -> void:
 	TestFixtures.check(res, "Flyers reach everywhere and an off-list index is refused",
 		CampaignTypeDefs.fit_locations(&"flyers", wide) == wide
 		and not CampaignTypeDefs.location_allowed(&"flyers", -1)
-		and not CampaignTypeDefs.location_allowed(&"flyers", 9),
+		and not CampaignTypeDefs.location_allowed(&"flyers", 8),
 		"%s" % [CampaignTypeDefs.fit_locations(&"flyers", wide)])
 	TestFixtures.check(res, "the picker shows the place names the Legal autoload holds",
 		TraitFilterDefs.location_names() == CampaignTypeDefs.locations()
@@ -552,8 +552,8 @@ static func _case_contract_defs(res: Dictionary) -> void:
 		"has_relationship %s" % [(ctype_mods[0] as Dictionary)["has_relationship"]])
 	var loc: Dictionary = TraitFilterDefs.find(flyers, &"loc")
 	var loc_mods: Array = loc["mods"]
-	TestFixtures.check(res, "the nine locations show a relationship and gate on a permit",
-		loc_mods.size() == 9 and bool((loc_mods[0] as Dictionary)["has_relationship"])
+	TestFixtures.check(res, "the eight locations show a relationship and gate on a permit",
+		loc_mods.size() == 8 and bool((loc_mods[0] as Dictionary)["has_relationship"])
 		and int((loc_mods[3] as Dictionary)["relationship"]) == -1
 		and String(loc["gate"]) == "opsPermits" and String(loc["short"]) == "Locations",
 		"relationship 3 %s" % [(loc_mods[3] as Dictionary)["relationship"]])
@@ -570,7 +570,7 @@ static func _case_contract_defs(res: Dictionary) -> void:
 		and bool((loc_mods[shut_at] as Dictionary)["disabled"])
 		and String((loc_mods[shut_at] as Dictionary)["disabled_reason"])
 			== TraitFilterDefs.NO_PERMIT_NOTE
-		and String((loc_mods[8] as Dictionary)["name"]) == "Cyfrolaef",
+		and String((loc_mods[7] as Dictionary)["name"]) == "Vaernebo",
 		"open %d, shut %d" % [open_at, shut_at])
 
 
@@ -845,7 +845,7 @@ static func _case_launch_rules(res: Dictionary) -> void:
 		and bool(PromotionsManager.can_launch(month)["ok"]),
 		_reason(PromotionsManager.can_launch(forever)))
 	var radio: CampaignData = _campaign(&"radio", CampaignData.MODE_JOB, 10)
-	var far: Array[int] = [4]
+	var far: Array[int] = [5]
 	radio.locations = far
 	_expect_reason(res, "a type refuses a location it cannot reach, by name",
 		radio, "Radio cannot reach Rossade.")
@@ -1123,7 +1123,7 @@ static func _case_permit_gate(res: Dictionary) -> void:
 	var one: Array[int] = [1]
 	closed.locations = one
 	_expect_reason(res, "a place the guild holds no operations permit for refuses by name",
-		closed, "No Operations Permit in Aerdis.")
+		closed, "No Operations Permit in Aldurstein.")
 	var seeded: CampaignData = _campaign(&"flyers", CampaignData.MODE_JOB, 5)
 	var pair: Array[int] = [0, 2]
 	seeded.locations = pair
@@ -1141,7 +1141,7 @@ static func _case_permit_gate(res: Dictionary) -> void:
 		_reason(PromotionsManager.can_launch(bare)))
 	SubscriptionManager.set_entitlements({"adRadio": true})
 	var radio: CampaignData = _campaign(&"radio", CampaignData.MODE_JOB, 5)
-	var buern: Array[int] = [0]
+	var buern: Array[int] = [6]
 	radio.locations = buern
 	_expect_reason(res, "a place the type cannot reach is refused before the permit is read",
 		radio, "Radio cannot reach Buern.")

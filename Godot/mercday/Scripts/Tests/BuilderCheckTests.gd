@@ -507,9 +507,9 @@ static func _case_row_writer_check_edit_rules(res: Dictionary) -> void:
 static func _case_row_writer_check_edit(res: Dictionary) -> void:
 	var checks: String = ContractBuilderData.checks_path
 	var contracts: String = ContractBuilderData.contracts_path
-	var run: ContractDraft = BuilderFixtures._writer_draft("Lamp Run")
-	run.completion = "check:Sneak Past"
-	if not _seed_edit_checks() or not bool(ContractRowWriter.write(run).get("ok", false)):
+	var lamp_draft: ContractDraft = BuilderFixtures._writer_draft("Lamp Run")
+	lamp_draft.completion = "check:Sneak Past"
+	if not _seed_edit_checks() or not bool(ContractRowWriter.write(lamp_draft).get("ok", false)):
 		TestFixtures.check(res, "row_writer_edit_in_place", false, "cannot seed the copies")
 		return
 	var nerve: ContractDraft = _edit_draft("Lamp Trek", "check:Trial of Nerve", "Trial of Nerve", "Trial of Nerve")

@@ -18,7 +18,10 @@ static func run() -> bool:
 	_case_time_text(res)
 	_case_speed_grid(res)
 	_case_after_hours(res)
+	_case_overnight_fastest(res)
 	_case_tick(res)
+	await _case_sliced_tick(res)
+	await _case_slicer_clock(res)
 	_case_boundaries(res)
 	_case_hold(res)
 	_case_hold_holders(res)
@@ -293,17 +296,38 @@ static func _case_after_hours(res: Dictionary) -> void:
 	_check_next(res, runner, 1065, 1080, "5:45 PM on Fast steps 15 minutes to 6:00")
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	var day_zero: int = TrynnCalendar.day_index(TrynnCalendar.START_MINUTE) * CampaignClock.MINUTES_PER_DAY
-	var next_day: int = day_zero + CampaignClock.MINUTES_PER_DAY + 480
-	_check_next(res, runner, day_zero + 1080, next_day, "6:00 PM on Fastest jumps to 8:00 AM the next day")
-	_check_next(res, runner, day_zero + 1300, next_day, "9:40 PM on Fastest jumps to 8:00 AM the next day")
-	_check_next(res, runner, day_zero + 100, day_zero + 480, "1:40 AM on Fastest jumps to 8:00 AM the same day")
+	_check_next(res, runner, day_zero + 1080, day_zero + 1200, "6:00 PM on Fastest steps 2 hours to 8:00 PM")
+	_check_next(res, runner, day_zero + 1170, day_zero + 1200, "7:30 PM on Fastest snaps onto the even hour at 8:00 PM")
+	_check_next(res, runner, day_zero + 1380, day_zero + CampaignClock.MINUTES_PER_DAY,
+		"11:00 PM on Fastest steps to midnight of the next day")
+	_check_next(res, runner, day_zero + 100, day_zero + 120, "1:40 AM on Fastest steps to 2:00 AM")
+	_check_next(res, runner, day_zero + 360, day_zero + 480, "6:00 AM on Fastest steps 2 hours to 8:00 AM")
+	_check_next(res, runner, day_zero + 420, day_zero + 480, "7:00 AM on Fastest stops at 8:00 AM")
 	_check_next(res, runner, day_zero + 480, day_zero + 540, "8:00 AM on Fastest steps 1 hour to 9:00")
 	_at(day_zero + 1020)
 	var very_one: int = runner.next_target()
 	CampaignClock.advance_to(very_one)
-	TestFixtures.check(res, "5:00 PM on Fastest steps to 6:00 PM, then the next tick jumps",
-		very_one == day_zero + 1080 and runner.next_target() == next_day,
+	TestFixtures.check(res, "5:00 PM on Fastest steps to 6:00 PM, then the next tick steps 2 hours",
+		very_one == day_zero + 1080 and runner.next_target() == day_zero + 1200,
 		"got %d then %d" % [very_one, runner.next_target()])
+	runner.free()
+
+
+static func _case_overnight_fastest(res: Dictionary) -> void:
+	var runner := ClockRunner.new()
+	var days: Array[int] = []
+	runner.day_changed.connect(func(day: int) -> void: days.append(day))
+	_at(42840)
+	runner.set_speed(ClockRunner.Speed.VERY_FAST)
+	var ticks: int = 0
+	while CampaignClock.now() < 43200 + ClockRunner.DAY_START and ticks < 20:
+		runner.tick()
+		ticks += 1
+	TestFixtures.check(res, "6:00 PM to 8:00 AM on Fastest takes 7 ticks and lands on 8:00 AM",
+		ticks == 7 and CampaignClock.now() == 43200 + ClockRunner.DAY_START,
+		"got %d ticks ending at minute %d" % [ticks, CampaignClock.now()])
+	TestFixtures.check(res, "an overnight on Fastest reports the new day once",
+		days == [30], "got %s" % str(days))
 	runner.free()
 
 
@@ -338,6 +362,85 @@ static func _case_tick(res: Dictionary) -> void:
 	runner.free()
 
 
+#A processor that waits out two sliced frames reports its own work, not the frames it waited.
+static func _case_sliced_tick(res: Dictionary) -> void:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	var stall: Callable = func() -> void: OS.delay_usec(4000)
+	tree.process_frame.connect(stall)
+	var runner := ClockRunner.new()
+	runner.processor = func(target: int) -> void:
+		FrameSlicer.arm()
+		await FrameSlicer.pause()
+		await FrameSlicer.pause()
+		CampaignClock.advance_to(target)
+		FrameSlicer.disarm()
+	_at(TrynnCalendar.START_MINUTE)
+	runner.set_speed(ClockRunner.Speed.FAST)
+	var start_usec: int = Time.get_ticks_usec()
+	await runner.tick()
+	var wall_usec: int = Time.get_ticks_usec() - start_usec
+	tree.process_frame.disconnect(stall)
+	TestFixtures.check(res, "a sliced tick still moves one step",
+		CampaignClock.now() == TrynnCalendar.START_MINUTE + 15, "got minute %d" % CampaignClock.now())
+	TestFixtures.check(res, "the frames a tick waits out are counted as paused",
+		FrameSlicer.paused_usec >= 8000, "paused %d usec" % FrameSlicer.paused_usec)
+	TestFixtures.check(res, "process usec of a sliced tick leaves out the waited frames",
+		runner.last_process_usec >= 0 and runner.last_process_usec * 4 < wall_usec,
+		"process %d usec over a %d usec span" % [runner.last_process_usec, wall_usec])
+	runner.free()
+
+
+#The slicer reads the installed clock: a frame is due once its work plus one more stretch as long as the longest since
+#arm (at most half the budget) reaches the budget, and the longest frame is the clock time from its open to its last
+#reading.
+static func _case_slicer_clock(res: Dictionary) -> void:
+	TestFixtures.check(res, "the slicer reads engine ticks by default",
+		FrameSlicer.clock == Callable(Time, "get_ticks_usec"), "clock %s" % str(FrameSlicer.clock))
+	var was_clock: Callable = FrameSlicer.clock
+	var was_enabled: bool = FrameSlicer.enabled
+	var now: Array[int] = [100000]
+	FrameSlicer.clock = func() -> int: return now[0]
+	FrameSlicer.enabled = true
+	FrameSlicer.reset_stats()
+	FrameSlicer.arm()
+	var dues: Array[bool] = []
+	for step: int in [2500, 500, 600]:
+		now[0] += step
+		dues.append(FrameSlicer.due())
+	now[0] += 700
+	FrameSlicer.disarm()
+	var longest: int = FrameSlicer.longest_usec
+	var capped: Array[bool] = []
+	FrameSlicer.arm()
+	now[0] += 4000
+	capped.append(FrameSlicer.due())
+	await FrameSlicer.pause()
+	for step: int in [2500, 600]:
+		now[0] += step
+		capped.append(FrameSlicer.due())
+	FrameSlicer.disarm()
+	var after: Array[bool] = []
+	FrameSlicer.arm()
+	now[0] += 7000
+	after.append(FrameSlicer.due())
+	await FrameSlicer.pause()
+	for step: int in [600, 2000, 500]:
+		now[0] += step
+		after.append(FrameSlicer.due())
+	FrameSlicer.disarm()
+	FrameSlicer.clock = was_clock
+	FrameSlicer.enabled = was_enabled
+	FrameSlicer.reset_stats()
+	TestFixtures.check(res, "a slicer frame is due when its work plus the longest stretch reaches the budget",
+		dues == [false, false, true], "due %s" % str(dues))
+	TestFixtures.check(res, "the longest slicer frame is read from the installed clock", longest == 4300,
+		"longest %d usec" % longest)
+	TestFixtures.check(res, "after a 4000 usec stretch a 2500 usec frame predicts half the budget and is not due",
+		capped == [true, false, true], "due %s for 4000, pause, 2500, 600" % str(capped))
+	TestFixtures.check(res, "after a stretch past the budget the next frame predicts at most half the budget",
+		after == [true, false, false, true], "due %s for 7000, pause, 600, 2000, 500" % str(after))
+
+
 static func _case_boundaries(res: Dictionary) -> void:
 	var runner := ClockRunner.new()
 	var days: Array[int] = []
@@ -347,8 +450,8 @@ static func _case_boundaries(res: Dictionary) -> void:
 	_at(43140)
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	runner.tick()
-	TestFixtures.check(res, "jumping from 23:00 to 8:00 reports the new day",
-		CampaignClock.now() == 43200 + ClockRunner.DAY_START and days == [30],
+	TestFixtures.check(res, "a Fastest tick from 23:00 to midnight reports the new day",
+		CampaignClock.now() == 43200 and days == [30],
 		"got minute %d with days %s" % [CampaignClock.now(), str(days)])
 	TestFixtures.check(res, "crossing into Ruadd reports the month",
 		months == [[212, 1]], "got %s" % str(months))
@@ -358,6 +461,10 @@ static func _case_boundaries(res: Dictionary) -> void:
 	TestFixtures.check(res, "a tick inside a day reports no boundary",
 		days.is_empty() and months.is_empty(),
 		"got days %s and months %s" % [str(days), str(months)])
+	_at(43200 + 420)
+	runner.tick()
+	TestFixtures.check(res, "a Fastest tick from 7:00 AM stops at 8:00 AM",
+		CampaignClock.now() == 43200 + ClockRunner.DAY_START, "got minute %d" % CampaignClock.now())
 	runner.free()
 
 
@@ -369,12 +476,18 @@ static func _case_hold(res: Dictionary) -> void:
 	var ticks: Array[Array] = []
 	runner.speed_changed.connect(func(level: int) -> void: speeds.append(level))
 	runner.hold_changed.connect(func(held: bool) -> void: holds.append(held))
+	var resumes: Array[int] = []
+	runner.resume_speed_changed.connect(func(level: int) -> void: resumes.append(level))
 	runner.ticked.connect(func(from_minute: int, to_minute: int) -> void:
 		ticks.append([from_minute, to_minute]))
 	var screen := RefCounted.new()
 	runner.set_speed(ClockRunner.Speed.FAST)
 	speeds.clear()
+	resumes.clear()
 	runner.hold(screen)
+	TestFixtures.check(res, "a hold keeps the running speed as the returning speed",
+		runner.resume_speed() == ClockRunner.Speed.FAST and runner.speed == ClockRunner.Speed.PAUSE,
+		"resume %d, speed %d" % [runner.resume_speed(), runner.speed])
 	TestFixtures.check(res, "a hold pauses a running clock",
 		runner.is_held() and runner.speed == ClockRunner.Speed.PAUSE
 		and speeds == [ClockRunner.Speed.PAUSE] and holds == [true],
@@ -390,6 +503,9 @@ static func _case_hold(res: Dictionary) -> void:
 		not runner.is_held() and runner.speed == ClockRunner.Speed.FAST
 		and speeds == [ClockRunner.Speed.PAUSE, ClockRunner.Speed.FAST] and holds == [true, false],
 		"speed %d, speeds %s, holds %s" % [runner.speed, str(speeds), str(holds)])
+	TestFixtures.check(res, "hold and release leave the returning speed on the running speed and say nothing",
+		runner.resume_speed() == ClockRunner.Speed.FAST and runner.speed == ClockRunner.Speed.FAST and resumes.is_empty(),
+		"resume %d, speed %d, resumes %s" % [runner.resume_speed(), runner.speed, str(resumes)])
 	runner.tick()
 	TestFixtures.check(res, "a released clock ticks again",
 		CampaignClock.now() == TrynnCalendar.START_MINUTE + 15, "minute %d" % CampaignClock.now())
@@ -406,13 +522,22 @@ static func _case_hold(res: Dictionary) -> void:
 	runner.set_speed(ClockRunner.Speed.PLAY)
 	runner.hold(screen)
 	speeds.clear()
+	resumes.clear()
 	runner.set_speed(ClockRunner.Speed.VERY_FAST)
 	var during: int = runner.speed
 	var quiet: bool = speeds.is_empty()
+	var held_resume: int = runner.resume_speed()
 	runner.release(screen)
+	TestFixtures.check(res, "set_speed during a hold moves the returning speed and says so once",
+		held_resume == ClockRunner.Speed.VERY_FAST and resumes == [ClockRunner.Speed.VERY_FAST],
+		"held resume %d, resumes %s" % [held_resume, str(resumes)])
 	TestFixtures.check(res, "set_speed during a hold stays paused and the release brings the new speed",
 		during == ClockRunner.Speed.PAUSE and quiet and runner.speed == ClockRunner.Speed.VERY_FAST,
 		"during %d, quiet %s, after %d" % [during, quiet, runner.speed])
+	runner.set_speed(ClockRunner.Speed.SLOW)
+	TestFixtures.check(res, "set_speed on a free clock reports the new returning speed",
+		resumes == [ClockRunner.Speed.VERY_FAST, ClockRunner.Speed.SLOW] and runner.resume_speed() == ClockRunner.Speed.SLOW,
+		"resumes %s, resume %d" % [str(resumes), runner.resume_speed()])
 	CampaignClock.reset()
 	runner.free()
 

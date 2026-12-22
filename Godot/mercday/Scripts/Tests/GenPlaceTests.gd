@@ -182,8 +182,10 @@ static func _case_location(res: Dictionary) -> void:
 			river == ["Copari", "Suorr", "Kathaya"] and taiga == ["Miliim", "Vaernebo"]
 			and GenLocation.country_of("Abbscurite Vein") == "Copari", str(river) + " " + str(taiga))
 	_check(res, "countries_of keeps a DISTANCE_KM settlement and gives none for an unknown name",
-			GenLocation.countries_of("Kahfald") == ["Kahfald"] and GenLocation.countries_of("Beldapor") == ["Buern"]
-			and GenLocation.countries_of("Nowhere").is_empty(), str(GenLocation.countries_of("Kahfald")))
+			GenLocation.countries_of("Cipex") == ["Suorr"] and GenLocation.countries_of("Beldapor") == ["Buern"]
+			and GenLocation.countries_of("Nowhere").is_empty(), str(GenLocation.countries_of("Cipex")))
+	_check(res, "the anchor settlement resolves to its nation", GenLocation.countries_of("Kahfald") == ["Kathaya"],
+			str(GenLocation.countries_of("Kahfald")))
 	var spans: Array[Dictionary] = GenLocation.candidates(_row(["Abbscurite Vein"]), _all_places("Suorr"))
 	var span_names: Array[String] = []
 	for cand: Dictionary in spans:
@@ -269,7 +271,8 @@ static func _case_open_water(res: Dictionary) -> void:
 	for i: int in 300:
 		drawn_ow = drawn_ow or GenLocation.pick(null, places, 0.0, 0.0, rng)["country"] == ow
 	_check(res, "open water: a blank Possible Locations cell never draws Open Water",
-			not blank.has(ow) and blank.size() == GenConstants.DISTANCE_KM.size() and not drawn_ow,
+			not blank.has(ow) and not blank.has(MapNations.short_name_of(MapCyfrolaefTable.NATION))
+			and blank.size() == GenConstants.DISTANCE_KM.size() - 1 and not drawn_ow,
 			"%d candidates, drawn %s" % [blank.size(), str(drawn_ow)])
 	var own: Array[Dictionary] = GenLocation.candidates(_row([ow]), places)
 	_check(res, "open water: a row listing Open Water itself shows Open Water",

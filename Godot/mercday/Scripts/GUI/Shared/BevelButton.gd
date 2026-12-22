@@ -29,6 +29,8 @@ const STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"disabled",
 #dimmed fill. A font_color a scene wrote is read into text_color first.
 const FONT_KEYS: Array[StringName] = [&"font_color", &"font_hover_color", &"font_pressed_color",
 	&"font_disabled_color", &"font_focus_color", &"font_hover_pressed_color"]
+#The built-in icon of a disabled button would show through the dimmed fill beside the face icon.
+const ICON_KEY: StringName = &"icon_disabled_color"
 
 @export var kind: StringName = &"blue":
 	set(value):
@@ -195,6 +197,7 @@ func _ready() -> void:
 		text_color = get_theme_color(&"font_color")
 	for key: StringName in FONT_KEYS:
 		add_theme_color_override(key, GuiColors.CLEAR)
+	add_theme_color_override(ICON_KEY, GuiColors.CLEAR)
 	if min_size != DEFAULT_SIZE:
 		custom_minimum_size = min_size
 	mouse_entered.connect(queue_redraw)
@@ -357,7 +360,7 @@ func _draw_face(rect: Rect2) -> void:
 	var room: float = rect.size.x - pad * 2.0
 	if icon != null:
 		var glyph: Vector2 = icon.get_size()
-		draw_texture(icon, Vector2(left, rect.position.y + (rect.size.y - glyph.y) / 2.0))
+		draw_texture(icon, Vector2(left, rect.position.y + (rect.size.y - glyph.y) / 2.0), icon_tint())
 		var step: float = glyph.x + float(get_theme_constant(&"h_separation"))
 		left += step
 		room -= step
@@ -387,6 +390,11 @@ func _draw_face(rect: Rect2) -> void:
 
 func draws_shadow() -> bool:
 	return shadow and not disabled and icon == null and alignment == HORIZONTAL_ALIGNMENT_CENTER
+
+
+#The icon fades with the label while the button is disabled.
+func icon_tint() -> Color:
+	return Color(1.0, 1.0, 1.0, DISABLED_TEXT_ALPHA) if fx_blocked() else Color.WHITE
 
 
 #A font colour a caller wrote on the node after _ready wins, so a page can retint one button.

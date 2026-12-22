@@ -11,8 +11,8 @@ enum Sort {BEST, NAME, LEVEL, TRADITION}
 
 const SORT_OPTIONS: Array[String] = ["Best", "Name A-Z", "Level", "Tradition A-Z"]
 const ROW_SCENE: PackedScene = preload("res://Scenes/GUI/Contracts/DispatchRosterItem.tscn")
-#The count keeps the SmallLabel size; the list head paints it at 11.
-const COUNT_FONT_SIZE: int = 8
+#The count draws one size above the row name.
+const COUNT_FONT_SIZE: int = 12
 const ODDS_NOTE: String = "%d%% odds as %s"
 
 @onready var sort_button: SortButton = $Pad/Rows/Tools/Sort
@@ -37,12 +37,14 @@ func _ready() -> void:
 	rebuild()
 
 
+#rebuild_now false leaves the rows to the caller's next set_taken.
 func configure(new_candidates: Array[MercView], new_scorer: Callable,
-		new_resting: Array[MercView] = []) -> void:
+		new_resting: Array[MercView] = [], rebuild_now: bool = true) -> void:
 	candidates = new_candidates
 	resting = new_resting
 	scorer = new_scorer
-	rebuild()
+	if rebuild_now:
+		rebuild()
 
 
 func set_taken(uids: Array[int]) -> void:
@@ -109,6 +111,11 @@ func _uids(want_resting: bool) -> Array[int]:
 func rebuild() -> void:
 	if not is_node_ready():
 		return
+	var held: DispatchRosterItem = _held_row()
+	if held != null:
+		if not held.button_up.is_connected(_rebuild_later):
+			held.button_up.connect(_rebuild_later, CONNECT_ONE_SHOT)
+		return
 	if hire.get_parent() != null:
 		hire.get_parent().remove_child(hire)
 	clear_items()
@@ -140,6 +147,18 @@ func rebuild() -> void:
 		row.set_resting(view.status_time_left_hours, view.status_fraction_left)
 	items().add_child(hire)
 	head.count_text = "%d" % listed.size()
+
+
+#A row the mouse holds down; a rebuild waits for its release so the press still lands on it.
+func _held_row() -> DispatchRosterItem:
+	for row: DispatchRosterItem in _rows(false):
+		if row.is_pressed():
+			return row
+	return null
+
+
+func _rebuild_later() -> void:
+	rebuild.call_deferred()
 
 
 static func _sorted(source: Array[MercView], scores: Dictionary, mode: int,

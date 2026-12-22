@@ -1,0 +1,84 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Onboarding/LogoPainter.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Onboarding/PaletteWheel.tscn" id="3"]
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="4"]
+[ext_resource type="Script" path="res://Scripts/Resources/Hints/MercdaveHint.gd" id="5"]
+
+[sub_resource type="Resource" id="Resource_hint"]
+script = ExtResource("5")
+
+[node name="LogoPainter" type="PanelContainer"]
+script = ExtResource("1")
+frame_path = NodePath("Row/Frame")
+canvas_path = NodePath("Row/Frame/Canvas")
+wheel_path = NodePath("Row/Side/Wheel")
+paint_path = NodePath("Row/Tools/Paint")
+fill_path = NodePath("Row/Tools/Fill")
+erase_path = NodePath("Row/Tools/Erase")
+clear_path = NodePath("Row/Tools/Clear")
+confirm_path = NodePath("Row/Side/Confirm")
+
+[node name="HelpTarget" type="Node" parent="."]
+script = ExtResource("4")
+hint = SubResource("Resource_hint")
+event_id = &"logo_painter"
+
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Tools" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 12
+
+[node name="Paint" parent="Row/Tools" instance=ExtResource("2")]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Paint"
+min_size = Vector2(72, 56)
+active_kind = &"orange"
+
+[node name="Fill" parent="Row/Tools" instance=ExtResource("2")]
+layout_mode = 2
+toggle_mode = true
+text = "Fill"
+min_size = Vector2(72, 56)
+active_kind = &"orange"
+
+[node name="Erase" parent="Row/Tools" instance=ExtResource("2")]
+layout_mode = 2
+toggle_mode = true
+text = "Erase"
+min_size = Vector2(72, 56)
+active_kind = &"orange"
+
+[node name="Clear" parent="Row/Tools" instance=ExtResource("2")]
+layout_mode = 2
+text = "Clear"
+min_size = Vector2(72, 56)
+
+[node name="Frame" type="PanelContainer" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Canvas" type="Control" parent="Row/Frame"]
+layout_mode = 2
+
+[node name="Side" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 20
+
+[node name="Wheel" parent="Row/Side" instance=ExtResource("3")]
+layout_mode = 2
+
+[node name="Confirm" parent="Row/Side" instance=ExtResource("2")]
+layout_mode = 2
+size_flags_horizontal = 4
+kind = &"go"
+text = "Confirm"
+min_size = Vector2(200, 44)

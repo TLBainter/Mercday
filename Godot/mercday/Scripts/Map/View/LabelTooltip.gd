@@ -35,14 +35,14 @@ func _ready() -> void:
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_record(set: MapLabelSet, i: int, region_name: String, nation_name: String,
+func show_record(label_set: MapLabelSet, i: int, region_name: String, nation_name: String,
 		anchor: Rect2, bounds: Rect2, avoid: Array[Rect2] = []) -> void:
-	var lead: String = set.leads[i].strip_edges()
-	var title: String = ("%s %s" % [lead, set.texts[i]]).strip_edges()
-	set_text(title, set.bodies[i])
-	var kind: String = set.types[i]
+	var lead: String = label_set.leads[i].strip_edges()
+	var title: String = ("%s %s" % [lead, label_set.texts[i]]).strip_edges()
+	set_text(title, label_set.bodies[i])
+	var kind: String = label_set.types[i]
 	if kind == "":
-		kind = set.categories[i]
+		kind = label_set.categories[i]
 	_lead_label.text = kind.to_upper()
 	_lead_label.visible = kind != ""
 	_region_label.text = "Region: %s" % (region_name if region_name != "" else NO_VALUE)

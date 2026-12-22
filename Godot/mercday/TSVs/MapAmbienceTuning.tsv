@@ -1,0 +1,83 @@
+Key	Value
+Still Pan	0.05
+Fast Pan	1
+Neutral Gain	0.9
+Weather Mask Gain	0.25
+Weather Mask Hz	1800
+Cover Primary Gain	0.35
+Cover Gain	0.15
+Cover Hz	2500
+Sting Duck Gain	0.8
+Pace Still	0.5
+Pace Fast	2.5
+Linger Sec	8
+Hide Fade Sec	2.5
+Cutoff Octaves Per Sec	1.5
+Sting Gain Db	-9
+Sting Fade In Sec	10
+Sting Fade Out Sec	15
+Sting First Min Sec	120
+Sting First Max Sec	240
+Sting Next Min Sec	120
+Sting Next Max Sec	300
+Sting Hold Min Sec	10
+Sting Hold Max Sec	15
+Sting Step Sec	0.5
+Sting Played Scale	0.25
+Sting End Gap Sec	1
+Raw Window Sec	0.25
+Zoom Floor	0.5
+City Quiet Zoom	0.5
+City Curve Power	2
+City Centre Views	0.35
+City Mouse Views	0.15
+City Centre Weight	0.5
+City Floor	0.15
+City Near Power	2
+City Full Buildings	150
+City Size Floor	0.5
+Freeze C	0
+Snow Band C	1
+Near Ring Px	10
+Far Ring Px	32
+Coast Cells	6
+Mountain Level	12
+Audible Lin	0.005
+Volcano Px	40
+Inside Walls	0.5
+Coast Ring Min	3
+Settle Margin Px	12
+Jump Views	0.5
+Mouse Weight	0.07
+Top Files	7
+Range Views	1
+Falloff Power	1
+Glide Slow Sec	4
+Glide Pan Sec	0.4
+Glide Hold Sec	2
+Glide Fast Sec	0.4
+Glide Span Db	30
+Max Step Db	1.5
+Score Sec	0.125
+Wrap Fade Sec	4
+Jump Fast Sec	0.9
+Water Falloff Power	3
+Candidate Files	14
+Share Power	0.5
+Share Floor Db	-18
+Duck Db	6
+Dominance Min	0.25
+Dominance Full	0.6
+Water Bed Db	-6
+Water Own Share	0.5
+Water Own Span	0.2
+Ceiling Db	6
+Keep Db	3
+Night Ramp Min	90
+Night Lead Min	0
+Ambience Trim Db	-6
+Pause Gain	0.5
+Pause Creature Gain	0.25
+Pause Fade Sec	0.8
+Poi Reach Sides	3
+Poi Reach Min Px	192

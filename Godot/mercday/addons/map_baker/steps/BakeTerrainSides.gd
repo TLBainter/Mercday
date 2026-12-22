@@ -15,7 +15,7 @@ const DIR_OFFSETS: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(-
 
 func _init() -> void:
 	inputs = PackedStringArray(["block_level", "block_nation"])
-	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level"])
+	optional = PackedStringArray(["river_mask", "pond_mask", "settle_level", "trail_mask", "route_level", "block_lift"])
 	outputs = PackedStringArray(["terrain_sides"])
 	run_last = true
 
@@ -43,7 +43,8 @@ func run(ctx: MapBakeContext) -> bool:
 
 
 #Side runs of chunk c; river and pond may be null. Blocks past the image edge count as sea bed of nation 0.
-#A water-line top gets no wall over sea, only a WATER_H skirt when it has a nation, so a lifted block stays closed.
+#Water blocks take the islet bit (BakeTerrainGreedy.mark_water). A water-line top gets no wall over sea, only a WATER_H
+#skirt when it has a lift class, so a lifted block stays closed.
 #Neighbours below the water line key as nation 0: the sea plane never lifts, so wall bottoms stay put.
 static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, pond: Image = null,
 		trail: PackedByteArray = PackedByteArray()) -> PackedInt32Array:
@@ -63,6 +64,7 @@ static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, 
 	if rv.is_empty():
 		rv.resize(pw * (h + 2))
 		rv.fill(0)
+	BakeTerrainGreedy.mark_water(nb, lv, rv)
 	var solid: PackedByteArray = BakeTerrainGreedy.top_levels()
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(256)
@@ -88,7 +90,7 @@ static func sides_chunk(level: Image, nation: Image, river: Image, c: Vector2i, 
 					var ln: int = lv[p + step]
 					var nn: int = nb[p + step] if solid[ln & 127] != 0 else 0
 					var wall: bool = heights[ln] < heights[lo] and heights[lo] > wet_top
-					var mouth: bool = lo == MapConst.LEVEL_WATER and ln == MapConst.LEVEL_SEA and nb[p] != 0
+					var mouth: bool = lo == MapConst.LEVEL_WATER and ln == MapConst.LEVEL_SEA and BakeLiftGroups.lift_class(nb[p]) != 0
 					if solid[lo & 127] != 0 and (wall or mouth or (ln == lo and nb[p] != nn)):
 						var lb: int = lo if mouth else ln
 						var face: int = d | (WATER_BIT if rv[p] != 0 else 0)

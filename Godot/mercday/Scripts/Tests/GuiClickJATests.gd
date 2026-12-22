@@ -6,7 +6,7 @@ extends RefCounted
 #click never reaches a button headless, so every step calls the press helper the button
 #handler calls. The expected result of a step stands above its case.
 
-const TREE: PackedScene = preload("res://Scenes/GUI/Subscription/SkillTree.tscn")
+const TREE: PackedScene = preload("res://Scenes/GUI/Subscription/SubscriptionTree.tscn")
 const VIEWER: PackedScene = preload("res://Scenes/GUI/Promotions/PromotionsViewer.tscn")
 const BANK: int = 20000
 #A finished category box reads bg #123321 with the full progress green ring.
@@ -21,9 +21,9 @@ const BASE_EFFECTS: Array[String] = ["Varies", "2%", "9%", "12%", "15%"]
 const BOOST_TOP: int = 25
 const FLYERS_BOOSTED: String = "2.5%"
 #The three towns no radio mast reaches.
-const NO_RADIO_TOWNS: Array[String] = ["Buern", "Rossade", "Vaernebo"]
+const NO_RADIO_TOWNS: Array[String] = ["Rossade", "Buern", "Vaernebo"]
 #Buern has no radio mast but Sponsorship can still reach it.
-const BUERN_LOC: int = 0
+const BUERN_LOC: int = 6
 #The box and its line back to Base read this orange once a tier drops below full.
 const ORANGE: Color = Color("#f28c28")
 #The top-right hint: "Up to N days" or "No limit".
@@ -46,7 +46,7 @@ static func run(host: Node) -> bool:
 	var res: Dictionary = {"pass": 0, "fail": 0}
 	var clock: int = CampaignClock.minutes
 	_fresh()
-	var tree: SkillTree = TREE.instantiate() as SkillTree
+	var tree: UpgradeTree = TREE.instantiate() as UpgradeTree
 	host.add_child(tree)
 	var viewer: PromotionsViewer = VIEWER.instantiate() as PromotionsViewer
 	host.add_child(viewer)
@@ -117,26 +117,31 @@ static func _color_from(lines: Array[Dictionary], start: Vector2) -> Color:
 	return Color(0.0, 0.0, 0.0, 0.0)
 
 
+static func _box(id: String) -> Dictionary:
+	return SubscriptionTreeConfig.state_model({}, true).def.box(id)
+
+
 static func _arm_of(cat: String) -> Vector2:
-	var g: Dictionary = TreeLayout.geo(cat)
+	var g: Dictionary = _box(cat)
 	return Vector2(float(g["r"]), float(g["cy"]))
 
 
 static func _stem_start() -> Vector2:
-	var bg: Dictionary = TreeLayout.geo("base")
-	return Vector2(float(bg["cx"]) - TreeConnectors.SIDE_EXIT, float(bg["b"]))
+	var bg: Dictionary = _box("base")
+	return Vector2(float(bg["cx"]) - SubscriptionTreeConfig.SIDE_EXIT, float(bg["b"]))
 
 
 static func _top_arm_of(cat: String) -> Vector2:
-	var g: Dictionary = TreeLayout.geo(cat)
+	var g: Dictionary = _box(cat)
 	return Vector2(float(g["cx"]), float(g["t"]))
 
 
 #Every town gets its Operations Permit, so the only note a location card can carry is the
-#radio note of the step. On a fresh game two towns hold a permit and seven do not.
+#radio note of the step. On a fresh game two towns hold a permit and six do not.
 static func _grant_permits() -> void:
 	for i: int in range(CampaignTypeDefs.LOCATION_COUNT):
-		LegalManager.permits[i] = {"ops": true, "tele": true}
+		var loc: int = LegalManager.loc_id_of(CampaignTypeDefs.location_name(i))
+		LegalManager.permits[loc] = {String(LegalManager.operating_kind(loc)): true, "tele": true}
 
 
 static func _ads_row() -> int:
@@ -161,13 +166,13 @@ static func _check_boxes(guild: GuildTargeting, key: StringName, count: int) -> 
 
 #Customize: Limits forks up, Bazaar runs down, Promotions sits between them;
 #Limits/Promotions/Bazaar boxes align in one column.
-static func _case_category_column(res: Dictionary, tree: SkillTree) -> void:
+static func _case_category_column(res: Dictionary, tree: UpgradeTree) -> void:
 	_fresh()
 	var canvas: TreeCanvas = tree.canvas()
 	canvas.refresh()
-	var limits: CategoryBox = canvas.cat_box("limits")
-	var promos: CategoryBox = canvas.cat_box("promoCat")
-	var bazaar: CategoryBox = canvas.cat_box("bazaarCat")
+	var limits: TreeCategoryBox = canvas.cat_box("limits")
+	var promos: TreeCategoryBox = canvas.cat_box("promoCat")
+	var bazaar: TreeCategoryBox = canvas.cat_box("bazaarCat")
 	TestFixtures.check(res, "the three category boxes stand on the Customize tree",
 		limits != null and promos != null and bazaar != null,
 		"%s %s %s" % [limits != null, promos != null, bazaar != null])
@@ -176,8 +181,7 @@ static func _case_category_column(res: Dictionary, tree: SkillTree) -> void:
 	TestFixtures.check(res, "Limits, Promotions and Bazaar share one column",
 		is_equal_approx(limits.position.x, promos.position.x)
 		and is_equal_approx(promos.position.x, bazaar.position.x)
-		and is_equal_approx(TreeLayout.cat_center("limits").x,
-		TreeLayout.cat_center("bazaarCat").x),
+		and is_equal_approx(float(_box("limits")["cx"]), float(_box("bazaarCat")["cx"])),
 		"x %.1f %.1f %.1f" % [limits.position.x, promos.position.x, bazaar.position.x])
 	TestFixtures.check(res, "Promotions sits between Limits and Bazaar",
 		limits.position.y < promos.position.y and promos.position.y < bazaar.position.y,
@@ -186,7 +190,7 @@ static func _case_category_column(res: Dictionary, tree: SkillTree) -> void:
 	var up_kids: Array = limits_def["kids"]
 	var forks_up: bool = String(limits_def["side"]) == "upFork" and up_kids.size() == 2
 	for kid: Variant in up_kids:
-		if TreeLayout.block_center(String(kid)).y >= float(TreeLayout.geo("limits")["t"]):
+		if float(_box(String(kid))["cy"]) >= float(_box("limits")["t"]):
 			forks_up = false
 	TestFixtures.check(res, "Limits forks up to its two upgrades",
 		forks_up, "side %s, %d kids" % [limits_def["side"], up_kids.size()])
@@ -194,26 +198,25 @@ static func _case_category_column(res: Dictionary, tree: SkillTree) -> void:
 	var down_kids: Array = bazaar_def["kids"]
 	var runs_down: bool = String(bazaar_def["side"]) == "down" and down_kids.size() > 0
 	for kid: Variant in down_kids:
-		if TreeLayout.block_center(String(kid)).y <= float(TreeLayout.geo("bazaarCat")["b"]):
+		if float(_box(String(kid))["cy"]) <= float(_box("bazaarCat")["b"]):
 			runs_down = false
 	TestFixtures.check(res, "Bazaar runs down to its upgrade",
 		runs_down, "side %s, %d kids" % [bazaar_def["side"], down_kids.size()])
 	var promo_def: Dictionary = TreeLayout.cat_def("promoCat")
 	TestFixtures.check(res, "Promotions leaves Base by its own left exit, level with Base",
 		String(promo_def["via"]) == "left" and String(promo_def["side"]) == "left"
-		and is_equal_approx(TreeLayout.cat_center("promoCat").y,
-		TreeLayout.block_center("base").y),
-		"via %s at y %.1f" % [promo_def["via"], TreeLayout.cat_center("promoCat").y])
+		and is_equal_approx(float(_box("promoCat")["cy"]), float(_box("base")["cy"])),
+		"via %s at y %.1f" % [promo_def["via"], float(_box("promoCat")["cy"])])
 
 
 #Guild Promo shows [n/5] and unlocks at 5 combined Promo Methods + Marketing
 #Agency tiers.
-static func _case_guild_gate(res: Dictionary, tree: SkillTree) -> void:
+static func _case_guild_gate(res: Dictionary, tree: UpgradeTree) -> void:
 	_fresh()
 	var canvas: TreeCanvas = tree.canvas()
 	_plan_with({"promotions": 1})
 	canvas.refresh()
-	var gate: RequirementGate = canvas.gate("guildpromo")
+	var gate: TreeGate = canvas.gate("guildpromo")
 	TestFixtures.check(res, "the Guild Promo gate asks for five combined tiers",
 		gate != null and UpgradeDefs.requirement_need("guildpromo") == GUILD_PROMO_NEED,
 		"need %d" % [UpgradeDefs.requirement_need("guildpromo")])
@@ -241,7 +244,7 @@ static func _case_guild_gate(res: Dictionary, tree: SkillTree) -> void:
 
 #Max out Limits -> its box and its line to Base turn green; drop one tier ->
 #orange again.
-static func _case_limits_green(res: Dictionary, tree: SkillTree) -> void:
+static func _case_limits_green(res: Dictionary, tree: UpgradeTree) -> void:
 	_fresh()
 	var canvas: TreeCanvas = tree.canvas()
 	var green: Color = GuiColors.cat_color(1.0)
@@ -249,7 +252,7 @@ static func _case_limits_green(res: Dictionary, tree: SkillTree) -> void:
 	var full: Dictionary = _all_max()
 	_plan_with(full)
 	canvas.refresh()
-	var box: CategoryBox = canvas.cat_box("limits")
+	var box: TreeCategoryBox = canvas.cat_box("limits")
 	TestFixtures.check(res, "every Limits tier owned counts the category as complete",
 		box != null and TreeProgress.category_done("limits", full),
 		"progress %.2f" % [TreeProgress.category_progress("limits", full)])
@@ -257,7 +260,7 @@ static func _case_limits_green(res: Dictionary, tree: SkillTree) -> void:
 		return
 	TestFixtures.check(res, "a completed Limits box turns green",
 		box.is_complete() and box.bg_color().is_equal_approx(DONE_BG)
-		and CategoryBox.DONE_BG.is_equal_approx(DONE_BG)
+		and TreeCategoryBox.DONE_BG.is_equal_approx(DONE_BG)
 		and box.ring_color().is_equal_approx(green),
 		"bg %s ring %s" % [box.bg_color(), box.ring_color()])
 	TestFixtures.check(res, "the Limits line back to Base turns the same green",
@@ -268,7 +271,7 @@ static func _case_limits_green(res: Dictionary, tree: SkillTree) -> void:
 	_plan_with(short)
 	canvas.refresh()
 	TestFixtures.check(res, "one tier less puts the Limits box back to orange",
-		not box.is_complete() and box.bg_color().is_equal_approx(CategoryBox.BG)
+		not box.is_complete() and box.bg_color().is_equal_approx(TreeCategoryBox.BG)
 		and box.ring_color().is_equal_approx(ORANGE),
 		"bg %s ring %s" % [box.bg_color(), box.ring_color()])
 	TestFixtures.check(res, "one tier less puts the Limits line back to orange",
@@ -277,7 +280,7 @@ static func _case_limits_green(res: Dictionary, tree: SkillTree) -> void:
 
 
 #Legal + Less Legal share a stem: stem green only when both are complete.
-static func _case_shared_stem(res: Dictionary, tree: SkillTree) -> void:
+static func _case_shared_stem(res: Dictionary, tree: UpgradeTree) -> void:
 	_fresh()
 	var canvas: TreeCanvas = tree.canvas()
 	var green: Color = GuiColors.cat_color(1.0)
@@ -673,13 +676,13 @@ static func _case_radio_targets(res: Dictionary, viewer: PromotionsViewer) -> vo
 	TestFixtures.check(res, "Radio reaches every other town",
 		open_towns.size() == CampaignTypeDefs.LOCATION_COUNT - NO_RADIO_TOWNS.size(),
 		"%d towns" % [open_towns.size()])
-	var first: ModuleTile = guild.tile_for(GuildTargeting.LOC_KEY, 0)
+	var first: ModuleTile = guild.tile_for(GuildTargeting.LOC_KEY, BUERN_LOC)
 	TestFixtures.check(res, "a town with no mast is greyed and says why",
 		first != null and first.disabled_reason == GuildTargeting.NO_RADIO
 		and GuildTargeting.NO_RADIO == "No radio coverage"
 		and is_equal_approx(first.modulate.a, ModuleTile.BLOCKED_ALPHA),
 		"" if first == null else first.disabled_reason)
-	builder.toggle_location(0)
+	builder.toggle_location(BUERN_LOC)
 	TestFixtures.check(res, "a town with no mast refuses the pick",
 		guild.locations().is_empty(), "%s" % [guild.locations()])
 	builder.toggle_location(1)

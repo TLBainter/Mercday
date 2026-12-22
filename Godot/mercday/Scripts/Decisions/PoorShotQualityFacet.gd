@@ -2,7 +2,7 @@ class_name PoorShotQualityFacet extends DecisionFacet
 
 const ACCURACY_THRESHOLD := 30.0
 
-func evaluate(merc: MercenaryData, _ctx: Dictionary) -> float:
+func evaluate(merc: Battler, _ctx: Dictionary) -> float:
 	var weapon := merc.equipped_weapon
 	if weapon == null or not weapon.is_ranged:
 		return 0.0

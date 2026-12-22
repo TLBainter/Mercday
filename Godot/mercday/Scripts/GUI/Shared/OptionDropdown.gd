@@ -64,7 +64,7 @@ func set_options(opts: Array[Dictionary]) -> void:
 
 func select(key: StringName, emit: bool = false) -> void:
 	var row: Dictionary = _option_for(key)
-	if row.is_empty() or not bool(row.get("enabled", true)):
+	if row.is_empty() or not option_enabled(row):
 		return
 	selected = key
 	if emit:
@@ -126,7 +126,7 @@ func _on_toggle_pressed() -> void:
 
 func _on_row_pressed(key: StringName) -> void:
 	var row: Dictionary = _option_for(key)
-	if row.is_empty() or not bool(row.get("enabled", true)):
+	if row.is_empty() or not option_enabled(row):
 		return
 	close_popup()
 	select(key, true)
@@ -140,7 +140,7 @@ func _rebuild_rows() -> void:
 
 func _make_row(opt: Dictionary) -> Button:
 	var key: StringName = StringName(opt.get("key", &""))
-	var enabled: bool = bool(opt.get("enabled", true))
+	var enabled: bool = option_enabled(opt)
 	var reason: String = String(opt.get("reason", ""))
 	var picked: bool = key == selected
 	var b: Button = Button.new()
@@ -213,3 +213,8 @@ static func _invalid_style() -> StyleBoxFlat:
 
 static func _caret_icon() -> ImageTexture:
 	return Icons.tinted("caret_down", CARET_COLOR, 2, true)
+
+
+#An option is off when it carries enabled false or disabled true.
+static func option_enabled(opt: Dictionary) -> bool:
+	return bool(opt.get("enabled", true)) and not bool(opt.get("disabled", false))

@@ -3922,11 +3922,11 @@
    "name": "Clipboard",
    "offset": [
     3,
-    2
+    1
    ],
    "size": [
     10,
-    11
+    12
    ],
    "tint": "mono",
    "usedOn": "Customize tree > Performance Improvement Plan",
@@ -4923,7 +4923,7 @@
     15
    ],
    "tint": "mono",
-   "usedOn": "Customize tree > Promo Methods",
+   "usedOn": "Customize tree > Promo Methods; Nation card restriction flags (token tech)",
    "replaces": [
     {
      "oldCell": [
@@ -5148,6 +5148,66 @@
    ],
    "tint": "mono",
    "usedOn": "MercDave notice marker (HintMarker)",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "woman",
+   "cell": [
+    7,
+    13
+   ],
+   "name": "Female",
+   "offset": [
+    5,
+    2
+   ],
+   "size": [
+    6,
+    11
+   ],
+   "tint": "mono",
+   "usedOn": "Nation card restriction flags (token woman)",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "man",
+   "cell": [
+    8,
+    13
+   ],
+   "name": "Male",
+   "offset": [
+    5,
+    2
+   ],
+   "size": [
+    11,
+    11
+   ],
+   "tint": "mono",
+   "usedOn": "Nation card restriction flags (token man)",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "ear",
+   "cell": [
+    9,
+    13
+   ],
+   "name": "Ear",
+   "offset": [
+    2,
+    0
+   ],
+   "size": [
+    12,
+    16
+   ],
+   "tint": "mono",
+   "usedOn": "Nation card restriction flags (token ear)",
    "replaces": [],
    "note": null
   },
@@ -5528,6 +5588,466 @@
    ],
    "tint": "color",
    "usedOn": "World map pin badge",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_main",
+   "cell": [
+    13,
+    9
+   ],
+   "name": "Main Hall",
+   "offset": [
+    2,
+    1
+   ],
+   "size": [
+    12,
+    13
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_tavern",
+   "cell": [
+    14,
+    9
+   ],
+   "name": "Tavern",
+   "offset": [
+    3,
+    2
+   ],
+   "size": [
+    11,
+    12
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_stage",
+   "cell": [
+    15,
+    9
+   ],
+   "name": "Stage",
+   "offset": [
+    1,
+    1
+   ],
+   "size": [
+    14,
+    14
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_station",
+   "cell": [
+    13,
+    14
+   ],
+   "name": "Train Station",
+   "offset": [
+    0,
+    2
+   ],
+   "size": [
+    16,
+    12
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part; Nation card restriction flags (token train)",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_renovate",
+   "cell": [
+    14,
+    10
+   ],
+   "name": "Renovate",
+   "offset": [
+    3,
+    1
+   ],
+   "size": [
+    11,
+    14
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_stables",
+   "cell": [
+    15,
+    10
+   ],
+   "name": "Stables",
+   "offset": [
+    1,
+    1
+   ],
+   "size": [
+    14,
+    14
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_skydocks",
+   "cell": [
+    12,
+    13
+   ],
+   "name": "Sky-docks",
+   "offset": [
+    2,
+    1
+   ],
+   "size": [
+    13,
+    15
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_teleport",
+   "cell": [
+    14,
+    11
+   ],
+   "name": "Teleport",
+   "offset": [
+    2,
+    0
+   ],
+   "size": [
+    12,
+    16
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_barracks",
+   "cell": [
+    15,
+    11
+   ],
+   "name": "Barracks",
+   "offset": [
+    3,
+    2
+   ],
+   "size": [
+    10,
+    12
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_sparring",
+   "cell": [
+    13,
+    12
+   ],
+   "name": "Sparring Ring",
+   "offset": [
+    1,
+    2
+   ],
+   "size": [
+    14,
+    12
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_gym",
+   "cell": [
+    14,
+    12
+   ],
+   "name": "Gym",
+   "offset": [
+    1,
+    3
+   ],
+   "size": [
+    14,
+    10
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_obstacle",
+   "cell": [
+    15,
+    12
+   ],
+   "name": "Obstacle Course",
+   "offset": [
+    2,
+    0
+   ],
+   "size": [
+    12,
+    15
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_library",
+   "cell": [
+    13,
+    13
+   ],
+   "name": "Library",
+   "offset": [
+    1,
+    2
+   ],
+   "size": [
+    14,
+    13
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_statue",
+   "cell": [
+    14,
+    13
+   ],
+   "name": "Statue",
+   "offset": [
+    4,
+    1
+   ],
+   "size": [
+    8,
+    14
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_sauna",
+   "cell": [
+    15,
+    13
+   ],
+   "name": "Sauna",
+   "offset": [
+    3,
+    1
+   ],
+   "size": [
+    10,
+    14
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_rec",
+   "cell": [
+    14,
+    14
+   ],
+   "name": "Rec Room",
+   "offset": [
+    2,
+    2
+   ],
+   "size": [
+    12,
+    13
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "g_bedroom",
+   "cell": [
+    15,
+    14
+   ],
+   "name": "Bedroom",
+   "offset": [
+    1,
+    4
+   ],
+   "size": [
+    14,
+    10
+   ],
+   "tint": "mono",
+   "usedOn": "Guild Hall part",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "speaker",
+   "cell": [
+    0,
+    21
+   ],
+   "name": "Speaker",
+   "offset": [
+    0,
+    2
+   ],
+   "size": [
+    13,
+    11
+   ],
+   "tint": "mono",
+   "usedOn": "Settings > Audio tab",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "trash",
+   "cell": [
+    1,
+    21
+   ],
+   "name": "Trash can",
+   "offset": [
+    4,
+    2
+   ],
+   "size": [
+    7,
+    12
+   ],
+   "tint": "mono",
+   "usedOn": "File select Delete button; Logo painter Clear tool",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "eraser",
+   "cell": [
+    2,
+    21
+   ],
+   "name": "Eraser",
+   "offset": [
+    2,
+    2
+   ],
+   "size": [
+    12,
+    12
+   ],
+   "tint": "color",
+   "usedOn": "Logo painter Erase tool",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "bucket",
+   "cell": [
+    3,
+    21
+   ],
+   "name": "Paint bucket",
+   "offset": [
+    3,
+    3
+   ],
+   "size": [
+    10,
+    10
+   ],
+   "tint": "color",
+   "usedOn": "Logo painter Fill tool",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "brush",
+   "cell": [
+    4,
+    21
+   ],
+   "name": "Paint brush",
+   "offset": [
+    2,
+    3
+   ],
+   "size": [
+    11,
+    10
+   ],
+   "tint": "color",
+   "usedOn": "Logo painter Paint tool",
+   "replaces": [],
+   "note": null
+  },
+  {
+   "id": "monitor",
+   "cell": [
+    5,
+    21
+   ],
+   "name": "Monitor",
+   "offset": [
+    1,
+    3
+   ],
+   "size": [
+    14,
+    11
+   ],
+   "tint": "mono",
+   "usedOn": "Settings > Graphics tab",
    "replaces": [],
    "note": null
   }

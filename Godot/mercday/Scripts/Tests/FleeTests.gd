@@ -12,6 +12,7 @@ static func run() -> bool:
 	_case_spread(res)
 	_case_gate(res)
 	_case_abandon(res)
+	_case_outcome_words(res)
 	_case_immune(res)
 	_case_apply_source(res)
 	_case_aid(res)
@@ -31,6 +32,10 @@ static func run() -> bool:
 	_case_settle_clear(res)
 	_case_disabled(res)
 	_case_approach_gate(res)
+	_case_stall_stop(res)
+	_case_edge_bank_not_stall(res)
+	_case_cavern_entrance_goal(res)
+	_case_monster_gate(res)
 	GuiFixtures.fresh_flee()
 	MercPool.clear()
 	return TestFixtures.summarize(res, "FLEE")
@@ -207,9 +212,10 @@ static func _case_spread(res: Dictionary) -> void:
 		"spread %.1f" % sp)
 	FleeSystem.forced_rolls.assign([100, 28])
 	var ran := FleeSystem.start_of_turn(m, st, lines)
-	TestFixtures.check(res, "spread carries the first roll, 28 over half returns",
-		ran and m.flee_intent and not m.flee_abandons and FleeSystem.forced_rolls.is_empty(),
-		"ran %s abandons %s rolls left %d" % [ran, m.flee_abandons, FleeSystem.forced_rolls.size()])
+	TestFixtures.check(res, "spread carries the first roll, 28 over half will rejoin",
+		ran and m.flee_intent and not m.flee_abandons and FleeSystem.forced_rolls.is_empty()
+		and TestFixtures.has_line(lines, "-> will rejoin"),
+		"ran %s abandons %s rolls left %d lines %s" % [ran, m.flee_abandons, FleeSystem.forced_rolls.size(), str(lines)])
 
 
 static func _case_gate(res: Dictionary) -> void:
@@ -253,6 +259,23 @@ static func _case_abandon(res: Dictionary) -> void:
 		bool(bold["ran"]) and bm.flee_intent and bm.flee_abandons and same
 		and ConstStates.has_state(bm, ConstStates.EMBOLDENED),
 		"%s / %s" % [str(lines.slice(0, 1)), str(blines.slice(0, 1))])
+
+
+#The flee check line names the second roll's outcome: a fleer that keeps faith will rejoin, the other deserts.
+static func _case_outcome_words(res: Dictionary) -> void:
+	var keep := _roll_run(_solo("Kip Rejoin", 60.0, "Foe Rejoin"), [10, 90])
+	var klines: Array[String] = keep["lines"]
+	var km: MercenaryData = keep["merc"]
+	TestFixtures.check(res, "a fleer over half on the second roll logs that it will rejoin",
+		bool(keep["ran"]) and not km.flee_abandons and TestFixtures.has_line(klines, "-> will rejoin")
+		and not TestFixtures.has_line(klines, "-> deserts"), str(klines))
+	var gone := _abandon_run(false)
+	var glines: Array[String] = gone["lines"]
+	var gm: MercenaryData = gone["merc"]
+	TestFixtures.check(res, "a fleer at or under half on the second roll logs that it deserts",
+		bool(gone["ran"]) and gm.flee_abandons and TestFixtures.has_line(glines, "-> deserts")
+		and not TestFixtures.has_line(glines, "-> will rejoin"), str(glines))
+	FleeSystem.forced_rolls.clear()
 
 
 static func _case_immune(res: Dictionary) -> void:
@@ -449,6 +472,8 @@ static func _case_move_far_reserve(res: Dictionary) -> void:
 	TestFixtures.check(res, "Move Far plans its retreat on the paces left after the held Attack",
 		int(held["paces"]) < free_paces and goal_cost >= 0 and goal_cost <= int(held["paces"]),
 		"held %d free %d goal %s cost %d" % [int(held["paces"]), free_paces, str(goal), goal_cost])
+	TestFixtures.check(res, "a Move Far plan carries no sight goal", held["goal_cell"] == PathTargeter.NO_CELL,
+		"goal %s" % str(held["goal_cell"]))
 
 
 static func _case_run_turn(res: Dictionary) -> void:
@@ -502,7 +527,20 @@ static func _case_bank(res: Dictionary) -> void:
 	var foes: Array[MercenaryData] = [m]
 	var beaten := BattleEventResolver.defeated_foes(foes, st, cr)
 	TestFixtures.check(res, "an escaped foe counts as defeated",
-		beaten == 1 and TestFixtures.has_line(cr.log_lines, "ESCAPED:"), "defeated %d log %s" % [beaten, str(cr.log_lines)])
+		beaten == 1 and TestFixtures.has_line(cr.log_lines, "ESCAPED: %s counts as defeated" % m.merc_name),
+		"defeated %d log %s" % [beaten, str(cr.log_lines)])
+	var hunt := ContractRun.new()
+	var kills := BattleEventResolver.defeated_foes(foes, st, hunt, true)
+	TestFixtures.check(res, "an escaped kill target is not defeated",
+		kills == 0 and TestFixtures.has_line(hunt.log_lines, "ESCAPED: %s got away, the kill failed" % m.merc_name)
+		and not TestFixtures.has_line(hunt.log_lines, "counts as defeated"), "defeated %d log %s" % [kills, str(hunt.log_lines)])
+	var got_away: Array[String] = [m.merc_name]
+	var settled := FleeSettlement.settle(hunt, st, [] as Array[MercenaryData], got_away)
+	TestFixtures.check(res, "settle reports the kill target that got away",
+		TestFixtures.has_line(settled, "KILL FAILED: %s" % m.merc_name), str(settled))
+	var plain := FleeSettlement.settle(ContractRun.new(), st, [] as Array[MercenaryData])
+	TestFixtures.check(res, "settle without a kill target reports no failed kill",
+		not TestFixtures.has_line(plain, "KILL FAILED"), str(plain))
 
 
 static func _case_pick_target(res: Dictionary) -> void:
@@ -705,3 +743,129 @@ static func _case_approach_gate(res: Dictionary) -> void:
 	var standing := facet.evaluate(stayer, ctx)
 	TestFixtures.check(res, "an enemy that walked 4 paces closer permits Move Far and one that stood still does not",
 		closing == 1.0 and standing == 0.0, "closing %s standing %s" % [str(closing), str(standing)])
+
+
+#A boxed runner with no goal stalls; by its third flee turn it stops, Terrified from the flee clears and no
+#new check sends it running again.
+static func _case_stall_stop(res: Dictionary) -> void:
+	GuiFixtures.fresh_flee()
+	var boxed := TestFixtures.exterior_field()
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			if dx != 0 or dy != 0:
+				TestFixtures.put(boxed, Vector3i(5 + dx, 5 + dy, 0), {"cell_type": "wall", "height": 4.0})
+	var m := GuiFixtures.flee_merc("Rex Stall", 95.0)
+	var st := _path_state(m, GuiFixtures.flee_merc("Foe Stall", 0.0), boxed, Vector2i(5, 5), Vector2i(20, 20))
+	m.current_hp = 1
+	GuiFixtures.flee_on(m)
+	var lines: Array[String] = []
+	var stopped_on := -1
+	for turn: int in range(1, 4):
+		st.round_number = turn
+		FleeSystem.forced_rolls.assign([1, 1])
+		if not FleeSystem.start_of_turn(m, st, lines):
+			stopped_on = turn
+			break
+		FleeMover.run_turn(m, st, lines, 0)
+	TestFixtures.check(res, "a boxed runner stops fleeing within three turns",
+		stopped_on > 0 and stopped_on <= 3 and not m.flee_intent and TestFixtures.has_line(lines, "FLEE STALLED"),
+		"stopped on %d lines %s" % [stopped_on, str(lines)])
+	TestFixtures.check(res, "the stalled stop clears Terrified from the flee",
+		not ConstStates.has_state(m, ConstStates.TERRIFIED), str(m.active_states.keys()))
+	st.round_number = 4
+	FleeSystem.forced_rolls.assign([1, 1])
+	var again := FleeSystem.start_of_turn(m, st, lines)
+	TestFixtures.check(res, "a runner that stalled out rolls no new flee check",
+		not again and not m.flee_intent, "again %s" % again)
+
+
+#A runner banking paces on the map edge does not move, and that is not a stall.
+static func _case_edge_bank_not_stall(res: Dictionary) -> void:
+	GuiFixtures.fresh_flee()
+	var m := GuiFixtures.flee_merc("Sal Edge", 0.0)
+	var st := _path_state(m, GuiFixtures.flee_merc("Foe Edge", 0.0), TestFixtures.exterior_field(), Vector2i(0, 5),
+		Vector2i(20, 20))
+	GuiFixtures.flee_on(m)
+	var lines: Array[String] = []
+	var kept := true
+	for turn: int in range(1, 5):
+		st.round_number = turn
+		kept = kept and FleeSystem.start_of_turn(m, st, lines)
+	TestFixtures.check(res, "a runner holding the map edge keeps fleeing",
+		kept and m.flee_intent and not TestFixtures.has_line(lines, "FLEE STALLED"), str(lines))
+
+
+#In a cavern the escape goal is an entrance cell, found however far the walk is.
+static func _case_cavern_entrance_goal(res: Dictionary) -> void:
+	GuiFixtures.fresh_flee()
+	seed(4242)
+	var ctx := GenerationContext.new()
+	ctx.team_size_a = 1
+	ctx.team_size_b = 1
+	var field: BattlefieldArea = MapFactory.generate_random(null, ctx, "Cavern", DataManager.get_random_area("Cavern"))
+	var dist: Dictionary = CavernGenerator.reachable_from(field, field.entrance_cells)
+	var far: Array = dist.keys()
+	far.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return int(dist[a]) > int(dist[b]))
+	var goal := PathTargeter.NO_CELL
+	var tier := -1
+	var start := Vector2i(-1, -1)
+	for i: int in range(mini(40, far.size())):
+		GuiFixtures.fresh_flee()
+		var m := GuiFixtures.flee_merc("Tal Cave", 0.0)
+		var foe_at: Vector2i = far[far.size() - 1 - i]
+		var st := _path_state(m, GuiFixtures.flee_merc("Foe Cave", 0.0), field, far[i], foe_at)
+		goal = FleeGoal.escape_goal(m, st)
+		tier = FleeGoal.goal_tier(m, st)
+		if goal != PathTargeter.NO_CELL:
+			start = far[i]
+			break
+	TestFixtures.check(res, "a cavern runner heads for an entrance cell",
+		field.is_cavern and goal != PathTargeter.NO_CELL and field.entrance_cells.has(Vector2i(goal.x, goal.y))
+		and tier == 1, "start %s goal %s tier %d entrances %d" % [str(start), str(goal), tier,
+		field.entrance_cells.size()])
+	TestFixtures.check(res, "the cavern entrance goal lies far past the edge slack",
+		start != Vector2i(-1, -1) and int(dist.get(start, 0)) > ReachCache.RING_SLACK,
+		"walk %d" % int(dist.get(start, 0)))
+
+
+static func _gate_beast() -> Monster:
+	var def := MonsterDef.new()
+	def.kind = "Gate Beast"
+	def.display_name = "Beast"
+	def.creature_types.append("Beast")
+	def.stat_weights = {"cognition": 1, "dexterity": 1, "vigor": 2, "wile": 1}
+	def.size = 10
+	def.level_max = 20
+	def.movement = {"walk": true, "swim": false, "fly": false, "climb": false, "burrow": false}
+	var beast := MonsterGenerator.generate(def, 6)
+	beast.current_hp = int(beast.stats.get("maximum_hit_points", 1))
+	return beast
+
+
+#The gate is 51 against mercs and 70 against a team that holds a monster.
+static func _case_monster_gate(res: Dictionary) -> void:
+	var solo := _solo("Mo Gate", 0.0, "Foe Gate")
+	var vs_merc := FleeSystem.gate(solo["merc"], solo["state"])
+	TestFixtures.check(res, "flee gate against mercs is 51", is_equal_approx(vs_merc, 51.0), str(vs_merc))
+	var results: Array = []
+	for want: float in [69.9, 70.0]:
+		GuiFixtures.fresh_flee()
+		var m := GuiFixtures.flee_merc("Mo Runner", 0.0)
+		var a: Array = [m]
+		var b: Array = [_gate_beast()]
+		var st := BattleState.create(a, b, null)
+		st.battlefield = TestFixtures.exterior_field()
+		m.current_hp = 15
+		var sw := FleeSystem.swing(m, st)
+		m.stats["flee"] = want - sw
+		var lines: Array[String] = []
+		FleeSystem.forced_rolls.assign([100])
+		var ran := FleeSystem.start_of_turn(m, st, lines)
+		results.append([FleeSystem.gate(m, st), ran, FleeSystem.checks_rolled, sw])
+		FleeSystem.forced_rolls.clear()
+	TestFixtures.check(res, "flee gate against a monster is 70",
+		is_equal_approx(float(results[0][0]), 70.0) and float(results[0][3]) > 0.0, str(results))
+	TestFixtures.check(res, "flee 69.9 against a monster does not roll",
+		not results[0][1] and int(results[0][2]) == 0, str(results[0]))
+	TestFixtures.check(res, "flee 70 against a monster rolls and stays",
+		not results[1][1] and int(results[1][2]) == 1, str(results[1]))

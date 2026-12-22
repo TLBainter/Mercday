@@ -65,6 +65,14 @@ func set_state(status: int, queued: bool) -> void:
 	cancel_button.visible = queued
 
 
+#A non-empty reason closes Accept and shows the reason on hover.
+func set_gate(reason: String) -> void:
+	if not is_node_ready():
+		return
+	accept_button.disabled = reason != ""
+	accept_button.tooltip_text = reason
+
+
 #The label a button draws its verb with, flat and without a text shadow.
 func label_of(button: Button) -> Label:
 	return button.get_node_or_null(TEXT_NODE) as Label

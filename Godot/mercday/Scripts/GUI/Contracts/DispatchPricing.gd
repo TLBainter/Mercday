@@ -4,9 +4,46 @@ class_name DispatchPricing extends RefCounted
 #uid per slot (0 for an empty slot) and roles holds each slot's role.
 
 
+#The last model drawn, as {key, model}: a window opened on the same contract, minute and live roster reads it again,
+#until a roster change or a campaign reset drops it.
+static var _held: Dictionary = {}
+
+
+#Prepares the posting's model now, so the dispatch window opened on it in the same minute reads it in place of a new one.
+static func warm_model(contract: ContractView) -> void:
+	if contract != null and contract.contract != null:
+		prepared_model(contract)
+
+
+#Forgets the held model, so the next window draws afresh.
+static func drop() -> void:
+	_held = {}
+
+
+static func prepared_model(contract: ContractView) -> OddsModel:
+	if contract == null:
+		return _fresh_model(contract)
+	var key: Array = _held_key(contract)
+	if _held.is_empty() or not _same_key(_held["key"], key):
+		_held = {"key": key, "model": _fresh_model(contract)}
+	return _held["model"]
+
+
+static func _held_key(contract: ContractView) -> Array:
+	var uids: Array[int] = []
+	for merc: MercenaryData in GameState.mercs:
+		if merc != null and not merc.is_dead:
+			uids.append(merc.merc_uid)
+	return [contract.contract, CampaignClock.now(), uids]
+
+
+static func _same_key(held: Array, key: Array) -> bool:
+	return is_same(held[0], key[0]) and held[1] == key[1] and held[2] == key[2]
+
+
 #A lone live merc is priced on HirePool's solo field so Dispatch and Hire agree; a model with no live merc rolls no
 #events, so a merc hired while the window is open is priced afresh.
-static func prepared_model(contract: ContractView) -> OddsModel:
+static func _fresh_model(contract: ContractView) -> OddsModel:
 	var live: Array[MercenaryData] = []
 	for merc: MercenaryData in GameState.mercs:
 		if merc != null and not merc.is_dead:
@@ -24,6 +61,12 @@ static func extend_model(model: OddsModel, contract: ContractView) -> OddsModel:
 		if merc != null and not merc.is_dead:
 			OddsEstimator.extend(model, merc)
 	return model
+
+
+#The odds of uid alone in the lead slot on model.
+static func lead_odds(model: OddsModel, uid: int) -> int:
+	var team: Array[int] = [uid]
+	return OddsEstimator.odds(model, team, uid, {uid: ContractResultData.ROLE_LEADER})
 
 
 static func role_map(lineup: Array[int], roles: Array[String]) -> Dictionary:

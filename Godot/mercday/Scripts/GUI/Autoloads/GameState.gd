@@ -7,11 +7,16 @@ extends Node
 
 const START_BANK := 100
 const START_MERCS := 2
+const FLOOR_TRIES := 3
+const GUIDE_TRIES := 40
 const START_LEVEL := 1
 const LAUNCH_POSTINGS := 1
 const START_DIFFICULTY := 1.0
 const START_QUALITY := 0.9
 const START_FOOT_TRIES := 10
+#Loading.tsv rows of the campaign step lists.
+const ROW_CAMPAIGN: StringName = &"ld_campaign"
+const ROW_RESTORE: StringName = &"ld_restore"
 const POSTING_NOTICE_KIND := "Contract"
 const SALARY_HOUR := 8
 const WISH_HOUR := 8
@@ -57,6 +62,7 @@ const LABEL_PAYROLL: String = "Payroll"
 const LABEL_REWARD: String = "%s - Reward"
 const LABEL_BONUS: String = "%s - Merc Bonus"
 const LABEL_TRAVEL: String = "Travel - %s (x%d)"
+const LABEL_FARE_CHANGE: String = " (fare %+d)"
 #The removed queue reason for a merc who switched sides on a contract.
 const REMOVED_DEFECTED: String = "defected"
 #The autoloads that take a tick each time the clock moves, in the order they run.
@@ -66,6 +72,11 @@ const TICK_METHOD: String = "tick"
 #The away registry takes the statuses from LOAN to ODD_JOB and nothing else.
 const AWAY_FIRST_STATUS: int = GuiTypes.MercStatus.LOAN
 const AWAY_LAST_STATUS: int = GuiTypes.MercStatus.ODD_JOB
+#Views, transient fields and the fields other save sections write; section campaign saves every other variable.
+const SAVE_SKIP: Array[StringName] = [&"roster", &"captives", &"contracts", &"hire_filter", &"contract_filter",
+	&"logged_mode", &"logged_km", &"clock", &"started", &"tick_root", &"_clock_depth", &"mercs", &"board",
+	&"removed", &"active_contracts", &"results", &"strict_restore", &"load_problems",
+	&"restored", &"trip_warmer", &"_floor_draft", &"_draft_serial", &"guide_routed"]
 
 signal contracts_changed
 signal roster_changed
@@ -78,6 +89,7 @@ signal day_changed(day_index: int)
 signal month_changed(year: int, month: int)
 signal speed_changed(level: int)
 signal time_hold_changed(held: bool)
+signal resume_speed_changed(level: int)
 #A lock or an upsell asking for the Plans screen; target names the page and the row to open on.
 signal go_to_plans_requested(target: Dictionary)
 signal pip_modes_changed
@@ -104,11 +116,17 @@ signal postings_seen
 signal away_changed(uid: int)
 #A new campaign is fully set up; the per-campaign managers reset on it.
 signal game_started
+#A saved campaign was read back; views_refreshed follows.
+signal game_loaded
 #roster, captives and contracts were rebuilt; it fires on every clock step as well as on a change.
 signal views_refreshed
+#A merc on the run of entry_id lost HP in a contract event; once per merc per event.
+signal merc_hurt(entry_id: int, uid: int)
 
 var bank_notes: int = START_BANK
-var guild_home_key: StringName = StringName(GenConstants.GUILD_HOME.to_lower())
+var guild_home_key: StringName:
+	get:
+		return StringName(GuildHallState.place_name().to_lower())
 var mercs: Array[MercenaryData] = []
 var roster: Array[MercView] = []
 #The captives' views, kept off roster; only the roster list shows them, when its filter asks.
@@ -157,8 +175,24 @@ var _dead_counted: int = 0
 var _clock_depth: int = 0
 #Every draw of the daily contract round; seed_round pins it for a test.
 var _round_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+#The floor posting draft_floor generated ahead and post_floor posts, as {entry, basis}; kept off the board and out of
+#the pool till then.
+var _floor_draft: Dictionary = {}
+var _draft_serial: int = 0
+#The posting the guided contract chapter selects first; -1 for none.
+var guide_first_id: int = -1
+#The draws the last settle_guide_first routed.
+var guide_routed: int = 0
+#Searches the open postings' chained trips a frame at a time whenever the board changes.
+var trip_warmer: TripWarmer = null
 #The day a new game started on; its 8:00 round is skipped (the opening board stands in for it).
 var _start_day: int = -1
+#When true, a restore whose sections report a problem fails and leaves a fresh campaign.
+var strict_restore: bool = false
+#The problems the last restore reported.
+var load_problems: PackedStringArray = PackedStringArray()
+#True when the last restore put the campaign back.
+var restored: bool = false
 
 
 func _ready() -> void:
@@ -170,20 +204,197 @@ func _ready() -> void:
 	clock.month_changed.connect(_on_clock_month)
 	clock.speed_changed.connect(speed_changed.emit)
 	clock.hold_changed.connect(time_hold_changed.emit)
+	clock.resume_speed_changed.connect(resume_speed_changed.emit)
 	day_changed.connect(MetricsHistory.record_day)
 	MetricsHistory.merc_source = _merc_metrics
 	MetricsHistory.contract_source = _contract_metrics
 	MetricsHistory.guild_source = _guild_metrics
 	SubscriptionManager.changed.connect(prune_pip_modes)
+	trip_warmer = TripWarmer.new(get_tree())
+	contracts_changed.connect(_warm_trips)
+	if not Onboarding.changed_hooks.has(_warm_trips):
+		Onboarding.changed_hooks.append(_warm_trips)
+	roster_changed.connect(DispatchPricing.drop)
 
 
-#A fresh guild: START_MERCS level 1 mercs hired in order and the opening board, both dated to the start minute.
-func start_new_game() -> void:
+func _exit_tree() -> void:
+	Onboarding.changed_hooks.erase(_warm_trips)
+
+
+#A fresh guild: START_MERCS level 1 mercs are hired in order with the opening board, both dated to the start minute
+#(MapStormShowcase.launch_minute of START_MINUTE). opts may set mercs (count hired), bank (start notes) and board
+#(false leaves the board empty); the hall stays unplaced here for every opts value.
+func start_new_game(opts: Dictionary = {}) -> void:
+	LoadPace.new().run_inline(new_game_steps(opts))
+
+
+#start_new_game as steps a loading screen can drive one slice per frame. Driven, the clock is held and auto-save is
+#off from the first step to the last.
+func new_game_steps(opts: Dictionary = {}) -> Array[LoadStep]:
+	var run: Dictionary = {"opts": opts, "fill_board": bool(opts.get("board", true)), "now": 0}
+	var steps: Array[LoadStep] = [LoadStep.of(ROW_CAMPAIGN, _start_hold.bind(run))]
+	steps.append_array(_reset_steps(ROW_CAMPAIGN, run))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_bank.bind(run)))
+	for i: int in range(int(opts.get("mercs", START_MERCS))):
+		steps.append(LoadStep.of(ROW_CAMPAIGN, _start_hire.bind(i)))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_rosters))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_board.bind(run)))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_views))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, announce_start))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_after.bind(run)))
+	steps.append(LoadStep.of(ROW_CAMPAIGN, _start_trips.bind(run)))
+	return steps
+
+
+#Driven, nothing reads the campaign as started until _start_views; the HUD quit and window close read started.
+func _start_hold(pace: LoadPace, run: Dictionary) -> void:
+	if pace.driven:
+		await wait_clock_idle(pace)
+		run["autosave"] = SaveGame.enabled
+		SaveGame.enabled = false
+		started = false
+		hold_time(self)
+
+
+#Driven: waits out a clock tick or a sliced settle still in flight, so no tick finishes on a campaign being reset.
+func wait_clock_idle(pace: LoadPace) -> void:
+	while pace.driven and ((clock != null and clock.busy) or FrameSlicer.is_armed()):
+		await pace.frame()
+
+
+func _start_bank(_pace: LoadPace, run: Dictionary) -> void:
+	bank_notes = int(run["opts"].get("bank", START_BANK))
+
+
+func _start_hire(_pace: LoadPace, index: int) -> void:
+	var previous_level: int = MercGenerator.forced_level
+	MercGenerator.forced_level = START_LEVEL
+	var merc: MercenaryData = MercGenerator.generate(index)
+	MercGenerator.forced_level = previous_level
+	hire(merc)
+
+
+func _start_rosters(_pace: LoadPace) -> void:
+	GuildRoster.set_roster(mercs)
+	BeauSystem.set_roster(mercs)
+	SubscriptionManager.reset()
+	SubscriptionManager.apply_harness_flag()
+
+
+func _start_board(pace: LoadPace, run: Dictionary) -> void:
+	board = ContractBoard.new()
+	run["now"] = CampaignClock.now()
+	if run["fill_board"]:
+		await _launch_opening_board(int(run["now"]), pace)
+
+
+func _start_views(_pace: LoadPace) -> void:
+	NotificationCenter.reset()
+	started = true
+	refresh_views()
+
+
+func _start_after(_pace: LoadPace, run: Dictionary) -> void:
+	if run["fill_board"]:
+		var now: int = int(run["now"])
+		var expired: bool = _expire_postings(now)
+		var floor_posted: bool = board.available().is_empty() \
+			and DailyContractRound.opening_fallback(board, now, _round_rng) > 0
+		if expired or floor_posted:
+			refresh_views()
+			contracts_changed.emit()
+
+
+#Driven, the opening postings' trips are searched on the loading screen before the clock and auto-save return;
+#inline, the warmer searches them a frame apart.
+func _start_trips(pace: LoadPace, run: Dictionary) -> void:
+	_warm_trips()
+	if pace.driven:
+		await trip_warmer.drain(pace)
+		release_time(self)
+		SaveGame.enabled = bool(run["autosave"])
+
+
+func _warm_trips() -> void:
+	if trip_warmer != null:
+		trip_warmer.queue_board(board)
+
+
+#game_started as a step: inline one emit; driven, every connection in connection order as a slice of its own. When a
+#handler's object names that handler through start_sliced_for(), start_sliced(pace) runs in its place over several slices.
+func announce_start(pace: LoadPace) -> void:
+	if not pace.driven:
+		game_started.emit()
+		return
+	await _run_connections(game_started, pace)
+
+
+func _run_connections(sig: Signal, pace: LoadPace) -> void:
+	var first: bool = true
+	for connection: Dictionary in sig.get_connections():
+		var handler: Callable = connection["callable"]
+		if not handler.is_valid() or not sig.is_connected(handler):
+			continue
+		if not first:
+			await pace.frame()
+		first = false
+		if int(connection["flags"]) & CONNECT_ONE_SHOT:
+			sig.disconnect(handler)
+		var target: Object = handler.get_object()
+		if int(connection["flags"]) & CONNECT_DEFERRED:
+			handler.call_deferred()
+		elif target != null and target.has_method(&"start_sliced_for") \
+				and StringName(target.call(&"start_sliced_for")) == handler.get_method():
+			await target.call(&"start_sliced", pace)
+		else:
+			handler.call()
+
+
+#Clears every campaign holder to the state a new campaign starts from: the metrics history, merc pool and
+#campaign knowledge empty, the clock at the start minute, the bank at START_BANK. New games and loads both run it.
+func reset_campaign_state() -> void:
+	DispatchPricing.drop()
+	for part: Callable in _reset_parts():
+		part.call()
+
+
+#reset_campaign_state in the order it runs, cut where a part costs on its own.
+func _reset_parts() -> Array[Callable]:
+	return [_reset_records, _reset_contract_resources, _reset_clock, _reset_lists, _reset_weather, _reset_opinion]
+
+
+#One step per reset part; a step returns at once while job["failed"] is true.
+func _reset_steps(row: StringName, job: Dictionary) -> Array[LoadStep]:
+	var steps: Array[LoadStep] = []
+	for part: Callable in _reset_parts():
+		steps.append(LoadStep.of(row, _job_step.bind(job, part.unbind(2))))
+	return steps
+
+
+#Runs work(pace, job) unless the job has failed.
+func _job_step(pace: LoadPace, job: Dictionary, work: Callable) -> void:
+	if not job.get("failed", false):
+		await work.call(pace, job)
+
+
+func _reset_records() -> void:
+	MetricsHistory.clear()
+	MercPool.clear()
+	CampaignKnowledge.clear()
+
+
+func _reset_contract_resources() -> void:
 	ContractResourceBuilder.build_all()
+
+
+func _reset_clock() -> void:
 	CampaignClock.reset()
-	CampaignClock.advance_to(TrynnCalendar.START_MINUTE)
+	CampaignClock.advance_to(MapStormShowcase.launch_minute(TrynnCalendar.START_MINUTE))
 	_round_rng.randomize()
 	_start_day = day()
+
+
+func _reset_lists() -> void:
 	mercs.clear()
 	roster.clear()
 	captives.clear()
@@ -201,45 +412,145 @@ func start_new_game() -> void:
 	_departure.clear()
 	_away.clear()
 	removed.clear()
+	_floor_draft = {}
+	guide_first_id = -1
 	bank_notes = START_BANK
 	_day_expenses = 0
 	_day_contracts.clear()
 	_dead_counted = 0
 	GuildRecord.reset()
+	Onboarding.end()
+	GuildHallSetup.reset()
 	MishapTally.reset()
+
+
+func _reset_weather() -> void:
+	MapWeather.request_seed()
+
+
+func _reset_opinion() -> void:
 	IssuerOpinion.reset(ClientRegistry.market_companies(), ClientRegistry.lender_relationships())
-	var previous_level: int = MercGenerator.forced_level
-	for i: int in range(START_MERCS):
-		MercGenerator.forced_level = START_LEVEL
-		var merc: MercenaryData = MercGenerator.generate(i)
-		MercGenerator.forced_level = previous_level
-		hire(merc)
+
+
+#Puts a saved campaign back from {file: {section id: data}} with time held: a reset, game_started for the managers,
+#every section in restore order, then game_loaded and views_refreshed. Auto-save turns on only when it returns true.
+func restore_campaign(parts: Dictionary) -> bool:
+	LoadPace.new().run_inline(restore_steps({"parts": parts}))
+	return restored
+
+
+#restore_campaign as steps. job["parts"] is read when the sections step runs, so an earlier step may fill it. A
+#failed restore sets job["failed"] and leaves restored false; every step returns at once while job["failed"] is true.
+func restore_steps(job: Dictionary) -> Array[LoadStep]:
+	var steps: Array[LoadStep] = [LoadStep.of(ROW_RESTORE, _restore_begin.bind(job))]
+	steps.append_array(_reset_steps(ROW_RESTORE, job))
+	for work: Callable in [_reset_session.unbind(2), announce_start.unbind(1), _restore_sections,
+			_restore_views.unbind(2), _restore_loaded.unbind(2), _restore_trips.unbind(1), _restore_end.unbind(2)]:
+		steps.append(LoadStep.of(ROW_RESTORE, _job_step.bind(job, work)))
+	return steps
+
+
+func _restore_begin(pace: LoadPace, job: Dictionary) -> void:
+	restored = false
+	if job.get("failed", false):
+		return
+	await wait_clock_idle(pace)
+	hold_time(self)
+	SaveGame.enabled = false
+	job["was_started"] = started
+	if pace.driven:
+		started = false
+
+
+func _restore_sections(pace: LoadPace, job: Dictionary) -> void:
+	var ctx := SaveContext.new()
+	await _read_sections(job.get("parts", {}), ctx, pace)
+	load_problems = ctx.problems
+	if strict_restore and not ctx.problems.is_empty():
+		_fresh_reset()
+		await announce_start(pace)
+		started = bool(job["was_started"])
+		release_time(self)
+		job["failed"] = true
+
+
+func _restore_views() -> void:
 	GuildRoster.set_roster(mercs)
 	BeauSystem.set_roster(mercs)
-	SubscriptionManager.reset()
-	SubscriptionManager.apply_harness_flag()
-	board = ContractBoard.new()
-	var now: int = CampaignClock.now()
-	_launch_opening_board(now)
-	NotificationCenter.reset()
 	started = true
-	refresh_views()
-	game_started.emit()
-	var expired: bool = _expire_postings(now)
-	var floor_posted: bool = board.available().is_empty() and DailyContractRound.opening_fallback(board, now, _round_rng) > 0
-	if expired or floor_posted:
-		refresh_views()
-		contracts_changed.emit()
+	_rebuild_views()
+
+
+func _restore_loaded() -> void:
+	game_loaded.emit()
+
+
+#Driven, the restored postings' trips and the hall walks are searched on the loading screen while the clock is held;
+#inline, the warmer searches them a frame apart.
+func _restore_trips(pace: LoadPace) -> void:
+	_warm_trips()
+	if pace.driven and trip_warmer != null:
+		await trip_warmer.drain(pace)
+
+
+func _restore_end() -> void:
+	views_refreshed.emit()
+	SaveGame.enabled = true
+	release_time(self)
+	restored = true
+
+
+#The reset campaign a restore starts from; game_started then resets every manager.
+func _fresh_reset() -> void:
+	reset_campaign_state()
+	_reset_session()
+
+
+func _reset_session() -> void:
+	SubscriptionManager.reset()
+	NotificationCenter.reset()
+	board = ContractBoard.new()
+
+
+#Reads one section at a time in SaveParts order, so a section that shares a file with a later one never reads first.
+func _read_sections(parts: Dictionary, ctx: SaveContext, pace: LoadPace) -> void:
+	SaveParts.ensure()
+	var files_of: Dictionary = {}
+	for row: Array in SaveParts.ORDER:
+		files_of[row[0]] = row[1]
+	for id: StringName in SaveParts.ids():
+		var file: StringName = files_of.get(id, id)
+		if file == &"":
+			for key: Variant in parts:
+				if String(key).begins_with(id):
+					SaveParts.read_file(StringName(key), parts[key], ctx)
+					if pace.due():
+						await pace.frame()
+		elif parts.has(file) and (parts[file] as Dictionary).has(id):
+			SaveParts.read_file(file, {id: parts[file][id]}, ctx)
+		if pace.due():
+			await pace.frame()
+
+
+#The weather and atmosphere state a campaign save writes; restore_weather loads it back with no opening storms.
+func weather_state() -> Dictionary:
+	return MapWeather.state()
+
+
+func restore_weather(d: Dictionary) -> void:
+	MapWeather.restore(d)
 
 
 #The opening posting at START_DIFFICULTY and START_QUALITY, redrawn up to START_FOOT_TRIES times until foot reaches it.
-func _launch_opening_board(now: int) -> void:
+func _launch_opening_board(now: int, pace: LoadPace) -> void:
 	var previous: float = ContractGenerator.forced_difficulty
 	ContractGenerator.forced_difficulty = START_DIFFICULTY
 	for _try: int in range(START_FOOT_TRIES):
 		board.launch(now, LAUNCH_POSTINGS)
 		if board.entries.is_empty() or Reachability.can_reach(board.entries[0], Reachability.FOOT, now):
 			break
+		if pace.due():
+			await pace.frame()
 	ContractGenerator.forced_difficulty = previous
 	for entry: BoardEntry in board.entries:
 		entry.quality = START_QUALITY
@@ -272,12 +583,15 @@ func clock_moving() -> bool:
 
 #Moves the campaign to a minute, settling everything due on the way in order. A tick may
 #jump over several due moments, so the earliest is fired one at a time until none is left.
-#The clock depth covers each synchronous step and is never held across a scheduler await.
+#The clock depth covers each synchronous step and is never held across a scheduler await or a frame wait.
+#FrameSlicer moves long work to later frames between due moments, round jobs, applicants and scheduler steps.
 func process_until(target: int) -> void:
 	var contracts_dirty: bool = false
 	var roster_dirty: bool = false
 	var start_month: Dictionary = TrynnCalendar.date_of(CampaignClock.now())
+	FrameSlicer.arm()
 	while true:
+		await _slice_pause()
 		var now: int = CampaignClock.now()
 		var salary_at: int = _next_salary_minute(now)
 		var expiry_at: int = board.next_expiry_minute() if board != null else -1
@@ -306,13 +620,22 @@ func process_until(target: int) -> void:
 		if _expire_postings(due):
 			contracts_dirty = true
 		if board != null and refill_at == due and day() != _start_day:
+			await _slice_pause()
 			var first_id: int = board.next_id
-			var posted: int = int(DailyContractRound.run(board, due, _round_rng)["provisioned"])
+			MapTickTiming.enter(MapTickTiming.POSTING)
+			var steps: DailyContractRound.Steps = DailyContractRound.begin(board, due, _round_rng)
+			await _slice_pause()
+			while steps.step():
+				await _slice_pause()
+			var posted: int = int(steps.out["provisioned"])
 			if posted > 0:
 				contracts_dirty = true
 				contracts_posted.emit(posted)
 				_note_postings(posted, due, first_id)
-			PromotionsManager.hire_round(due)
+			MapTickTiming.leave(MapTickTiming.POSTING)
+			MapTickTiming.enter(MapTickTiming.HIRE)
+			await PromotionsManager.hire_round(due, _slice_pause)
+			MapTickTiming.leave(MapTickTiming.HIRE)
 		if depart_at == due:
 			BenefitsManager.tick(due)
 			_depart_queued(due)
@@ -324,7 +647,13 @@ func process_until(target: int) -> void:
 		for entry: BoardEntry in _active_entries():
 			if entry.scheduler.next_due() != due:
 				continue
+			await _slice_pause()
+			if not entry.is_active() or entry.scheduler == null or entry.scheduler.next_due() != due:
+				continue
+			MapTickTiming.enter(MapTickTiming.SCHEDULER)
 			await entry.scheduler.step()
+			MapTickTiming.leave(MapTickTiming.SCHEDULER)
+			emit_hurt(entry)
 			contracts_dirty = true
 			roster_dirty = true
 			if entry.scheduler.is_done():
@@ -335,7 +664,10 @@ func process_until(target: int) -> void:
 	CampaignClock.advance_to(target)
 	if _clear_returned_away(CampaignClock.now()):
 		roster_dirty = true
+	MapTickTiming.enter(MapTickTiming.MANAGERS)
 	_tick_managers(CampaignClock.now())
+	MapTickTiming.leave(MapTickTiming.MANAGERS)
+	_tick_airships(CampaignClock.now())
 	NotificationCenter.escalate(CampaignClock.now())
 	if not RestSystem.complete_due_rests(mercs, target).is_empty():
 		roster_dirty = true
@@ -345,11 +677,27 @@ func process_until(target: int) -> void:
 	_clock_depth -= 1
 	if _month_turned(start_month, CampaignClock.now()):
 		contracts_dirty = true
+	MapTickTiming.enter(MapTickTiming.VIEWS)
 	refresh_views()
 	if contracts_dirty:
 		contracts_changed.emit()
 	if roster_dirty:
 		roster_changed.emit()
+	MapTickTiming.leave(MapTickTiming.VIEWS)
+	FrameSlicer.disarm()
+
+
+#Waits a frame when this frame's clock work is past the slice budget; the clock depth drops and tick timing stops
+#for the wait.
+func _slice_pause() -> void:
+	if not FrameSlicer.due():
+		return
+	var depth: int = _clock_depth
+	_clock_depth = 0
+	MapTickTiming.suspend()
+	await FrameSlicer.pause()
+	MapTickTiming.resume()
+	_clock_depth = depth
 
 
 #Every away merc whose return minute has passed is back on the roster; true when a row went.
@@ -421,22 +769,32 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 		team.append(merc)
 	if not _required_roles_met(entry, run):
 		return false
+	if not DispatchGate.refusals(entry, run, team).is_empty():
+		return false
+	run.foot_exempt = bool(PartyPace.exempt(team)["exempt"])
+	var held: Dictionary = {"minutes": entry.mode_minutes.duplicate(), "out": run.out_legs.duplicate(),
+		"back": run.back_legs.duplicate()}
+	_settle_trip(entry, run)
 	var now: int = CampaignClock.now()
-	if not _dispatch_allowed(entry, run, now):
-		return false
+	var saving: int = _fare_saving(entry, run, team)
+	if not _dispatch_allowed(entry, run, now, team):
+		return _unsettle(entry, run, held)
 	if ContractScheduler.is_night_minute(now):
-		return _queue_dispatch(entry, run, now)
+		return _queue_dispatch(entry, run, now, saving) or _unsettle(entry, run, held)
 	var scheduler: ContractScheduler = board.activate(entry_id, team,
-		Reachability.entry_minutes(entry, run.travel_mode), now, _line_sink(entry), run.leader_uid(), run.travel_mode,
-		run_roles(run), run.odds, run.model)
+		Reachability.entry_minutes(entry, run.travel_mode, run.foot_exempt), now, line_sink(entry), run.leader_uid(),
+		run.travel_mode, run_roles(run), run.odds, run.model,
+		Reachability.entry_back_minutes(entry, run.travel_mode, run.foot_exempt), run.return_mode)
 	if scheduler == null:
-		return false
-	_push_odds_drop(entry, scheduler.run)
-	_travel_money(run, entry.distance_km, false)
+		return _unsettle(entry, run, held)
 	run.dispatched_minute = now
 	run.depart_minute = now
 	run.entry_id = entry_id
+	_stamp_legs(run, entry, scheduler)
+	_push_odds_drop(entry, scheduler.run)
+	_travel_money(run, entry.distance_km, false, saving)
 	active_contracts[entry_id] = run
+	_take_airship(run)
 	unseen_postings.erase(entry_id)
 	_sync_postings_row()
 	_snap_departure(entry_id, team)
@@ -447,20 +805,162 @@ func dispatch(entry_id: int, run: ActiveRun) -> bool:
 
 
 #The venture must make the deadline, a train leg needs its nation's guild train home, in the red both legs walk,
-#and each paid leg must fit the bank left when it is paid.
-func _dispatch_allowed(entry: BoardEntry, run: ActiveRun, now: int) -> bool:
+#and each paid leg must fit the bank left when it is paid. A home side with chain legs bills them by chain_fare, never
+#below what the fare leaves after the out side; a home side without legs bills that remainder. Both sides bill at the
+#modifiers of team.
+func _dispatch_allowed(entry: BoardEntry, run: ActiveRun, now: int, team: Array = []) -> bool:
 	if not Reachability.can_reach(entry, run.travel_mode, now):
 		return false
-	if TrainSlots.TRAIN in [run.travel_mode, run.return_mode] and not TrainSlots.open(entry, active_contracts.values(), board):
+	if TrainSlots.rides_train(run) and not TrainSlots.open(entry, active_contracts.values(), board, run):
+		return false
+	if _uses_airship(run) and GuildHallState.is_placed() and GuildBuild.docked() <= 0:
 		return false
 	if is_in_red() and (run.travel_mode != Reachability.FOOT or run.return_mode != Reachability.FOOT):
 		return false
-	var venture: int = DispatchLogic.travel_cost(GuiTypes.travel_mode(run.travel_mode), run.uids().size(),
-		maxi(1, entry.merc_min), entry.distance_km)
-	var out_cost: int = clampi(venture, 0, run.travel_cost)
-	var back_cost: int = run.travel_cost - out_cost
+	var out_cost: int = _out_fare(entry, run, run.travel_cost, team)
+	var back_cost: int = _home_fare(entry, run, run.travel_cost - out_cost, team)
 	return Reachability.fare_ok(run.travel_mode, out_cost, bank_notes) \
 		and Reachability.fare_ok(run.return_mode, back_cost, bank_notes - out_cost)
+
+
+#The out side of a fare of total notes: its venture fare at the modifiers of team, held to total.
+func _out_fare(entry: BoardEntry, run: ActiveRun, total: int, team: Array) -> int:
+	var venture: int = DispatchLogic.side_fare(GuiTypes.travel_mode(run.travel_mode), run.out_legs, run.uids().size(),
+		maxi(1, entry.merc_min), entry.distance_km, _foot_bill_minutes(entry, run), team)
+	return clampi(venture, 0, total)
+
+
+#The home side of a fare: the rest the fare leaves after the out side, or its chain fare at the modifiers of team when it
+#has legs and that is more.
+func _home_fare(entry: BoardEntry, run: ActiveRun, rest: int, team: Array) -> int:
+	if run.back_legs.is_empty():
+		return rest
+	return maxi(DispatchLogic.chain_fare(run.back_legs, run.uids().size(), maxi(1, entry.merc_min), team), rest)
+
+
+#The foot route minutes a foot fare of the run bills, out or home; -1 when the posting has no foot route. A missing way
+#back bills the minutes out.
+func _foot_bill_minutes(entry: BoardEntry, run: ActiveRun, back: bool = false) -> int:
+	if Reachability.foot_route_minutes(entry) < 0:
+		return -1
+	var minutes: int = Reachability.entry_minutes(entry, Reachability.FOOT, run.foot_exempt)
+	if not back:
+		return minutes
+	var home: int = Reachability.entry_back_minutes(entry, Reachability.FOOT, run.foot_exempt)
+	return home if home >= 0 else minutes
+
+
+#The notes the team's price modifiers took off a run whose fare is the one the team bills at (the dispatch window builds
+#it so); a run holding any other fare names no saving.
+func _fare_saving(entry: BoardEntry, run: ActiveRun, team: Array) -> int:
+	if team.is_empty():
+		return 0
+	var billed: int = _run_fare(entry, run, team)
+	return _run_fare(entry, run, []) - billed if billed == run.travel_cost else 0
+
+
+#Both sides of a run's fare from its modes, legs and posting, billed at the price modifiers of team.
+func _run_fare(entry: BoardEntry, run: ActiveRun, team: Array) -> int:
+	var crew: int = run.uids().size()
+	var merc_min: int = maxi(1, entry.merc_min)
+	var out: int = DispatchLogic.side_fare(GuiTypes.travel_mode(run.travel_mode), run.out_legs, crew, merc_min,
+		entry.distance_km, _foot_bill_minutes(entry, run), team)
+	return out + DispatchLogic.side_fare(GuiTypes.travel_mode(run.return_mode), run.back_legs, crew, merc_min,
+		entry.distance_km, _foot_bill_minutes(entry, run, true), team)
+
+
+func _uses_airship(run: ActiveRun) -> bool:
+	if run == null:
+		return false
+	var key: String = String(GuildBuild.FEATURE_AIRSHIP)
+	if run.travel_mode == key or run.return_mode == key:
+		return true
+	for leg: Dictionary in run.out_legs + run.back_legs:
+		if String(leg.get("rate_key", "")) == key:
+			return true
+	return false
+
+
+#A run by airship takes one from the Sky-docks until it is settled or called off, or until the ferry home lands for a
+#run with no return flight.
+func _take_airship(run: ActiveRun) -> void:
+	if _uses_airship(run) and GuildHallState.is_placed():
+		run.airship_out = GuildBuild.take_airship(run.entry_id)
+		if run.airship_out:
+			_track_airship(run, CampaignClock.now())
+
+
+func _return_airship(run: ActiveRun) -> void:
+	if run != null and run.airship_out:
+		run.airship_out = false
+		run.air_state = AirshipTimeline.State.HOME
+		run.air_dock = GuildBuild.NO_DOCK
+		run.air_since = -1
+		run.air_free_minute = -1
+		GuildBuild.return_airship(run.entry_id)
+
+
+#Moves every held airship along its run's AirshipTimeline and frees the one whose ferry home has landed; an airship
+#loaded with an unknown run pairs with a run that holds one, and one no run claims is freed.
+func _tick_airships(now: int) -> void:
+	var ids: Array = active_contracts.keys()
+	ids.sort()
+	for id: Variant in ids:
+		var run: ActiveRun = active_contracts[id] as ActiveRun
+		if run == null or not run.airship_out:
+			continue
+		if run.air_free_minute >= 0 and now >= run.air_free_minute:
+			_return_airship(run)
+		else:
+			_track_airship(run, now)
+	GuildBuild.free_unknown()
+
+
+func _track_airship(run: ActiveRun, now: int) -> void:
+	var plan: Dictionary = air_plan(run, now)
+	run.air_state = int(plan["state"])
+	run.air_dock = plan["dock"]
+	run.air_since = int(plan["since"])
+	run.air_free_minute = int(plan["free"])
+	GuildBuild.set_airship(run.entry_id, run.air_state, run.air_dock, run.air_since, run.air_free_minute)
+
+
+#{state, dock, since, free} of the run's airship at minute, from AirshipTimeline: since is the minute that state began
+#(the dispatch minute before the first flight) and free the minute the empty ferry lands home for a run with a flight
+#out and none home, -1 otherwise. The ferry and the hover cost no fare.
+func air_plan(run: ActiveRun, minute: int) -> Dictionary:
+	var depart: int = run.depart_minute if run.depart_minute >= 0 else run.dispatched_minute
+	var back_depart: int = depart + run.out_minutes + run.work_minutes
+	var pose: Dictionary = AirshipTimeline.at(run.out_legs, run.back_legs, depart, back_depart, minute)
+	var a: int = AirshipTimeline.air_index(run.out_legs)
+	var b: int = AirshipTimeline.air_index(run.back_legs)
+	var marks: Array[int] = []
+	var free: int = -1
+	if a >= 0:
+		var t0: int = depart + _legs_minutes(run.out_legs, a)
+		var span: int = int(run.out_legs[a].get("minutes", 0))
+		marks.append_array([t0, t0 + span])
+		if b < 0:
+			free = t0 + 2 * span
+			marks.append(free)
+	if b >= 0:
+		var r0: int = back_depart + _legs_minutes(run.back_legs, b)
+		var r_span: int = int(run.back_legs[b].get("minutes", 0))
+		marks.append_array([r0, r0 + r_span])
+		if a < 0:
+			marks.append(r0 - r_span)
+	var since: int = run.dispatched_minute
+	for mark: int in marks:
+		if mark <= minute:
+			since = maxi(since, mark)
+	return {"state": int(pose["state"]), "dock": pose["dock"], "since": since, "free": free}
+
+
+static func _legs_minutes(legs: Array[Dictionary], count: int) -> int:
+	var total: int = 0
+	for i: int in count:
+		total += int(legs[i].get("minutes", 0))
+	return total
 
 
 #Calls a queued dispatch off before 6:00: the travel money comes back and the posting reopens.
@@ -558,6 +1058,21 @@ func release_time(holder: Object) -> void:
 
 func is_time_held() -> bool:
 	return clock != null and clock.is_held()
+
+
+func resume_speed() -> int:
+	return clock.resume_speed() if clock != null else ClockRunner.Speed.PAUSE
+
+
+#merc_hurt once per uid the run of entry stamped since the last call, then the stamps clear.
+func emit_hurt(entry: BoardEntry) -> void:
+	var run: ContractRun = entry.scheduler.run if entry != null and entry.scheduler != null else null
+	if run == null or run.hurt_uids.is_empty():
+		return
+	var uids: PackedInt32Array = run.hurt_uids
+	run.hurt_uids = PackedInt32Array()
+	for uid: int in uids:
+		merc_hurt.emit(entry.id, uid)
 
 
 #What the merc is doing, how long is left of it and the fraction of its span left (-1 = unknown), for
@@ -797,6 +1312,11 @@ func roster_uids() -> Array[int]:
 #Rebuilds the two view lists the screens read; the dead and the captive are hidden, except a death the
 #results screen has not told yet.
 func refresh_views() -> void:
+	_rebuild_views()
+	views_refreshed.emit()
+
+
+func _rebuild_views() -> void:
 	var now: int = CampaignClock.now()
 	roster.clear()
 	captives.clear()
@@ -813,7 +1333,6 @@ func refresh_views() -> void:
 		for entry: BoardEntry in board.entries:
 			if _is_listed(entry, now):
 				contracts.append(ContractView.from_entry(entry, now))
-	views_refreshed.emit()
 
 
 #A fresh view of one merc with its status, as the roster builds it; null for no merc.
@@ -900,24 +1419,26 @@ func tele_permit_for(entry: BoardEntry) -> bool:
 	return LegalManager.permit_state(index, LegalManager.PERMIT_TELE) == LegalManager.STATE_ACTIVE
 
 
-#Charges a run's fare, or hands it back, with its mode and distance stamped on the ledger row.
-func _travel_money(run: ActiveRun, km: int, back: bool) -> void:
+#Charges a run's fare, or hands it back, with its mode and distance stamped on the ledger row. saving is what the
+#team's price modifiers took off the fare; the charge row names it.
+func _travel_money(run: ActiveRun, km: int, back: bool, saving: int = 0) -> void:
 	logged_mode = run.travel_mode
 	logged_km = km
 	if back:
 		refund(run.travel_cost, REASON_TRAVEL_REFUND, _travel_label(run))
 	else:
-		_spend(run.travel_cost, REASON_TRAVEL, _travel_label(run))
+		_spend(run.travel_cost, REASON_TRAVEL, _travel_label(run, saving))
 	logged_mode = ""
 	logged_km = 0
 
 
-#The ledger text of one travel charge: the mode and how many left on it.
-func _travel_label(run: ActiveRun) -> String:
+#The ledger text of one travel charge: the mode and how many left on it, and the notes the price modifiers saved.
+func _travel_label(run: ActiveRun, saving: int = 0) -> String:
 	if run == null:
 		return ""
 	var mode: Dictionary = GuiTypes.travel_mode(run.travel_mode)
-	return LABEL_TRAVEL % [String(mode.get("label", run.travel_mode)), run.uids().size()]
+	var label: String = LABEL_TRAVEL % [String(mode.get("label", run.travel_mode)), run.uids().size()]
+	return label if saving == 0 else label + LABEL_FARE_CHANGE % -saving
 
 
 #The next salary minute strictly after this one: the 2nd of the month at SALARY_HOUR.
@@ -962,13 +1483,13 @@ func _entry_of(merc: MercenaryData) -> BoardEntry:
 
 
 #The log sink an entry hands its scheduler; the queued departure reuses it.
-func _line_sink(entry: BoardEntry) -> Callable:
+func line_sink(entry: BoardEntry) -> Callable:
 	return func(line: String) -> void:
 		entry.log_lines.append(line)
 
 
 #A dispatch made at night: the crew and the travel money are committed now, the team leaves at 6:00.
-func _queue_dispatch(entry: BoardEntry, run: ActiveRun, now: int) -> bool:
+func _queue_dispatch(entry: BoardEntry, run: ActiveRun, now: int, saving: int = 0) -> bool:
 	if not Reachability.can_reach(entry, run.travel_mode, now):
 		return false
 	run.dispatched_minute = now
@@ -978,8 +1499,9 @@ func _queue_dispatch(entry: BoardEntry, run: ActiveRun, now: int) -> bool:
 	entry.log_lines.append(_queued_line(now, run.depart_minute))
 	entry.verdict = ""
 	set_entry_status(entry, BoardEntry.STATUS_ACTIVE)
-	_travel_money(run, entry.distance_km, false)
+	_travel_money(run, entry.distance_km, false, saving)
 	active_contracts[entry.id] = run
+	_take_airship(run)
 	queued[entry.id] = run
 	unseen_postings.erase(entry.id)
 	_sync_postings_row()
@@ -1083,6 +1605,7 @@ func _depart_queued(due: int) -> void:
 		var entry: BoardEntry = board.entry(id) if board != null else null
 		if entry == null:
 			BenefitsManager.book.release_held(run.uids(), due)
+			_return_airship(run)
 			queued.erase(id)
 			active_contracts.erase(id)
 			continue
@@ -1096,17 +1619,88 @@ func _depart_queued(due: int) -> void:
 			continue
 		var held: String = entry.log_lines[0] if not entry.log_lines.is_empty() else ""
 		entry.status = BoardEntry.STATUS_DRAFT
+		run.foot_exempt = bool(PartyPace.exempt(team)["exempt"])
+		_settle_trip(entry, run)
 		var scheduler: ContractScheduler = board.activate(id, team,
-			Reachability.entry_minutes(entry, run.travel_mode), due, _line_sink(entry), run.leader_uid(),
-			run.travel_mode, run_roles(run), run.odds, run.model)
+			Reachability.entry_minutes(entry, run.travel_mode, run.foot_exempt), due, line_sink(entry), run.leader_uid(),
+			run.travel_mode, run_roles(run), run.odds, run.model,
+			Reachability.entry_back_minutes(entry, run.travel_mode, run.foot_exempt), run.return_mode)
 		if scheduler == null:
 			_call_off_queued(id, entry, run, due)
 			continue
+		_stamp_legs(run, entry, scheduler)
 		_push_odds_drop(entry, scheduler.run)
 		if held != "":
 			entry.log_lines.insert(0, held)
 		_snap_departure(id, team)
 		queued.erase(id)
+
+
+#The run keeps the scheduler's leg minutes and the posting's work hours, so its return minute matches the field. The
+#scheduler keeps the map trip inputs its night halt lists are built from.
+func _stamp_legs(run: ActiveRun, entry: BoardEntry, scheduler: ContractScheduler) -> void:
+	run.out_minutes = scheduler.travel_out_minutes
+	run.back_minutes = scheduler.travel_back_minutes
+	run.work_minutes = entry.completion_hours * CampaignClock.MINUTES_PER_HOUR
+	scheduler.trip_in = trip_in_of(run, board)
+
+
+#Packable inputs of the map trip of a run with its entry id and depart minute set: its map party link fields and the
+#depart minute; empty when the map does not place the trip. start_img records the trip start of the mode out at
+#dispatch (LocationPoint.trip_start) and home_img that of the return mode, where the leg home ends; both halt lists are
+#built from them. A side without legs carries its route measure (MapMercVehicles.measured_routes).
+static func trip_in_of(run: ActiveRun, on_board: ContractBoard) -> Dictionary:
+	if run == null or on_board == null or run.depart_minute < 0:
+		return {}
+	var links: Array[Dictionary] = MapPartyLinks.new().sync([run], on_board)
+	if links.is_empty() or not bool(links[0].get("placed", false)):
+		return {}
+	var link: Dictionary = links[0]
+	var trip_in: Dictionary = {"depart": run.depart_minute, "start_img": link["start_img"], "home_img": link["home_img"],
+		"target_img": link["target_img"],
+		"travel_mode": String(link["mode"]), "return_mode": String(link["return_mode"]), "placed": true,
+		"foot_exempt": bool(link["foot_exempt"]), "out_legs": (link["out_legs"] as Array).duplicate(true),
+		"back_legs": (link["back_legs"] as Array).duplicate(true), "travel_min": int(link["travel_min"]),
+		"back_min": int(link["back_min"])}
+	trip_in.merge(MapMercVehicles.measured_routes(link))
+	return trip_in
+
+
+#Replaces the estimated minutes of the run's chained modes with the searched chain and keeps its legs on the run.
+#A mode stored as -1 is not searched; the side home takes the legs of the return mode's chain, none when it has none.
+func _settle_trip(entry: BoardEntry, run: ActiveRun) -> void:
+	var trip: Dictionary = _settled(entry, run.travel_mode, run.foot_exempt)
+	var home: Dictionary = trip
+	if run.return_mode != run.travel_mode:
+		home = _settled(entry, run.return_mode, run.foot_exempt)
+	run.out_legs = _chain_legs(trip.get("out", {}))
+	run.back_legs = _chain_legs(home.get("back", {}))
+
+
+#A refused dispatch puts back the posting's stored minutes and the run's legs from before the settle.
+func _unsettle(entry: BoardEntry, run: ActiveRun, held: Dictionary) -> bool:
+	entry.mode_minutes = held["minutes"]
+	run.out_legs.assign(held["out"])
+	run.back_legs.assign(held["back"])
+	return false
+
+
+func _settled(entry: BoardEntry, mode_key: String, exempt: bool) -> Dictionary:
+	if not TripPlanner.has_mode(mode_key) or Reachability.entry_minutes(entry, mode_key, exempt) < 0:
+		return {}
+	return GenPosting.settle_trip(entry, mode_key, exempt)
+
+
+func _chain_legs(result: Dictionary) -> Array[Dictionary]:
+	var legs: Array[Dictionary] = _no_legs()
+	if bool(result.get("ok", false)):
+		legs.assign(result.get("legs", []))
+	return legs
+
+
+func _no_legs() -> Array[Dictionary]:
+	var legs: Array[Dictionary] = []
+	return legs
 
 
 #Calls a queued dispatch off: the money comes back and the posting reopens; due -1 logs no called-off line.
@@ -1119,6 +1713,7 @@ func _call_off_queued(entry_id: int, entry: BoardEntry, run: ActiveRun, due: int
 		entry.log_lines.clear()
 		if due >= 0:
 			entry.log_lines.append("%s CALLED OFF: nobody left to send" % CampaignClock.stamp(due))
+	_return_airship(run)
 	queued.erase(entry_id)
 	active_contracts.erase(entry_id)
 	_expire_postings(CampaignClock.now())
@@ -1169,6 +1764,7 @@ func _settle(entry: BoardEntry) -> void:
 		_fail_stress(result_of(entry.id))
 		_spend(result_of(entry.id).bonus(), REASON_BONUS, LABEL_BONUS % entry_name(entry))
 		_accrue_bonus_owed(result_of(entry.id))
+	_return_airship(sent)
 	active_contracts.erase(entry.id)
 	_departure.erase(entry.id)
 	if run != null:
@@ -1224,14 +1820,13 @@ func _remove_defectors(result: ContractResultData) -> void:
 			remove_merc(member.uid, REMOVED_DEFECTED, GuiTypes.MercStatus.FIRED)
 
 
-#An away member's bonus share waits on the merc, like a captive's backpay: no bank move, no ledger row.
+#An away member's bonus share is held on the merc under the contract's name; the pool was debited at settlement,
+#so it adds no ledger row.
 func _accrue_bonus_owed(result: ContractResultData) -> void:
 	for member: ResultMemberData in result.members:
 		if member == null or member.owed <= 0:
 			continue
-		var merc: MercenaryData = merc_by_uid(member.uid)
-		if merc != null:
-			merc.bonus_owed += member.owed
+		ReturnPay.owe(merc_by_uid(member.uid), result.name, ReturnPay.KIND_BONUS, member.owed)
 
 
 func _spend(amount: int, reason: String = "", label: String = "") -> void:
@@ -1385,11 +1980,225 @@ func campaign_contracts(campaign_id: int) -> Array[ContractView]:
 	return out
 
 
+#Floor postings, up to FLOOR_TRIES, until one merc can take an open posting on foot; true when one was posted.
+func post_floor() -> bool:
+	if board == null or solo_open():
+		return false
+	var before: int = board.entries.size()
+	_post_draft()
+	var posted: bool = board.entries.size() > before
+	for i: int in FLOOR_TRIES:
+		if solo_open() or DailyContractRound.opening_fallback(board, CampaignClock.now(), _round_rng) <= 0:
+			break
+		posted = true
+		refresh_views()
+	if posted:
+		contracts_changed.emit()
+	return posted and solo_open()
+
+
+#Generates the floor posting post_floor will need, up to FLOOR_TRIES drafts until one merc can take one on foot, and
+#holds that one off the board with the basis it was made for. The context and each try take a frame of their own and
+#no try stays in the pool across a frame. Gives up when live turns false, the board is replaced or a later draft starts.
+func draft_floor(live: Callable = Callable()) -> void:
+	_floor_draft = {}
+	_draft_serial += 1
+	var serial: int = _draft_serial
+	var at: ContractBoard = board
+	await get_tree().process_frame
+	if not _drafting(serial, at, live):
+		return
+	var now: int = CampaignClock.now()
+	var ctx: Dictionary = DailyContractRound.context(board, now)
+	var basis: Array = _floor_basis()
+	var tried: Array[BoardEntry] = []
+	for i: int in FLOOR_TRIES:
+		await get_tree().process_frame
+		if not _drafting(serial, at, live):
+			return
+		var entry: BoardEntry = _draft_try(ctx, now, tried)
+		if entry == null:
+			return
+		if is_solo(ContractView.from_entry(entry, now)):
+			_floor_draft = {"entry": entry, "basis": basis}
+			return
+		tried.append(entry)
+
+
+#Settles guide_first_id on the open solo posting a free merc has the best odds on. Under good it drafts floor postings
+#at the generator's lowest difficulty, GUIDE_TRIES at the rolled level and GUIDE_TRIES more at level 1, then one at
+#level 1 from each solo row in turn, and posts the first one a free merc alone reaches good on. A draw no free merc
+#alone reaches good on is dropped before its route is measured, so only the posted draw is routed. The draws run on a
+#copy of the round's stream, stepped once a try since add_fallback reads it without moving it, so the round's own draws
+#stay as they were.
+func settle_guide_first(good: int, live: Callable = Callable()) -> void:
+	guide_first_id = -1
+	guide_routed = 0
+	_draft_serial += 1
+	var serial: int = _draft_serial
+	var at: ContractBoard = board
+	var best: int = -1
+	for view: ContractView in contracts.duplicate():
+		if view.status != GuiTypes.ContractStatus.AVAILABLE or not is_solo(view):
+			continue
+		await get_tree().process_frame
+		if not _drafting(serial, at, live):
+			return
+		var odds: int = best_solo_odds(view)
+		if odds > best:
+			best = odds
+			guide_first_id = view.entry_id
+	if best >= good:
+		return
+	var now: int = CampaignClock.now()
+	var ctx: Dictionary = DailyContractRound.context(board, now)
+	ctx["difficulty"] = GenConstants.DIFF_MIN
+	ctx["keep"] = solo_beats.bind(good - 1)
+	var tried: Array[BoardEntry] = []
+	var draws := RandomNumberGenerator.new()
+	draws.seed = _round_rng.state
+	var sweep: Array[Dictionary] = _solo_rows(ctx["rows_by_type"])
+	for i: int in GUIDE_TRIES * 2 + sweep.size():
+		if i == GUIDE_TRIES:
+			ctx["level"] = 1
+		if i >= GUIDE_TRIES * 2:
+			ctx["rows_by_type"] = sweep[i - GUIDE_TRIES * 2]
+		await get_tree().process_frame
+		if not _drafting(serial, at, live):
+			return
+		draws.randi()
+		var entry: BoardEntry = _draft_try(ctx, now, tried, draws)
+		if entry == null:
+			continue
+		guide_routed += 1
+		tried.append(entry)
+		var view: ContractView = ContractView.from_entry(entry, now)
+		if not is_solo(view):
+			continue
+		await get_tree().process_frame
+		if not _drafting(serial, at, live):
+			return
+		if best_solo_odds(view) < good:
+			continue
+		await get_tree().process_frame
+		if _drafting(serial, at, live) and _post_entry(entry):
+			guide_first_id = entry.id
+			contracts_changed.emit()
+		return
+
+
+#Each row one merc may take, as a rows_by_type holding that row alone, in type then row order.
+static func _solo_rows(rows_by_type: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var types: Array = rows_by_type.keys()
+	types.sort()
+	for type_name: String in types:
+		for row: ContractData in rows_by_type[type_name]:
+			if ContractBoard.merc_min_for(row) <= 1:
+				var one: Array[ContractData] = [row]
+				out.append({type_name: one})
+	return out
+
+
+#True when one merc may take contract and a free merc alone has better odds on it than above.
+func solo_beats(contract: ContractData, above: int) -> bool:
+	return ContractBoard.merc_min_for(contract) <= 1 and best_lead_odds(OddsEstimator.prepare(contract, mercs)) > above
+
+
+#The best odds a free merc has alone on the posting, as the dispatch window prices it; -1 with no free merc.
+func best_solo_odds(view: ContractView) -> int:
+	return best_lead_odds(DispatchPricing.prepared_model(view))
+
+
+#The best odds a free merc has alone in the lead slot on model; -1 with no free merc.
+func best_lead_odds(model: OddsModel) -> int:
+	var best: int = -1
+	for merc: MercenaryData in mercs:
+		if int(merc_status(merc)["status"]) == GuiTypes.MercStatus.AVAILABLE:
+			best = maxi(best, DispatchPricing.lead_odds(model, merc.merc_uid))
+	return best
+
+
+#The floor posting draft_floor holds off the board, or null.
+func floor_draft() -> BoardEntry:
+	return _floor_draft.get("entry") as BoardEntry
+
+
+func _drafting(serial: int, at: ContractBoard, live: Callable) -> bool:
+	return serial == _draft_serial and board != null and board == at and (not live.is_valid() or bool(live.call()))
+
+
+#One floor try with the earlier tries pooled beside it, so it draws another issuer; all of them leave the pool again.
+func _draft_try(ctx: Dictionary, now: int, tried: Array[BoardEntry], rng: RandomNumberGenerator = null) -> BoardEntry:
+	for entry: BoardEntry in tried:
+		board.pool.add(entry, now)
+	var pooled: int = board.pool.entries.size()
+	var made: bool = (DailyContractRound.add_fallback(ctx, board, now, rng if rng != null else _round_rng)
+		and board.pool.entries.size() > pooled)
+	var out: BoardEntry = board.pool.entries.back() if made else null
+	for entry: BoardEntry in tried:
+		board.pool.remove(entry)
+	if out != null:
+		board.pool.remove(out)
+	return out
+
+
+#What a floor draft is made for: the hall point and the sorted ids of the living mercs.
+func _floor_basis() -> Array:
+	var ids: Array[int] = []
+	for merc: MercenaryData in mercs:
+		if int(merc_status(merc)["status"]) != GuiTypes.MercStatus.DEAD:
+			ids.append(merc.merc_uid)
+	ids.sort()
+	return [LocationPoint.home().img_px, ids]
+
+
+#Posts the floor draft the way the opening floor posts: back into the pool, then the round's room, busy issuer and
+#deadline rules. False when there is none, the hall or the living mercs changed since the draft, or it did not reach
+#the board; then it leaves the pool again.
+func _post_draft() -> bool:
+	var entry: BoardEntry = _floor_draft.get("entry") as BoardEntry
+	var fits: bool = entry != null and _floor_draft.get("basis") == _floor_basis()
+	_floor_draft = {}
+	return fits and _post_entry(entry)
+
+
+#Puts entry back into the pool and runs the round's room, busy issuer and deadline rules on it; false when it did
+#not reach the board, and then it leaves the pool again.
+func _post_entry(entry: BoardEntry) -> bool:
+	var now: int = CampaignClock.now()
+	board.pool.add(entry, now)
+	var ctx: Dictionary = DailyContractRound.context(board, now)
+	var posted: int = GenProvision.provision(ctx, board, now, GenRoom.room(board, int(ctx["roster_max"])))
+	var placed: bool = board.entries.has(entry)
+	if not placed:
+		board.pool.remove(entry)
+	if posted > 0:
+		refresh_views()
+	return placed
+
+
+#True when an open posting is one one merc can take on foot.
+func solo_open() -> bool:
+	for view: ContractView in contracts:
+		if view.status == GuiTypes.ContractStatus.AVAILABLE and is_solo(view):
+			return true
+	return false
+
+
+#One merc can take the posting on foot.
+static func is_solo(view: ContractView) -> bool:
+	return view != null and view.merc_min <= 1 and not view.foot_failed
+
+
 #Posts one contract a Guild Ads campaign brought in, tagged with its id and swept at once; quiet skips the new-postings notice.
+#Null when the board does not post it (no route in any mode).
 func post_campaign_contract(contract: ContractData, campaign_id: int, quiet: bool = false) -> BoardEntry:
 	if board == null or contract == null:
 		return null
-	var entry: BoardEntry = board.post(contract, CampaignClock.now())
+	var entry: BoardEntry = board.post(contract, CampaignClock.now(), ApplicantGenerator.hire_level_centre())
+	if entry == null:
+		return null
 	entry.campaign_id = campaign_id
 	_expire_postings(CampaignClock.now())
 	refresh_views()

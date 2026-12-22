@@ -1,0 +1,146 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Guild/GuildPlacementCard.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/BevelEdges.gd" id="2"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="3"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/IconRect.gd" id="4"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/Stars.gd" id="5"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/NoteIcon.gd" id="6"]
+
+[node name="GuildPlacementCard" type="PanelContainer"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -230.0
+offset_top = 12.0
+offset_right = 230.0
+offset_bottom = 12.0
+grow_horizontal = 2
+theme_type_variation = &"PopupBox"
+script = ExtResource("1")
+move_path = NodePath("Pad/Rows/Buttons/Move")
+build_path = NodePath("Pad/Rows/Buttons/Build")
+price_path = NodePath("Pad/Rows/Head/Price/Amount")
+note_path = NodePath("Pad/Rows/Head/Price/Note")
+status_dot_path = NodePath("Pad/Rows/Status/Dot")
+status_text_path = NodePath("Pad/Rows/Status/Text")
+stars_path = NodePath("Pad/Rows/Difficulty/Stars")
+nation_path = NodePath("Pad/Rows/Difficulty/Nation")
+
+[node name="Pad" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="Rows" type="VBoxContainer" parent="Pad"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Head" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Banner" type="TextureRect" parent="Pad/Rows/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+script = ExtResource("4")
+pixel_scale = 2
+icon_id = "guild_banner"
+
+[node name="Titles" type="VBoxContainer" parent="Pad/Rows/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Kicker" type="Label" parent="Pad/Rows/Head/Titles"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "New Guild"
+
+[node name="Title" type="Label" parent="Pad/Rows/Head/Titles"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "Place your Guild Hall"
+
+[node name="Price" type="HBoxContainer" parent="Pad/Rows/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+
+[node name="Amount" type="Label" parent="Pad/Rows/Head/Price"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "Free"
+
+[node name="Note" type="Control" parent="Pad/Rows/Head/Price"]
+layout_mode = 2
+script = ExtResource("6")
+
+[node name="Body" type="Label" parent="Pad/Rows"]
+custom_minimum_size = Vector2(432, 0)
+layout_mode = 2
+theme_type_variation = &"DescriptionLabel"
+text = "Move over the gold areas and click a clear site to plan the hall. The guild stands there for good."
+autowrap_mode = 3
+
+[node name="Status" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Dot" type="ColorRect" parent="Pad/Rows/Status"]
+custom_minimum_size = Vector2(12, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.368627, 0.462745, 0.6, 1)
+
+[node name="Text" type="Label" parent="Pad/Rows/Status"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DescriptionLabel"
+
+[node name="Difficulty" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Pad/Rows/Difficulty"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Difficulty"
+
+[node name="Stars" type="Control" parent="Pad/Rows/Difficulty"]
+layout_mode = 2
+size_flags_vertical = 4
+script = ExtResource("5")
+star_px = 1
+value_tip = false
+
+[node name="Nation" type="Label" parent="Pad/Rows/Difficulty"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DescriptionLabel"
+
+[node name="Buttons" type="HBoxContainer" parent="Pad/Rows"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 12
+
+[node name="Move" parent="Pad/Rows/Buttons" instance=ExtResource("3")]
+custom_minimum_size = Vector2(96, 32)
+layout_mode = 2
+text = "Move"
+min_size = Vector2(96, 32)
+kind = &"neutral"
+
+[node name="Build" parent="Pad/Rows/Buttons" instance=ExtResource("3")]
+custom_minimum_size = Vector2(120, 32)
+layout_mode = 2
+text = "Build here"
+min_size = Vector2(120, 32)
+kind = &"go"
+
+[node name="Edges" type="Control" parent="."]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2")

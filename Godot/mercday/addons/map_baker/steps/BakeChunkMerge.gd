@@ -33,12 +33,29 @@ static func _foliage(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, d
 		kits[m] = _load(kdir + m + ".res") as ArrayMesh
 		if kits[m] == null: return ctx.fail("BakeChunkMerge: kit %s%s.res missing" % [kdir, m])
 	var st: PackedInt32Array = PackedInt32Array([0, 0, 0])
-	for c: Vector2i in _chunks(work):
+	PixelMeshBuilder.h_peak = 0.0
+	for c: Vector2i in chunks_of(work):
 		var mesh: ArrayMesh = merge(work, c, kits, nation, copy_tag, cap)
 		if mesh == null: return ctx.fail("BakeChunkMerge: %s chunk %02d_%02d did not merge" % [idx.layer, c.x, c.y])
 		if not save_mesh(ctx, idx, dir, c, mesh, st): return false
 	ctx.log("merge %s chunks %d verts %d surfaces %d max_surface %d" % [idx.layer, idx.coords.size(), st[0], st[1], st[2]])
+	log_h_peak(ctx, String(idx.layer))
 	return true
+#Logs the tallest prop height since the last reset, or peak when given (read back from COLOR.a, so PROP_H_MAX there
+#means clamped); heights over PROP_H_MAX were clamped, so the lean is short there.
+static func log_h_peak(ctx: MapBakeContext, what: String, peak: float = NAN) -> void:
+	var h: float = PixelMeshBuilder.h_peak if is_nan(peak) else peak
+	ctx.log("prop_h_peak %s %.1f of %.1f" % [what, h, MapConst.PROP_H_MAX])
+	if h > MapConst.PROP_H_MAX or (not is_nan(peak) and h >= MapConst.PROP_H_MAX):
+		push_warning("BakeChunkMerge: %s prop height %.1f clamped to PROP_H_MAX" % [what, h])
+#Tallest COLOR.a height of a; 0 without colors.
+static func alpha_peak(a: Array) -> float:
+	var cl: Variant = a[Mesh.ARRAY_COLOR]
+	var top: float = 0.0
+	if cl is PackedColorArray:
+		for c: Color in cl as PackedColorArray:
+			top = maxf(top, c.a)
+	return top * MapConst.PROP_H_MAX
 static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, dir: String, idx: MapChunkIndex,
 		nation: Image) -> bool:
 	var kits: Dictionary = {}
@@ -48,6 +65,18 @@ static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, di
 			var kit: Resource = _load(kdir + "g_%d.res" % ((int(BakeGroundCover.GKI[kind]) * nv + v) * 2))
 			if kit != null: kits["g/%s/%d" % [kind, v]] = kit
 	if FileAccess.file_exists(kdir + "ice_box.res"): kits["ice"] = _load(kdir + "ice_box.res")
+	for kind: String in BakeGroundCover.GKI:
+		var list: Array = []
+		for v: int in nv:
+			if kits.has("g/%s/%d" % [kind, v]): list.append(kits["g/%s/%d" % [kind, v]])
+		if list.is_empty(): continue
+		var tm: ArrayMesh = GroundKitTable.template(list)
+		if tm == null: return ctx.fail("BakeChunkMerge: %s kits are not quads in clump index order" % kind)
+		var path: String = dir + "kind_%s.res" % kind
+		if ResourceSaver.save(tm, path, ResourceSaver.FLAG_COMPRESS) != OK: return ctx.fail("BakeChunkMerge: cannot save " + path)
+		kits["g/" + kind] = _load(path)
+	if ResourceSaver.save(GroundKitTable.table(kits), dir + "kit_table.res", ResourceSaver.FLAG_COMPRESS) != OK:
+		return ctx.fail("BakeChunkMerge: cannot save %skit_table.res" % dir)
 	for m: String in work.models:
 		var key: String = "ice" if m.begins_with("ice/") else m.substr(0, m.rfind("/"))
 		if not kits.has(key): return ctx.fail("BakeChunkMerge: kit %s for %s missing in %s" % [key, m, kdir])
@@ -56,7 +85,7 @@ static func _ground(ctx: MapBakeContext, work: MapPlacementSet, kdir: String, di
 	var parts: int = 0
 	var max_parts: int = 0
 	var max_verts: int = 0
-	for c: Vector2i in _chunks(work):
+	for c: Vector2i in chunks_of(work):
 		var chunk: MapInstanceChunk = GroundInstancer.build(work, c, kits, nation)
 		if chunk == null: return ctx.fail("BakeChunkMerge: ground chunk %02d_%02d did not build" % [c.x, c.y])
 		var n: int = chunk.total_verts()
@@ -130,7 +159,8 @@ static func plan_surfaces(kit_verts: PackedInt32Array, cap: int) -> Dictionary:
 	if n > 0: counts.append(n)
 	var err: String = ("needs %d surfaces" % counts.size()) if counts.size() > MAX_SURFACES else ""
 	return {"counts": counts, "error": err}
-static func _chunks(work: MapPlacementSet) -> Array[Vector2i]:
+#Coords of the chunks that hold placements in work, in chunk index order.
+static func chunks_of(work: MapPlacementSet) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for k: int in maxi(0, work.chunk_starts.size() - 1):
 		if work.chunk_starts[k + 1] > work.chunk_starts[k]:
@@ -183,6 +213,7 @@ static func _finish(ctx: MapBakeContext, idx: MapChunkIndex, dir: String) -> boo
 	ctx.put_value(MapBakeManifest.VERTS_KEY, layers)
 	return true
 #Open surface buffers in the PixelMeshBuilder format; absent kit arrays read as zeros, COLOR as white.
+#COLOR.a is the vertex height above t.origin (PixelMeshBuilder.with_h) unless keep_h keeps the source alpha.
 class Surf:
 	var n: int = 0
 	var pos: PackedVector3Array = PackedVector3Array()
@@ -192,7 +223,7 @@ class Surf:
 	var c0: PackedByteArray = PackedByteArray()
 	var c1: PackedByteArray = PackedByteArray()
 	var idx: PackedInt32Array = PackedInt32Array()
-	func add(a: Array, t: Transform3D, nb: int, spin: float, tg: Vector2i) -> void:
+	func add(a: Array, t: Transform3D, nb: int, spin: float, tg: Vector2i, keep_h: bool = false) -> void:
 		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var k: int = vs.size()
 		var u: Variant = a[Mesh.ARRAY_TEX_UV]
@@ -200,10 +231,12 @@ class Surf:
 		var cl: Variant = a[Mesh.ARRAY_COLOR]
 		var t0: PackedByteArray = _bytes(a[Mesh.ARRAY_CUSTOM0], 4 * k)
 		for j: int in k:
-			pos.append(t * vs[j])
+			var p: Vector3 = t * vs[j]
+			pos.append(p)
 			uv.append((u as PackedVector2Array)[j] if u is PackedVector2Array else Vector2.ZERO)
 			uv2.append(Vector2((u2 as PackedVector2Array)[j].x if u2 is PackedVector2Array else 0.0, spin))
-			col.append((cl as PackedColorArray)[j] if cl is PackedColorArray else Color.WHITE)
+			var c: Color = (cl as PackedColorArray)[j] if cl is PackedColorArray else Color.WHITE
+			col.append(c if keep_h else PixelMeshBuilder.with_h(c, p.y - t.origin.y))
 			t0[4 * j] = nb
 			if tg.x >= 0:
 				t0[4 * j + 1] = tg.x

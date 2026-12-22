@@ -1,72 +1,23 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://Scripts/GUI/Subscription/CustomizePage.gd" id="1"]
-[ext_resource type="StyleBox" path="res://Resources/GUI/Theme/Styles/subs_tree_frame.tres" id="2"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Subscription/SpendReadout.tscn" id="3"]
-[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/LockedPage.tscn" id="4"]
-[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="5"]
-[ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_CustomizeTab.tres" id="6"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/UpgradeTree/UpgradeTreePage.tscn" id="1_page"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Subscription/SpendReadout.tscn" id="2_readout"]
+[ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/LockedPage.tscn" id="3_lock"]
+[ext_resource type="Script" path="res://Scripts/GUI/Mercdave/HelpTarget.gd" id="4_help"]
+[ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_CustomizeTab.tres" id="5_hint"]
+[ext_resource type="Script" path="res://Scripts/GUI/Tree/SubscriptionTreeConfig.gd" id="6_config"]
+[ext_resource type="Resource" path="res://Resources/Mercdave/Hints/scene_TierPopup.tres" id="7_dialog_hint"]
+[ext_resource type="StyleBox" path="res://Resources/GUI/Theme/Styles/subs_tree_frame.tres" id="8_frame"]
 
-[node name="CustomizePage" type="Control"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-script = ExtResource("1")
+[node name="CustomizePage" instance=ExtResource("1_page")]
+overlay_path = NodePath("Lock")
 
-[node name="Pad" type="MarginContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 8
-
-[node name="Rows" type="VBoxContainer" parent="Pad"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="Top" type="HBoxContainer" parent="Pad/Rows"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="Title" type="Label" parent="Pad/Rows/Top"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "Customize"
-
-[node name="Readout" parent="Pad/Rows/Top" instance=ExtResource("3")]
+[node name="Readout" parent="Pad/Rows/Top" index="1" instance=ExtResource("2_readout")]
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 4
 
-[node name="Note" type="Label" parent="Pad/Rows"]
-layout_mode = 2
-theme_type_variation = &"SmallLabel"
-text = "Click a block to upgrade"
-
-[node name="TreeFrame" type="Panel" parent="Pad/Rows"]
-custom_minimum_size = Vector2(0, 360)
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("2")
-clip_contents = true
-
-[node name="TreeHost" type="Control" parent="Pad/Rows/TreeFrame"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-
-[node name="Lock" parent="." instance=ExtResource("4")]
+[node name="Lock" parent="." instance=ExtResource("3_lock")]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -77,5 +28,15 @@ plan = "Mercday Enterprise"
 verb = "use"
 
 [node name="HelpTarget" type="Node" parent="."]
-script = ExtResource("5")
-hint = ExtResource("6")
+script = ExtResource("4_help")
+hint = ExtResource("5_hint")
+
+[node name="DialogHelp" type="Node" parent="."]
+script = ExtResource("4_help")
+hint = ExtResource("7_dialog_hint")
+target = NodePath("../Pad/Rows/TreeFrame/TreeHost/UpgradeTree/Dialog")
+
+[node name="Config" type="Node" parent="."]
+script = ExtResource("6_config")
+frame_style = ExtResource("8_frame")
+lock_path = NodePath("../Lock")

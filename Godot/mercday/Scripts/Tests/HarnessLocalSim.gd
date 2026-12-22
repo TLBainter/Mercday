@@ -89,14 +89,14 @@ static func _test(i: int, test_seed: int, rows: Array[String], tap: HarnessPlays
 		var record: Dictionary = _merc_record(i, row, merc, contract, float(chances[m][pick[m]]))
 		var before: int = tap.seen.size()
 		var solo: Array[MercenaryData] = [merc]
-		var run: ContractRun = await HarnessContracts.run_on_team(contract, solo, "SIM %d %s" % [i, row])
+		var contract_run: ContractRun = await HarnessContracts.run_on_team(contract, solo, "SIM %d %s" % [i, row])
 		var errors: Array[String] = []
 		errors.assign(tap.seen.slice(before))
 		record["errors"] = errors
-		if run == null:
+		if contract_run == null:
 			anomalies.append("test %d %s: run did not start" % [i, row])
 			continue
-		_note_run(record, run)
+		_note_run(record, contract_run)
 		if not bool(record["checked"]):
 			anomalies.append("test %d %s: no check outcome" % [i, row])
 		if not errors.is_empty():
@@ -130,10 +130,10 @@ static func _merc_record(i: int, row: String, merc: MercenaryData, contract: Con
 
 
 #The check outcome read as HarnessPlays._note_run reads it.
-static func _note_run(record: Dictionary, run: ContractRun) -> void:
-	var check: Dictionary = HarnessPlays.last_check(run)
+static func _note_run(record: Dictionary, contract_run: ContractRun) -> void:
+	var check: Dictionary = HarnessPlays.last_check(contract_run)
 	record["checked"] = not check.is_empty()
-	record.merge(HarnessPlays.check_outcome(run, check), true)
+	record.merge(HarnessPlays.check_outcome(contract_run, check), true)
 
 
 #chances[m][c] for merc m on contract c; the contract index per merc that gives the highest sum over every

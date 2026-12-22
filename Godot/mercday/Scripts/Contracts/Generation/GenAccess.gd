@@ -83,16 +83,19 @@ static func resolve(loc_name: String, rng: RandomNumberGenerator, hint: String, 
 	return (kept[0] if kept.size() == 1 else draw(kept, rng))["p"] as ResolvedLocation
 
 
-#True unless a run in ctx "runs" holds the train to that nation (GUILD_HOME as its nation); true without runs or board.
+#True unless a run in ctx "runs" holds the train to that nation (the hall place as the hall nation); true without runs
+#or board.
 static func train_free(country: String, ctx: Dictionary) -> bool:
-	var nation: String = GenConstants.GUILD_HOME_NATION if country == GenConstants.GUILD_HOME else country
+	var nation: String = GuildHallState.nation_name() if country == GuildHallState.place_name() else country
 	var board: ContractBoard = ctx.get("board", null) as ContractBoard
 	return board == null or not TrainSlots.nation_held(nation, ctx.get("runs", []), board)
 
 
-#weight() on hall routes: foot at the caravan km, teleport 0, train as hall to station (access "rail") + straight out.
+#weight() on trip start routes: foot at the caravan km, teleport 0, train as hall to station (access "rail") + straight
+#out.
 static func _point_weight(p: ResolvedLocation, tele: bool, access: Dictionary) -> float:
-	var route: Dictionary = RouteMeasure.measure(LocationPoint.home().img_px, p.img_px, "caravan")
+	var from: Vector2 = LocationPoint.trip_start(p.img_px, TrainSlots.TRAIN)
+	var route: Dictionary = RouteMeasure.measure(LocationPoint.trip_start(p.img_px, "caravan"), p.img_px, "caravan")
 	if not bool(route["ok"]):
 		return 0.0
 	var km: int = roundi(float(route["km"]))
@@ -104,7 +107,7 @@ static func _point_weight(p: ResolvedLocation, tele: bool, access: Dictionary) -
 	if sb >= 0 and TrainSlots.NATIONS.has(nation) and open(TrainSlots.TRAIN, km, nation, tele, access):
 		var memo: Dictionary = access.get_or_add("rail", {})
 		if not memo.has(sb):
-			memo[sb] = RouteMeasure.measure(LocationPoint.home().img_px, at, TrainSlots.TRAIN)
+			memo[sb] = RouteMeasure.measure(from, at, TrainSlots.TRAIN)
 		minutes["train"] = int(memo[sb]["minutes"]) + RouteMeasure.minutes_for(MapConst.km(at.distance_to(p.img_px))
 			* RouteMeasure.OFF_NET_MULT, RouteMeasure.CONNECTOR_KEY) if bool(memo[sb]["ok"]) else -1
 	return weight(minutes, km, nation, tele, access)

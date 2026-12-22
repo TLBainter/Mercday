@@ -11,6 +11,7 @@ const WATER_MATERIAL: String = "res://Resources/Map/Materials/water.tres"
 const NATION_MASK: int = 0x7F
 const SETTLE_LEVEL_FILE: String = "settle_level.res"
 const ROUTE_LEVEL_FILE: String = "route_level.res"
+const SHORTCUTS_FILE: String = "route_shortcuts.json"
 
 static var _cache: Dictionary = {}
 
@@ -23,8 +24,32 @@ static func block_nation() -> Image:
 	return _image(&"block_nation")
 
 
+static func block_nation_texture() -> Texture2D:
+	if _cache.has(&"nation_tex"):
+		return _cache[&"nation_tex"]
+	return _texture(&"nation_tex", block_nation())
+
+
+#Hover lift group per block (BakeLiftGroups) in the block_nation byte format; block_nation without that bake.
+static func block_lift() -> Image:
+	if not _cache.has(&"block_lift"):
+		_cache[&"block_lift"] = _image(&"block_lift") if ResourceLoader.exists(BAKED_DIR + "block_lift.res") else block_nation()
+	return _cache[&"block_lift"]
+
+
+static func block_lift_texture() -> Texture2D:
+	if _cache.has(&"lift_tex"):
+		return _cache[&"lift_tex"]
+	return _texture(&"lift_tex", block_lift())
+
+
 static func cam_field() -> Image:
 	return _image(&"cam_field")
+
+
+#Palette index per block (BakePalette); index 128 and up is water. Null without a bake.
+static func cell_color() -> Image:
+	return _image(&"cell_color")
 
 
 static func cell_index_texture() -> Texture2D:
@@ -53,6 +78,37 @@ static func light_map_texture() -> Texture2D:
 	return _texture(&"light_tex", img)
 
 
+#Settlement night light RGBA8 (BakeSettleLight); 1x1 dark without a bake so the global is always bound.
+static func settle_light_texture() -> Texture2D:
+	if _cache.has(&"settle_light_tex"):
+		return _cache[&"settle_light_tex"]
+	var img: Image = _image(&"settle_light")
+	if img == null:
+		img = Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	return _texture(&"settle_light_tex", img)
+
+
+#Shore distance per block (BakeShoreDist); 1x1 open sea without a bake so the global is always bound.
+static func shore_dist_texture() -> Texture2D:
+	if _cache.has(&"shore_tex"):
+		return _cache[&"shore_tex"]
+	var img: Image = _image(&"shore_dist")
+	if img == null:
+		img = Image.create_empty(1, 1, false, Image.FORMAT_R8)
+		img.fill(Color8(255, 0, 0))
+	return _texture(&"shore_tex", img)
+
+
+#River flow angle, class and speed per block (BakeWaterFlow); 1x1 class 0 without a bake so the global is always bound.
+static func water_flow_texture() -> Texture2D:
+	if _cache.has(&"flow_tex"):
+		return _cache[&"flow_tex"]
+	var img: Image = _image(&"water_flow")
+	if img == null:
+		img = Image.create_empty(1, 1, false, Image.FORMAT_RG8)
+	return _texture(&"flow_tex", img)
+
+
 #Texture of img (null for a null img), cached under key.
 static func _texture(key: StringName, img: Image) -> Texture2D:
 	var tex: Texture2D = ImageTexture.create_from_image(img) if img != null else null
@@ -75,19 +131,50 @@ static func nation_at_img(p: Vector2) -> int:
 	return _byte_at(block_nation(), p) & NATION_MASK
 
 
-#Raw block_nation byte under image px p: nation id in bits 0-6, islet bit 7 (the map shaders' lift_offset).
+#Raw block_nation byte under image px p: nation id in bits 0-6, islet bit 7.
 static func nation_byte_at_img(p: Vector2) -> int:
 	return _byte_at(block_nation(), p)
 
 
+#Raw block_lift byte under image px p, the byte the map shaders lift ground by: nation bits 0-6, no-lift bit 7.
+static func lift_byte_at_img(p: Vector2) -> int:
+	return _byte_at(block_lift(), p)
+
+
+#Reads the runtime terrain patch while one is active.
 static func level_at_img(p: Vector2) -> int:
-	return _byte_at(block_level(), p)
+	var patched: Image = MapTerrainPatch.patched_level()
+	return _byte_at(patched if patched != null else block_level(), p)
 
 
-#Baked route network, or null when absent.
+#Level codes of the image level_at_img reads, one byte per block, BLOCKS_X per row; empty without a bake.
+static func level_bytes() -> PackedByteArray:
+	var patched: Image = MapTerrainPatch.patched_level()
+	var img: Image = patched if patched != null else block_level()
+	if img == null:
+		return PackedByteArray()
+	var hit: Array = _cache.get(&"level_bytes", [])
+	if hit.size() == 2 and hit[0] == img:
+		return hit[1]
+	var bytes: PackedByteArray = img.get_data()
+	_cache[&"level_bytes"] = [img, bytes]
+	return bytes
+
+
+#Any baked image by file stem (river_mask, sea_frac, ...); null when absent.
+static func baked_image(key: StringName) -> Image:
+	return _image(key)
+
+
+#Baked route network with the baked foot connectors added once as MODE_CUT edges, or null when absent. The instance
+#is private, so a later RouteNetwork.load_baked() leaves its runtime edges in place.
 static func routes() -> RouteNetwork:
 	if not _cache.has(&"routes"):
-		_cache[&"routes"] = RouteNetwork.load_baked()
+		var net: RouteNetwork = RouteNetwork.load_baked(ResourceLoader.CACHE_MODE_IGNORE)
+		if net != null:
+			net.apply_shortcuts(read_json(BAKED_DIR + SHORTCUTS_FILE))
+		_cache[&"routes"] = net
+		RouteMeasure.reset()
 	return _cache[&"routes"]
 
 

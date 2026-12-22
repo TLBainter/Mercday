@@ -8,7 +8,7 @@ enum Urgency {INFORMATIONAL, IMPORTANT, URGENT}
 const URGENCY_NAMES: Array[String] = ["Informational", "Important", "Urgent"]
 const URGENCY_COLORS: Array[Color] = [GuiColors.GREEN, GuiColors.AMBER, GuiColors.RED]
 #The filter list is "All" plus these, in this order.
-const KINDS: Array[String] = ["Contract", "Mercenary", "Finance", "Metrics"]
+const KINDS: Array[String] = ["Contract", "Mercenary", "Finance", "Metrics", "Guild"]
 
 const TYPE_CONTRACT_COMPLETED := &"contractCompleted"
 const TYPE_CONTRACT_FAILED := &"contractFailed"
@@ -18,6 +18,8 @@ const TYPE_NEW_POSTINGS := &"newPostings"
 const TYPE_EXPIRY_WARNING := &"expiryWarning"
 const TYPE_EXPIRED := &"postingExpired"
 const TYPE_ODDS_DROPPED := &"oddsDropped"
+const TYPE_GUILD_BUILT := &"guildBuilt"
+const TYPE_RETURN_PAID := &"returnPaid"
 
 #Which filter kind each known type belongs to; an unknown type keeps the kind its caller passed.
 const TYPE_KINDS: Dictionary = {
@@ -29,6 +31,8 @@ const TYPE_KINDS: Dictionary = {
 	String(TYPE_EXPIRY_WARNING): "Contract",
 	String(TYPE_EXPIRED): "Contract",
 	String(TYPE_ODDS_DROPPED): "Contract",
+	String(TYPE_GUILD_BUILT): "Guild",
+	String(TYPE_RETURN_PAID): "Finance",
 }
 
 var id: int = 0
@@ -56,13 +60,19 @@ static func kind_for(row_type: StringName, fallback: String = "") -> String:
 	return String(TYPE_KINDS.get(String(row_type), fallback))
 
 
-#Title colours: contract orange, an expired posting muted, loan budget yellow, stock green on a rise and red on a fall.
+#Title colours: contract orange, an expired posting muted, loan budget yellow, stock green on a rise and red on a fall,
+#guild construction cream.
 const TITLE_CONTRACT: Color = GuiColors.ORANGE
 const TITLE_EXPIRED: Color = GuiColors.MUTED
 const TITLE_LOAN: Color = GuiColors.AMBER
 const TITLE_STOCK_UP: Color = GuiColors.GREEN
 const TITLE_STOCK_DOWN: Color = GuiColors.RED
 const TITLE_UNKNOWN: Color = GuiColors.CREAM
+const TITLE_GUILD: Color = GuiColors.CREAM
+const TITLE_RETURN: Color = GuiColors.AMBER
+const RETURN_TITLE: String = "Owed Pay Settled"
+#The tag every return line starts with, cut from the card along with the merc name shown above it.
+const RETURN_LINE_TAG: String = "RETURN PAY: "
 #One stock band step is five percent.
 const BAND_PERCENT: int = 5
 #The name line of a new postings row.
@@ -91,6 +101,10 @@ func title_text() -> String:
 			return "Posting expired"
 		TYPE_ODDS_DROPPED:
 			return "Odds Dropped"
+		TYPE_GUILD_BUILT:
+			return "Construction Complete"
+		TYPE_RETURN_PAID:
+			return RETURN_TITLE
 	return String(type)
 
 
@@ -106,6 +120,10 @@ func title_color() -> Color:
 			if rising():
 				return TITLE_STOCK_UP
 			return TITLE_STOCK_DOWN
+		TYPE_GUILD_BUILT:
+			return TITLE_GUILD
+		TYPE_RETURN_PAID:
+			return TITLE_RETURN
 	return TITLE_UNKNOWN
 
 
@@ -140,6 +158,15 @@ func when_text() -> String:
 func odds_text() -> String:
 	return "%s: shown %d%%, now %d%%" % [String(snap.get("name", "")), int(snap.get("shown", 0)),
 		int(snap.get("departure", 0))]
+
+
+#The body of a returned merc row: one line per item paid or cleared, without the tag and the merc name.
+func lines_text() -> String:
+	var lead: String = RETURN_LINE_TAG + String(snap.get("name", "")) + " "
+	var out: PackedStringArray = []
+	for line: Variant in snap.get("lines", []) as Array:
+		out.append(String(line).trim_prefix(lead).trim_prefix(RETURN_LINE_TAG))
+	return "\n".join(out)
 
 
 #The name line under the title: the contract, the lender, the company or the guild board.

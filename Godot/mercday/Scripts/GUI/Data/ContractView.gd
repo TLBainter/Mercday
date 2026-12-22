@@ -21,6 +21,10 @@ var difficulty: float = 0.0
 var contract_level: int = 0
 var reward: int = 0
 var distance_km: int = 0
+#Foot route minutes out and home; -1 when the view holds no foot route and foot reads the km table.
+var foot_minutes: int = -1
+var foot_back_minutes: int = -1
+var foot_failed: bool = false
 var completion_hours: int = 0
 var expires_in_hours: float = 0.0
 #The campaign minute the posting closes; -1 when the view has no deadline.
@@ -59,6 +63,9 @@ static func from_entry(entry: BoardEntry, now: int) -> ContractView:
 		return view
 	view.entry_id = entry.id
 	view.distance_km = entry.distance_km
+	view.foot_minutes = Reachability.foot_route_minutes(entry)
+	view.foot_back_minutes = Reachability.foot_route_back_minutes(entry)
+	view.foot_failed = entry.mode_minutes.has(Reachability.FOOT) and view.foot_minutes < 0
 	view.completion_hours = entry.completion_hours
 	view.expires_in_hours = entry.hours_left(now)
 	view.expires_minute = entry.expires_minute

@@ -425,8 +425,8 @@ static func _case_unsavory_curve(res: Dictionary) -> void:
 		absf(mid - pow(0.5, UnsavoryCurve.EXPONENT) * 100.0) < 0.001 and absf(mid - 17.68) < 0.01, "%.3f" % mid)
 	var back: float = curve.ratio_of(17.68, 0.0, 100.0)
 	TestFixtures.check(res, "the unsavory ratio of 17.68 is about half", absf(back - 0.5) < 0.001, "%.4f" % back)
-	var snapped: float = curve.snap(33.4, 0.0, 100.0, 1.0)
-	TestFixtures.check(res, "the unsavory track snaps 33.4 to 33", is_equal_approx(snapped, 33.0), str(snapped))
+	var snapped_value: float = curve.snap(33.4, 0.0, 100.0, 1.0)
+	TestFixtures.check(res, "the unsavory track snaps 33.4 to 33", is_equal_approx(snapped_value, 33.0), str(snapped_value))
 	var ends: Array[float] = [curve.value_of(0.0, 0.0, 100.0), curve.value_of(1.0, 0.0, 100.0),
 		curve.ratio_of(0.0, 0.0, 100.0), curve.ratio_of(100.0, 0.0, 100.0)]
 	TestFixtures.check(res, "the unsavory track ends at 0 and 100",

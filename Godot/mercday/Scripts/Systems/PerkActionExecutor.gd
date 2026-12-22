@@ -2,7 +2,7 @@ class_name PerkActionExecutor
 
 
 #Every abort path of execute_perk_action gives back what the token loop and spend_ap took.
-static func _abort_perk_action(merc: MercenaryData, ap_before: int, excess_before: int,
+static func _abort_perk_action(merc: Battler, ap_before: int, excess_before: int,
 		ep_excess: int, ep_real: int, rep_paid: int) -> Array[String]:
 	merc.current_ap = ap_before
 	merc.excess_ap = excess_before
@@ -12,9 +12,9 @@ static func _abort_perk_action(merc: MercenaryData, ap_before: int, excess_befor
 
 
 static func execute_perk_action(
-		merc: MercenaryData,
+		merc: Battler,
 		perk: TraitData,
-		target: MercenaryData,
+		target: Battler,
 		state: BattleState,
 		enhancements: int) -> Array[String]:
 	var dsl := WeaponArmorPerkLibrary.action_dsl(perk)
@@ -65,8 +65,8 @@ static func execute_perk_action(
 
 
 #Each arm returns no lines when its guard fails, and the caller then refunds the action.
-static func _effect_lines(effect: String, parts: PackedStringArray, effect_start: int, merc: MercenaryData,
-		perk: TraitData, target: MercenaryData, state: BattleState, enhancements: int) -> Array[String]:
+static func _effect_lines(effect: String, parts: PackedStringArray, effect_start: int, merc: Battler,
+		perk: TraitData, target: Battler, state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	match effect:
 		"attack_already_damaged":
@@ -141,7 +141,7 @@ static func _effect_lines(effect: String, parts: PackedStringArray, effect_start
 			var arc_amount := 2 if WeaponArmorPerkLibrary.is_level_20(merc) else 1
 			var arc_type := _perk_damage_type(merc)
 			lines.append("  %s sweeps a wide arc!" % BattleState.colored_name(merc, state))
-			for enemy: MercenaryData in arc:
+			for enemy: Battler in arc:
 				lines.append_array(CombatApplicator.deal_direct(merc, enemy, arc_amount, arc_type, state, WeaponArmorPerkLibrary.perk_display_name(perk)))
 		"spend_ep":
 			var k := PerkValuation.rampage_ep(merc)
@@ -201,7 +201,7 @@ static func _effect_lines(effect: String, parts: PackedStringArray, effect_start
 
 
 #Over-Extend on a failed shot: the merc keeps its own copy of the bow so the template stays whole.
-static func _snap_bowstring(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func _snap_bowstring(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var own := WeaponData.instance_copy(merc.equipped_weapon)
 	own.string_snapped = true
 	own.repair_ap_paid = 0
@@ -216,7 +216,7 @@ static func _perk_announce(perk: TraitData) -> String:
 
 
 #Damage type a perk action deals: the held weapon's, or the loaded ammo's when the weapon varies.
-static func _perk_damage_type(merc: MercenaryData) -> String:
+static func _perk_damage_type(merc: Battler) -> String:
 	var weapon: WeaponData = merc.equipped_weapon
 	var dtype := "Strike"
 	if weapon != null and not weapon.damage_types_1.is_empty():
@@ -229,11 +229,12 @@ static func _perk_damage_type(merc: MercenaryData) -> String:
 
 
 #Artillery Burst: one roll, one defence per target, one bullet per target.
-static func _artillery_burst(merc: MercenaryData, crowd: Array[MercenaryData], state: BattleState,
+static func _artillery_burst(merc: Battler, crowd: Array[Battler], state: BattleState,
 		enhancements: int, perk: TraitData) -> Array[String]:
 	var lines: Array[String] = []
 	var atk := AttackSystem.execute_attack(merc, enhancements, 0, crowd[0], false, state)
 	CombatApplicator.note_attack(merc, crowd[0])
+	lines.append_array(MonsterHunt.on_attacked(merc, crowd[0], state, atk))
 	state.record_action(merc, "Attack")
 	lines.append("  %s fires a burst at %d target%s (%s)!" % [
 		BattleState.colored_name(merc, state), crowd.size(), "s" if crowd.size() != 1 else "", WeaponArmorPerkLibrary.perk_display_name(perk)])
@@ -243,7 +244,7 @@ static func _artillery_burst(merc: MercenaryData, crowd: Array[MercenaryData], s
 		return lines
 	var damage := int(atk.get("damage", 0))
 	for i: int in range(crowd.size()):
-		var enemy: MercenaryData = crowd[i]
+		var enemy: Battler = crowd[i]
 		if i > 0:
 			if merc.ammo_loaded <= 0:
 				lines.append("  %s runs dry!" % BattleState.colored_name(merc, state))
@@ -259,12 +260,13 @@ static func _artillery_burst(merc: MercenaryData, crowd: Array[MercenaryData], s
 
 
 #One perk attack: bonus adds to the damage, cap limits it, and the roll goes back to the caller.
-static func _perk_attack(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _perk_attack(merc: Battler, target: Battler, state: BattleState,
 		enhancements: int, flaws: int, bonus: int, cap: int, announce: String, label: String,
 		success_penalty: int = 0, cost_key: String = "Attack") -> Dictionary:
 	var out: Array[String] = []
 	var atk := AttackSystem.execute_attack(merc, enhancements, flaws, target, false, state, false, success_penalty)
 	CombatApplicator.note_attack(merc, target)
+	out.append_array(MonsterHunt.on_attacked(merc, target, state, atk))
 	if announce != "":
 		out.append("  %s %s" % [BattleState.colored_name(merc, state), announce])
 	state.record_action(merc, cost_key)
@@ -310,10 +312,10 @@ static func wile_spec(parts: PackedStringArray) -> Dictionary:
 
 
 #Enemies in range of a wile action that are neither Terrified already nor known to be immune to it.
-static func wile_targets(merc: MercenaryData, spec: Dictionary, state: BattleState) -> Array[MercenaryData]:
-	var result: Array[MercenaryData] = []
+static func wile_targets(merc: Battler, spec: Dictionary, state: BattleState) -> Array[Battler]:
+	var result: Array[Battler] = []
 	var token := "immune:" + StateTokens.normalize_token(ConstStates.TERRIFIED)
-	for enemy: MercenaryData in CombatApplicator.get_enemies_within(merc, int(spec["radius"]), state):
+	for enemy: Battler in CombatApplicator.get_enemies_within(merc, int(spec["radius"]), state):
 		if ConstStates.has_state(enemy, ConstStates.TERRIFIED) or BattleState.knows(merc, enemy, token):
 			continue
 		result.append(enemy)
@@ -321,7 +323,7 @@ static func wile_targets(merc: MercenaryData, spec: Dictionary, state: BattleSta
 
 
 #Great Club Terrorize and Auto-Rifle Bully: a Wile trial that leaves every failure Terrified.
-static func _do_wile_terror(merc: MercenaryData, perk: TraitData, spec: Dictionary,
+static func _do_wile_terror(merc: Battler, perk: TraitData, spec: Dictionary,
 		state: BattleState, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	var targets := wile_targets(merc, spec, state)
@@ -349,7 +351,7 @@ static func _do_wile_terror(merc: MercenaryData, perk: TraitData, spec: Dictiona
 	if bool(spec["once"]):
 		merc.active_states[perk_used_key(perk)] = true
 	var resist_spec := "Resist:Wile:%d" % int(spec["trial"])
-	for enemy: MercenaryData in targets:
+	for enemy: Battler in targets:
 		if CombatApplicator.known_immune(merc, enemy, ConstStates.TERRIFIED, "terrified"):
 			continue
 		lines.append_array(StateInfliction.inflict(enemy, ConstStates.TERRIFIED, resist_spec,
@@ -361,13 +363,14 @@ static func _do_wile_terror(merc: MercenaryData, perk: TraitData, spec: Dictiona
 
 
 #Spin arm: one roll per adjacent enemy for 1 damage each, stopping at the first misfire.
-static func _perk_spin(merc: MercenaryData, adj_enemies: Array[MercenaryData], state: BattleState,
+static func _perk_spin(merc: Battler, adj_enemies: Array[Battler], state: BattleState,
 		enhancements: int) -> Array[String]:
 	var out: Array[String] = []
 	out.append("  %s spins!" % BattleState.colored_name(merc, state))
-	for enemy: MercenaryData in adj_enemies:
+	for enemy: Battler in adj_enemies:
 		var atk := AttackSystem.execute_attack(merc, enhancements, 0, enemy, false, state)
 		CombatApplicator.note_attack(merc, enemy)
+		out.append_array(MonsterHunt.on_attacked(merc, enemy, state, atk))
 		state.record_action(merc, "Attack")
 		if _attack_refused(atk):
 			out.append_array(_attack_refusal_lines(merc, enemy, state, atk))
@@ -382,7 +385,7 @@ static func _perk_spin(merc: MercenaryData, adj_enemies: Array[MercenaryData], s
 
 
 #Weapon stat arm: the reach or mow window the perk holds open; empty lines mean an unknown stat.
-static func _perk_weapon_stat(merc: MercenaryData, state: BattleState, stat_name: String,
+static func _perk_weapon_stat(merc: Battler, state: BattleState, stat_name: String,
 		label: String) -> Array[String]:
 	var out: Array[String] = []
 	if stat_name == "melee_range":
@@ -398,23 +401,28 @@ static func _perk_weapon_stat(merc: MercenaryData, state: BattleState, stat_name
 
 
 #Stampede arm: the merc closes on the pulled cell and swings with a bonus per pace crossed.
-static func _perk_stampede(merc: MercenaryData, target: MercenaryData, dest: Vector3i,
+static func _perk_stampede(merc: Battler, target: Battler, dest: Vector3i,
 		state: BattleState, enhancements: int, perk: TraitData) -> Array[String]:
 	var out: Array[String] = []
 	var from := state.get_position(merc)
 	var paces := maxi(1, maxi(absi(dest.x - from.x), absi(dest.y - from.y)))
+	var start: Vector3i = state.pos3(merc)
+	var start_height: int = state.get_height(merc)
 	state.set_pos3(merc, dest)
 	merc.aim_active = false
 	out.append("  %s stampedes %d pace%s at %s!" % [
 		BattleState.colored_name(merc, state), paces, "s" if paces != 1 else "",
 		BattleState.colored_name(target, state)])
+	out.append_array(ReactionHooks.enemy_enters_reach(merc, start, start_height, state, enhancements))
+	if not BattleState._is_alive(merc):
+		return out
 	var charge := _perk_attack(merc, target, state, enhancements + paces, 0, 0, 0, _perk_announce(perk), "Stampede")
 	out.append_array(charge["lines"] as Array[String])
 	return out
 
 
 #Over-Extend arm: the long shot tops its hit up to the pain limit, or snaps the string on a miss.
-static func _perk_over_extend(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _perk_over_extend(merc: Battler, target: Battler, state: BattleState,
 		enhancements: int, perk: TraitData) -> Array[String]:
 	var out: Array[String] = []
 	var taken_before := int(state.damage_dealt_this_round.get(merc, {}).get(target, 0))
@@ -435,7 +443,7 @@ static func _perk_over_extend(merc: MercenaryData, target: MercenaryData, state:
 
 
 #Longsword Impale: the cell straight behind the target takes 1 direct, ally or enemy.
-static func _direct_behind(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _direct_behind(merc: Battler, target: Battler, state: BattleState,
 		damage_type: String) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null or state.battlefield == null:
@@ -446,10 +454,10 @@ static func _direct_behind(merc: MercenaryData, target: MercenaryData, state: Ba
 	if behind == at:
 		return lines
 	var floor_num := state.get_floor(target)
-	var pool: Array[MercenaryData] = []
+	var pool: Array[Battler] = []
 	pool.append_array(state.get_enemies(merc))
 	pool.append_array(state.get_allies(merc))
-	for other: MercenaryData in pool:
+	for other: Battler in pool:
 		if other == merc or other == target:
 			continue
 		if state.get_floor(other) != floor_num or state.get_position(other) != behind:
@@ -466,7 +474,7 @@ static func _attack_refused(atk: Dictionary) -> bool:
 
 
 #The log lines a refused attack leaves; the no line of sight line needs a named target.
-static func _attack_refusal_lines(merc: MercenaryData, target: MercenaryData, state: BattleState,
+static func _attack_refusal_lines(merc: Battler, target: Battler, state: BattleState,
 		atk: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if atk.get("misfired", false):

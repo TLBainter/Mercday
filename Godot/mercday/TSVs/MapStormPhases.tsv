@@ -1,0 +1,6 @@
+From	Start	Middle	Heighten	Fade	End	Min Hours	Target
+Start	0.70	0.25	0.03	0.02	0	2	0.3
+Middle	0	0.72	0.12	0.15	0.01	3	0.55
+Heighten	0	0.15	0.70	0.15	0	2	0.9
+Fade	0	0.10	0.04	0.78	0.08	10	0.25
+End	0	0	0	0	1	0	0

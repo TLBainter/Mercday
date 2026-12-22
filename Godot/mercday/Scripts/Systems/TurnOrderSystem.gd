@@ -6,7 +6,7 @@ const _TIEBREAK_KEYS: Array[String] = ["speed", "dexterity", "max_dexterity", "l
 
 
 #Tiebreakers: Speed -> Dexterity -> Max Dexterity -> Luck -> random rank.
-static func sort_initiative(mercs: Array[MercenaryData]) -> Array[MercenaryData]:
+static func sort_initiative(mercs: Array[Battler]) -> Array[Battler]:
 	var result := mercs.duplicate()
 	var shuffled := mercs.duplicate()
 	shuffled.shuffle()
@@ -18,7 +18,7 @@ static func sort_initiative(mercs: Array[MercenaryData]) -> Array[MercenaryData]
 	return result
 
 
-static func _cmp(a: MercenaryData, b: MercenaryData) -> bool:
+static func _cmp(a: Battler, b: Battler) -> bool:
 	for key: String in _TIEBREAK_KEYS:
 		var a_val := float(_tiebreak_stat(a, key))
 		var b_val := float(_tiebreak_stat(b, key))
@@ -27,7 +27,7 @@ static func _cmp(a: MercenaryData, b: MercenaryData) -> bool:
 	return int(_rank.get(a, 0)) < int(_rank.get(b, 0))
 
 
-static func _tiebreak_stat(merc: MercenaryData, key: String) -> Variant:
+static func _tiebreak_stat(merc: Battler, key: String) -> Variant:
 	if key == "max_dexterity":
 		return merc.max_stats.get(key, 0)
 	return merc.stats.get(key, 0)

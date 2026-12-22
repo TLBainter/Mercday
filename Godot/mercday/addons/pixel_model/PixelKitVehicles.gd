@@ -8,7 +8,7 @@ class_name PixelKitVehicles extends RefCounted
 const ATLAS_JSON: String = "res://Art/Map/Atlases/atlas_vehicles.json"
 const IDS: Array[String] = ["vh_engine#0", "vh_engine#1", "vh_boxcar#0", "vh_boxcar#1", "vh_flatcar#0", "vh_flatcar#1",
 	"vh_passenger#0", "vh_passenger#1", "vh_caboose#0", "vh_caboose#1", "vh_horse#0", "vh_horse#1", "vh_horse#2",
-	"vh_team_bar", "vh_coach", "vh_puff", "campfire"]
+	"vh_team_bar", "vh_coach", "vh_puff", "campfire", "vh_airship#0", "vh_airship#1"]
 const COATS: Array[String] = ["bay", "chestnut", "black", "dapple", "palomino", "pinto", "appaloosa", "buckskin", "grey"]
 const COAT_STRIDE: Dictionary = {"hb": 9, "hh": 8, "hl": 4, "hhb": 4, "hls": 2}
 enum VK { BODY = 1, HEAD, LEG, MANE }
@@ -23,6 +23,7 @@ const RF: String = "vh_roof"
 const CR: String = "vh_crate"
 const DOME: PackedFloat32Array = [0, 1, 0.35, 0.94, 0.65, 0.75, 0.85, 0.48, 1, 0]
 const BARREL: PackedFloat32Array = [0, 0.85, 0.5, 1, 1, 0.85]
+const ENV: PackedFloat32Array = [0, 0.2, 0.06, 0.6, 0.18, 0.88, 0.35, 1, 0.7, 1, 0.86, 0.85, 0.95, 0.5, 1, 0.12]
 const WHEEL_X: PackedFloat32Array = [-3.6, -1.0, 1.6, 4.6, -5.7]
 const WHEEL_D: PackedFloat32Array = [2.3, 2.3, 2.3, 1.3, 1.3]
 
@@ -57,6 +58,7 @@ static func parts_of(id: String) -> Array[PixelPart]:
 		"vh_caboose": o = _caboose(n)
 		"vh_horse": o = _horse(n)
 		"vh_coach": o = _coach()
+		"vh_airship": o = _airship(n)
 		"vh_team_bar": o = [_b(-0.6, 0, 1.6, 4.2, 0.2, 0.18, WD), _b(-1.9, 0, 1.6, 0.3, 2.4, 0.2, WD)]
 		"vh_puff": o = [_b(0, 0, -HL / 2.0, 1, 1, HL, "vh_smoke")]
 		"campfire": return _campfire()
@@ -210,6 +212,31 @@ static func _coach() -> Array[PixelPart]:
 	for q: int in [-1, 1]:
 		o.append(_b(1.9, q * (DC / 2.0 + 0.1), 3.4, 0.4, 0.4, 0.6, "vh_lantern"))
 	o.append(_b(4.6, 0, 1.4, 2.6, 0.25, 0.2, WD))
+	return o
+
+#Envelope along +x with the bow at +x, fins at the stern, gondola on chains, a pusher prop and two side props per frame.
+static func _airship(f: int) -> Array[PixelPart]:
+	var prop: Dictionary = _f(IR, {"left": "vh_prop%d" % f, "right": "vh_prop%d" % f})
+	var o: Array[PixelPart] = [
+		_lh(-11.0, 0, 10.0, 22.0, 7.0, ENV, "vh_env"),
+		_b(0, 0, 12.9, 14.0, 0.4, 0.3, IR),
+		_b(-10.4, 0, 11.0, 2.6, 0.25, 3.0, "vh_fin"),
+		_b(-10.4, 0, 6.0, 2.6, 0.25, 3.0, "vh_fin"),
+		_b(-10.4, -3.2, 9.9, 2.6, 2.2, 0.25, _f(IR, {"top": "vh_fin"})),
+		_b(-10.4, 3.2, 9.9, 2.6, 2.2, 0.25, _f(IR, {"top": "vh_fin"})),
+		_b(0, 0, 0.0, 9.0, 2.6, 1.6, _s("vh_hull", "vh_hull2")),
+		_b(-0.5, 0, 1.6, 5.0, 2.0, 1.4, _s("vh_cabin", "vh_hull2")),
+		_b(-0.5, 0, 3.0, 5.4, 2.4, 0.25, RF),
+		_b(4.7, 0, 0.5, 0.4, 0.6, 0.6, _f(GD, {"right": "vh_spot"})),
+		_b(-5.0, 0, 0.7, 1.0, 0.3, 0.3, IR),
+		_b(-5.6, 0, -0.6, 0.15, 3.0, 3.0, prop),
+		_b(-11.8, 0, 13.4, 1.2, 0.1, 0.6, "vh_pennant")]
+	for x: float in [-3.0, 3.0]:
+		for q: int in [-1, 1]:
+			o.append(_b(x, q * 1.1, 3.25, 0.15, 0.15, 3.8, "vh_chain"))
+	for q: int in [-1, 1]:
+		o.append(_b(-1.0, q * 2.6, 1.0, 2.2, 0.25, 0.25, IR))
+		o.append(_b(-1.0, q * 3.6, 0.0, 0.15, 2.4, 2.4, prop))
 	return o
 
 static func _log(c: float, w: float, d: float, h: float, tint: String, tilt: float, pitch: float) -> PixelPart:

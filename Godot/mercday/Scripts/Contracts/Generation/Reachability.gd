@@ -11,6 +11,12 @@ const DEFAULT_COMPLETION_MINUTES: int = 480
 const WARNING_MINUTES: int = 1440
 const FOOT: String = "foot"
 const TELEPORT: String = "teleport"
+#mode_minutes key of the foot leg home, measured from the site back to the hall; equals back_key(FOOT).
+const FOOT_BACK: String = "foot_back"
+#mode_minutes keys of the foot legs out and home measured with the gates open at posting time, and those gate bits.
+const FOOT_GATED: String = "foot_gated"
+const FOOT_BACK_GATED: String = "foot_back_gated"
+const GATE_BITS: String = "gate_bits"
 #Every travel mode key, in GuiTypes.TRAVEL_MODES order.
 const MODES: Array[String] = ["foot", "caravan", "horse", "train", "airship", "teleport"]
 
@@ -27,12 +33,103 @@ static func base_minutes(mode_key: String, km: int) -> int:
 
 
 #One-way minutes of this entry by the mode: its route minutes when it has them (-1 not offered), else the km fallback.
-static func entry_minutes(entry: BoardEntry, mode_key: String) -> int:
+#exempt reprices a foot route (exempt_foot_minutes) or a chained trip (exempt_trip_minutes) for a party exempt from
+#climbing.
+static func entry_minutes(entry: BoardEntry, mode_key: String, exempt: bool = false) -> int:
 	if entry == null:
 		return base_minutes(mode_key, 0)
-	if entry.mode_minutes.has(mode_key):
-		return int(entry.mode_minutes[mode_key])
+	var key: String = foot_key(entry, false) if mode_key == FOOT else mode_key
+	if entry.mode_minutes.has(key):
+		var stored: int = int(entry.mode_minutes[key])
+		if exempt and stored >= 0:
+			return _exempt_minutes(entry, mode_key, false, stored)
+		return stored
 	return base_minutes(mode_key, entry.distance_km)
+
+
+#The foot leg out (or home when back) for a party exempt from climbing: the memoized normal route between the foot trip
+#start and the posting point with its legs repriced for the class, never above the stored normal minutes; the stored minutes
+#when the entry has no point or the route fails. The route is measured under the gate bits of the key foot_key reads:
+#the stamped bits for the gated key, every gate closed for the other.
+static func exempt_foot_minutes(entry: BoardEntry, back: bool, stored: int) -> int:
+	if entry == null or entry.resolved_location == null:
+		return stored
+	var site: Vector2 = entry.resolved_location.img_px
+	var home: Vector2 = LocationPoint.trip_start(site, FOOT)
+	var gated: bool = foot_key(entry, back) != (FOOT_BACK if back else FOOT)
+	var gates: int = int(entry.mode_minutes[GATE_BITS]) if gated else 0
+	var res: Dictionary = RouteMeasure.measure(site, home, FOOT, false, gates) if back \
+		else RouteMeasure.measure(home, site, FOOT, false, gates)
+	if not bool(res.get("ok", false)):
+		return stored
+	return mini(stored, RouteMeasure.exempt_minutes(res))
+
+
+#The chained trip of mode_key out (or home when back) for a party exempt from climbing: the out or back total of the
+#memoized exempt trip (GenPosting.chain_trip), never above the stored normal minutes; the stored minutes when the entry
+#has no point or the trip is not ok.
+static func exempt_trip_minutes(entry: BoardEntry, mode_key: String, back: bool, stored: int) -> int:
+	if entry == null or entry.resolved_location == null:
+		return stored
+	var trip: Dictionary = GenPosting.chain_trip(entry, mode_key, true)
+	if trip.is_empty() or not bool((trip["out"] as Dictionary).get("ok", false)):
+		return stored
+	var side: Dictionary = trip["back" if back else "out"]
+	if not bool(side.get("ok", false)):
+		return stored
+	return mini(stored, int(side.get("minutes", stored)))
+
+
+#The exempt minutes of one side: foot by exempt_foot_minutes, a chained mode by exempt_trip_minutes, else stored.
+static func _exempt_minutes(entry: BoardEntry, mode_key: String, back: bool, stored: int) -> int:
+	if mode_key == FOOT:
+		return exempt_foot_minutes(entry, back, stored)
+	if TripPlanner.has_mode(mode_key):
+		return exempt_trip_minutes(entry, mode_key, back, stored)
+	return stored
+
+
+#The stored foot route minutes out, or -1 when the entry holds no foot route or the route failed.
+static func foot_route_minutes(entry: BoardEntry) -> int:
+	if entry == null or not entry.mode_minutes.has(FOOT):
+		return -1
+	return int(entry.mode_minutes[foot_key(entry, false)])
+
+
+#mode_minutes key a foot read of entry takes, out or home when back: the gated key when the entry stamped gate bits
+#equal to MapWallGates.bits() and holds that key, else the key measured with every gate closed.
+static func foot_key(entry: BoardEntry, back: bool) -> String:
+	var key: String = FOOT_BACK if back else FOOT
+	if entry == null or not entry.mode_minutes.has(GATE_BITS):
+		return key
+	if int(entry.mode_minutes[GATE_BITS]) != MapWallGates.bits():
+		return key
+	var gated: String = FOOT_BACK_GATED if back else FOOT_GATED
+	return gated if entry.mode_minutes.has(gated) else key
+
+
+#The stored foot route minutes home, or -1 when the entry holds no foot route or the route failed.
+static func foot_route_back_minutes(entry: BoardEntry) -> int:
+	if foot_route_minutes(entry) < 0:
+		return -1
+	return entry_back_minutes(entry, FOOT)
+
+
+#mode_minutes key of the leg home of mode_key.
+static func back_key(mode_key: String) -> String:
+	return mode_key + "_back"
+
+
+#Minutes of the leg home by the mode: the stored back leg when the entry holds one, else the one-way minutes. Foot and
+#chained modes are repriced for an exempt party.
+static func entry_back_minutes(entry: BoardEntry, mode_key: String, exempt: bool = false) -> int:
+	var key: String = foot_key(entry, true) if mode_key == FOOT else back_key(mode_key)
+	if entry != null and entry.mode_minutes.has(key):
+		var stored: int = int(entry.mode_minutes[key])
+		if exempt and stored >= 0:
+			return _exempt_minutes(entry, mode_key, true, stored)
+		return stored
+	return entry_minutes(entry, mode_key, exempt)
 
 
 #A night order waits for the 6:00 wake, as the dispatch queue does.
@@ -68,13 +165,14 @@ static func distance_ok(mode_key: String, km: int) -> bool:
 	return gate >= 0 and km > gate
 
 
-#The venture modes in table order: far enough, teleport only with the permit, and only foot in the red.
+#The venture modes in table order: far enough, a failed route never, teleport only with the permit, only foot in the red.
 static func offered_modes(entry: BoardEntry, bank: int, tele_permit: bool) -> Array[String]:
 	var out: Array[String] = []
 	if entry == null:
 		return out
 	if bank < 0:
-		out.append(FOOT)
+		if entry_minutes(entry, FOOT) >= 0:
+			out.append(FOOT)
 		return out
 	for key: String in MODES:
 		if key == TELEPORT and not tele_permit:
@@ -89,8 +187,10 @@ static func fare_ok(mode_key: String, cost: int, bank: int) -> bool:
 	return mode_key == FOOT or cost <= bank
 
 
-static func outbound_cost(mode_key: String, km: int, team_size: int) -> int:
-	return DispatchLogic.travel_cost(GuiTypes.travel_mode(mode_key), team_size, 0, km)
+#One leg's fare; route_minutes, when 0 or more, is the foot route time the foot fare bills.
+static func outbound_cost(mode_key: String, km: int, team_size: int, route_minutes: int = -1) -> int:
+	return DispatchLogic.travel_cost(GuiTypes.travel_mode(mode_key), team_size, 0, km,
+		route_minutes if mode_key == FOOT else -1)
 
 
 static func can_reach(entry: BoardEntry, mode_key: String, now: int) -> bool:
@@ -148,7 +248,7 @@ static func best_mode(entry: BoardEntry, now: int, bank: int, tele_permit: bool,
 	if entry == null:
 		return best
 	for key: String in modes_in_time(entry, now, bank, tele_permit):
-		if not fare_ok(key, outbound_cost(key, entry.distance_km, team_size), bank):
+		if not fare_ok(key, outbound_cost(key, entry.distance_km, team_size, foot_route_minutes(entry)), bank):
 			continue
 		var speed: float = _speed(key)
 		if speed > best_speed:

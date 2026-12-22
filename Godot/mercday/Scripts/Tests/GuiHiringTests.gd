@@ -104,6 +104,7 @@ static func run(host: Node) -> bool:
 	await _case_offer_frame(res, host)
 	await _case_hidden(res, host)
 	await _case_fixed(res, host)
+	await _case_script_salary(res, host)
 	GuiFrameStack.clear()
 	GameState.mercs = roster
 	GameState.bank_notes = bank
@@ -198,7 +199,7 @@ static func _def_keys(defs: Array[Dictionary]) -> Array[String]:
 	return out
 
 
-static func _wait_clear(host: Node, banner: HiringNotice) -> void:
+static func _wait_clear(host: Node, banner: NoticeBanner) -> void:
 	var until: int = Time.get_ticks_msec() + WAIT_MS
 	while banner.showing() and Time.get_ticks_msec() < until:
 		await host.get_tree().process_frame
@@ -686,6 +687,42 @@ static func _case_status(res: Dictionary, host: Node) -> void:
 		page.card_of(one.id).offer_block() == "No free merc slots.",
 		"%s" % [page.card_of(one.id).offer_block()])
 	await GuiFixtures.shut_page(host, page)
+
+
+#The Offer step finds the Offer button of each shown card and never the card; with no free slot every Offer stays found
+#and fades below the ready alpha.
+static func _case_event_target(res: Dictionary, host: Node, page: HiringTab) -> void:
+	var offers: Array[Control] = []
+	var plain: bool = true
+	for id: int in page.card_ids():
+		var card: ApplicantCard = page.card_of(id)
+		offers.append(card.offer_button())
+		var help: HelpTarget = card.get_node_or_null(^"HelpTarget") as HelpTarget
+		plain = plain and help != null and help.event_id == &"" and help.hint != null
+	var found: Array[Control] = EventTargets.find_all(&"hire_offer")
+	var cards: int = 0
+	var ready: bool = true
+	for c: Control in found:
+		cards += int(c is ApplicantCard)
+		ready = ready and EventTargets.is_ready(c)
+	TestFixtures.check(res, "the Offer step finds the Offer of each shown card in grid order and no card",
+		not offers.is_empty() and found == offers and cards == 0, "found %d offers %d cards %d" % [found.size(),
+			offers.size(), cards])
+	TestFixtures.check(res, "each card help target keeps its hint and names no event", plain, "%s" % plain)
+	GuiFixtures.fill_roster(false)
+	page.refresh()
+	await TestFixtures.frames(host, 1)
+	var faded: Array[Control] = []
+	for id: int in page.card_ids():
+		faded.append(page.card_of(id).offer_button())
+	var after: Array[Control] = EventTargets.find_all(&"hire_offer")
+	var still: int = 0
+	for c: Control in after:
+		still += int(EventTargets.is_ready(c))
+	TestFixtures.check(res, "with no free slot each Offer stays found and none is ready",
+		ready and PromotionsManager.free_slots() == 0 and after == faded and faded.size() == offers.size()
+		and still == 0, "ready first %s free %d found %d ready %d" % [ready, PromotionsManager.free_slots(),
+			after.size(), still])
 
 
 #The applicant popup.
@@ -1278,7 +1315,7 @@ static func _case_resolve(res: Dictionary, host: Node) -> void:
 #The notice banner itself.
 static func _case_notice(res: Dictionary, host: Node) -> void:
 	var page: HiringTab = await GuiFixtures.open_hiring(host)
-	var banner: HiringNotice = page.notice()
+	var banner: NoticeBanner = page.notice()
 	TestFixtures.check(res, "the banner starts out of the way",
 		banner != null and not banner.showing(), "showing %s" % [banner.showing()])
 	banner.hold_seconds = 3.2
@@ -1466,6 +1503,7 @@ static func _case_offer_frame(res: Dictionary, host: Node) -> void:
 	TestFixtures.check(res, "the offer page dismisses through a core bevel button",
 		cancel != null and cancel.kind == &"blue" and cancel.fill.is_equal_approx(GuiColors.BLUE),
 		"%s" % [&"" if cancel == null else cancel.kind])
+	await _case_event_target(res, host, page)
 	await GuiFixtures.shut_page(host, page)
 
 
@@ -1544,4 +1582,46 @@ static func _case_fixed(res: Dictionary, host: Node) -> void:
 		"empty %s, grid %s" % [page.empty_label().visible, page.card_grid().visible])
 	TestFixtures.check(res, "a fixed page with no layer above it is still its own modal host",
 		page.modal_host() == page, "%s" % [page.modal_host()])
+	await GuiFixtures.shut_page(host, page)
+
+
+#While the new-game script runs the offer is the asking rate, and each hire joins the script roster.
+static func _case_script_salary(res: Dictionary, host: Node) -> void:
+	var page: HiringTab = await GuiFixtures.open_hiring(host)
+	GameState.bank_notes = RICH
+	var one: ApplicantData = GuiFixtures.priced_applicant(0)
+	var two: ApplicantData = GuiFixtures.priced_applicant(1)
+	Onboarding.begin(false)
+	page.press_offer(one.id)
+	await TestFixtures.frames(host, 1)
+	var dialog: HireOfferDialog = page.offer_dialog()
+	TestFixtures.check(res, "a script offer is fixed at the asking rate",
+		dialog.fixed_salary() and dialog.amount() == one.ask, "%d" % [dialog.amount()])
+	TestFixtures.check(res, "a script offer hides the stepper",
+		dialog.stepper() == null or not dialog.stepper().visible, "stepper shown")
+	var unit_text: String = "%s / mo" % TransactionData.grouped(one.ask)
+	var unit_shown: bool = false
+	for child: Node in dialog.offer_row().get_children():
+		var tag: Label = child as Label
+		if tag != null and tag.text == unit_text:
+			unit_shown = true
+	TestFixtures.check(res, "a script offer shows the asking rate, no offer fact and no hint",
+		unit_shown and not dialog.fact_shown("offer") and not dialog.hint_shown(),
+		"unit %s, offer fact %s, hint %s" % [unit_shown, dialog.fact_shown("offer"), dialog.hint_shown()])
+	var roster: int = GameState.mercs.size()
+	for a: ApplicantData in [one, two]:
+		page.press_offer(a.id)
+		await TestFixtures.frames(host, 1)
+		dialog.press_action()
+		await TestFixtures.frames(host, 1)
+		page.confirm_dialog().press(1)
+		await TestFixtures.frames(host, 2)
+	var picks: Array = Onboarding.flag(&"roster", []) as Array
+	TestFixtures.check(res, "two script hires join the guild and the script roster",
+		GameState.mercs.size() == roster + 2 and picks.size() == 2
+		and picks.has(PromotionsManager.last_hired_uid),
+		"%d from %d, roster %s" % [GameState.mercs.size(), roster, picks])
+	Onboarding.end()
+	TestFixtures.check(res, "after the script the roster flag reads empty",
+		(Onboarding.flag(&"roster", []) as Array).is_empty(), "%s" % [Onboarding.flag(&"roster", [])])
 	await GuiFixtures.shut_page(host, page)

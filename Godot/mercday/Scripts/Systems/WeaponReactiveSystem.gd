@@ -5,8 +5,8 @@ const NO_CELL := Vector3i(-1, -1, -1)
 
 #Extra damage from on_hit perks, added to the hit before defense. Charges 1 EP per perk.
 static func on_hit_damage_bonus(
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState,
 		lines: Array[String]) -> int:
@@ -32,8 +32,8 @@ static func on_hit_damage_bonus(
 
 #Non-damage on_hit reactions, run after the damage has landed.
 static func apply_on_hit(
-		attacker: MercenaryData,
-		target: MercenaryData,
+		attacker: Battler,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
@@ -97,9 +97,9 @@ static func apply_on_hit(
 
 
 static func fire_trigger(
-		attacker: MercenaryData,
+		attacker: Battler,
 		trigger: String,
-		target: MercenaryData,
+		target: Battler,
 		atk: Dictionary,
 		state: BattleState,
 		enhancements: int) -> Array[String]:
@@ -118,7 +118,7 @@ static func fire_trigger(
 			continue
 		var args: Array = tok["args"]
 		var verb: String = str(tok["verb"])
-		var react_target: MercenaryData = target
+		var react_target: Battler = target
 		if verb == "attack_new_target" or verb == "attack_same_target" or verb == "attack" \
 				or verb == "throw_attack":
 			react_target = _verb_target(attacker, verb, target, state)
@@ -138,7 +138,7 @@ static func fire_trigger(
 
 
 #One fired reaction's effect; advantage_attack hands its EP back by clearing paid.
-static func _run_verb(verb: String, args: Array, attacker: MercenaryData, react_target: MercenaryData,
+static func _run_verb(verb: String, args: Array, attacker: Battler, react_target: Battler,
 		atk: Dictionary, state: BattleState, perk: TraitData, enhancements: int, paid: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	match verb:
@@ -209,7 +209,7 @@ static func _run_verb(verb: String, args: Array, attacker: MercenaryData, react_
 
 
 #The attack verbs: the args pick the damage type, the cap and the enhancements and flaws.
-static func _reaction_attack_with_args(attacker: MercenaryData, react_target: MercenaryData, state: BattleState,
+static func _reaction_attack_with_args(attacker: Battler, react_target: Battler, state: BattleState,
 		perk: TraitData, args: Array, enhancements: int) -> Array[String]:
 	var dmg_mod := 0
 	var cap := -1
@@ -240,7 +240,7 @@ static func _reaction_attack_with_args(attacker: MercenaryData, react_target: Me
 
 
 #Hand Ballista Critical: a critical shoves the target, and a failed Vigor check floors it.
-static func fire_crit_passives(attacker: MercenaryData, target: MercenaryData,
+static func fire_crit_passives(attacker: Battler, target: Battler,
 		state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if attacker == null or target == null or state == null:
@@ -261,11 +261,11 @@ static func fire_crit_passives(attacker: MercenaryData, target: MercenaryData,
 
 
 #Light Crossbow Shove-Shot: enemies of the shoved merc shoot it as the shove lands.
-static func fire_shove_seen(shoved: MercenaryData, state: BattleState) -> Array[String]:
+static func fire_shove_seen(shoved: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if shoved == null or state == null:
 		return lines
-	for reactor: MercenaryData in state.get_enemies(shoved):
+	for reactor: Battler in state.get_enemies(shoved):
 		if not BattleState._is_alive(reactor) or reactor.off_field:
 			continue
 		lines.append_array(fire_trigger(reactor, "on_shove_seen", shoved, {}, state, 0))
@@ -273,7 +273,7 @@ static func fire_shove_seen(shoved: MercenaryData, state: BattleState) -> Array[
 
 
 #Short Sword Deflection: flaws the target adds to an attack aimed at it before the roll.
-static func incoming_attack_flaws(attacker: MercenaryData, target: MercenaryData, state: BattleState) -> int:
+static func incoming_attack_flaws(attacker: Battler, target: Battler, state: BattleState) -> int:
 	if attacker == null or target == null:
 		return 0
 	target.active_states.erase("deflection_vs")
@@ -298,7 +298,7 @@ static func incoming_attack_flaws(attacker: MercenaryData, target: MercenaryData
 
 
 #Short Sword Parry: a melee attack that missed the holder takes direct damage back.
-static func after_attack_resolved(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func after_attack_resolved(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if attacker == null or target == null or not BattleState._is_alive(target):
@@ -328,7 +328,7 @@ static func after_attack_resolved(attacker: MercenaryData, target: MercenaryData
 
 
 #Shotgun Overcharge: a loaded shell primed for the next shot when an enemy is close enough.
-static func fire_on_load(merc: MercenaryData, state: BattleState) -> Array[String]:
+static func fire_on_load(merc: Battler, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
 	if merc == null or state == null:
 		return lines
@@ -354,14 +354,14 @@ static func _int_arg(args: Array) -> int:
 
 
 #The flat damage bonus in the first argument; "pain_limit" reads the target's pain limit.
-static func _damage_arg(args: Array, target: MercenaryData) -> int:
+static func _damage_arg(args: Array, target: Battler) -> int:
 	var val_str: String = str(args[0]) if args.size() > 0 else "+0"
 	return int(target.stats.get("pain_limit", 0)) if val_str == "pain_limit" else int(val_str)
 
 
 #The EP a reaction costs, paid through the excess pool; empty when the reaction is refused.
-static func _charge_reaction(attacker: MercenaryData, perk: TraitData = null,
-		target: MercenaryData = null, state: BattleState = null,
+static func _charge_reaction(attacker: Battler, perk: TraitData = null,
+		target: Battler = null, state: BattleState = null,
 		needs_target: bool = false) -> Dictionary:
 	if attacker == null:
 		return {}
@@ -386,13 +386,13 @@ static func _charge_reaction(attacker: MercenaryData, perk: TraitData = null,
 	return ExcessPool.pay_ep(attacker, cost)
 
 
-static func _log_skip(attacker: MercenaryData, label: String, reason: String) -> void:
+static func _log_skip(attacker: Battler, label: String, reason: String) -> void:
 	if EncounterLogger.is_active():
 		EncounterLogger.log_verbose("REACTIVE SKIP: %s %s (%s)" % [attacker.merc_name, label, reason])
 
 
 #Charges the reaction and marks the perk fired; false when the reaction is refused.
-static func _charge_and_mark(reactor: MercenaryData, perk: TraitData, target: MercenaryData,
+static func _charge_and_mark(reactor: Battler, perk: TraitData, target: Battler,
 		state: BattleState) -> bool:
 	if _charge_reaction(reactor, perk, target, state).is_empty():
 		return false
@@ -401,7 +401,7 @@ static func _charge_and_mark(reactor: MercenaryData, perk: TraitData, target: Me
 
 
 #A once_per_combat perk is spent for the rest of the fight the moment it fires.
-static func _mark_fired(attacker: MercenaryData, perk: TraitData) -> void:
+static func _mark_fired(attacker: Battler, perk: TraitData) -> void:
 	if attacker == null or perk == null:
 		return
 	attacker.active_states["perk_once:" + perk.trait_name] = true
@@ -413,15 +413,15 @@ static func _verb_needs_target(verb: String) -> bool:
 
 
 #The creature a reaction attack aims at: the one in hand, else the nearest visible enemy.
-static func _verb_target(attacker: MercenaryData, verb: String, target: MercenaryData,
-		state: BattleState) -> MercenaryData:
+static func _verb_target(attacker: Battler, verb: String, target: Battler,
+		state: BattleState) -> Battler:
 	var reach := TargetSelector.weapon_target_range(attacker)
 	if verb == "attack_new_target":
-		var best: MercenaryData = null
+		var best: Battler = null
 		var best_d := 9999
 		if state == null:
 			return null
-		for enemy: MercenaryData in state.get_enemies(attacker):
+		for enemy: Battler in state.get_enemies(attacker):
 			if enemy == target or not BattleState._is_alive(enemy) or enemy.off_field:
 				continue
 			if int(attacker.turn_attacks.get(enemy, 0)) > 0:
@@ -446,7 +446,7 @@ static func _verb_target(attacker: MercenaryData, verb: String, target: Mercenar
 
 
 #One reaction attack with the perk's modifiers; the in_reaction flag stops it chaining.
-static func _reaction_attack(attacker: MercenaryData, target: MercenaryData, state: BattleState,
+static func _reaction_attack(attacker: Battler, target: Battler, state: BattleState,
 		perk: TraitData, enhancements: int, flaws: int, dtype_arg: String = "",
 		damage_mod: int = 0, damage_cap: int = -1) -> Array[String]:
 	var lines: Array[String] = []
@@ -454,9 +454,12 @@ static func _reaction_attack(attacker: MercenaryData, target: MercenaryData, sta
 		return lines
 	var was_in_reaction: bool = bool(attacker.active_states.get("in_reaction", false))
 	attacker.active_states["in_reaction"] = true
+	if state != null:
+		state.reaction_depth += 1
 	var weapon_enh := AttackSystem.get_weapon_enhance_bonus(attacker)
 	var atk := AttackSystem.execute_attack(attacker, enhancements + weapon_enh, flaws, target, false, state)
 	CombatApplicator.note_attack(attacker, target)
+	lines.append_array(MonsterHunt.on_attacked(attacker, target, state, atk))
 	lines.append("  %s reacts with %s against %s!" % [
 		BattleState.colored_name(attacker, state), _perk_label(perk), BattleState.colored_name(target, state)])
 	if atk.get("no_ammo", false) or atk.get("no_los", false):
@@ -481,13 +484,15 @@ static func _reaction_attack(attacker: MercenaryData, target: MercenaryData, sta
 		lines.append("  %s misses %s." % [
 			BattleState.colored_name(attacker, state), BattleState.colored_name(target, state)])
 		lines.append_array(after_attack_resolved(attacker, target, atk, state))
+	if state != null:
+		state.reaction_depth -= 1
 	if not was_in_reaction:
 		attacker.active_states.erase("in_reaction")
 	return lines
 
 
 #A reactive throw: the weapon leaves the hand and lands unless a catch verb brings it back.
-static func _reaction_throw(attacker: MercenaryData, target: MercenaryData, state: BattleState,
+static func _reaction_throw(attacker: Battler, target: Battler, state: BattleState,
 		perk: TraitData, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	var weapon: WeaponData = attacker.equipped_weapon
@@ -495,8 +500,11 @@ static func _reaction_throw(attacker: MercenaryData, target: MercenaryData, stat
 		return lines
 	var was_in_reaction: bool = bool(attacker.active_states.get("in_reaction", false))
 	attacker.active_states["in_reaction"] = true
+	if state != null:
+		state.reaction_depth += 1
 	var atk := AttackSystem.execute_attack(attacker, enhancements, 0, target, true, state)
 	CombatApplicator.note_attack(attacker, target)
+	lines.append_array(MonsterHunt.on_attacked(attacker, target, state, atk))
 	var hit: bool = not atk.get("misfired", false) and int(atk["damage"]) > 0
 	var dmg: int = int(atk["damage"])
 	lines.append("  %s throws %s (%s)!" % [
@@ -515,13 +523,15 @@ static func _reaction_throw(attacker: MercenaryData, target: MercenaryData, stat
 		lines.append_array(ThrownWeaponRules.land_thrown_weapon(attacker, weapon, target, hit, dmg, state))
 	attacker.active_states.erase("weapon_caught")
 	attacker.active_states.erase("thrown_weapon_hit")
+	if state != null:
+		state.reaction_depth -= 1
 	if not was_in_reaction:
 		attacker.active_states.erase("in_reaction")
 	return lines
 
 
 #Mallet Rebound: the thrown weapon comes back to a free hand instead of landing.
-static func _do_catch(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func _do_catch(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState, perk: TraitData) -> Array[String]:
 	var lines: Array[String] = []
 	var weapon: WeaponData = attacker.equipped_weapon
@@ -538,7 +548,7 @@ static func _do_catch(attacker: MercenaryData, target: MercenaryData, atk: Dicti
 
 
 #Hand Ballista Threat Elimination: a hit inside 2 paces counts as a critical.
-static func _convert_to_crit(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func _convert_to_crit(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState, perk: TraitData, enhancements: int) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null or bool(atk.get("critical", false)):
@@ -555,15 +565,16 @@ static func _convert_to_crit(attacker: MercenaryData, target: MercenaryData, atk
 
 
 #Short Sword Shift: attacker and target trade cells when both can stand where the other stood.
-static func _swap_places(attacker: MercenaryData, target: MercenaryData, state: BattleState,
+static func _swap_places(attacker: Battler, target: Battler, state: BattleState,
 		perk: TraitData) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null or state == null or state.battlefield == null:
 		return lines
 	if state.get_floor(attacker) != state.get_floor(target):
 		return lines
-	for m: MercenaryData in [attacker, target]:
-		if ConstStates.has_state(m, ConstStates.CLIMBING) or ConstStates.has_state(m, ConstStates.GRAPPLED) \
+	for m: Battler in [attacker, target]:
+		if ShoveResolver.is_rooted(m) or ConstStates.has_state(m, ConstStates.CLIMBING) \
+				or ConstStates.has_state(m, ConstStates.GRAPPLED) \
 				or state.cave_in_buried.has(m) or m.is_flying():
 			return lines
 	var a_pos := state.pos3(attacker)
@@ -581,7 +592,7 @@ static func _swap_places(attacker: MercenaryData, target: MercenaryData, state: 
 
 
 #Glaive Rend: the damage dealt comes off the target's maximum HP until a furlough.
-static func _reduce_max_hp(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func _reduce_max_hp(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState, perk: TraitData) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null:
@@ -598,7 +609,7 @@ static func _reduce_max_hp(attacker: MercenaryData, target: MercenaryData, atk: 
 
 
 #Colossal Sword Shadow: a free step into reach of the target with no advantage attacks.
-static func _shadow_move(attacker: MercenaryData, target: MercenaryData, state: BattleState,
+static func _shadow_move(attacker: Battler, target: Battler, state: BattleState,
 		perk: TraitData) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null or state == null or state.battlefield == null:
@@ -615,7 +626,7 @@ static func _shadow_move(attacker: MercenaryData, target: MercenaryData, state: 
 
 
 #Maul Impact: 3 ReP turns a solid hit into Vigor damage plus a splash on one neighbour.
-static func _maul_impact(attacker: MercenaryData, target: MercenaryData, atk: Dictionary,
+static func _maul_impact(attacker: Battler, target: Battler, atk: Dictionary,
 		state: BattleState, perk: TraitData, args: Array) -> Array[String]:
 	var lines: Array[String] = []
 	if target == null:
@@ -635,9 +646,9 @@ static func _maul_impact(attacker: MercenaryData, target: MercenaryData, atk: Di
 		BattleState.colored_name(attacker, state), _perk_label(perk), need])
 	lines.append_array(CombatApplicator.deal_direct(attacker, target, vigor - dealt, dtype, state,
 		_perk_label(perk)))
-	var splash: MercenaryData = null
+	var splash: Battler = null
 	var lowest := 99999
-	for enemy: MercenaryData in state.get_enemies(attacker):
+	for enemy: Battler in state.get_enemies(attacker):
 		if enemy == target or not BattleState._is_alive(enemy) or enemy.off_field:
 			continue
 		if state.battlefield != null and state.distance_to(target, enemy) > 1:
@@ -651,7 +662,7 @@ static func _maul_impact(attacker: MercenaryData, target: MercenaryData, atk: Di
 
 
 #Attacks the merc already made with the drawn weapon type this turn.
-static func _weapon_attacks_this_turn(merc: MercenaryData) -> int:
+static func _weapon_attacks_this_turn(merc: Battler) -> int:
 	var weapon: WeaponData = merc.equipped_weapon
 	if weapon == null:
 		return 0
@@ -659,8 +670,10 @@ static func _weapon_attacks_this_turn(merc: MercenaryData) -> int:
 
 
 #Moves a pulled merc the way a forcible move does: aim drops and a terrain drop of 1 or more is a fall.
-static func _relocate(mover: MercenaryData, dest: Vector3i, state: BattleState) -> Array[String]:
+static func _relocate(mover: Battler, dest: Vector3i, state: BattleState) -> Array[String]:
 	var lines: Array[String] = []
+	if ShoveResolver.is_rooted(mover):
+		return lines
 	var old_pos := state.get_position(mover)
 	state.set_pos3(mover, dest)
 	mover.aim_active = false
@@ -672,8 +685,8 @@ static func _relocate(mover: MercenaryData, dest: Vector3i, state: BattleState) 
 
 #Nearest free cell adjacent to anchor that the mover can reach in max_paces, or NO_CELL.
 static func pull_destination(
-		mover: MercenaryData,
-		anchor: MercenaryData,
+		mover: Battler,
+		anchor: Battler,
 		max_paces: int,
 		state: BattleState) -> Vector3i:
 	var field: BattlefieldArea = state.battlefield

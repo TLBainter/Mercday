@@ -25,10 +25,11 @@ custom_minimum_size = Vector2(0, 38)
 size_flags_horizontal = 3
 min_size = Vector2(0, 38)
 
-[node name="Confirm" parent="Box/Pad/Rows/Buttons"]
+[node name="Confirm" parent="Box/Pad/Rows/Buttons" groups=["event_targets"]]
 custom_minimum_size = Vector2(0, 38)
 size_flags_horizontal = 3
 min_size = Vector2(0, 38)
+metadata/event_id = &"accept_offer"
 
 [node name="Close" parent="."]
 focus_mode = 0

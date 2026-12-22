@@ -392,6 +392,7 @@ func _view_button_node(def: Dictionary) -> Button:
 	var button: Button = LoanStyle.button("", GuiColors.BLUE, GuiColors.CREAM, VIEW_HEIGHT)
 	(button as BevelButton).min_size = Vector2(VIEW_WIDTH, VIEW_HEIGHT)
 	button.pressed.connect(press_view.bind(key))
+	EventTargets.tag(button, StringName("loanview_%s" % key))
 	var line: HBoxContainer = GuiStyle.hbox(TOOLBAR_GAP)
 	line.set_anchors_preset(Control.PRESET_FULL_RECT)
 	line.offset_left = VIEW_PAD
@@ -481,6 +482,7 @@ func _footer_row() -> HBoxContainer:
 	_request_button = LoanStyle.button(REQUEST_TEXT, GuiColors.ORANGE, GuiColors.INK,
 		FOOTER_HEIGHT)
 	_request_button.pressed.connect(press_request)
+	EventTargets.tag(_request_button, &"request_loan")
 	line.add_child(_request_button)
 	return line
 

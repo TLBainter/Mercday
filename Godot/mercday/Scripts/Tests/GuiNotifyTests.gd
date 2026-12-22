@@ -62,6 +62,7 @@ static func run(host: Node) -> bool:
 	await _case_new_postings(res, host)
 	_case_postings_sync(res)
 	await _case_postings_route(res, host)
+	await _case_result_tag(res, host)
 	NotificationCenter.reset()
 	GameState.set_speed(ClockRunner.Speed.PAUSE)
 	TestFixtures.reset_campaign()
@@ -1430,3 +1431,30 @@ static func _case_postings_route(res: Dictionary, host: Node) -> void:
 	hud.queue_free()
 	NotificationCenter.reset()
 	await host.get_tree().process_frame
+
+
+static func _tagged(card: NotificationItem) -> bool:
+	return card != null and card.get_meta(&"event_id", &"") == &"notif_contract"
+
+
+#Only a contract result row answers to the results target; a warning row listed above it never does.
+static func _case_result_tag(res: Dictionary, host: Node) -> void:
+	NotificationCenter.reset()
+	var bell: NotificationBell = await GuiFixtures.open_bell(host)
+	var panel: NotificationPanel = bell.panel()
+	bell.open_panel()
+	var warning: NotificationData = NotificationCenter.push(NotificationData.TYPE_EXPIRY_WARNING, 21,
+		{"name": SECOND_NAME, "hours": HOURS_SINGULAR}, NotificationData.Urgency.URGENT)
+	panel.refresh()
+	TestFixtures.check(res, "a list of warning rows alone tags no row as the results target",
+		not _tagged(panel.card_for(warning.id)) and EventTargets.find(&"notif_contract") == null)
+	var result: NotificationData = _contract_row(CONTRACT_NAME)
+	panel.refresh()
+	var listed: Array[NotificationItem] = panel.cards()
+	TestFixtures.check(res, "with a warning row first and a result row second only the result row is tagged",
+		listed.size() == 2 and listed[0].row_id() == warning.id and _tagged(panel.card_for(result.id))
+			and not _tagged(panel.card_for(warning.id))
+			and EventTargets.find(&"notif_contract") == panel.card_for(result.id),
+		str(_card_ids(panel)))
+	NotificationCenter.reset()
+	await _drop(bell, host)

@@ -27,6 +27,7 @@ static func run() -> bool:
 	RoundTests.add_cases(res)
 	_case_row_merc_min(res)
 	_case_local_post(res)
+	_case_direct_route(res)
 	CampaignClock.reset()
 	return TestFixtures.summarize(res, "BOARD")
 
@@ -142,6 +143,54 @@ static func _case_local_post(res: Dictionary) -> void:
 		why = "km %d location %s local %s" % [entry.distance_km, entry.contract.location_a, str(entry.contract.local)]
 	TestFixtures.check(res, "local:gen_posting_home", entry != null and entry.distance_km == 0
 		and entry.contract.location_a == GenConstants.GUILD_HOME and entry.contract.local, why)
+
+
+#A built direct post with stored route minutes: 40 km out, expiring at noon of day one, 6 hours of work.
+static func _route_entry(minutes: Dictionary, local: bool = false) -> BoardEntry:
+	var item := BoardEntry.new()
+	item.contract = ContractData.new()
+	item.contract.local = local
+	item.distance_km = 0 if local else 40
+	item.expires_minute = 12 * CampaignClock.MINUTES_PER_HOUR
+	item.completion_hours = 6
+	item.mode_minutes = minutes
+	return item
+
+
+static func _leave_by(item: BoardEntry, travel: int) -> int:
+	return Reachability.arrival_minute(item.expires_minute, travel) + Reachability.completion_minutes(item)
+
+
+#A direct post takes the travel mode minutes of the generation rule, and a point with no route is not posted.
+static func _case_direct_route(res: Dictionary) -> void:
+	var centre: float = ContractBoard.DEFAULT_LEVEL_CENTRE
+	var failed_foot: BoardEntry = _route_entry({"foot": -1, "caravan": 300})
+	var mode: String = GenPosting.travel_mode(failed_foot, centre)
+	var got: int = ContractBoard.direct_post_deadline(failed_foot, centre)
+	TestFixtures.check(res, "direct:failed_foot_takes_mode", mode == "caravan" and got == _leave_by(failed_foot, 300)
+		and got != _leave_by(failed_foot, 0), "mode %s deadline %d want %d" % [mode, got, _leave_by(failed_foot, 300)])
+	var board := ContractBoard.new()
+	board.next_id = 7
+	var dead: Dictionary = {}
+	for key: String in Reachability.MODES:
+		dead[key] = -1
+	var stranded: BoardEntry = board.post_entry(_route_entry(dead), centre)
+	TestFixtures.check(res, "direct:no_route_not_posted", stranded == null and board.entries.is_empty()
+		and board.next_id == 7, "entry %s entries %d next_id %d" % [str(stranded != null), board.entries.size(), board.next_id])
+	var local: BoardEntry = board.post_entry(_route_entry(dead, true), 30.0)
+	var km_model: BoardEntry = _route_entry({})
+	var km_want: int = _leave_by(km_model, Reachability.base_minutes(Reachability.FOOT, km_model.distance_km))
+	var km_posted: BoardEntry = board.post_entry(km_model, centre)
+	TestFixtures.check(res, "direct:local_and_km_keep", local != null and local.deadline_minute == _leave_by(local, 0)
+		and km_posted != null and km_posted.deadline_minute == km_want and board.entries.size() == 2
+		and local.id == 7 and km_posted.id == 8 and board.next_id == 9,
+		"local %d km %d want %d next_id %d" % [local.deadline_minute if local != null else -1,
+		km_posted.deadline_minute if km_posted != null else -1, km_want, board.next_id])
+	var walked: BoardEntry = _route_entry({"foot": 500, "caravan": 300})
+	var walk_mode: String = GenPosting.travel_mode(walked, centre)
+	var walk_got: int = ContractBoard.direct_post_deadline(walked, centre)
+	TestFixtures.check(res, "direct:foot_route_keeps_foot", walk_mode == Reachability.FOOT
+		and walk_got == _leave_by(walked, 500), "mode %s deadline %d want %d" % [walk_mode, walk_got, _leave_by(walked, 500)])
 
 
 static func _case_refill(res: Dictionary) -> void:

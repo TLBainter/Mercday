@@ -2,7 +2,7 @@ class_name GuiLegalTests
 extends RefCounted
 
 #Run: godot --headless --path . with the --gui-legal-tests flag.
-#The Legal window and the rules under it: the three tabs with their unread dots, the thirteen location
+#The Legal window and the rules under it: the three tabs with their unread dots, the ten location
 #cards, the permit request dialog and its confirm, the fine and bailout lists, the Review dialog
 #with its rich pay confirm, and the Odd Job window that renegotiates a fine or breaks a merc out.
 #Every case drives the public helpers, because a synthetic click never reaches a button headless.
@@ -10,7 +10,7 @@ extends RefCounted
 const VIEWER: PackedScene = preload("res://Scenes/GUI/Legal/LegalViewer.tscn")
 const RICH: int = 40000
 const SHORT_NOTES: int = 10
-const CARDS: int = 13
+const CARDS: int = 10
 #The legal books the cases read, which GuiFixtures.lay_legal files: one fine with time left, one overdue, one far off,
 #one paid, and two mercs in custody. Days are written against LAY_TODAY and keep their age around today.
 const LAY_TODAY: int = 540
@@ -40,16 +40,16 @@ const HELD_A_UID: int = 4
 const HELD_B_UID: int = 9
 #The books name mercs by uid up to nine, so the cases run on a roster of ten that holds every one of them.
 const LEGAL_ROSTER: int = 10
-#The guild home is Kahfald (loc 11); FINE_LOC 0 (Buern) holds the lay fines.
-const HOME_LOC: int = 11
+#The guild home is Kathaya (loc 4); FINE_LOC 0 (Aerdis) holds the lay fines.
+const HOME_LOC: int = 4
 const FINE_LOC: int = 0
-const NEAR_LOC: int = 1
+const NEAR_LOC: int = 8
 const SOON_LOC: int = 2
 const HELD_LOC: int = 3
-const FAR_LOC: int = 7
+const FAR_LOC: int = 9
 const SHORT_LOC: int = 5
 const OPS_COST: int = 400
-const TELE_COST: int = 250
+const TELE_COST: int = 300
 const SOON_DAYS: int = 8
 const AMBER_DAYS: int = 7
 const LATE_DAYS: int = 5
@@ -389,7 +389,7 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	viewer.open_tab(&"permits")
 	await host.get_tree().process_frame
 	var page: PermitsPage = viewer.permits
-	TestFixtures.check(res, "the Permits strip holds the thirteen locations",
+	TestFixtures.check(res, "the Permits strip holds the ten locations",
 		page.card_count() == CARDS, "%d cards" % page.card_count())
 	var ordered: bool = true
 	for i: int in range(page.card_count()):
@@ -406,9 +406,9 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		page.card(NEAR_LOC).home_tag_visible()])
 	TestFixtures.check(res, "a card prints its nation and its average difficulty stars",
 		page.card(SHORT_LOC).nation_text() == "Nation 4, Restricted"
-		and is_equal_approx(page.card(FINE_LOC).stars.value, 1.5)
-		and is_equal_approx(page.card(8).stars.value, 5.0)
-		and page.card(8).stars.star_px == 2,
+		and is_equal_approx(page.card(FINE_LOC).stars.value, 2.0)
+		and is_equal_approx(page.card(FAR_LOC).stars.value, 4.5)
+		and page.card(FAR_LOC).stars.star_px == 2,
 		"%s, %.1f" % [page.card(SHORT_LOC).nation_text(), page.card(FINE_LOC).stars.value])
 	var mark: TextureRect = page.card(HOME_LOC).find_child("Mark", true, false) as TextureRect
 	var mark_tex: Texture2D = null if mark == null else mark.texture
@@ -423,6 +423,14 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 	TestFixtures.check(res, "every card lists both permits and the standing row",
 		page.card(HOME_LOC).permission_count() == 3 and page.card(FAR_LOC).permission_count() == 3,
 		"%d rows" % page.card(HOME_LOC).permission_count())
+	TestFixtures.check(res, "the Miliim and Buern cards add the wall gate permit row",
+		page.card(NEAR_LOC).permission_count() == 4 and page.card(SOON_LOC).permission_count() == 4
+		and page.card(NEAR_LOC).permission_state(2) == LegalManager.STATE_NONE,
+		"%d %d rows" % [page.card(NEAR_LOC).permission_count(), page.card(SOON_LOC).permission_count()])
+	var cyf_card: bool = false
+	for i: int in range(page.card_count()):
+		cyf_card = cyf_card or page.card(i).name_text() == "Cyfrolaef"
+	TestFixtures.check(res, "no card is named Cyfrolaef", not cyf_card, "")
 	TestFixtures.check(res, "the head prints the design wording",
 		page.head_text() == PermitsPage.HEAD_TEXT and page.sub_text() == PermitsPage.SUB_TEXT,
 		"%s / %s" % [page.head_text(), page.sub_text()])
@@ -441,9 +449,9 @@ static func _case_cards(res: Dictionary, host: Node, viewer: LegalViewer) -> voi
 		"%s / %s" % [page.card(HOME_LOC).ring_color(), page.card(NEAR_LOC).ring_color()])
 	TestFixtures.check(res, "a clean location and a location with cases differ on the card",
 		page.card(FINE_LOC).permission_state(2) == LegalManager.STATE_NONE
-		and page.card(NEAR_LOC).permission_state(2) == LegalManager.STATE_ACTIVE,
+		and page.card(NEAR_LOC).permission_state(3) == LegalManager.STATE_ACTIVE,
 		"home %d near %d" % [page.card(FINE_LOC).permission_state(2),
-		page.card(NEAR_LOC).permission_state(2)])
+		page.card(NEAR_LOC).permission_state(3)])
 
 
 static func _case_states(res: Dictionary, host: Node, viewer: LegalViewer) -> void:
@@ -521,6 +529,12 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 		and dialog.permit_row(LegalManager.PERMIT_TELE).reason_text()
 		== "An operating permit comes first.",
 		"reason %s" % dialog.permit_row(LegalManager.PERMIT_TELE).reason_text())
+	var gate_row: PermitRow = dialog.permit_row(LegalManager.PERMIT_GATE)
+	TestFixtures.check(res, "the Buern dialog shows a wall gate row that waits on an active Operations Permit",
+		gate_row != null and gate_row.visible and gate_row.price_amount() == LegalManager.GATE_COST
+		and not gate_row.request_enabled()
+		and gate_row.reason_text() == "Needs an active Operations Permit here.",
+		"gate row %s" % ("none" if gate_row == null else gate_row.reason_text()))
 	TestFixtures.check(res, "a location with no cases reads as clean",
 		dialog.is_clean() and dialog.violation_count() == 0
 		and dialog.standing_text() == PermitRequestDialog.CLEAN_TEXT,
@@ -559,13 +573,20 @@ static func _case_request(res: Dictionary, host: Node, viewer: LegalViewer) -> v
 	TestFixtures.check(res, "a bought permit shows as active with no price",
 		dialog.permit_row(LegalManager.PERMIT_OPS).owned_text() == "Active"
 		and not dialog.permit_row(LegalManager.PERMIT_OPS).request_visible()
-		and dialog.permit_row(LegalManager.PERMIT_TELE).request_enabled(),
+		and dialog.permit_row(LegalManager.PERMIT_TELE).request_enabled()
+		and gate_row != null and gate_row.request_enabled(),
 		"owned %s" % dialog.permit_row(LegalManager.PERMIT_OPS).owned_text())
 	dialog.open(HOME_LOC)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the guild's own permit reads as Home",
 		dialog.permit_row(LegalManager.PERMIT_OPS).owned_text() == "Home",
 		"owned %s" % dialog.permit_row(LegalManager.PERMIT_OPS).owned_text())
+	TestFixtures.check(res, "a location that sells no wall gate permit hides the gate row",
+		gate_row != null and not gate_row.visible, "")
+	dialog.open(SOON_LOC)
+	await host.get_tree().process_frame
+	TestFixtures.check(res, "the Miliim dialog shows the wall gate row",
+		gate_row != null and gate_row.visible and dialog.permit_row(LegalManager.PERMIT_GATE) == gate_row, "")
 	dialog.open(FINE_LOC)
 	await host.get_tree().process_frame
 	TestFixtures.check(res, "the dialog lists the open cases of that location",

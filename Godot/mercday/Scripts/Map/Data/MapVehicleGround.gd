@@ -111,15 +111,21 @@ func deck_y(img: Vector2) -> float:
 		out = maxf(out, top)
 	return out
 
-#Ground y for a vehicle of kind at img; base is the plain ground y there. Rail heights never reach a coach.
+#Ground y for a mover of kind at img by its MapMoverKinds ground rule; base is the plain ground y there. Rail heights
+#never reach a deck mover; an air mover without a pose height flies at AIRSHIP_ALT_Y.
 func y_at(img: Vector2, kind: StringName, base: float) -> float:
-	if kind == &"train":
-		var r: float = rail_y(img)
-		return base if is_nan(r) else r
-	if kind == &"coach":
-		return maxf(base, deck_y(img))
+	match MapMoverKinds.ground(kind):
+		MapMoverKinds.Ground.AIR:
+			return MapVehicleConst.AIRSHIP_ALT_Y
+		MapMoverKinds.Ground.RAIL:
+			var r: float = rail_y(img)
+			return base if is_nan(r) else r
+		MapMoverKinds.Ground.DECK:
+			return maxf(base, deck_y(img))
 	return base
 
-#y_at on decks, or base unchanged when there are no decks.
+#y_at on decks, or base unchanged when there are no decks; an air mover without a pose height flies at AIRSHIP_ALT_Y.
 static func lift(decks: MapVehicleGround, img: Vector2, kind: StringName, base: float) -> float:
+	if MapMoverKinds.ground(kind) == MapMoverKinds.Ground.AIR:
+		return MapVehicleConst.AIRSHIP_ALT_Y
 	return decks.y_at(img, kind, base) if decks != null else base

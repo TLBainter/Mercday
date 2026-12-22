@@ -1,13 +1,16 @@
 class_name MercdaveFace extends MoodFace
 
 #The MercDave monitor: mercdave_screen drawn here, the face drawn by the Art child so the devil
-#shader tints the face only. Shows the level Mercdave reports, or +5 while hovered.
+#shader tints the face only. Shows the level Mercdave reports, or +5 while hovered; an event line's face
+#override wins over both until it is set to LEVEL_CLEAR, except that hovering still shows +5 over an override of 0 or
+#more while no scold is running.
 
 const SCREEN_ID: String = "mercdave_screen"
 const SCREEN_ART: Vector2 = Vector2(16, 16)
 #The face cell sits one art pixel higher on the screen than in its atlas cell.
 const FACE_SHIFT: Vector2 = Vector2(0, -1)
 const HOVER_FACE: int = 5
+const LEVEL_CLEAR: int = 99
 const DEVIL_SHADER: Shader = preload("res://Scenes/GUI/Mercdave/DevilNoise.gdshader")
 
 static var _devil_material: ShaderMaterial = null
@@ -17,7 +20,13 @@ var hovered: bool = false:
 		hovered = value
 		_refresh()
 
+var scolding: bool = false:
+	set(value):
+		scolding = value
+		_refresh()
+
 var art: Control = Control.new()
+var _override: int = LEVEL_CLEAR
 
 
 func _init() -> void:
@@ -36,7 +45,14 @@ func _ready() -> void:
 
 
 func level() -> int:
+	if _override != LEVEL_CLEAR and (_override < 0 or scolding or not hovered):
+		return _override
 	return HOVER_FACE if hovered else Mercdave.face_level()
+
+
+func set_level_override(value: int) -> void:
+	_override = value
+	_refresh()
 
 
 static func devil_material() -> ShaderMaterial:

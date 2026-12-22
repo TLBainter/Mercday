@@ -5,7 +5,7 @@ const _SLOT_CAP := 8
 const _BANK_CAP := 20
 
 
-static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[String], enhancements: int) -> void:
+static func run_turn(merc: Battler, state: BattleState, lines: Array[String], enhancements: int) -> void:
 	var turn: Dictionary = AutoBattle.new_turn(merc, state)
 	var ctx := {"enhancements": enhancements}
 	var field := state.battlefield
@@ -59,7 +59,7 @@ static func run_turn(merc: MercenaryData, state: BattleState, lines: Array[Strin
 
 
 #Runs a climb already under way to its end; true when the turn is over, false once the climb is done.
-static func _continue_climb(merc: MercenaryData, state: BattleState, lines: Array[String],
+static func _continue_climb(merc: Battler, state: BattleState, lines: Array[String],
 		turn: Dictionary) -> bool:
 	if not ConstStates.has_state(merc, ConstStates.CLIMBING):
 		return false
@@ -81,8 +81,8 @@ static func _continue_climb(merc: MercenaryData, state: BattleState, lines: Arra
 
 
 #The climb or leap a blocked walk left this runner at the foot of; true when the turn goes on.
-static func _handover(merc: MercenaryData, state: BattleState, lines: Array[String], turn: Dictionary,
-		nearest: MercenaryData, enhancements: int) -> bool:
+static func _handover(merc: Battler, state: BattleState, lines: Array[String], turn: Dictionary,
+		nearest: Battler, enhancements: int) -> bool:
 	var foot := state.pos3(merc)
 	if ClimbExecutor.climb_route_ready(merc, state):
 		var found := ClimbAction.find_target(merc, state)
@@ -122,7 +122,7 @@ static func _handover(merc: MercenaryData, state: BattleState, lines: Array[Stri
 	return false
 
 
-static func _can_break_free(merc: MercenaryData) -> bool:
+static func _can_break_free(merc: Battler) -> bool:
 	for key: Variant in merc.active_states.keys():
 		if key is String and ConstStates.DATA.has(key) and ConstStates.has_removal(key as String, "action:break_free"):
 			#Water and crawl hold the merc through the cavern itself; no action shakes them off.
@@ -133,7 +133,7 @@ static func _can_break_free(merc: MercenaryData) -> bool:
 
 
 #Standing, dropping to a crawl, or the plain GetUp, whichever the rock roof overhead allows.
-static func _cavern_posture(merc: MercenaryData, state: BattleState, lines: Array[String], ctx: Dictionary) -> void:
+static func _cavern_posture(merc: Battler, state: BattleState, lines: Array[String], ctx: Dictionary) -> void:
 	var field := state.battlefield
 	var size := merc.unit_size()
 	var room: bool = field.clearance(state.get_position(merc)) >= float(size)
@@ -149,12 +149,12 @@ static func _cavern_posture(merc: MercenaryData, state: BattleState, lines: Arra
 	_try_get_up(merc, state, lines, ctx)
 
 
-static func _try_get_up(merc: MercenaryData, state: BattleState, lines: Array[String], ctx: Dictionary) -> void:
+static func _try_get_up(merc: Battler, state: BattleState, lines: Array[String], ctx: Dictionary) -> void:
 	if state.can_afford(merc, state.get_cost(merc, "get_up", 2)):
 		lines.append_array(SpecialActionSystem.execute({"action_name": "get_up"}, merc, state, ctx))
 
 
-static func _move_locked(merc: MercenaryData) -> bool:
+static func _move_locked(merc: Battler) -> bool:
 	return StateEffects.is_blocked(merc, "action:move") or PaceBudget.pace_per_move(merc) <= 0
 
 
@@ -162,12 +162,12 @@ static func _climb_on() -> Dictionary:
 	return {"type": "climb", "action_name": "Climb", "climb_continuing": true}
 
 
-static func _can_buy_move_far(merc: MercenaryData, state: BattleState) -> bool:
+static func _can_buy_move_far(merc: Battler, state: BattleState) -> bool:
 	return state.can_afford(merc, state.get_cost(merc, "Move Far", _CONFIG.move_base_ap))
 
 
 #Takes paces out of the pool, buying one Move first when the pool is short and the AP allows it.
-static func _spend_pace(merc: MercenaryData, state: BattleState, paces: int) -> bool:
+static func _spend_pace(merc: Battler, state: BattleState, paces: int) -> bool:
 	var pool := state.get_pace_pool(merc)
 	if pool < paces:
 		if PaceBudget.pace_per_move(merc) <= 0:
@@ -183,7 +183,7 @@ static func _spend_pace(merc: MercenaryData, state: BattleState, paces: int) -> 
 
 
 #A merc on the bottom of a pool climbs out before it flees anywhere; true when it spent the turn on that.
-static func _climb_out(merc: MercenaryData, state: BattleState, lines: Array[String], turn: Dictionary) -> bool:
+static func _climb_out(merc: Battler, state: BattleState, lines: Array[String], turn: Dictionary) -> bool:
 	if not state.is_sunk(merc):
 		return false
 	if ConstStates.has_state(merc, ConstStates.CLIMBING):
@@ -198,7 +198,7 @@ static func _climb_out(merc: MercenaryData, state: BattleState, lines: Array[Str
 
 
 #Buys Moves with the AP left and banks the pool as paces off the map; a captor needs fewer than a plain flee-er.
-static func bank(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func bank(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	var buys := 0
 	while buys < _BANK_CAP and PaceBudget.pace_per_move(merc) > 0 \
 			and _can_buy_move_far(merc, state):

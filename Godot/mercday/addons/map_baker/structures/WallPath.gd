@@ -116,6 +116,40 @@ static func band_cells(pts: PackedFloat32Array) -> PackedInt32Array:
 	out.sort()
 	return out
 
+#One row per entry of the wall's "gates" list: centre is the sample nearest pt, the span is clamped to the run.
+#An entry whose span is not a whole number or whose pt is not two numbers gives a row with the reason in "bad" and no samples.
+static func gate_spans(w: Dictionary, pts: PackedFloat32Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var n: int = pts.size() >> 1
+	if not (w.get("gates", []) is Array):
+		return out
+	for e: Variant in w.get("gates", []):
+		var gd: Dictionary = e if e is Dictionary else {}
+		var bad: String = gate_type_error(gd)
+		if not bad.is_empty():
+			out.append({"centre": 0, "first": 0, "last": -1, "dist": INF, "bad": bad})
+			continue
+		var pa: Array = gd["pt"]
+		var at: Vector2 = Vector2(float(pa[0]), float(pa[1]))
+		var c: int = 0
+		for i: int in n:
+			if _pt(pts, i).distance_squared_to(at) < _pt(pts, c).distance_squared_to(at): c = i
+		var half: int = int(gd.get("span", 3)) >> 1
+		out.append({"centre": c, "first": maxi(0, c - half), "last": mini(n - 1, c + half),
+			"dist": _pt(pts, c).distance_to(at) if n > 0 else INF, "bad": ""})
+	return out
+
+#Empty when a gate entry's span (if present) is a whole number and its pt is two numbers; otherwise the reason.
+static func gate_type_error(gd: Dictionary) -> String:
+	var span: Variant = gd.get("span", 3)
+	if not (span is int or (span is float and float(span) == floorf(float(span)))):
+		return "span %s is not a whole number" % str(span)
+	var pa: Variant = gd.get("pt", null)
+	if not (pa is Array) or (pa as Array).size() != 2 \
+			or not (pa as Array).all(func(v: Variant) -> bool: return v is int or v is float):
+		return "pt %s is not two numbers" % str(pa)
+	return ""
+
 static func trace(w: Dictionary, lvl: PackedByteArray, sea: PackedByteArray, river: PackedByteArray) -> Dictionary:
 	var src: PackedFloat32Array = PackedFloat32Array()
 	for v: Variant in w.get("pts", []):
@@ -125,6 +159,9 @@ static func trace(w: Dictionary, lvl: PackedByteArray, sea: PackedByteArray, riv
 	var nrm: PackedFloat32Array = normals(pts, String(w.get("out", "n")))
 	var raw: PackedByteArray = band_raw(pts, sea, river)
 	var flg: PackedByteArray = flags(raw)
+	for g: Dictionary in gate_spans(w, pts):
+		for s: int in range(g["first"], g["last"] + 1):
+			flg[s] |= 4
 	var gy: PackedFloat32Array = ground(pts, lvl, flg)
 	var lv: float = walkway(gy, flg)
 	var top: PackedFloat32Array = PackedFloat32Array()

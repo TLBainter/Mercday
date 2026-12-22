@@ -3,6 +3,8 @@ class_name ContractData extends Resource
 #Type fields come from Contracts.tsv; instance fields are filled by ContractGenerator
 #(status Type, Draft, Active, Succeeded, Failed).
 
+const SAVE_SKIP: Array[StringName] = []
+
 @export var contract_type: String = ""
 #The Contracts.tsv row key; several rows may share one contract_type.
 @export var contract_name: String = ""

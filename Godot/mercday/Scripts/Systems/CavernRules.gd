@@ -11,19 +11,19 @@ const RUBBLE_SOURCE := "rubble"
 const SINK_PACE_COST := 10
 
 
-static func can_swim(merc: MercenaryData) -> bool:
+static func can_swim(merc: Battler) -> bool:
 	return float(merc.stats.get("swim", 0.0)) > 0.0
 
 
-static func halves_swim(merc: MercenaryData) -> bool:
+static func halves_swim(merc: Battler) -> bool:
 	return merc.equipped_armor != null and merc.equipped_armor.halve_swim
 
 
-static func sinks(merc: MercenaryData) -> bool:
+static func sinks(merc: Battler) -> bool:
 	return merc.equipped_armor != null and merc.equipped_armor.cannot_swim
 
 
-static func water_pace_cost(merc: MercenaryData) -> int:
+static func water_pace_cost(merc: Battler) -> int:
 	if sinks(merc):
 		return SINK_PACE_COST
 	if can_swim(merc) and not halves_swim(merc):
@@ -32,7 +32,7 @@ static func water_pace_cost(merc: MercenaryData) -> int:
 
 
 #Run after the merc's position is updated to to_cell; true halts the walk because the merc sank.
-static func on_enter_cell(merc: MercenaryData, from_cell: Vector2i, to_cell: Vector2i,
+static func on_enter_cell(merc: Battler, from_cell: Vector2i, to_cell: Vector2i,
 		state: BattleState, lines: Array[String]) -> bool:
 	if state == null or state.battlefield == null:
 		return false
@@ -60,7 +60,7 @@ static func on_enter_cell(merc: MercenaryData, from_cell: Vector2i, to_cell: Vec
 	if state.is_sunk(merc):
 		return false
 	var size := merc.unit_size()
-	if field.clearance(to_cell) < float(size):
+	if field.clearance(to_cell) < float(size) and drops_to_crawl(merc):
 		if not merc.crawling:
 			start_crawl(merc, state, lines)
 	elif merc.crawling:
@@ -68,8 +68,13 @@ static func on_enter_cell(merc: MercenaryData, from_cell: Vector2i, to_cell: Vec
 	return false
 
 
+#A low roof leaves a flyer or a body immune to Deposed upright; it still pays the low passage path cost.
+static func drops_to_crawl(merc: Battler) -> bool:
+	return not merc.is_flying() and not StateEffects.is_immune(merc, ConstStates.DEPOSED)
+
+
 #A climb out of a pool onto a dry cell; the merc is on the surface again whether it sank or swam.
-static func on_surface(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func on_surface(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	if state == null:
 		return
 	var was_sunk := state.is_sunk(merc)
@@ -80,14 +85,14 @@ static func on_surface(merc: MercenaryData, state: BattleState, lines: Array[Str
 		lines.append("  %s hauls out of the water." % BattleState.colored_name(merc, state))
 
 
-#Deposed by choice, so immunity does not refuse it; the pace cap and the Get Up action are exempt while crawling.
-static func start_crawl(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+#Deposed by choice; the pace cap and the Get Up action are exempt while crawling.
+static func start_crawl(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	merc.crawling = true
 	apply(merc, ConstStates.DEPOSED, CRAWL_SOURCE, true)
 	lines.append("  %s drops prone and crawls." % BattleState.colored_name(merc, state))
 
 
-static func stand(merc: MercenaryData, state: BattleState, lines: Array[String]) -> void:
+static func stand(merc: Battler, state: BattleState, lines: Array[String]) -> void:
 	merc.crawling = false
 	if release(merc, ConstStates.DEPOSED, CRAWL_SOURCE, state, "stand"):
 		lines.append("  %s stands up." % BattleState.colored_name(merc, state))
@@ -95,7 +100,7 @@ static func stand(merc: MercenaryData, state: BattleState, lines: Array[String])
 
 #Suffocating and Drowning share one countdown: Vigor rounds of breath, then 1 Maximum HP a turn.
 #Vigor rounds clear of both restore the whole loss.
-static func breath_turn_start(merc: MercenaryData, state: BattleState,
+static func breath_turn_start(merc: Battler, state: BattleState,
 		lines: Array[String] = []) -> Array[String]:
 	if merc.is_dead:
 		return lines
@@ -124,13 +129,13 @@ static func breath_turn_start(merc: MercenaryData, state: BattleState,
 	return lines
 
 
-static func effective_max_hp(merc: MercenaryData) -> int:
+static func effective_max_hp(merc: Battler) -> int:
 	var max_hp := int(merc.stats.get("maximum_hit_points", 1))
 	return maxi(0, max_hp - merc.rot_hp_loss - merc.suffocation_hp_loss)
 
 
 #True when only this system's water, crawl or rubble sources hold the state, so no action can end it.
-static func is_cavern_sourced(merc: MercenaryData, state_name: String) -> bool:
+static func is_cavern_sourced(merc: Battler, state_name: String) -> bool:
 	var sources := StateSources.state_sources(merc, state_name)
 	if sources.is_empty():
 		return false
@@ -143,14 +148,14 @@ static func is_cavern_sourced(merc: MercenaryData, state_name: String) -> bool:
 	return true
 
 
-static func apply(merc: MercenaryData, state_name: String, source_name: String,
+static func apply(merc: Battler, state_name: String, source_name: String,
 		chosen: bool = false) -> bool:
 	return StateCascade.apply_state(merc, state_name, null, "", ENGINE_KIND + ":" + source_name,
 		StateCascade.until_removal("none"), chosen)
 
 
 #Ends a state this system applied; when something else holds it up only the engine source is forgotten.
-static func release(merc: MercenaryData, state_name: String, source_name: String,
+static func release(merc: Battler, state_name: String, source_name: String,
 		state: BattleState, reason: String) -> bool:
 	if not ConstStates.has_state(merc, state_name):
 		return false
@@ -163,7 +168,7 @@ static func release(merc: MercenaryData, state_name: String, source_name: String
 	return true
 
 
-static func _engine_only(merc: MercenaryData, state_name: String, source_name: String) -> bool:
+static func _engine_only(merc: Battler, state_name: String, source_name: String) -> bool:
 	var sources := StateSources.state_sources(merc, state_name)
 	if sources.size() != 1:
 		return false

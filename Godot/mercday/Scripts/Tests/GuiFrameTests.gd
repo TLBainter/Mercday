@@ -15,7 +15,7 @@ const BAR_RESERVE: float = 76.0
 #The X of a dialog sits no further than CORNER_PX in from the top right corner of its box.
 const CORNER_PX: float = 12.0
 const PERMIT_SCENE := "res://Scenes/GUI/Legal/PermitRequestDialog.tscn"
-const TIER_SCENE := "res://Scenes/GUI/Subscription/UpgradeTierDialog.tscn"
+const TIER_SCENE := "res://Scenes/GUI/Subscription/SubscriptionTree.tscn"
 const SALARY_SCENE := "res://Scenes/GUI/Mercs/SalaryDialog.tscn"
 const BENEFIT_SCENE := "res://Scenes/GUI/Finance/Payroll/BenefitDialog.tscn"
 const VACATION_SCENE := "res://Scenes/GUI/Finance/Payroll/VacationDialog.tscn"
@@ -1055,7 +1055,10 @@ static func _case_upgrade_tier_frame(res: Dictionary, host: Node) -> void:
 	var was: float = GuiFrameStack.bottom_reserve
 	GuiFrameStack.bottom_reserve = BAR_RESERVE
 	GameState.start_new_game()
-	var dlg: UpgradeTierDialog = await _spawn(host, TIER_SCENE) as UpgradeTierDialog
+	var tree: UpgradeTree = _mount(host, TIER_SCENE) as UpgradeTree
+	tree.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await host.get_tree().process_frame
+	var dlg: TreeLevelDialog = tree.dialog()
 	var band: Rect2 = _band(host)
 	var miss: String = ""
 	var spots: Array[Vector2] = [Vector2(100.0, 100.0), Vector2(1100.0, 500.0), Vector2(-50.0, -50.0),
@@ -1065,7 +1068,7 @@ static func _case_upgrade_tier_frame(res: Dictionary, host: Node) -> void:
 			dlg.open_for(id, at)
 			await TestFixtures.frames(host)
 			var why: String = ""
-			if not dlg.size.is_equal_approx(UpgradeTierDialog.BOX):
+			if not dlg.size.is_equal_approx(TreeLevelDialog.BOX):
 				why = "size %s" % str(dlg.size)
 			if why == "":
 				why = _frame_miss(dlg, dlg.close_button(), band)
@@ -1081,7 +1084,7 @@ static func _case_upgrade_tier_frame(res: Dictionary, host: Node) -> void:
 	dlg.close_button().pressed.emit()
 	TestFixtures.check(res, "the popover X closes it",
 		not dlg.visible and GuiFrameStack.top() != dlg, "visible %s" % dlg.visible)
-	_drop(dlg, was)
+	_drop(tree, was)
 
 
 #The wage, bonus and holiday dialogs hold their steppers and X.

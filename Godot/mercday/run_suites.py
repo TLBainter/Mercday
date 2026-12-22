@@ -68,7 +68,7 @@ def kill_tree(proc):
 
 
 def run_godot(exe, project, extra, log_path, timeout):
-    args = [exe, "--headless", "--path", project] + extra
+    args = [exe, "--headless", "--audio-driver", "Dummy", "--path", project] + extra
     started = time.time()
     timed_out = False
     with open(log_path, "wb") as log:

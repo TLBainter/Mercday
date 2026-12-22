@@ -1,0 +1,152 @@
+id	step	kind	text	data	notes
+ob_01	1	say	Hi! Welcome to MercDay.		
+ob_02	2	say	I'm MercDave, your personal [Glitched, Brief]AI-assistant[/Glitched, Brief].		
+ob_03	3	say	With MercDay, you can manage mercenaries, contracts, clients, and more!		
+ob_04	4	ask	Have you used MercDay before? [Choose]Yes|No[/Choose]	yes=ob_04y;no=ob_04n	Yes leads to the skip offer.
+ob_04y	4a	ask	Great! Would you like to skip the onboarding process? [Choose]Yes|No[/Choose]	yes=ob_04yy;no=ob_04n	
+ob_04yy	4a.i	say	[Sad] [Glitched, Continuous]Well, okay. Sounds like you know what you're doing![/Glitched, Continuous] [Sad]	flag=no_onboarding	Sets no_onboarding; skips 13-21, the loan walkthrough and 47-69.
+ob_04n	4b	say	Awesome! I'll walk you through the onboarding process!		
+ob_05	5	type	What is the name of your guild? [Type]{guild_name}|1-24 characters; letters, numbers, spaces, dashes, and underscores[/Type]	min=1;max=24;allow=A-Za-z0-9 _-	Opens the on-screen keyboard (Text Entry); physical typing works too.
+ob_06	6	ask	{guild_name}, is that right? [Choose]Yes|No[/Choose]	yes=ob_07;no=ob_05	No returns to 5 with guild_name still filled.
+ob_07	7	paint	That's a great name! What is {guild_name}'s logo?	grid=32;start=#ffffff	32x32 paint grid, colour wheel + grey ring, paint / fill / erase / clear, Confirm.
+ob_08	8	ask	Does this look like {guild_name}'s logo? [Choose]Yes|No[/Choose]	yes=ob_09;no=ob_07;hl=onb_logo;pos=bc	No returns to 7 with the logo still painted.
+ob_09	9	say	It's sure to draw a lot of clients!	hl=onb_logo;pos=bc	
+ob_10	10	say	Let's choose a site for your guild now.	hl=onb_logo;pos=bc	Then: map loads fully zoomed out, centered, 08:00 AM, time force-paused, no GUI.
+ob_13	13	say	This is the continent of Elzveir!	dim=0	
+ob_14	14	say	There are many nations here.	dim=0	Step 15: camera tours every nation (zoom out, pan, zoom in).
+ob_16	16	say	The easiest place to start a guild is Kathaya.	cam=nation:6;dim=0	
+ob_17	17	say	It's in the center of the continent and has no restrictions on technology.	cam=nation:6;dim=0	
+ob_18	18	say	Or, if you want a challenge, you could build in the snows of Vaernebo.	cam=nation:1;dim=0	
+ob_19	19	say	This principality is isolated and heavily restricts technology. Trains can't get here!	cam=nation:1;dim=0	
+ob_20	20	say	Oh, that? That's Cyfrolaef. It's...	cam=nation:3;pan=slow;dim=0	Slow, gentle left > right > left pan, zoomed in.
+ob_21	21	say	Well, don't go there.	cam=overview;dim=0	
+ob_22	22	say	There are several nations to choose from!	dim=0	
+ob_23	23	say	Once you choose where to build, you can't change it.	dim=0	
+ob_24	24	pick	Which nation do you want to build in? [Choose]Nation[/Choose]		Hint strip: drag to move, then scroll to zoom. One panel above each nation.
+ob_25	25	ask	Want to build your guild in {nation}? [Choose]Yes|No[/Choose]	yes=ob_26;no=ob_24	
+ob_26	26	pick	Where do you want to build? [Choose]Site[/Choose]		Build-site flags of the chosen nation (hover lifts a flag, click picks it); camera frames them and stays inside that nation.
+ob_27	27	ask	Want to build your hall in this spot? The nearest settlement is {settlement_name}. [Choose]Yes|No[/Choose]	yes=ob_29;no=ob_25	No goes back to step 25.
+ob_29	29	say	Awesome! Let's start the build!		
+ob_30	30	say	...		
+ob_31	31	say	[Glitch, Brief] Wait... [Glitch, Brief]		
+ob_32	32	say	You don't have any money?		
+ob_33	33	say	[Neutral] How did you expect to start a guild, then?[/Neutral]		
+ob_34	34	say	[Smile] Well, no problem! We can get you a loan![/Smile]		
+ob_35	35	click	Click here! [Click]menu_open[/Click]		UX fades in; MercDave marks the upper-left menu button.
+ob_36	36	say	This is the MercDay menu!		Everything except My Finance is grayed out.
+ob_37	37	say	[Extra happy] All your MercDay tools are in here! [Extra happy]		
+ob_38	38	click	[Happy] Click My Finance. [/Happy] [Click]finance[/Click]		
+ob_39	39	say	This is the finance tab!		Contents grayed (visible, not interactive) except the Loans tab.
+ob_40	40	say	You'll view your guild's finances, including your debts and income, right here.		
+ob_41	41	click	For now, click on the Loans tab. [Click]loans_tab[/Click]		
+ob_42	42	click	You don't have any loan offers right now, so let's request one! [Click]request_loan[/Click]		
+ob_43a	43	click	Click Request. [Click]send_loan[/Click]	amount=500;lender=Smit, Inc.	DRAFT line. LoanRequestWindow is locked to Smit, Inc. and 500 notes.
+ob_43c0	43	say	Loans usually take a while to come back, but you got approval pretty fast!		DRAFT line.
+ob_43c	43	click	Click Pending. [Click]pending_tab[/Click]		DRAFT line.
+ob_43d	43	click	Click Review Offer. [Click]review_offer[/Click]		DRAFT line.
+ob_43f	43	click	Click Accept. [Click]accept_offer[/Click]		DRAFT line.
+ob_43g	43	say	[Extra happy]Congratulations! You just got your first loan![/Extra happy]		Result line.
+ob_44a	44	click	Close this window. [Click]close_finance[/Click]		DRAFT line.
+ob_44b	44	click	Close the menu. [Click]menu_close[/Click]		DRAFT line. Skipped if the menu is already closed.
+ob_45	45	say	[Extra happy]Looks like you have enough money to build a guild hall, now![/Extra happy]	pos=guild	
+ob_47	47	say	Your hall is being built. It usually takes a couple of days for upgrades.	pos=guild	
+ob_48	48	say	While we've been yapping, time has been paused!	pos=time	No highlight: the button is marked only on 50, when it is clicked.
+ob_49	49	say	That's one of the many powerful features of MercDay!	pos=time	
+ob_50	50	click	But you can't do anything until your guild hall is built, so let's skip time ahead! [Click]speed_faster[/Click]		
+ob_51	51	say	Look how fast time is moving!	auto=1;pos=time;time=run	
+ob_52	52	say	Time always goes faster at night; keep that in mind.	auto=1;pos=time;time=run	
+ob_53a	53	click	[Happy]Your hall is done! Pause time![/Happy] [Click]speed_pause[/Click]	scold=1	DRAFT line. Time drops to Play. Over the next 24 in-game hours MercDave gets less happy and glitchier; then he scolds (first time: 53x, second time: the rant).
+ob_53	53	say	Excellent! The guild hall is built!	pos=guild	
+ob_54	54	say	It looks like some people have already applied to work for you!		
+ob_54a	54	click	Let's check out their applications. [Click]menu_open[/Click]		
+ob_54b	54	click	Click My Finance. [Click]finance[/Click]		DRAFT line.
+ob_54c	54	click	Click the Hiring tab. [Click]hiring_tab[/Click]		DRAFT line.
+ob_55a2	55	click	Click Offer on someone you'd like to hire. [Click]hire_offer[/Click]		DRAFT line. Offer is locked to the asking rate during onboarding.
+ob_55a4	55	click	Click Hire. [Click]hire_send[/Click]		DRAFT line.
+ob_55a5	55	click	Click Hire again to confirm. [Click]hire_confirm[/Click]		DRAFT line.
+ob_55a6	55	say	[Extra happy]Welcome to {guild_name}, {hired_merc_firstName}![/Extra happy]		Result line. {hired_merc_firstName} = the merc just hired.
+ob_55a6b	55	click	Let's hire one more. Click Offer on someone else. [Click]hire_offer[/Click]		
+ob_55a7	55	click	Click Hire. [Click]hire_send[/Click]		DRAFT line.
+ob_55a8	55	click	Click Hire again to confirm. [Click]hire_confirm[/Click]		DRAFT line.
+ob_55a9	55	say	[Extra happy]Welcome to {guild_name}, {hired_merc_firstName}![/Extra happy]		Result line (second hire).
+ob_55b	55	click	Close My Finance. [Click]close_finance[/Click]		DRAFT line. The menu stays open (greyed) for 56-58.
+ob_56	56	say	You've now hired two mercenaries!		
+ob_56b	56	say	Their salaries will be taken out at the end of the month.		
+ob_57	57	say	Now that you have mercenaries, you can put them to work!		
+ob_58	58	say	Let's get them assigned to some contracts.		Menu still open; every tile greyed.
+ob_58b	58	click	Click My Contracts. [Click]contracts[/Click]		DRAFT line. Only My Contracts lights up.
+ob_59a3	59	click	Click Accept to take on this contract. [Click]contract_accept[/Click]		DRAFT line. The top contract is already selected.
+ob_59a5	59	click	Click a merc to add them to the team. [Click]assign_merc[/Click]		DRAFT line.
+ob_59t1	59	say	Right now, mercs can only travel on foot,		DRAFT line. Foot is auto-selected for both legs; the other modes are locked until the guild hall has the building for them.
+ob_59t2	59	say	but as your guild hall gets better, better travel options will become available.		
+ob_59a6	59	click	Click Dispatch. [Click]dispatch_btn[/Click]		DRAFT line. MercDave reacts to the real odds before any dispatch pop-up opens.
+ob_59og	59	say	[Happy]Those odds look good![/Happy]		DRAFT line. Odds 50% or more.
+ob_59om	59	ask	The odds are a bit low. Send them anyway? [Choose]Send Them|Go Back[/Choose]		DRAFT line. Odds 25-49%. Go Back undoes this contract and returns to contract selection.
+ob_59ol	59	ask	The odds are very low. Try another contract or merc? [Choose]Go Back|Proceed Anyway[/Choose]		DRAFT line. Odds under 25%. Go Back undoes this contract and returns to contract selection.
+ob_59a7	59	click	Click Let's Go! [Click]dispatch_go[/Click]		DRAFT line.
+ob_59a8	59	click	Click OK. [Click]dispatch_ok[/Click]		DRAFT line.
+ob_59r1	59	say	[Happy]Your merc is on their way![/Happy]		Result line.
+ob_59a9	59	click	Now pick a contract for your other merc. [Click]pick_contract2[/Click]		DRAFT line.
+ob_59a10	59	click	Click Accept. [Click]contract_accept[/Click]		DRAFT line.
+ob_59a11	59	click	Add your other merc to the team. [Click]assign_merc[/Click]		DRAFT line.
+ob_59r2	59	say	[Happy]Both mercs are on their way![/Happy]		Result line.
+ob_59b	59	click	Close the window. [Click]close_contracts[/Click]		DRAFT line.
+ob_59c	59	click	Close the menu. [Click]menu_close[/Click]		DRAFT line. Skipped if already closed.
+ob_60	60	say	[Extra Happy]You can watch their progress on the map![/Extra Happy]	pos=guild	
+ob_61	61	say	[Happy]Let's speed time up a bit while we wait for them to get back.[/Happy]	pos=time	
+ob_62	62	click	Click Fast Forward. [Click]speed_fast[/Click]		DRAFT line.
+ob_63r	63	say	[Happy]Someone's back![/Happy]	pos=guild	DRAFT line. Shown near the guild hall when the first merc returns.
+ob_63a	63	click	Pause time. [Click]speed_pause[/Click]	scold=1	DRAFT line. Same scold timer as 53a; second scold = the rant.
+ob_63b	63	click	Open your notifications. [Click]bell[/Click]		DRAFT line.
+ob_63c	63	click	Click the completed contract. [Click]notif_result[/Click]		DRAFT line.
+ob_63d	63	say	[Extra happy]Nice! They completed the contract![/Extra happy]		Success.
+ob_63dF	63	say	[Sad]They failed the contract.[/Sad]		DRAFT line. Failure (resolved on the real odds).
+ob_63e	63	say	Each row shows a merc's HP, EP, MP, and XP. When the XP bar fills, they level up!	hl=result_row	DRAFT line.
+ob_63f	63	say	Notes earned is your guild's reward after all expenses!	hl=notes_earned	Success.
+ob_63fF	63	say	A failed contract still costs its expenses.	hl=notes_earned	DRAFT line. Failure.
+ob_63g	63	click	Click Continue. [Click]results_done[/Click]		DRAFT line.
+ob_63h	63	click	Close the window. [Click]close_contracts[/Click]		DRAFT line.
+ob_64	64	say	After returning from a contract, a Merc needs time to rest.	pos=guild	
+ob_65	65	say	The amount of time required can vary, as can the degree of rest needed.	pos=guild	
+ob_66	66	click	Set time back to Play. [Click]speed_play[/Click]		DRAFT line.
+ob_67	67	say	Those are the basics of MercDay!		
+ob_68	68	say	Keep checking your notifications, hiring mercenaries,		
+ob_68b	68	say	fulfilling contracts, and managing your guild.		
+ob_69	69	say	MercDay is constantly updating its systems,		
+ob_69b	69	say	so keep an eye out for new features in the future.		
+ob_71	71	click	If you ever need help, click the box in the bottom right to call me. [Click]mercdave_tab[/Click]		MercDave moves next to his face and marks it; clicking it dismisses him for a moment.
+ob_71c	71	say	[Extra happy]Yep, that's it![/Extra happy]		Shown after the face is clicked.
+ob_70	70	say	Looks like you're all set.		Moved after the summon step.
+ob_72	72	say	Have fun!		
+ob_53x	53	say	[Angry][Glitch]ARE YOU NOT PAYING ATTENTION!?[/Glitch]	pos=c;auto=1;ms=2600;shake=6	First scold. Centred; MercDave pauses time himself, then the walkthrough carries on.
+ob_rant01	63	say	[Angry][Glitch]You think this is a joke!?[/Glitch]	pos=c;auto=1;ms=1700;shake=7	Second scold (user-written rant). MercDave pauses time first.
+ob_rant02	63	say	[Angry]I'm letting you PAUSE time...[/Angry]	pos=c;auto=1;ms=1700;shake=5	
+ob_rant03	63	say	[Angry][Glitch]...and you aren't taking advantage of it![/Glitch]	pos=c;auto=1;ms=1900;shake=6	
+ob_rant04	63	say	[Angry]Do you know how many lakes I dry up...[/Angry]	pos=c;auto=1;ms=1700;shake=4	
+ob_rant05	63	say	[Angry][Glitch]...every time I get angry!?[/Glitch]	pos=c;auto=1;ms=1900;shake=8	
+ob_rant06	63	say	[Angry]When I say pause time...[/Angry]	pos=c;auto=1;ms=1600;shake=4	
+ob_rant07	63	say	[Angry]Pause...[/Angry]	pos=c;auto=1;ms=1300;shake=6	
+ob_rant08	63	say	[Angry][Glitch]TIME![/Glitch]	pos=c;auto=1;ms=1600;shake=10	
+ob_rant09	63	say	[Neutral]...[/Neutral]	pos=c;auto=1;ms=1500	
+ob_rant10	63	say	[Happy]Sorry about that, I don't know what came over me.[/Happy]	pos=c;auto=1;ms=2600	
+ob_rant11	63	say	[Happy]Looks like time is paused now![/Happy]	pos=c;auto=1;ms=2200	
+nat_6		nation	Kingdom of Kathaya|{Placeholder Nation Description}	tsvdiff=1;flags=allow:tech;color=#800000;at=3022,1373	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_7		nation	Free Cities of Suorr|{Placeholder Nation Description}	tsvdiff=2;flags=;color=#ffe119;at=2507,1104	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_5		nation	Kingdom of Aerdis|{Placeholder Nation Description}	tsvdiff=2;flags=;color=#42d4f4;at=3015,2160	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_9		nation	Republic of Copari|{Placeholder Nation Description}	tsvdiff=2.5;flags=;color=#f032e6;at=3713,1060	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_2		nation	Federation of Miliim|{Placeholder Nation Description}	tsvdiff=3;flags=;color=#f58231;at=1588,1157	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_4		nation	Principality of Buern|{Placeholder Nation Description}	tsvdiff=3;flags=ban:tech;color=#3cb44b;at=2106,1923	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_8		nation	Queendom of Aldurstein|{Placeholder Nation Description}	tsvdiff=3.5;flags=ban:man;color=#4363d8;at=3201,766	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_11		nation	Principality of Rossade|{Placeholder Nation Description}	tsvdiff=3.5;flags=ban:tech;color=#9a6324;at=4287,796	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_10		nation	Isolationist Empire of Zukei|{Placeholder Nation Description}	tsvdiff=4;flags=ban:train,ban:ear;color=#000075;at=4176,1699	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_1		nation	Principality of Vaernebo|{Placeholder Nation Description}	tsvdiff=4.5;flags=ban:tech;color=#e6194b;at=1571,764	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+nat_3		nation	Corrupted Lands of Cyfrolaef|{Placeholder Nation Description}	tsvdiff=5;flags=locked;color=#911eb4;at=1482,1569	Stars come from MercGuild.DIFF (map-guild.js); nations without building areas cannot be picked.
+sys_next		sys	Next		Button on lines that wait for a click.
+sys_type		sys	Type Name		Reopens the keyboard.
+sys_wait_click		sys	Click the marked button		
+sys_wait_nation		sys	Pick a nation on the map		
+sys_wait_site		sys	Pick a build site		
+sys_wait_paint		sys	Paint, then press Confirm		
+sys_hint_drag		sys	Click and drag to move the map		
+sys_hint_zoom		sys	Use the scroll wheel to zoom in and out		
+sys_nobuild		sys	Guilds may not be founded here		Nation panel for nations with no building areas.

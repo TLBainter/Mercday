@@ -78,7 +78,7 @@ Handgun (Firearm)	Claw-Grip Revolver	Unique	1	820	2d12	Varies			2	2	6	45/100		3	
 Handgun (Firearm)	Flintlock Pistol	Common	0	50	2d12	Varies			2	2	1	45/100		2	One-Handed, Light			Mundane							
 Handgun (Firearm)	Pocket Pistol	Common	0	75	2d12	Varies			2	2	1	25/100		2	One-Handed, Light, Small			Mundane							
 Handgun (Firearm)	Renaissance Revolver	Common	0	150	2d12	Varies			2	2	5	45/100		2	One-Handed, Light			Mundane							
-Handgun (Firearm)	Stun Gun	Common	0	190	1d12	Impale	1	Electric	2	2	4	3/10		1	One-Handed, Light, Small		SPECIAL: Pain Responses triggered by bullets fired from this handgun inflict Shocked until the end of the target's next turn, instead of the target's usual Pain Response.	Mundane							
+Handgun (Firearm)	Stun Gun	Common	0	190	1d12	Impale	1	Electric	2	2	4	3/10		1	One-Handed, Light, Small		SPECIAL: Pain Responses triggered by bullets fired from this handgun inflict Shocked until the end of the target's next turn, instead of the target's usual Pain Response. | pain_rider:Shocked:1:fired	Mundane							
 Heavy Crossbow (Great)	Arbalest	Ordinary	3	75	2d6	Varies			2	2	1	25/350			Two-Handed, Heavy			Mundane							
 Heavy Crossbow (Great)	Gastraphetes	Ordinary	3	30	2d6	Varies			2	3	1	75/175			Two-Handed, Heavy			Mundane							
 Heavy Crossbow (Great)	Ram's Head Crossbow	Ordinary	2	55	2d6	Varies			2	3	1	75/175			Two-Handed, Heavy			Mundane							
@@ -152,7 +152,7 @@ Spear (Specialized)	Javelin	Ordinary	0	15	1d12	Impale			2				40/100		One-Handed,
 Spear (Specialized)	Pilum	Ordinary	1	18	1d12	Impale			2				15/40		One-Handed		SPECIAL: When thrown within its Intended Range, this weapon deals an additional 1 damage. | SPECIAL: Otherwise, it deals 1 less damage.	Mundane							
 Spear (Specialized)	Trident	Ordinary	0	20	1d12	Impale			2				40/100		One-Handed, Light		SPECIAL: The Thrown range of this weapon is unaffected by water.	Mundane							
 Staff (Basic)	Bo Staff	Ordinary	1	10	1d12	Strike			2						Protean			Mundane							
-Staff (Basic)	Cattle Staff	Common	1	55	1d12	Strike	1	Electric	2						Protean, Heavy		SPECIAL: Pain Responses triggered by this staff inflict Shocked until the end of the target's next turn, instead of the target's usual Pain Response.	Mundane							
+Staff (Basic)	Cattle Staff	Common	1	55	1d12	Strike	1	Electric	2						Protean, Heavy		SPECIAL: Pain Responses triggered by this staff inflict Shocked until the end of the target's next turn, instead of the target's usual Pain Response. | pain_rider:Shocked:1:any	Mundane							
 Staff (Basic)	Polepoint	Common	1	80	1d12	Impale, Lacerate, Strike			1								SPECIAL: You may change this weapon's form for 1 AP. | SPECIAL: While wielded as a Staff, this weapon has the Extend Property. | SPECIAL: While wielded as a Dagger, it has the Flourish and Small Properties.	Mundane							
 Staff (Basic)	Quarterstaff	Ordinary	1	22	1d12	Strike			1						Protean	Dagger (Basic)		Mundane							
 Staff (Basic)	Wizard's Staff, Amethyst	Uncommon	1	300	1d12	Strike			2						Protean, Light		SPECIAL: If you cast a spell that deals Will while resonating with and holding this staff, deal an additional +1 Will.	Magical	1						

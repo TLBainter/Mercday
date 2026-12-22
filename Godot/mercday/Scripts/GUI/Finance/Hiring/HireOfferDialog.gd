@@ -63,6 +63,7 @@ const LOCK_ROW_TEXT: String = "Send mercs with your counter-offer as an Odd Job 
 	+ "odds."
 const OPINION_LABEL: String = "Guild Opinion on Hire"
 const OFFER_LABEL: String = "Your Offer"
+const UNIT_TEXT: String = "/ mo"
 const ODDS_LABEL: String = "Success Odds"
 const ACTION_COUNTER: String = "Send Counter-Offer"
 const OPINION_KEY: String = "guildOpinion"
@@ -80,6 +81,7 @@ var _amount: int = 0
 var _facts: Dictionary = {}
 var _fact_values: Dictionary = {}
 var _stepper: QuantityStepper = null
+var _unit: Label = null
 var _offer_row: HBoxContainer = null
 var _opinion_value: Label = null
 var _opinion_lock: FeatureLock = null
@@ -152,9 +154,9 @@ func _build_offer_block() -> Control:
 		_stepper.step = STEP
 		row.add_child(_stepper)
 		_stepper.value_changed.connect(_on_stepper_changed)
-	var unit: Label = HiringStyle.label("/ mo", GuiStyle.BODY, 15, GuiColors.SKY)
-	unit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(unit)
+	_unit = HiringStyle.label(UNIT_TEXT, GuiStyle.BODY, 15, GuiColors.SKY)
+	_unit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_unit)
 	return host
 
 
@@ -286,6 +288,11 @@ func set_amount(v: int) -> void:
 		_stepper.set_value_silent(want)
 	_amount = want
 	_refresh()
+
+
+#While the new-game script fixes salaries the offer is the asking rate and cannot be changed.
+func fixed_salary() -> bool:
+	return Onboarding.flag(&"fixed_salary", false) == true
 
 
 func is_counter() -> bool:
@@ -449,6 +456,12 @@ func fact_label(key: String) -> String:
 	return "" if tag == null else tag.text
 
 
+#True while a fact cell is shown.
+func fact_shown(key: String) -> bool:
+	var cell: Control = _facts.get(key, null) as Control
+	return cell != null and cell.visible
+
+
 #True while the hint line has something to say; an empty hint takes no room.
 func hint_shown() -> bool:
 	return _hint != null and _hint.visible
@@ -496,6 +509,9 @@ func _tier_of(key: String) -> int:
 func _refresh() -> void:
 	if not is_node_ready():
 		return
+	var fixed: bool = fixed_salary()
+	if fixed:
+		_amount = _ask
 	box.custom_minimum_size.x = float(box_px())
 	title = _heading_text()
 	for key: String in FACT_KEYS:
@@ -512,7 +528,11 @@ func _refresh() -> void:
 	if _opinion_lock != null:
 		_opinion_lock.always_visible = no_opinion
 	_hint.text = hint_text()
-	_hint.visible = _hint.text != ""
+	_hint.visible = _hint.text != "" and not fixed
+	(_facts["offer"] as Control).visible = not fixed
+	if _stepper != null:
+		_stepper.visible = not fixed
+	_unit.text = "%s %s" % [TransactionData.grouped(_ask), UNIT_TEXT] if fixed else UNIT_TEXT
 	_counter_box.visible = is_counter()
 	var live: bool = not crew_locked()
 	if _crew != null:

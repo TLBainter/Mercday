@@ -10,7 +10,7 @@ const REASON_UNKNOWN_ROOM := "unknown_room"
 #[field id, path_version, door_version] and the locked door rows built for it; one field at a time.
 static var _door_key: Array = []
 static var _door_rows: Array[Dictionary] = []
-#MercenaryData -> the wanted signature last written to the log, and the log file it went to.
+#Battler -> the wanted signature last written to the log, and the log file it went to.
 static var _wanted_log: Dictionary = {}
 static var _log_stem: String = ""
 
@@ -71,7 +71,7 @@ static func locked_doors(field: BattlefieldArea) -> Array[Dictionary]:
 
 
 #True when the merc stands inside the room rect on the room floor.
-static func _stands_in(state: BattleState, merc: MercenaryData, rect: Rect2i, f: int) -> bool:
+static func _stands_in(state: BattleState, merc: Battler, rect: Rect2i, f: int) -> bool:
 	if merc == null or not state.positions.has(merc):
 		return false
 	var p: Vector3i = state.pos3(merc)
@@ -79,7 +79,7 @@ static func _stands_in(state: BattleState, merc: MercenaryData, rect: Rect2i, f:
 
 
 #Why this party merc may pick the locked door; "" leaves the door a wall for it.
-static func wanted_reason(merc: MercenaryData, obs: Dictionary, cell: Vector3i,
+static func wanted_reason(merc: Battler, obs: Dictionary, cell: Vector3i,
 		state: BattleState) -> String:
 	if merc == null or state == null or not DungeonLocks.is_locked(obs) or not DungeonLocks.can_pick(merc, state):
 		return ""
@@ -95,14 +95,14 @@ static func wanted_reason(merc: MercenaryData, obs: Dictionary, cell: Vector3i,
 	var f: int = int(room.get("floor", 0))
 	if _stands_in(state, merc, rect, f):
 		return REASON_WAY_OUT
-	for enemy: MercenaryData in state.get_enemies(merc):
+	for enemy: Battler in state.get_enemies(merc):
 		if _stands_in(state, enemy, rect, f):
 			return REASON_ENEMY_INSIDE
 	return ""
 
 
 #One verbose line per merc whenever its wanted set changes; a new log file starts a new battle.
-static func log_wanted(merc: MercenaryData, reasons: PackedStringArray) -> void:
+static func log_wanted(merc: Battler, reasons: PackedStringArray) -> void:
 	if merc == null or not EncounterLogger.is_active():
 		return
 	var stem := EncounterLogger.current_log_path()
@@ -117,7 +117,7 @@ static func log_wanted(merc: MercenaryData, reasons: PackedStringArray) -> void:
 
 
 #Pace a router adds to a locked door: the extra Interacts this merc expects to spend on the pick.
-static func plan_lock_penalty(merc: MercenaryData, field: BattlefieldArea) -> int:
+static func plan_lock_penalty(merc: Battler, field: BattlefieldArea) -> int:
 	if merc == null or field == null:
 		return 0
 	var difficulty: int = DungeonLocks.lock_difficulty_for(field.dungeon_difficulty)

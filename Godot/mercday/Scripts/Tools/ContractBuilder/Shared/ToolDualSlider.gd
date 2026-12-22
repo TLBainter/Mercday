@@ -5,10 +5,10 @@ class_name ToolDualSlider extends DualSlider
 #The editor has no UiSfx autoload, so there _sounds_on skips the slider sound.
 
 
-static func make(low: float = 0.0, high: float = 100.0, stride: float = 1.0, wanted: Vector2 = ToolPixelSlider.MAKE_SIZE,
-		h_flag: Control.SizeFlags = Control.SIZE_EXPAND_FILL) -> ToolDualSlider:
+static func make(low_value: float = 0.0, high_value: float = 100.0, stride: float = 1.0,
+		wanted: Vector2 = ToolPixelSlider.MAKE_SIZE, h_flag: Control.SizeFlags = Control.SIZE_EXPAND_FILL) -> ToolDualSlider:
 	var slider: ToolDualSlider = ToolDualSlider.new()
-	ToolPixelSlider.shape(slider, low, high, stride, wanted, h_flag, [])
+	ToolPixelSlider.shape(slider, low_value, high_value, stride, wanted, h_flag, [])
 	return slider
 
 

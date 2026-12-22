@@ -26,6 +26,11 @@ const DETAIL_MARK_SCALE: int = 5
 const CARD_COMPLETION: int = 0
 const CARD_DISTANCE: int = 1
 const CARD_URGENCY: int = 2
+const BANNER_FILL: Color = GuiColors.ORANGE_DIM
+const BANNER_TEXT: Color = GuiColors.AMBER
+const BANNER_RING: int = 2
+const BANNER_PAD: float = 8.0
+const BANNER_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/NoticeBanner.tscn")
 const STORY_TEXT: String = "Story"
 const LOCAL_TEXT: String = "Local"
 
@@ -58,6 +63,8 @@ var view: ContractView = null
 var summary: CompletedSummary = null
 #The story chip at the end of the meta row, built in code.
 var story_chip: HBoxContainer
+#The amber strip above the action row while the guild hall closes contracts.
+var gate_banner: NoticeBanner
 
 
 func _ready() -> void:
@@ -77,7 +84,29 @@ func _ready() -> void:
 	level_badge.mouse_filter = MOUSE_FILTER_IGNORE
 	mark.mark_scale = DETAIL_MARK_SCALE
 	_build_story_chip()
+	_build_gate_banner()
+	GuildBuild.changed_hooks.append(_refresh)
 	_refresh()
+
+
+func _exit_tree() -> void:
+	GuildBuild.changed_hooks.erase(_refresh)
+
+
+func _build_gate_banner() -> void:
+	gate_banner = BANNER_SCENE.instantiate() as NoticeBanner
+	gate_banner.name = "GateBanner"
+	gate_banner.hold_seconds = 0.0
+	gate_banner.fill = BANNER_FILL
+	gate_banner.tint = BANNER_TEXT
+	gate_banner.ring_px = BANNER_RING
+	gate_banner.pad_x = BANNER_PAD
+	gate_banner.pad_y = BANNER_PAD
+	gate_banner.text_size = 0
+	gate_banner.align = HORIZONTAL_ALIGNMENT_LEFT
+	gate_banner.wrap = true
+	body.add_child(gate_banner)
+	body.move_child(gate_banner, buttons.get_index())
 
 
 func _build_story_chip() -> void:
@@ -209,6 +238,10 @@ func _refresh() -> void:
 	_fill_cards()
 	_fill_recommended()
 	buttons.set_state(view.status, is_queued())
+	var closed: String = GuildGate.contracts_reason()
+	buttons.set_gate(closed)
+	gate_banner.flash(closed, BANNER_TEXT)
+	gate_banner.visible = closed != "" and view.status == GuiTypes.ContractStatus.AVAILABLE
 	_apply_mode(settled_result())
 
 
@@ -220,6 +253,7 @@ func _apply_mode(result: ContractResultData) -> void:
 	cards.visible = not settled
 	recommended.visible = not settled
 	buttons.visible = not settled
+	gate_banner.visible = gate_banner.visible and not settled
 	if settled:
 		summary.set_result(result)
 		merc_count.visible = false
@@ -354,6 +388,8 @@ func _on_reward_entered() -> void:
 
 
 func _on_accept() -> void:
+	if GuildGate.contracts_reason() != "":
+		return
 	accept_requested.emit(entry_id())
 
 

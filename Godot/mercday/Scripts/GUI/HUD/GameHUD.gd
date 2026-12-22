@@ -3,7 +3,8 @@ class_name GameHUD extends CanvasLayer
 #Root of the Game HUD: the 3 x 3 menu grid, the top-right cluster (mail, bell slot and settings), the
 #bottom bar, the shared popup window and the money fly overlay. open_viewer is the one routing
 #entry point for every viewer; open_menu and open_notification both go through it.
-#autostart = true is the real launch path; tests set it false and call wire() instead.
+#autostart = true is the real launch path; tests set it false and call wire() instead. Built by a LoadingScreen, the
+#HUD is deferred and its build_steps run one slice a frame; otherwise _ready runs the same steps inline.
 
 const VIEWER_SCENES: Dictionary = {
 	&"mercs": "res://Scenes/GUI/Mercs/MercViewer.tscn",
@@ -65,18 +66,50 @@ const NOTIFICATION_ROUTES: Dictionary = {
 	&"oddsDropped": {"key": &"contracts", "method": "select_entry"},
 	&"loanOffer": {"key": &"finance", "method": "open_offer"},
 	&"stockMove": {"key": &"finance", "method": "open_stock"},
+	&"returnPaid": {"key": &"mercs", "method": "show_merc"},
 }
 
 const PLAN_NAME: String = SubscriptionManager.PLAN_NAMES[SubscriptionManager.Plan.ENTERPRISE]
 const PLAN_TIP: String = "Locked. Requires %s." % PLAN_NAME
 const LOCK_DIALOG_Z: int = 150
 const SETTINGS_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/SettingsDialog.tscn")
+const CONFIRM_SCENE: PackedScene = preload("res://Scenes/GUI/Shared/ConfirmDialog.tscn")
+const QUIT_MENU_TITLE: String = "Quit to main menu?"
+const QUIT_DESKTOP_TITLE: String = "Quit to desktop?"
+const SAVE_FAILED_TITLE: String = "Save failed"
+const LOAD_FAILED_TITLE: String = "Could not load"
+const ROW_HUD: StringName = &"ld_hud"
 
 @export var autostart: bool = true
+@export var menu_toggle_path: NodePath = ^"Root/MenuToggleButton"
+@export var main_menu_path: NodePath = ^"Root/MainMenuToggle"
+@export var map_view_path: NodePath = ^"Root/MapView"
+@export var map_widgets_path: NodePath = ^"Root/MapWidgets"
+
+var _guild_hud: GuildHud = null
 
 var _wired: bool = false
 var _dialog: FeatureLockDialog = null
 var _settings: SettingsDialog = null
+#The launch request as {mode, slot}, taken once from GameSession.
+var session: Dictionary = {}
+var _flow: OnboardingFlow = null
+var _chrome_tween: Tween = null
+var _quit_confirm: ConfirmDialog = null
+var _leave: Callable = Callable()
+var _save_notice: ConfirmDialog = null
+var _last_failure: Dictionary = {}
+#Changes to the scene at a path; set in _ready to a LoadingScreen build of that scene.
+var scene_call: Callable = Callable()
+#Answers the launch flags before a game starts, called as boot_call(hud) -> bool: true when the HUD stops there.
+var boot_call: Callable = func(hud: Node) -> bool: return await HarnessHook.boot(hud)
+var _deferred: bool = false
+var _steps_given: bool = false
+#True once the harness took the launch or a load failed; every later build step returns at once.
+var _halted: bool = false
+var _held: bool = false
+#Viewer scenes by grid key that a driven build loaded; any other viewer loads on its first open.
+var _viewers: Dictionary = {}
 
 @onready var root: Control = $Root
 @onready var menu_grid: MenuGrid = $Root/MenuGrid
@@ -92,26 +125,213 @@ var _settings: SettingsDialog = null
 @onready var hud_tip: HudTooltip = $Root/HudTooltip
 
 
+func _enter_tree() -> void:
+	_listen_failures()
+
+
+func _listen_failures() -> void:
+	if not SaveGame.failed.is_connected(_on_save_game_failed):
+		SaveGame.failed.connect(_on_save_game_failed)
+
+
+func _exit_tree() -> void:
+	if SaveGame.failed.is_connected(_on_save_game_failed):
+		SaveGame.failed.disconnect(_on_save_game_failed)
+	SaveGame.release(self)
+	_release()
+
+
+#A flow made for a build that halted before adding it goes with the HUD.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_flow) and not _flow.is_inside_tree():
+		_flow.free()
+
+
 func _ready() -> void:
+	OnboardingFlow.register_parts()
+	session = GameSession.take()
+	scene_call = LoadingScreen.go
+	if _deferred:
+		return
+	if autostart and await boot_call.call(self):
+		return
+	LoadPace.new().run_inline(build_steps())
+
+
+#Call before the HUD enters the tree: _ready then only takes the session, and the caller runs build_steps().
+func defer_build() -> void:
+	_deferred = true
+	(get_node(map_view_path) as MapView).defer_build()
+
+
+#The map, the campaign the session asks for, the viewer scenes and the wiring as Loading.tsv rows and slices, in launch
+#order; empty before the HUD is ready and on every call after the first. Deferred, the clock is held throughout and
+#the harness boot runs after the map, as it runs after the map's own _ready; the loading screen keeps input away.
+func build_steps() -> Array[LoadStep]:
+	var steps: Array[LoadStep] = []
+	if _steps_given or not is_node_ready():
+		return steps
+	_steps_given = true
+	if _deferred:
+		steps.append(LoadStep.of(ROW_HUD, _hold))
+		steps.append_array((get_node(map_view_path) as MapView).build_steps())
+		if autostart:
+			steps.append(LoadStep.of(ROW_HUD, _boot))
 	if autostart:
-		if await HarnessHook.boot(self):
-			return
-		GameState.start_new_game()
-		HarnessHook.seed_previews()
-	wire()
+		steps.append_array(_session_steps())
+		steps.append(LoadStep.of(ROW_HUD, _seed_previews))
+	steps.append(LoadStep.of(ROW_HUD, _request_viewers))
+	steps.append_array(_wire_steps())
+	var gated: Array[LoadStep] = []
+	for step: LoadStep in steps:
+		gated.append(LoadStep.of(step.row, _gate.bind(step.work)))
+	return gated
+
+
+#Called once the loading screen is gone: a deferred build lets the onboarding card and the clock run.
+func build_done() -> void:
+	if not _deferred:
+		return
+	if _flow != null:
+		_flow.hold(false)
+	_release()
+
+
+func _gate(pace: LoadPace, work: Callable) -> void:
+	if not _halted:
+		await work.call(pace)
+
+
+func _hold(pace: LoadPace) -> void:
+	if pace.driven:
+		_held = true
+		GameState.hold_time(self)
+
+
+func _release() -> void:
+	if _held:
+		_held = false
+		GameState.release_time(self)
+
+
+func _boot(_pace: LoadPace) -> void:
+	_halted = await boot_call.call(self)
+
+
+func _seed_previews(_pace: LoadPace) -> void:
+	HarnessHook.seed_previews()
+
+
+#The campaign the taken session asks for; a failed load halts the build and the HUD goes back to the title.
+func _session_steps() -> Array[LoadStep]:
+	var mode: StringName = StringName(session.get("mode", &"dev"))
+	if mode == &"load":
+		return _load_steps(String(session.get("slot", "")))
+	var steps: Array[LoadStep] = []
+	if mode == &"new":
+		_flow = OnboardingFlow.new()
+		steps.append(LoadStep.of(GameState.ROW_CAMPAIGN, _add_flow))
+		steps.append_array(_flow.start_steps())
+	else:
+		steps.append_array(GameState.new_game_steps())
+	steps.append(LoadStep.of(GameState.ROW_CAMPAIGN, _set_auto_save.bind(mode == &"new")))
+	return steps
+
+
+func _add_flow(_pace: LoadPace) -> void:
+	add_child(_flow)
+
+
+func _set_auto_save(_pace: LoadPace, on: bool) -> void:
+	SaveGame.enabled = on
+
+
+#Runs the campaign the taken session asks for with no frames; false when it halts.
+func _start_session() -> bool:
+	LoadPace.new().run_inline(_session_steps())
+	return not _halted
+
+
+#Restores the slot; on failure tells why and goes back to the title screen when the message closes.
+func _load_session(slot: String) -> bool:
+	LoadPace.new().run_inline(_load_steps(slot))
+	return not _halted
+
+
+func _load_steps(slot: String) -> Array[LoadStep]:
+	var steps: Array[LoadStep] = [LoadStep.of(GameState.ROW_RESTORE, _load_begin)]
+	steps.append_array(SaveGame.load_steps(slot))
+	steps.append(LoadStep.of(GameState.ROW_RESTORE, _load_end))
+	return steps
+
+
+func _load_begin(_pace: LoadPace) -> void:
+	_listen_failures()
+	_last_failure = {}
+	_halted = false
+
+
+func _load_end(_pace: LoadPace) -> void:
+	if SaveGame.load_ok:
+		return
+	_halted = true
+	var reason: String = str(_last_failure.get("reason", ""))
+	var notice: ConfirmDialog = CONFIRM_SCENE.instantiate() as ConfirmDialog
+	root.add_child(notice)
+	notice.dialog_hidden.connect(scene_call.bind(LaunchRoute.TITLE_SCENE), CONNECT_ONE_SHOT)
+	var labels: Array[String] = ["OK"]
+	notice.ask_buttons(LOAD_FAILED_TITLE, reason.left(1).to_upper() + reason.substr(1) + ".", labels)
+
+
+#Driven, requests every viewer scene on a thread and keeps each once it is loaded; inline it does nothing.
+func _request_viewers(pace: LoadPace) -> void:
+	if not pace.driven:
+		return
+	var waiting: Array[StringName] = []
+	for key: StringName in VIEWER_SCENES:
+		var path: String = String(VIEWER_SCENES[key])
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			waiting.append(key)
+	var count: int = waiting.size()
+	while not waiting.is_empty():
+		for key: StringName in waiting.duplicate():
+			var path: String = String(VIEWER_SCENES[key])
+			if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				var scene: PackedScene = ResourceLoader.load_threaded_get(path) as PackedScene
+				if scene != null:
+					_viewers[key] = scene
+				waiting.erase(key)
+		pace.report(1.0 - float(waiting.size()) / float(count))
+		if not waiting.is_empty():
+			await pace.frame()
 
 
 #Public so a test can force wiring right after add_child, without waiting on deferred _ready.
 func wire() -> void:
+	if not _wired:
+		LoadPace.new().run_inline(_wire_steps())
+
+
+func _wire_steps() -> Array[LoadStep]:
+	var steps: Array[LoadStep] = []
+	for work: Callable in [_wire_grid, _wire_signals, _wire_tips.unbind(1), _wire_guild, _wire_flow]:
+		steps.append(LoadStep.of(ROW_HUD, work))
+	return steps
+
+
+#The grid buttons name their viewer by key; the scene loads when a viewer first opens.
+func _wire_grid(_pace: LoadPace) -> void:
 	GuiFrameStack.bottom_reserve = bottom_bar.custom_minimum_size.y
-	if _wired:
-		return
 	_wired = true
+	EventTargets.tag(popup_window.close_x, &"popup_close")
 	for i in GRID_ENTRIES.size():
 		var btn: GridMenuButton = menu_grid.button(i)
 		if btn == null:
 			continue
 		_wire_button(btn, GRID_ENTRIES[i])
+
+
+func _wire_signals(_pace: LoadPace) -> void:
 	fly_layer.set_counter(bottom_bar.money_menu())
 	fly_layer.finished.connect(_on_fly_finished)
 	GameState.money_fly_requested.connect(_on_money_fly_requested)
@@ -127,7 +347,56 @@ func wire() -> void:
 		bell_slot.notification_opened.connect(open_notification)
 	refresh_locks()
 	refresh_dots()
-	_wire_tips()
+
+
+func _wire_guild(_pace: LoadPace) -> void:
+	if session.get("mode", &"dev") == &"load":
+		GuildHallSetup.attach(root)
+	elif _flow != null:
+		GuildHallSetup.begin(root, false)
+	else:
+		GuildHallSetup.begin(root)
+	_guild_hud = GuildHud.attach(root)
+
+
+func _wire_flow(_pace: LoadPace) -> void:
+	if _flow == null and session.get("mode", &"dev") == &"load" and Onboarding.active():
+		_flow = OnboardingFlow.new()
+		add_child(_flow)
+	if _flow != null:
+		_flow.run()
+		_flow.hold(_deferred)
+
+
+#Fades the top row, the menu toggle and the map widgets in or out and closes the tile grid; the bottom bar always shows.
+#Hidden chrome takes no input and ESC does not open the grid while it is hidden.
+func set_chrome_shown(on: bool, fade_s: float = 0.0) -> void:
+	var parts: Array[Control] = [top_right, get_node(menu_toggle_path) as Control, get_node(map_widgets_path) as Control]
+	var menu: MainMenuToggle = main_menu()
+	if menu != null:
+		menu.set_enabled(on)
+		menu.set_menu_visible(false)
+	if _chrome_tween != null and _chrome_tween.is_valid():
+		_chrome_tween.kill()
+	for part: Control in parts:
+		part.visible = on or fade_s > 0.0 and part.visible
+		if fade_s <= 0.0:
+			part.modulate.a = 1.0 if on else 0.0
+	if fade_s <= 0.0:
+		return
+	_chrome_tween = create_tween().set_parallel(true)
+	for part: Control in parts:
+		_chrome_tween.tween_property(part, "modulate:a", 1.0 if on else 0.0, fade_s)
+	if not on:
+		_chrome_tween.chain().tween_callback(func() -> void:
+			for part: Control in parts:
+				part.visible = false)
+
+
+func _stop_event_runner() -> void:
+	var layer: MercdaveLayer = MercdaveLayer.live()
+	if layer != null and layer.runner() != null and layer.runner().is_running():
+		layer.runner().stop()
 
 
 #The HUD tips open clear of the shown map labels and fade the labels under them.
@@ -143,10 +412,10 @@ func _wire_tips() -> void:
 
 func _wire_button(btn: GridMenuButton, entry: Dictionary) -> void:
 	var key: StringName = entry["key"]
+	btn.key = key
 	btn.label = String(entry["label"])
 	btn.description = String(entry["description"])
 	btn.disabled = false
-	btn.window_scene = _scene_of(key)
 	btn.icon_rect.set_id(String(entry["id"]), GRID_ICON_SCALE)
 	btn.mouse_entered.connect(_on_button_hover.bind(btn))
 	btn.mouse_exited.connect(_on_button_unhover)
@@ -154,7 +423,10 @@ func _wire_button(btn: GridMenuButton, entry: Dictionary) -> void:
 	btn.locked_pressed.connect(_on_button_locked.bind(key))
 
 
+#The viewer scene of key: the one a driven build kept, else loaded now.
 func _scene_of(key: StringName) -> PackedScene:
+	if _viewers.has(key):
+		return _viewers[key] as PackedScene
 	var path: String = String(VIEWER_SCENES.get(key, ""))
 	if path == "" or not ResourceLoader.exists(path):
 		return null
@@ -208,6 +480,8 @@ func open_notification(data: NotificationData) -> Node:
 	if data == null:
 		return null
 	NotificationCenter.mark_read(data.id)
+	if data.type == NotificationData.TYPE_GUILD_BUILT:
+		return _open_guild_manage()
 	var route: Dictionary = NOTIFICATION_ROUTES.get(StringName(String(data.type)), {})
 	if route.is_empty():
 		return null
@@ -215,6 +489,14 @@ func open_notification(data: NotificationData) -> Node:
 	if method.is_empty():
 		return open_viewer(route["key"])
 	return open_viewer(route["key"], _call_on(method, [data.trigger_id]))
+
+
+#Opens the guild hall build tree; null when the hall is not placed.
+func _open_guild_manage() -> Node:
+	if _guild_hud == null or not GuildHallState.is_placed() or Onboarding.active():
+		return null
+	_guild_hud.open_manage()
+	return _guild_hud.viewer()
 
 
 #A viewer setup that calls method with args on the opened view when the view has it.
@@ -346,13 +628,108 @@ func lock_props(key: StringName) -> Dictionary:
 
 #Opens the settings dialog, made on first use, and presses the gear to match.
 func open_settings() -> SettingsDialog:
+	SaveGame.capture_shot()
 	if _settings == null or not is_instance_valid(_settings):
 		_settings = SETTINGS_SCENE.instantiate() as SettingsDialog
 		root.add_child(_settings)
 		_settings.closed.connect(_on_settings_closed)
 	settings_button.set_open(true)
-	_settings.open_settings()
+	_settings.open_on(&"graphics", true)
+	var menu: GameMenuTab = _settings.game_menu()
+	if menu != null and not menu.quit_menu_requested.is_connected(_on_quit_menu_requested):
+		menu.quit_menu_requested.connect(_on_quit_menu_requested)
+		menu.quit_desktop_requested.connect(_on_quit_desktop_requested)
+		menu.save_requested.connect(_on_save_requested)
+		menu.load_requested.connect(_on_load_requested)
+		menu.files_opened.connect(_on_files_opened)
+		menu.files_closed.connect(SaveGame.release.bind(self))
+		SaveGame.saved.connect(menu.refresh.unbind(2))
 	return _settings
+
+
+#A failed manual save opens a notice; a pending auto pass that fails on the way is left to the next mark.
+func _on_save_requested(slot: String) -> void:
+	_last_failure = {}
+	var saved_slot: String = SaveGame.save_manual(slot)
+	if not _last_failure.is_empty() and str(_last_failure.slot) != SaveGame.AUTO_SLOT:
+		_on_save_failed(str(_last_failure.reason))
+	elif saved_slot == "":
+		_on_save_failed("there is no free slot" if slot == "" else "this slot cannot be written")
+
+
+func _on_save_game_failed(slot: String, reason: String) -> void:
+	_last_failure = {"slot": slot, "reason": reason}
+
+
+#The file window over a running game finishes any pending save, then keeps auto-saves off its slot folders.
+func _on_files_opened() -> void:
+	SaveGame.flush()
+	SaveGame.hold(self)
+
+
+func _on_save_failed(reason: String) -> void:
+	if _save_notice == null or not is_instance_valid(_save_notice):
+		_save_notice = CONFIRM_SCENE.instantiate() as ConfirmDialog
+		root.add_child(_save_notice)
+	var labels: Array[String] = ["OK"]
+	_save_notice.ask_buttons(SAVE_FAILED_TITLE, "The game was not saved: %s." % reason, labels)
+
+
+func save_notice() -> ConfirmDialog:
+	return _save_notice
+
+
+#An empty slot loads the newest save. A running write ends first; no new save is made.
+#A request while a loading screen runs starts nothing.
+func _on_load_requested(slot: String) -> void:
+	if LoadingScreen.busy():
+		return
+	var target: String = slot if slot != "" else str(SaveIndex.latest().get("slot", SaveLayout.AUTO))
+	SaveGame.finish_then(func() -> void:
+		if LoadingScreen.busy():
+			return
+		SaveGame.enabled = false
+		GameSession.request_load(target)
+		scene_call.call(LaunchRoute.GAME_SCENE))
+
+
+func quit_confirm() -> ConfirmDialog:
+	return _quit_confirm
+
+
+func _on_quit_menu_requested() -> void:
+	_ask_quit(QUIT_MENU_TITLE, func() -> void:
+		_stop_event_runner()
+		SaveGame.enabled = false
+		scene_call.call(LaunchRoute.TITLE_SCENE))
+
+
+func _on_quit_desktop_requested() -> void:
+	_ask_quit(QUIT_DESKTOP_TITLE, func() -> void:
+		_stop_event_runner()
+		get_tree().quit())
+
+
+#One confirm for both quit paths; leave runs only on Quit.
+func _ask_quit(title: String, leave: Callable) -> void:
+	if _quit_confirm == null or not is_instance_valid(_quit_confirm):
+		_quit_confirm = CONFIRM_SCENE.instantiate() as ConfirmDialog
+		root.add_child(_quit_confirm)
+		_quit_confirm.confirmed.connect(_on_quit_confirmed)
+	_leave = leave
+	_quit_confirm.ask(title, GuiDates.last_save_line(SaveIndex.last_save()), "Quit", "Stay")
+
+
+func _on_quit_confirmed() -> void:
+	var leave: Callable = _leave
+	_leave = Callable()
+	if not leave.is_valid():
+		return
+	if GameState.started and SaveGame.enabled:
+		SaveGame.mark()
+		SaveGame.finish_then(leave)
+	else:
+		leave.call()
 
 
 func _on_settings_toggled(on: bool) -> void:
@@ -364,6 +741,7 @@ func _on_settings_toggled(on: bool) -> void:
 
 func _on_settings_closed() -> void:
 	settings_button.set_open(false)
+	SaveGame.release(self)
 
 
 func open_lock_dialog(key: StringName) -> FeatureLockDialog:
@@ -439,6 +817,14 @@ func _connect_dot_signals() -> void:
 	PromotionsManager.applicant_arrived.connect(refresh_dots.unbind(1))
 	LegalManager.fines_changed.connect(refresh_dots)
 	LegalManager.captures_changed.connect(refresh_dots)
+
+
+func guild_hud() -> GuildHud:
+	return _guild_hud
+
+
+func main_menu() -> MainMenuToggle:
+	return get_node_or_null(main_menu_path) as MainMenuToggle
 
 
 func bell() -> NotificationBell:

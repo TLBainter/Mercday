@@ -16,13 +16,13 @@ class Run extends RefCounted:  #frame checks for baked row i; ex: minutes mod cy
 	var bound: int = 1
 	var n: Vector3i = Vector3i.ZERO
 	var hold: Vector2i = Vector2i(-1, -2)
-	var mp: int = 0
+	var mp: float = 0.0
 	var armed: bool = false
 	var span: Vector2i = Vector2i(1 << 30, -1)  #first and last frame minute
 	var cl: float = MapTrainCases.engine_chord()
-	func fault(k: int, m: int, what: String) -> void:
+	func fault(k: int, m: float, what: String) -> void:
 		bad[k] += 1
-		first[k] = "%s minute %d %s" % [t.row(i)["livery"], m, what] if first[k] == "" else first[k]
+		first[k] = "%s minute %.2f %s" % [t.row(i)["livery"], m, what] if first[k] == "" else first[k]
 	func drive(sim: MapVehicleSim, a: int, b: int, s: int) -> void:
 		sim.refresh(a, true)
 		pp = sim.poses()[i]
@@ -30,31 +30,34 @@ class Run extends RefCounted:  #frame checks for baked row i; ex: minutes mod cy
 		armed = false
 		for m: int in range(a, b, s):
 			sim._on_ticked(m, m + s)
+			sim._pass_frame = -1
 			bound = ceili(absf(sim._to - sim._from) * MapVehicleConst.POSE_DT / sim._ease_s) + 1
-			for f: int in 71:
-				if f > 0 and not sim.is_processing():
-					break
+			var f: int = 0
+			while f == 0 or (sim.is_processing()
+					and f <= ceili(sim._ease_s / MapVehicleConst.POSE_DT) + 1 + MapVehicleConst.LONG_PASS_FRAMES):
 				if f > 0:
 					sim._process(MapVehicleConst.POSE_DT)
-				frame(sim.poses()[i], roundi(lerpf(sim._eff_from[i], sim._eff_to[i], sim._k)), f == 0 and not sim.is_processing())
-	func frame(p: Dictionary, m: int, snap: bool = false) -> void:
+				frame(sim.poses()[i], lerpf(sim._eff_from[i], sim._eff_to[i], sim._k), f == 0 and not sim.is_processing())
+				f += 1
+	func frame(p: Dictionary, m: float, snap: bool = false) -> void:
 		var o: Vector2 = MapSpace.map_to_img(Vector2.ZERO)
 		var img: Vector2 = p["img"]
 		var x: bool = false
 		var step: float = img.distance_to(pp["img"])
-		var dm: int = absi(m - mp)
+		var dm: float = absf(m - mp)
 		var k: float = float(p["km"])
-		for e: int in range(mini(m, mp) + 1, maxi(m, mp) + 1):
+		for e: int in range(floori(minf(m, mp)) + 1, ceili(maxf(m, mp)) + 1):
 			x = x or ex.has(posmod(e - t._offsets[i], t.cycle_of(i)))
 		var sn: bool = snap and not bool(p["moving"]) and not bool(pp["moving"])  #nothing moves at either end: the tick snaps
 		if not (x or sn) and (step > 0.28 * dm + 0.01 or (step > 0.01 and dm > bound and bool(p["moving"]))):
-			fault(0, m, "step %.2f px over %d min (bound %d)" % [step, dm, bound])
+			fault(0, m, "step %.2f px over %.2f min (bound %d)" % [step, dm, bound])
 		var cs: PackedVector3Array = p["cars"]
 		var bs: PackedVector4Array = p["bogies"]
 		var tp: PackedVector2Array = t._paths[i]
 		for c: int in cs.size():
 			var mid: Vector2 = (Vector2(bs[c].x, bs[c].y) + Vector2(bs[c].z, bs[c].w)) * 0.5 - o
-			var d: float = MapTrainCases._dist(grid, mid, 3) if minf(mid.distance_to(tp[0]), mid.distance_to(tp[-1])) > cl else 0.0
+			var d: float = MapTrainCases._dist(grid, mid, 3) if minf(mid.distance_to(tp[0]),
+				mid.distance_to(tp[-1])) > cl else 0.0
 			d = maxf(d, MapTrainCases._dist(grid, Vector2(cs[c].x, cs[c].y) - o, 3))  #A chord mid at a terminus is exempt
 			if not (d <= 1.0):
 				fault(1, m, "car %d %.2f px off the rail" % [c, d])
@@ -77,12 +80,12 @@ class Run extends RefCounted:  #frame checks for baked row i; ex: minutes mod cy
 		var r: float = img.distance_to(ri)
 		if inh and not (img.is_equal_approx(ri) and is_equal_approx(float(p["heading"]), float(ref["heading"]))):
 			fault(3, m, "moved %.3f px inside the hold" % r)
-		if go and not x and r > 0.29 * maxi(1, m - hold.y):
+		if go and not x and r > 0.29 * maxf(1.0, m - hold.y):
 			fault(4, m, "resume step %.2f px after minute %d" % [r, hold.y])
 		armed = (armed and not go) or inh
 		pp = p
 		mp = m
-		span = Vector2i(mini(span.x, m), maxi(span.y, m))
+		span = Vector2i(mini(span.x, floori(m)), maxi(span.y, ceili(m)))
 	func _proj(q: Vector2, lo: float, hi: float) -> float:
 		var pts: PackedVector2Array = t._paths[i]
 		var cum: PackedFloat32Array = t._cums[i]
@@ -98,6 +101,8 @@ class Run extends RefCounted:  #frame checks for baked row i; ex: minutes mod cy
 static func run_all(res: Dictionary, host: Node) -> void:
 	_busy_relink(res, host)
 	_departure_yield(res, host)
+	_empty_crossings(res)
+	MapTrainYieldCases.run_all(res, host)
 	var need: Array = ["vehicle_routes", "rail_aligned", "station_list"]
 	if not need.all(func(k: String) -> bool: return MapTestFixtures.require_baked(res, k)):
 		return
@@ -112,6 +117,8 @@ static func run_all(res: Dictionary, host: Node) -> void:
 	var sl: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MapData.BAKED_DIR + "station_list.json"))
 	_station_holds(res, t)
 	_train_holds(res, host, t, grid, sl.get("stops", []))
+	if MapTestFixtures.require_baked(res, "vehicle_zones"):
+		_crossing_cases(res, host)
 static func _train_holds(res: Dictionary, host: Node, t: MapVehicleTimetable, grid: Dictionary, sl: Array) -> void:
 	var sim: MapVehicleSim = MapTestFixtures.node(host, MapVehicleSim.new()) as MapVehicleSim
 	sim.setup(t, MapVehicleZones.new(), null)
@@ -169,12 +176,14 @@ static func _train_holds(res: Dictionary, host: Node, t: MapVehicleTimetable, gr
 				if two:
 					cx.drive(sim, g1 - w, g1 + w, s)
 		for d: int in range(floori(off / 1440.0) * 1440, off + cyc + 1, 1440):
-			cx.drive(sim, d + 1080, d + 1920, 840)
+			cx.drive(sim, d + 1080, d + 1920, 120)
 		print("NOTE %s %d hold frames, %d fold/snap exempt, %d fold order skips; %d holds over 20 px off a station (max %.1f)"
 			% [r["livery"], cx.n.x, cx.n.y, cx.n.z, int(far.x), far.y] + ", chord mid mean max %.2f px off the stand" % far.z)
 	MapTestFixtures.drop(sim)
-	_check(res, runs, "engine step <= 0.28 px per eased min over every hold, ticks 1/5/15/60 and dawn (fold jumps and snaps exempt)", [0])
-	_check(res, runs, "cars and chord mids (terminus ends exempt) within 1 px of the rail; car order by offset_px +-0.05 px", [1, 2])
+	_check(res, runs, "engine step <= 0.28 px per eased min over every hold, ticks 1/5/15/60/120, 18:00 to 08:00 "
+		+ "included (fold jumps and snaps exempt)", [0])
+	_check(res, runs, "cars and chord mids (terminus ends exempt) within 1 px of the rail; car order by offset_px "
+		+ "+-0.05 px", [1, 2])
 	_check(res, runs, "holds still, resume <= 0.29 px/min, 60 min dwell km within 1 px of a station stand", [3, 4, 5])
 static func _check(res: Dictionary, runs: Array[Run], title: String, ks: Array) -> void:
 	var out: PackedStringArray = PackedStringArray()
@@ -208,7 +217,7 @@ static func _busy_relink(res: Dictionary, host: Node) -> void:
 	var ok: bool = true
 	var got: PackedStringArray = PackedStringArray()
 	var note: PackedStringArray = PackedStringArray()
-	for ab: Vector2i in [Vector2i(60, 120), Vector2i(1080, 1920)]:
+	for ab: Vector2i in [Vector2i(60, 120), Vector2i(1080, 1200)]:
 		sim.refresh(ab.x, true)
 		var p0: Vector2 = sim.poses()[0]["img"]
 		CampaignClock.minutes = ab.y
@@ -218,12 +227,13 @@ static func _busy_relink(res: Dictionary, host: Node) -> void:
 		clock.busy = false
 		var eased: bool = sim.is_processing()
 		var bound: int = ceili((ab.y - ab.x) * DT / sim._ease_s) + 1
+		sim._pass_frame = -1
 		sim._process(DT)
-		var m: int = roundi(lerpf(sim._eff_from[0], sim._eff_to[0], sim._k))
+		var m: float = lerpf(sim._eff_from[0], sim._eff_to[0], sim._k)
 		var step: float = (sim.poses()[0]["img"] as Vector2).distance_to(p0)
 		ok = ok and eased and m - ab.x <= bound and step <= 0.28 * (m - ab.x) + 0.01
 		sim._finish(sim._build(1.0))
-		got.append("copper minute %d to %d eased %s, frame 1 minute %d step %.2f px" % [ab.x, ab.y, eased, m, step])
+		got.append("copper minute %d to %d eased %s, frame 1 minute %.2f step %.2f px" % [ab.x, ab.y, eased, m, step])
 		var half: Vector2 = t.pose_at(0, roundi((ab.x + ab.y) * 0.5))["img"]
 		note.append("%d to %d %.2f px" % [ab.x, ab.y, half.distance_to(t.pose_at(0, ab.y)["img"])])
 	GameState.clock = was
@@ -295,3 +305,165 @@ static func _departure_yield(res: Dictionary, host: Node) -> void:
 		mv == Vector2i.ZERO and at == Vector2i(5, 1) and sim._delay[1] == 5, "copper minute %d delay %d yield %d; minute %d"
 		% [mm, mv.x, mv.y, ms] + " delay %d yield %d; minute %d empty held delay %d" % [at.x, at.y, ms + 5, sim._delay[1]])
 	MapTestFixtures.drop(sim)
+static func _empty_crossings(res: Dictionary) -> void:
+	var empty: MapVehicleTimetable = MapVehicleTimetable.from_data({"period_min": 1000, "vehicles": []})
+	var cs: Array[MapTrainCrossings] = [MapTrainCrossings.new(), MapTrainCrossings.new(null, MapVehicleZones.new()),
+		MapTrainCrossings.new(empty, MapVehicleZones.new())]
+	var bad: Array[String] = []
+	for i: int in cs.size():
+		var c: MapTrainCrossings = cs[i]
+		if c.row_count() != 0 or c.pass_count() != 0 or c.held(0, 100) or c.clear_from(0, 100, 30) != 100:
+			bad.append("table %d rows %d passes %d" % [i, c.row_count(), c.pass_count()])
+	TestFixtures.check(res, "a null or empty timetable gives an empty crossing table, never held, clear at once",
+		bad.is_empty(), "; ".join(bad))
+static func _crossing_cases(res: Dictionary, host: Node) -> void:
+	var t: MapVehicleTimetable = MapVehicleTimetable.load_default()
+	var zones: MapVehicleZones = MapVehicleZones.load_default()
+	var c: MapTrainCrossings = MapTrainCrossings.new(t, zones)
+	_crossing_rows(res, t, zones, c)
+	_crossing_held(res, host, t, zones, c)
+	_crossing_clear(res, t, zones, c)
+#Reference table: every segment of every train row against every CROSSING zone, sorted by zone index, then segment.
+static func _crossing_rows(res: Dictionary, t: MapVehicleTimetable, zones: MapVehicleZones, c: MapTrainCrossings) -> void:
+	var want_rows: PackedInt32Array = PackedInt32Array()
+	var want: Array = []
+	for i: int in t.count():
+		var r: Dictionary = t.row(i)
+		if str(r.get("kind", "")) != "train":
+			continue
+		var p: Array = r.get("path", [])
+		var cum: Array = r.get("cum_km", [])
+		var hits: Array = []
+		for j: int in range(1, mini(p.size() >> 1, cum.size())):
+			var a: Vector2 = Vector2(p[2 * j - 2], p[2 * j - 1])
+			var b: Vector2 = Vector2(p[2 * j], p[2 * j + 1])
+			for z: int in zones.count():
+				if not zones.has_kind(z, MapVehicleZones.Kind.CROSSING):
+					continue
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(zones.center(z), a, b)
+				if q.distance_to(zones.center(z)) > zones.radius_of(z):
+					continue
+				var f: float = a.distance_to(q) / maxf(a.distance_to(b), 0.001)
+				hits.append([z, j, float(cum[j - 1]) + (float(cum[j]) - float(cum[j - 1])) * f])
+		if hits.is_empty():
+			continue
+		hits.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+		want_rows.append(i)
+		want.append(hits)
+	var bad: Array[String] = []
+	var kms: Array[PackedFloat32Array] = c.km_lists()
+	var ids: Array[PackedInt32Array] = c.zone_lists()
+	var imgs: Array[PackedVector2Array] = c.img_lists()
+	if c.rows() != want_rows:
+		bad.append("rows %s want %s" % [c.rows(), want_rows])
+	for k: int in mini(want.size(), c.row_count()):
+		var hits: Array = want[k]
+		if ids[k].size() != hits.size():
+			bad.append("row %d passes %d want %d" % [want_rows[k], ids[k].size(), hits.size()])
+			continue
+		var ref_km: PackedFloat32Array = PackedFloat32Array(hits.map(func(h: Array) -> float: return h[2]))
+		for m: int in hits.size():
+			var z: int = hits[m][0]
+			if ids[k][m] != z or absf(kms[k][m] - ref_km[m]) > 1e-3 \
+					or imgs[k][m].distance_to(MapSpace.map_to_img(zones.center(z))) > 1e-3:
+				bad.append("row %d pass %d zone %d km %.4f want zone %d km %.4f" % [want_rows[k], m, ids[k][m], kms[k][m],
+					z, ref_km[m]])
+	TestFixtures.check(res, "the crossing table matches a segment by segment reference: rows, zones, km, centres",
+		bad.is_empty() and c.row_count() > 0, "%d rows, %d passes; " % [c.row_count(), c.pass_count()]
+		+ TestFixtures.detail(bad, c.pass_count(), "passes"))
+#held at delay 0 equals the zones the sim scan returns, every minute of one cycle and every scan minute of the next; a
+#held zone has a moving train near its pass by an independent distance check.
+static func _crossing_held(res: Dictionary, host: Node, t: MapVehicleTimetable, zones: MapVehicleZones,
+		c: MapTrainCrossings) -> void:
+	var sim: MapVehicleSim = MapTestFixtures.node(host, MapVehicleSim.new()) as MapVehicleSim
+	sim.setup(t, zones, null)
+	var cycle: int = 0
+	for i: int in c.rows():
+		cycle = maxi(cycle, t.cycle_of(i))
+	var zs: PackedInt32Array = c.crossing_zones()
+	var bad: Array[String] = []
+	var sampled: int = 0
+	var busy: int = 0
+	var runs: Dictionary = {}
+	var shortest: int = MapVehicleConst.NEVER_MIN
+	var far: int = 0
+	var m: int = 0
+	while m < 2 * cycle:
+		var got: PackedInt32Array = sim._train_zones(m)
+		sampled += 1
+		var any: bool = false
+		for z: int in zs:
+			var h: bool = c.held(z, m)
+			any = any or h
+			if h != got.has(z):
+				bad.append("minute %d zone %d held %s" % [m, z, h])
+			if h and not _near_pass(t, c, z, m):
+				far += 1
+				bad.append("minute %d zone %d held with no moving train near its pass" % [m, z])
+			if m >= cycle:
+				continue
+			if h:
+				runs[z] = int(runs.get(z, 0)) + 1
+			elif int(runs.get(z, 0)) > 0:
+				if m - int(runs[z]) > 0:
+					shortest = mini(shortest, int(runs[z]))
+				runs[z] = 0
+		busy += 1 if any else 0
+		m += 1 if m < cycle else MapVehicleConst.STEP_CHECK_MIN
+	MapTestFixtures.drop(sim)
+	TestFixtures.check(res, "held matches the sim crossing scan at delay 0 and a moving train is near the pass",
+		bad.is_empty() and busy > 0, "%d minutes, %d with a held crossing, %d far, shortest cover %d min; "
+		% [sampled, busy, far, shortest] + TestFixtures.detail(bad, sampled * zs.size(), "zone minutes"))
+#True when a row passing zone moves at minute with a car centre within CROSS_CAR_PX of the zone centre or its path km
+#within CROSS_ENGINE_PX plus the consist length of the pass km.
+static func _near_pass(t: MapVehicleTimetable, c: MapTrainCrossings, zone: int, minute: int) -> bool:
+	var ids: Array[PackedInt32Array] = c.zone_lists()
+	var kms: Array[PackedFloat32Array] = c.km_lists()
+	var imgs: Array[PackedVector2Array] = c.img_lists()
+	var reach: float = MapConst.km(MapVehicleConst.CROSS_ENGINE_PX + MapTrainConsist.length_px()) + 1e-3
+	for k: int in ids.size():
+		for j: int in ids[k].size():
+			if ids[k][j] != zone:
+				continue
+			var cars: PackedVector3Array = t.moving_cars(c.row_of(k), minute)
+			if cars.is_empty():
+				continue
+			if absf(t.km_at(c.row_of(k), minute) - kms[k][j]) <= reach:
+				return true
+			for car: Vector3 in cars:
+				if Vector2(car.x, car.y).distance_to(imgs[k][j]) <= MapVehicleConst.CROSS_CAR_PX:
+					return true
+	return false
+#clear_from against a brute force over the held answers at its scan minutes.
+static func _crossing_clear(res: Dictionary, t: MapVehicleTimetable, zones: MapVehicleZones, c: MapTrainCrossings) -> void:
+	var step: int = MapVehicleConst.STEP_CHECK_MIN
+	var ks: Array[PackedInt32Array] = c.zone_lists()
+	var bad: Array[String] = []
+	var asked: int = 0
+	var fallback: int = 0
+	for z: int in c.crossing_zones():
+		var bound: int = 0
+		for k: int in ks.size():
+			if ks[k].has(z):
+				bound = maxi(bound, t.cycle_of(c.row_of(k)))
+		for m: int in [0, 37, 503, 1201, (bound >> 1) + 3]:
+			var free: Array[bool] = []
+			for s: int in range(m, m + 2 * bound + step + 1, step):
+				free.append(not c.held(z, s))
+			for need: int in [7, 10, 30, 60, bound]:
+				asked += 1
+				var span: int = ceili(need / float(step))
+				var want: int = -1
+				for i: int in range(0, floori(bound / float(step)) + 1):
+					if free.slice(i, i + span + 1).all(func(f: bool) -> bool: return f):
+						want = m + i * step
+						break
+				var got: int = c.clear_from(z, m, need)
+				fallback += 1 if got < 0 else 0
+				if got != want or (need == bound and free.has(false) and got != -1):
+					bad.append("zone %d minute %d need %d got %d want %d" % [z, m, need, got, want])
+	var none: int = zones.count() + 7
+	if c.clear_from(none, 211, 60) != 211 or c.held(none, 211):
+		bad.append("zone %d with no pass: %d" % [none, c.clear_from(none, 211, 60)])
+	TestFixtures.check(res, "clear_from gives the first free scan minute in one cycle, -1 past it, minute with no pass",
+		bad.is_empty(), "%d asks, %d with no free window; " % [asked, fallback] + TestFixtures.detail(bad, asked, "asks"))

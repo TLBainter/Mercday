@@ -9,6 +9,8 @@ signal hovered(row_view: ContractView)
 signal unhovered
 
 const BUTTON_HEIGHT: int = 68
+#The event id an open posting answers to; a taken or closed posting answers to none.
+const AVAILABLE_ID: StringName = &"contract_available"
 const CLOSED_TINT: Color = GuiColors.DIM_TEXT
 #The view statuses that count as closed. FAILED is a display status only; a failed posting
 #carries COMPLETED here, so both names sit in the table.
@@ -16,6 +18,9 @@ const CLOSED_STATUSES: Array[int] = [GuiTypes.ContractStatus.COMPLETED,
 	GuiTypes.ContractStatus.EXPIRED, GuiTypes.ContractStatus.REJECTED,
 	GuiTypes.ContractStatus.FAILED]
 const STORY_ICON: String = "scroll"
+
+#The help tag whose event id follows the posting status.
+@export var help_path: NodePath = ^"HelpTarget"
 
 @onready var image: ContractImageBox = $Row/Image
 @onready var name_label: Label = $Row/Text/Name
@@ -35,6 +40,7 @@ var story_icon: IconRect
 func _ready() -> void:
 	super()
 	custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
+	name_label.ellipsis_char = GuiStyle.TRIM_CHAR
 	pressed.connect(_on_pressed)
 	level_badge.mouse_filter = MOUSE_FILTER_IGNORE
 	mouse_entered.connect(_on_entered)
@@ -48,14 +54,14 @@ func _ready() -> void:
 
 #The scroll mark a story posting wears, here and on the detail panel; it never takes the mouse.
 static func make_story_icon(node_name: String) -> IconRect:
-	var icon := IconRect.new()
-	icon.name = node_name
-	icon.icon_id = STORY_ICON
-	icon.trimmed = true
-	icon.pixel_scale = 1
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return icon
+	var icon_rect := IconRect.new()
+	icon_rect.name = node_name
+	icon_rect.icon_id = STORY_ICON
+	icon_rect.trimmed = true
+	icon_rect.pixel_scale = 1
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon_rect
 
 
 func set_view(new_view: ContractView) -> void:
@@ -83,6 +89,13 @@ func _refresh() -> void:
 	strip_label.add_theme_color_override("font_color", view.shown_status_color())
 	level_badge.level = view.contract_level
 	image.set_image_path(view.image)
+	var help: HelpTarget = help_target()
+	if help != null:
+		help.event_id = AVAILABLE_ID if view.status == GuiTypes.ContractStatus.AVAILABLE else &""
+
+
+func help_target() -> HelpTarget:
+	return get_node_or_null(help_path) as HelpTarget if not help_path.is_empty() else null
 
 
 func strip_text() -> String:

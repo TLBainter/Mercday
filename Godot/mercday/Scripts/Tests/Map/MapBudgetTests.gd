@@ -4,7 +4,7 @@ class_name MapBudgetTests extends RefCounted
 #godot --headless --path . -- --map-budget-tests. The baseline holds for BASELINE_VERSION; a new bake_version replaces it.
 
 const CENSUS_CHUNKS: int = 174
-const CENSUS_SIDE_QUADS: int = 292943
+const CENSUS_SIDE_QUADS: int = 292818
 #River blocks include map-core wcol blocks; block_levels counts levels above the water line.
 #blocks_total is fixed by the grid, so the sea, river and land split and the level count are what can drift.
 const CENSUS_BASE := {"blocks_total": 4215040, "chunks_non_empty": CENSUS_CHUNKS, "side_quads": CENSUS_SIDE_QUADS,

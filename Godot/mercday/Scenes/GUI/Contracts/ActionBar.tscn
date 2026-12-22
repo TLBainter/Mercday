@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://Scripts/GUI/Contracts/ActionBar.gd" id="1"]
 [ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="2"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/SuccessMeter.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://Scenes/GUI/Shared/BevelButton.tscn" id="4"]
+[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres" id="5"]
 
 [node name="ActionBar" type="PanelContainer"]
 theme_type_variation = &"InsetPanel"
@@ -19,44 +20,6 @@ theme_override_constants/margin_bottom = 6
 [node name="Row" type="HBoxContainer" parent="Pad"]
 layout_mode = 2
 theme_override_constants/separation = 14
-
-[node name="Odds" type="VBoxContainer" parent="Pad/Row"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="Head" type="HBoxContainer" parent="Pad/Row/Odds"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Caption" type="Label" parent="Pad/Row/Odds/Head"]
-layout_mode = 2
-theme_type_variation = &"TitleLabel"
-theme_override_font_sizes/font_size = 12
-text = "Success Odds"
-
-[node name="OddsLabel" type="Label" parent="Pad/Row/Odds/Head"]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 20
-theme_override_fonts/font = ExtResource("2")
-text = "0%"
-
-[node name="Meter" parent="Pad/Row/Odds" instance=ExtResource("3")]
-layout_mode = 2
-size_flags_horizontal = 3
-pixel_scale = 2
-stretch = true
-
-[node name="Hint" type="Label" parent="Pad/Row/Odds"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
-theme_override_font_sizes/font_size = 11
-theme_override_fonts/font = ExtResource("2")
-text = ""
-autowrap_mode = 3
-max_lines_visible = 2
 
 [node name="Buttons" type="HBoxContainer" parent="Pad/Row"]
 layout_mode = 2
@@ -83,7 +46,45 @@ min_size = Vector2(86, 36)
 kind = &"danger"
 text = "Cancel"
 
-[node name="Dispatch" parent="Pad/Row" instance=ExtResource("4")]
+[node name="Odds" type="VBoxContainer" parent="Pad/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Head" type="HBoxContainer" parent="Pad/Row/Odds"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="Pad/Row/Odds/Head"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 12
+text = "Success Odds"
+
+[node name="OddsLabel" type="Label" parent="Pad/Row/Odds/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 24
+theme_override_fonts/font = ExtResource("5")
+text = "0%"
+
+[node name="Meter" parent="Pad/Row/Odds" instance=ExtResource("3")]
+layout_mode = 2
+size_flags_horizontal = 3
+pixel_scale = 2
+stretch = true
+
+[node name="Hint" type="Label" parent="Pad/Row/Odds"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_fonts/font = ExtResource("2")
+text = ""
+autowrap_mode = 3
+max_lines_visible = 2
+
+[node name="Dispatch" parent="Pad/Row" instance=ExtResource("4") groups=["event_targets"]]
 layout_mode = 2
 min_size = Vector2(190, 56)
 size_flags_vertical = 4
@@ -91,3 +92,4 @@ kind = &"go"
 theme_override_font_sizes/font_size = 18
 theme_override_fonts/font = ExtResource("2")
 text = "Dispatch"
+metadata/event_id = &"dispatch_btn"

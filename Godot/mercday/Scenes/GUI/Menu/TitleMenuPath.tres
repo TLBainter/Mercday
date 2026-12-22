@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="MenuCameraPath" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Menu/MenuCameraPath.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+legs = Array[PackedVector2Array]([PackedVector2Array(2080, 820, 2420, 900), PackedVector2Array(2330, 1010, 2140, 760), PackedVector2Array(2560, 620, 2260, 700), PackedVector2Array(1960, 1140, 2300, 1260)])

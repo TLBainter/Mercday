@@ -5,6 +5,7 @@ class_name GuildHomeButton extends SettingsButton
 const TIP_TEXT: String = "Return to Guild Home"
 
 var _view: MapView = null
+var _placing: bool = false
 
 
 func _init() -> void:
@@ -24,6 +25,12 @@ func setup(view: MapView, tip: HudTooltip) -> void:
 		tip.attach(self, TIP_TEXT)
 
 
+#The button does nothing while the hall is being placed.
+func set_placing(on: bool) -> void:
+	_placing = on
+	disabled = on
+
+
 func _on_pressed() -> void:
-	if _view != null and not disabled:
+	if _view != null and not disabled and not _placing:
 		_view.camera().fly_to(LocationPoint.home().img_px)

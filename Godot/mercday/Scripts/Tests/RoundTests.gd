@@ -203,6 +203,9 @@ static func _case_place_in_country(res: Dictionary) -> void:
 	var index: int = 0
 	var outside: Array[String] = []
 	for key: String in GenConstants.DISTANCE_KM:
+		if GenLocation.is_closed_place(key):
+			index += 1
+			continue
 		seed(1000 + index)
 		var names: Array[String] = [key]
 		for _i: int in range(50):

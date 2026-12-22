@@ -1,0 +1,158 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://Scripts/GUI/Boot/LoadingScreen.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/IconRect.gd" id="2"]
+[ext_resource type="Script" path="res://Scripts/GUI/Shared/BevelEdges.gd" id="3"]
+[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenBold.tres" id="4"]
+[ext_resource type="FontVariation" path="res://Resources/GUI/Theme/Fonts/SilkscreenRegular.tres" id="5"]
+
+[sub_resource type="FontVariation" id="FontVariation_word"]
+base_font = ExtResource("4")
+spacing_glyph = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_frame"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.0392157, 0.0588235, 0.109804, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.231373, 0.435294, 0.713726, 1)
+
+[node name="LoadingScreen" type="CanvasLayer"]
+layer = 1000
+script = ExtResource("1")
+screen_path = NodePath("Screen")
+logo_path = NodePath("Screen/Center/Stack/Mark/Logo")
+meter_path = NodePath("Screen/Center/Stack/Meter")
+checker_path = NodePath("Screen/Center/Stack/Meter/Frame/Track/Checker")
+groove_path = NodePath("Screen/Center/Stack/Meter/Frame/Track/Groove")
+fill_path = NodePath("Screen/Center/Stack/Meter/Frame/Track/Groove/Fill")
+label_path = NodePath("Screen/Center/Stack/Meter/Readout/Label")
+percent_path = NodePath("Screen/Center/Stack/Meter/Readout/Percent")
+
+[node name="Screen" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Screen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0392157, 0.0588235, 0.109804, 1)
+
+[node name="Center" type="CenterContainer" parent="Screen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Stack" type="VBoxContainer" parent="Screen/Center"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="Mark" type="VBoxContainer" parent="Screen/Center/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Logo" type="TextureRect" parent="Screen/Center/Stack/Mark"]
+layout_mode = 2
+size_flags_horizontal = 4
+script = ExtResource("2")
+pixel_scale = 8
+icon_id = "mercday"
+
+[node name="Word" type="Label" parent="Screen/Center/Stack/Mark"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.952941, 0.917647, 0.843137, 1)
+theme_override_fonts/font = SubResource("FontVariation_word")
+theme_override_font_sizes/font_size = 26
+text = "MERCDAY"
+horizontal_alignment = 1
+
+[node name="Meter" type="VBoxContainer" parent="Screen/Center/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Frame" type="PanelContainer" parent="Screen/Center/Stack/Meter"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_frame")
+
+[node name="Track" type="Control" parent="Screen/Center/Stack/Meter/Frame"]
+custom_minimum_size = Vector2(568, 40)
+layout_mode = 2
+
+[node name="Checker" type="TextureRect" parent="Screen/Center/Stack/Meter/Frame/Track"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+expand_mode = 1
+stretch_mode = 1
+
+[node name="Groove" type="Control" parent="Screen/Center/Stack/Meter/Frame/Track"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Fill" type="ColorRect" parent="Screen/Center/Stack/Meter/Frame/Track/Groove"]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+grow_vertical = 2
+color = Color(0.94902, 0.54902, 0.156863, 1)
+
+[node name="Bevel" type="Control" parent="Screen/Center/Stack/Meter/Frame/Track/Groove/Fill"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3")
+hi = Color(1, 0.698039, 0.4, 1)
+lo = Color(0.721569, 0.352941, 0.0705882, 1)
+sides = 5
+
+[node name="Readout" type="HBoxContainer" parent="Screen/Center/Stack/Meter"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Label" type="Label" parent="Screen/Center/Stack/Meter/Readout"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.611765, 0.776471, 0.937255, 1)
+theme_override_fonts/font = ExtResource("5")
+theme_override_font_sizes/font_size = 12
+
+[node name="Percent" type="Label" parent="Screen/Center/Stack/Meter/Readout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94902, 0.54902, 0.156863, 1)
+theme_override_fonts/font = ExtResource("4")
+theme_override_font_sizes/font_size = 14
+text = "0%"
+horizontal_alignment = 2

@@ -6,7 +6,7 @@ const _CONFIG := preload("res://Scripts/Actions/Resources/BattleConfig.tres")
 
 
 #Buys moves toward a goal; when hiding it stops short of the first cell an enemy can see.
-static func hidden_moves(merc: MercenaryData, state: BattleState, goal: Vector3i,
+static func hidden_moves(merc: Battler, state: BattleState, goal: Vector3i,
 		lines: Array[String], hide: bool, max_moves: int, avoid: bool = false) -> Dictionary:
 	var out: Dictionary = {"walked": 0, "seen_by": {}, "unseen": 0, "waited": false}
 	if goal == PathTargeter.NO_CELL or state == null or state.battlefield == null:
@@ -59,7 +59,7 @@ static func hidden_moves(merc: MercenaryData, state: BattleState, goal: Vector3i
 
 
 #Steps short of the first cell an enemy can see, or the whole limit; -1 when the merc waits in cover instead.
-static func _hide_steps(merc: MercenaryData, state: BattleState, path: Array[Vector3i], limit: int,
+static func _hide_steps(merc: Battler, state: BattleState, path: Array[Vector3i], limit: int,
 		waits: Dictionary, lines: Array[String]) -> int:
 	var safe: int = 0
 	for cand: int in range(1, limit + 1):
@@ -79,13 +79,15 @@ static func _hide_steps(merc: MercenaryData, state: BattleState, path: Array[Vec
 
 
 #Steps the merc along a path one cell at a time, opening a shut door in the way.
-static func walk(merc: MercenaryData, state: BattleState, path: Array[Vector3i], max_paces: int,
+static func walk(merc: Battler, state: BattleState, path: Array[Vector3i], max_paces: int,
 		lines: Array[String]) -> Array[Vector3i]:
 	var stepped: Array[Vector3i] = []
 	var field: BattlefieldArea = state.battlefield
 	if field == null or path.size() < 2 or max_paces <= 0:
 		return stepped
 	var left: int = mini(max_paces, state.get_pace_pool(merc))
+	var from: Vector3i = state.pos3(merc)
+	var from_height: int = state.get_height(merc)
 	var i: int = 1
 	#Pace owed for standing allies crossed since the last free cell; paid only on reaching one.
 	var crossing: int = 0
@@ -117,11 +119,13 @@ static func walk(merc: MercenaryData, state: BattleState, path: Array[Vector3i],
 		var last: Vector3i = stepped[stepped.size() - 1]
 		lines.append("  %s moves to (%d,%d) F%d. (AP: %d)" % [
 			BattleState.colored_name(merc, state), last.x, last.y, last.z, merc.current_ap])
+		lines.append_array(ReactionHooks.enemy_enters_reach(merc, from, from_height, state,
+			ReactionHooks.round_enhancements(state)))
 	return stepped
 
 
 #The walk from the merc to the goal; the reachable field is widened once when the first try finds no path.
-static func path_to(merc: MercenaryData, state: BattleState, goal: Vector3i) -> Array[Vector3i]:
+static func path_to(merc: Battler, state: BattleState, goal: Vector3i) -> Array[Vector3i]:
 	var from: Vector3i = state.pos3(merc)
 	var path: Array[Vector3i] = ReachCache.walk_path_for(merc, state, from, goal)
 	if path.size() < 2:
@@ -131,7 +135,7 @@ static func path_to(merc: MercenaryData, state: BattleState, goal: Vector3i) -> 
 
 
 #A walk to the goal that steps on no enemy cell; empty when the enemies shut every way.
-static func detour_path(merc: MercenaryData, state: BattleState, goal: Vector3i) -> Array[Vector3i]:
+static func detour_path(merc: Battler, state: BattleState, goal: Vector3i) -> Array[Vector3i]:
 	var empty: Array[Vector3i] = []
 	var field: BattlefieldArea = state.battlefield
 	if field == null or goal == PathTargeter.NO_CELL:
@@ -150,7 +154,7 @@ static func detour_path(merc: MercenaryData, state: BattleState, goal: Vector3i)
 
 #Enemies that can see any cell of path[0..upto].
 static func _exposure(state: BattleState, path: Array[Vector3i], upto: int,
-		merc: MercenaryData) -> Dictionary:
+		merc: Battler) -> Dictionary:
 	var out: Dictionary = {}
 	for i: int in range(0, mini(upto, path.size() - 1) + 1):
 		out.merge(RescueGrid.cell_seers(state, path[i], merc))
@@ -158,11 +162,11 @@ static func _exposure(state: BattleState, path: Array[Vector3i], upto: int,
 
 
 #First living enemy standing on the path ahead; null when the way is open.
-static func path_blocker(state: BattleState, path: Array[Vector3i]) -> MercenaryData:
+static func path_blocker(state: BattleState, path: Array[Vector3i]) -> Battler:
 	var spots: Dictionary = RescueSystem.enemy_cells(state)
 	for i: int in range(1, path.size()):
 		if spots.has(path[i]):
-			return spots[path[i]] as MercenaryData
+			return spots[path[i]] as Battler
 	return null
 
 
@@ -185,13 +189,13 @@ static func blocked_decision(has_detour: bool, free_before: bool, is_captive: bo
 
 
 #Reads the way to the goal and settles wait, detour, ambush or abort; applies the wait and ambush itself.
-static func blocked_call(merc: MercenaryData, state: BattleState, goal: Vector3i,
+static func blocked_call(merc: Battler, state: BattleState, goal: Vector3i,
 		lines: Array[String]) -> String:
 	var rescue: Dictionary = state.rescue
 	var counts: Dictionary = rescue["block_waits"]
 	var own: Vector3i = state.pos3(merc)
 	var path: Array[Vector3i] = RescueWalk.path_to(merc, state, goal)
-	var blocker: MercenaryData = RescueWalk.path_blocker(state, path)
+	var blocker: Battler = RescueWalk.path_blocker(state, path)
 	if blocker == null:
 		counts.erase(merc)
 		return RescueSystem.CALL_GO
@@ -210,7 +214,7 @@ static func blocked_call(merc: MercenaryData, state: BattleState, goal: Vector3i
 		lines.append("  %s waits for the way to clear (%d/%d)." % [
 			BattleState.colored_name(merc, state), used + 1, RescueSystem.BLOCK_WAITS])
 		return RescueSystem.CALL_WAIT
-	var captive: MercenaryData = rescue["captive"] as MercenaryData
+	var captive: Battler = rescue["captive"] as Battler
 	var role: String = str((rescue["roles"] as Dictionary).get(blocker, ""))
 	var fixed: bool = role != RescueSystem.ROLE_WANDER and role != RescueSystem.ROLE_PATROL
 	var may_abort: bool = not bool(rescue["freed"]) and not bool(rescue["aborted"]) \
